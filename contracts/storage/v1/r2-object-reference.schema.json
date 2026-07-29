@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/storage/v1/r2-object-reference.schema.json",
+  "title": "R2ObjectReference",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "layout_version",
+    "bucket_jurisdiction",
+    "key",
+    "content_type",
+    "encoding",
+    "byte_length",
+    "content_hash",
+    "created_at",
+    "source_id",
+    "licensing_state"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "layout_version": { "type": "string", "const": "v1" },
+    "bucket_jurisdiction": { "type": "string", "const": "eu" },
+    "key": { "type": "string", "pattern": "^v1/" },
+    "content_type": { "type": "string", "minLength": 1 },
+    "encoding": { "type": "string", "enum": ["identity", "gzip", "zstd"] },
+    "byte_length": { "type": "integer", "minimum": 0 },
+    "content_hash": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "source_id": { "type": "string", "minLength": 1 },
+    "licensing_state": { "type": "string", "enum": ["fixture", "licensed", "restricted"] },
+    "supersedes": { "type": "string", "minLength": 1 }
+  }
+}

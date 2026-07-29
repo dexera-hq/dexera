@@ -1,0 +1,12 @@
+{
+  "id": "fixture:instrument-snapshot:eur-usd:2026-07-29T12:34Z",
+  "schema_version": "1.0.0",
+  "instrument": "EUR/USD",
+  "observed_at": "2026-07-29T12:34:00.000Z",
+  "price": "1.16842",
+  "price_scale": 5,
+  "freshness": "fresh",
+  "generated_at": "2026-07-29T12:34:01.000Z",
+  "source_id": "fixture:licensed-safe:synthetic-fx-v1",
+  "licensing_state": "fixture"
+}

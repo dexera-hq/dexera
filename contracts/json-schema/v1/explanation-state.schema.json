@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/explanation-state.schema.json",
+  "title": "ExplanationState",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "schema_version", "instrument", "state", "reasons", "generated_at"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "instrument": { "type": "string", "pattern": "^[A-Z]{3}/[A-Z]{3}$" },
+    "state": { "type": "string", "const": "insufficient_evidence" },
+    "reasons": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    }
+  }
+}

@@ -1,0 +1,335 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --surface-canvas: #090b0e;
+  --surface-raised: #101318;
+  --surface-overlay: #171b21;
+  --surface-selected: #1b2630;
+  --text-primary: #eef2f6;
+  --text-secondary: #9ca8b5;
+  --text-muted: #75818e;
+  --border-subtle: #252b33;
+  --border-strong: #3a434d;
+  --focus-ring: #7dd3fc;
+  --status-positive: #4ade80;
+  --status-warning: #fbbf24;
+  --status-negative: #fb7185;
+  --status-neutral: #94a3b8;
+  --chart-one: #38bdf8;
+  --chart-two: #a78bfa;
+  --chart-three: #f59e0b;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --radius-compact: 0.25rem;
+  --radius-panel: 0.375rem;
+  --control-height: 2rem;
+  --row-height: 2.25rem;
+  --shadow-overlay: 0 24px 80px rgb(0 0 0 / 55%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--surface-canvas);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 70% -20%, rgb(56 189 248 / 10%), transparent 40rem),
+    var(--surface-canvas);
+  color: var(--text-primary);
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-size: 0.875rem;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgb(56 189 248 / 25%);
+}
+
+.sr-only {
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.shell {
+  min-height: 100vh;
+}
+
+.shell-header {
+  align-items: center;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  height: 3.25rem;
+  justify-content: space-between;
+  padding: 0 var(--space-6);
+}
+
+.brand {
+  align-items: center;
+  display: flex;
+  font-size: 0.78rem;
+  font-weight: 700;
+  gap: var(--space-2);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.brand-mark {
+  background: var(--chart-one);
+  box-shadow: 0 0 16px rgb(56 189 248 / 45%);
+  height: 0.5rem;
+  rotate: 45deg;
+  width: 0.5rem;
+}
+
+.shell-main {
+  margin: 0 auto;
+  max-width: 76rem;
+  padding: 3.5rem var(--space-6);
+}
+
+.eyebrow {
+  color: var(--chart-one);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.hero-title {
+  font-size: clamp(2.4rem, 7vw, 5.7rem);
+  font-weight: 560;
+  letter-spacing: -0.065em;
+  line-height: 0.94;
+  margin: var(--space-4) 0;
+  max-width: 12ch;
+}
+
+.hero-copy {
+  color: var(--text-secondary);
+  line-height: 1.6;
+  max-width: 40rem;
+}
+
+.toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 2rem 0;
+}
+
+.button {
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-compact);
+  cursor: pointer;
+  display: inline-flex;
+  gap: var(--space-2);
+  height: var(--control-height);
+  justify-content: center;
+  padding: 0 var(--space-3);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.button-primary {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--surface-canvas);
+  font-weight: 650;
+}
+
+.button-primary:hover {
+  background: #cbd5df;
+}
+
+.button-secondary {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+.button-secondary:hover {
+  background: var(--surface-overlay);
+  border-color: var(--text-muted);
+}
+
+.panel {
+  background: rgb(16 19 24 / 80%);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+
+.panel-header {
+  align-items: center;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+}
+
+.panel-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.data-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.data-table th,
+.data-table td {
+  border-bottom: 1px solid var(--border-subtle);
+  height: var(--row-height);
+  padding: 0 var(--space-4);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.data-table th {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.data-table th button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  letter-spacing: inherit;
+  padding: var(--space-2) 0;
+  text-transform: inherit;
+}
+
+.data-table tbody tr:hover {
+  background: rgb(255 255 255 / 2.5%);
+}
+
+.numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.status-badge {
+  align-items: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 0.68rem;
+  font-weight: 650;
+  gap: 0.35rem;
+  line-height: 1.4;
+  padding: 0.1rem 0.45rem;
+}
+
+.status-dot {
+  background: currentColor;
+  border-radius: 50%;
+  height: 0.38rem;
+  width: 0.38rem;
+}
+
+.status-positive {
+  color: var(--status-positive);
+}
+.status-warning {
+  color: var(--status-warning);
+}
+.status-negative {
+  color: var(--status-negative);
+}
+.status-neutral {
+  color: var(--status-neutral);
+}
+
+.dialog-backdrop {
+  background: rgb(0 0 0 / 68%);
+  inset: 0;
+  position: fixed;
+}
+
+.dialog-popup {
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-overlay);
+  left: 50%;
+  max-width: calc(100vw - 2rem);
+  padding: var(--space-6);
+  position: fixed;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 28rem;
+}
+
+.dialog-title {
+  font-size: 1rem;
+  margin: 0 0 var(--space-2);
+}
+
+.dialog-description {
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0 0 var(--space-6);
+}
+
+@media (max-width: 700px) {
+  .shell-header,
+  .shell-main {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+  .table-scroll {
+    overflow-x: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/api-error.schema.json",
+  "title": "ApiError",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "code", "message", "request_id", "details"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "code": { "type": "string", "minLength": 1 },
+    "message": { "type": "string", "minLength": 1 },
+    "request_id": { "type": "string", "format": "uuid" },
+    "details": { "type": "object" }
+  }
+}

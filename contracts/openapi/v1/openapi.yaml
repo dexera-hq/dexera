@@ -1,0 +1,66 @@
+openapi: 3.1.0
+info:
+  title: Dexera private same-origin API
+  version: 1.0.0
+  description: Foundation contract. This is not a public market-data API.
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Verify the application Worker and declared binding shape
+      responses:
+        "200":
+          description: Foundation is available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthEnvelope"
+        "405":
+          $ref: "#/components/responses/ApiError"
+        "500":
+          $ref: "#/components/responses/ApiError"
+components:
+  responses:
+    ApiError:
+      description: Versioned private API error without internal or provider details
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+  schemas:
+    ApiError:
+      $ref: "../../json-schema/v1/api-error.schema.json"
+    HealthEnvelope:
+      type: object
+      additionalProperties: false
+      required: [id, schema_version, generated_at, data]
+      properties:
+        id:
+          type: string
+          pattern: ^health:[a-z]+$
+        schema_version:
+          type: string
+          const: 1.0.0
+        generated_at:
+          type: string
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+        data:
+          type: object
+          additionalProperties: false
+          required: [status, environment, bindings]
+          properties:
+            status:
+              type: string
+              const: ok
+            environment:
+              $ref: "#/components/schemas/Environment"
+            bindings:
+              type: array
+              items:
+                type: string
+    Environment:
+      type: string
+      enum: [local, preview, staging, production]

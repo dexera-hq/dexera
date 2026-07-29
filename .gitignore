@@ -1,0 +1,14 @@
+node_modules/
+.pnpm-store/
+.turbo/
+.next/
+out/
+dist/
+coverage/
+target/
+.wrangler/
+.dev.vars
+.env
+.env.local
+*.tsbuildinfo
+.DS_Store

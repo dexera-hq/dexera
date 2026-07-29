@@ -1,0 +1,93 @@
+{
+  "frozenAt": "2026-07-29",
+  "updateMode": "manual",
+  "tools": {
+    "node": {
+      "version": "24.18.0",
+      "support": "LTS",
+      "policy": "https://nodejs.org/en/about/previous-releases"
+    },
+    "node-types": {
+      "version": "24.13.3",
+      "support": "type definitions matched to the Node 24 LTS runtime"
+    },
+    "next": {
+      "version": "16.2.12",
+      "support": "Active LTS",
+      "policy": "https://nextjs.org/support-policy"
+    },
+    "rust": {
+      "version": "1.97.1",
+      "support": "latest stable; upstream does not offer LTS",
+      "policy": "https://doc.rust-lang.org/nightly/book/appendix-07-nightly-rust.html"
+    },
+    "eslint": {
+      "version": "10.8.0",
+      "support": "Current; upstream does not offer LTS",
+      "policy": "https://eslint.org/version-support/"
+    },
+    "typescript": {
+      "version": "6.0.3",
+      "support": "supported stable compatibility line; upstream does not offer LTS",
+      "policy": "https://typescript-eslint.io/users/dependency-versions/"
+    },
+    "typescript-eslint": {
+      "version": "8.65.0",
+      "support": "stable pinned release; upstream does not offer LTS"
+    },
+    "pnpm": {
+      "version": "11.15.1",
+      "support": "stable pinned release; upstream does not offer LTS"
+    },
+    "wasm-pack": {
+      "version": "0.15.0",
+      "support": "stable pinned release; upstream does not offer LTS"
+    },
+    "prettier": {
+      "version": "3.9.6",
+      "support": "stable pinned release; upstream does not offer LTS"
+    },
+    "markdownlint-cli2": {
+      "version": "0.23.2",
+      "support": "stable pinned release; upstream does not offer LTS"
+    },
+    "turbo": {
+      "version": "2.10.7",
+      "support": "stable pinned release; upstream does not offer LTS"
+    },
+    "vitest": {
+      "version": "4.1.10",
+      "support": "stable pinned release; upstream does not offer LTS"
+    },
+    "wrangler": {
+      "version": "4.114.0",
+      "support": "stable pinned release; upstream does not offer LTS"
+    }
+  },
+  "securityOverrides": {
+    "postcss": "8.5.24",
+    "sharp": "0.35.2"
+  },
+  "githubActions": {
+    "actions/checkout": {
+      "release": "v6",
+      "commit": "d23441a48e516b6c34aea4fa41551a30e30af803"
+    },
+    "actions/setup-node": {
+      "release": "v6",
+      "commit": "249970729cb0ef3589644e2896645e5dc5ba9c38"
+    },
+    "pnpm/action-setup": {
+      "release": "v6",
+      "commit": "b0f76dfb45f55f8421693e4803ac7bb65143bd34"
+    },
+    "dtolnay/rust-toolchain": {
+      "release": "stable",
+      "commit": "4cda84d5c5c54efe2404f9d843567869ab1699d4"
+    },
+    "Swatinem/rust-cache": {
+      "release": "v2",
+      "commit": "42dc69e1aa15d09112580998cf2ef0119e2e91ae"
+    }
+  }
+}
