@@ -15,6 +15,8 @@ Canonical context:
 - [Product](https://app.notion.com/p/3ab4f197ad5d8047bf52f0389c1eee68)
 - [Forex MVP PRD](https://app.notion.com/p/3ab4f197ad5d81faa6a1f562d4e0bcf7)
 - [Data, Trust & Compliance](https://app.notion.com/p/3ab4f197ad5d818ebedbc6a46bd9529a)
+- [Roadmap](https://app.notion.com/p/3ab4f197ad5d81b39bb0c6884c7e492f)
+- [Beta Metrics & Experiments](https://app.notion.com/p/3ab4f197ad5d81b7a6f3d7af6562c3d5)
 - [Engineering](https://app.notion.com/p/3ab4f197ad5d80c5b1eed3c1ad3c5021)
 
 ## Outcome
@@ -54,10 +56,12 @@ watchlists, notes, immediate in-app alerts, daily email digests, sourced hybrid 
 Free/Pro entitlements. Supported initial alerts are volatility expansion, regime change, and upcoming
 high-impact events.
 
-Dexera does not provide personalized advice or suitability decisions, broker connectivity, trade
+The MVP does not provide personalized advice or suitability decisions, broker connectivity, trade
 execution, a public market-data redistribution API, unsupported forecasts, price targets, fabricated
-explanations, non-FX markets, or MCP access. Never commit vendor payloads, user data, credentials, or
-production resource identifiers.
+explanations, non-FX markets, or MCP access. These exclusions define the MVP rather than the permanent
+product horizon; future capabilities require separately approved scope and must respect the repository
+boundaries above. Repository fixtures and examples never contain vendor payloads, user data,
+credentials, or production resource identifiers.
 
 ## Product model
 
@@ -84,7 +88,8 @@ production resource identifiers.
 
 ## Intended workflow
 
-The contracts reserve this direction; the foundation does not yet implement it:
+The approved product and architecture define this direction. Current contracts reserve only parts of
+it, and the foundation does not yet implement it end to end:
 
 1. Ingest the bounded FX universe through separate Dexera-owned price, event, news, and positioning
    adapters.
@@ -112,9 +117,9 @@ non-displayable evidence yields `insufficient_evidence` without a model call.
 - `migrations/d1`: append-only D1 evolution after production use.
 - `fixtures`: deterministic, licensed-safe test data only.
 
-The static client and private same-origin Worker communicate through versioned contracts; the Worker
-uses D1, R2, Queues, Durable Objects, Cache, and Cron and calls `market-core` through versioned
-inputs and outputs.
+In the intended beta topology, the static client and private same-origin Worker communicate through
+versioned contracts. The Worker will use D1, R2, Queues, Durable Objects, Cache, and Cron and call
+`market-core` through versioned inputs and outputs.
 
 ## Current state
 
@@ -124,20 +129,17 @@ Rust/WASM computation with parity coverage, initial D1 and R2 conventions, pinne
 repository-wide gates. It has no live providers, user accounts, production resources, broker
 integration, or implemented explanation, alert, digest, or reconciliation workflow.
 
-## Delivery direction
+## Product horizon
 
-Current product workstreams are trader discovery/proposition validation and the data-vendor,
-licensing, and legal gate. Do not assume a vendor, model, or field-level SLA before approval.
+Current product workstreams are maintained in the linked Roadmap rather than duplicated here. Do not
+assume a vendor, model, or field-level SLA before approval.
 
-Select implementation slices from executable GitHub issues consistent with the
-[Roadmap](https://app.notion.com/p/3ab4f197ad5d81b39bb0c6884c7e492f). Prefer fixture-backed vertical
-slices in this gated sequence: approved data boundary; batched ingestion, state, history, quality, and
-ranking replay; Today/Explorer/Pair Intelligence APIs and UI; authentication, entitlements, saved
-research, alerts, and digests; then evaluated evidence-gated explanations and beta hardening.
+The current horizon is a useful private Forex beta with the complete discovery, investigation,
+saving, monitoring, and alert loop. Broader FX coverage and deeper catalyst research follow only after
+the initial wedge demonstrates trust, recurring use, and viable data economics. Other markets remain
+later opportunities, each requiring its own evidence, timeliness, licensing, and user validation.
 
-For each implemented slice, test the applicable contracts, generated-artifact consistency,
-deterministic replay, citations, freshness, insufficient evidence, idempotency, bounded failures and
-retries, licensed-data containment, secret-free errors, and accessibility. Beta acceptance requires
-zero rendered explanations without valid provenance and zero generated trade-recommendation language;
-other product gates remain canonical in
-[Beta Metrics & Experiments](https://app.notion.com/p/3ab4f197ad5d81b7a6f3d7af6562c3d5).
+Beta acceptance requires reproducible rankings, visible freshness and failure states, zero rendered
+explanations without valid provenance, and zero generated trade-recommendation language. Activation,
+retention, usefulness, reliability, and cohort targets remain canonical in the linked beta metrics
+page rather than being duplicated here.
