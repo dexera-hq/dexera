@@ -9,26 +9,26 @@ export type SchemaVersion = typeof SCHEMA_VERSION;
 export type Environment = (typeof ENVIRONMENTS)[number];
 export type MarketJobKind = (typeof MARKET_JOB_KINDS)[number];
 
-export interface ApiError {
+export type ApiError = {
   schema_version: SchemaVersion;
   code: string;
   message: string;
   request_id: string;
   details: Record<string, unknown>;
-}
+};
 
-export interface HealthEnvelope {
+export type HealthEnvelope = {
   id: string;
   schema_version: SchemaVersion;
   generated_at: string;
   data: {
     status: "ok";
     environment: Environment;
-    bindings: string[];
+    bindings: Array<string>;
   };
-}
+};
 
-export interface MarketJob {
+export type MarketJob = {
   id: string;
   schema_version: SchemaVersion;
   kind: MarketJobKind;
@@ -37,8 +37,8 @@ export interface MarketJob {
   idempotency_key: string;
   attempt: number;
   environment: Environment;
-  expected_instruments: string[];
+  expected_instruments: Array<string>;
   algorithm_version: string;
   payload?: Record<string, unknown>;
   payload_ref?: string;
-}
+} & ({ payload?: never } | { payload_ref?: never });

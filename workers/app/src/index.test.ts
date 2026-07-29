@@ -102,5 +102,25 @@ describe("private API boundary", () => {
       request_id: REQUEST_ID,
       details: {},
     });
+
+    const missingBindingResponse = await handleRequest(
+      new Request("https://dexera.local/api/v1/health"),
+      {
+        ASSETS: env.ASSETS,
+        DB: env.DB,
+        RAW_DATA: env.RAW_DATA,
+        MARKET_COORDINATOR: env.MARKET_COORDINATOR,
+        DEXERA_ENV: "local",
+        CACHE_VERSION: "v1",
+      },
+      services,
+    );
+    expect(missingBindingResponse.status).toBe(500);
+    await expect(missingBindingResponse.json()).resolves.toMatchObject({
+      schema_version: "1.0.0",
+      code: "configuration_error",
+      request_id: REQUEST_ID,
+      details: {},
+    });
   });
 });

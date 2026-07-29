@@ -1,14 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
+import type {
+  ApiError,
+  MarketJob as ContractMarketJob,
+  Environment,
+  HealthEnvelope,
+} from "../../../contracts/generated/typescript/contracts";
 import {
   ENVIRONMENTS,
   MARKET_JOB_KINDS,
   SCHEMA_VERSION,
-} from "../../../contracts/generated/typescript/contracts";
-import type {
-  ApiError,
-  Environment,
-  HealthEnvelope,
-  MarketJob as ContractMarketJob,
 } from "../../../contracts/generated/typescript/contracts";
 
 export type MarketJob = ContractMarketJob;
@@ -31,11 +31,15 @@ const MARKET_JOB_KEYS = new Set([
 const INSTRUMENT_PATTERN = /^[A-Z]{3}\/[A-Z]{3}$/;
 const CANONICAL_UTC_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const BINDING_NAMES = ["d1", "r2", "queue", "durable-object", "cache", "cron", "assets"];
+const REQUIRED_BINDING_METHODS = [
+  ["ASSETS", "fetch"],
+  ["DB", "prepare"],
+  ["RAW_DATA", "get"],
+  ["MARKET_QUEUE", "send"],
+  ["MARKET_COORDINATOR", "getByName"],
+] as const;
 
-interface RequestBindings {
-  ASSETS: Fetcher;
-  DEXERA_ENV: string;
-}
+type RequestBindings = Pick<Env, "ASSETS"> & Partial<Omit<Env, "ASSETS">>;
 
 interface RequestServices {
   now?: () => Date;
@@ -48,6 +52,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
+}
+
+function hasMethod(value: unknown, method: string): boolean {
+  return (
+    ((typeof value === "object" && value !== null) || typeof value === "function") &&
+    typeof (value as Record<string, unknown>)[method] === "function"
+  );
+}
+
+function hasRequiredBindings(env: RequestBindings): boolean {
+  return (
+    REQUIRED_BINDING_METHODS.every(([binding, method]) => hasMethod(env[binding], method)) &&
+    isNonEmptyString(env.CACHE_VERSION)
+  );
 }
 
 function isRfc3339(value: unknown): value is string {
@@ -161,10 +179,10 @@ export function handleRequest(
       );
     }
 
-    if (!isEnvironment(env.DEXERA_ENV)) {
+    if (!isEnvironment(env.DEXERA_ENV) || !hasRequiredBindings(env)) {
       return apiError(
         "configuration_error",
-        "The application environment is not configured correctly.",
+        "The application runtime is not configured correctly.",
         500,
         requestId(),
       );
