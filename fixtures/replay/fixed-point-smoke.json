@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "algorithm_version": "foundation-v1",
+  "values": [
+    { "units": 116842, "scale": 5 },
+    { "units": -4, "scale": 2 },
+    { "units": 149220, "scale": 3 }
+  ],
+  "expected": {
+    "schema_version": "1.0.0",
+    "algorithm_version": "foundation-v1",
+    "canonical_values": ["1.16842", "-0.04", "149.220"],
+    "sum_units_at_scale_5": 15034842
+  }
+}

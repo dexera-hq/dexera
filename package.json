@@ -1,0 +1,50 @@
+{
+  "name": "dexera",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@11.15.1",
+  "engines": {
+    "node": "24.18.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev --parallel --filter=@dexera/web --filter=@dexera/worker",
+    "build": "turbo run build",
+    "format": "prettier --write . && rustup run 1.97.1 cargo fmt --all",
+    "format:check": "prettier --check . && rustup run 1.97.1 cargo fmt --all -- --check",
+    "lint": "pnpm lint:js && pnpm lint:docs && pnpm ui:boundary && pnpm lint:rust",
+    "lint:js": "eslint . --max-warnings=0",
+    "lint:docs": "markdownlint-cli2",
+    "lint:rust": "rustup run 1.97.1 cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "typecheck": "turbo run typecheck",
+    "test": "pnpm test:js && pnpm test:rust",
+    "test:js": "turbo run test",
+    "test:rust": "rustup run 1.97.1 cargo test --workspace --locked",
+    "check": "pnpm format:check && pnpm toolchain:check && pnpm lint && pnpm typecheck && pnpm test && pnpm contracts:validate && pnpm contracts:check && pnpm db:validate",
+    "ci": "pnpm check && pnpm toolchain:runtime:check && pnpm build && pnpm rust:wasm && pnpm rust:wasm:test",
+    "ui:boundary": "node scripts/check-ui-boundary.mjs",
+    "toolchain:check": "node scripts/verify-toolchain.mjs",
+    "toolchain:runtime:check": "node scripts/verify-wasm-pack.mjs",
+    "contracts:generate": "node scripts/generate-contracts.mjs",
+    "contracts:check": "node scripts/generate-contracts.mjs --check",
+    "contracts:validate": "node scripts/validate-contracts.mjs && tsc --noEmit -p contracts/tsconfig.json",
+    "db:migrate:local": "pnpm --filter @dexera/worker db:migrate:local",
+    "db:validate": "node scripts/validate-migrations.mjs",
+    "rust:wasm": "rustup run 1.97.1 cargo build --locked --package market-core --target wasm32-unknown-unknown",
+    "rust:wasm:test": "rustup run 1.97.1 wasm-pack test --node crates/market-core"
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "12.1.0",
+    "@eslint/js": "10.0.1",
+    "@next/eslint-plugin-next": "16.2.12",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "eslint": "10.8.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.8.0",
+    "markdownlint-cli2": "0.23.2",
+    "prettier": "3.9.6",
+    "turbo": "2.10.7",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.65.0"
+  }
+}

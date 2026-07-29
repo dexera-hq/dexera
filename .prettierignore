@@ -1,0 +1,12 @@
+node_modules
+.turbo
+.next
+out
+dist
+coverage
+target
+.wrangler
+pnpm-lock.yaml
+Cargo.lock
+apps/web/next-env.d.ts
+contracts/generated

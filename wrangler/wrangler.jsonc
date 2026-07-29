@@ -1,0 +1,125 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "dexera-local",
+  "main": "../workers/app/src/index.ts",
+  "compatibility_date": "2026-07-29",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "DEXERA_ENV": "local",
+    "CACHE_VERSION": "v1",
+  },
+  "assets": {
+    "directory": "../apps/web/out",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dexera-local",
+      "migrations_dir": "../migrations/d1",
+    },
+  ],
+  "r2_buckets": [{ "binding": "RAW_DATA", "bucket_name": "dexera-raw-local" }],
+  "queues": {
+    "producers": [{ "binding": "MARKET_QUEUE", "queue": "dexera-market-jobs-local" }],
+    "consumers": [{ "queue": "dexera-market-jobs-local", "max_batch_size": 10, "max_retries": 3 }],
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "MARKET_COORDINATOR", "class_name": "MarketCoordinator" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MarketCoordinator"] }],
+  "triggers": { "crons": ["* * * * *"] },
+  "env": {
+    "preview": {
+      "name": "dexera-preview",
+      "vars": { "DEXERA_ENV": "preview", "CACHE_VERSION": "v1" },
+      "assets": {
+        "directory": "../apps/web/out",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"],
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dexera-preview",
+          "migrations_dir": "../migrations/d1",
+        },
+      ],
+      "r2_buckets": [{ "binding": "RAW_DATA", "bucket_name": "dexera-raw-preview" }],
+      "queues": {
+        "producers": [{ "binding": "MARKET_QUEUE", "queue": "dexera-market-jobs-preview" }],
+        "consumers": [
+          { "queue": "dexera-market-jobs-preview", "max_batch_size": 10, "max_retries": 3 },
+        ],
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "MARKET_COORDINATOR", "class_name": "MarketCoordinator" }],
+      },
+      "triggers": { "crons": ["* * * * *"] },
+    },
+    "staging": {
+      "name": "dexera-staging",
+      "vars": { "DEXERA_ENV": "staging", "CACHE_VERSION": "v1" },
+      "assets": {
+        "directory": "../apps/web/out",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"],
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dexera-staging",
+          "migrations_dir": "../migrations/d1",
+        },
+      ],
+      "r2_buckets": [{ "binding": "RAW_DATA", "bucket_name": "dexera-raw-staging" }],
+      "queues": {
+        "producers": [{ "binding": "MARKET_QUEUE", "queue": "dexera-market-jobs-staging" }],
+        "consumers": [
+          { "queue": "dexera-market-jobs-staging", "max_batch_size": 10, "max_retries": 3 },
+        ],
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "MARKET_COORDINATOR", "class_name": "MarketCoordinator" }],
+      },
+      "triggers": { "crons": ["* * * * *"] },
+    },
+    "production": {
+      "name": "dexera-production",
+      "vars": { "DEXERA_ENV": "production", "CACHE_VERSION": "v1" },
+      "assets": {
+        "directory": "../apps/web/out",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"],
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dexera-production",
+          "migrations_dir": "../migrations/d1",
+        },
+      ],
+      "r2_buckets": [{ "binding": "RAW_DATA", "bucket_name": "dexera-raw-production" }],
+      "queues": {
+        "producers": [{ "binding": "MARKET_QUEUE", "queue": "dexera-market-jobs-production" }],
+        "consumers": [
+          {
+            "queue": "dexera-market-jobs-production",
+            "max_batch_size": 10,
+            "max_retries": 3,
+          },
+        ],
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "MARKET_COORDINATOR", "class_name": "MarketCoordinator" }],
+      },
+      "triggers": { "crons": ["* * * * *"] },
+    },
+  },
+}

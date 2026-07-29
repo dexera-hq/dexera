@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/instrument-snapshot.schema.json",
+  "title": "InstrumentSnapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "schema_version",
+    "instrument",
+    "observed_at",
+    "price",
+    "price_scale",
+    "freshness",
+    "generated_at",
+    "source_id",
+    "licensing_state"
+  ],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "instrument": { "type": "string", "pattern": "^[A-Z]{3}/[A-Z]{3}$" },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "price": { "type": "string", "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$" },
+    "price_scale": { "type": "integer", "minimum": 0, "maximum": 18 },
+    "freshness": {
+      "type": "string",
+      "enum": ["fresh", "delayed", "stale", "unavailable", "market_closed"]
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "source_id": { "type": "string", "minLength": 1 },
+    "licensing_state": { "type": "string", "enum": ["fixture", "licensed", "restricted"] }
+  }
+}

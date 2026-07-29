@@ -1,0 +1,8 @@
+{
+  "id": "fixture:explanation:insufficient:eur-usd",
+  "schema_version": "1.0.0",
+  "instrument": "EUR/USD",
+  "state": "insufficient_evidence",
+  "reasons": ["no_displayable_evidence"],
+  "generated_at": "2026-07-29T12:34:01.000Z"
+}

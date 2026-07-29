@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/queue/v1/market-job.schema.json",
+  "title": "MarketJob",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "schema_version",
+    "kind",
+    "scheduled_at",
+    "correlation_id",
+    "idempotency_key",
+    "attempt",
+    "environment",
+    "expected_instruments",
+    "algorithm_version"
+  ],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "ingest_universe",
+        "compact_history",
+        "generate_explanation",
+        "evaluate_alerts",
+        "deliver_digest",
+        "reconcile"
+      ]
+    },
+    "scheduled_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "correlation_id": { "type": "string", "minLength": 1 },
+    "idempotency_key": { "type": "string", "minLength": 1 },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "environment": { "type": "string", "enum": ["local", "preview", "staging", "production"] },
+    "expected_instruments": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Z]{3}/[A-Z]{3}$" }
+    },
+    "algorithm_version": { "type": "string", "minLength": 1 },
+    "payload": { "type": "object" },
+    "payload_ref": { "type": "string", "minLength": 1 }
+  },
+  "not": { "required": ["payload", "payload_ref"] }
+}
