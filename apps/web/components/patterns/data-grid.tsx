@@ -1,6 +1,7 @@
 "use client";
 
 import { SlidersHorizontal } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { DataGridFooter } from "@/components/patterns/data-grid-footer";
 import { DataGridTable } from "@/components/patterns/data-grid-table";
@@ -65,6 +66,7 @@ function DataGrid<TData>({
 }
 
 function ScenarioNotice({ scenario }: { scenario: DataGridScenario }) {
+  const t = useTranslations("ui.grid");
   if (scenario !== "stale" && scenario !== "partial") {
     return null;
   }
@@ -75,9 +77,7 @@ function ScenarioNotice({ scenario }: { scenario: DataGridScenario }) {
       className="flex items-center gap-2 border-b bg-warning px-3 py-2 text-xs text-warning-foreground"
     >
       <SlidersHorizontal aria-hidden="true" className="size-3.5" />
-      {scenario === "stale"
-        ? "This scenario uses observations outside the freshness threshold."
-        : "This scenario has partial evidence coverage; confidence is intentionally limited."}
+      {scenario === "stale" ? t("staleNotice") : t("partialNotice")}
     </div>
   );
 }

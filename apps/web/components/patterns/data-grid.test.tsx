@@ -1,8 +1,9 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DataGrid, type DataGridColumn } from "@/components/patterns/data-grid";
+import { renderWithIntl } from "@/test/render";
 
 interface Row {
   id: string;
@@ -37,7 +38,7 @@ describe("DataGrid", () => {
   it("supports sorting, selection, pagination, filtering, and activation", async () => {
     const user = userEvent.setup();
     const onActivate = vi.fn();
-    render(
+    renderWithIntl(
       <DataGrid
         ariaLabel="Fixture grid"
         data={rows}
@@ -71,7 +72,7 @@ describe("DataGrid", () => {
 
   it("opens the column visibility menu and toggles hideable columns", async () => {
     const user = userEvent.setup();
-    const { container } = render(
+    const { container } = renderWithIntl(
       <DataGrid
         ariaLabel="Fixture grid"
         data={rows}
@@ -91,7 +92,7 @@ describe("DataGrid", () => {
   });
 
   it("renders deterministic blocking and filtered-empty states", () => {
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <DataGrid
         ariaLabel="Fixture grid"
         data={rows}

@@ -9,6 +9,8 @@ overrides:
   sharp: 0.35.2
 
 allowBuilds:
+  "@parcel/watcher": false
+  "@swc/core": false
   esbuild: true
   sharp: true
   unrs-resolver: true
@@ -23,3 +25,7 @@ peerDependencyRules:
 
 minimumReleaseAgeExclude:
   - lucide-react@1.31.0
+  - icu-minify@4.13.6
+  - next-intl-swc-plugin-extractor@4.13.6
+  - next-intl@4.13.6
+  - use-intl@4.13.6

@@ -1,0 +1,257 @@
+{
+  "common": {
+    "close": "Fermer",
+    "notifications": "Notifications",
+    "dismissNotification": "Masquer la notification",
+    "clearSelection": "Effacer la sélection",
+    "openSuggestions": "Ouvrir les suggestions",
+    "localeSelector": {
+      "label": "Langue",
+      "en-US": "English (United States)",
+      "fr-FR": "Français (France)"
+    }
+  },
+  "home": {
+    "marketIntelligence": "Intelligence de marché",
+    "badge": "Ressources de conception",
+    "title": "Espace de travail Dexera",
+    "description": "L'espace produit est en cours de développement. Le système d'interface est disponible séparément pour examiner les composants, les modèles de données, les états et les interactions.",
+    "openUi": "Ouvrir le système d'interface"
+  },
+  "metadata": {
+    "site": {
+      "title": "Dexera · Espace d'intelligence FX",
+      "description": "Recherche Forex déterministe avec provenance et contexte de marché explicable."
+    },
+    "home": {
+      "title": "Dexera",
+      "description": "Recherche de marché déterministe avec provenance et contexte explicable."
+    },
+    "ui": {
+      "title": "Système d'interface Dexera",
+      "description": "Présentation du système de conception Dexera et des interactions de l'Explorateur FX."
+    }
+  },
+  "ui": {
+    "brandTagline": "INTELLIGENCE DE MARCHÉ",
+    "navigation": {
+      "primary": "Principale",
+      "workspace": "Espace de travail",
+      "today": "Aujourd'hui",
+      "fxExplorer": "Explorateur FX",
+      "savedResearch": "Recherches enregistrées",
+      "system": "Système",
+      "settings": "Paramètres",
+      "uiGuide": "Guide de l'interface",
+      "uiSystem": "Système d'interface",
+      "notificationsUnavailable": "Les notifications ne sont pas encore disponibles",
+      "open": "Ouvrir la navigation",
+      "drawerTitle": "Navigation Dexera",
+      "drawerDescription": "Sections de l'espace de recherche",
+      "close": "Fermer la navigation"
+    },
+    "overview": {
+      "designSystem": "Système de conception",
+      "title": "Contexte du marché FX",
+      "description": "Repérez les paires qui méritent votre attention, puis examinez les preuves, la fraîcheur et l'incertitude derrière chaque mouvement.",
+      "methodology": "Méthodologie",
+      "methodologyTitle": "Explicable par construction",
+      "methodologyDescription": "Dexera utilise des preuves inspectables et ne présente jamais de prédiction ni de recommandation personnalisée.",
+      "evidenceTitle": "Les preuves avant les prédictions.",
+      "evidenceDescription": "Chaque facteur comporte une source, un horodatage, un niveau de confiance et une mention d'incertitude.",
+      "freshnessTitle": "La fraîcheur reste visible.",
+      "freshnessDescription": "Les résultats retardés, obsolètes, partiels et indisponibles restent des résultats valides.",
+      "showError": "Afficher l'état d'erreur",
+      "save": "Enregistrer l'écran",
+      "savedTitle": "Écran enregistré",
+      "savedDescription": "Vos paramètres de l'Explorateur FX ont été enregistrés localement.",
+      "metrics": "Indicateurs de marché",
+      "pairsAdvancing": "Paires en hausse",
+      "breadth": "Amplitude de {percent}",
+      "largestMove": "Plus fort mouvement",
+      "freshCoverage": "Couverture fraîche",
+      "delayed": "{count, plural, one {# retardée} other {# retardées}}",
+      "evidenceRefs": "Références",
+      "unavailable": "{count, plural, one {# indisponible} other {# indisponibles}}"
+    },
+    "explorer": {
+      "views": "Vues de recherche",
+      "explorer": "Explorateur",
+      "movers": "Mouvements",
+      "watchlist": "Liste de suivi",
+      "moversUnavailable": "Les mouvements ne sont pas encore disponibles.",
+      "watchlistUnavailable": "Les recherches enregistrées ne sont pas encore disponibles.",
+      "controls": "Commandes de l'Explorateur FX",
+      "table": "Données de recherche FX déterministes"
+    },
+    "filters": {
+      "findPair": "Rechercher une paire de devises",
+      "findPairPlaceholder": "Rechercher une paire…",
+      "noMatch": "Aucune paire correspondante.",
+      "marketSession": "Session de marché",
+      "allSessions": "Toutes les sessions",
+      "europe": "Europe",
+      "americas": "Amériques",
+      "asiaPacific": "Asie-Pacifique",
+      "filters": "Filtres",
+      "title": "Filtrer l'univers de test",
+      "description": "Recherchez des facteurs et des symboles sans masquer la qualité des données.",
+      "searchRows": "Rechercher dans les lignes",
+      "searchPlaceholder": "Paire ou facteur crédible",
+      "includeDelayed": "Inclure les observations retardées",
+      "liveUnavailable": "Données fournisseur en direct (indisponibles)"
+    },
+    "settings": {
+      "compact": "Compact",
+      "autoRefresh": "Actualisation automatique",
+      "scenario": "Scénario de test"
+    },
+    "scenarios": {
+      "ready": "Prêt",
+      "loading": "Chargement",
+      "empty": "Vide",
+      "error": "Erreur",
+      "stale": "Obsolète",
+      "partial": "Partiel",
+      "unavailable": "Indisponible",
+      "insufficient": "Données insuffisantes"
+    },
+    "grid": {
+      "staleNotice": "Ce scénario utilise des observations au-delà du seuil de fraîcheur.",
+      "partialNotice": "Ce scénario présente une couverture partielle des preuves ; la confiance est volontairement limitée.",
+      "sortBy": "Trier par {column}",
+      "openDetails": "Ouvrir les détails de {instrument}",
+      "selectAll": "Sélectionner toutes les lignes de cette page",
+      "selectRow": "Sélectionner {instrument}",
+      "selection": "{selected} sélectionnée(s) · {pairs} paires",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "columns": "Colonnes",
+      "visibleColumns": "Colonnes visibles"
+    },
+    "states": {
+      "loadingTitle": "Chargement du contexte de test",
+      "loadingDescription": "Préparation de la vue de marché déterministe.",
+      "emptyTitle": "Aucune paire ne correspond à ces filtres",
+      "emptyDescription": "Effacez un filtre ou choisissez un univers de marché plus large.",
+      "errorTitle": "La vue de recherche n'a pas pu être préparée",
+      "errorDescription": "Ce scénario de test illustre volontairement une erreur récupérable.",
+      "unavailableTitle": "Le contexte de marché est indisponible",
+      "unavailableDescription": "Aucune preuve sous licence sûre n'est disponible pour ce scénario.",
+      "insufficientTitle": "Données insuffisantes",
+      "insufficientDescription": "Dexera ne déduira aucun facteur sans suffisamment de preuves inspectables."
+    },
+    "columns": {
+      "pair": "Paire",
+      "price": "Prix",
+      "change": "Variation",
+      "range": "Position",
+      "volatility": "Volatilité",
+      "confidence": "Confiance",
+      "freshness": "Fraîcheur",
+      "actions": "Actions"
+    },
+    "actions": {
+      "forPair": "Actions pour {instrument}",
+      "inspectEvidence": "Examiner les preuves",
+      "addWatchlist": "Ajouter à la liste de suivi",
+      "addedTitle": "{instrument} ajoutée à la liste de suivi",
+      "addedDescription": "Enregistrée localement pour cet aperçu déterministe."
+    },
+    "status": {
+      "fixture": "Données de test",
+      "fresh": "Fraîche",
+      "delayed": "Retardée",
+      "stale": "Obsolète",
+      "partial": "Partielle",
+      "unavailable": "Indisponible",
+      "market_closed": "Marché fermé",
+      "insufficient_data": "Données insuffisantes"
+    },
+    "confidence": {
+      "low": "Faible",
+      "medium": "Moyenne",
+      "high": "Élevée"
+    },
+    "detail": {
+      "fallbackTitle": "Intelligence sur la paire",
+      "description": "Preuves et incertitudes de test inspectables.",
+      "close": "Fermer les détails",
+      "credibleDriver": "Facteur crédible",
+      "uncertainty": "Incertitude : {text}",
+      "summary": "Synthèse des preuves",
+      "confidence": "Confiance",
+      "evidence": "Preuves",
+      "references": "{count, plural, one {# référence} other {# références}}",
+      "provenance": "Provenance",
+      "observed": "Observé",
+      "source": "Source"
+    },
+    "fixtureSummaries": {
+      "EUR_USD": {
+        "driver": "Faiblesse générale du dollar après l'ouverture européenne",
+        "uncertainty": "Plusieurs observations de test concordantes"
+      },
+      "GBP_USD": {
+        "driver": "La livre progresse avec l'amélioration de l'appétit pour le risque",
+        "uncertainty": "Les preuves liées au différentiel de taux sont inchangées"
+      },
+      "USD_JPY": {
+        "driver": "La compression des rendements soutient le yen dans les données de test",
+        "uncertainty": "La dernière observation est retardée de neuf minutes"
+      },
+      "AUD_USD": {
+        "driver": "Les devises liées aux matières premières rebondissent depuis leurs plus bas",
+        "uncertainty": "Les preuves sur les matières premières sont mitigées"
+      },
+      "USD_CAD": {
+        "driver": "Le dollar canadien se renforce avec le secteur de l'énergie",
+        "uncertainty": "La couverture des catalyseurs nationaux est limitée"
+      },
+      "NZD_USD": {
+        "driver": "Les devises sensibles au risque évoluent de concert",
+        "uncertainty": "Une source d'appui est indisponible"
+      },
+      "EUR_GBP": {
+        "driver": "Les anticipations relatives de taux européens restent stables",
+        "uncertainty": "Le mouvement est faible par rapport à la fourchette récente"
+      },
+      "EUR_JPY": {
+        "driver": "La paire reflète des mouvements opposés de l'euro et du yen",
+        "uncertainty": "L'âge de l'observation dépasse le seuil de fraîcheur"
+      },
+      "GBP_JPY": {
+        "driver": "La force du yen l'emporte sur la hausse de la livre",
+        "uncertainty": "La volatilité intrajournalière reste élevée"
+      },
+      "AUD_JPY": {
+        "driver": "La demande défensive de yen domine la paire",
+        "uncertainty": "Aucun catalyseur unique n'explique l'ensemble du mouvement"
+      },
+      "EUR_CHF": {
+        "driver": "Conditions de marché croisées calmes dans le jeu de données",
+        "uncertainty": "Le scénario de marché fermé limite l'interprétation"
+      },
+      "USD_CHF": {
+        "driver": "La faiblesse du dollar est le facteur commun dominant",
+        "uncertainty": "La demande de valeur refuge n'est pas confirmée indépendamment"
+      },
+      "GBP_CHF": {
+        "driver": "Aucune explication actuelle disponible",
+        "uncertainty": "Les preuves de test requises sont indisponibles"
+      },
+      "AUD_NZD": {
+        "driver": "Les anticipations relatives sur les données régionales progressent",
+        "uncertainty": "Le signal reste dans la fourchette normale de la session"
+      },
+      "EUR_AUD": {
+        "driver": "La force de l'euro dépasse le rebond des devises liées aux matières premières",
+        "uncertainty": "Une observation est retardée"
+      },
+      "CAD_JPY": {
+        "driver": "La demande de yen compense le contexte favorable de l'énergie",
+        "uncertainty": "Les facteurs pointent dans des directions opposées"
+      }
+    }
+  }
+}

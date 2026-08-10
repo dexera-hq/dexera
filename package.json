@@ -22,7 +22,7 @@
     "test:scripts": "node --test scripts/*.test.mjs",
     "test:rust": "rustup run 1.97.1 cargo test --workspace --locked",
     "check": "pnpm format:check && pnpm toolchain:check && pnpm lint && pnpm typecheck && pnpm test && pnpm contracts:validate && pnpm contracts:check && pnpm db:validate",
-    "ci": "pnpm check && pnpm toolchain:runtime:check && pnpm build && pnpm test:e2e && pnpm rust:wasm && pnpm rust:wasm:test",
+    "ci": "pnpm check && pnpm toolchain:runtime:check && DEXERA_PUBLIC_ORIGIN=https://dexera.invalid pnpm build && pnpm test:e2e && pnpm rust:wasm && pnpm rust:wasm:test",
     "ui:boundary": "node scripts/check-ui-boundary.mjs",
     "toolchain:check": "node scripts/verify-toolchain.mjs",
     "toolchain:runtime:check": "node scripts/verify-wasm-pack.mjs",

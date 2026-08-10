@@ -9,6 +9,16 @@ import { describe, expect, it, vi } from "vitest";
 import worker, { createMarketJob } from "../src/index";
 
 describe("Worker foundation", () => {
+  it("negotiates the locale-neutral root without affecting localized assets", async () => {
+    const root = await exports.default.fetch("https://dexera.local/?from=root", {
+      headers: { "accept-language": "fr-CA" },
+      redirect: "manual",
+    });
+    expect(root.status).toBe(307);
+    expect(root.headers.get("location")).toBe("https://dexera.local/fr-FR/?from=root");
+    expect(root.headers.get("cache-control")).toBe("private, no-store");
+  });
+
   it("serves the private same-origin health envelope", async () => {
     const response = await exports.default.fetch("https://dexera.local/api/v1/health");
     expect(response.status).toBe(200);

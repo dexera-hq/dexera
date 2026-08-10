@@ -1,7 +1,8 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import type { DataGridDensity, DataGridScenario } from "@/components/patterns/data-grid-types";
-import { scenarioItems, scenarioOptions } from "@/components/patterns/fx-explorer-data";
 import {
   Select,
   SelectContent,
@@ -30,10 +31,25 @@ function FxExplorerSettings({
   onAutoRefreshChange,
   onScenarioChange,
 }: FxExplorerSettingsProps) {
+  const t = useTranslations("ui.settings");
+  const scenarios = useTranslations("ui.scenarios");
+  const scenarioOptions: { value: DataGridScenario; label: string }[] = [
+    { value: "ready", label: scenarios("ready") },
+    { value: "loading", label: scenarios("loading") },
+    { value: "empty", label: scenarios("empty") },
+    { value: "error", label: scenarios("error") },
+    { value: "stale", label: scenarios("stale") },
+    { value: "partial", label: scenarios("partial") },
+    { value: "unavailable", label: scenarios("unavailable") },
+    { value: "insufficient", label: scenarios("insufficient") },
+  ];
+  const scenarioItems = Object.fromEntries(
+    scenarioOptions.map((option) => [option.value, option.label]),
+  ) as Record<DataGridScenario, string>;
   return (
     <>
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        Compact
+        {t("compact")}
         <Switch
           checked={density === "compact"}
           onCheckedChange={(checked) => {
@@ -43,7 +59,7 @@ function FxExplorerSettings({
         />
       </label>
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        Auto-refresh
+        {t("autoRefresh")}
         <Switch checked={autoRefresh} onCheckedChange={onAutoRefreshChange} size="sm" />
       </label>
       <Select
@@ -55,12 +71,12 @@ function FxExplorerSettings({
           }
         }}
       >
-        <SelectTrigger aria-label="Fixture scenario" className="min-w-40">
+        <SelectTrigger aria-label={t("scenario")} className="min-w-40">
           <SelectValue />
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false} align="end">
           <SelectGroup>
-            <SelectLabel>Fixture scenario</SelectLabel>
+            <SelectLabel>{t("scenario")}</SelectLabel>
             {scenarioOptions.map((option) => (
               <SelectItem key={option.value} value={option.value}>
                 {option.label}

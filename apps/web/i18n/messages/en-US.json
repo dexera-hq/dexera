@@ -1,0 +1,257 @@
+{
+  "common": {
+    "close": "Close",
+    "notifications": "Notifications",
+    "dismissNotification": "Dismiss notification",
+    "clearSelection": "Clear selection",
+    "openSuggestions": "Open suggestions",
+    "localeSelector": {
+      "label": "Language",
+      "en-US": "English (United States)",
+      "fr-FR": "Français (France)"
+    }
+  },
+  "home": {
+    "marketIntelligence": "Market intelligence",
+    "badge": "Design resources",
+    "title": "Dexera workspace",
+    "description": "The product workspace is under development. The UI system is available separately for reviewing components, data patterns, states, and interactions.",
+    "openUi": "Open UI system"
+  },
+  "metadata": {
+    "site": {
+      "title": "Dexera · FX intelligence workspace",
+      "description": "Deterministic, provenance-aware Forex research and explainable market context."
+    },
+    "home": {
+      "title": "Dexera",
+      "description": "Deterministic, provenance-aware market research and explainable context."
+    },
+    "ui": {
+      "title": "Dexera UI system",
+      "description": "Dexera design-system and FX Explorer interaction showcase."
+    }
+  },
+  "ui": {
+    "brandTagline": "MARKET INTELLIGENCE",
+    "navigation": {
+      "primary": "Primary",
+      "workspace": "Workspace",
+      "today": "Today",
+      "fxExplorer": "FX Explorer",
+      "savedResearch": "Saved research",
+      "system": "System",
+      "settings": "Settings",
+      "uiGuide": "UI guide",
+      "uiSystem": "UI system",
+      "notificationsUnavailable": "Notifications are not available yet",
+      "open": "Open navigation",
+      "drawerTitle": "Dexera navigation",
+      "drawerDescription": "Research workspace sections",
+      "close": "Close navigation"
+    },
+    "overview": {
+      "designSystem": "Design system",
+      "title": "FX market context",
+      "description": "Find the pairs that deserve attention, then inspect the evidence, freshness, and uncertainty behind each move.",
+      "methodology": "Methodology",
+      "methodologyTitle": "Explainable by construction",
+      "methodologyDescription": "Dexera uses inspectable evidence and never presents a prediction or personalized recommendation.",
+      "evidenceTitle": "Evidence over predictions.",
+      "evidenceDescription": "Every driver carries a source, timestamp, confidence, and uncertainty statement.",
+      "freshnessTitle": "Freshness stays visible.",
+      "freshnessDescription": "Delayed, stale, partial, and unavailable results remain valid outcomes.",
+      "showError": "Show error state",
+      "save": "Save screen",
+      "savedTitle": "Screen saved",
+      "savedDescription": "Your FX Explorer settings were saved locally.",
+      "metrics": "Market metrics",
+      "pairsAdvancing": "Pairs advancing",
+      "breadth": "{percent} breadth",
+      "largestMove": "Largest move",
+      "freshCoverage": "Fresh coverage",
+      "delayed": "{count, plural, one {# delayed} other {# delayed}}",
+      "evidenceRefs": "Evidence refs",
+      "unavailable": "{count, plural, one {# unavailable} other {# unavailable}}"
+    },
+    "explorer": {
+      "views": "Research views",
+      "explorer": "Explorer",
+      "movers": "Movers",
+      "watchlist": "Watchlist",
+      "moversUnavailable": "Movers are not available yet.",
+      "watchlistUnavailable": "Saved research is not available yet.",
+      "controls": "FX Explorer controls",
+      "table": "Deterministic FX market research fixtures"
+    },
+    "filters": {
+      "findPair": "Find a currency pair",
+      "findPairPlaceholder": "Find a pair…",
+      "noMatch": "No matching pair.",
+      "marketSession": "Market session",
+      "allSessions": "All sessions",
+      "europe": "Europe",
+      "americas": "Americas",
+      "asiaPacific": "Asia-Pacific",
+      "filters": "Filters",
+      "title": "Filter the fixture universe",
+      "description": "Search drivers and pair symbols without hiding data quality.",
+      "searchRows": "Search rows",
+      "searchPlaceholder": "Pair or credible driver",
+      "includeDelayed": "Include delayed observations",
+      "liveUnavailable": "Live provider data (unavailable)"
+    },
+    "settings": {
+      "compact": "Compact",
+      "autoRefresh": "Auto-refresh",
+      "scenario": "Fixture scenario"
+    },
+    "scenarios": {
+      "ready": "Ready",
+      "loading": "Loading",
+      "empty": "Empty",
+      "error": "Error",
+      "stale": "Stale",
+      "partial": "Partial",
+      "unavailable": "Unavailable",
+      "insufficient": "Insufficient data"
+    },
+    "grid": {
+      "staleNotice": "This scenario uses observations outside the freshness threshold.",
+      "partialNotice": "This scenario has partial evidence coverage; confidence is intentionally limited.",
+      "sortBy": "Sort by {column}",
+      "openDetails": "Open details for {instrument}",
+      "selectAll": "Select all rows on this page",
+      "selectRow": "Select {instrument}",
+      "selection": "{selected} selected · {pairs} pairs",
+      "previous": "Previous",
+      "next": "Next",
+      "columns": "Columns",
+      "visibleColumns": "Visible columns"
+    },
+    "states": {
+      "loadingTitle": "Loading fixture context",
+      "loadingDescription": "Preparing the deterministic market view.",
+      "emptyTitle": "No pairs match these filters",
+      "emptyDescription": "Clear a filter or choose a broader market universe.",
+      "errorTitle": "The research view could not be prepared",
+      "errorDescription": "The fixture scenario is intentionally demonstrating a recoverable failure.",
+      "unavailableTitle": "Market context is unavailable",
+      "unavailableDescription": "No licensed-safe evidence is available for this fixture scenario.",
+      "insufficientTitle": "Insufficient data",
+      "insufficientDescription": "Dexera will not infer a driver without enough inspectable evidence."
+    },
+    "columns": {
+      "pair": "Pair",
+      "price": "Price",
+      "change": "Change",
+      "range": "Range",
+      "volatility": "Volatility",
+      "confidence": "Confidence",
+      "freshness": "Freshness",
+      "actions": "Actions"
+    },
+    "actions": {
+      "forPair": "Actions for {instrument}",
+      "inspectEvidence": "Inspect evidence",
+      "addWatchlist": "Add to watchlist",
+      "addedTitle": "{instrument} added to watchlist",
+      "addedDescription": "Saved locally for this deterministic preview."
+    },
+    "status": {
+      "fixture": "Fixture data",
+      "fresh": "Fresh",
+      "delayed": "Delayed",
+      "stale": "Stale",
+      "partial": "Partial",
+      "unavailable": "Unavailable",
+      "market_closed": "Market closed",
+      "insufficient_data": "Insufficient data"
+    },
+    "confidence": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "detail": {
+      "fallbackTitle": "Pair intelligence",
+      "description": "Inspectable fixture evidence and uncertainty.",
+      "close": "Close details",
+      "credibleDriver": "Credible driver",
+      "uncertainty": "Uncertainty: {text}",
+      "summary": "Evidence summary",
+      "confidence": "Confidence",
+      "evidence": "Evidence",
+      "references": "{count, plural, one {# reference} other {# references}}",
+      "provenance": "Provenance",
+      "observed": "Observed",
+      "source": "Source"
+    },
+    "fixtureSummaries": {
+      "EUR_USD": {
+        "driver": "Broad dollar softness after the European open",
+        "uncertainty": "Multiple aligned fixture observations"
+      },
+      "GBP_USD": {
+        "driver": "Sterling bid alongside improved risk appetite",
+        "uncertainty": "Rate differential evidence is unchanged"
+      },
+      "USD_JPY": {
+        "driver": "Yield compression supports the yen in fixture data",
+        "uncertainty": "Latest observation is delayed by nine minutes"
+      },
+      "AUD_USD": {
+        "driver": "Commodity-linked currencies recover from session lows",
+        "uncertainty": "Commodity evidence is directionally mixed"
+      },
+      "USD_CAD": {
+        "driver": "Canadian dollar firms with the energy complex",
+        "uncertainty": "Domestic catalyst coverage is limited"
+      },
+      "NZD_USD": {
+        "driver": "Risk-sensitive currencies move together",
+        "uncertainty": "One supporting source is unavailable"
+      },
+      "EUR_GBP": {
+        "driver": "Relative European rate expectations remain stable",
+        "uncertainty": "Move is small relative to recent range"
+      },
+      "EUR_JPY": {
+        "driver": "Cross reflects opposing euro and yen fixture moves",
+        "uncertainty": "Observation age exceeds the freshness threshold"
+      },
+      "GBP_JPY": {
+        "driver": "Yen strength outweighs the sterling bid",
+        "uncertainty": "Intraday volatility remains elevated"
+      },
+      "AUD_JPY": {
+        "driver": "Defensive yen demand leads the cross",
+        "uncertainty": "No single catalyst explains the full move"
+      },
+      "EUR_CHF": {
+        "driver": "Quiet cross-market fixture conditions",
+        "uncertainty": "Market-closed scenario limits interpretation"
+      },
+      "USD_CHF": {
+        "driver": "Dollar softness is the dominant shared factor",
+        "uncertainty": "Safe-haven demand is not independently confirmed"
+      },
+      "GBP_CHF": {
+        "driver": "No current explanation available",
+        "uncertainty": "Required fixture evidence is unavailable"
+      },
+      "AUD_NZD": {
+        "driver": "Relative regional data expectations edge higher",
+        "uncertainty": "Signal remains inside the normal session range"
+      },
+      "EUR_AUD": {
+        "driver": "Euro strength exceeds the commodity-currency recovery",
+        "uncertainty": "One observation is delayed"
+      },
+      "CAD_JPY": {
+        "driver": "Yen demand offsets supportive energy context",
+        "uncertainty": "Drivers point in opposing directions"
+      }
+    }
+  }
+}

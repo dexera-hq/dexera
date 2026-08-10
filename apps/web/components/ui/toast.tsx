@@ -19,11 +19,22 @@ interface ToastApi {
   dismiss: (id: string) => void;
 }
 
-function ToastProvider({ children }: { children: React.ReactNode }) {
+interface ToastLabels {
+  notifications: string;
+  dismissNotification: string;
+}
+
+function ToastProvider({
+  children,
+  labels = { notifications: "Notifications", dismissNotification: "Dismiss notification" },
+}: {
+  children: React.ReactNode;
+  labels?: ToastLabels;
+}) {
   return (
     <ToastPrimitive.Provider limit={4} timeout={5000}>
       {children}
-      <ToastViewport />
+      <ToastViewport labels={labels} />
     </ToastPrimitive.Provider>
   );
 }
@@ -50,7 +61,7 @@ const toneIcon = {
   error: CircleAlert,
 } as const;
 
-function ToastViewport() {
+function ToastViewport({ labels }: { labels: ToastLabels }) {
   const manager = ToastPrimitive.useToastManager();
   const { toasts } = manager;
   const reduceMotion = useReducedMotion();
@@ -58,7 +69,7 @@ function ToastViewport() {
   return (
     <ToastPrimitive.Portal>
       <ToastPrimitive.Viewport
-        aria-label="Notifications"
+        aria-label={labels.notifications}
         className="fixed right-3 bottom-3 z-[80] flex w-[min(24rem,calc(100vw-1.5rem))] flex-col-reverse gap-2 outline-none"
       >
         {toasts.map((toast) => {
@@ -89,7 +100,7 @@ function ToastViewport() {
                 </div>
                 <button
                   type="button"
-                  aria-label="Dismiss notification"
+                  aria-label={labels.dismissNotification}
                   onClick={() => {
                     manager.close(toast.id);
                   }}
@@ -107,4 +118,4 @@ function ToastViewport() {
 }
 
 export { ToastProvider, useToast };
-export type { ToastApi, ToastInput, ToastTone };
+export type { ToastApi, ToastInput, ToastLabels, ToastTone };
