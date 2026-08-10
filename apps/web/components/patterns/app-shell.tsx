@@ -1,51 +1,55 @@
 "use client";
 
-import { DialogContent, DialogRoot, DialogTrigger } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { MarketTable } from "@/components/patterns/market-table";
-import { StatusBadge } from "@/components/patterns/status-badge";
+import * as React from "react";
+
+import {
+  DashboardHeader,
+  DesktopSidebar,
+  MobileNavigation,
+} from "@/components/patterns/app-navigation";
+import { type DataGridScenario } from "@/components/patterns/data-grid";
+import { FxDetailDrawer } from "@/components/patterns/fx-detail-drawer";
+import { FxExplorer } from "@/components/patterns/fx-explorer";
+import type { FxRow } from "@/components/patterns/fx-explorer-data";
+import { MarketOverview } from "@/components/patterns/market-overview";
 
 export function AppShell() {
+  const [scenario, setScenario] = React.useState<DataGridScenario>("ready");
+  const [selectedRow, setSelectedRow] = React.useState<FxRow | null>(null);
+  const [detailOpen, setDetailOpen] = React.useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
+
+  const openDetails = React.useCallback((row: FxRow) => {
+    setSelectedRow(row);
+    setDetailOpen(true);
+  }, []);
+
   return (
-    <div className="shell">
-      <header className="shell-header">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Dexera
-        </div>
-        <StatusBadge status="fixture" />
-      </header>
-      <main className="shell-main">
-        <p className="eyebrow">Application foundation · fixture data</p>
-        <h1 className="hero-title">Markets, made legible.</h1>
-        <p className="hero-copy">
-          A compact, provenance-first shell for deterministic market intelligence. Live market data
-          and product workflows are deliberately outside this foundation.
-        </p>
-        <div className="toolbar">
-          <DialogRoot>
-            <DialogTrigger>Inspect foundation</DialogTrigger>
-            <DialogContent
-              title="Buildable, not connected"
-              description="The shell uses licensed-safe fixtures and exposes no vendor, broker, or public market-data integration."
-            />
-          </DialogRoot>
-          <Button onClick={() => document.getElementById("market-fixtures")?.focus()}>
-            View fixture table
-          </Button>
-        </div>
-        <section className="panel" aria-labelledby="market-fixtures">
-          <div className="panel-header">
-            <h2 className="panel-title" id="market-fixtures" tabIndex={-1}>
-              Market fixture states
-            </h2>
-            <span className="numeric" aria-label="One instrument">
-              01 instrument
-            </span>
-          </div>
-          <MarketTable />
-        </section>
-      </main>
+    <div className="min-h-dvh bg-background lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)]">
+      <DesktopSidebar />
+
+      <div className="min-w-0">
+        <DashboardHeader
+          onOpenNavigation={() => {
+            setMobileNavOpen(true);
+          }}
+        />
+        <main className="mx-auto w-full max-w-[96rem] p-3 md:p-5">
+          <MarketOverview
+            onPreviewError={() => {
+              setScenario("error");
+            }}
+          />
+          <FxExplorer
+            scenario={scenario}
+            onScenarioChange={setScenario}
+            onOpenDetails={openDetails}
+          />
+        </main>
+      </div>
+
+      <FxDetailDrawer row={selectedRow} open={detailOpen} onOpenChange={setDetailOpen} />
+      <MobileNavigation open={mobileNavOpen} onOpenChange={setMobileNavOpen} />
     </div>
   );
 }

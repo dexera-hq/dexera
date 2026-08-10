@@ -39,6 +39,8 @@ pnpm run ci
 Run `pnpm dev` to start the Next.js and Worker development processes. The web shell is served by
 Next.js during UI work; the Worker exposes `GET /api/v1/health` and serves the static export through
 Wrangler after `pnpm build`. Local Cloudflare state is disposable and stored under `.wrangler`.
+See [apps/web/README.md](./apps/web/README.md) for UI ownership, tokens, accessibility, motion, and
+selective shadcn update rules.
 
 ## Repository layout
 

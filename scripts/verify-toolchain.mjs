@@ -38,6 +38,15 @@ assertEqual(".nvmrc", (await read(".nvmrc")).trim(), policy.tools.node.version);
 
 const packageVersions = new Map([
   ["Next.js", [webPackage.dependencies.next, policy.tools.next.version]],
+  ["Base UI", [webPackage.dependencies["@base-ui/react"], policy.tools["base-ui"].version]],
+  ["Tailwind CSS", [webPackage.devDependencies.tailwindcss, policy.tools.tailwindcss.version]],
+  [
+    "TanStack Table",
+    [webPackage.dependencies["@tanstack/react-table"], policy.tools["tanstack-table"].version],
+  ],
+  ["shadcn CLI", [webPackage.devDependencies.shadcn, policy.tools.shadcn.version]],
+  ["Motion", [webPackage.dependencies.motion, policy.tools.motion.version]],
+  ["Playwright", [webPackage.devDependencies["@playwright/test"], policy.tools.playwright.version]],
   [
     "Node types (web)",
     [webPackage.devDependencies["@types/node"], policy.tools["node-types"].version],

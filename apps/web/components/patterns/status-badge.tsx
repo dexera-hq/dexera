@@ -1,21 +1,40 @@
-import { cn } from "@/lib/utils";
+import {
+  Ban,
+  CheckCircle2,
+  CircleAlert,
+  CircleDashed,
+  Clock3,
+  Database,
+  MinusCircle,
+  TriangleAlert,
+} from "lucide-react";
 
-const statusCopy = {
-  fixture: { symbol: "◇", label: "Fixture data", tone: "neutral" },
-  fresh: { symbol: "↑", label: "Fresh", tone: "positive" },
-  delayed: { symbol: "!", label: "Delayed", tone: "warning" },
-  stale: { symbol: "↓", label: "Stale", tone: "warning" },
-  unavailable: { symbol: "×", label: "Unavailable", tone: "negative" },
-  market_closed: { symbol: "–", label: "Market closed", tone: "neutral" },
-} as const;
+import { Badge, type BadgeProps } from "@/components/ui/badge";
 
-export function StatusBadge({ status }: { status: keyof typeof statusCopy }) {
-  const copy = statusCopy[status];
+const statusConfig = {
+  fixture: { label: "Fixture data", variant: "neutral", icon: Database },
+  fresh: { label: "Fresh", variant: "positive", icon: CheckCircle2 },
+  delayed: { label: "Delayed", variant: "warning", icon: Clock3 },
+  stale: { label: "Stale", variant: "warning", icon: TriangleAlert },
+  partial: { label: "Partial", variant: "warning", icon: CircleDashed },
+  unavailable: { label: "Unavailable", variant: "negative", icon: Ban },
+  market_closed: { label: "Market closed", variant: "neutral", icon: MinusCircle },
+  insufficient_data: { label: "Insufficient data", variant: "outline", icon: CircleAlert },
+} as const satisfies Record<
+  string,
+  { label: string; variant: NonNullable<BadgeProps["variant"]>; icon: typeof Database }
+>;
+
+export type Status = keyof typeof statusConfig;
+
+export function StatusBadge({ status }: { status: Status }) {
+  const config = statusConfig[status];
+  const Icon = config.icon;
+
   return (
-    <span className={cn("status-badge", `status-${copy.tone}`)} data-status={status}>
-      <span aria-hidden="true" className="status-dot" />
-      <span aria-hidden="true">{copy.symbol}</span>
-      {copy.label}
-    </span>
+    <Badge variant={config.variant} data-status={status}>
+      <Icon aria-hidden="true" />
+      {config.label}
+    </Badge>
   );
 }

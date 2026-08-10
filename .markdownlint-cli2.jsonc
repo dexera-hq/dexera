@@ -11,5 +11,8 @@
     "!**/dist/**",
     "!**/out/**",
     "!**/target/**",
+    "!**/playwright-report/**",
+    "!**/test-results/**",
+    "!**/.context/**",
   ],
 }

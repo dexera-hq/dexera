@@ -1,0 +1,118 @@
+"use client";
+
+import * as React from "react";
+import {
+  getCoreRowModel,
+  getFilteredRowModel,
+  getPaginationRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type RowSelectionState,
+  type SortingState,
+  type VisibilityState,
+} from "@tanstack/react-table";
+
+import type { DataGridColumn } from "@/components/patterns/data-grid-types";
+import { Checkbox } from "@/components/ui/checkbox";
+
+interface UseDataGridOptions<TData> {
+  data: TData[];
+  columns: DataGridColumn<TData>[];
+  getRowId: (row: TData) => string;
+  filterText: string;
+  onSelectionChange?: (count: number) => void;
+}
+
+function getSearchValue<TData>(column: DataGridColumn<TData>, row: TData): string {
+  if (column.filterValue) {
+    return column.filterValue(row);
+  }
+  const value = column.sortValue?.(row);
+  return typeof value === "number" ? value.toString() : (value ?? "");
+}
+
+function useDataGrid<TData>({
+  data,
+  columns,
+  getRowId,
+  filterText,
+  onSelectionChange,
+}: UseDataGridOptions<TData>) {
+  const [sorting, setSorting] = React.useState<SortingState>([]);
+  const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
+  const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({});
+
+  const columnDefinitions = React.useMemo<ColumnDef<TData>[]>(
+    () => [
+      {
+        id: "select",
+        enableSorting: false,
+        enableHiding: false,
+        header: ({ table }) => (
+          <Checkbox
+            aria-label="Select all rows on this page"
+            checked={table.getIsAllPageRowsSelected()}
+            onCheckedChange={(checked) => {
+              table.toggleAllPageRowsSelected(checked);
+            }}
+          />
+        ),
+        cell: ({ row }) => (
+          <Checkbox
+            aria-label={`Select ${getRowId(row.original)}`}
+            checked={row.getIsSelected()}
+            onCheckedChange={(checked) => {
+              row.toggleSelected(checked);
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+            }}
+          />
+        ),
+      },
+      ...columns.map<ColumnDef<TData>>((column) => ({
+        id: column.id,
+        accessorFn: column.sortValue ?? column.filterValue ?? (() => ""),
+        enableSorting: column.sortable !== false,
+        enableHiding: column.hideable !== false,
+        header: column.header,
+        cell: ({ row }) => column.accessor(row.original),
+      })),
+    ],
+    [columns, getRowId],
+  );
+
+  // TanStack Table returns callbacks the React Compiler cannot safely memoize.
+  // eslint-disable-next-line react-hooks/incompatible-library -- Callbacks stay local to this hook.
+  const table = useReactTable({
+    data,
+    columns: columnDefinitions,
+    getRowId,
+    getCoreRowModel: getCoreRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    globalFilterFn: (row, _columnId, value: string) =>
+      columns.some((column) =>
+        getSearchValue(column, row.original)
+          .toLocaleLowerCase()
+          .includes(value.toLocaleLowerCase()),
+      ),
+    onSortingChange: setSorting,
+    onRowSelectionChange: (updater) => {
+      setRowSelection((current) => {
+        const next = typeof updater === "function" ? updater(current) : updater;
+        onSelectionChange?.(Object.values(next).filter(Boolean).length);
+        return next;
+      });
+    },
+    onColumnVisibilityChange: setColumnVisibility,
+    state: { sorting, rowSelection, columnVisibility, globalFilter: filterText },
+    initialState: { pagination: { pageSize: 6 } },
+  });
+
+  return { table, selectionCount: Object.keys(rowSelection).length };
+}
+
+export { useDataGrid };

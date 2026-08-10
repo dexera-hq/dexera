@@ -1,16 +1,27 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { DialogContent, DialogRoot, DialogTrigger } from "@/components/ui/dialog";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 describe("Dialog", () => {
   it("has an accessible name, closes with Escape, and restores focus", async () => {
     const user = userEvent.setup();
     render(
-      <DialogRoot>
-        <DialogTrigger>Open details</DialogTrigger>
-        <DialogContent title="Foundation details" description="Fixture-backed application shell." />
-      </DialogRoot>,
+      <Dialog>
+        <DialogTrigger render={<Button />}>Open details</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Foundation details</DialogTitle>
+          <DialogDescription>Fixture-backed application shell.</DialogDescription>
+        </DialogContent>
+      </Dialog>,
     );
 
     const trigger = screen.getByRole("button", { name: "Open details" });

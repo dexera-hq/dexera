@@ -4,6 +4,8 @@ node_modules
 out
 dist
 coverage
+playwright-report
+test-results
 target
 .wrangler
 pnpm-lock.yaml
