@@ -23,6 +23,13 @@ interface DataGridTableProps<TData> {
   onRowActivate?: (row: TData) => void;
 }
 
+const interactiveSelector =
+  'a, button, input, select, textarea, [contenteditable="true"], [role="button"], [role="checkbox"], [role="link"], [role="menuitem"], [role="switch"]';
+
+function isInteractiveTarget(target: EventTarget | null) {
+  return target instanceof Element && target.closest(interactiveSelector) !== null;
+}
+
 function DataGridTable<TData>({
   table,
   columns,
@@ -78,11 +85,17 @@ function DataGridTable<TData>({
             data-state={row.getIsSelected() ? "selected" : undefined}
             tabIndex={onRowActivate ? 0 : undefined}
             aria-label={onRowActivate ? `Open details for ${getRowId(row.original)}` : undefined}
-            onClick={() => {
-              onRowActivate?.(row.original);
+            onClick={(event) => {
+              if (!isInteractiveTarget(event.target)) {
+                onRowActivate?.(row.original);
+              }
             }}
             onKeyDown={(event) => {
-              if (onRowActivate && (event.key === "Enter" || event.key === " ")) {
+              if (
+                !isInteractiveTarget(event.target) &&
+                onRowActivate &&
+                (event.key === "Enter" || event.key === " ")
+              ) {
                 event.preventDefault();
                 onRowActivate(row.original);
               }

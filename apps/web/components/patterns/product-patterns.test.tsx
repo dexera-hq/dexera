@@ -1,11 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FxExplorerSettings } from "@/components/patterns/fx-explorer-settings";
+import { useFxMarketColumns } from "@/components/patterns/fx-market-columns";
+import { MarketOverview } from "@/components/patterns/market-overview";
 import { MetricCard } from "@/components/patterns/metric-card";
 import { StatusBadge } from "@/components/patterns/status-badge";
+import { ToastProvider } from "@/components/ui/toast";
 
 describe("Dexera product patterns", () => {
   it("communicates all research states without relying on color", () => {
@@ -63,5 +66,24 @@ describe("Dexera product patterns", () => {
       />,
     );
     expect(compactSwitch).not.toBeChecked();
+  });
+
+  it("derives freshness metrics from the deterministic fixture", () => {
+    render(
+      <ToastProvider>
+        <MarketOverview onPreviewError={vi.fn()} />
+      </ToastProvider>,
+    );
+
+    const freshnessCard = screen.getByText("Fresh coverage").closest("article");
+    expect(freshnessCard).toHaveTextContent("10 / 16");
+    expect(freshnessCard).toHaveTextContent("2 delayed");
+  });
+
+  it("keeps freshness visible in the FX market grid", () => {
+    const { result } = renderHook(() => useFxMarketColumns(vi.fn()));
+    expect(result.current.find((column) => column.id === "freshness")).toMatchObject({
+      hideable: false,
+    });
   });
 });

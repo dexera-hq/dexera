@@ -3,6 +3,7 @@
 import { BarChart3, Gauge, Info, RefreshCw, Save, ShieldCheck, TrendingUp } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 
+import { fxRows } from "@/components/patterns/fx-explorer-data";
 import { MetricCard } from "@/components/patterns/metric-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
+
+const freshCount = fxRows.filter((row) => row.freshness === "fresh").length;
+const delayedCount = fxRows.filter((row) => row.freshness === "delayed").length;
 
 function MarketOverview({ onPreviewError }: { onPreviewError: () => void }) {
   const reduceMotion = useReducedMotion();
@@ -121,8 +125,8 @@ function MarketOverview({ onPreviewError }: { onPreviewError: () => void }) {
         />
         <MetricCard
           label="Fresh coverage"
-          value="11 / 16"
-          detail="3 delayed"
+          value={`${String(freshCount)} / ${String(fxRows.length)}`}
+          detail={`${String(delayedCount)} delayed`}
           trend="flat"
           icon={<RefreshCw className="size-4" />}
           index={2}

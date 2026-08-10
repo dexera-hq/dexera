@@ -53,7 +53,11 @@ describe("DataGrid", () => {
     await user.click(screen.getByRole("button", { name: "Sort by Value" }));
     expect(valueHeader).toHaveAttribute("aria-sort", "ascending");
 
-    await user.click(screen.getByRole("checkbox", { name: "Select PAIR/07" }));
+    const rowCheckbox = screen.getByRole("checkbox", { name: "Select PAIR/07" });
+    rowCheckbox.focus();
+    await user.keyboard(" ");
+    expect(rowCheckbox).toBeChecked();
+    expect(onActivate).not.toHaveBeenCalled();
     expect(screen.getByText(/1 selected/)).toBeVisible();
 
     const firstRow = screen.getByLabelText("Open details for PAIR/07");

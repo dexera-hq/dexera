@@ -37,6 +37,7 @@ test("keyboard research flow, focus restoration, and accessibility", async ({ pa
   await columnsButton.click();
   const priceColumn = page.getByRole("menuitemcheckbox", { name: "Price" });
   await expect(priceColumn).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("menuitemcheckbox", { name: "Freshness" })).toHaveCount(0);
   await priceColumn.click();
   await expect(page.getByRole("columnheader", { name: "Price" })).toBeHidden();
   await priceColumn.click();
@@ -45,7 +46,8 @@ test("keyboard research flow, focus restoration, and accessibility", async ({ pa
   await expect(columnsButton).toBeFocused();
 
   const euroActions = page.getByRole("button", { name: "Actions for EUR/USD" });
-  await euroActions.click();
+  await euroActions.focus();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitem", { name: "Inspect evidence" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(euroActions).toBeFocused();

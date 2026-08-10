@@ -31,6 +31,7 @@ are disabled. Future upgrades are deliberate compatibility projects rather than 
 ```sh
 corepack enable
 pnpm install --frozen-lockfile
+pnpm --filter @dexera/web exec playwright install chromium
 cargo install wasm-pack --version 0.15.0 --locked
 pnpm db:migrate:local
 pnpm run ci

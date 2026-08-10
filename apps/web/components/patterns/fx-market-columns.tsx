@@ -157,6 +157,7 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
         header: "Freshness",
         accessor: (row) => <StatusBadge status={row.freshness} />,
         sortValue: (row) => row.freshness,
+        hideable: false,
       },
       {
         id: "actions",
