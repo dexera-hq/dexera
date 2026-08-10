@@ -142,6 +142,7 @@
       "insufficientDescription": "Dexera will not infer a driver without enough inspectable evidence."
     },
     "columns": {
+      "rank": "Rank",
       "pair": "Pair",
       "price": "Price",
       "change": "Change",
@@ -152,6 +153,7 @@
       "actions": "Actions"
     },
     "actions": {
+      "retry": "Retry",
       "forPair": "Actions for {instrument}",
       "inspectEvidence": "Inspect evidence",
       "addWatchlist": "Add to watchlist",

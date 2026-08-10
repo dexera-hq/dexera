@@ -13,6 +13,10 @@ import { Link } from "@/i18n/navigation";
 import { buildPageMetadata } from "@/i18n/metadata";
 import { routing } from "@/i18n/routing";
 
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
 interface PageProps {
   params: Promise<{ locale: string }>;
 }

@@ -13,6 +13,7 @@ interface FxRow {
   evidenceCount: number;
   uncertainty: string;
   messageKey: FixtureMessageKey;
+  rank: number;
 }
 
 const knownFixtureMessageKeys = {
@@ -57,25 +58,43 @@ function parseConfidence(value: string): FxRow["confidence"] {
   return value === "high" || value === "medium" ? value : "low";
 }
 
-const fxRows: FxRow[] = fixture.rows.map((row) => {
-  const messageKey = fixtureMessageKeys[row.instrument];
-  if (!messageKey) {
-    throw new Error(`Missing fixture message key for ${row.instrument}`);
-  }
-  return {
-    instrument: row.instrument,
-    price: row.price,
-    changePercent: row.change_percent,
-    rangePosition: row.range_position,
-    volatility: row.volatility,
-    freshness: parseStatus(row.freshness),
-    confidence: parseConfidence(row.confidence),
-    driver: row.driver,
-    evidenceCount: row.evidence_count,
-    uncertainty: row.uncertainty,
-    messageKey,
-  };
-});
+export interface RawFixtureRow {
+  instrument: string;
+  price: string;
+  change_percent: string;
+  range_position: string;
+  volatility: string;
+  freshness: string;
+  confidence: string;
+  driver: string;
+  evidence_count: number;
+  uncertainty: string;
+}
+
+export function parseFixtureRows(fixtureRows: RawFixtureRow[]): FxRow[] {
+  return fixtureRows.map((row, index) => {
+    const messageKey = fixtureMessageKeys[row.instrument];
+    if (!messageKey) {
+      throw new Error(`Missing fixture message key for ${row.instrument}`);
+    }
+    return {
+      instrument: row.instrument,
+      price: row.price,
+      changePercent: row.change_percent,
+      rangePosition: row.range_position,
+      volatility: row.volatility,
+      freshness: parseStatus(row.freshness),
+      confidence: parseConfidence(row.confidence),
+      driver: row.driver,
+      evidenceCount: row.evidence_count,
+      uncertainty: row.uncertainty,
+      messageKey,
+      rank: index + 1,
+    };
+  });
+}
+
+const fxRows: FxRow[] = parseFixtureRows(fixture.rows);
 
 export { fixture, fxRows };
 export type { FixtureMessageKey, FxRow };

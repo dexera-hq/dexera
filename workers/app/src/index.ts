@@ -18,6 +18,7 @@ import {
   localizePath,
   type Locale,
 } from "@dexera/web/i18n/config";
+import fixture from "../../../fixtures/ui/v1/fx-dashboard.json";
 
 export type MarketJob = ContractMarketJob;
 export type Env = Cloudflare.Env;
@@ -300,6 +301,19 @@ export function handleRequest(
       },
     };
     return json(envelope);
+  }
+
+  if (url.pathname === "/api/v1/snapshot" || url.pathname === "/api/v1/snapshot/") {
+    if (request.method !== "GET") {
+      return apiError(
+        "method_not_allowed",
+        "The snapshot endpoint only accepts GET requests.",
+        405,
+        requestId(),
+        { allow: "GET" },
+      );
+    }
+    return json(fixture);
   }
 
   if (url.pathname.startsWith("/api/")) {

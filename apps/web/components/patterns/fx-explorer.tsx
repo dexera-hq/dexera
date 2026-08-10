@@ -7,11 +7,13 @@ import { useLocale, useTranslations } from "next-intl";
 import { DashboardToolbar } from "@/components/patterns/dashboard-toolbar";
 import { DataGrid } from "@/components/patterns/data-grid";
 import type { DataGridDensity, DataGridScenario } from "@/components/patterns/data-grid-types";
-import { fixture, fxRows, type FxRow } from "@/components/patterns/fx-explorer-data";
+import { fixture, type FxRow, type RawFixtureRow } from "@/components/patterns/fx-explorer-data";
 import { FxExplorerFilters } from "@/components/patterns/fx-explorer-filters";
 import { FxExplorerSettings } from "@/components/patterns/fx-explorer-settings";
 import { useFxMarketColumns } from "@/components/patterns/fx-market-columns";
+import { EmptyState } from "@/components/patterns/empty-state";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LocalizedDateTime } from "@/components/patterns/localized-date-time";
 
@@ -26,9 +28,36 @@ function FxExplorer({ scenario, onScenarioChange, onOpenDetails }: FxExplorerPro
   const [selectedPair, setSelectedPair] = React.useState<string | null>(null);
   const [density, setDensity] = React.useState<DataGridDensity>("compact");
   const [autoRefresh, setAutoRefresh] = React.useState(true);
+  const [data, setData] = React.useState<FxRow[] | null>(null);
+  const [status, setStatus] = React.useState<"loading" | "error" | "success">("loading");
+
   const locale = useLocale();
   const t = useTranslations("ui.explorer");
+  const tActions = useTranslations("ui.actions");
   const columns = useFxMarketColumns(onOpenDetails);
+
+  const fetchMovers = React.useCallback(async () => {
+    try {
+      setStatus("loading");
+      const response = await fetch("/api/v1/snapshot");
+      if (!response.ok) {
+        throw new Error("Failed to fetch snapshot");
+      }
+
+      const { parseFixtureRows } = await import("@/components/patterns/fx-explorer-data");
+      const result = (await response.json()) as { rows: RawFixtureRow[] };
+      const parsed = parseFixtureRows(result.rows);
+      setData(parsed);
+      setStatus("success");
+    } catch {
+      setStatus("error");
+    }
+  }, []);
+
+  React.useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void fetchMovers();
+  }, [fetchMovers]);
 
   return (
     <>
@@ -68,16 +97,29 @@ function FxExplorer({ scenario, onScenarioChange, onOpenDetails }: FxExplorerPro
               />
             }
           />
-          <DataGrid
-            ariaLabel={t("table")}
-            data={fxRows}
-            columns={columns}
-            getRowId={(row) => row.instrument}
-            filterText={selectedPair ?? filterText}
-            density={density}
-            scenario={scenario}
-            onRowActivate={onOpenDetails}
-          />
+          {status === "loading" && <EmptyState kind="loading" />}
+          {status === "error" && (
+            <EmptyState
+              kind="error"
+              action={
+                <Button variant="outline" onClick={() => void fetchMovers()}>
+                  {tActions("retry")}
+                </Button>
+              }
+            />
+          )}
+          {status === "success" && data && (
+            <DataGrid
+              ariaLabel={t("table")}
+              data={data}
+              columns={columns}
+              getRowId={(row) => row.instrument}
+              filterText={selectedPair ?? filterText}
+              density={density}
+              scenario={scenario}
+              onRowActivate={onOpenDetails}
+            />
+          )}
         </TabsContent>
         <TabsContent value="movers" className="p-8 text-center text-sm text-muted-foreground">
           {t("moversUnavailable")}
