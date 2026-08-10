@@ -35,22 +35,16 @@ function FxExplorerSettings({
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
         Compact
         <Switch
-          aria-label="Use comfortable table density"
-          checked={density === "comfortable"}
+          checked={density === "compact"}
           onCheckedChange={(checked) => {
-            onDensityChange(checked ? "comfortable" : "compact");
+            onDensityChange(checked ? "compact" : "comfortable");
           }}
           size="sm"
         />
       </label>
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
         Auto-refresh
-        <Switch
-          aria-label="Auto-refresh fixture data"
-          checked={autoRefresh}
-          onCheckedChange={onAutoRefreshChange}
-          size="sm"
-        />
+        <Switch checked={autoRefresh} onCheckedChange={onAutoRefreshChange} size="sm" />
       </label>
       <Select
         value={scenario}

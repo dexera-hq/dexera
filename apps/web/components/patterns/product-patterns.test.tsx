@@ -1,7 +1,9 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 
 import { EmptyState } from "@/components/patterns/empty-state";
+import { FxExplorerSettings } from "@/components/patterns/fx-explorer-settings";
 import { MetricCard } from "@/components/patterns/metric-card";
 import { StatusBadge } from "@/components/patterns/status-badge";
 
@@ -29,5 +31,37 @@ describe("Dexera product patterns", () => {
 
     rerender(<EmptyState kind="insufficient" />);
     expect(screen.getByRole("status")).toHaveTextContent("Insufficient data");
+  });
+
+  it("maps the compact switch state to compact table density", async () => {
+    const user = userEvent.setup();
+    const onDensityChange = vi.fn();
+    const { rerender } = render(
+      <FxExplorerSettings
+        density="compact"
+        autoRefresh
+        scenario="ready"
+        onDensityChange={onDensityChange}
+        onAutoRefreshChange={vi.fn()}
+        onScenarioChange={vi.fn()}
+      />,
+    );
+
+    const compactSwitch = screen.getByRole("switch", { name: "Compact" });
+    expect(compactSwitch).toBeChecked();
+    await user.click(compactSwitch);
+    expect(onDensityChange).toHaveBeenCalledWith("comfortable");
+
+    rerender(
+      <FxExplorerSettings
+        density="comfortable"
+        autoRefresh
+        scenario="ready"
+        onDensityChange={onDensityChange}
+        onAutoRefreshChange={vi.fn()}
+        onScenarioChange={vi.fn()}
+      />,
+    );
+    expect(compactSwitch).not.toBeChecked();
   });
 });

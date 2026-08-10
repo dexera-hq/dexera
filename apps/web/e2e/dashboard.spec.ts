@@ -9,6 +9,16 @@ test("keyboard research flow, focus restoration, and accessibility", async ({ pa
     page.getByRole("table", { name: "Deterministic FX market research fixtures" }),
   ).toBeVisible();
 
+  const compactSwitch = page.getByRole("switch", { name: "Compact" });
+  const dataGrid = page.locator('[data-pattern="data-grid"]');
+  await expect(compactSwitch).toBeChecked();
+  await expect(dataGrid).toHaveAttribute("data-density", "compact");
+  await compactSwitch.click();
+  await expect(compactSwitch).not.toBeChecked();
+  await expect(dataGrid).toHaveAttribute("data-density", "comfortable");
+  await compactSwitch.click();
+  await expect(dataGrid).toHaveAttribute("data-density", "compact");
+
   const explorerTab = page.getByRole("tab", { name: "Explorer" });
   await explorerTab.focus();
   await page.keyboard.press("ArrowRight");
