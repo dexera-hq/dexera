@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DataGrid, type DataGridColumn } from "@/components/patterns/data-grid";
 
@@ -30,6 +30,8 @@ const columns: DataGridColumn<Row>[] = [
     align: "end",
   },
 ];
+
+afterEach(cleanup);
 
 describe("DataGrid", () => {
   it("supports sorting, selection, pagination, filtering, and activation", async () => {
@@ -61,6 +63,27 @@ describe("DataGrid", () => {
 
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("2/2")).toBeVisible();
+  });
+
+  it("opens the column visibility menu and toggles hideable columns", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <DataGrid
+        ariaLabel="Fixture grid"
+        data={rows}
+        columns={columns}
+        getRowId={(row) => row.id}
+      />,
+    );
+
+    await user.click(within(container).getByRole("button", { name: "Columns" }));
+    const valueOption = await screen.findByRole("menuitemcheckbox", { name: "Value" });
+    expect(valueOption).toHaveAttribute("aria-checked", "true");
+
+    await user.click(valueOption);
+    await waitFor(() => {
+      expect(screen.queryByRole("columnheader", { name: /value/i })).not.toBeInTheDocument();
+    });
   });
 
   it("renders deterministic blocking and filtered-empty states", () => {

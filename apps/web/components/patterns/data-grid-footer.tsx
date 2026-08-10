@@ -8,6 +8,7 @@ import {
   Menu,
   MenuCheckboxItem,
   MenuContent,
+  MenuGroup,
   MenuLabel,
   MenuSeparator,
   MenuTrigger,
@@ -63,22 +64,24 @@ function ColumnVisibilityMenu<TData>({ table }: { table: Table<TData> }) {
         Columns
       </MenuTrigger>
       <MenuContent align="end">
-        <MenuLabel>Visible columns</MenuLabel>
-        <MenuSeparator />
-        {table
-          .getAllColumns()
-          .filter((column) => column.getCanHide())
-          .map((column) => (
-            <MenuCheckboxItem
-              key={column.id}
-              checked={column.getIsVisible()}
-              onCheckedChange={(checked) => {
-                column.toggleVisibility(checked);
-              }}
-            >
-              {String(column.columnDef.header)}
-            </MenuCheckboxItem>
-          ))}
+        <MenuGroup>
+          <MenuLabel>Visible columns</MenuLabel>
+          <MenuSeparator />
+          {table
+            .getAllColumns()
+            .filter((column) => column.getCanHide())
+            .map((column) => (
+              <MenuCheckboxItem
+                key={column.id}
+                checked={column.getIsVisible()}
+                onCheckedChange={(checked) => {
+                  column.toggleVisibility(checked);
+                }}
+              >
+                {String(column.columnDef.header)}
+              </MenuCheckboxItem>
+            ))}
+        </MenuGroup>
       </MenuContent>
     </Menu>
   );

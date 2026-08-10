@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import {
   Menu,
   MenuContent,
+  MenuGroup,
   MenuItem,
   MenuLabel,
   MenuSeparator,
@@ -35,26 +36,28 @@ function RowActions({ row, onOpen }: { row: FxRow; onOpen: (row: FxRow) => void 
         <MoreHorizontal />
       </MenuTrigger>
       <MenuContent align="end">
-        <MenuLabel>{row.instrument}</MenuLabel>
-        <MenuSeparator />
-        <MenuItem
-          onClick={() => {
-            onOpen(row);
-          }}
-        >
-          Inspect evidence
-        </MenuItem>
-        <MenuItem
-          onClick={() =>
-            toast({
-              title: `${row.instrument} added to watchlist`,
-              description: "Saved locally for this deterministic preview.",
-              tone: "success",
-            })
-          }
-        >
-          Add to watchlist
-        </MenuItem>
+        <MenuGroup>
+          <MenuLabel>{row.instrument}</MenuLabel>
+          <MenuSeparator />
+          <MenuItem
+            onClick={() => {
+              onOpen(row);
+            }}
+          >
+            Inspect evidence
+          </MenuItem>
+          <MenuItem
+            onClick={() =>
+              toast({
+                title: `${row.instrument} added to watchlist`,
+                description: "Saved locally for this deterministic preview.",
+                tone: "success",
+              })
+            }
+          >
+            Add to watchlist
+          </MenuItem>
+        </MenuGroup>
       </MenuContent>
     </Menu>
   );
