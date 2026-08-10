@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import {
   BarChart3,
   Bell,
@@ -66,7 +67,7 @@ function Navigation() {
               <button
                 key={item.label}
                 type="button"
-                disabled={item.disabled}
+                disabled={item.disabled ?? item.active}
                 aria-current={item.active ? "page" : undefined}
                 className={cn(
                   "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium transition-colors",
@@ -90,18 +91,20 @@ function Navigation() {
         <div className="mt-2 space-y-1">
           <button
             type="button"
-            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+            disabled
+            className="flex h-8 w-full cursor-not-allowed items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-muted-foreground opacity-45"
           >
             <Settings2 aria-hidden="true" className="size-3.5" />
             Settings
           </button>
-          <button
-            type="button"
-            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          <Link
+            href="/ui/"
+            aria-current="page"
+            className="flex h-8 w-full items-center gap-2 rounded-md bg-sidebar-accent px-2 text-left text-xs font-medium text-sidebar-accent-foreground"
           >
             <CircleHelp aria-hidden="true" className="size-3.5" />
             UI guide
-          </button>
+          </Link>
         </div>
       </div>
     </nav>
@@ -127,7 +130,7 @@ function DashboardHeader({ onOpenNavigation }: { onOpenNavigation: () => void })
         <Brand compact />
       </div>
       <div className="hidden items-center gap-2 text-xs text-muted-foreground lg:flex">
-        <span>Markets</span>
+        <span>UI system</span>
         <ChevronRight aria-hidden="true" className="size-3" />
         <span className="font-medium text-foreground">FX Explorer</span>
       </div>

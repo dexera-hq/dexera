@@ -34,7 +34,7 @@ function MarketOverview({ onPreviewError }: { onPreviewError: () => void }) {
             <div className="flex items-center gap-2">
               <Badge variant="accent">
                 <Gauge aria-hidden="true" />
-                Research workspace
+                Design system
               </Badge>
             </div>
             <h1 className="mt-3 text-2xl font-semibold tracking-[-0.035em] md:text-3xl">

@@ -2,9 +2,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test("keyboard research flow, focus restoration, and accessibility", async ({ page }, testInfo) => {
-  await page.goto("/");
+  await page.goto("/ui/");
 
   await expect(page.getByRole("heading", { name: "FX market context" })).toBeVisible();
+  await expect(page.getByText("Design system", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("table", { name: "Deterministic FX market research fixtures" }),
   ).toBeVisible();
@@ -78,7 +79,7 @@ test("keyboard research flow, focus restoration, and accessibility", async ({ pa
 
 test("reduced motion preference is honored", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto("/ui/");
 
   const reduced = await page.evaluate(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -89,4 +90,19 @@ test("reduced motion preference is honored", async ({ page }) => {
   await expect(metric).toBeVisible();
   const duration = await metric.evaluate((element) => getComputedStyle(element).animationDuration);
   expect(Number.parseFloat(duration)).toBeLessThanOrEqual(0.00001);
+});
+
+test("the product entry keeps the UI showcase on its own route", async ({ page }) => {
+  await page.goto("/");
+
+  await expect(page.getByRole("heading", { name: "Dexera workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "FX market context" })).toHaveCount(0);
+
+  const uiLink = page.getByRole("link", { name: "Open UI system" });
+  await expect(uiLink).toHaveAttribute("href", "/ui/");
+  await uiLink.click();
+
+  await expect(page).toHaveURL(/\/ui\/$/);
+  await expect(page.getByRole("heading", { name: "FX market context" })).toBeVisible();
+  await expect(page.getByText("Design system", { exact: true })).toBeVisible();
 });
