@@ -1,5 +1,5 @@
 {
-  "frozenAt": "2026-07-29",
+  "frozenAt": "2026-08-10",
   "updateMode": "manual",
   "tools": {
     "node": {
@@ -15,6 +15,30 @@
       "version": "16.2.12",
       "support": "Active LTS",
       "policy": "https://nextjs.org/support-policy"
+    },
+    "base-ui": {
+      "version": "1.6.0",
+      "support": "stable accessible composite primitive layer"
+    },
+    "tailwindcss": {
+      "version": "4.3.3",
+      "support": "stable utility and token styling layer"
+    },
+    "tanstack-table": {
+      "version": "8.21.3",
+      "support": "stable headless data-grid state layer"
+    },
+    "shadcn": {
+      "version": "4.16.2",
+      "support": "reviewed local component scaffolding CLI"
+    },
+    "motion": {
+      "version": "13.0.0",
+      "support": "stable React motion layer"
+    },
+    "playwright": {
+      "version": "1.62.1",
+      "support": "stable browser smoke-test runner"
     },
     "rust": {
       "version": "1.97.1",

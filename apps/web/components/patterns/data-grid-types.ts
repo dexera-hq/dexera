@@ -1,0 +1,31 @@
+import type * as React from "react";
+
+type DataGridScenario =
+  "ready" | "loading" | "empty" | "error" | "stale" | "partial" | "unavailable" | "insufficient";
+
+type DataGridDensity = "compact" | "comfortable";
+
+interface DataGridColumn<TData> {
+  id: string;
+  header: string;
+  accessor: (row: TData) => React.ReactNode;
+  sortValue?: (row: TData) => string | number;
+  filterValue?: (row: TData) => string;
+  hideable?: boolean;
+  sortable?: boolean;
+  align?: "start" | "end";
+}
+
+interface DataGridProps<TData> {
+  ariaLabel: string;
+  data: TData[];
+  columns: DataGridColumn<TData>[];
+  getRowId: (row: TData) => string;
+  filterText?: string;
+  density?: DataGridDensity;
+  scenario?: DataGridScenario;
+  onRowActivate?: (row: TData) => void;
+  onSelectionChange?: (count: number) => void;
+}
+
+export type { DataGridColumn, DataGridDensity, DataGridProps, DataGridScenario };

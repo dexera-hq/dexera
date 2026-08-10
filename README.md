@@ -31,6 +31,7 @@ are disabled. Future upgrades are deliberate compatibility projects rather than 
 ```sh
 corepack enable
 pnpm install --frozen-lockfile
+pnpm --filter @dexera/web exec playwright install chromium
 cargo install wasm-pack --version 0.15.0 --locked
 pnpm db:migrate:local
 pnpm run ci
@@ -39,6 +40,8 @@ pnpm run ci
 Run `pnpm dev` to start the Next.js and Worker development processes. The web shell is served by
 Next.js during UI work; the Worker exposes `GET /api/v1/health` and serves the static export through
 Wrangler after `pnpm build`. Local Cloudflare state is disposable and stored under `.wrangler`.
+See [apps/web/README.md](./apps/web/README.md) for UI ownership, tokens, accessibility, motion, and
+selective shadcn update rules.
 
 ## Repository layout
 
