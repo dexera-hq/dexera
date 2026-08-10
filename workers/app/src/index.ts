@@ -4,6 +4,7 @@ import type {
   MarketJob as ContractMarketJob,
   Environment,
   HealthEnvelope,
+  MarketSnapshot,
 } from "../../../contracts/generated/typescript/contracts";
 import {
   ENVIRONMENTS,
@@ -313,7 +314,8 @@ export function handleRequest(
         { allow: "GET" },
       );
     }
-    return json(fixture);
+    const snapshot: MarketSnapshot = fixture as unknown as MarketSnapshot;
+    return json(snapshot);
   }
 
   if (url.pathname.startsWith("/api/")) {

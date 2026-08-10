@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 
 import { DetailPanel } from "@/components/patterns/detail-panel";
-import { fixture, type FxRow } from "@/components/patterns/fx-explorer-data";
+import type { FxRow } from "@/components/patterns/fx-explorer-data";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -23,7 +23,6 @@ interface FxDetailDrawerProps {
 
 function FxDetailDrawer({ row, open, onOpenChange }: FxDetailDrawerProps) {
   const t = useTranslations("ui.detail");
-  const summaries = useTranslations("ui.fixtureSummaries");
   return (
     <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="right">
       <DrawerContent className="w-[min(30rem,92vw)] sm:[--drawer-content-width:30rem]">
@@ -36,13 +35,13 @@ function FxDetailDrawer({ row, open, onOpenChange }: FxDetailDrawerProps) {
             instrument={row.instrument}
             price={row.price}
             changePercent={row.changePercent}
-            driver={summaries(`${row.messageKey}.driver`)}
-            uncertainty={summaries(`${row.messageKey}.uncertainty`)}
+            driver={row.driver}
+            uncertainty={row.uncertainty}
             evidenceCount={row.evidenceCount}
             confidence={row.confidence}
             freshness={row.freshness}
-            observedAt={fixture.observed_at}
-            sourceId={fixture.source_id}
+            observedAt={row.observedAt}
+            sourceId={row.sourceId}
           />
         ) : null}
         <DrawerFooter className="border-t pt-3">

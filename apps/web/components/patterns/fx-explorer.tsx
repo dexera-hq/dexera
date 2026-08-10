@@ -7,7 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { DashboardToolbar } from "@/components/patterns/dashboard-toolbar";
 import { DataGrid } from "@/components/patterns/data-grid";
 import type { DataGridDensity, DataGridScenario } from "@/components/patterns/data-grid-types";
-import { fixture, type FxRow, type RawFixtureRow } from "@/components/patterns/fx-explorer-data";
+import type { FxRow } from "@/components/patterns/fx-explorer-data";
 import { FxExplorerFilters } from "@/components/patterns/fx-explorer-filters";
 import { FxExplorerSettings } from "@/components/patterns/fx-explorer-settings";
 import { useFxMarketColumns } from "@/components/patterns/fx-market-columns";
@@ -28,7 +28,7 @@ function FxExplorer({ scenario, onScenarioChange, onOpenDetails }: FxExplorerPro
   const [selectedPair, setSelectedPair] = React.useState<string | null>(null);
   const [density, setDensity] = React.useState<DataGridDensity>("compact");
   const [autoRefresh, setAutoRefresh] = React.useState(true);
-  const [data, setData] = React.useState<FxRow[] | null>(null);
+  const [data, setData] = React.useState<{ snapshot: unknown; rows: FxRow[] } | null>(null);
   const [status, setStatus] = React.useState<"loading" | "error" | "success">("loading");
 
   const locale = useLocale();
@@ -44,9 +44,9 @@ function FxExplorer({ scenario, onScenarioChange, onOpenDetails }: FxExplorerPro
         throw new Error("Failed to fetch snapshot");
       }
 
-      const { parseFixtureRows } = await import("@/components/patterns/fx-explorer-data");
-      const result = (await response.json()) as { rows: RawFixtureRow[] };
-      const parsed = parseFixtureRows(result.rows);
+      const { parseMarketSnapshot } = await import("@/components/patterns/fx-explorer-data");
+      const result = (await response.json()) as unknown;
+      const parsed = parseMarketSnapshot(result);
       setData(parsed);
       setStatus("success");
     } catch {
@@ -71,10 +71,15 @@ function FxExplorer({ scenario, onScenarioChange, onOpenDetails }: FxExplorerPro
             <TabsTrigger value="movers">{t("movers")}</TabsTrigger>
             <TabsTrigger value="watchlist">{t("watchlist")}</TabsTrigger>
           </TabsList>
-          <Badge variant="outline" className="mb-2 hidden sm:inline-flex">
-            <CalendarDays aria-hidden="true" />
-            <LocalizedDateTime locale={locale} value={fixture.observed_at} />
-          </Badge>
+          {data !== null && (
+            <Badge variant="outline" className="mb-2 hidden sm:inline-flex">
+              <CalendarDays aria-hidden="true" />
+              <LocalizedDateTime
+                locale={locale}
+                value={(data.snapshot as { observed_at: string }).observed_at}
+              />
+            </Badge>
+          )}
         </div>
         <TabsContent value="explorer">
           <DashboardToolbar
@@ -111,7 +116,7 @@ function FxExplorer({ scenario, onScenarioChange, onOpenDetails }: FxExplorerPro
           {status === "success" && data && (
             <DataGrid
               ariaLabel={t("table")}
-              data={data}
+              data={data.rows}
               columns={columns}
               getRowId={(row) => row.instrument}
               filterText={selectedPair ?? filterText}

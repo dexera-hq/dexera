@@ -1,7 +1,7 @@
-import fixture from "../../../../fixtures/ui/v1/fx-dashboard.json";
+import type { MarketSnapshot } from "../../../../contracts/generated/typescript/contracts";
 import type { Status } from "@/components/patterns/status-badge";
 
-interface FxRow {
+export interface FxRow {
   instrument: string;
   price: string;
   changePercent: string;
@@ -12,31 +12,11 @@ interface FxRow {
   driver: string;
   evidenceCount: number;
   uncertainty: string;
-  messageKey: FixtureMessageKey;
-  rank: number;
+  rank?: number;
+  isExcluded: boolean;
+  observedAt: string;
+  sourceId: string;
 }
-
-const knownFixtureMessageKeys = {
-  "EUR/USD": "EUR_USD",
-  "GBP/USD": "GBP_USD",
-  "USD/JPY": "USD_JPY",
-  "AUD/USD": "AUD_USD",
-  "USD/CAD": "USD_CAD",
-  "NZD/USD": "NZD_USD",
-  "EUR/GBP": "EUR_GBP",
-  "EUR/JPY": "EUR_JPY",
-  "GBP/JPY": "GBP_JPY",
-  "AUD/JPY": "AUD_JPY",
-  "EUR/CHF": "EUR_CHF",
-  "USD/CHF": "USD_CHF",
-  "GBP/CHF": "GBP_CHF",
-  "AUD/NZD": "AUD_NZD",
-  "EUR/AUD": "EUR_AUD",
-  "CAD/JPY": "CAD_JPY",
-} as const;
-
-type FixtureMessageKey = (typeof knownFixtureMessageKeys)[keyof typeof knownFixtureMessageKeys];
-const fixtureMessageKeys: Readonly<Record<string, FixtureMessageKey>> = knownFixtureMessageKeys;
 
 const supportedStatuses: Status[] = [
   "fresh",
@@ -58,25 +38,28 @@ function parseConfidence(value: string): FxRow["confidence"] {
   return value === "high" || value === "medium" ? value : "low";
 }
 
-export interface RawFixtureRow {
-  instrument: string;
-  price: string;
-  change_percent: string;
-  range_position: string;
-  volatility: string;
-  freshness: string;
-  confidence: string;
-  driver: string;
-  evidence_count: number;
-  uncertainty: string;
-}
+export function parseMarketSnapshot(data: unknown): { snapshot: MarketSnapshot; rows: FxRow[] } {
+  if (!data || typeof data !== "object") {
+    throw new Error("Invalid snapshot payload: not an object");
+  }
 
-export function parseFixtureRows(fixtureRows: RawFixtureRow[]): FxRow[] {
-  return fixtureRows.map((row, index) => {
-    const messageKey = fixtureMessageKeys[row.instrument];
-    if (!messageKey) {
-      throw new Error(`Missing fixture message key for ${row.instrument}`);
+  if ((data as Record<string, unknown>).schema_version !== "1.0.0") {
+    throw new Error(`Unsupported schema version: ${String((data as Record<string, unknown>).schema_version)}`);
+  }
+
+  const snapshot = data as MarketSnapshot;
+  if (!Array.isArray(snapshot.rows)) {
+    throw new Error("Invalid snapshot payload: rows is not an array");
+  }
+
+  const rows: FxRow[] = snapshot.rows.map((row) => {
+    if (typeof row.instrument !== "string" || !row.instrument) {
+      throw new Error("Invalid row: missing instrument");
     }
+    if (typeof row.price !== "string" || isNaN(Number(row.price))) {
+      throw new Error(`Invalid decimal value for price on ${row.instrument}`);
+    }
+
     return {
       instrument: row.instrument,
       price: row.price,
@@ -88,13 +71,17 @@ export function parseFixtureRows(fixtureRows: RawFixtureRow[]): FxRow[] {
       driver: row.driver,
       evidenceCount: row.evidence_count,
       uncertainty: row.uncertainty,
-      messageKey,
-      rank: index + 1,
+      rank: row.rank,
+      isExcluded: row.is_excluded,
+      observedAt: snapshot.observed_at,
+      sourceId: snapshot.source_id,
     };
   });
+
+  return { snapshot, rows };
 }
 
-const fxRows: FxRow[] = parseFixtureRows(fixture.rows);
+import rawFixture from "../../../../fixtures/ui/v1/fx-dashboard.json";
+const { snapshot: fixture, rows: fxRows } = parseMarketSnapshot(rawFixture);
 
 export { fixture, fxRows };
-export type { FixtureMessageKey, FxRow };

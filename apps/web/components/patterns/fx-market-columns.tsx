@@ -79,14 +79,15 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
   const locale = useLocale();
   const t = useTranslations("ui.columns");
   const confidence = useTranslations("ui.confidence");
-  const summaries = useTranslations("ui.fixtureSummaries");
   return React.useMemo(
     () => [
       {
         id: "rank",
         header: t("rank"),
-        accessor: (row) => <span className="font-mono text-muted-foreground">{row.rank}</span>,
-        sortValue: (row) => row.rank,
+        accessor: (row) => (
+          <span className="font-mono text-muted-foreground">{row.isExcluded ? "—" : row.rank}</span>
+        ),
+        sortValue: (row) => (row.isExcluded ? 999 : (row.rank ?? 999)),
         hideable: false,
       },
       {
@@ -101,7 +102,7 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
           </div>
         ),
         sortValue: (row) => row.instrument,
-        filterValue: (row) => `${row.instrument} ${summaries(`${row.messageKey}.driver`)}`,
+        filterValue: (row) => `${row.instrument} ${row.driver}`,
         hideable: false,
       },
       {
@@ -250,7 +251,7 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
         align: "end",
       },
     ],
-    [confidence, locale, onOpen, summaries, t],
+    [confidence, locale, onOpen, t],
   );
 }
 

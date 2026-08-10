@@ -15,7 +15,9 @@
       "confidence": "high",
       "driver": "Broad dollar softness after the European open",
       "evidence_count": 5,
-      "uncertainty": "Multiple aligned fixture observations"
+      "uncertainty": "Multiple aligned fixture observations",
+      "rank": 2,
+      "is_excluded": false
     },
     {
       "instrument": "GBP/USD",
@@ -27,7 +29,9 @@
       "confidence": "medium",
       "driver": "Sterling bid alongside improved risk appetite",
       "evidence_count": 4,
-      "uncertainty": "Rate differential evidence is unchanged"
+      "uncertainty": "Rate differential evidence is unchanged",
+      "rank": 4,
+      "is_excluded": false
     },
     {
       "instrument": "USD/JPY",
@@ -39,7 +43,9 @@
       "confidence": "high",
       "driver": "Yield compression supports the yen in fixture data",
       "evidence_count": 6,
-      "uncertainty": "Latest observation is delayed by nine minutes"
+      "uncertainty": "Latest observation is delayed by nine minutes",
+      "rank": 1,
+      "is_excluded": false
     },
     {
       "instrument": "AUD/USD",
@@ -51,7 +57,9 @@
       "confidence": "medium",
       "driver": "Commodity-linked currencies recover from session lows",
       "evidence_count": 3,
-      "uncertainty": "Commodity evidence is directionally mixed"
+      "uncertainty": "Commodity evidence is directionally mixed",
+      "rank": 6,
+      "is_excluded": false
     },
     {
       "instrument": "USD/CAD",
@@ -63,7 +71,9 @@
       "confidence": "medium",
       "driver": "Canadian dollar firms with the energy complex",
       "evidence_count": 4,
-      "uncertainty": "Domestic catalyst coverage is limited"
+      "uncertainty": "Domestic catalyst coverage is limited",
+      "rank": 10,
+      "is_excluded": false
     },
     {
       "instrument": "NZD/USD",
@@ -75,7 +85,9 @@
       "confidence": "low",
       "driver": "Risk-sensitive currencies move together",
       "evidence_count": 2,
-      "uncertainty": "One supporting source is unavailable"
+      "uncertainty": "One supporting source is unavailable",
+      "rank": 8,
+      "is_excluded": false
     },
     {
       "instrument": "EUR/GBP",
@@ -87,7 +99,9 @@
       "confidence": "medium",
       "driver": "Relative European rate expectations remain stable",
       "evidence_count": 3,
-      "uncertainty": "Move is small relative to recent range"
+      "uncertainty": "Move is small relative to recent range",
+      "rank": 12,
+      "is_excluded": false
     },
     {
       "instrument": "EUR/JPY",
@@ -99,7 +113,8 @@
       "confidence": "low",
       "driver": "Cross reflects opposing euro and yen fixture moves",
       "evidence_count": 2,
-      "uncertainty": "Observation age exceeds the freshness threshold"
+      "uncertainty": "Observation age exceeds the freshness threshold",
+      "is_excluded": true
     },
     {
       "instrument": "GBP/JPY",
@@ -111,7 +126,9 @@
       "confidence": "medium",
       "driver": "Yen strength outweighs the sterling bid",
       "evidence_count": 4,
-      "uncertainty": "Intraday volatility remains elevated"
+      "uncertainty": "Intraday volatility remains elevated",
+      "rank": 9,
+      "is_excluded": false
     },
     {
       "instrument": "AUD/JPY",
@@ -123,7 +140,9 @@
       "confidence": "high",
       "driver": "Defensive yen demand leads the cross",
       "evidence_count": 5,
-      "uncertainty": "No single catalyst explains the full move"
+      "uncertainty": "No single catalyst explains the full move",
+      "rank": 3,
+      "is_excluded": false
     },
     {
       "instrument": "EUR/CHF",
@@ -135,7 +154,8 @@
       "confidence": "low",
       "driver": "Quiet cross-market fixture conditions",
       "evidence_count": 1,
-      "uncertainty": "Market-closed scenario limits interpretation"
+      "uncertainty": "Market-closed scenario limits interpretation",
+      "is_excluded": true
     },
     {
       "instrument": "USD/CHF",
@@ -147,7 +167,9 @@
       "confidence": "medium",
       "driver": "Dollar softness is the dominant shared factor",
       "evidence_count": 4,
-      "uncertainty": "Safe-haven demand is not independently confirmed"
+      "uncertainty": "Safe-haven demand is not independently confirmed",
+      "rank": 5,
+      "is_excluded": false
     },
     {
       "instrument": "GBP/CHF",
@@ -159,7 +181,8 @@
       "confidence": "low",
       "driver": "No current explanation available",
       "evidence_count": 0,
-      "uncertainty": "Required fixture evidence is unavailable"
+      "uncertainty": "Required fixture evidence is unavailable",
+      "is_excluded": true
     },
     {
       "instrument": "AUD/NZD",
@@ -171,7 +194,9 @@
       "confidence": "medium",
       "driver": "Relative regional data expectations edge higher",
       "evidence_count": 3,
-      "uncertainty": "Signal remains inside the normal session range"
+      "uncertainty": "Signal remains inside the normal session range",
+      "rank": 13,
+      "is_excluded": false
     },
     {
       "instrument": "EUR/AUD",
@@ -183,7 +208,9 @@
       "confidence": "medium",
       "driver": "Euro strength exceeds the commodity-currency recovery",
       "evidence_count": 3,
-      "uncertainty": "One observation is delayed"
+      "uncertainty": "One observation is delayed",
+      "rank": 11,
+      "is_excluded": false
     },
     {
       "instrument": "CAD/JPY",
@@ -195,7 +222,9 @@
       "confidence": "medium",
       "driver": "Yen demand offsets supportive energy context",
       "evidence_count": 4,
-      "uncertainty": "Drivers point in opposing directions"
+      "uncertainty": "Drivers point in opposing directions",
+      "rank": 7,
+      "is_excluded": false
     }
   ]
 }
