@@ -2,6 +2,7 @@
 
 import { flexRender, type Table as TableModel } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import type { DataGridColumn, DataGridDensity } from "@/components/patterns/data-grid-types";
 import {
@@ -38,6 +39,7 @@ function DataGridTable<TData>({
   getRowId,
   onRowActivate,
 }: DataGridTableProps<TData>) {
+  const t = useTranslations("ui.grid");
   return (
     <Table aria-label={ariaLabel}>
       <TableHeader>
@@ -64,7 +66,7 @@ function DataGridTable<TData>({
                         "inline-flex items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30",
                         align === "end" && "ml-auto",
                       )}
-                      aria-label={`Sort by ${String(header.column.columnDef.header)}`}
+                      aria-label={t("sortBy", { column: String(header.column.columnDef.header) })}
                     >
                       {flexRender(header.column.columnDef.header, header.getContext())}
                       <SortIcon sorted={sorted} />
@@ -84,7 +86,9 @@ function DataGridTable<TData>({
             key={row.id}
             data-state={row.getIsSelected() ? "selected" : undefined}
             tabIndex={onRowActivate ? 0 : undefined}
-            aria-label={onRowActivate ? `Open details for ${getRowId(row.original)}` : undefined}
+            aria-label={
+              onRowActivate ? t("openDetails", { instrument: getRowId(row.original) }) : undefined
+            }
             onClick={(event) => {
               if (!isInteractiveTarget(event.target)) {
                 onRowActivate?.(row.original);

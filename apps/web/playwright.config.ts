@@ -11,6 +11,7 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL,
+    timezoneId: "Europe/Paris",
     trace: "retain-on-failure",
   },
   projects: [
@@ -18,7 +19,7 @@ export default defineConfig({
     { name: "mobile-chromium", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
-    command: `pnpm dev --hostname 127.0.0.1 --port ${port}`,
+    command: `DEXERA_PUBLIC_ORIGIN=${baseURL} pnpm build && pnpm --filter @dexera/worker dev --port ${port}`,
     url: baseURL,
     reuseExistingServer: false,
     timeout: 120_000,

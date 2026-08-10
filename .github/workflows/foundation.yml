@@ -39,6 +39,8 @@ jobs:
         run: pnpm turbo run test
       - name: Static web and Worker dry-run builds
         run: pnpm build
+        env:
+          DEXERA_PUBLIC_ORIGIN: https://dexera.invalid
       - name: Install pinned Chromium browser
         run: pnpm --filter @dexera/web exec playwright install --with-deps chromium
       - name: Keyboard and accessibility browser smoke tests

@@ -1,4 +1,4 @@
-import { render, renderHook, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -9,10 +9,11 @@ import { MarketOverview } from "@/components/patterns/market-overview";
 import { MetricCard } from "@/components/patterns/metric-card";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { ToastProvider } from "@/components/ui/toast";
+import { renderHookWithIntl, renderWithIntl } from "@/test/render";
 
 describe("Dexera product patterns", () => {
   it("communicates all research states without relying on color", () => {
-    const { rerender } = render(<StatusBadge status="stale" />);
+    const { rerender } = renderWithIntl(<StatusBadge status="stale" />);
     expect(screen.getByText("Stale")).toBeVisible();
 
     rerender(<StatusBadge status="unavailable" />);
@@ -23,7 +24,7 @@ describe("Dexera product patterns", () => {
   });
 
   it("renders metric and explicit empty/error semantics", () => {
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <MetricCard label="Fresh coverage" value="11 / 16" detail="3 delayed" />,
     );
     expect(screen.getByText("Fresh coverage")).toBeInTheDocument();
@@ -39,7 +40,7 @@ describe("Dexera product patterns", () => {
   it("maps the compact switch state to compact table density", async () => {
     const user = userEvent.setup();
     const onDensityChange = vi.fn();
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <FxExplorerSettings
         density="compact"
         autoRefresh
@@ -69,7 +70,7 @@ describe("Dexera product patterns", () => {
   });
 
   it("derives freshness metrics from the deterministic fixture", () => {
-    render(
+    renderWithIntl(
       <ToastProvider>
         <MarketOverview onPreviewError={vi.fn()} />
       </ToastProvider>,
@@ -81,7 +82,7 @@ describe("Dexera product patterns", () => {
   });
 
   it("keeps freshness visible in the FX market grid", () => {
-    const { result } = renderHook(() => useFxMarketColumns(vi.fn()));
+    const { result } = renderHookWithIntl(() => useFxMarketColumns(vi.fn()));
     expect(result.current.find((column) => column.id === "freshness")).toMatchObject({
       hideable: false,
     });

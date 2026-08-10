@@ -16,6 +16,10 @@
       "support": "Active LTS",
       "policy": "https://nextjs.org/support-policy"
     },
+    "next-intl": {
+      "version": "4.13.6",
+      "support": "maintained App Router localization and message layer"
+    },
     "base-ui": {
       "version": "1.6.0",
       "support": "stable accessible composite primitive layer"

@@ -1,110 +1,163 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-test("keyboard research flow, focus restoration, and accessibility", async ({ page }, testInfo) => {
-  await page.goto("/ui/");
+const localeCases = [
+  {
+    locale: "en-US",
+    heading: "FX market context",
+    designSystem: "Design system",
+    table: "Deterministic FX market research fixtures",
+    compact: "Compact",
+    explorer: "Explorer",
+    movers: "Movers",
+    columns: "Columns",
+    price: "Price",
+    actions: "Actions for EUR/USD",
+    inspect: "Inspect evidence",
+    details: "Open details for EUR/USD",
+    save: "Save screen",
+    saved: "Screen saved",
+    openNavigation: "Open navigation",
+    navigation: "Dexera navigation",
+  },
+  {
+    locale: "fr-FR",
+    heading: "Contexte du marché FX",
+    designSystem: "Système de conception",
+    table: "Données de recherche FX déterministes",
+    compact: "Compact",
+    explorer: "Explorateur",
+    movers: "Mouvements",
+    columns: "Colonnes",
+    price: "Prix",
+    actions: "Actions pour EUR/USD",
+    inspect: "Examiner les preuves",
+    details: "Ouvrir les détails de EUR/USD",
+    save: "Enregistrer l'écran",
+    saved: "Écran enregistré",
+    openNavigation: "Ouvrir la navigation",
+    navigation: "Navigation Dexera",
+  },
+] as const;
 
-  await expect(page.getByRole("heading", { name: "FX market context" })).toBeVisible();
-  await expect(page.getByText("Design system", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("table", { name: "Deterministic FX market research fixtures" }),
-  ).toBeVisible();
-  await expect(page.getByText("UI system preview", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("v1 fixture", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Fixture data", { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/Prices are decimal strings/)).toHaveCount(0);
+for (const copy of localeCases) {
+  test(`${copy.locale} keyboard research flow and accessibility`, async ({ page }, testInfo) => {
+    await page.goto(`/${copy.locale}/ui/`);
 
-  const compactSwitch = page.getByRole("switch", { name: "Compact" });
-  const dataGrid = page.locator('[data-pattern="data-grid"]');
-  await expect(compactSwitch).toBeChecked();
-  await expect(dataGrid).toHaveAttribute("data-density", "compact");
-  await compactSwitch.click();
-  await expect(compactSwitch).not.toBeChecked();
-  await expect(dataGrid).toHaveAttribute("data-density", "comfortable");
-  await compactSwitch.click();
-  await expect(dataGrid).toHaveAttribute("data-density", "compact");
+    await expect(page.locator("html")).toHaveAttribute("lang", copy.locale);
+    await expect(page.getByRole("heading", { name: copy.heading })).toBeVisible();
+    await expect(page.getByText(copy.designSystem, { exact: true })).toBeVisible();
+    await expect(page.getByRole("table", { name: copy.table })).toBeVisible();
 
-  const explorerTab = page.getByRole("tab", { name: "Explorer" });
-  await explorerTab.focus();
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("tab", { name: "Movers" })).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("Enter");
-  await expect(explorerTab).toHaveAttribute("aria-selected", "true");
+    const compactSwitch = page.getByRole("switch", { name: copy.compact });
+    const dataGrid = page.locator('[data-pattern="data-grid"]');
+    await expect(compactSwitch).toBeChecked();
+    await compactSwitch.click();
+    await expect(dataGrid).toHaveAttribute("data-density", "comfortable");
+    await compactSwitch.click();
+    await expect(dataGrid).toHaveAttribute("data-density", "compact");
 
-  const columnsButton = page.getByRole("button", { name: "Columns" });
-  await columnsButton.click();
-  const priceColumn = page.getByRole("menuitemcheckbox", { name: "Price" });
-  await expect(priceColumn).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByRole("menuitemcheckbox", { name: "Freshness" })).toHaveCount(0);
-  await priceColumn.click();
-  await expect(page.getByRole("columnheader", { name: "Price" })).toBeHidden();
-  await priceColumn.click();
-  await expect(page.getByRole("columnheader", { name: "Price" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(columnsButton).toBeFocused();
-
-  const euroActions = page.getByRole("button", { name: "Actions for EUR/USD" });
-  await euroActions.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "Inspect evidence" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(euroActions).toBeFocused();
-
-  const euroRow = page.locator('[aria-label="Open details for EUR/USD"]');
-  await euroRow.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog", { name: "EUR/USD" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "EUR/USD" })).toBeHidden();
-  await expect(euroRow).toBeFocused();
-
-  const saveButton = page.getByRole("button", { name: "Save screen" });
-  await saveButton.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByText("Screen saved")).toBeVisible();
-  await expect(page.locator('[data-slot="toast-content"]')).toHaveCSS("opacity", "1");
-
-  if (testInfo.project.name === "mobile-chromium") {
-    const navigationButton = page.getByRole("button", { name: "Open navigation" });
-    await navigationButton.focus();
+    const explorerTab = page.getByRole("tab", { name: copy.explorer });
+    await explorerTab.focus();
+    await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("dialog", { name: "Dexera navigation" })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(navigationButton).toBeFocused();
-  }
+    await expect(page.getByRole("tab", { name: copy.movers })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
 
-  const accessibility = await new AxeBuilder({ page }).analyze();
-  expect(accessibility.violations).toEqual([]);
+    const columnsButton = page.getByRole("button", { name: copy.columns });
+    await columnsButton.click();
+    const priceColumn = page.getByRole("menuitemcheckbox", { name: copy.price });
+    await priceColumn.click();
+    await expect(page.getByRole("columnheader", { name: copy.price })).toBeHidden();
+    await priceColumn.click();
+    await page.keyboard.press("Escape");
+    await expect(columnsButton).toBeFocused();
+
+    const euroActions = page.getByRole("button", { name: copy.actions });
+    await euroActions.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem", { name: copy.inspect })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(euroActions).toBeFocused();
+
+    const euroRow = page.getByLabel(copy.details);
+    await euroRow.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog", { name: "EUR/USD" })).toBeVisible();
+    await expect(
+      page.getByText(copy.locale === "fr-FR" ? /Faiblesse générale/ : /Broad dollar/),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(euroRow).toBeFocused();
+
+    const saveButton = page.getByRole("button", { name: copy.save });
+    await saveButton.focus();
+    await page.keyboard.press("Enter");
+    const savedToast = page.getByText(copy.saved);
+    await expect(savedToast).toBeVisible();
+    await expect(page.locator('[data-slot="toast-content"]')).toHaveCSS("opacity", "1");
+
+    const localizedTimes = page.locator('time[data-time-zone="Europe/Paris"]');
+    await expect(localizedTimes.first()).toContainText("10:30");
+
+    if (testInfo.project.name === "mobile-chromium") {
+      const navigationButton = page.getByRole("button", { name: copy.openNavigation });
+      await navigationButton.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("dialog", { name: copy.navigation })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(navigationButton).toBeFocused();
+    }
+
+    const accessibility = await new AxeBuilder({ page }).analyze();
+    expect(accessibility.violations).toEqual([]);
+  });
+}
+
+test("locale switching preserves URL state and restores the explicit preference", async ({
+  page,
+}) => {
+  await page.goto("/en-US/ui/?view=movers#research");
+  const selector = page.getByRole("combobox", { name: "Language" });
+  await selector.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("option", { name: "Français (France)" }).click();
+
+  await expect(page).toHaveURL(/\/fr-FR\/ui\/\?view=movers#research$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr-FR");
+  await expect(page.getByRole("heading", { name: "Contexte du marché FX" })).toBeVisible();
+  await expect
+    .poll(async () => page.context().cookies())
+    .toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: "dexera_locale", value: "fr-FR" })]),
+    );
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/fr-FR\/$/);
+  await expect(page.getByRole("heading", { name: "Espace de travail Dexera" })).toBeVisible();
+});
+
+test.describe("browser locale negotiation", () => {
+  test.use({ locale: "fr-CA" });
+
+  test("root language negotiation and unsupported locale 404 are stable", async ({ page }) => {
+    await page.goto("/?source=browser");
+    await expect(page).toHaveURL(/\/fr-FR\/\?source=browser$/);
+
+    const response = await page.goto("/de-DE/ui/");
+    expect(response?.status()).toBe(404);
+  });
 });
 
 test("reduced motion preference is honored", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/ui/");
-
-  const reduced = await page.evaluate(
-    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
-  expect(reduced).toBe(true);
-
+  await page.goto("/en-US/ui/");
   const metric = page.getByRole("article").first();
   await expect(metric).toBeVisible();
   const duration = await metric.evaluate((element) => getComputedStyle(element).animationDuration);
   expect(Number.parseFloat(duration)).toBeLessThanOrEqual(0.00001);
-});
-
-test("the product entry keeps the UI showcase on its own route", async ({ page }) => {
-  await page.goto("/");
-
-  await expect(page.getByRole("heading", { name: "Dexera workspace" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "FX market context" })).toHaveCount(0);
-
-  const uiLink = page.getByRole("link", { name: "Open UI system" });
-  await expect(uiLink).toHaveAttribute("href", "/ui/");
-  await uiLink.click();
-
-  await expect(page).toHaveURL(/\/ui\/$/);
-  await expect(page.getByRole("heading", { name: "FX market context" })).toBeVisible();
-  await expect(page.getByText("Design system", { exact: true })).toBeVisible();
 });

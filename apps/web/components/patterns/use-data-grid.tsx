@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useTranslations } from "next-intl";
 import {
   getCoreRowModel,
   getFilteredRowModel,
@@ -39,6 +40,7 @@ function useDataGrid<TData>({
   filterText,
   onSelectionChange,
 }: UseDataGridOptions<TData>) {
+  const t = useTranslations("ui.grid");
   const [sorting, setSorting] = React.useState<SortingState>([]);
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({});
@@ -51,7 +53,7 @@ function useDataGrid<TData>({
         enableHiding: false,
         header: ({ table }) => (
           <Checkbox
-            aria-label="Select all rows on this page"
+            aria-label={t("selectAll")}
             checked={table.getIsAllPageRowsSelected()}
             onCheckedChange={(checked) => {
               table.toggleAllPageRowsSelected(checked);
@@ -60,7 +62,7 @@ function useDataGrid<TData>({
         ),
         cell: ({ row }) => (
           <Checkbox
-            aria-label={`Select ${getRowId(row.original)}`}
+            aria-label={t("selectRow", { instrument: getRowId(row.original) })}
             checked={row.getIsSelected()}
             onCheckedChange={(checked) => {
               row.toggleSelected(checked);
@@ -74,13 +76,18 @@ function useDataGrid<TData>({
       ...columns.map<ColumnDef<TData>>((column) => ({
         id: column.id,
         accessorFn: column.sortValue ?? column.filterValue ?? (() => ""),
+        ...(column.compare
+          ? {
+              sortingFn: (left, right) => column.compare?.(left.original, right.original) ?? 0,
+            }
+          : {}),
         enableSorting: column.sortable !== false,
         enableHiding: column.hideable !== false,
         header: column.header,
         cell: ({ row }) => column.accessor(row.original),
       })),
     ],
-    [columns, getRowId],
+    [columns, getRowId, t],
   );
 
   // TanStack Table returns callbacks the React Compiler cannot safely memoize.

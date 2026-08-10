@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
-import { createMarketJob, handleRequest, isMarketJob } from "./index";
+import { describe, expect, it, vi } from "vitest";
+import { createMarketJob, handleRequest, isMarketJob, negotiateLocale } from "./index";
 
 const REQUEST_ID = "00000000-0000-4000-8000-000000000000";
 
@@ -122,5 +122,81 @@ describe("private API boundary", () => {
       request_id: REQUEST_ID,
       details: {},
     });
+  });
+});
+
+describe("locale entry boundary", () => {
+  it("prefers a valid explicit cookie over weighted browser languages", () => {
+    const request = new Request("https://dexera.local/", {
+      headers: {
+        cookie: "unrelated=1; dexera_locale=fr-FR",
+        "accept-language": "en-US;q=1, fr-FR;q=0.5",
+      },
+    });
+    expect(negotiateLocale(request)).toBe("fr-FR");
+  });
+
+  it("matches weighted exact and regional language ranges", () => {
+    expect(
+      negotiateLocale(
+        new Request("https://dexera.local/", {
+          headers: { "accept-language": "en-GB;q=0.5, fr-CA;q=0.9" },
+        }),
+      ),
+    ).toBe("fr-FR");
+    expect(
+      negotiateLocale(
+        new Request("https://dexera.local/", {
+          headers: { "accept-language": "fr-FR;q=0, en-GB;q=0.8" },
+        }),
+      ),
+    ).toBe("en-US");
+  });
+
+  it("falls back safely for malformed, unsupported, and oversized preferences", () => {
+    expect(
+      negotiateLocale(
+        new Request("https://dexera.local/", {
+          headers: { cookie: "dexera_locale=%E0%A4%A", "accept-language": "not a locale;q=nope" },
+        }),
+      ),
+    ).toBe("en-US");
+    expect(
+      negotiateLocale(
+        new Request("https://dexera.local/", {
+          headers: { "accept-language": "de-DE, es-ES;q=0.8" },
+        }),
+      ),
+    ).toBe("en-US");
+    expect(
+      negotiateLocale(
+        new Request("https://dexera.local/", {
+          headers: { "accept-language": `fr-FR,${"x".repeat(1024)}` },
+        }),
+      ),
+    ).toBe("en-US");
+  });
+
+  it("redirects only the root with private cache headers and preserves query state", async () => {
+    const assetFetch = vi.fn(() => Promise.resolve(new Response("asset")));
+    const bindings = { ASSETS: { fetch: assetFetch } } as unknown as Parameters<
+      typeof handleRequest
+    >[1];
+    const response = await handleRequest(
+      new Request("https://dexera.local/?view=movers", {
+        headers: { "accept-language": "fr-CA" },
+      }),
+      bindings,
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("https://dexera.local/fr-FR/?view=movers");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("vary")).toBe("Cookie, Accept-Language");
+    expect(assetFetch).not.toHaveBeenCalled();
+
+    const localizedRequest = new Request("https://dexera.local/fr-FR/ui/?view=movers");
+    const localizedResponse = await handleRequest(localizedRequest, bindings);
+    expect(await localizedResponse.text()).toBe("asset");
+    expect(assetFetch).toHaveBeenCalledWith(localizedRequest);
   });
 });

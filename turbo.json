@@ -8,6 +8,7 @@
     },
     "build": {
       "dependsOn": ["^build"],
+      "env": ["DEXERA_PUBLIC_ORIGIN"],
       "outputs": ["out/**", "dist/**"]
     },
     "format:check": {

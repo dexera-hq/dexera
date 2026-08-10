@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import {
   BarChart3,
   Bell,
@@ -12,7 +11,9 @@ import {
   PanelLeft,
   Settings2,
 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 
+import { LocaleSelector } from "@/components/patterns/locale-selector";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -25,8 +26,11 @@ import {
 } from "@/components/ui/drawer";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { localeRegistry, type Locale } from "@/i18n/config";
+import { Link } from "@/i18n/navigation";
 
 function Brand({ compact = false }: { compact?: boolean }) {
+  const t = useTranslations("ui");
   return (
     <div className={cn("flex items-center gap-2.5", !compact && "h-13 border-b px-3")}>
       <Image
@@ -40,7 +44,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
       <div>
         <p className="text-sm font-bold tracking-[-0.02em]">DEXERA</p>
         {!compact ? (
-          <p className="text-[0.625rem] text-muted-foreground">MARKET INTELLIGENCE</p>
+          <p className="text-[0.625rem] text-muted-foreground">{t("brandTagline")}</p>
         ) : null}
       </div>
     </div>
@@ -48,17 +52,18 @@ function Brand({ compact = false }: { compact?: boolean }) {
 }
 
 function Navigation() {
+  const t = useTranslations("ui.navigation");
   const items = [
-    { label: "Today", icon: LayoutDashboard, disabled: true },
-    { label: "FX Explorer", icon: BarChart3, active: true },
-    { label: "Saved research", icon: Bookmark, disabled: true },
+    { label: t("today"), icon: LayoutDashboard, disabled: true },
+    { label: t("fxExplorer"), icon: BarChart3, active: true },
+    { label: t("savedResearch"), icon: Bookmark, disabled: true },
   ];
 
   return (
-    <nav aria-label="Primary" className="space-y-5 p-3">
+    <nav aria-label={t("primary")} className="space-y-5 p-3">
       <div>
         <p className="px-2 text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">
-          Workspace
+          {t("workspace")}
         </p>
         <div className="mt-2 space-y-1">
           {items.map((item) => {
@@ -86,7 +91,7 @@ function Navigation() {
       </div>
       <div>
         <p className="px-2 text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">
-          System
+          {t("system")}
         </p>
         <div className="mt-2 space-y-1">
           <button
@@ -95,7 +100,7 @@ function Navigation() {
             className="flex h-8 w-full cursor-not-allowed items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-muted-foreground opacity-45"
           >
             <Settings2 aria-hidden="true" className="size-3.5" />
-            Settings
+            {t("settings")}
           </button>
           <Link
             href="/ui/"
@@ -103,7 +108,7 @@ function Navigation() {
             className="flex h-8 w-full items-center gap-2 rounded-md bg-sidebar-accent px-2 text-left text-xs font-medium text-sidebar-accent-foreground"
           >
             <CircleHelp aria-hidden="true" className="size-3.5" />
-            UI guide
+            {t("uiGuide")}
           </Link>
         </div>
       </div>
@@ -121,28 +126,38 @@ function DesktopSidebar() {
 }
 
 function DashboardHeader({ onOpenNavigation }: { onOpenNavigation: () => void }) {
+  const t = useTranslations("ui.navigation");
+  const common = useTranslations("common.localeSelector");
+  const locale = useLocale();
+  const labels = Object.fromEntries(
+    localeRegistry.map((entry) => [entry.id, common(entry.id)]),
+  ) as Record<Locale, string>;
+
   return (
     <header className="sticky top-0 z-30 flex h-13 items-center justify-between border-b bg-card/95 px-3 backdrop-blur lg:px-5">
       <div className="flex items-center gap-2 lg:hidden">
-        <Button variant="ghost" size="icon" aria-label="Open navigation" onClick={onOpenNavigation}>
+        <Button variant="ghost" size="icon" aria-label={t("open")} onClick={onOpenNavigation}>
           <PanelLeft />
         </Button>
         <Brand compact />
       </div>
       <div className="hidden items-center gap-2 text-xs text-muted-foreground lg:flex">
-        <span>UI system</span>
+        <span>{t("uiSystem")}</span>
         <ChevronRight aria-hidden="true" className="size-3" />
-        <span className="font-medium text-foreground">FX Explorer</span>
+        <span className="font-medium text-foreground">{t("fxExplorer")}</span>
       </div>
       <div className="flex items-center gap-1.5">
         <Tooltip>
           <TooltipTrigger
-            render={<Button variant="ghost" size="icon" aria-label="Notifications" />}
+            render={
+              <Button variant="ghost" size="icon" aria-label={t("notificationsUnavailable")} />
+            }
           >
             <Bell />
           </TooltipTrigger>
-          <TooltipContent>Notifications are not available yet</TooltipContent>
+          <TooltipContent>{t("notificationsUnavailable")}</TooltipContent>
         </Tooltip>
+        <LocaleSelector locale={locale} label={common("label")} labels={labels} />
       </div>
     </header>
   );
@@ -154,17 +169,18 @@ interface MobileNavigationProps {
 }
 
 function MobileNavigation({ open, onOpenChange }: MobileNavigationProps) {
+  const t = useTranslations("ui.navigation");
   return (
     <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="left">
       <DrawerContent className="w-64">
         <DrawerHeader className="border-b pb-3">
-          <DrawerTitle>Dexera navigation</DrawerTitle>
-          <DrawerDescription>Research workspace sections</DrawerDescription>
+          <DrawerTitle>{t("drawerTitle")}</DrawerTitle>
+          <DrawerDescription>{t("drawerDescription")}</DrawerDescription>
         </DrawerHeader>
         <Brand />
         <Navigation />
         <DrawerFooter>
-          <DrawerClose render={<Button variant="outline" />}>Close navigation</DrawerClose>
+          <DrawerClose render={<Button variant="outline" />}>{t("close")}</DrawerClose>
         </DrawerFooter>
       </DrawerContent>
     </Drawer>

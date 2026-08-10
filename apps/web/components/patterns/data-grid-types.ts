@@ -10,6 +10,7 @@ interface DataGridColumn<TData> {
   header: string;
   accessor: (row: TData) => React.ReactNode;
   sortValue?: (row: TData) => string | number;
+  compare?: (left: TData, right: TData) => number;
   filterValue?: (row: TData) => string;
   hideable?: boolean;
   sortable?: boolean;

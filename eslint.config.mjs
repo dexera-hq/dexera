@@ -98,7 +98,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["**/*.config.{js,mjs}", "scripts/**/*.mjs"],
+    files: ["**/*.config.{js,mjs}", "**/scripts/**/*.mjs"],
     ...tseslint.configs.disableTypeChecked,
     rules: {
       ...tseslint.configs.disableTypeChecked.rules,

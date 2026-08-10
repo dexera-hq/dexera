@@ -32,10 +32,14 @@ function ComboboxTrigger({ className, children, ...props }: ComboboxPrimitive.Tr
   );
 }
 
-function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
+function ComboboxClear({
+  className,
+  clearLabel = "Clear selection",
+  ...props
+}: ComboboxPrimitive.Clear.Props & { clearLabel?: string }) {
   return (
     <ComboboxPrimitive.Clear
-      aria-label="Clear selection"
+      aria-label={clearLabel}
       data-slot="combobox-clear"
       render={<InputGroupButton variant="ghost" size="icon-xs" />}
       className={cn(className)}
@@ -52,10 +56,14 @@ function ComboboxInput({
   disabled = false,
   showTrigger = true,
   showClear = false,
+  clearLabel = "Clear selection",
+  suggestionsLabel = "Open suggestions",
   ...props
 }: ComboboxPrimitive.Input.Props & {
   showTrigger?: boolean;
   showClear?: boolean;
+  clearLabel?: string;
+  suggestionsLabel?: string;
 }) {
   return (
     <InputGroup className={cn("w-auto", className)}>
@@ -66,7 +74,7 @@ function ComboboxInput({
       <InputGroupAddon align="inline-end">
         {showTrigger && (
           <InputGroupButton
-            aria-label="Open suggestions"
+            aria-label={suggestionsLabel}
             size="icon-xs"
             variant="ghost"
             render={<ComboboxTrigger />}
@@ -75,7 +83,7 @@ function ComboboxInput({
             disabled={disabled}
           />
         )}
-        {showClear && <ComboboxClear disabled={disabled} />}
+        {showClear && <ComboboxClear clearLabel={clearLabel} disabled={disabled} />}
       </InputGroupAddon>
       {children}
     </InputGroup>
