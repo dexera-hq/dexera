@@ -44,7 +44,9 @@ export function parseMarketSnapshot(data: unknown): { snapshot: MarketSnapshot; 
   }
 
   if ((data as Record<string, unknown>).schema_version !== "1.0.0") {
-    throw new Error(`Unsupported schema version: ${String((data as Record<string, unknown>).schema_version)}`);
+    throw new Error(
+      `Unsupported schema version: ${String((data as Record<string, unknown>).schema_version)}`,
+    );
   }
 
   const snapshot = data as MarketSnapshot;
