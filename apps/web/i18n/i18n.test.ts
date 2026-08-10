@@ -1,7 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fixture, fxRows } from "@/components/patterns/fx-explorer-data";
-import { getRouteAlternates, isLocale, localizePath, replacePathLocale } from "@/i18n/config";
+import {
+  getRouteAlternates,
+  isLocale,
+  localeRegistry,
+  locales,
+  localizePath,
+  publicRoutes,
+  replacePathLocale,
+} from "@/i18n/config";
 import {
   compareDecimalStrings,
   formatDateTime,
@@ -11,7 +19,13 @@ import {
 } from "@/i18n/format";
 import enMessages from "@/i18n/messages/en-US.json";
 import frMessages from "@/i18n/messages/fr-FR.json";
-import { validatePublicOrigin } from "@/i18n/origin";
+import { messageCatalogs } from "@/i18n/messages";
+import { buildPageMetadata } from "@/i18n/metadata";
+import { getPublicOrigin, validatePublicOrigin } from "@/i18n/origin";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 function structure(value: unknown): unknown {
   if (typeof value === "string") {
@@ -39,16 +53,29 @@ describe("locale registry and catalogs", () => {
   });
 
   it("keeps every catalog key and node type structurally compatible", () => {
-    expect(structure(frMessages)).toEqual(structure(enMessages));
+    expect(new Set(Object.keys(messageCatalogs))).toEqual(new Set(locales));
+    for (const locale of locales) {
+      expect(structure(messageCatalogs[locale])).toEqual(structure(enMessages));
+    }
   });
 
-  it("automatically includes a fixture third locale in route alternates", () => {
-    expect(getRouteAlternates("ui", ["en-US", "fr-FR", "de-DE"])).toEqual({
-      "en-US": "/en-US/ui/",
-      "fr-FR": "/fr-FR/ui/",
-      "de-DE": "/de-DE/ui/",
-      "x-default": "/en-US/ui/",
-    });
+  it("derives every route alternate and Open Graph locale from the registry", () => {
+    vi.stubEnv("DEXERA_PUBLIC_ORIGIN", "https://dexera.invalid");
+
+    for (const route of publicRoutes) {
+      expect(Object.keys(getRouteAlternates(route.id))).toEqual([...locales, "x-default"]);
+    }
+    for (const locale of locales) {
+      expect(
+        buildPageMetadata({ locale, routeId: "ui", title: "Fixture", description: "Fixture" }),
+      ).toMatchObject({
+        openGraph: {
+          alternateLocale: localeRegistry
+            .filter((candidate) => candidate.id !== locale)
+            .map((candidate) => candidate.openGraph),
+        },
+      });
+    }
   });
 
   it("keeps source fixtures immutable while localizing their display summaries", () => {
@@ -92,5 +119,15 @@ describe("public origin validation", () => {
     expect(() => validatePublicOrigin("https://user@dexera.invalid")).toThrow(
       "credential-free HTTP(S)",
     );
+  });
+
+  it("uses a local metadata origin in development while production remains strict", () => {
+    vi.stubEnv("DEXERA_PUBLIC_ORIGIN", "");
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("PORT", "39876");
+    expect(getPublicOrigin().origin).toBe("http://localhost:39876");
+
+    vi.stubEnv("NODE_ENV", "production");
+    expect(() => getPublicOrigin()).toThrow("required for a production build");
   });
 });

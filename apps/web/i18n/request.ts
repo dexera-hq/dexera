@@ -2,15 +2,8 @@ import { hasLocale } from "next-intl";
 import { getRequestConfig } from "next-intl/server";
 import * as rootParams from "next/root-params";
 
-import type { Locale } from "@/i18n/config";
-import enMessages from "@/i18n/messages/en-US.json";
-import frMessages from "@/i18n/messages/fr-FR.json";
+import { messageCatalogs } from "@/i18n/messages";
 import { routing } from "@/i18n/routing";
-
-const messageCatalogs: Record<Locale, typeof enMessages> = {
-  "en-US": enMessages,
-  "fr-FR": frMessages,
-};
 
 export default getRequestConfig(async ({ locale }) => {
   let resolvedLocale = locale;

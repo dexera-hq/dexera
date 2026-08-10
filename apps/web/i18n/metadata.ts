@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import {
   getLocaleEntry,
   getRouteAlternates,
+  localeRegistry,
   localizePath,
   type Locale,
   type PublicRouteId,
@@ -29,9 +30,9 @@ function buildPageMetadata({ locale, routeId, title, description }: PageMetadata
       new URL(pathname, origin).toString(),
     ]),
   );
-  const alternateLocale = (["en-US", "fr-FR"] as const)
-    .filter((candidate) => candidate !== locale)
-    .map((candidate) => getLocaleEntry(candidate).openGraph);
+  const alternateLocale = localeRegistry
+    .filter((candidate) => candidate.id !== locale)
+    .map((candidate) => candidate.openGraph);
 
   return {
     title,

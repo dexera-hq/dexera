@@ -27,7 +27,12 @@ function validatePublicOrigin(value: string | undefined): URL {
 }
 
 function getPublicOrigin(): URL {
-  return validatePublicOrigin(process.env.DEXERA_PUBLIC_ORIGIN);
+  const configuredOrigin = process.env.DEXERA_PUBLIC_ORIGIN;
+  if (!configuredOrigin && process.env.NODE_ENV === "development") {
+    const port = process.env.PORT ?? "3000";
+    return validatePublicOrigin(`http://localhost:${port}`);
+  }
+  return validatePublicOrigin(configuredOrigin);
 }
 
 export { getPublicOrigin, validatePublicOrigin };

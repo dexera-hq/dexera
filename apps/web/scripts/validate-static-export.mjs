@@ -3,8 +3,9 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const output = path.resolve("out");
-const origin = process.env.DEXERA_PUBLIC_ORIGIN;
-assert(origin, "DEXERA_PUBLIC_ORIGIN must be set while validating the static export");
+const configuredOrigin = process.env.DEXERA_PUBLIC_ORIGIN;
+assert(configuredOrigin, "DEXERA_PUBLIC_ORIGIN must be set while validating the static export");
+const origin = new URL(configuredOrigin).origin;
 
 const pages = [
   {
@@ -12,7 +13,6 @@ const pages = [
     route: "",
     title: "Dexera",
     visible: "Dexera workspace",
-    otherLocale: "fr-FR",
     ogLocale: "en_US",
   },
   {
@@ -20,7 +20,6 @@ const pages = [
     route: "",
     title: "Dexera",
     visible: "Espace de travail Dexera",
-    otherLocale: "en-US",
     ogLocale: "fr_FR",
   },
   {
@@ -28,7 +27,6 @@ const pages = [
     route: "ui/",
     title: "Dexera UI system",
     visible: "FX market context",
-    otherLocale: "fr-FR",
     ogLocale: "en_US",
   },
   {
@@ -36,7 +34,6 @@ const pages = [
     route: "ui/",
     title: "Système d&#x27;interface Dexera",
     visible: "Contexte du marché FX",
-    otherLocale: "en-US",
     ogLocale: "fr_FR",
   },
 ];
@@ -48,16 +45,6 @@ for (const page of pages) {
   assert(html.includes(`<title>${page.title}</title>`), `missing title for ${pathname}`);
   assert(html.includes(page.visible), `missing localized content for ${pathname}`);
   assert(
-    html.includes(`rel="canonical" href="${origin}${pathname}"`),
-    `missing self-canonical for ${pathname}`,
-  );
-  for (const alternate of ["en-US", "fr-FR", "x-default"]) {
-    assert(
-      html.includes(`hrefLang="${alternate}"`),
-      `missing ${alternate} alternate for ${pathname}`,
-    );
-  }
-  assert(
     html.includes(`property="og:locale" content="${page.ogLocale}"`),
     `missing Open Graph locale for ${pathname}`,
   );
@@ -68,8 +55,37 @@ assert(existsSync(path.join(output, "404.html")), "missing exported 404.html");
 assert(!existsSync(path.join(output, "de-DE")), "unsupported locale was exported");
 
 const sitemap = readFileSync(path.join(output, "sitemap.xml"), "utf8");
-for (const pathname of ["/en-US/", "/fr-FR/", "/en-US/ui/", "/fr-FR/ui/"]) {
-  assert(sitemap.includes(`<loc>${origin}${pathname}</loc>`), `missing sitemap URL ${pathname}`);
+const sitemapUrls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1]));
+assert(sitemapUrls.length > 0, "sitemap does not contain any localized pages");
+const configuredLocales = [
+  ...new Set(
+    sitemapUrls.map((url) => {
+      assert.equal(url.origin, origin, `sitemap URL uses the wrong origin: ${url.toString()}`);
+      const locale = url.pathname.split("/")[1];
+      assert(locale, `sitemap URL is not localized: ${url.toString()}`);
+      return locale;
+    }),
+  ),
+];
+
+for (const url of sitemapUrls) {
+  const pathname = url.pathname;
+  const relativePath = pathname.replace(/^\/+|\/+$/g, "");
+  const locale = relativePath.split("/")[0];
+  assert(locale, `sitemap URL is not localized: ${url.toString()}`);
+  const html = readFileSync(path.join(output, relativePath, "index.html"), "utf8");
+  assert.match(html, new RegExp(`<html lang="${locale}"`));
+  assert(
+    html.includes(`rel="canonical" href="${origin}${pathname}"`),
+    `missing self-canonical for ${pathname}`,
+  );
+  for (const alternate of [...configuredLocales, "x-default"]) {
+    assert(
+      html.includes(`hrefLang="${alternate}"`),
+      `missing ${alternate} alternate for ${pathname}`,
+    );
+  }
+  assert(!/\b(?:common|home|metadata|ui)\.[A-Za-z]/.test(html), `raw message key in ${pathname}`);
 }
 assert(sitemap.includes('hreflang="x-default"'), "missing x-default sitemap alternates");
 
