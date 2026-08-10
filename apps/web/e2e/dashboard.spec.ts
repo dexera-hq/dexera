@@ -8,6 +8,10 @@ test("keyboard research flow, focus restoration, and accessibility", async ({ pa
   await expect(
     page.getByRole("table", { name: "Deterministic FX market research fixtures" }),
   ).toBeVisible();
+  await expect(page.getByText("UI system preview", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("v1 fixture", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Fixture data", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/Prices are decimal strings/)).toHaveCount(0);
 
   const compactSwitch = page.getByRole("switch", { name: "Compact" });
   const dataGrid = page.locator('[data-pattern="data-grid"]');

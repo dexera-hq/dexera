@@ -36,7 +36,6 @@ function MarketOverview({ onPreviewError }: { onPreviewError: () => void }) {
                 <Gauge aria-hidden="true" />
                 Research workspace
               </Badge>
-              <span className="numeric text-[0.6875rem] text-muted-foreground">v1 fixture</span>
             </div>
             <h1 className="mt-3 text-2xl font-semibold tracking-[-0.035em] md:text-3xl">
               FX market context
@@ -56,8 +55,8 @@ function MarketOverview({ onPreviewError }: { onPreviewError: () => void }) {
                 <DialogHeader>
                   <DialogTitle>Explainable by construction</DialogTitle>
                   <DialogDescription>
-                    This showcase uses deterministic, licensed-safe fixtures and never presents a
-                    prediction or personalized recommendation.
+                    Dexera uses inspectable evidence and never presents a prediction or personalized
+                    recommendation.
                   </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-2 text-xs leading-5">
@@ -77,7 +76,7 @@ function MarketOverview({ onPreviewError }: { onPreviewError: () => void }) {
                 </div>
                 <DialogFooter showCloseButton>
                   <Button variant="destructive" onClick={onPreviewError}>
-                    Preview error state
+                    Show error state
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -86,7 +85,7 @@ function MarketOverview({ onPreviewError }: { onPreviewError: () => void }) {
               onClick={() =>
                 toast({
                   title: "Screen saved",
-                  description: "Your FX Explorer fixture settings were saved locally.",
+                  description: "Your FX Explorer settings were saved locally.",
                   tone: "success",
                 })
               }

@@ -10,10 +10,8 @@ import {
   LayoutDashboard,
   PanelLeft,
   Settings2,
-  Sparkles,
 } from "lucide-react";
 
-import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -115,17 +113,6 @@ function DesktopSidebar() {
     <aside className="hidden min-h-dvh border-r bg-sidebar lg:flex lg:flex-col">
       <Brand />
       <Navigation />
-      <div className="mt-auto border-t p-3">
-        <div className="rounded-lg border bg-card p-3">
-          <div className="flex items-center gap-2 text-xs font-semibold">
-            <Sparkles aria-hidden="true" className="size-3.5 text-positive-foreground" />
-            UI system preview
-          </div>
-          <p className="mt-1.5 text-[0.6875rem] leading-4 text-muted-foreground">
-            Deterministic fixtures · no live market connection.
-          </p>
-        </div>
-      </div>
     </aside>
   );
 }
@@ -145,14 +132,13 @@ function DashboardHeader({ onOpenNavigation }: { onOpenNavigation: () => void })
         <span className="font-medium text-foreground">FX Explorer</span>
       </div>
       <div className="flex items-center gap-1.5">
-        <StatusBadge status="fixture" />
         <Tooltip>
           <TooltipTrigger
             render={<Button variant="ghost" size="icon" aria-label="Notifications" />}
           >
             <Bell />
           </TooltipTrigger>
-          <TooltipContent>Notifications are unavailable in this preview</TooltipContent>
+          <TooltipContent>Notifications are not available yet</TooltipContent>
         </Tooltip>
       </div>
     </header>
