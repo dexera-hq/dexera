@@ -8,8 +8,11 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   images: { unoptimized: true },
   experimental: { rootParams: true },
+  // eslint-disable-next-line @typescript-eslint/require-await
   async rewrites() {
-    if (isBuild) return [];
+    if (isBuild) {
+      return [];
+    }
     return [
       {
         source: "/api/:path*",
