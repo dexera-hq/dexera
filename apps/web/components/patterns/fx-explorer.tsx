@@ -120,6 +120,7 @@ function FxExplorer({ scenario, onScenarioChange, onOpenDetails }: FxExplorerPro
               columns={columns}
               getRowId={(row) => row.instrument}
               filterText={selectedPair ?? filterText}
+              initialSorting={[{ id: "rank", desc: false }]}
               density={density}
               scenario={scenario}
               onRowActivate={onOpenDetails}

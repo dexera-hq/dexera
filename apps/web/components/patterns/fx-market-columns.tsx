@@ -27,6 +27,15 @@ import {
   isNegativeDecimal,
 } from "@/i18n/format";
 
+function isNumericMasked(row: FxRow): boolean {
+  return (
+    row.isExcluded ||
+    row.freshness === "stale" ||
+    row.freshness === "unavailable" ||
+    row.freshness === "market_closed"
+  );
+}
+
 function RowActions({ row, onOpen }: { row: FxRow; onOpen: (row: FxRow) => void }) {
   const { toast } = useToast();
   const t = useTranslations("ui.actions");
@@ -109,11 +118,7 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
         id: "price",
         header: t("price"),
         accessor: (row) => {
-          if (
-            row.freshness === "stale" ||
-            row.freshness === "unavailable" ||
-            row.freshness === "market_closed"
-          ) {
+          if (isNumericMasked(row)) {
             return (
               <span className="text-muted-foreground" aria-hidden="true">
                 —
@@ -130,11 +135,7 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
         id: "change",
         header: t("change"),
         accessor: (row) => {
-          if (
-            row.freshness === "stale" ||
-            row.freshness === "unavailable" ||
-            row.freshness === "market_closed"
-          ) {
+          if (isNumericMasked(row)) {
             return (
               <span className="text-muted-foreground" aria-hidden="true">
                 —
@@ -161,11 +162,7 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
         id: "range",
         header: t("range"),
         accessor: (row) => {
-          if (
-            row.freshness === "stale" ||
-            row.freshness === "unavailable" ||
-            row.freshness === "market_closed"
-          ) {
+          if (isNumericMasked(row)) {
             return (
               <div className="ml-auto flex w-24 items-center justify-end">
                 <span className="text-muted-foreground" aria-hidden="true">
@@ -196,11 +193,7 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
         id: "volatility",
         header: t("volatility"),
         accessor: (row) => {
-          if (
-            row.freshness === "stale" ||
-            row.freshness === "unavailable" ||
-            row.freshness === "market_closed"
-          ) {
+          if (isNumericMasked(row)) {
             return (
               <span className="text-muted-foreground" aria-hidden="true">
                 —

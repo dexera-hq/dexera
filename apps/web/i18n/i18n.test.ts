@@ -18,7 +18,6 @@ import {
   isNegativeDecimal,
 } from "@/i18n/format";
 import enMessages from "@/i18n/messages/en-US.json";
-import frMessages from "@/i18n/messages/fr-FR.json";
 import { messageCatalogs } from "@/i18n/messages";
 import { buildPageMetadata } from "@/i18n/metadata";
 import { getPublicOrigin, validatePublicOrigin } from "@/i18n/origin";
@@ -78,11 +77,10 @@ describe("locale registry and catalogs", () => {
     }
   });
 
-  it("keeps source fixtures immutable while localizing their display summaries", () => {
+  it("surfaces driver and uncertainty as server-provided snapshot data", () => {
     const firstRow = fxRows[0];
     expect(firstRow?.driver).toBe(fixture.rows[0]?.driver);
-    expect(enMessages.ui.fixtureSummaries.EUR_USD.driver).toBe(fixture.rows[0]?.driver);
-    expect(frMessages.ui.fixtureSummaries.EUR_USD.driver).not.toBe(fixture.rows[0]?.driver);
+    expect(firstRow?.uncertainty).toBe(fixture.rows[0]?.uncertainty);
     expect(firstRow?.instrument).toBe("EUR/USD");
     expect(fixture.source_id).toBe("fixture:licensed-safe:synthetic-fx-v1");
   });

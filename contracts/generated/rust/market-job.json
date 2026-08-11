@@ -1,6 +1,6 @@
 {
   "generated_from": "contracts/queue/v1/market-job.schema.json",
-  "source_sha256": "3b3da1070826623b10b6327fd9f984dc311a61b8daf1c1992e62e4f25d6562de",
+  "source_sha256": "0c1adecfed30208aee296e74bf11e232ba74b7368801417e36ae469bfaffd9a5",
   "schema_version": "1.0.0",
   "kind": "ingest_universe",
   "environment": "local"

@@ -25,6 +25,7 @@ interface DataGridProps<TData> {
   filterText?: string;
   density?: DataGridDensity;
   scenario?: DataGridScenario;
+  initialSorting?: { id: string; desc: boolean }[];
   onRowActivate?: (row: TData) => void;
   onSelectionChange?: (count: number) => void;
 }

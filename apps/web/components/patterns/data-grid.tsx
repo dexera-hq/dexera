@@ -30,6 +30,7 @@ function DataGrid<TData>({
   filterText = "",
   density = "compact",
   scenario = "ready",
+  initialSorting,
   onRowActivate,
   onSelectionChange,
 }: DataGridProps<TData>) {
@@ -38,6 +39,7 @@ function DataGrid<TData>({
     columns,
     getRowId,
     filterText,
+    initialSorting,
     onSelectionChange,
   });
 
