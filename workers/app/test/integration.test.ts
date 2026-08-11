@@ -6,6 +6,7 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { FX_INSTRUMENT_CATALOG } from "../../../contracts/generated/typescript/contracts";
 import worker, { createMarketJob } from "../src/index";
 
 describe("Worker foundation", () => {
@@ -26,6 +27,14 @@ describe("Worker foundation", () => {
       schema_version: "1.0.0",
       data: { status: "ok", environment: "local" },
     });
+  });
+
+  it("serves the canonical catalog through the private same-origin API", async () => {
+    const response = await exports.default.fetch("https://dexera.local/api/v1/catalog");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, max-age=300");
+    expect(response.headers.get("x-dexera-cache-version")).toBe("v1");
+    await expect(response.json()).resolves.toEqual(FX_INSTRUMENT_CATALOG);
   });
 
   it("provides disposable D1, R2, and Durable Object bindings", async () => {

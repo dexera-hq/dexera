@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
+import { FX_INSTRUMENT_CATALOG } from "../../../contracts/generated/typescript/contracts";
 import { createMarketJob, handleRequest, isMarketJob, negotiateLocale } from "./index";
 
 const REQUEST_ID = "00000000-0000-4000-8000-000000000000";
@@ -117,6 +118,146 @@ describe("private API boundary", () => {
     );
     expect(missingBindingResponse.status).toBe(500);
     await expect(missingBindingResponse.json()).resolves.toMatchObject({
+      schema_version: "1.0.0",
+      code: "configuration_error",
+      request_id: REQUEST_ID,
+      details: {},
+    });
+  });
+});
+
+describe("instrument catalog route", () => {
+  it("returns the generated catalog with stable bytes, ordering, and private cache metadata", async () => {
+    const request = new Request("https://dexera.local/api/v1/catalog");
+    const firstResponse = await handleRequest(request, env, {
+      requestId: () => REQUEST_ID,
+    });
+    const trailingSlashResponse = await handleRequest(
+      new Request("https://dexera.local/api/v1/catalog/"),
+      env,
+      { requestId: () => REQUEST_ID },
+    );
+
+    expect(firstResponse.status).toBe(200);
+    expect(firstResponse.headers.get("cache-control")).toBe("private, max-age=300");
+    expect(firstResponse.headers.get("x-dexera-cache-version")).toBe("v1");
+    expect(firstResponse.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(firstResponse.headers.get("x-content-type-options")).toBe("nosniff");
+
+    const firstBody = await firstResponse.text();
+    const trailingSlashBody = await trailingSlashResponse.text();
+    expect(firstBody).toBe(JSON.stringify(FX_INSTRUMENT_CATALOG));
+    expect(trailingSlashBody).toBe(firstBody);
+
+    const catalog = JSON.parse(firstBody) as {
+      instruments: { symbol: string }[];
+    };
+    const symbols = catalog.instruments.map(({ symbol }) => symbol);
+    expect(symbols).toEqual([...symbols].sort());
+  });
+
+  it("rejects unsupported methods before reading the catalog", async () => {
+    const instrumentCatalog = vi.fn(() => FX_INSTRUMENT_CATALOG);
+    const response = await handleRequest(
+      new Request("https://dexera.local/api/v1/catalog", { method: "POST" }),
+      env,
+      { instrumentCatalog, requestId: () => REQUEST_ID },
+    );
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get("allow")).toBe("GET");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(instrumentCatalog).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toEqual({
+      schema_version: "1.0.0",
+      code: "method_not_allowed",
+      message: "The catalog endpoint only accepts GET requests.",
+      request_id: REQUEST_ID,
+      details: {},
+    });
+  });
+
+  it("returns a non-cacheable unavailable error for absent or failed catalog providers", async () => {
+    const providers = [
+      () => undefined,
+      () => {
+        throw new Error("provider details must not escape");
+      },
+    ];
+
+    for (const instrumentCatalog of providers) {
+      const response = await handleRequest(
+        new Request("https://dexera.local/api/v1/catalog"),
+        env,
+        { instrumentCatalog, requestId: () => REQUEST_ID },
+      );
+      expect(response.status).toBe(503);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      await expect(response.json()).resolves.toEqual({
+        schema_version: "1.0.0",
+        code: "catalog_unavailable",
+        message: "The instrument catalog is temporarily unavailable.",
+        request_id: REQUEST_ID,
+        details: {},
+      });
+    }
+  });
+
+  it("rejects contract drift and serialization failures without leaking runtime data", async () => {
+    const schemaDrift = JSON.parse(JSON.stringify(FX_INSTRUMENT_CATALOG)) as Record<
+      string,
+      unknown
+    >;
+    schemaDrift.schema_version = "0.0.0";
+
+    const unexpectedField = JSON.parse(JSON.stringify(FX_INSTRUMENT_CATALOG)) as {
+      instruments: Record<string, unknown>[];
+    };
+    const firstInstrument = unexpectedField.instruments[0];
+    if (!firstInstrument) {
+      throw new Error("The canonical catalog must contain instruments");
+    }
+    firstInstrument.vendor_symbol = "vendor-secret-symbol";
+
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+
+    for (const runtimeCatalog of [schemaDrift, unexpectedField, circular]) {
+      const response = await handleRequest(
+        new Request("https://dexera.local/api/v1/catalog"),
+        env,
+        {
+          instrumentCatalog: () => runtimeCatalog,
+          requestId: () => REQUEST_ID,
+        },
+      );
+      expect(response.status).toBe(500);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      const body = await response.text();
+      expect(body).not.toContain("vendor-secret-symbol");
+      expect(JSON.parse(body)).toEqual({
+        schema_version: "1.0.0",
+        code: "catalog_contract_violation",
+        message: "The instrument catalog does not match the supported contract.",
+        request_id: REQUEST_ID,
+        details: {},
+      });
+    }
+  });
+
+  it("rejects unsafe cache metadata without reading or exposing the catalog", async () => {
+    const instrumentCatalog = vi.fn(() => FX_INSTRUMENT_CATALOG);
+    const response = await handleRequest(
+      new Request("https://dexera.local/api/v1/catalog"),
+      { ASSETS: env.ASSETS, CACHE_VERSION: "invalid cache version" },
+      { instrumentCatalog, requestId: () => REQUEST_ID },
+    );
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-dexera-cache-version")).toBeNull();
+    expect(instrumentCatalog).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toMatchObject({
       schema_version: "1.0.0",
       code: "configuration_error",
       request_id: REQUEST_ID,
