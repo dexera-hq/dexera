@@ -43,7 +43,11 @@
       "primary": "Dashboard navigation",
       "dashboard": "Dashboard",
       "catalog": "Instrument catalog",
-      "uiSystem": "UI system"
+      "uiSystem": "UI system",
+      "open": "Open navigation",
+      "drawerTitle": "Dexera navigation",
+      "drawerDescription": "Dashboard sections",
+      "close": "Close navigation"
     },
     "eyebrow": "Private catalog",
     "title": "Instrument availability",

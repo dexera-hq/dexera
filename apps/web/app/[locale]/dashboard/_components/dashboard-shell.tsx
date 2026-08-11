@@ -1,11 +1,21 @@
 "use client";
 
-import type { ReactNode } from "react";
+import * as React from "react";
 import Image from "next/image";
-import { BookOpen, LayoutDashboard } from "lucide-react";
+import { BookOpen, LayoutDashboard, PanelLeft } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { LocaleSelector } from "@/components/patterns/locale-selector";
+import { Button } from "@/components/ui/button";
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import { localeRegistry, type Locale } from "@/i18n/config";
 import { Link } from "@/i18n/navigation";
@@ -15,6 +25,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <Link
       href="/dashboard/"
+      aria-label="Dexera"
       className={cn(
         "flex items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/30",
         !compact && "h-13 border-b px-3",
@@ -28,7 +39,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
         className="size-8 rounded-md"
         priority
       />
-      <div>
+      <div className={cn(compact && "hidden sm:block")}>
         <p className="text-sm font-bold tracking-[-0.02em]">DEXERA</p>
         {!compact ? (
           <p className="text-[0.625rem] text-muted-foreground">{t("brandTagline")}</p>
@@ -38,27 +49,21 @@ function Brand({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function DashboardNavigation({ mobile = false }: { mobile?: boolean }) {
+function DashboardNavigation() {
   const t = useTranslations("dashboard.navigation");
   return (
-    <nav aria-label={t("primary")} className={cn(mobile ? "flex items-center gap-1" : "p-3")}>
+    <nav aria-label={t("primary")} className="p-3">
       <Link
         href="/dashboard/"
         aria-current="page"
-        className={cn(
-          "flex items-center gap-2 rounded-md bg-sidebar-accent px-2 text-xs font-medium text-sidebar-accent-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/30",
-          mobile ? "h-8" : "h-9 w-full",
-        )}
+        className="flex h-9 w-full items-center gap-2 rounded-md bg-sidebar-accent px-2 text-xs font-medium text-sidebar-accent-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring/30"
       >
         <LayoutDashboard aria-hidden="true" className="size-3.5" />
         {t("catalog")}
       </Link>
       <Link
         href="/ui/"
-        className={cn(
-          "flex items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring/30",
-          mobile ? "h-8" : "mt-1 h-9 w-full",
-        )}
+        className="mt-1 flex h-9 w-full items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring/30"
       >
         <BookOpen aria-hidden="true" className="size-3.5" />
         {t("uiSystem")}
@@ -67,10 +72,36 @@ function DashboardNavigation({ mobile = false }: { mobile?: boolean }) {
   );
 }
 
-export function DashboardShell({ children }: { children: ReactNode }) {
+function MobileDashboardNavigation({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const t = useTranslations("dashboard.navigation");
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="left">
+      <DrawerContent className="w-64">
+        <DrawerHeader className="border-b pb-3">
+          <DrawerTitle>{t("drawerTitle")}</DrawerTitle>
+          <DrawerDescription>{t("drawerDescription")}</DrawerDescription>
+        </DrawerHeader>
+        <Brand />
+        <DashboardNavigation />
+        <DrawerFooter>
+          <DrawerClose render={<Button variant="outline" />}>{t("close")}</DrawerClose>
+        </DrawerFooter>
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+export function DashboardShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations("dashboard.navigation");
   const common = useTranslations("common.localeSelector");
   const locale = useLocale();
+  const [mobileNavigationOpen, setMobileNavigationOpen] = React.useState(false);
   const labels = Object.fromEntries(
     localeRegistry.map((entry) => [entry.id, common(entry.id)]),
   ) as Record<Locale, string>;
@@ -84,9 +115,18 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
       <div className="min-w-0">
         <header className="sticky top-0 z-30 flex min-h-13 items-center justify-between gap-3 border-b bg-card/95 px-3 py-2 backdrop-blur lg:px-5">
-          <div className="flex items-center gap-3 lg:hidden">
+          <div className="flex min-w-0 items-center gap-2 lg:hidden">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("open")}
+              onClick={() => {
+                setMobileNavigationOpen(true);
+              }}
+            >
+              <PanelLeft />
+            </Button>
             <Brand compact />
-            <DashboardNavigation mobile />
           </div>
           <div className="hidden text-xs text-muted-foreground lg:block">
             <span>{t("dashboard")}</span>
@@ -99,6 +139,11 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         </header>
         <main className="mx-auto w-full max-w-[96rem] p-3 md:p-5">{children}</main>
       </div>
+
+      <MobileDashboardNavigation
+        open={mobileNavigationOpen}
+        onOpenChange={setMobileNavigationOpen}
+      />
     </div>
   );
 }

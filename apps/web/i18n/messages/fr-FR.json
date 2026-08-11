@@ -43,7 +43,11 @@
       "primary": "Navigation du tableau de bord",
       "dashboard": "Tableau de bord",
       "catalog": "Catalogue d'instruments",
-      "uiSystem": "Système d'interface"
+      "uiSystem": "Système d'interface",
+      "open": "Ouvrir la navigation",
+      "drawerTitle": "Navigation Dexera",
+      "drawerDescription": "Sections du tableau de bord",
+      "close": "Fermer la navigation"
     },
     "eyebrow": "Catalogue privé",
     "title": "Disponibilité des instruments",

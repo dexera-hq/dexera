@@ -53,6 +53,8 @@ const catalogCases = [
     empty: "No pairs match these filters",
     sort: "Sort by Pair",
     uiSystem: "UI system",
+    openNavigation: "Open navigation",
+    navigation: "Dexera navigation",
   },
   {
     locale: "fr-FR",
@@ -66,13 +68,15 @@ const catalogCases = [
     empty: "Aucune paire ne correspond à ces filtres",
     sort: "Trier par Paire",
     uiSystem: "Système d'interface",
+    openNavigation: "Ouvrir la navigation",
+    navigation: "Navigation Dexera",
   },
 ] as const;
 
 for (const copy of catalogCases) {
   test(`${copy.locale} catalog dashboard is truthful, searchable, sortable, and accessible`, async ({
     page,
-  }) => {
+  }, testInfo) => {
     await page.goto(`/${copy.locale}/`);
     const dashboardLink = page.getByRole("link", { name: copy.openDashboard });
     await expect(dashboardLink).toHaveAttribute("href", `/${copy.locale}/dashboard/`);
@@ -83,7 +87,22 @@ for (const copy of catalogCases) {
     const table = page.getByRole("table", { name: copy.table });
     await expect(table).toBeVisible();
     await expect(page.getByText(copy.policy)).toBeVisible();
-    await expect(page.getByRole("link", { name: copy.uiSystem })).toBeVisible();
+
+    if (testInfo.project.name === "mobile-chromium") {
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+        .toBe(true);
+      const navigationButton = page.getByRole("button", { name: copy.openNavigation });
+      await navigationButton.focus();
+      await page.keyboard.press("Enter");
+      const navigation = page.getByRole("dialog", { name: copy.navigation });
+      await expect(navigation).toBeVisible();
+      await expect(navigation.getByRole("link", { name: copy.uiSystem })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(navigationButton).toBeFocused();
+    } else {
+      await expect(page.getByRole("link", { name: copy.uiSystem })).toBeVisible();
+    }
 
     const unavailableCard = page.locator("article").filter({ hasText: copy.unavailable });
     const supportedCard = page.locator("article").filter({ hasText: copy.supported });
@@ -117,7 +136,7 @@ test("catalog dashboard honors reduced motion", async ({ page }) => {
   const table = page.getByRole("table", { name: "FX instrument availability catalog" });
   await expect(table).toBeVisible();
   const duration = await page
-    .getByRole("link", { name: "UI system" })
+    .getByRole("combobox", { name: "Language" })
     .evaluate((element) => getComputedStyle(element).transitionDuration);
   expect(Number.parseFloat(duration)).toBeLessThanOrEqual(0.00001);
 });
