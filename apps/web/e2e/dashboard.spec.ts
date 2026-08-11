@@ -88,7 +88,9 @@ for (const copy of localeCases) {
     await euroRow.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("dialog", { name: "EUR/USD" })).toBeVisible();
-    await expect(page.getByText(/Broad dollar/)).toBeVisible();
+    await expect(
+      page.getByText(copy.locale === "fr-FR" ? /Faiblesse générale/ : /Broad dollar/),
+    ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(euroRow).toBeFocused();
 

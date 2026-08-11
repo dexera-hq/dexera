@@ -88,6 +88,7 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
   const locale = useLocale();
   const t = useTranslations("ui.columns");
   const confidence = useTranslations("ui.confidence");
+  const summaries = useTranslations("ui.fixtureSummaries");
   return React.useMemo(
     () => [
       {
@@ -111,7 +112,7 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
           </div>
         ),
         sortValue: (row) => row.instrument,
-        filterValue: (row) => `${row.instrument} ${row.driver}`,
+        filterValue: (row) => `${row.instrument} ${summaries(`${row.messageKey}.driver`)}`,
         hideable: false,
       },
       {
@@ -244,7 +245,7 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
         align: "end",
       },
     ],
-    [confidence, locale, onOpen, t],
+    [confidence, locale, onOpen, summaries, t],
   );
 }
 

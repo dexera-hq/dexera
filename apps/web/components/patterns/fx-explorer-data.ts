@@ -12,11 +12,38 @@ export interface FxRow {
   driver: string;
   evidenceCount: number;
   uncertainty: string;
+  messageKey: FixtureMessageKey;
   rank?: number;
   isExcluded: boolean;
   observedAt: string;
   sourceId: string;
 }
+
+// The bounded FX fixture universe maps each instrument to a stable catalog key so
+// that driver and uncertainty prose can be shown as localized review-only display
+// summaries while the snapshot's raw source text stays unchanged.
+const knownFixtureMessageKeys = {
+  "EUR/USD": "EUR_USD",
+  "GBP/USD": "GBP_USD",
+  "USD/JPY": "USD_JPY",
+  "AUD/USD": "AUD_USD",
+  "USD/CAD": "USD_CAD",
+  "NZD/USD": "NZD_USD",
+  "EUR/GBP": "EUR_GBP",
+  "EUR/JPY": "EUR_JPY",
+  "GBP/JPY": "GBP_JPY",
+  "AUD/JPY": "AUD_JPY",
+  "EUR/CHF": "EUR_CHF",
+  "USD/CHF": "USD_CHF",
+  "GBP/CHF": "GBP_CHF",
+  "AUD/NZD": "AUD_NZD",
+  "EUR/AUD": "EUR_AUD",
+  "CAD/JPY": "CAD_JPY",
+} as const;
+
+export type FixtureMessageKey =
+  (typeof knownFixtureMessageKeys)[keyof typeof knownFixtureMessageKeys];
+const fixtureMessageKeys: Readonly<Record<string, FixtureMessageKey>> = knownFixtureMessageKeys;
 
 const supportedStatuses: Status[] = [
   "fresh",
@@ -75,6 +102,10 @@ export function parseMarketSnapshot(data: unknown): { snapshot: MarketSnapshot; 
       throw new Error("Invalid row: missing instrument");
     }
     const instrument = row.instrument;
+    const messageKey = fixtureMessageKeys[instrument];
+    if (!messageKey) {
+      throw new Error(`Missing fixture message key for ${instrument}`);
+    }
     if (typeof row.freshness !== "string") {
       throw new Error(`Invalid freshness on ${instrument}`);
     }
@@ -102,6 +133,7 @@ export function parseMarketSnapshot(data: unknown): { snapshot: MarketSnapshot; 
       driver: assertNonEmptyString(row.driver, "driver", instrument),
       evidenceCount: row.evidence_count,
       uncertainty: assertNonEmptyString(row.uncertainty, "uncertainty", instrument),
+      messageKey,
       rank: row.rank,
       isExcluded: row.is_excluded,
       observedAt,

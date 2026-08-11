@@ -23,6 +23,7 @@ interface FxDetailDrawerProps {
 
 function FxDetailDrawer({ row, open, onOpenChange }: FxDetailDrawerProps) {
   const t = useTranslations("ui.detail");
+  const summaries = useTranslations("ui.fixtureSummaries");
   return (
     <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="right">
       <DrawerContent className="w-[min(30rem,92vw)] sm:[--drawer-content-width:30rem]">
@@ -35,8 +36,8 @@ function FxDetailDrawer({ row, open, onOpenChange }: FxDetailDrawerProps) {
             instrument={row.instrument}
             price={row.price}
             changePercent={row.changePercent}
-            driver={row.driver}
-            uncertainty={row.uncertainty}
+            driver={summaries(`${row.messageKey}.driver`)}
+            uncertainty={summaries(`${row.messageKey}.uncertainty`)}
             evidenceCount={row.evidenceCount}
             confidence={row.confidence}
             freshness={row.freshness}
