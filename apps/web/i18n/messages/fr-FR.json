@@ -142,6 +142,7 @@
       "insufficientDescription": "Dexera ne déduira aucun facteur sans suffisamment de preuves inspectables."
     },
     "columns": {
+      "rank": "Rang",
       "pair": "Paire",
       "price": "Prix",
       "change": "Variation",
@@ -152,6 +153,7 @@
       "actions": "Actions"
     },
     "actions": {
+      "retry": "Réessayer",
       "forPair": "Actions pour {instrument}",
       "inspectEvidence": "Examiner les preuves",
       "addWatchlist": "Ajouter à la liste de suivi",

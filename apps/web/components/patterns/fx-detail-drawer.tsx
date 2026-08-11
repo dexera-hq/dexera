@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 
 import { DetailPanel } from "@/components/patterns/detail-panel";
-import { fixture, type FxRow } from "@/components/patterns/fx-explorer-data";
+import type { FxRow } from "@/components/patterns/fx-explorer-data";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -41,8 +41,8 @@ function FxDetailDrawer({ row, open, onOpenChange }: FxDetailDrawerProps) {
             evidenceCount={row.evidenceCount}
             confidence={row.confidence}
             freshness={row.freshness}
-            observedAt={fixture.observed_at}
-            sourceId={fixture.source_id}
+            observedAt={row.observedAt}
+            sourceId={row.sourceId}
           />
         ) : null}
         <DrawerFooter className="border-t pt-3">

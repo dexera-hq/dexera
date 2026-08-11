@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/market-snapshot.schema.json",
+  "title": "MarketSnapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "observed_at", "licensing_state", "source_id", "rows"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "id": { "type": "string", "minLength": 1 },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "licensing_state": { "type": "string", "enum": ["fixture", "licensed", "restricted"] },
+    "source_id": { "type": "string", "minLength": 1 },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "instrument",
+          "price",
+          "change_percent",
+          "range_position",
+          "volatility",
+          "freshness",
+          "confidence",
+          "driver",
+          "evidence_count",
+          "uncertainty",
+          "is_excluded"
+        ],
+        "properties": {
+          "instrument": { "type": "string", "pattern": "^[A-Z]{3}/[A-Z]{3}$" },
+          "price": { "type": "string", "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$" },
+          "change_percent": { "type": "string", "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$" },
+          "range_position": { "type": "string", "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$" },
+          "volatility": { "type": "string", "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$" },
+          "freshness": {
+            "type": "string",
+            "enum": ["fresh", "delayed", "stale", "partial", "unavailable", "market_closed"]
+          },
+          "confidence": { "type": "string", "enum": ["low", "medium", "high"] },
+          "driver": { "type": "string", "minLength": 1 },
+          "evidence_count": { "type": "integer", "minimum": 0 },
+          "uncertainty": { "type": "string", "minLength": 1 },
+          "rank": { "type": "integer", "minimum": 1 },
+          "is_excluded": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

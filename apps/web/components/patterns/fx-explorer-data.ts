@@ -1,7 +1,7 @@
-import fixture from "../../../../fixtures/ui/v1/fx-dashboard.json";
+import type { MarketSnapshot } from "../../../../contracts/generated/typescript/contracts";
 import type { Status } from "@/components/patterns/status-badge";
 
-interface FxRow {
+export interface FxRow {
   instrument: string;
   price: string;
   changePercent: string;
@@ -13,8 +13,15 @@ interface FxRow {
   evidenceCount: number;
   uncertainty: string;
   messageKey: FixtureMessageKey;
+  rank?: number;
+  isExcluded: boolean;
+  observedAt: string;
+  sourceId: string;
 }
 
+// The bounded FX fixture universe maps each instrument to a stable catalog key so
+// that driver and uncertainty prose can be shown as localized review-only display
+// summaries while the snapshot's raw source text stays unchanged.
 const knownFixtureMessageKeys = {
   "EUR/USD": "EUR_USD",
   "GBP/USD": "GBP_USD",
@@ -34,7 +41,8 @@ const knownFixtureMessageKeys = {
   "CAD/JPY": "CAD_JPY",
 } as const;
 
-type FixtureMessageKey = (typeof knownFixtureMessageKeys)[keyof typeof knownFixtureMessageKeys];
+export type FixtureMessageKey =
+  (typeof knownFixtureMessageKeys)[keyof typeof knownFixtureMessageKeys];
 const fixtureMessageKeys: Readonly<Record<string, FixtureMessageKey>> = knownFixtureMessageKeys;
 
 const supportedStatuses: Status[] = [
@@ -57,25 +65,86 @@ function parseConfidence(value: string): FxRow["confidence"] {
   return value === "high" || value === "medium" ? value : "low";
 }
 
-const fxRows: FxRow[] = fixture.rows.map((row) => {
-  const messageKey = fixtureMessageKeys[row.instrument];
-  if (!messageKey) {
-    throw new Error(`Missing fixture message key for ${row.instrument}`);
+function assertDecimalString(value: unknown, field: string, instrument: string): string {
+  if (typeof value !== "string" || value === "" || isNaN(Number(value))) {
+    throw new Error(`Invalid decimal value for ${field} on ${instrument}`);
   }
-  return {
-    instrument: row.instrument,
-    price: row.price,
-    changePercent: row.change_percent,
-    rangePosition: row.range_position,
-    volatility: row.volatility,
-    freshness: parseStatus(row.freshness),
-    confidence: parseConfidence(row.confidence),
-    driver: row.driver,
-    evidenceCount: row.evidence_count,
-    uncertainty: row.uncertainty,
-    messageKey,
-  };
-});
+  return value;
+}
+
+function assertNonEmptyString(value: unknown, field: string, instrument: string): string {
+  if (typeof value !== "string" || value === "") {
+    throw new Error(`Invalid ${field} on ${instrument}`);
+  }
+  return value;
+}
+
+export function parseMarketSnapshot(data: unknown): { snapshot: MarketSnapshot; rows: FxRow[] } {
+  if (!data || typeof data !== "object") {
+    throw new Error("Invalid snapshot payload: not an object");
+  }
+
+  if ((data as Record<string, unknown>).schema_version !== "1.0.0") {
+    throw new Error(
+      `Unsupported schema version: ${String((data as Record<string, unknown>).schema_version)}`,
+    );
+  }
+
+  const snapshot = data as MarketSnapshot;
+  if (!Array.isArray(snapshot.rows)) {
+    throw new Error("Invalid snapshot payload: rows is not an array");
+  }
+  const observedAt = assertNonEmptyString(snapshot.observed_at, "observed_at", "snapshot");
+  const sourceId = assertNonEmptyString(snapshot.source_id, "source_id", "snapshot");
+
+  const rows: FxRow[] = snapshot.rows.map((row) => {
+    if (typeof row.instrument !== "string" || !row.instrument) {
+      throw new Error("Invalid row: missing instrument");
+    }
+    const instrument = row.instrument;
+    const messageKey = fixtureMessageKeys[instrument];
+    if (!messageKey) {
+      throw new Error(`Missing fixture message key for ${instrument}`);
+    }
+    if (typeof row.freshness !== "string") {
+      throw new Error(`Invalid freshness on ${instrument}`);
+    }
+    if (typeof row.confidence !== "string") {
+      throw new Error(`Invalid confidence on ${instrument}`);
+    }
+    if (typeof row.evidence_count !== "number" || !Number.isInteger(row.evidence_count)) {
+      throw new Error(`Invalid evidence_count on ${instrument}`);
+    }
+    if (typeof row.is_excluded !== "boolean") {
+      throw new Error(`Invalid is_excluded on ${instrument}`);
+    }
+    if (row.rank !== undefined && (typeof row.rank !== "number" || !Number.isInteger(row.rank))) {
+      throw new Error(`Invalid rank on ${instrument}`);
+    }
+
+    return {
+      instrument,
+      price: assertDecimalString(row.price, "price", instrument),
+      changePercent: assertDecimalString(row.change_percent, "change_percent", instrument),
+      rangePosition: assertDecimalString(row.range_position, "range_position", instrument),
+      volatility: assertDecimalString(row.volatility, "volatility", instrument),
+      freshness: parseStatus(row.freshness),
+      confidence: parseConfidence(row.confidence),
+      driver: assertNonEmptyString(row.driver, "driver", instrument),
+      evidenceCount: row.evidence_count,
+      uncertainty: assertNonEmptyString(row.uncertainty, "uncertainty", instrument),
+      messageKey,
+      rank: row.rank,
+      isExcluded: row.is_excluded,
+      observedAt,
+      sourceId,
+    };
+  });
+
+  return { snapshot, rows };
+}
+
+import rawFixture from "../../../../fixtures/ui/v1/fx-dashboard.json";
+const { snapshot: fixture, rows: fxRows } = parseMarketSnapshot(rawFixture);
 
 export { fixture, fxRows };
-export type { FixtureMessageKey, FxRow };

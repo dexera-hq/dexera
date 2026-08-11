@@ -27,6 +27,15 @@ import {
   isNegativeDecimal,
 } from "@/i18n/format";
 
+function isNumericMasked(row: FxRow): boolean {
+  return (
+    row.isExcluded ||
+    row.freshness === "stale" ||
+    row.freshness === "unavailable" ||
+    row.freshness === "market_closed"
+  );
+}
+
 function RowActions({ row, onOpen }: { row: FxRow; onOpen: (row: FxRow) => void }) {
   const { toast } = useToast();
   const t = useTranslations("ui.actions");
@@ -83,6 +92,15 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
   return React.useMemo(
     () => [
       {
+        id: "rank",
+        header: t("rank"),
+        accessor: (row) => (
+          <span className="font-mono text-muted-foreground">{row.isExcluded ? "—" : row.rank}</span>
+        ),
+        sortValue: (row) => (row.isExcluded ? 999 : (row.rank ?? 999)),
+        hideable: false,
+      },
+      {
         id: "instrument",
         header: t("pair"),
         accessor: (row) => (
@@ -100,7 +118,16 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
       {
         id: "price",
         header: t("price"),
-        accessor: (row) => <span className="numeric">{formatDecimal(locale, row.price)}</span>,
+        accessor: (row) => {
+          if (isNumericMasked(row)) {
+            return (
+              <span className="text-muted-foreground" aria-hidden="true">
+                —
+              </span>
+            );
+          }
+          return <span className="numeric">{formatDecimal(locale, row.price)}</span>;
+        },
         sortValue: (row) => row.price,
         compare: (left, right) => compareDecimalStrings(left.price, right.price),
         align: "end",
@@ -109,6 +136,13 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
         id: "change",
         header: t("change"),
         accessor: (row) => {
+          if (isNumericMasked(row)) {
+            return (
+              <span className="text-muted-foreground" aria-hidden="true">
+                —
+              </span>
+            );
+          }
           const negative = isNegativeDecimal(row.changePercent);
           return (
             <span
@@ -128,19 +162,30 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
       {
         id: "range",
         header: t("range"),
-        accessor: (row) => (
-          <div className="ml-auto flex w-24 items-center gap-2">
-            <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-chart-1"
-                style={{ width: `${row.rangePosition}%` }}
-              />
+        accessor: (row) => {
+          if (isNumericMasked(row)) {
+            return (
+              <div className="ml-auto flex w-24 items-center justify-end">
+                <span className="text-muted-foreground" aria-hidden="true">
+                  —
+                </span>
+              </div>
+            );
+          }
+          return (
+            <div className="ml-auto flex w-24 items-center gap-2">
+              <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-chart-1"
+                  style={{ width: `${row.rangePosition}%` }}
+                />
+              </div>
+              <span className="numeric w-6 text-right text-muted-foreground">
+                {formatDecimal(locale, row.rangePosition)}
+              </span>
             </div>
-            <span className="numeric w-6 text-right text-muted-foreground">
-              {formatDecimal(locale, row.rangePosition)}
-            </span>
-          </div>
-        ),
+          );
+        },
         sortValue: (row) => row.rangePosition,
         compare: (left, right) => compareDecimalStrings(left.rangePosition, right.rangePosition),
         align: "end",
@@ -148,11 +193,20 @@ function useFxMarketColumns(onOpen: (row: FxRow) => void): DataGridColumn<FxRow>
       {
         id: "volatility",
         header: t("volatility"),
-        accessor: (row) => (
-          <span className="numeric text-muted-foreground">
-            {formatDecimal(locale, row.volatility)}
-          </span>
-        ),
+        accessor: (row) => {
+          if (isNumericMasked(row)) {
+            return (
+              <span className="text-muted-foreground" aria-hidden="true">
+                —
+              </span>
+            );
+          }
+          return (
+            <span className="numeric text-muted-foreground">
+              {formatDecimal(locale, row.volatility)}
+            </span>
+          );
+        },
         sortValue: (row) => row.volatility,
         compare: (left, right) => compareDecimalStrings(left.volatility, right.volatility),
         align: "end",

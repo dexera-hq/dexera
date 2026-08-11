@@ -21,6 +21,21 @@ paths:
           $ref: "#/components/responses/ApiError"
         "500":
           $ref: "#/components/responses/ApiError"
+  /snapshot:
+    get:
+      operationId: getMarketSnapshot
+      summary: Retrieve the current deterministic market snapshot
+      responses:
+        "200":
+          description: A successfully generated ranked snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "../../json-schema/v1/market-snapshot.schema.json"
+        "405":
+          $ref: "#/components/responses/ApiError"
+        "500":
+          $ref: "#/components/responses/ApiError"
 components:
   responses:
     ApiError:
@@ -32,6 +47,8 @@ components:
   schemas:
     ApiError:
       $ref: "../../json-schema/v1/api-error.schema.json"
+    MarketSnapshot:
+      $ref: "../../json-schema/v1/market-snapshot.schema.json"
     HealthEnvelope:
       type: object
       additionalProperties: false

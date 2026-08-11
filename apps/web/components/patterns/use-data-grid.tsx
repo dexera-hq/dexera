@@ -22,6 +22,7 @@ interface UseDataGridOptions<TData> {
   columns: DataGridColumn<TData>[];
   getRowId: (row: TData) => string;
   filterText: string;
+  initialSorting?: SortingState;
   onSelectionChange?: (count: number) => void;
 }
 
@@ -38,10 +39,11 @@ function useDataGrid<TData>({
   columns,
   getRowId,
   filterText,
+  initialSorting,
   onSelectionChange,
 }: UseDataGridOptions<TData>) {
   const t = useTranslations("ui.grid");
-  const [sorting, setSorting] = React.useState<SortingState>([]);
+  const [sorting, setSorting] = React.useState<SortingState>(initialSorting ?? []);
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({});
 

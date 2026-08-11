@@ -4,6 +4,7 @@ import type {
   MarketJob as ContractMarketJob,
   Environment,
   HealthEnvelope,
+  MarketSnapshot,
 } from "../../../contracts/generated/typescript/contracts";
 import {
   ENVIRONMENTS,
@@ -18,6 +19,7 @@ import {
   localizePath,
   type Locale,
 } from "@dexera/web/i18n/config";
+import fixture from "../../../fixtures/ui/v1/fx-dashboard.json";
 
 export type MarketJob = ContractMarketJob;
 export type Env = Cloudflare.Env;
@@ -300,6 +302,20 @@ export function handleRequest(
       },
     };
     return json(envelope);
+  }
+
+  if (url.pathname === "/api/v1/snapshot" || url.pathname === "/api/v1/snapshot/") {
+    if (request.method !== "GET") {
+      return apiError(
+        "method_not_allowed",
+        "The snapshot endpoint only accepts GET requests.",
+        405,
+        requestId(),
+        { allow: "GET" },
+      );
+    }
+    const snapshot: MarketSnapshot = fixture as unknown as MarketSnapshot;
+    return json(snapshot);
   }
 
   if (url.pathname.startsWith("/api/")) {
