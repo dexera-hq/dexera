@@ -1,0 +1,403 @@
+{
+  "generated_from": [
+    "contracts/json-schema/v1/instrument-catalog.schema.json",
+    "fixtures/catalog/v1/fx-instrument-catalog.json"
+  ],
+  "source_sha256": "481392b1ec17aebfe9b75f45ea30b5ae14a2ca9d71447f8ca8c69d397e861d79",
+  "catalog": {
+    "id": "catalog:fx-mvp:v1",
+    "schema_version": "1.0.0",
+    "catalog_version": "1.0.0",
+    "asset_class": "fx",
+    "currencies": [
+      {
+        "id": "currency:aud",
+        "code": "AUD",
+        "display_name": "Australian Dollar"
+      },
+      {
+        "id": "currency:cad",
+        "code": "CAD",
+        "display_name": "Canadian Dollar"
+      },
+      {
+        "id": "currency:chf",
+        "code": "CHF",
+        "display_name": "Swiss Franc"
+      },
+      {
+        "id": "currency:eur",
+        "code": "EUR",
+        "display_name": "Euro"
+      },
+      {
+        "id": "currency:gbp",
+        "code": "GBP",
+        "display_name": "British Pound"
+      },
+      {
+        "id": "currency:jpy",
+        "code": "JPY",
+        "display_name": "Japanese Yen"
+      },
+      {
+        "id": "currency:nzd",
+        "code": "NZD",
+        "display_name": "New Zealand Dollar"
+      },
+      {
+        "id": "currency:usd",
+        "code": "USD",
+        "display_name": "US Dollar"
+      }
+    ],
+    "freshness_policies": [
+      {
+        "id": "freshness:fx-one-minute-price:v1",
+        "field": "one_minute_price",
+        "cadence_seconds": 60,
+        "fresh_max_age_seconds": 120,
+        "delayed_max_age_seconds": 900,
+        "stale_excludes_current_rankings": true
+      }
+    ],
+    "instruments": [
+      {
+        "id": "fx:aud-cad",
+        "symbol": "AUD/CAD",
+        "base_currency": "AUD",
+        "quote_currency": "CAD",
+        "display_name": "Australian Dollar / Canadian Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:aud-chf",
+        "symbol": "AUD/CHF",
+        "base_currency": "AUD",
+        "quote_currency": "CHF",
+        "display_name": "Australian Dollar / Swiss Franc",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:aud-jpy",
+        "symbol": "AUD/JPY",
+        "base_currency": "AUD",
+        "quote_currency": "JPY",
+        "display_name": "Australian Dollar / Japanese Yen",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:aud-nzd",
+        "symbol": "AUD/NZD",
+        "base_currency": "AUD",
+        "quote_currency": "NZD",
+        "display_name": "Australian Dollar / New Zealand Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:aud-usd",
+        "symbol": "AUD/USD",
+        "base_currency": "AUD",
+        "quote_currency": "USD",
+        "display_name": "Australian Dollar / US Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:cad-chf",
+        "symbol": "CAD/CHF",
+        "base_currency": "CAD",
+        "quote_currency": "CHF",
+        "display_name": "Canadian Dollar / Swiss Franc",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:cad-jpy",
+        "symbol": "CAD/JPY",
+        "base_currency": "CAD",
+        "quote_currency": "JPY",
+        "display_name": "Canadian Dollar / Japanese Yen",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:chf-jpy",
+        "symbol": "CHF/JPY",
+        "base_currency": "CHF",
+        "quote_currency": "JPY",
+        "display_name": "Swiss Franc / Japanese Yen",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:eur-aud",
+        "symbol": "EUR/AUD",
+        "base_currency": "EUR",
+        "quote_currency": "AUD",
+        "display_name": "Euro / Australian Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:eur-cad",
+        "symbol": "EUR/CAD",
+        "base_currency": "EUR",
+        "quote_currency": "CAD",
+        "display_name": "Euro / Canadian Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:eur-chf",
+        "symbol": "EUR/CHF",
+        "base_currency": "EUR",
+        "quote_currency": "CHF",
+        "display_name": "Euro / Swiss Franc",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:eur-gbp",
+        "symbol": "EUR/GBP",
+        "base_currency": "EUR",
+        "quote_currency": "GBP",
+        "display_name": "Euro / British Pound",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:eur-jpy",
+        "symbol": "EUR/JPY",
+        "base_currency": "EUR",
+        "quote_currency": "JPY",
+        "display_name": "Euro / Japanese Yen",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:eur-nzd",
+        "symbol": "EUR/NZD",
+        "base_currency": "EUR",
+        "quote_currency": "NZD",
+        "display_name": "Euro / New Zealand Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:eur-usd",
+        "symbol": "EUR/USD",
+        "base_currency": "EUR",
+        "quote_currency": "USD",
+        "display_name": "Euro / US Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:gbp-aud",
+        "symbol": "GBP/AUD",
+        "base_currency": "GBP",
+        "quote_currency": "AUD",
+        "display_name": "British Pound / Australian Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:gbp-cad",
+        "symbol": "GBP/CAD",
+        "base_currency": "GBP",
+        "quote_currency": "CAD",
+        "display_name": "British Pound / Canadian Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:gbp-chf",
+        "symbol": "GBP/CHF",
+        "base_currency": "GBP",
+        "quote_currency": "CHF",
+        "display_name": "British Pound / Swiss Franc",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:gbp-jpy",
+        "symbol": "GBP/JPY",
+        "base_currency": "GBP",
+        "quote_currency": "JPY",
+        "display_name": "British Pound / Japanese Yen",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:gbp-nzd",
+        "symbol": "GBP/NZD",
+        "base_currency": "GBP",
+        "quote_currency": "NZD",
+        "display_name": "British Pound / New Zealand Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:gbp-usd",
+        "symbol": "GBP/USD",
+        "base_currency": "GBP",
+        "quote_currency": "USD",
+        "display_name": "British Pound / US Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:nzd-cad",
+        "symbol": "NZD/CAD",
+        "base_currency": "NZD",
+        "quote_currency": "CAD",
+        "display_name": "New Zealand Dollar / Canadian Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:nzd-chf",
+        "symbol": "NZD/CHF",
+        "base_currency": "NZD",
+        "quote_currency": "CHF",
+        "display_name": "New Zealand Dollar / Swiss Franc",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:nzd-jpy",
+        "symbol": "NZD/JPY",
+        "base_currency": "NZD",
+        "quote_currency": "JPY",
+        "display_name": "New Zealand Dollar / Japanese Yen",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:nzd-usd",
+        "symbol": "NZD/USD",
+        "base_currency": "NZD",
+        "quote_currency": "USD",
+        "display_name": "New Zealand Dollar / US Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:usd-cad",
+        "symbol": "USD/CAD",
+        "base_currency": "USD",
+        "quote_currency": "CAD",
+        "display_name": "US Dollar / Canadian Dollar",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:usd-chf",
+        "symbol": "USD/CHF",
+        "base_currency": "USD",
+        "quote_currency": "CHF",
+        "display_name": "US Dollar / Swiss Franc",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      },
+      {
+        "id": "fx:usd-jpy",
+        "symbol": "USD/JPY",
+        "base_currency": "USD",
+        "quote_currency": "JPY",
+        "display_name": "US Dollar / Japanese Yen",
+        "availability": {
+          "state": "unavailable",
+          "reason": "provider_approval_pending"
+        },
+        "freshness_policy_id": "freshness:fx-one-minute-price:v1"
+      }
+    ]
+  }
+}

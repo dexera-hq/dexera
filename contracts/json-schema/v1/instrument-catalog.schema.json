@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/instrument-catalog.schema.json",
+  "title": "InstrumentCatalog",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "schema_version",
+    "catalog_version",
+    "asset_class",
+    "currencies",
+    "freshness_policies",
+    "instruments"
+  ],
+  "properties": {
+    "id": { "type": "string", "const": "catalog:fx-mvp:v1" },
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "catalog_version": { "type": "string", "const": "1.0.0" },
+    "asset_class": { "type": "string", "const": "fx" },
+    "currencies": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "code", "display_name"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^currency:[a-z]{3}$" },
+          "code": {
+            "type": "string",
+            "enum": ["AUD", "CAD", "CHF", "EUR", "GBP", "JPY", "NZD", "USD"]
+          },
+          "display_name": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "freshness_policies": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "field",
+          "cadence_seconds",
+          "fresh_max_age_seconds",
+          "delayed_max_age_seconds",
+          "stale_excludes_current_rankings"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "const": "freshness:fx-one-minute-price:v1"
+          },
+          "field": { "type": "string", "const": "one_minute_price" },
+          "cadence_seconds": { "type": "integer", "const": 60 },
+          "fresh_max_age_seconds": { "type": "integer", "const": 120 },
+          "delayed_max_age_seconds": { "type": "integer", "const": 900 },
+          "stale_excludes_current_rankings": { "type": "boolean", "const": true }
+        }
+      }
+    },
+    "instruments": {
+      "type": "array",
+      "minItems": 28,
+      "maxItems": 28,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "symbol",
+          "base_currency",
+          "quote_currency",
+          "display_name",
+          "availability",
+          "freshness_policy_id"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^fx:[a-z]{3}-[a-z]{3}$" },
+          "symbol": {
+            "type": "string",
+            "enum": [
+              "AUD/CAD",
+              "AUD/CHF",
+              "AUD/JPY",
+              "AUD/NZD",
+              "AUD/USD",
+              "CAD/CHF",
+              "CAD/JPY",
+              "CHF/JPY",
+              "EUR/AUD",
+              "EUR/CAD",
+              "EUR/CHF",
+              "EUR/GBP",
+              "EUR/JPY",
+              "EUR/NZD",
+              "EUR/USD",
+              "GBP/AUD",
+              "GBP/CAD",
+              "GBP/CHF",
+              "GBP/JPY",
+              "GBP/NZD",
+              "GBP/USD",
+              "NZD/CAD",
+              "NZD/CHF",
+              "NZD/JPY",
+              "NZD/USD",
+              "USD/CAD",
+              "USD/CHF",
+              "USD/JPY"
+            ]
+          },
+          "base_currency": {
+            "type": "string",
+            "enum": ["AUD", "CAD", "CHF", "EUR", "GBP", "JPY", "NZD", "USD"]
+          },
+          "quote_currency": {
+            "type": "string",
+            "enum": ["AUD", "CAD", "CHF", "EUR", "GBP", "JPY", "NZD", "USD"]
+          },
+          "display_name": { "type": "string", "minLength": 1 },
+          "availability": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["state"],
+                "properties": { "state": { "type": "string", "const": "enabled" } }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["state", "reason"],
+                "properties": {
+                  "state": { "type": "string", "const": "unavailable" },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "provider_approval_pending",
+                      "coverage_unverified",
+                      "data_not_licensed",
+                      "temporarily_unavailable"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["state", "reason"],
+                "properties": {
+                  "state": { "type": "string", "const": "intentionally_excluded" },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "outside_mvp_universe",
+                      "insufficient_liquidity",
+                      "data_quality_not_approved"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "freshness_policy_id": {
+            "type": "string",
+            "const": "freshness:fx-one-minute-price:v1"
+          }
+        }
+      }
+    }
+  }
+}

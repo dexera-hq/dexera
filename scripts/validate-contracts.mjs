@@ -3,6 +3,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
+import { validateInstrumentCatalogSemantics } from "./lib/instrument-catalog.mjs";
 
 const api = await SwaggerParser.validate("contracts/openapi/v1/openapi.yaml");
 
@@ -48,6 +49,10 @@ if (schemaVersions.size !== 1) {
 }
 
 const fixtureContracts = [
+  [
+    "contracts/json-schema/v1/instrument-catalog.schema.json",
+    "fixtures/catalog/v1/fx-instrument-catalog.json",
+  ],
   [
     "contracts/json-schema/v1/instrument-snapshot.schema.json",
     "fixtures/provider/v1/market-snapshot.json",
@@ -144,6 +149,9 @@ for (const [schemaFile, fixtureFile] of fixtureContracts) {
   }
   if (!validate(fixture)) {
     throw new Error(`${fixtureFile}: ${ajv.errorsText(validate.errors)}`);
+  }
+  if (fixtureFile === "fixtures/catalog/v1/fx-instrument-catalog.json") {
+    validateInstrumentCatalogSemantics(fixture, { requireInitialUnavailable: true });
   }
 }
 
