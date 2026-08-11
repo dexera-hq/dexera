@@ -166,6 +166,11 @@ pub fn wasm_smoke_output_json() -> String {
 mod tests {
     use super::{FIXTURE, FixedDecimal, FixedDecimalError, smoke_output_json};
 
+    const GENERATED_INSTRUMENT_CATALOG: &str =
+        include_str!("../../../contracts/generated/rust/instrument-catalog.json");
+    const SOURCE_INSTRUMENT_CATALOG: &str =
+        include_str!("../../../fixtures/catalog/v1/fx-instrument-catalog.json");
+
     #[test]
     fn canonical_decimal_preserves_scale_without_floats() {
         assert_eq!(
@@ -230,6 +235,61 @@ mod tests {
         let actual: serde_json::Value =
             serde_json::from_str(&smoke_output_json()).expect("output JSON");
         assert_eq!(actual, fixture["expected"]);
+    }
+
+    #[test]
+    fn generated_instrument_catalog_matches_the_canonical_source() {
+        let generated: serde_json::Value =
+            serde_json::from_str(GENERATED_INSTRUMENT_CATALOG).expect("generated catalog JSON");
+        let source: serde_json::Value =
+            serde_json::from_str(SOURCE_INSTRUMENT_CATALOG).expect("source catalog JSON");
+        assert_eq!(generated["catalog"], source);
+
+        let source_hash = generated["source_sha256"]
+            .as_str()
+            .expect("generated catalog source hash");
+        assert_eq!(source_hash.len(), 64);
+        assert!(source_hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
+
+        let symbols = source["instruments"]
+            .as_array()
+            .expect("catalog instruments")
+            .iter()
+            .map(|instrument| {
+                instrument["symbol"]
+                    .as_str()
+                    .expect("canonical instrument symbol")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            symbols,
+            [
+                "AUD/CAD", "AUD/CHF", "AUD/JPY", "AUD/NZD", "AUD/USD", "CAD/CHF", "CAD/JPY",
+                "CHF/JPY", "EUR/AUD", "EUR/CAD", "EUR/CHF", "EUR/GBP", "EUR/JPY", "EUR/NZD",
+                "EUR/USD", "GBP/AUD", "GBP/CAD", "GBP/CHF", "GBP/JPY", "GBP/NZD", "GBP/USD",
+                "NZD/CAD", "NZD/CHF", "NZD/JPY", "NZD/USD", "USD/CAD", "USD/CHF", "USD/JPY",
+            ]
+        );
+
+        for instrument in source["instruments"]
+            .as_array()
+            .expect("catalog instruments")
+        {
+            let symbol = instrument["symbol"].as_str().expect("instrument symbol");
+            assert_eq!(
+                instrument["id"],
+                format!("fx:{}", symbol.to_ascii_lowercase().replace('/', "-"))
+            );
+            assert_eq!(
+                instrument["freshness_policy_id"],
+                "freshness:fx-one-minute-price:v1"
+            );
+            assert_eq!(instrument["availability"]["state"], "unavailable");
+            assert_eq!(
+                instrument["availability"]["reason"],
+                "provider_approval_pending"
+            );
+        }
     }
 
     #[cfg(target_arch = "wasm32")]
