@@ -16,7 +16,8 @@
     "badge": "Design resources",
     "title": "Dexera workspace",
     "description": "The product workspace is under development. The UI system is available separately for reviewing components, data patterns, states, and interactions.",
-    "openUi": "Open UI system"
+    "openDashboard": "Open dashboard",
+    "viewUi": "View UI system"
   },
   "metadata": {
     "site": {
@@ -30,6 +31,73 @@
     "ui": {
       "title": "Dexera UI system",
       "description": "Dexera design-system and FX Explorer interaction showcase."
+    },
+    "dashboard": {
+      "title": "Instrument availability dashboard",
+      "description": "Canonical Forex instrument availability and freshness policy from Dexera's private catalog."
+    }
+  },
+  "dashboard": {
+    "brandTagline": "MARKET RESEARCH",
+    "navigation": {
+      "primary": "Dashboard navigation",
+      "dashboard": "Dashboard",
+      "catalog": "Instrument catalog",
+      "uiSystem": "UI system"
+    },
+    "eyebrow": "Private catalog",
+    "title": "Instrument availability",
+    "description": "Review the canonical FX universe, explicit coverage decisions, and the freshness rules applied to every instrument.",
+    "summary": {
+      "label": "Catalog summary",
+      "supported": "Supported",
+      "unavailable": "Unavailable",
+      "excluded": "Excluded",
+      "total": "Total instruments"
+    },
+    "availability": {
+      "supported": "Supported",
+      "unavailable": "Unavailable",
+      "excluded": "Excluded",
+      "eligible": "Eligible for market context",
+      "reasons": {
+        "providerApprovalPending": "Provider approval pending",
+        "coverageUnverified": "Coverage not yet verified",
+        "dataNotLicensed": "Data is not licensed",
+        "temporarilyUnavailable": "Temporarily unavailable",
+        "outsideMvpUniverse": "Outside the MVP universe",
+        "insufficientLiquidity": "Insufficient liquidity",
+        "dataQualityNotApproved": "Data quality not approved"
+      }
+    },
+    "policy": {
+      "title": "One-minute price freshness",
+      "description": "Prices are expected every minute. Observations are fresh through 2 minutes, delayed through 15 minutes, and stale after that. Stale observations are excluded from current rankings.",
+      "rowLabel": "1 min price · fresh ≤ 2 min"
+    },
+    "table": {
+      "title": "FX instruments",
+      "description": "Availability and policy are stated explicitly for every catalog entry.",
+      "ariaLabel": "FX instrument availability catalog",
+      "pair": "Pair",
+      "name": "Display name",
+      "availability": "Availability",
+      "reason": "Reason",
+      "policy": "Freshness policy"
+    },
+    "search": {
+      "label": "Search instrument catalog",
+      "placeholder": "Pair, name, status, or reason"
+    },
+    "states": {
+      "loadingTitle": "Loading instrument catalog",
+      "loadingDescription": "Requesting the canonical catalog from the private same-origin API.",
+      "unavailableTitle": "Instrument catalog is unavailable",
+      "unavailableDescription": "The catalog API could not be reached. No availability assumptions have been made.",
+      "invalidTitle": "Instrument catalog could not be verified",
+      "invalidDescription": "The response does not match the supported catalog contract and will not be displayed.",
+      "retry": "Retry",
+      "retrying": "Retrying"
     }
   },
   "ui": {
@@ -124,6 +192,7 @@
       "selectAll": "Select all rows on this page",
       "selectRow": "Select {instrument}",
       "selection": "{selected} selected · {pairs} pairs",
+      "pairs": "{pairs, plural, one {# pair} other {# pairs}}",
       "previous": "Previous",
       "next": "Next",
       "columns": "Columns",

@@ -19,19 +19,23 @@ import { formatInteger } from "@/i18n/format";
 function DataGridFooter<TData>({
   table,
   selectionCount,
+  selectable,
 }: {
   table: Table<TData>;
   selectionCount: number;
+  selectable: boolean;
 }) {
   const t = useTranslations("ui.grid");
   const locale = useLocale();
   return (
     <div className="flex flex-col gap-2 border-t bg-card px-3 py-2 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
       <span aria-live="polite">
-        {t("selection", {
-          selected: formatInteger(locale, selectionCount),
-          pairs: formatInteger(locale, table.getFilteredRowModel().rows.length),
-        })}
+        {selectable
+          ? t("selection", {
+              selected: formatInteger(locale, selectionCount),
+              pairs: formatInteger(locale, table.getFilteredRowModel().rows.length),
+            })
+          : t("pairs", { pairs: formatInteger(locale, table.getFilteredRowModel().rows.length) })}
       </span>
       <div className="flex items-center gap-1.5">
         <ColumnVisibilityMenu table={table} />

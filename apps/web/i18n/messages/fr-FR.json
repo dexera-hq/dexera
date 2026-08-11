@@ -16,7 +16,8 @@
     "badge": "Ressources de conception",
     "title": "Espace de travail Dexera",
     "description": "L'espace produit est en cours de développement. Le système d'interface est disponible séparément pour examiner les composants, les modèles de données, les états et les interactions.",
-    "openUi": "Ouvrir le système d'interface"
+    "openDashboard": "Ouvrir le tableau de bord",
+    "viewUi": "Voir le système d'interface"
   },
   "metadata": {
     "site": {
@@ -30,6 +31,73 @@
     "ui": {
       "title": "Système d'interface Dexera",
       "description": "Présentation du système de conception Dexera et des interactions de l'Explorateur FX."
+    },
+    "dashboard": {
+      "title": "Tableau de disponibilité des instruments",
+      "description": "Disponibilité canonique des instruments Forex et politique de fraîcheur du catalogue privé Dexera."
+    }
+  },
+  "dashboard": {
+    "brandTagline": "RECHERCHE DE MARCHÉ",
+    "navigation": {
+      "primary": "Navigation du tableau de bord",
+      "dashboard": "Tableau de bord",
+      "catalog": "Catalogue d'instruments",
+      "uiSystem": "Système d'interface"
+    },
+    "eyebrow": "Catalogue privé",
+    "title": "Disponibilité des instruments",
+    "description": "Consultez l'univers FX canonique, les décisions explicites de couverture et les règles de fraîcheur appliquées à chaque instrument.",
+    "summary": {
+      "label": "Synthèse du catalogue",
+      "supported": "Pris en charge",
+      "unavailable": "Indisponibles",
+      "excluded": "Exclus",
+      "total": "Total des instruments"
+    },
+    "availability": {
+      "supported": "Pris en charge",
+      "unavailable": "Indisponible",
+      "excluded": "Exclu",
+      "eligible": "Admissible au contexte de marché",
+      "reasons": {
+        "providerApprovalPending": "Approbation du fournisseur en attente",
+        "coverageUnverified": "Couverture pas encore vérifiée",
+        "dataNotLicensed": "Données sans licence",
+        "temporarilyUnavailable": "Temporairement indisponible",
+        "outsideMvpUniverse": "Hors de l'univers MVP",
+        "insufficientLiquidity": "Liquidité insuffisante",
+        "dataQualityNotApproved": "Qualité des données non approuvée"
+      }
+    },
+    "policy": {
+      "title": "Fraîcheur des prix à une minute",
+      "description": "Un prix est attendu chaque minute. Les observations sont fraîches jusqu'à 2 minutes, retardées jusqu'à 15 minutes, puis obsolètes. Les observations obsolètes sont exclues des classements actuels.",
+      "rowLabel": "Prix 1 min · frais ≤ 2 min"
+    },
+    "table": {
+      "title": "Instruments FX",
+      "description": "La disponibilité et la politique sont indiquées explicitement pour chaque entrée du catalogue.",
+      "ariaLabel": "Catalogue de disponibilité des instruments FX",
+      "pair": "Paire",
+      "name": "Nom affiché",
+      "availability": "Disponibilité",
+      "reason": "Motif",
+      "policy": "Politique de fraîcheur"
+    },
+    "search": {
+      "label": "Rechercher dans le catalogue d'instruments",
+      "placeholder": "Paire, nom, état ou motif"
+    },
+    "states": {
+      "loadingTitle": "Chargement du catalogue d'instruments",
+      "loadingDescription": "Demande du catalogue canonique auprès de l'API privée de même origine.",
+      "unavailableTitle": "Le catalogue d'instruments est indisponible",
+      "unavailableDescription": "L'API du catalogue est inaccessible. Aucune hypothèse de disponibilité n'a été faite.",
+      "invalidTitle": "Le catalogue d'instruments n'a pas pu être vérifié",
+      "invalidDescription": "La réponse ne respecte pas le contrat de catalogue pris en charge et ne sera pas affichée.",
+      "retry": "Réessayer",
+      "retrying": "Nouvelle tentative"
     }
   },
   "ui": {
@@ -124,6 +192,7 @@
       "selectAll": "Sélectionner toutes les lignes de cette page",
       "selectRow": "Sélectionner {instrument}",
       "selection": "{selected} sélectionnée(s) · {pairs} paires",
+      "pairs": "{pairs, plural, one {# paire} other {# paires}}",
       "previous": "Précédent",
       "next": "Suivant",
       "columns": "Colonnes",

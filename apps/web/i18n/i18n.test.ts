@@ -48,6 +48,7 @@ describe("locale registry and catalogs", () => {
     expect(isLocale("en-us")).toBe(false);
     expect(isLocale("de-DE")).toBe(false);
     expect(localizePath("fr-FR", "/ui/")).toBe("/fr-FR/ui/");
+    expect(localizePath("en-US", "/dashboard/")).toBe("/en-US/dashboard/");
     expect(replacePathLocale("/en-US/ui/", "fr-FR")).toBe("/fr-FR/ui/");
     expect(() => replacePathLocale("/ui/", "fr-FR")).toThrow("not localized");
   });
@@ -67,7 +68,12 @@ describe("locale registry and catalogs", () => {
     }
     for (const locale of locales) {
       expect(
-        buildPageMetadata({ locale, routeId: "ui", title: "Fixture", description: "Fixture" }),
+        buildPageMetadata({
+          locale,
+          routeId: "dashboard",
+          title: "Catalog",
+          description: "Catalog",
+        }),
       ).toMatchObject({
         openGraph: {
           alternateLocale: localeRegistry

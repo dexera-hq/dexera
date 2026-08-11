@@ -40,6 +40,88 @@ const localeCases = [
   },
 ] as const;
 
+const catalogCases = [
+  {
+    locale: "en-US",
+    openDashboard: "Open dashboard",
+    heading: "Instrument availability",
+    table: "FX instrument availability catalog",
+    unavailable: "Unavailable",
+    supported: "Supported",
+    policy: /fresh through 2 minutes.*delayed through 15 minutes/i,
+    search: "Search instrument catalog",
+    empty: "No pairs match these filters",
+    sort: "Sort by Pair",
+    uiSystem: "UI system",
+  },
+  {
+    locale: "fr-FR",
+    openDashboard: "Ouvrir le tableau de bord",
+    heading: "Disponibilité des instruments",
+    table: "Catalogue de disponibilité des instruments FX",
+    unavailable: "Indisponibles",
+    supported: "Pris en charge",
+    policy: /fraîches jusqu'à 2 minutes.*retardées jusqu'à 15 minutes/i,
+    search: "Rechercher dans le catalogue d'instruments",
+    empty: "Aucune paire ne correspond à ces filtres",
+    sort: "Trier par Paire",
+    uiSystem: "Système d'interface",
+  },
+] as const;
+
+for (const copy of catalogCases) {
+  test(`${copy.locale} catalog dashboard is truthful, searchable, sortable, and accessible`, async ({
+    page,
+  }) => {
+    await page.goto(`/${copy.locale}/`);
+    const dashboardLink = page.getByRole("link", { name: copy.openDashboard });
+    await expect(dashboardLink).toHaveAttribute("href", `/${copy.locale}/dashboard/`);
+    await dashboardLink.click();
+    await expect(page).toHaveURL(new RegExp(`/${copy.locale}/dashboard/$`));
+
+    await expect(page.getByRole("heading", { name: copy.heading })).toBeVisible();
+    const table = page.getByRole("table", { name: copy.table });
+    await expect(table).toBeVisible();
+    await expect(page.getByText(copy.policy)).toBeVisible();
+    await expect(page.getByRole("link", { name: copy.uiSystem })).toBeVisible();
+
+    const unavailableCard = page.locator("article").filter({ hasText: copy.unavailable });
+    const supportedCard = page.locator("article").filter({ hasText: copy.supported });
+    await expect(unavailableCard).toContainText("28");
+    await expect(supportedCard).toContainText("0");
+    await expect(table.locator('[data-availability="unavailable"]')).toHaveCount(6);
+    await expect(table.locator('[data-availability="enabled"]')).toHaveCount(0);
+    await expect(table.locator('[data-availability="intentionally_excluded"]')).toHaveCount(0);
+
+    const pairHeader = table.getByRole("columnheader", { name: /pair|paire/i });
+    const sortButton = table.getByRole("button", { name: copy.sort });
+    await expect(pairHeader).toHaveAttribute("aria-sort", "ascending");
+    await sortButton.focus();
+    await page.keyboard.press("Enter");
+    await expect(pairHeader).toHaveAttribute("aria-sort", "descending");
+
+    const search = page.getByRole("searchbox", { name: copy.search });
+    await search.fill("NO/SUCH");
+    await expect(page.getByRole("status")).toContainText(copy.empty);
+    await search.clear();
+    await expect(table).toBeVisible();
+
+    const accessibility = await new AxeBuilder({ page }).analyze();
+    expect(accessibility.violations).toEqual([]);
+  });
+}
+
+test("catalog dashboard honors reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/en-US/dashboard/");
+  const table = page.getByRole("table", { name: "FX instrument availability catalog" });
+  await expect(table).toBeVisible();
+  const duration = await page
+    .getByRole("link", { name: "UI system" })
+    .evaluate((element) => getComputedStyle(element).transitionDuration);
+  expect(Number.parseFloat(duration)).toBeLessThanOrEqual(0.00001);
+});
+
 for (const copy of localeCases) {
   test(`${copy.locale} keyboard research flow and accessibility`, async ({ page }, testInfo) => {
     await page.goto(`/${copy.locale}/ui/`);
