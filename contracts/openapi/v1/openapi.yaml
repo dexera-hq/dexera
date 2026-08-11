@@ -6,6 +6,36 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /catalog:
+    get:
+      operationId: getInstrumentCatalog
+      summary: Retrieve the canonical instrument catalog
+      responses:
+        "200":
+          description: The deterministic provider-independent instrument catalog
+          headers:
+            Cache-Control:
+              description: Private five-minute browser cache policy for the canonical catalog
+              required: true
+              schema:
+                type: string
+                const: private, max-age=300
+            X-Dexera-Cache-Version:
+              description: Version of the reconstructible response cache namespace
+              required: true
+              schema:
+                type: string
+                pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          content:
+            application/json:
+              schema:
+                $ref: "../../json-schema/v1/instrument-catalog.schema.json"
+        "405":
+          $ref: "#/components/responses/ApiError"
+        "500":
+          $ref: "#/components/responses/ApiError"
+        "503":
+          $ref: "#/components/responses/ApiError"
   /health:
     get:
       operationId: getHealth
@@ -47,6 +77,8 @@ components:
   schemas:
     ApiError:
       $ref: "../../json-schema/v1/api-error.schema.json"
+    InstrumentCatalog:
+      $ref: "../../json-schema/v1/instrument-catalog.schema.json"
     MarketSnapshot:
       $ref: "../../json-schema/v1/market-snapshot.schema.json"
     HealthEnvelope:
