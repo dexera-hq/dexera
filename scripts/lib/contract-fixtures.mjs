@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { validateInstrumentCatalogSemantics } from "./instrument-catalog.mjs";
 import { PROVIDER_BATCH_FINDING_CODES, validateProviderBatchSemantics } from "./provider-batch.mjs";
+import { STORAGE_ERROR_CODES, validateManifestSemantics } from "./storage-manifest.mjs";
 
 export const FIXTURE_CONTRACTS = [
   [
@@ -30,6 +31,10 @@ export const FIXTURE_CONTRACTS = [
       `fixtures/provider/v1/normalized-batch-${state}.json`,
     ],
   ),
+  ...["raw", "audit"].map((representation) => [
+    "contracts/storage/v1/batch-manifest.schema.json",
+    `fixtures/storage/v1/${representation}-manifest.json`,
+  ]),
 ];
 
 function validateDashboardFixture(fixture) {
@@ -145,10 +150,50 @@ function validateSyntheticProviderFixture(fixture) {
   );
 }
 
+function validateManifestChainFixture(fixture) {
+  try {
+    validateManifestSemantics(fixture.correction);
+    return (
+      fixture.fixture_id === "licensed-safe:storage-manifest-chain-v1" &&
+      fixture.base_fixture === "fixtures/storage/v1/raw-manifest.json" &&
+      fixture.correction.revision === 2
+    );
+  } catch {
+    return false;
+  }
+}
+
+function validateStorageAdversarialFixture(fixture) {
+  const expectedIds = [
+    "malformed-hash",
+    "byte-hash-mismatch",
+    "unsafe-path-segment",
+    "mismatched-path",
+    "unknown-schema-version",
+    "expired-retention",
+    "raw-storage-prohibited",
+    "illegal-overwrite",
+    "missing-predecessor",
+    "cyclic-supersession",
+    "forked-supersession",
+    "skipped-revision",
+  ];
+  return (
+    fixture.fixture_id === "licensed-safe:storage-adversarial-v1" &&
+    fixture.base_fixture === "fixtures/storage/v1/raw-manifest.json" &&
+    JSON.stringify(fixture.cases?.map(({ id }) => id)) === JSON.stringify(expectedIds) &&
+    fixture.cases.every(({ expected_code: code }) =>
+      code === "SCHEMA_INVALID" ? true : STORAGE_ERROR_CODES.includes(code),
+    )
+  );
+}
+
 export const CUSTOM_FIXTURE_VALIDATORS = new Map([
   ["fixtures/ui/v1/fx-dashboard.json", validateDashboardFixture],
   ["fixtures/provider/v1/normalized-batch-adversarial.json", validateAdversarialFixture],
   ["fixtures/provider/v1/synthetic-provider-batch.json", validateSyntheticProviderFixture],
+  ["fixtures/storage/v1/manifest-chain.json", validateManifestChainFixture],
+  ["fixtures/storage/v1/storage-adversarial.json", validateStorageAdversarialFixture],
 ]);
 
 export function validateFixtureSemantics(fixtureFile, fixture) {
@@ -157,6 +202,9 @@ export function validateFixtureSemantics(fixtureFile, fixture) {
   }
   if (fixtureFile.startsWith("fixtures/provider/v1/normalized-batch-")) {
     validateProviderBatchSemantics(fixture);
+  }
+  if (fixtureFile.startsWith("fixtures/storage/v1/") && fixtureFile.endsWith("-manifest.json")) {
+    validateManifestSemantics(fixture);
   }
 }
 

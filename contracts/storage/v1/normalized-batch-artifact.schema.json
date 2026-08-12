@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/storage/v1/normalized-batch-artifact.schema.json",
+  "title": "NormalizedBatchArtifact",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["batch_id", "source_reference_id", "source_batch_id", "normalized_at", "object"],
+  "properties": {
+    "batch_id": { "type": "string", "pattern": "^batch:[a-z0-9][a-z0-9:.-]*$" },
+    "source_reference_id": {
+      "type": "string",
+      "pattern": "^source-ref:[a-z0-9][a-z0-9:.-]*$"
+    },
+    "source_batch_id": {
+      "type": "string",
+      "pattern": "^source-batch:[a-z0-9][a-z0-9:.-]*$"
+    },
+    "normalized_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "object": {
+      "$ref": "https://dexera.internal/contracts/storage/v1/r2-object-reference.schema.json"
+    }
+  }
+}

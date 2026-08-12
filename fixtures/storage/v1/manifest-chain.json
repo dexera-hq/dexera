@@ -1,0 +1,62 @@
+{
+  "fixture_id": "licensed-safe:storage-manifest-chain-v1",
+  "base_fixture": "fixtures/storage/v1/raw-manifest.json",
+  "correction": {
+    "id": "manifest:sha256:c83b099402718ce25475bf9f75556d4bf1f3f6add17ab89365a03d9f70c086f3",
+    "schema_version": "1.0.0",
+    "layout_version": "v1",
+    "source_batch_id": "source-batch:licensed-safe:storage:20260812t0803z",
+    "revision": 2,
+    "created_at": "2026-08-12T08:04:30.000Z",
+    "source": {
+      "representation": "raw_payload",
+      "source_id": "fixture:licensed-safe:synthetic-fx-v1",
+      "source_batch_id": "source-batch:licensed-safe:storage:20260812t0803z",
+      "licensing": {
+        "schema_version": "1.0.0",
+        "state": "fixture",
+        "fixture_id": "licensed-safe:storage-raw-correction-v1"
+      },
+      "retention": { "schema_version": "1.0.0", "state": "indefinite" },
+      "object": {
+        "id": "object:sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "schema_version": "1.0.0",
+        "layout_version": "v1",
+        "bucket_jurisdiction": "eu",
+        "object_kind": "source_raw",
+        "key": "v1/source/raw/2026/08/12/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "content_type": "application/json",
+        "encoding": "identity",
+        "byte_length": 132,
+        "content_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "created_at": "2026-08-12T08:04:00.000Z",
+        "source_id": "fixture:licensed-safe:synthetic-fx-v1",
+        "licensing_state": "fixture",
+        "supersedes": "object:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "normalized": {
+      "batch_id": "batch:licensed-safe:storage-correction:20260812t0804z",
+      "source_reference_id": "source-ref:licensed-safe:storage-correction:20260812t0804z",
+      "source_batch_id": "source-batch:licensed-safe:storage:20260812t0803z",
+      "normalized_at": "2026-08-12T08:04:30.000Z",
+      "object": {
+        "id": "object:sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "schema_version": "1.0.0",
+        "layout_version": "v1",
+        "bucket_jurisdiction": "eu",
+        "object_kind": "normalized_batch",
+        "key": "v1/normalized/2026/08/12/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "content_type": "application/json",
+        "encoding": "zstd",
+        "byte_length": 100,
+        "content_hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "created_at": "2026-08-12T08:04:30.000Z",
+        "source_id": "fixture:licensed-safe:synthetic-fx-v1",
+        "licensing_state": "fixture",
+        "supersedes": "object:sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    "supersedes": "manifest:sha256:7969ae546600f067b51bcb71a7dfca49314a3149fcc19cf5d5825ae91c4f1cc2"
+  }
+}
