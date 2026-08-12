@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/storage/v1/source-batch-artifact.schema.json",
+  "title": "SourceBatchArtifact",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "representation",
+        "source_id",
+        "source_batch_id",
+        "licensing",
+        "retention",
+        "object"
+      ],
+      "properties": {
+        "representation": { "type": "string", "const": "raw_payload" },
+        "source_id": {
+          "type": "string",
+          "pattern": "^(?:fixture|source):[a-z0-9][a-z0-9:.-]*$"
+        },
+        "source_batch_id": {
+          "type": "string",
+          "pattern": "^source-batch:[a-z0-9][a-z0-9:.-]*$"
+        },
+        "licensing": {
+          "$ref": "https://dexera.internal/contracts/v1/licensing-state.schema.json"
+        },
+        "retention": {
+          "$ref": "https://dexera.internal/contracts/storage/v1/retention-state.schema.json"
+        },
+        "object": {
+          "$ref": "https://dexera.internal/contracts/storage/v1/r2-object-reference.schema.json"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "representation",
+        "source_id",
+        "source_batch_id",
+        "audit_profile_id",
+        "licensing",
+        "retention",
+        "object"
+      ],
+      "properties": {
+        "representation": { "type": "string", "const": "audit_record" },
+        "source_id": {
+          "type": "string",
+          "pattern": "^(?:fixture|source):[a-z0-9][a-z0-9:.-]*$"
+        },
+        "source_batch_id": {
+          "type": "string",
+          "pattern": "^source-batch:[a-z0-9][a-z0-9:.-]*$"
+        },
+        "audit_profile_id": {
+          "type": "string",
+          "pattern": "^audit-profile:[a-z0-9][a-z0-9:.-]*$"
+        },
+        "licensing": {
+          "$ref": "https://dexera.internal/contracts/v1/licensing-state.schema.json"
+        },
+        "retention": {
+          "$ref": "https://dexera.internal/contracts/storage/v1/retention-state.schema.json"
+        },
+        "object": {
+          "$ref": "https://dexera.internal/contracts/storage/v1/r2-object-reference.schema.json"
+        }
+      }
+    }
+  ]
+}

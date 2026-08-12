@@ -1,0 +1,18 @@
+{
+  "fixture_id": "licensed-safe:storage-adversarial-v1",
+  "base_fixture": "fixtures/storage/v1/raw-manifest.json",
+  "cases": [
+    { "id": "malformed-hash", "expected_code": "SCHEMA_INVALID" },
+    { "id": "byte-hash-mismatch", "expected_code": "HASH_MISMATCH" },
+    { "id": "unsafe-path-segment", "expected_code": "SCHEMA_INVALID" },
+    { "id": "mismatched-path", "expected_code": "INVALID_PATH" },
+    { "id": "unknown-schema-version", "expected_code": "SCHEMA_INVALID" },
+    { "id": "expired-retention", "expected_code": "RETENTION_EXPIRED" },
+    { "id": "raw-storage-prohibited", "expected_code": "RAW_STORAGE_PROHIBITED" },
+    { "id": "illegal-overwrite", "expected_code": "IMMUTABLE_OVERWRITE" },
+    { "id": "missing-predecessor", "expected_code": "SUPERSESSION_INVALID" },
+    { "id": "cyclic-supersession", "expected_code": "SUPERSESSION_INVALID" },
+    { "id": "forked-supersession", "expected_code": "SUPERSESSION_INVALID" },
+    { "id": "skipped-revision", "expected_code": "SUPERSESSION_INVALID" }
+  ]
+}

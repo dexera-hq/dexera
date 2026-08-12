@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/storage/v1/retention-state.schema.json",
+  "title": "RetentionState",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "state"],
+      "properties": {
+        "schema_version": { "type": "string", "const": "1.0.0" },
+        "state": { "type": "string", "const": "indefinite" }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "state", "expires_at"],
+      "properties": {
+        "schema_version": { "type": "string", "const": "1.0.0" },
+        "state": { "type": "string", "const": "expires_at" },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+        }
+      }
+    }
+  ]
+}

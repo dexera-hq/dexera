@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/storage/v1/batch-manifest.schema.json",
+  "title": "BatchManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "schema_version",
+    "layout_version",
+    "source_batch_id",
+    "revision",
+    "created_at",
+    "source",
+    "normalized"
+  ],
+  "properties": {
+    "id": { "type": "string", "pattern": "^manifest:sha256:[a-f0-9]{64}$" },
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "layout_version": { "type": "string", "const": "v1" },
+    "source_batch_id": {
+      "type": "string",
+      "pattern": "^source-batch:[a-z0-9][a-z0-9:.-]*$"
+    },
+    "revision": { "type": "integer", "minimum": 1 },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "source": {
+      "$ref": "https://dexera.internal/contracts/storage/v1/source-batch-artifact.schema.json"
+    },
+    "normalized": {
+      "$ref": "https://dexera.internal/contracts/storage/v1/normalized-batch-artifact.schema.json"
+    },
+    "supersedes": { "type": "string", "pattern": "^manifest:sha256:[a-f0-9]{64}$" }
+  }
+}

@@ -3,7 +3,7 @@
     "contracts/json-schema/v1/instrument-catalog.schema.json",
     "fixtures/catalog/v1/fx-instrument-catalog.json"
   ],
-  "source_sha256": "8ac23ccf4760ccb9f1ca8233219559c07575f7825ee14902b6ddabec0089593f",
+  "source_sha256": "4eaeb2aeef3c15c70c300b22d9ec6ee335d12c9b1eaabe286eacbf394306b0b8",
   "catalog": {
     "id": "catalog:fx-mvp:v1",
     "schema_version": "1.0.0",

@@ -5,9 +5,11 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "id",
     "schema_version",
     "layout_version",
     "bucket_jurisdiction",
+    "object_kind",
     "key",
     "content_type",
     "encoding",
@@ -18,21 +20,35 @@
     "licensing_state"
   ],
   "properties": {
+    "id": { "type": "string", "pattern": "^object:sha256:[a-f0-9]{64}$" },
     "schema_version": { "type": "string", "const": "1.0.0" },
     "layout_version": { "type": "string", "const": "v1" },
     "bucket_jurisdiction": { "type": "string", "const": "eu" },
-    "key": { "type": "string", "pattern": "^v1/" },
-    "content_type": { "type": "string", "minLength": 1 },
+    "object_kind": {
+      "type": "string",
+      "enum": ["source_raw", "source_audit", "normalized_batch", "batch_manifest"]
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^v1/(?:source/(?:raw|audit)|normalized|manifests)/\\d{4}/(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\\d|3[01])/[a-f0-9]{64}$"
+    },
+    "content_type": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+    },
     "encoding": { "type": "string", "enum": ["identity", "gzip", "zstd"] },
-    "byte_length": { "type": "integer", "minimum": 0 },
+    "byte_length": { "type": "integer", "minimum": 1 },
     "content_hash": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
     "created_at": {
       "type": "string",
       "format": "date-time",
       "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
     },
-    "source_id": { "type": "string", "minLength": 1 },
+    "source_id": {
+      "type": "string",
+      "pattern": "^(?:fixture|source):[a-z0-9][a-z0-9:.-]*$"
+    },
     "licensing_state": { "type": "string", "enum": ["fixture", "licensed", "restricted"] },
-    "supersedes": { "type": "string", "minLength": 1 }
+    "supersedes": { "type": "string", "pattern": "^object:sha256:[a-f0-9]{64}$" }
   }
 }
