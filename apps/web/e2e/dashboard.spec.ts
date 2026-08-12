@@ -55,6 +55,9 @@ const catalogCases = [
     uiSystem: "UI system",
     openNavigation: "Open navigation",
     navigation: "Dexera navigation",
+    batchQuality: "Batch input is current and complete",
+    batchCoverage: "1 of 1 covered",
+    noFindings: "No validation findings were reported.",
   },
   {
     locale: "fr-FR",
@@ -70,6 +73,9 @@ const catalogCases = [
     uiSystem: "Système d'interface",
     openNavigation: "Ouvrir la navigation",
     navigation: "Navigation Dexera",
+    batchQuality: "Les données du lot sont actuelles et complètes",
+    batchCoverage: "1 sur 1 couverts",
+    noFindings: "Aucun constat de validation n'a été signalé.",
   },
 ] as const;
 
@@ -87,6 +93,10 @@ for (const copy of catalogCases) {
     const table = page.getByRole("table", { name: copy.table });
     await expect(table).toBeVisible();
     await expect(page.getByText(copy.policy)).toBeVisible();
+    const batchQuality = page.getByRole("region", { name: copy.batchQuality });
+    await expect(batchQuality).toBeVisible();
+    await expect(batchQuality).toContainText(copy.batchCoverage);
+    await expect(batchQuality).toContainText(copy.noFindings);
 
     if (testInfo.project.name === "mobile-chromium") {
       await expect

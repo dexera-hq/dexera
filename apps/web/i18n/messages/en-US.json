@@ -79,6 +79,114 @@
       "description": "Prices are expected every minute. Observations are fresh through 2 minutes, delayed through 15 minutes, and stale after that. Stale observations are excluded from current rankings.",
       "rowLabel": "1 min price · fresh ≤ 2 min"
     },
+    "batchQuality": {
+      "eyebrow": "Latest validation",
+      "status": {
+        "complete": {
+          "label": "Current and complete",
+          "title": "Batch input is current and complete",
+          "guidance": "All expected instruments are covered by fresh, accepted input with no validation findings."
+        },
+        "rejected": {
+          "label": "Not accepted",
+          "title": "Batch input was not accepted",
+          "guidance": "Review the validation findings and correct the input before using it as market context."
+        },
+        "unavailable": {
+          "label": "Unavailable",
+          "title": "Batch input is unavailable",
+          "guidance": "No usable source observations are available. Retry after source coverage has recovered."
+        },
+        "marketClosed": {
+          "label": "Market closed",
+          "title": "No current batch is expected while the market is closed",
+          "guidance": "Keep the previous context visibly non-current and validate a new batch after the market reopens."
+        },
+        "empty": {
+          "label": "Empty",
+          "title": "Batch input has no usable coverage",
+          "guidance": "No instruments are covered in this batch. Do not treat it as complete or current."
+        },
+        "stale": {
+          "label": "Not current",
+          "title": "Batch input is not current",
+          "guidance": "Wait for a newer accepted batch before using these observations in current rankings."
+        },
+        "partial": {
+          "label": "Needs review",
+          "title": "Batch input is incomplete or has findings",
+          "guidance": "Review missing coverage and validation findings before relying on this batch."
+        }
+      },
+      "metrics": {
+        "windowStart": "Window start",
+        "windowEnd": "Window end",
+        "coverage": "Instrument coverage",
+        "coverageValue": "{covered} of {expected} covered"
+      },
+      "dimensions": {
+        "validation": "Validation",
+        "availability": "Availability",
+        "completeness": "Completeness",
+        "freshness": "Freshness"
+      },
+      "validation": {
+        "accepted": "Accepted",
+        "quarantined": "Quarantined",
+        "rejected": "Rejected"
+      },
+      "availability": {
+        "available": "Available",
+        "market_closed": "Market closed",
+        "unavailable": "Unavailable"
+      },
+      "completeness": {
+        "complete": "Complete",
+        "partial": "Partial",
+        "empty": "Empty"
+      },
+      "freshness": {
+        "fresh": "Fresh",
+        "delayed": "Delayed",
+        "stale": "Stale",
+        "not_applicable": "Not applicable"
+      },
+      "findings": {
+        "title": "Validation findings ({count, number})",
+        "none": "No validation findings were reported.",
+        "codes": {
+          "SCHEMA_INVALID": "Input does not match the supported schema",
+          "UNKNOWN_FIELD": "Input contains an unknown field",
+          "LICENSING_AMBIGUOUS": "Licensing rights are ambiguous",
+          "LICENSING_RESTRICTED": "Licensing restrictions prevent use",
+          "BATCH_OVERSIZED": "Batch exceeds the supported size",
+          "TIMESTAMP_INVALID": "A timestamp is invalid",
+          "SYMBOL_INVALID": "An instrument symbol is invalid",
+          "INSTRUMENT_ID_INVALID": "An instrument identifier is invalid",
+          "DECIMAL_INVALID": "A decimal value is invalid",
+          "OHLC_INVALID": "Price values violate OHLC rules",
+          "DUPLICATE_BAR": "Batch contains a duplicate bar",
+          "OUT_OF_ORDER_BAR": "Batch contains an out-of-order bar",
+          "LATE_BAR": "Batch contains a late bar",
+          "BAR_GAP": "A one-minute bar is missing",
+          "PARTIAL_BATCH": "Batch covers only part of the expected window",
+          "STALE_BATCH": "Batch observations are stale",
+          "MARKET_CLOSED": "Market was closed for this window",
+          "SOURCE_UNAVAILABLE": "Source observations are unavailable",
+          "STATE_INVALID": "Batch states are inconsistent"
+        }
+      },
+      "states": {
+        "loadingTitle": "Loading latest batch quality",
+        "loadingDescription": "Requesting the deterministic validation receipt from the private same-origin API.",
+        "unavailableTitle": "Batch quality is unavailable",
+        "unavailableDescription": "The validation API could not be reached. The catalog remains available, but no batch-health assumption has been made.",
+        "malformedTitle": "Batch quality could not be verified",
+        "malformedDescription": "The response does not match the supported validation-receipt contract and will not be displayed.",
+        "retry": "Retry batch validation",
+        "retrying": "Retrying batch validation"
+      }
+    },
     "table": {
       "title": "FX instruments",
       "description": "Availability and policy are stated explicitly for every catalog entry.",

@@ -79,6 +79,114 @@
       "description": "Un prix est attendu chaque minute. Les observations sont fraîches jusqu'à 2 minutes, retardées jusqu'à 15 minutes, puis obsolètes. Les observations obsolètes sont exclues des classements actuels.",
       "rowLabel": "Prix 1 min · frais ≤ 2 min"
     },
+    "batchQuality": {
+      "eyebrow": "Dernière validation",
+      "status": {
+        "complete": {
+          "label": "Actuel et complet",
+          "title": "Les données du lot sont actuelles et complètes",
+          "guidance": "Tous les instruments attendus sont couverts par des données fraîches et acceptées, sans constat de validation."
+        },
+        "rejected": {
+          "label": "Non accepté",
+          "title": "Les données du lot n'ont pas été acceptées",
+          "guidance": "Examinez les constats de validation et corrigez les données avant de les utiliser comme contexte de marché."
+        },
+        "unavailable": {
+          "label": "Indisponible",
+          "title": "Les données du lot sont indisponibles",
+          "guidance": "Aucune observation source exploitable n'est disponible. Réessayez après le rétablissement de la couverture."
+        },
+        "marketClosed": {
+          "label": "Marché fermé",
+          "title": "Aucun lot actuel n'est attendu pendant la fermeture du marché",
+          "guidance": "Conservez le contexte précédent comme non actuel et validez un nouveau lot après la réouverture du marché."
+        },
+        "empty": {
+          "label": "Vide",
+          "title": "Le lot ne contient aucune couverture exploitable",
+          "guidance": "Aucun instrument n'est couvert par ce lot. Ne le considérez ni comme complet ni comme actuel."
+        },
+        "stale": {
+          "label": "Non actuel",
+          "title": "Les données du lot ne sont pas actuelles",
+          "guidance": "Attendez un lot accepté plus récent avant d'utiliser ces observations dans les classements actuels."
+        },
+        "partial": {
+          "label": "À examiner",
+          "title": "Les données du lot sont incomplètes ou comportent des constats",
+          "guidance": "Examinez la couverture manquante et les constats de validation avant de vous fier à ce lot."
+        }
+      },
+      "metrics": {
+        "windowStart": "Début de la fenêtre",
+        "windowEnd": "Fin de la fenêtre",
+        "coverage": "Couverture des instruments",
+        "coverageValue": "{covered} sur {expected} couverts"
+      },
+      "dimensions": {
+        "validation": "Validation",
+        "availability": "Disponibilité",
+        "completeness": "Exhaustivité",
+        "freshness": "Fraîcheur"
+      },
+      "validation": {
+        "accepted": "Accepté",
+        "quarantined": "Mis en quarantaine",
+        "rejected": "Rejeté"
+      },
+      "availability": {
+        "available": "Disponible",
+        "market_closed": "Marché fermé",
+        "unavailable": "Indisponible"
+      },
+      "completeness": {
+        "complete": "Complet",
+        "partial": "Partiel",
+        "empty": "Vide"
+      },
+      "freshness": {
+        "fresh": "Frais",
+        "delayed": "Retardé",
+        "stale": "Obsolète",
+        "not_applicable": "Sans objet"
+      },
+      "findings": {
+        "title": "Constats de validation ({count, number})",
+        "none": "Aucun constat de validation n'a été signalé.",
+        "codes": {
+          "SCHEMA_INVALID": "Les données ne respectent pas le schéma pris en charge",
+          "UNKNOWN_FIELD": "Les données contiennent un champ inconnu",
+          "LICENSING_AMBIGUOUS": "Les droits de licence sont ambigus",
+          "LICENSING_RESTRICTED": "Les restrictions de licence empêchent l'utilisation",
+          "BATCH_OVERSIZED": "Le lot dépasse la taille prise en charge",
+          "TIMESTAMP_INVALID": "Un horodatage est invalide",
+          "SYMBOL_INVALID": "Un symbole d'instrument est invalide",
+          "INSTRUMENT_ID_INVALID": "Un identifiant d'instrument est invalide",
+          "DECIMAL_INVALID": "Une valeur décimale est invalide",
+          "OHLC_INVALID": "Les prix ne respectent pas les règles OHLC",
+          "DUPLICATE_BAR": "Le lot contient une barre en double",
+          "OUT_OF_ORDER_BAR": "Le lot contient une barre dans le désordre",
+          "LATE_BAR": "Le lot contient une barre tardive",
+          "BAR_GAP": "Une barre d'une minute est manquante",
+          "PARTIAL_BATCH": "Le lot ne couvre qu'une partie de la fenêtre attendue",
+          "STALE_BATCH": "Les observations du lot sont obsolètes",
+          "MARKET_CLOSED": "Le marché était fermé pendant cette fenêtre",
+          "SOURCE_UNAVAILABLE": "Les observations de la source sont indisponibles",
+          "STATE_INVALID": "Les états du lot sont incohérents"
+        }
+      },
+      "states": {
+        "loadingTitle": "Chargement de la qualité du dernier lot",
+        "loadingDescription": "Demande du reçu de validation déterministe auprès de l'API privée de même origine.",
+        "unavailableTitle": "La qualité du lot est indisponible",
+        "unavailableDescription": "L'API de validation est inaccessible. Le catalogue reste disponible, mais aucune hypothèse n'est faite sur l'état du lot.",
+        "malformedTitle": "La qualité du lot n'a pas pu être vérifiée",
+        "malformedDescription": "La réponse ne respecte pas le contrat de reçu de validation pris en charge et ne sera pas affichée.",
+        "retry": "Réessayer la validation du lot",
+        "retrying": "Nouvelle tentative de validation du lot"
+      }
+    },
     "table": {
       "title": "Instruments FX",
       "description": "La disponibilité et la politique sont indiquées explicitement pour chaque entrée du catalogue.",
