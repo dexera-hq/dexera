@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS ingestion_current_pointers (
   accepted_attempt_id TEXT NOT NULL UNIQUE,
   updated_at TEXT NOT NULL CHECK (updated_at GLOB '????-??-??T??:??:??.???Z'),
   FOREIGN KEY (accepted_attempt_id) REFERENCES ingestion_attempts (attempt_id)
-);
+) STRICT;
 
 CREATE TRIGGER IF NOT EXISTS ingestion_current_pointers_validate_insert
 BEFORE INSERT ON ingestion_current_pointers
@@ -30,6 +30,9 @@ BEGIN
   SELECT CASE WHEN NEW.accepted_attempt_id = OLD.accepted_attempt_id
       AND NEW.updated_at <> OLD.updated_at
     THEN RAISE(ABORT, 'repeated current pointer advancement must be a no-op') END;
+  SELECT CASE WHEN NEW.accepted_attempt_id <> OLD.accepted_attempt_id
+      AND NEW.updated_at < OLD.updated_at
+    THEN RAISE(ABORT, 'current pointer update time cannot move backward') END;
   SELECT CASE WHEN NOT EXISTS (
     SELECT 1
     FROM ingestion_attempts AS accepted

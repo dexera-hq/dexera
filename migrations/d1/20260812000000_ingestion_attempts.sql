@@ -44,7 +44,6 @@ CREATE TABLE IF NOT EXISTS ingestion_attempts (
     normalized_bar_count IS NULL
     OR normalized_bar_count BETWEEN 0 AND 40320
   ),
-  finding_count INTEGER NOT NULL CHECK (finding_count BETWEEN 0 AND 40960),
   failure_code TEXT CHECK (
     failure_code IS NULL
     OR (
@@ -127,8 +126,7 @@ CREATE TABLE IF NOT EXISTS ingestion_attempts (
       AND freshness IS NULL
       AND expected_instrument_count IS NULL
       AND accepted_instrument_count IS NULL
-      AND normalized_bar_count IS NULL
-      AND finding_count = 0)
+      AND normalized_bar_count IS NULL)
     OR
     (validation_status IS NOT NULL
       AND availability IS NOT NULL
@@ -182,8 +180,20 @@ CREATE TABLE IF NOT EXISTS ingestion_attempts (
     OR (manifest_revision = 1 AND supersedes_manifest_id IS NULL)
     OR (manifest_revision > 1 AND supersedes_manifest_id IS NOT NULL)
   ),
+  CHECK (
+    manifest_content_hash IS NULL
+    OR (
+      manifest_object_id = 'object:' || manifest_content_hash
+      AND manifest_key = (
+        'v1/manifests/'
+        || replace(substr(manifest_created_at, 1, 10), '-', '/')
+        || '/'
+        || substr(manifest_content_hash, 8)
+      )
+    )
+  ),
   CHECK (manifest_id IS NULL OR manifest_id <> supersedes_manifest_id)
-);
+) STRICT;
 
 CREATE UNIQUE INDEX IF NOT EXISTS ingestion_attempts_one_accepted_idempotency
 ON ingestion_attempts (idempotency_key)

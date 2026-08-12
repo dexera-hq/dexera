@@ -27,10 +27,37 @@ CREATE TABLE IF NOT EXISTS ingestion_attempt_findings (
       'STATE_INVALID'
     )
   ),
-  occurrence_count INTEGER NOT NULL CHECK (occurrence_count >= 1),
+  occurrence_count INTEGER NOT NULL CHECK (occurrence_count BETWEEN 1 AND 40960),
   PRIMARY KEY (attempt_id, finding_code),
   FOREIGN KEY (attempt_id) REFERENCES ingestion_attempts (attempt_id)
-);
+) STRICT;
+
+CREATE VIEW IF NOT EXISTS ingestion_attempt_finding_counts AS
+SELECT
+  attempt.attempt_id,
+  attempt.schema_version,
+  coalesce(sum(finding.occurrence_count), 0) AS finding_count
+FROM ingestion_attempts AS attempt
+LEFT JOIN ingestion_attempt_findings AS finding
+  ON finding.attempt_id = attempt.attempt_id
+GROUP BY attempt.attempt_id, attempt.schema_version;
+
+CREATE TRIGGER IF NOT EXISTS ingestion_attempt_findings_validate_insert
+BEFORE INSERT ON ingestion_attempt_findings
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (
+    SELECT 1
+    FROM ingestion_attempts AS attempt
+    WHERE attempt.attempt_id = NEW.attempt_id
+      AND attempt.validation_status IS NOT NULL
+  ) THEN RAISE(ABORT, 'ingestion findings require an attempt with validation results') END;
+  SELECT CASE WHEN NEW.occurrence_count + coalesce((
+    SELECT sum(existing.occurrence_count)
+    FROM ingestion_attempt_findings AS existing
+    WHERE existing.attempt_id = NEW.attempt_id
+  ), 0) > 40960
+  THEN RAISE(ABORT, 'ingestion finding count exceeds the contract maximum') END;
+END;
 
 CREATE TRIGGER IF NOT EXISTS ingestion_attempt_findings_no_update
 BEFORE UPDATE ON ingestion_attempt_findings
