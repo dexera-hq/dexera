@@ -14,6 +14,7 @@ import {
   validateManifestSemantics,
   validateObjectReference,
 } from "./lib/storage-manifest.mjs";
+import { validateStorageAdversarialFixture } from "./lib/storage-fixtures.mjs";
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false });
 addFormats(ajv);
@@ -77,6 +78,18 @@ test("derives stable manifest identity and immutable correction lineage", () => 
     rawManifest.normalized.object.id,
   );
   assert.equal(validateManifestChain([rawManifest, chainFixture.correction]).length, 2);
+
+  const reusedSource = clone(chainFixture.correction);
+  reusedSource.source.object = clone(rawManifest.source.object);
+  identify(reusedSource);
+  assert.equal(validateManifestChain([rawManifest, reusedSource]).length, 2);
+
+  reusedSource.source.object.content_type = "text/plain";
+  identify(reusedSource);
+  assertStorageError(
+    () => validateManifestChain([rawManifest, reusedSource]),
+    "SUPERSESSION_INVALID",
+  );
 });
 
 test("validates hashes and permits only byte-identical idempotent writes", () => {
@@ -209,22 +222,24 @@ test("rejects missing, cyclic, forked, and skipped supersession chains", () => {
   );
 });
 
-test("keeps every licensed-safe adversarial scenario under deterministic coverage", () => {
-  assert.deepEqual(
-    adversarialFixture.cases.map(({ id }) => id),
-    [
-      "malformed-hash",
-      "byte-hash-mismatch",
-      "unsafe-path-segment",
-      "mismatched-path",
-      "unknown-schema-version",
-      "expired-retention",
-      "raw-storage-prohibited",
-      "illegal-overwrite",
-      "missing-predecessor",
-      "cyclic-supersession",
-      "forked-supersession",
-      "skipped-revision",
-    ],
-  );
+test("keeps every licensed-safe adversarial scenario bound to its stable safe code", () => {
+  assert.deepEqual(adversarialFixture.cases, [
+    { id: "malformed-hash", expected_code: "SCHEMA_INVALID" },
+    { id: "byte-hash-mismatch", expected_code: "HASH_MISMATCH" },
+    { id: "unsafe-path-segment", expected_code: "SCHEMA_INVALID" },
+    { id: "mismatched-path", expected_code: "INVALID_PATH" },
+    { id: "unknown-schema-version", expected_code: "SCHEMA_INVALID" },
+    { id: "expired-retention", expected_code: "RETENTION_EXPIRED" },
+    { id: "raw-storage-prohibited", expected_code: "RAW_STORAGE_PROHIBITED" },
+    { id: "illegal-overwrite", expected_code: "IMMUTABLE_OVERWRITE" },
+    { id: "missing-predecessor", expected_code: "SUPERSESSION_INVALID" },
+    { id: "cyclic-supersession", expected_code: "SUPERSESSION_INVALID" },
+    { id: "forked-supersession", expected_code: "SUPERSESSION_INVALID" },
+    { id: "skipped-revision", expected_code: "SUPERSESSION_INVALID" },
+  ]);
+  assert.equal(validateStorageAdversarialFixture(adversarialFixture), true);
+
+  const incorrectCode = clone(adversarialFixture);
+  incorrectCode.cases[1].expected_code = "RAW_STORAGE_PROHIBITED";
+  assert.equal(validateStorageAdversarialFixture(incorrectCode), false);
 });

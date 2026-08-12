@@ -1,5 +1,5 @@
 import { failStorageContract } from "./storage-contract-error.mjs";
-import { deriveManifestId } from "./storage-hash.mjs";
+import { canonicalJson, deriveManifestId } from "./storage-hash.mjs";
 import { validateObjectReference } from "./storage-object-reference.mjs";
 
 function hasStorageProhibition(licensing) {
@@ -107,7 +107,11 @@ function validateSuccessor(manifest, predecessor, successors) {
   for (const artifactName of ["source", "normalized"]) {
     const previous = predecessor[artifactName].object;
     const current = manifest[artifactName].object;
-    if (current.id !== previous.id && current.supersedes !== previous.id) {
+    const reusesIdentity = current.id === previous.id;
+    if (
+      (reusesIdentity && canonicalJson(current) !== canonicalJson(previous)) ||
+      (!reusesIdentity && current.supersedes !== previous.id)
+    ) {
       failStorageContract("SUPERSESSION_INVALID");
     }
   }
