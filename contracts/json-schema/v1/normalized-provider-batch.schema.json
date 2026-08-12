@@ -134,7 +134,7 @@
     },
     "findings": {
       "type": "array",
-      "maxItems": 4096,
+      "maxItems": 40960,
       "items": {
         "$ref": "https://dexera.internal/contracts/v1/provider-batch-validation-finding.schema.json"
       }

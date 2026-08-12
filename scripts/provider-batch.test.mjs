@@ -4,6 +4,8 @@ import test from "node:test";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import {
+  PROVIDER_BATCH_MAX_BARS_PER_INSTRUMENT,
+  PROVIDER_BATCH_MAX_INSTRUMENTS,
   ProviderBatchValidationError,
   compareProviderBatchFindings,
   validateProviderBatchSemantics,
@@ -142,6 +144,31 @@ test("accepts an explicit safe rejection receipt without normalized series", asy
   rejected.findings = [{ code: "SCHEMA_INVALID", severity: "error", scope: "batch" }];
   assert.equal(validateSchema(rejected), true, JSON.stringify(validateSchema.errors));
   assert.equal(validateProviderBatchSemantics(rejected), rejected);
+
+  for (const [field, value] of [
+    ["availability", "available"],
+    ["completeness", "complete"],
+    ["freshness", "fresh"],
+  ]) {
+    const currentLooking = clone(rejected);
+    currentLooking[field] = value;
+    assert.throws(
+      () => validateProviderBatchSemantics(currentLooking),
+      (error) => error instanceof ProviderBatchValidationError && error.code === "STATE_INVALID",
+      field,
+    );
+  }
+});
+
+test("findings bound covers the worst-case bounded batch", async () => {
+  const schema = JSON.parse(
+    await readFile("contracts/json-schema/v1/normalized-provider-batch.schema.json", "utf8"),
+  );
+  const maximumPerBarFindings =
+    PROVIDER_BATCH_MAX_INSTRUMENTS * PROVIDER_BATCH_MAX_BARS_PER_INSTRUMENT;
+  const maximumBatchFindings = 3;
+
+  assert.ok(schema.properties.findings.maxItems >= maximumPerBarFindings + maximumBatchFindings);
 });
 
 test("enforces the 24-hour start-inclusive, end-exclusive window", async () => {

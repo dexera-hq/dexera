@@ -9,6 +9,7 @@ import {
   collectJsonFiles,
   validateFixtureSemantics,
 } from "./lib/contract-fixtures.mjs";
+import { registerContractSchemas } from "./lib/contract-schemas.mjs";
 import { PROVIDER_BATCH_FINDING_CODES } from "./lib/provider-batch.mjs";
 
 const api = await SwaggerParser.validate("contracts/openapi/v1/openapi.yaml");
@@ -50,9 +51,7 @@ for (const root of schemaRoots) {
     }
   }
 }
-for (const schema of schemas) {
-  ajv.addSchema(schema);
-}
+registerContractSchemas(ajv, schemas);
 const providerBatchFindingSchema = schemas.find(
   (schema) =>
     schema.$id ===
