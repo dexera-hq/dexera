@@ -3,6 +3,7 @@ import type {
   NormalizedProviderBatch,
   ProviderBatchFindingCode,
 } from "../../../contracts/generated/typescript/contracts";
+import { PROVIDER_BATCH_FINDING_CODES } from "../../../contracts/generated/typescript/contracts";
 import complete from "../../../fixtures/provider/v1/normalized-batch-complete.json";
 import marketClosed from "../../../fixtures/provider/v1/normalized-batch-market-closed.json";
 import partial from "../../../fixtures/provider/v1/normalized-batch-partial.json";
@@ -32,6 +33,7 @@ interface FixtureCase {
   context: string;
   operations: FixtureOperation[];
   expected_fixture?: string;
+  expected_validation?: "quarantined";
   expected_code?: ProviderBatchFindingCode;
 }
 
@@ -183,7 +185,7 @@ describe("SyntheticFxProviderBatchAdapter", () => {
     expect(expanded.instruments.map((series) => series.instrument)).toEqual(["EUR/USD", "GBP/USD"]);
   });
 
-  it("returns distinct safe rejection findings for adversarial provider input", () => {
+  it("returns distinct safe dispositions for adversarial provider input", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     for (const definition of fixture.cases.filter(
@@ -191,18 +193,55 @@ describe("SyntheticFxProviderBatchAdapter", () => {
         entry.expected_code !== undefined,
     )) {
       const result = adapter.normalize(inputFor(definition), contextFor(definition));
-      expect(result.validation, definition.id).toBe("rejected");
-      expect(result.instruments, definition.id).toEqual([]);
+      const expectedValidation = definition.expected_validation ?? "rejected";
+      expect(result.validation, definition.id).toBe(expectedValidation);
+      if (expectedValidation === "rejected") {
+        expect(result.instruments, definition.id).toEqual([]);
+      } else {
+        expect(result.licensing.state, definition.id).toBe("restricted");
+        expect(
+          result.instruments.every((series) => series.bars.length === 0),
+          definition.id,
+        ).toBe(true);
+      }
+      const expectedCodes: ProviderBatchFindingCode[] =
+        expectedValidation === "rejected"
+          ? [definition.expected_code]
+          : ["LICENSING_RESTRICTED", definition.expected_code, "SOURCE_UNAVAILABLE"];
+      expectedCodes.sort(
+        (left, right) =>
+          PROVIDER_BATCH_FINDING_CODES.indexOf(left) - PROVIDER_BATCH_FINDING_CODES.indexOf(right),
+      );
       expect(
         result.findings.map((entry) => entry.code),
         definition.id,
-      ).toEqual([definition.expected_code]);
+      ).toEqual(expectedCodes);
       expect(JSON.stringify(result), definition.id).not.toContain("secret-provider-payload");
     }
     expect(error).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
     error.mockRestore();
     warn.mockRestore();
+  });
+
+  it("preserves a valid provider timestamp when later bar validation rejects the batch", () => {
+    const definition = fixture.cases.find((entry) => entry.id === "complete");
+    if (definition === undefined) {
+      throw new Error("Complete fixture case is required");
+    }
+    const input = inputFor(definition);
+    const inputBars = bars(input);
+    const firstBar = inputBars[0];
+    if (typeof firstBar !== "object" || firstBar === null) {
+      throw new Error("Complete fixture requires a first bar");
+    }
+    (firstBar as Record<string, unknown>).high = "1.00000";
+
+    const result = adapter.normalize(input, contextFor(definition));
+
+    expect(result.validation).toBe("rejected");
+    expect(result.findings.map((entry) => entry.code)).toEqual(["OHLC_INVALID"]);
+    expect(result.source.provider_at).toBe(input.provider_at);
   });
 
   it("orders late, gap, and aggregate findings deterministically", () => {

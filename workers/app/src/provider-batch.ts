@@ -8,7 +8,7 @@ import {
   type ProviderBatchAdapter,
   type ProviderBatchNormalizationContext,
 } from "./provider-batch-types";
-import { isRecord, validateContext } from "./provider-batch-values";
+import { isRecord, parseTimestamp, validateContext } from "./provider-batch-values";
 
 export {
   ProviderBatchAdapterError,
@@ -17,14 +17,31 @@ export {
   type ProviderBatchNormalizationContext,
 } from "./provider-batch-types";
 
+function receiptProviderAt(input: unknown, context: ReturnType<typeof validateContext>): string {
+  if (!isRecord(input)) {
+    return context.receivedAt;
+  }
+  try {
+    const providerAt = parseTimestamp(input.provider_at, false);
+    return providerAt.time >= context.windowEndMs && providerAt.time <= context.receivedAtMs
+      ? providerAt.value
+      : context.receivedAt;
+  } catch (error) {
+    if (!(error instanceof InputFinding)) {
+      throw error;
+    }
+    return context.receivedAt;
+  }
+}
+
 export class SyntheticFxProviderBatchAdapter implements ProviderBatchAdapter {
   normalize(
     input: unknown,
     rawContext: ProviderBatchNormalizationContext,
   ): NormalizedProviderBatch {
     const context = validateContext(rawContext);
-    let providerAt = context.receivedAt;
-    let licensing: LicensingMode = "fixture";
+    let providerAt = receiptProviderAt(input, context);
+    let licensing: LicensingMode = "restricted";
     if (
       isRecord(input) &&
       (input.licensing === "fixture" ||

@@ -128,8 +128,12 @@ function validateSyntheticProviderFixture(fixture) {
         Object.hasOwn(contexts, entry.context) &&
         Array.isArray(entry.operations) &&
         entry.operations.every((operation) => allowedOperations.has(operation.operation)) &&
-        ((typeof entry.expected_fixture === "string" && entry.expected_code === undefined) ||
+        ((typeof entry.expected_fixture === "string" &&
+          entry.expected_code === undefined &&
+          entry.expected_validation === undefined) ||
           (entry.expected_fixture === undefined &&
+            (entry.expected_validation === undefined ||
+              entry.expected_validation === "quarantined") &&
             PROVIDER_BATCH_FINDING_CODES.includes(entry.expected_code)));
       ids.add(entry.id);
       return valid;

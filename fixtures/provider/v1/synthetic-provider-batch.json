@@ -232,6 +232,7 @@
       "id": "ambiguous-licensing",
       "context": "complete",
       "operations": [{ "operation": "replace", "path": "/licensing", "value": "unknown" }],
+      "expected_validation": "quarantined",
       "expected_code": "LICENSING_AMBIGUOUS"
     },
     {
