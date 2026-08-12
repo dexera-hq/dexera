@@ -6,6 +6,21 @@ info:
 servers:
   - url: /api/v1
 paths:
+  /batch-validation:
+    get:
+      operationId: getProviderBatchValidationReceipt
+      summary: Validate the licensed-safe provider fixture
+      responses:
+        "200":
+          description: A deterministic normalized batch-validation receipt without raw observations
+          content:
+            application/json:
+              schema:
+                $ref: "../../json-schema/v1/provider-batch-validation-receipt.schema.json"
+        "405":
+          $ref: "#/components/responses/ApiError"
+        "500":
+          $ref: "#/components/responses/ApiError"
   /catalog:
     get:
       operationId: getInstrumentCatalog
@@ -81,6 +96,8 @@ components:
       $ref: "../../json-schema/v1/instrument-catalog.schema.json"
     MarketSnapshot:
       $ref: "../../json-schema/v1/market-snapshot.schema.json"
+    ProviderBatchValidationReceipt:
+      $ref: "../../json-schema/v1/provider-batch-validation-receipt.schema.json"
     HealthEnvelope:
       type: object
       additionalProperties: false

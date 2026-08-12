@@ -7,6 +7,7 @@ import {
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { FX_INSTRUMENT_CATALOG } from "../../../contracts/generated/typescript/contracts";
+import validationReceipt from "../../../fixtures/provider/v1/provider-batch-validation-receipt.json";
 import worker, { createMarketJob } from "../src/index";
 
 describe("Worker foundation", () => {
@@ -35,6 +36,29 @@ describe("Worker foundation", () => {
     expect(response.headers.get("cache-control")).toBe("private, max-age=300");
     expect(response.headers.get("x-dexera-cache-version")).toBe("v1");
     await expect(response.json()).resolves.toEqual(FX_INSTRUMENT_CATALOG);
+  });
+
+  it("serves a safe batch-validation receipt through the private same-origin API", async () => {
+    const response = await exports.default.fetch("https://dexera.local/api/v1/batch-validation");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const receipt: unknown = await response.json();
+    if (
+      typeof receipt !== "object" ||
+      receipt === null ||
+      !("correlation_id" in receipt) ||
+      typeof receipt.correlation_id !== "string"
+    ) {
+      throw new Error("Batch-validation receipt requires a correlation ID");
+    }
+    expect(receipt).toEqual({
+      ...validationReceipt,
+      correlation_id: receipt.correlation_id,
+    });
+    expect(receipt.correlation_id).toEqual(expect.any(String));
+    expect(receipt).not.toHaveProperty("source");
+    expect(receipt).not.toHaveProperty("licensing");
+    expect(receipt).not.toHaveProperty("instruments");
   });
 
   it("provides disposable D1, R2, and Durable Object bindings", async () => {

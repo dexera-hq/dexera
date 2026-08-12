@@ -5,10 +5,15 @@ import type {
 } from "../../../contracts/generated/typescript/contracts";
 import { SCHEMA_VERSION } from "../../../contracts/generated/typescript/contracts";
 import fixture from "../../../fixtures/ui/v1/fx-dashboard.json";
+import {
+  handleBatchValidationRequest,
+  type ProviderBatchValidationInputProvider,
+} from "./batch-validation";
 import { handleCatalogRequest, type InstrumentCatalogProvider } from "./catalog";
 import { apiError, json } from "./http";
 import { localeRedirect } from "./locale";
 import { createMarketJob, isEnvironment, isMarketJob } from "./market-job";
+import type { ProviderBatchAdapter } from "./provider-batch";
 
 export { negotiateLocale } from "./locale";
 export { createMarketJob, isEnvironment, isMarketJob, type MarketJob } from "./market-job";
@@ -36,6 +41,8 @@ interface RequestServices {
   now?: () => Date;
   requestId?: () => string;
   instrumentCatalog?: InstrumentCatalogProvider;
+  providerBatchInput?: ProviderBatchValidationInputProvider;
+  providerBatchAdapter?: ProviderBatchAdapter;
 }
 
 function isNonEmptyString(value: unknown): value is string {
@@ -70,6 +77,15 @@ export function handleRequest(
 
   if (url.pathname === "/api/v1/catalog" || url.pathname === "/api/v1/catalog/") {
     return handleCatalogRequest(request, env.CACHE_VERSION, requestId, services.instrumentCatalog);
+  }
+
+  if (url.pathname === "/api/v1/batch-validation" || url.pathname === "/api/v1/batch-validation/") {
+    return handleBatchValidationRequest(
+      request,
+      requestId,
+      services.providerBatchInput,
+      services.providerBatchAdapter,
+    );
   }
 
   if (url.pathname === "/api/v1/health") {

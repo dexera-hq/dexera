@@ -17,6 +17,10 @@ export const FIXTURE_CONTRACTS = [
     "fixtures/explanation/v1/insufficient-evidence.json",
   ],
   [
+    "contracts/json-schema/v1/provider-batch-validation-receipt.schema.json",
+    "fixtures/provider/v1/provider-batch-validation-receipt.json",
+  ],
+  [
     "contracts/json-schema/v1/fixed-point-replay.schema.json",
     "fixtures/replay/fixed-point-smoke.json",
   ],
