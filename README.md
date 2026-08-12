@@ -70,7 +70,7 @@ scripts               Contract, migration, and repository-boundary checks
 | `pnpm check`           | Run all fast formatting, lint, type, test, contract, and DB gates |
 | `pnpm run ci`          | Run `check` plus production and WASM builds/tests                 |
 | `pnpm contracts:check` | Reject committed generated-artifact drift                         |
-| `pnpm db:validate`     | Apply every timestamped D1 migration twice to a clean database    |
+| `pnpm db:validate`     | Validate clean, repeated, upgrade, and constrained D1 behavior    |
 | `pnpm rust:wasm:test`  | Execute the deterministic fixture in Node-backed WASM tests       |
 
 ## Environments
