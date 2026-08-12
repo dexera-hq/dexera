@@ -86,6 +86,50 @@ describe("BatchPersistenceService", () => {
     expect(ledger.commits).toHaveLength(1);
   });
 
+  it("rejects idempotency replays into a different stream", async () => {
+    const acceptedObjects = new InMemoryImmutableObjectStore();
+    const acceptedLedger = new InMemoryIngestionLedger();
+    const acceptedPersistence = service(acceptedObjects, acceptedLedger);
+    await acceptedPersistence.persist(request());
+
+    await expect(
+      acceptedPersistence.persist(
+        request({ attemptId: "attempt:complete:2", attemptNumber: 2, streamId: "fx:secondary" }),
+      ),
+    ).resolves.toMatchObject({ status: "failed", code: "IDEMPOTENCY_CONFLICT" });
+    expect(acceptedLedger.pointers.has("fx:secondary")).toBe(false);
+
+    const terminalLedger = new InMemoryIngestionLedger();
+    const terminalPersistence = service(new InMemoryImmutableObjectStore(), terminalLedger);
+    const terminalRequest = request({
+      attemptId: "attempt:quarantined:stream",
+      idempotencyKey: "ingest-universe:quarantined:stream",
+      batch: structuredClone(quarantined),
+      source: undefined,
+    });
+    await terminalPersistence.persist(terminalRequest);
+
+    await expect(
+      terminalPersistence.persist({ ...terminalRequest, streamId: "fx:secondary" }),
+    ).resolves.toMatchObject({ status: "failed", code: "IDEMPOTENCY_CONFLICT" });
+    expect(terminalLedger.attempts).toHaveLength(1);
+  });
+
+  it.each([
+    ["attemptId", { attemptId: "   " }],
+    ["streamId", { streamId: "   " }],
+    ["idempotencyKey", { idempotencyKey: "   " }],
+  ] as const)("rejects a whitespace-only %s before writing objects", async (_field, overrides) => {
+    const objects = new InMemoryImmutableObjectStore();
+
+    await expect(service(objects).persist(request(overrides))).resolves.toMatchObject({
+      status: "failed",
+      code: "VALIDATION_INVALID",
+      retryability: "permanent",
+    });
+    expect(objects.objects.size).toBe(0);
+  });
+
   it("records quarantine findings without writing objects or changing a pointer", async () => {
     const objects = new InMemoryImmutableObjectStore();
     const ledger = new InMemoryIngestionLedger();
@@ -381,6 +425,52 @@ describe("BatchPersistenceService", () => {
       ),
     ).resolves.toMatchObject({ status: "accepted", disposition: "persisted" });
     expect(ledger.commits.at(-1)?.attempt.manifest?.source.representation).toBe("audit_record");
+  });
+
+  it.each(["not-a-date", "2026-08-13T00:00:00Z"])(
+    "rejects a malformed or noncanonical retention expiry %s",
+    async (expiresAt) => {
+      const objects = new InMemoryImmutableObjectStore();
+
+      await expect(
+        service(objects).persist(
+          request({
+            source: source({
+              retention: {
+                schema_version: "1.0.0",
+                state: "expires_at",
+                expires_at: expiresAt,
+              },
+            }),
+          }),
+        ),
+      ).resolves.toMatchObject({
+        status: "failed",
+        code: "VALIDATION_INVALID",
+        retryability: "permanent",
+      });
+      expect(objects.objects.size).toBe(0);
+    },
+  );
+
+  it("rejects an audit profile ID outside the storage contract", async () => {
+    const objects = new InMemoryImmutableObjectStore();
+
+    await expect(
+      service(objects).persist(
+        request({
+          source: source({
+            representation: "audit_record",
+            auditProfileId: "https://provider.invalid/audit-profile",
+          }),
+        }),
+      ),
+    ).resolves.toMatchObject({
+      status: "failed",
+      code: "VALIDATION_INVALID",
+      retryability: "permanent",
+    });
+    expect(objects.objects.size).toBe(0);
   });
 
   it("reconciles simultaneous identical requests to one accepted commit", async () => {

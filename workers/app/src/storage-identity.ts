@@ -87,7 +87,7 @@ export async function verifyBytes(
   }
 }
 
-function assertTimestamp(timestamp: string): void {
+export function assertCanonicalTimestamp(timestamp: string): void {
   if (
     !CANONICAL_TIMESTAMP.test(timestamp) ||
     !Number.isFinite(Date.parse(timestamp)) ||
@@ -111,7 +111,7 @@ export interface ObjectReferenceInput {
 export async function createObjectReference(
   input: ObjectReferenceInput,
 ): Promise<R2ObjectReference> {
-  assertTimestamp(input.createdAt);
+  assertCanonicalTimestamp(input.createdAt);
   if (!CONTENT_TYPE.test(input.contentType)) {
     throw new PersistenceError("VALIDATION_INVALID", "permanent");
   }

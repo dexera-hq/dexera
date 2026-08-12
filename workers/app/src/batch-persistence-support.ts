@@ -62,9 +62,9 @@ export function asPersistenceError(
 
 export function assertRequest(request: PersistBatchRequest): void {
   if (
-    request.attemptId.length === 0 ||
-    request.streamId.length === 0 ||
-    request.idempotencyKey.length === 0 ||
+    request.attemptId.trim().length === 0 ||
+    request.streamId.trim().length === 0 ||
+    request.idempotencyKey.trim().length === 0 ||
     !Number.isInteger(request.attemptNumber) ||
     request.attemptNumber < 1
   ) {
@@ -80,8 +80,10 @@ export function safeTimestamp(startedAt: string, value: Date): string {
 export function acceptedIdentityMatches(
   existing: StoredAttempt,
   bundle: PersistenceBundle,
+  streamId: string,
 ): boolean {
   return (
+    existing.streamId === streamId &&
     existing.sourceBatchId === bundle.manifest.source_batch_id &&
     existing.batchId === bundle.manifest.normalized.batch_id &&
     existing.manifestId === bundle.manifest.id &&

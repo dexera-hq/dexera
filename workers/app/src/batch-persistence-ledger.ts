@@ -47,6 +47,7 @@ export async function persistValidationOutcome(
     if (
       existing.outcome !== status ||
       existing.attemptId !== request.attemptId ||
+      existing.streamId !== request.streamId ||
       existing.batchId !== request.batch.id
     ) {
       throw new PersistenceError("IDEMPOTENCY_CONFLICT", "permanent");

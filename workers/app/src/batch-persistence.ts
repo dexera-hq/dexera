@@ -58,7 +58,7 @@ export class BatchPersistenceService {
       );
       const accepted = await this.findAccepted(request.idempotencyKey);
       if (accepted !== undefined) {
-        if (!acceptedIdentityMatches(accepted, bundle)) {
+        if (!acceptedIdentityMatches(accepted, bundle, request.streamId)) {
           throw new PersistenceError("IDEMPOTENCY_CONFLICT", "permanent");
         }
         return acceptedResult(accepted, "replayed");
@@ -91,7 +91,7 @@ export class BatchPersistenceService {
       } catch {
         const raced = await this.findAcceptedAfterCommitFailure(request.idempotencyKey);
         if (raced !== undefined) {
-          if (!acceptedIdentityMatches(raced, bundle)) {
+          if (!acceptedIdentityMatches(raced, bundle, request.streamId)) {
             return failedResult(request, "IDEMPOTENCY_CONFLICT", "permanent");
           }
           return acceptedResult(raced, "replayed");

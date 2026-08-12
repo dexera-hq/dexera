@@ -9,13 +9,19 @@ import type { PersistenceBundle } from "./batch-persistence-support";
 import type { SourceRepresentationInput } from "./persistence-types";
 import { PersistenceError } from "./persistence-types";
 import {
+  assertCanonicalTimestamp,
   canonicalJson,
   canonicalJsonBytes,
   createObjectReference,
   deriveManifestId,
 } from "./storage-identity";
 
+const AUDIT_PROFILE_ID = /^audit-profile:[a-z0-9][a-z0-9:.-]*$/;
+
 function assertSource(batch: NormalizedProviderBatch, source: SourceRepresentationInput): void {
+  if (source.retention.state === "expires_at") {
+    assertCanonicalTimestamp(source.retention.expires_at);
+  }
   if (
     source.bytes.byteLength === 0 ||
     Date.parse(source.createdAt) > Date.parse(batch.normalized_at) ||
@@ -31,7 +37,7 @@ function assertSource(batch: NormalizedProviderBatch, source: SourceRepresentati
   ) {
     throw new PersistenceError("RAW_STORAGE_PROHIBITED", "permanent");
   }
-  if (source.representation === "audit_record" && source.auditProfileId.length === 0) {
+  if (source.representation === "audit_record" && !AUDIT_PROFILE_ID.test(source.auditProfileId)) {
     throw new PersistenceError("VALIDATION_INVALID", "permanent");
   }
 }
