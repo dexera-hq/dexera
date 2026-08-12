@@ -1,0 +1,74 @@
+{
+  "id": "batch:licensed-safe:partial:20260812t0803z",
+  "schema_version": "1.0.0",
+  "source": {
+    "id": "source-ref:licensed-safe:partial:20260812t0803z",
+    "schema_version": "1.0.0",
+    "source_id": "fixture:licensed-safe:synthetic-fx-v1",
+    "source_batch_id": "source-batch:licensed-safe:partial:20260812t0803z",
+    "provider_at": "2026-08-12T08:03:06.000Z",
+    "received_at": "2026-08-12T08:03:10.000Z"
+  },
+  "licensing": {
+    "schema_version": "1.0.0",
+    "state": "fixture",
+    "fixture_id": "licensed-safe:normalized-fx-partial-v1"
+  },
+  "normalized_at": "2026-08-12T08:03:30.000Z",
+  "window_start": "2026-08-12T08:00:00.000Z",
+  "window_end": "2026-08-12T08:03:00.000Z",
+  "expected_instruments": ["EUR/USD"],
+  "availability": "available",
+  "completeness": "partial",
+  "freshness": "fresh",
+  "validation": "accepted",
+  "instruments": [
+    {
+      "instrument_id": "fx:eur-usd",
+      "instrument": "EUR/USD",
+      "availability": "available",
+      "completeness": "partial",
+      "freshness": "fresh",
+      "bars": [
+        {
+          "id": "bar:fx:eur-usd:2026-08-12T08:00:00.000Z",
+          "schema_version": "1.0.0",
+          "instrument_id": "fx:eur-usd",
+          "instrument": "EUR/USD",
+          "interval": "PT1M",
+          "observed_at": "2026-08-12T08:00:00.000Z",
+          "published_at": "2026-08-12T08:01:05.000Z",
+          "price_basis": "mid",
+          "open": "1.16840",
+          "high": "1.16860",
+          "low": "1.16830",
+          "close": "1.16850"
+        },
+        {
+          "id": "bar:fx:eur-usd:2026-08-12T08:02:00.000Z",
+          "schema_version": "1.0.0",
+          "instrument_id": "fx:eur-usd",
+          "instrument": "EUR/USD",
+          "interval": "PT1M",
+          "observed_at": "2026-08-12T08:02:00.000Z",
+          "published_at": "2026-08-12T08:03:05.000Z",
+          "price_basis": "mid",
+          "open": "1.16860",
+          "high": "1.16880",
+          "low": "1.16850",
+          "close": "1.16870"
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "code": "BAR_GAP",
+      "severity": "warning",
+      "scope": "bar",
+      "instrument": "EUR/USD",
+      "observed_at": "2026-08-12T08:01:00.000Z"
+    },
+    { "code": "PARTIAL_BATCH", "severity": "warning", "scope": "batch" }
+  ]
+}

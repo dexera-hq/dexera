@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/normalized-provider-batch.schema.json",
+  "title": "NormalizedProviderBatch",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "schema_version",
+    "source",
+    "licensing",
+    "normalized_at",
+    "window_start",
+    "window_end",
+    "expected_instruments",
+    "availability",
+    "completeness",
+    "freshness",
+    "validation",
+    "instruments",
+    "findings"
+  ],
+  "properties": {
+    "id": { "type": "string", "pattern": "^batch:[a-z0-9][a-z0-9:.-]*$" },
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "source": {
+      "$ref": "https://dexera.internal/contracts/v1/provider-source-reference.schema.json"
+    },
+    "licensing": {
+      "$ref": "https://dexera.internal/contracts/v1/licensing-state.schema.json"
+    },
+    "normalized_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "window_start": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "window_end": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "expected_instruments": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 28,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "AUD/CAD",
+          "AUD/CHF",
+          "AUD/JPY",
+          "AUD/NZD",
+          "AUD/USD",
+          "CAD/CHF",
+          "CAD/JPY",
+          "CHF/JPY",
+          "EUR/AUD",
+          "EUR/CAD",
+          "EUR/CHF",
+          "EUR/GBP",
+          "EUR/JPY",
+          "EUR/NZD",
+          "EUR/USD",
+          "GBP/AUD",
+          "GBP/CAD",
+          "GBP/CHF",
+          "GBP/JPY",
+          "GBP/NZD",
+          "GBP/USD",
+          "NZD/CAD",
+          "NZD/CHF",
+          "NZD/JPY",
+          "NZD/USD",
+          "USD/CAD",
+          "USD/CHF",
+          "USD/JPY"
+        ]
+      }
+    },
+    "availability": {
+      "type": "string",
+      "enum": ["available", "market_closed", "unavailable"]
+    },
+    "completeness": { "type": "string", "enum": ["complete", "partial", "empty"] },
+    "freshness": {
+      "type": "string",
+      "enum": ["fresh", "delayed", "stale", "not_applicable"]
+    },
+    "validation": { "type": "string", "enum": ["accepted", "quarantined", "rejected"] },
+    "instruments": {
+      "type": "array",
+      "maxItems": 28,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "instrument_id",
+          "instrument",
+          "availability",
+          "completeness",
+          "freshness",
+          "bars"
+        ],
+        "properties": {
+          "instrument_id": { "type": "string", "pattern": "^fx:[a-z]{3}-[a-z]{3}$" },
+          "instrument": { "type": "string", "pattern": "^[A-Z]{3}/[A-Z]{3}$" },
+          "availability": {
+            "type": "string",
+            "enum": ["available", "market_closed", "unavailable"]
+          },
+          "completeness": {
+            "type": "string",
+            "enum": ["complete", "partial", "empty"]
+          },
+          "freshness": {
+            "type": "string",
+            "enum": ["fresh", "delayed", "stale", "not_applicable"]
+          },
+          "bars": {
+            "type": "array",
+            "maxItems": 1440,
+            "items": {
+              "$ref": "https://dexera.internal/contracts/v1/normalized-one-minute-bar.schema.json"
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "$ref": "https://dexera.internal/contracts/v1/provider-batch-validation-finding.schema.json"
+      }
+    }
+  }
+}

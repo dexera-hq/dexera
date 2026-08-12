@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/licensing-state.schema.json",
+  "title": "LicensingState",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "state", "fixture_id"],
+      "properties": {
+        "schema_version": { "type": "string", "const": "1.0.0" },
+        "state": { "type": "string", "const": "fixture" },
+        "fixture_id": {
+          "type": "string",
+          "pattern": "^licensed-safe:[a-z0-9][a-z0-9:.-]*$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "state", "rights_reference_id"],
+      "properties": {
+        "schema_version": { "type": "string", "const": "1.0.0" },
+        "state": { "type": "string", "const": "licensed" },
+        "rights_reference_id": {
+          "type": "string",
+          "pattern": "^rights:[a-z0-9][a-z0-9:.-]*$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "state", "rights_reference_id", "restrictions"],
+      "properties": {
+        "schema_version": { "type": "string", "const": "1.0.0" },
+        "state": { "type": "string", "const": "restricted" },
+        "rights_reference_id": {
+          "type": "string",
+          "pattern": "^rights:[a-z0-9][a-z0-9:.-]*$"
+        },
+        "restrictions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "processing_not_permitted",
+              "storage_not_permitted",
+              "display_not_permitted",
+              "redistribution_not_permitted"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

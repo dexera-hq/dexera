@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/normalized-one-minute-bar.schema.json",
+  "title": "NormalizedOneMinuteBar",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "schema_version",
+    "instrument_id",
+    "instrument",
+    "interval",
+    "observed_at",
+    "published_at",
+    "price_basis",
+    "open",
+    "high",
+    "low",
+    "close"
+  ],
+  "properties": {
+    "id": { "type": "string", "pattern": "^bar:fx:[a-z]{3}-[a-z]{3}:.+$" },
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "instrument_id": { "type": "string", "pattern": "^fx:[a-z]{3}-[a-z]{3}$" },
+    "instrument": { "type": "string", "pattern": "^[A-Z]{3}/[A-Z]{3}$" },
+    "interval": { "type": "string", "const": "PT1M" },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "published_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "price_basis": { "type": "string", "enum": ["mid", "bid", "ask"] },
+    "open": {
+      "type": "string",
+      "pattern": "^(?=.*[1-9])(?:0|[1-9][0-9]*)\\.[0-9]{1,18}$"
+    },
+    "high": {
+      "type": "string",
+      "pattern": "^(?=.*[1-9])(?:0|[1-9][0-9]*)\\.[0-9]{1,18}$"
+    },
+    "low": {
+      "type": "string",
+      "pattern": "^(?=.*[1-9])(?:0|[1-9][0-9]*)\\.[0-9]{1,18}$"
+    },
+    "close": {
+      "type": "string",
+      "pattern": "^(?=.*[1-9])(?:0|[1-9][0-9]*)\\.[0-9]{1,18}$"
+    }
+  }
+}
