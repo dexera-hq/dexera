@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/ingestion-state.schema.json",
+  "title": "IngestionState",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "stream_id", "observed_at", "state", "degraded_reasons"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "stream_id": { "type": "string", "pattern": "^fx:[a-z0-9][a-z0-9:.-]*$" },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "state": { "type": "string", "enum": ["ready", "degraded", "no_history"] },
+    "degraded_reasons": {
+      "type": "array",
+      "maxItems": 9,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "DELAYED",
+          "STALE",
+          "PARTIAL",
+          "EMPTY",
+          "MARKET_CLOSED",
+          "UNAVAILABLE",
+          "QUARANTINED",
+          "REJECTED",
+          "PERSISTENCE_FAILURE"
+        ]
+      }
+    },
+    "last_good": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attempt_id",
+        "completed_at",
+        "batch_id",
+        "source_id",
+        "source_batch_id",
+        "availability",
+        "completeness",
+        "freshness",
+        "counts",
+        "manifest",
+        "finding_codes"
+      ],
+      "properties": {
+        "attempt_id": { "type": "string", "minLength": 1 },
+        "completed_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+        },
+        "batch_id": { "type": "string", "pattern": "^batch:[a-z0-9][a-z0-9:.-]*$" },
+        "source_id": { "type": "string", "pattern": "^(?:fixture|source):[a-z0-9][a-z0-9:.-]*$" },
+        "source_batch_id": {
+          "type": "string",
+          "pattern": "^source-batch:[a-z0-9][a-z0-9:.-]*$"
+        },
+        "availability": {
+          "type": "string",
+          "enum": ["available", "market_closed", "unavailable"]
+        },
+        "completeness": { "type": "string", "enum": ["complete", "partial", "empty"] },
+        "freshness": {
+          "type": "string",
+          "enum": ["fresh", "delayed", "stale", "not_applicable"]
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["expected_instruments", "accepted_instruments", "normalized_bars"],
+          "properties": {
+            "expected_instruments": { "type": "integer", "minimum": 1, "maximum": 28 },
+            "accepted_instruments": { "type": "integer", "minimum": 0, "maximum": 28 },
+            "normalized_bars": { "type": "integer", "minimum": 0, "maximum": 40320 }
+          }
+        },
+        "manifest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "content_hash", "byte_length", "revision"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^manifest:sha256:[a-f0-9]{64}$" },
+            "content_hash": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+            "byte_length": { "type": "integer", "minimum": 1 },
+            "revision": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "finding_codes": {
+          "type": "array",
+          "maxItems": 19,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "SCHEMA_INVALID",
+              "UNKNOWN_FIELD",
+              "LICENSING_AMBIGUOUS",
+              "LICENSING_RESTRICTED",
+              "BATCH_OVERSIZED",
+              "TIMESTAMP_INVALID",
+              "SYMBOL_INVALID",
+              "INSTRUMENT_ID_INVALID",
+              "DECIMAL_INVALID",
+              "OHLC_INVALID",
+              "DUPLICATE_BAR",
+              "OUT_OF_ORDER_BAR",
+              "LATE_BAR",
+              "BAR_GAP",
+              "PARTIAL_BATCH",
+              "STALE_BATCH",
+              "MARKET_CLOSED",
+              "SOURCE_UNAVAILABLE",
+              "STATE_INVALID"
+            ]
+          }
+        }
+      }
+    },
+    "latest_attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempt_id", "outcome", "completed_at", "finding_codes"],
+      "properties": {
+        "attempt_id": { "type": "string", "minLength": 1 },
+        "outcome": {
+          "type": "string",
+          "enum": ["accepted", "failed", "quarantined", "rejected"]
+        },
+        "completed_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+        },
+        "failure_code": { "type": "string", "pattern": "^[A-Z0-9_]+$" },
+        "finding_codes": {
+          "type": "array",
+          "maxItems": 19,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "SCHEMA_INVALID",
+              "UNKNOWN_FIELD",
+              "LICENSING_AMBIGUOUS",
+              "LICENSING_RESTRICTED",
+              "BATCH_OVERSIZED",
+              "TIMESTAMP_INVALID",
+              "SYMBOL_INVALID",
+              "INSTRUMENT_ID_INVALID",
+              "DECIMAL_INVALID",
+              "OHLC_INVALID",
+              "DUPLICATE_BAR",
+              "OUT_OF_ORDER_BAR",
+              "LATE_BAR",
+              "BAR_GAP",
+              "PARTIAL_BATCH",
+              "STALE_BATCH",
+              "MARKET_CLOSED",
+              "SOURCE_UNAVAILABLE",
+              "STATE_INVALID"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -51,6 +51,32 @@ paths:
           $ref: "#/components/responses/ApiError"
         "503":
           $ref: "#/components/responses/ApiError"
+  /ingestion-state:
+    get:
+      operationId: getIngestionState
+      summary: Read the last-good ingestion state and most recent failure reason
+      responses:
+        "200":
+          description: >-
+            The retained last-good batch state plus the latest attempt outcome. A failed or
+            quarantined latest attempt never refreshes the last-good timestamp.
+          headers:
+            Cache-Control:
+              description: Freshness and failure state must never be obscured by a shared cache
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "../../json-schema/v1/ingestion-state.schema.json"
+        "405":
+          $ref: "#/components/responses/ApiError"
+        "500":
+          $ref: "#/components/responses/ApiError"
+        "503":
+          $ref: "#/components/responses/ApiError"
   /health:
     get:
       operationId: getHealth
@@ -92,6 +118,8 @@ components:
   schemas:
     ApiError:
       $ref: "../../json-schema/v1/api-error.schema.json"
+    IngestionState:
+      $ref: "../../json-schema/v1/ingestion-state.schema.json"
     InstrumentCatalog:
       $ref: "../../json-schema/v1/instrument-catalog.schema.json"
     MarketSnapshot:

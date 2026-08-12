@@ -80,6 +80,9 @@ const providerBatchValidationReceiptSchema = JSON.parse(
 const normalizedProviderBatchSchema = JSON.parse(
   await readFile("contracts/json-schema/v1/normalized-provider-batch.schema.json", "utf8"),
 );
+const ingestionStateSchema = JSON.parse(
+  await readFile("contracts/json-schema/v1/ingestion-state.schema.json", "utf8"),
+);
 const r2ObjectReferenceSchema = JSON.parse(
   await readFile("contracts/storage/v1/r2-object-reference.schema.json", "utf8"),
 );
@@ -103,6 +106,7 @@ const schemaReferences = new Map(
     providerBatchValidationFindingSchema,
     providerBatchValidationReceiptSchema,
     normalizedProviderBatchSchema,
+    ingestionStateSchema,
     r2ObjectReferenceSchema,
     retentionStateSchema,
     sourceBatchArtifactSchema,
@@ -209,6 +213,7 @@ const generatedTypes = [
     typeOptions,
   ),
   schemaToTypeScript("NormalizedProviderBatch", normalizedProviderBatchSchema, typeOptions),
+  schemaToTypeScript("IngestionState", ingestionStateSchema, typeOptions),
   schemaToTypeScript("R2ObjectReference", r2ObjectReferenceSchema, typeOptions),
   schemaToTypeScript("RetentionState", retentionStateSchema, typeOptions),
   schemaToTypeScript("SourceBatchArtifact", sourceBatchArtifactSchema, typeOptions),
