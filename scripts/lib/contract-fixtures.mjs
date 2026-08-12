@@ -100,9 +100,47 @@ function validateAdversarialFixture(fixture) {
   );
 }
 
+function validateSyntheticProviderFixture(fixture) {
+  const allowedOperations = new Set([
+    "add",
+    "replace",
+    "remove",
+    "keep_bars",
+    "duplicate_bar",
+    "swap_bars",
+    "repeat_bar",
+  ]);
+  const contexts = fixture.contexts;
+  const ids = new Set();
+  return (
+    fixture.fixture_id === "licensed-safe:synthetic-provider-batch-v1" &&
+    typeof fixture.base_input === "object" &&
+    fixture.base_input !== null &&
+    typeof contexts === "object" &&
+    contexts !== null &&
+    Array.isArray(fixture.cases) &&
+    fixture.cases.length > 0 &&
+    fixture.cases.every((entry) => {
+      const valid =
+        typeof entry.id === "string" &&
+        !ids.has(entry.id) &&
+        typeof entry.context === "string" &&
+        Object.hasOwn(contexts, entry.context) &&
+        Array.isArray(entry.operations) &&
+        entry.operations.every((operation) => allowedOperations.has(operation.operation)) &&
+        ((typeof entry.expected_fixture === "string" && entry.expected_code === undefined) ||
+          (entry.expected_fixture === undefined &&
+            PROVIDER_BATCH_FINDING_CODES.includes(entry.expected_code)));
+      ids.add(entry.id);
+      return valid;
+    })
+  );
+}
+
 export const CUSTOM_FIXTURE_VALIDATORS = new Map([
   ["fixtures/ui/v1/fx-dashboard.json", validateDashboardFixture],
   ["fixtures/provider/v1/normalized-batch-adversarial.json", validateAdversarialFixture],
+  ["fixtures/provider/v1/synthetic-provider-batch.json", validateSyntheticProviderFixture],
 ]);
 
 export function validateFixtureSemantics(fixtureFile, fixture) {

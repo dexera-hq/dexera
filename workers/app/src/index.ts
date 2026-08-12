@@ -12,6 +12,13 @@ import { createMarketJob, isEnvironment, isMarketJob } from "./market-job";
 
 export { negotiateLocale } from "./locale";
 export { createMarketJob, isEnvironment, isMarketJob, type MarketJob } from "./market-job";
+export {
+  ProviderBatchAdapterError,
+  SyntheticFxProviderBatchAdapter,
+  type ProviderBatchAdapter,
+  type ProviderBatchAdapterErrorCode,
+  type ProviderBatchNormalizationContext,
+} from "./provider-batch";
 export type Env = Cloudflare.Env;
 
 const BINDING_NAMES = ["d1", "r2", "queue", "durable-object", "cache", "cron", "assets"];

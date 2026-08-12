@@ -1,0 +1,244 @@
+{
+  "fixture_id": "licensed-safe:synthetic-provider-batch-v1",
+  "base_input": {
+    "schema_version": "synthetic-fx/v1",
+    "provider_at": "2026-08-12T08:03:06.000Z",
+    "licensing": "fixture",
+    "availability": "available",
+    "bars": [
+      {
+        "symbol": "EURUSD",
+        "observed_at": "2026-08-12T08:00:00.000Z",
+        "published_at": "2026-08-12T08:01:05.000Z",
+        "price_basis": "mid",
+        "open": "1.16840",
+        "high": "1.16860",
+        "low": "1.16830",
+        "close": "1.16850"
+      },
+      {
+        "symbol": "EURUSD",
+        "observed_at": "2026-08-12T08:01:00.000Z",
+        "published_at": "2026-08-12T08:02:05.000Z",
+        "price_basis": "mid",
+        "open": "1.16850",
+        "high": "1.16870",
+        "low": "1.16840",
+        "close": "1.16860"
+      },
+      {
+        "symbol": "EURUSD",
+        "observed_at": "2026-08-12T08:02:00.000Z",
+        "published_at": "2026-08-12T08:03:05.000Z",
+        "price_basis": "mid",
+        "open": "1.16860",
+        "high": "1.16880",
+        "low": "1.16850",
+        "close": "1.16870"
+      }
+    ]
+  },
+  "contexts": {
+    "complete": {
+      "batchKey": "complete",
+      "receivedAt": "2026-08-12T08:03:10.000Z",
+      "normalizedAt": "2026-08-12T08:03:30.000Z",
+      "windowStart": "2026-08-12T08:00:00.000Z",
+      "windowEnd": "2026-08-12T08:03:00.000Z",
+      "expectedInstruments": ["EUR/USD"]
+    },
+    "partial": {
+      "batchKey": "partial",
+      "receivedAt": "2026-08-12T08:03:10.000Z",
+      "normalizedAt": "2026-08-12T08:03:30.000Z",
+      "windowStart": "2026-08-12T08:00:00.000Z",
+      "windowEnd": "2026-08-12T08:03:00.000Z",
+      "expectedInstruments": ["EUR/USD"]
+    },
+    "stale": {
+      "batchKey": "stale",
+      "receivedAt": "2026-08-12T08:01:10.000Z",
+      "normalizedAt": "2026-08-12T08:20:00.000Z",
+      "windowStart": "2026-08-12T08:00:00.000Z",
+      "windowEnd": "2026-08-12T08:01:00.000Z",
+      "expectedInstruments": ["EUR/USD"]
+    },
+    "unavailable": {
+      "batchKey": "unavailable",
+      "receivedAt": "2026-08-12T08:01:02.000Z",
+      "normalizedAt": "2026-08-12T08:01:03.000Z",
+      "windowStart": "2026-08-12T08:00:00.000Z",
+      "windowEnd": "2026-08-12T08:01:00.000Z",
+      "expectedInstruments": ["EUR/USD"]
+    },
+    "market-closed": {
+      "batchKey": "market-closed",
+      "receivedAt": "2026-08-09T08:01:02.000Z",
+      "normalizedAt": "2026-08-09T08:01:03.000Z",
+      "windowStart": "2026-08-09T08:00:00.000Z",
+      "windowEnd": "2026-08-09T08:01:00.000Z",
+      "expectedInstruments": ["EUR/USD"]
+    },
+    "quarantined": {
+      "batchKey": "quarantined",
+      "receivedAt": "2026-08-12T08:01:02.000Z",
+      "normalizedAt": "2026-08-12T08:01:03.000Z",
+      "windowStart": "2026-08-12T08:00:00.000Z",
+      "windowEnd": "2026-08-12T08:01:00.000Z",
+      "expectedInstruments": ["EUR/USD"]
+    }
+  },
+  "cases": [
+    {
+      "id": "complete",
+      "context": "complete",
+      "operations": [],
+      "expected_fixture": "fixtures/provider/v1/normalized-batch-complete.json"
+    },
+    {
+      "id": "partial",
+      "context": "partial",
+      "operations": [{ "operation": "remove", "path": "/bars/1" }],
+      "expected_fixture": "fixtures/provider/v1/normalized-batch-partial.json"
+    },
+    {
+      "id": "stale",
+      "context": "stale",
+      "operations": [
+        {
+          "operation": "replace",
+          "path": "/provider_at",
+          "value": "2026-08-12T08:01:06.000Z"
+        },
+        { "operation": "keep_bars", "count": 1 }
+      ],
+      "expected_fixture": "fixtures/provider/v1/normalized-batch-stale.json"
+    },
+    {
+      "id": "unavailable",
+      "context": "unavailable",
+      "operations": [
+        {
+          "operation": "replace",
+          "path": "/provider_at",
+          "value": "2026-08-12T08:01:01.000Z"
+        },
+        { "operation": "replace", "path": "/availability", "value": "unavailable" },
+        { "operation": "keep_bars", "count": 0 }
+      ],
+      "expected_fixture": "fixtures/provider/v1/normalized-batch-unavailable.json"
+    },
+    {
+      "id": "market-closed",
+      "context": "market-closed",
+      "operations": [
+        {
+          "operation": "replace",
+          "path": "/provider_at",
+          "value": "2026-08-09T08:01:01.000Z"
+        },
+        { "operation": "replace", "path": "/availability", "value": "market_closed" },
+        { "operation": "keep_bars", "count": 0 }
+      ],
+      "expected_fixture": "fixtures/provider/v1/normalized-batch-market-closed.json"
+    },
+    {
+      "id": "quarantined",
+      "context": "quarantined",
+      "operations": [
+        {
+          "operation": "replace",
+          "path": "/provider_at",
+          "value": "2026-08-12T08:01:01.000Z"
+        },
+        { "operation": "replace", "path": "/licensing", "value": "restricted" },
+        { "operation": "replace", "path": "/availability", "value": "unavailable" }
+      ],
+      "expected_fixture": "fixtures/provider/v1/normalized-batch-quarantined.json"
+    },
+    {
+      "id": "malformed",
+      "context": "complete",
+      "operations": [{ "operation": "replace", "path": "/schema_version", "value": "unknown" }],
+      "expected_code": "SCHEMA_INVALID"
+    },
+    {
+      "id": "unknown-field",
+      "context": "complete",
+      "operations": [
+        {
+          "operation": "add",
+          "path": "/vendor_payload",
+          "value": "secret-provider-payload-must-not-escape"
+        }
+      ],
+      "expected_code": "UNKNOWN_FIELD"
+    },
+    {
+      "id": "oversized-scalar",
+      "context": "complete",
+      "operations": [
+        {
+          "operation": "replace",
+          "path": "/bars/0/open",
+          "value": "11111111111111111111111111111111111111111111111111111111111111111"
+        }
+      ],
+      "expected_code": "BATCH_OVERSIZED"
+    },
+    {
+      "id": "invalid-timestamp",
+      "context": "complete",
+      "operations": [
+        {
+          "operation": "replace",
+          "path": "/bars/0/observed_at",
+          "value": "2026-08-12T08:00:01.000Z"
+        }
+      ],
+      "expected_code": "TIMESTAMP_INVALID"
+    },
+    {
+      "id": "unknown-instrument",
+      "context": "complete",
+      "operations": [{ "operation": "replace", "path": "/bars/0/symbol", "value": "EURXXX" }],
+      "expected_code": "SYMBOL_INVALID"
+    },
+    {
+      "id": "invalid-decimal",
+      "context": "complete",
+      "operations": [{ "operation": "replace", "path": "/bars/0/open", "value": "1e0" }],
+      "expected_code": "DECIMAL_INVALID"
+    },
+    {
+      "id": "invalid-ohlc",
+      "context": "complete",
+      "operations": [{ "operation": "replace", "path": "/bars/0/high", "value": "1.16820" }],
+      "expected_code": "OHLC_INVALID"
+    },
+    {
+      "id": "duplicate-bar",
+      "context": "complete",
+      "operations": [{ "operation": "duplicate_bar", "index": 0 }],
+      "expected_code": "DUPLICATE_BAR"
+    },
+    {
+      "id": "out-of-order",
+      "context": "complete",
+      "operations": [{ "operation": "swap_bars", "left": 0, "right": 1 }],
+      "expected_code": "OUT_OF_ORDER_BAR"
+    },
+    {
+      "id": "ambiguous-licensing",
+      "context": "complete",
+      "operations": [{ "operation": "replace", "path": "/licensing", "value": "unknown" }],
+      "expected_code": "LICENSING_AMBIGUOUS"
+    },
+    {
+      "id": "oversized-series",
+      "context": "complete",
+      "operations": [{ "operation": "repeat_bar", "index": 0, "count": 1441 }],
+      "expected_code": "BATCH_OVERSIZED"
+    }
+  ]
+}
