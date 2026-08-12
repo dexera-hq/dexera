@@ -44,3 +44,29 @@ test("reflects added schema fields without generator template changes", () => {
   assert.doesNotMatch(schemaToTypeScript("Contract", original), /revision/);
   assert.match(schemaToTypeScript("Contract", changed), /revision: number;/);
 });
+
+test("resolves shared schemas by reference or emits a named reference alias", () => {
+  const referenced = {
+    type: "object",
+    required: ["id"],
+    properties: { id: { type: "string" } },
+  };
+  const schema = {
+    type: "object",
+    required: ["source"],
+    properties: { source: { $ref: "https://dexera.invalid/source.schema.json" } },
+  };
+  const references = new Map([["https://dexera.invalid/source.schema.json", referenced]]);
+
+  assert.match(
+    schemaToTypeScript("Contract", schema, { references }),
+    /source: \{\n\s+id: string;/,
+  );
+  assert.match(
+    schemaToTypeScript("Contract", schema, {
+      references,
+      aliases: [{ ref: "https://dexera.invalid/source.schema.json", typeName: "Source" }],
+    }),
+    /source: Source;/,
+  );
+});

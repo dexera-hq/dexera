@@ -1,0 +1,128 @@
+import { readdir } from "node:fs/promises";
+import path from "node:path";
+import { validateInstrumentCatalogSemantics } from "./instrument-catalog.mjs";
+import { PROVIDER_BATCH_FINDING_CODES, validateProviderBatchSemantics } from "./provider-batch.mjs";
+
+export const FIXTURE_CONTRACTS = [
+  [
+    "contracts/json-schema/v1/instrument-catalog.schema.json",
+    "fixtures/catalog/v1/fx-instrument-catalog.json",
+  ],
+  [
+    "contracts/json-schema/v1/instrument-snapshot.schema.json",
+    "fixtures/provider/v1/market-snapshot.json",
+  ],
+  [
+    "contracts/json-schema/v1/explanation-state.schema.json",
+    "fixtures/explanation/v1/insufficient-evidence.json",
+  ],
+  [
+    "contracts/json-schema/v1/fixed-point-replay.schema.json",
+    "fixtures/replay/fixed-point-smoke.json",
+  ],
+  ...["complete", "partial", "stale", "market-closed", "unavailable", "quarantined"].map(
+    (state) => [
+      "contracts/json-schema/v1/normalized-provider-batch.schema.json",
+      `fixtures/provider/v1/normalized-batch-${state}.json`,
+    ],
+  ),
+];
+
+function validateDashboardFixture(fixture) {
+  const allowedFreshness = new Set([
+    "fresh",
+    "delayed",
+    "stale",
+    "partial",
+    "unavailable",
+    "market_closed",
+  ]);
+  const decimalPattern = /^-?\d+\.\d+$/;
+  const instrumentPattern = /^[A-Z]{3}\/[A-Z]{3}$/;
+  if (
+    fixture.schema_version !== "1.0.0" ||
+    fixture.licensing_state !== "fixture" ||
+    !fixture.fixture_id?.startsWith("licensed-safe:") ||
+    !fixture.source_id?.startsWith("fixture:licensed-safe:") ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(fixture.observed_at) ||
+    !Array.isArray(fixture.rows) ||
+    fixture.rows.length < 12
+  ) {
+    return false;
+  }
+
+  const instruments = new Set();
+  for (const row of fixture.rows) {
+    if (
+      !instrumentPattern.test(row.instrument) ||
+      instruments.has(row.instrument) ||
+      !decimalPattern.test(row.price) ||
+      !decimalPattern.test(row.change_percent) ||
+      !decimalPattern.test(row.volatility) ||
+      !/^\d+$/.test(row.range_position) ||
+      !allowedFreshness.has(row.freshness) ||
+      !["low", "medium", "high"].includes(row.confidence) ||
+      !Number.isInteger(row.evidence_count) ||
+      typeof row.driver !== "string" ||
+      typeof row.uncertainty !== "string"
+    ) {
+      return false;
+    }
+    instruments.add(row.instrument);
+  }
+  return true;
+}
+
+function validateAdversarialFixture(fixture) {
+  const allowedOperations = new Set([
+    "add",
+    "replace",
+    "remove",
+    "duplicate_bar",
+    "swap_bars",
+    "repeat_bars",
+  ]);
+  const ids = new Set();
+  return (
+    fixture.fixture_id === "licensed-safe:normalized-fx-adversarial-v1" &&
+    fixture.base_fixture === "fixtures/provider/v1/normalized-batch-complete.json" &&
+    Array.isArray(fixture.cases) &&
+    fixture.cases.length > 0 &&
+    fixture.cases.every((entry) => {
+      const valid =
+        typeof entry.id === "string" &&
+        !ids.has(entry.id) &&
+        allowedOperations.has(entry.operation) &&
+        PROVIDER_BATCH_FINDING_CODES.includes(entry.expected_code);
+      ids.add(entry.id);
+      return valid;
+    })
+  );
+}
+
+export const CUSTOM_FIXTURE_VALIDATORS = new Map([
+  ["fixtures/ui/v1/fx-dashboard.json", validateDashboardFixture],
+  ["fixtures/provider/v1/normalized-batch-adversarial.json", validateAdversarialFixture],
+]);
+
+export function validateFixtureSemantics(fixtureFile, fixture) {
+  if (fixtureFile === "fixtures/catalog/v1/fx-instrument-catalog.json") {
+    validateInstrumentCatalogSemantics(fixture, { requireInitialUnavailable: true });
+  }
+  if (fixtureFile.startsWith("fixtures/provider/v1/normalized-batch-")) {
+    validateProviderBatchSemantics(fixture);
+  }
+}
+
+export async function collectJsonFiles(directory) {
+  const files = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await collectJsonFiles(file)));
+    } else if (entry.name.endsWith(".json")) {
+      files.push(file);
+    }
+  }
+  return files;
+}

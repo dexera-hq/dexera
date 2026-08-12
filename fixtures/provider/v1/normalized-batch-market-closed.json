@@ -1,0 +1,36 @@
+{
+  "id": "batch:licensed-safe:market-closed:20260809t0801z",
+  "schema_version": "1.0.0",
+  "source": {
+    "id": "source-ref:licensed-safe:market-closed:20260809t0801z",
+    "schema_version": "1.0.0",
+    "source_id": "fixture:licensed-safe:synthetic-fx-v1",
+    "source_batch_id": "source-batch:licensed-safe:market-closed:20260809t0801z",
+    "provider_at": "2026-08-09T08:01:01.000Z",
+    "received_at": "2026-08-09T08:01:02.000Z"
+  },
+  "licensing": {
+    "schema_version": "1.0.0",
+    "state": "fixture",
+    "fixture_id": "licensed-safe:normalized-fx-market-closed-v1"
+  },
+  "normalized_at": "2026-08-09T08:01:03.000Z",
+  "window_start": "2026-08-09T08:00:00.000Z",
+  "window_end": "2026-08-09T08:01:00.000Z",
+  "expected_instruments": ["EUR/USD"],
+  "availability": "market_closed",
+  "completeness": "empty",
+  "freshness": "not_applicable",
+  "validation": "accepted",
+  "instruments": [
+    {
+      "instrument_id": "fx:eur-usd",
+      "instrument": "EUR/USD",
+      "availability": "market_closed",
+      "completeness": "empty",
+      "freshness": "not_applicable",
+      "bars": []
+    }
+  ],
+  "findings": [{ "code": "MARKET_CLOSED", "severity": "info", "scope": "batch" }]
+}

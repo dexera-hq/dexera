@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/provider-batch-validation-finding.schema.json",
+  "title": "ProviderBatchValidationFinding",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["code", "severity", "scope"],
+  "properties": {
+    "code": {
+      "type": "string",
+      "enum": [
+        "SCHEMA_INVALID",
+        "UNKNOWN_FIELD",
+        "LICENSING_AMBIGUOUS",
+        "LICENSING_RESTRICTED",
+        "BATCH_OVERSIZED",
+        "TIMESTAMP_INVALID",
+        "SYMBOL_INVALID",
+        "INSTRUMENT_ID_INVALID",
+        "DECIMAL_INVALID",
+        "OHLC_INVALID",
+        "DUPLICATE_BAR",
+        "OUT_OF_ORDER_BAR",
+        "LATE_BAR",
+        "BAR_GAP",
+        "PARTIAL_BATCH",
+        "STALE_BATCH",
+        "MARKET_CLOSED",
+        "SOURCE_UNAVAILABLE",
+        "STATE_INVALID"
+      ]
+    },
+    "severity": { "type": "string", "enum": ["info", "warning", "error"] },
+    "scope": { "type": "string", "enum": ["batch", "instrument", "bar"] },
+    "instrument": { "type": "string", "pattern": "^[A-Z]{3}/[A-Z]{3}$" },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    }
+  }
+}

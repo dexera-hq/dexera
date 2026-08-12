@@ -1,0 +1,126 @@
+{
+  "fixture_id": "licensed-safe:normalized-fx-adversarial-v1",
+  "base_fixture": "fixtures/provider/v1/normalized-batch-complete.json",
+  "cases": [
+    {
+      "id": "unknown-field",
+      "operation": "add",
+      "path": "/vendor_only_field",
+      "value": "synthetic",
+      "expected_code": "UNKNOWN_FIELD"
+    },
+    {
+      "id": "invalid-decimal",
+      "operation": "replace",
+      "path": "/instruments/0/bars/0/open",
+      "value": "1e0",
+      "expected_code": "DECIMAL_INVALID"
+    },
+    {
+      "id": "zero-decimal",
+      "operation": "replace",
+      "path": "/instruments/0/bars/0/open",
+      "value": "0.0",
+      "expected_code": "DECIMAL_INVALID"
+    },
+    {
+      "id": "signed-decimal",
+      "operation": "replace",
+      "path": "/instruments/0/bars/0/open",
+      "value": "-1.16840",
+      "expected_code": "DECIMAL_INVALID"
+    },
+    {
+      "id": "leading-zero-decimal",
+      "operation": "replace",
+      "path": "/instruments/0/bars/0/open",
+      "value": "01.16840",
+      "expected_code": "DECIMAL_INVALID"
+    },
+    {
+      "id": "excess-precision-decimal",
+      "operation": "replace",
+      "path": "/instruments/0/bars/0/open",
+      "value": "1.1234567890123456789",
+      "expected_code": "DECIMAL_INVALID"
+    },
+    {
+      "id": "invalid-timestamp",
+      "operation": "replace",
+      "path": "/instruments/0/bars/0/observed_at",
+      "value": "2026-08-12T08:00:00+00:00",
+      "expected_code": "TIMESTAMP_INVALID"
+    },
+    {
+      "id": "non-minute-observation",
+      "operation": "replace",
+      "path": "/instruments/0/bars/0/observed_at",
+      "value": "2026-08-12T08:00:01.000Z",
+      "expected_code": "TIMESTAMP_INVALID"
+    },
+    {
+      "id": "incoherent-source-time",
+      "operation": "replace",
+      "path": "/source/received_at",
+      "value": "2026-08-12T08:03:05.000Z",
+      "expected_code": "TIMESTAMP_INVALID"
+    },
+    {
+      "id": "reversed-symbol",
+      "operation": "replace",
+      "path": "/instruments/0/instrument",
+      "value": "USD/EUR",
+      "expected_code": "SYMBOL_INVALID"
+    },
+    {
+      "id": "inconsistent-id",
+      "operation": "replace",
+      "path": "/instruments/0/instrument_id",
+      "value": "fx:usd-eur",
+      "expected_code": "INSTRUMENT_ID_INVALID"
+    },
+    {
+      "id": "impossible-ohlc",
+      "operation": "replace",
+      "path": "/instruments/0/bars/0/high",
+      "value": "1.16820",
+      "expected_code": "OHLC_INVALID"
+    },
+    {
+      "id": "duplicate-bar",
+      "operation": "duplicate_bar",
+      "expected_code": "DUPLICATE_BAR"
+    },
+    {
+      "id": "out-of-order-bars",
+      "operation": "swap_bars",
+      "expected_code": "OUT_OF_ORDER_BAR"
+    },
+    {
+      "id": "bar-gap",
+      "operation": "remove",
+      "path": "/instruments/0/bars/1",
+      "expected_code": "BAR_GAP"
+    },
+    {
+      "id": "ambiguous-licensing",
+      "operation": "add",
+      "path": "/licensing/rights_reference_id",
+      "value": "rights:opaque:ambiguous-v1",
+      "expected_code": "LICENSING_AMBIGUOUS"
+    },
+    {
+      "id": "invalid-state-combination",
+      "operation": "replace",
+      "path": "/availability",
+      "value": "market_closed",
+      "expected_code": "STATE_INVALID"
+    },
+    {
+      "id": "oversized-series",
+      "operation": "repeat_bars",
+      "count": 1441,
+      "expected_code": "BATCH_OVERSIZED"
+    }
+  ]
+}

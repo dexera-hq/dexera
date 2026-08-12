@@ -1,0 +1,40 @@
+{
+  "id": "batch:licensed-safe:quarantined:20260812t0801z",
+  "schema_version": "1.0.0",
+  "source": {
+    "id": "source-ref:licensed-safe:quarantined:20260812t0801z",
+    "schema_version": "1.0.0",
+    "source_id": "source:approved:opaque-fx-v1",
+    "source_batch_id": "source-batch:approved:opaque:20260812t0801z",
+    "provider_at": "2026-08-12T08:01:01.000Z",
+    "received_at": "2026-08-12T08:01:02.000Z"
+  },
+  "licensing": {
+    "schema_version": "1.0.0",
+    "state": "restricted",
+    "rights_reference_id": "rights:opaque:restricted-v1",
+    "restrictions": ["processing_not_permitted"]
+  },
+  "normalized_at": "2026-08-12T08:01:03.000Z",
+  "window_start": "2026-08-12T08:00:00.000Z",
+  "window_end": "2026-08-12T08:01:00.000Z",
+  "expected_instruments": ["EUR/USD"],
+  "availability": "unavailable",
+  "completeness": "empty",
+  "freshness": "not_applicable",
+  "validation": "quarantined",
+  "instruments": [
+    {
+      "instrument_id": "fx:eur-usd",
+      "instrument": "EUR/USD",
+      "availability": "unavailable",
+      "completeness": "empty",
+      "freshness": "not_applicable",
+      "bars": []
+    }
+  ],
+  "findings": [
+    { "code": "LICENSING_RESTRICTED", "severity": "error", "scope": "batch" },
+    { "code": "SOURCE_UNAVAILABLE", "severity": "warning", "scope": "batch" }
+  ]
+}

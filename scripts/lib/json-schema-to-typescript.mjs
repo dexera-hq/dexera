@@ -34,12 +34,12 @@ function resolveAlias(schema, context, aliases) {
   )?.typeName;
 }
 
-function objectType(schema, context, aliases) {
+function objectType(schema, context, aliases, references) {
   const properties = schema.properties ?? {};
   const required = new Set(schema.required ?? []);
   const lines = Object.entries(properties).map(([name, propertySchema]) => {
     const optional = required.has(name) ? "" : "?";
-    const type = schemaType(propertySchema, { propertyName: name }, aliases);
+    const type = schemaType(propertySchema, { propertyName: name }, aliases, references);
     return `${propertyName(name)}${optional}: ${type};`;
   });
 
@@ -50,7 +50,12 @@ function objectType(schema, context, aliases) {
     schema.additionalProperties !== null
   ) {
     lines.push(
-      `[key: string]: ${schemaType(schema.additionalProperties, { propertyName: undefined }, aliases)};`,
+      `[key: string]: ${schemaType(
+        schema.additionalProperties,
+        { propertyName: undefined },
+        aliases,
+        references,
+      )};`,
     );
   }
 
@@ -67,12 +72,24 @@ function objectType(schema, context, aliases) {
   return `${body} & (${alternatives})`;
 }
 
-function schemaType(schema, context, aliases) {
+function schemaType(schema, context, aliases, references) {
   if (typeof schema === "boolean") {
     return schema ? "unknown" : "never";
   }
   if (typeof schema !== "object" || schema === null) {
     throw new TypeError("JSON Schema nodes must be objects or booleans");
+  }
+
+  if (typeof schema.$ref === "string") {
+    const referencedAlias = aliases.find((alias) => alias.ref === schema.$ref)?.typeName;
+    if (referencedAlias !== undefined) {
+      return referencedAlias;
+    }
+    const referencedSchema = references.get(schema.$ref);
+    if (referencedSchema === undefined) {
+      throw new TypeError(`Unresolved JSON Schema reference: ${schema.$ref}`);
+    }
+    return schemaType(referencedSchema, context, aliases, references);
   }
 
   const alias = resolveAlias(schema, context, aliases);
@@ -86,13 +103,13 @@ function schemaType(schema, context, aliases) {
     return schema.enum.map(literal).join(" | ");
   }
   if (Array.isArray(schema.oneOf)) {
-    return schema.oneOf.map((entry) => schemaType(entry, context, aliases)).join(" | ");
+    return schema.oneOf.map((entry) => schemaType(entry, context, aliases, references)).join(" | ");
   }
   if (Array.isArray(schema.anyOf)) {
-    return schema.anyOf.map((entry) => schemaType(entry, context, aliases)).join(" | ");
+    return schema.anyOf.map((entry) => schemaType(entry, context, aliases, references)).join(" | ");
   }
   if (Array.isArray(schema.allOf)) {
-    return schema.allOf.map((entry) => schemaType(entry, context, aliases)).join(" & ");
+    return schema.allOf.map((entry) => schemaType(entry, context, aliases, references)).join(" & ");
   }
 
   switch (schema.type) {
@@ -109,15 +126,20 @@ function schemaType(schema, context, aliases) {
       if (schema.items === undefined) {
         throw new TypeError("Array schemas must declare items");
       }
-      return `Array<${schemaType(schema.items, { propertyName: undefined }, aliases)}>`;
+      return `Array<${schemaType(schema.items, { propertyName: undefined }, aliases, references)}>`;
     case "object":
-      return objectType(schema, context, aliases);
+      return objectType(schema, context, aliases, references);
     default:
       throw new TypeError(`Unsupported JSON Schema type: ${String(schema.type)}`);
   }
 }
 
 export function schemaToTypeScript(name, schema, options = {}) {
-  const type = schemaType(schema, { propertyName: undefined }, options.aliases ?? []);
+  const type = schemaType(
+    schema,
+    { propertyName: undefined },
+    options.aliases ?? [],
+    options.references ?? new Map(),
+  );
   return `export type ${name} = ${type};`;
 }
