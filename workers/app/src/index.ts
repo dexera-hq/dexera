@@ -18,6 +18,17 @@ import type { ProviderBatchAdapter } from "./provider-batch";
 export { negotiateLocale } from "./locale";
 export { createMarketJob, isEnvironment, isMarketJob, type MarketJob } from "./market-job";
 export {
+  BatchPersistenceService,
+  PersistenceError,
+  type ImmutableObjectStore,
+  type IngestionLedger,
+  type PersistBatchRequest,
+  type PersistBatchResult,
+  type SourceRepresentationInput,
+} from "./batch-persistence";
+export { D1IngestionLedger, R2ImmutableObjectStore } from "./cloudflare-persistence";
+export { InMemoryImmutableObjectStore, InMemoryIngestionLedger } from "./persistence-fakes";
+export {
   ProviderBatchAdapterError,
   SyntheticFxProviderBatchAdapter,
   type ProviderBatchAdapter,
