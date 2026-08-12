@@ -94,7 +94,7 @@ export function parseProviderBatchValidationReceipt(
   if (coveredInstruments > expectedInstruments || coveredInstruments !== instrumentIds.length) {
     fail("covered instrument count is inconsistent");
   }
-  if (findingCodes.length > findings) {
+  if (findingCodes.length > findings || (findings > 0 && findingCodes.length === 0)) {
     fail("finding count is inconsistent");
   }
 

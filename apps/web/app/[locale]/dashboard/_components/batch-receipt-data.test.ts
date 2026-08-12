@@ -83,5 +83,11 @@ describe("parseProviderBatchValidationReceipt", () => {
     expect(() => parseProviderBatchValidationReceipt(findings)).toThrow(
       "finding count is inconsistent",
     );
+
+    const missingFindingCodes = receiptFixture();
+    counts(missingFindingCodes).findings = 1;
+    expect(() => parseProviderBatchValidationReceipt(missingFindingCodes)).toThrow(
+      "finding count is inconsistent",
+    );
   });
 });
