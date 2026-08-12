@@ -57,11 +57,22 @@ const providerBatchFindingSchema = schemas.find(
     schema.$id ===
     "https://dexera.internal/contracts/v1/provider-batch-validation-finding.schema.json",
 );
+const providerBatchValidationReceiptSchema = schemas.find(
+  (schema) =>
+    schema.$id ===
+    "https://dexera.internal/contracts/v1/provider-batch-validation-receipt.schema.json",
+);
 if (
   JSON.stringify(providerBatchFindingSchema?.properties.code.enum) !==
   JSON.stringify(PROVIDER_BATCH_FINDING_CODES)
 ) {
   throw new Error("Provider batch finding-code schema and semantic priority disagree");
+}
+if (
+  JSON.stringify(providerBatchValidationReceiptSchema?.properties.finding_codes.items.enum) !==
+  JSON.stringify(PROVIDER_BATCH_FINDING_CODES)
+) {
+  throw new Error("Provider batch receipt finding codes and semantic priority disagree");
 }
 
 if (schemaVersions.size !== 1) {

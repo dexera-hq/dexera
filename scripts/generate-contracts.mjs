@@ -74,6 +74,9 @@ const normalizedOneMinuteBarSchema = JSON.parse(
 const providerBatchValidationFindingSchema = JSON.parse(
   await readFile("contracts/json-schema/v1/provider-batch-validation-finding.schema.json", "utf8"),
 );
+const providerBatchValidationReceiptSchema = JSON.parse(
+  await readFile("contracts/json-schema/v1/provider-batch-validation-receipt.schema.json", "utf8"),
+);
 const normalizedProviderBatchSchema = JSON.parse(
   await readFile("contracts/json-schema/v1/normalized-provider-batch.schema.json", "utf8"),
 );
@@ -83,6 +86,7 @@ const schemaReferences = new Map(
     licensingStateSchema,
     normalizedOneMinuteBarSchema,
     providerBatchValidationFindingSchema,
+    providerBatchValidationReceiptSchema,
     normalizedProviderBatchSchema,
   ].map((schema) => [schema.$id, schema]),
 );
@@ -123,6 +127,10 @@ const aliases = [
     typeName: "ProviderBatchFindingCode",
   },
   {
+    schema: providerBatchValidationFindingSchema.properties.code,
+    typeName: "ProviderBatchFindingCode",
+  },
+  {
     ref: providerSourceReferenceSchema.$id,
     typeName: "ProviderSourceReference",
   },
@@ -152,6 +160,11 @@ const generatedTypes = [
   schemaToTypeScript(
     "ProviderBatchValidationFinding",
     providerBatchValidationFindingSchema,
+    typeOptions,
+  ),
+  schemaToTypeScript(
+    "ProviderBatchValidationReceipt",
+    providerBatchValidationReceiptSchema,
     typeOptions,
   ),
   schemaToTypeScript("NormalizedProviderBatch", normalizedProviderBatchSchema, typeOptions),

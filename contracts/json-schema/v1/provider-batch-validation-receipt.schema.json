@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/provider-batch-validation-receipt.schema.json",
+  "title": "ProviderBatchValidationReceipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "schema_version",
+    "correlation_id",
+    "normalized_at",
+    "window_start",
+    "window_end",
+    "validation",
+    "availability",
+    "completeness",
+    "freshness",
+    "counts",
+    "instrument_ids",
+    "finding_codes"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^receipt:batch:[a-z0-9][a-z0-9:.-]*$"
+    },
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "correlation_id": { "type": "string", "format": "uuid" },
+    "normalized_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "window_start": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "window_end": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "validation": { "type": "string", "enum": ["accepted", "quarantined", "rejected"] },
+    "availability": {
+      "type": "string",
+      "enum": ["available", "market_closed", "unavailable"]
+    },
+    "completeness": { "type": "string", "enum": ["complete", "partial", "empty"] },
+    "freshness": {
+      "type": "string",
+      "enum": ["fresh", "delayed", "stale", "not_applicable"]
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expected_instruments", "covered_instruments", "normalized_bars", "findings"],
+      "properties": {
+        "expected_instruments": { "type": "integer", "minimum": 1, "maximum": 28 },
+        "covered_instruments": { "type": "integer", "minimum": 0, "maximum": 28 },
+        "normalized_bars": { "type": "integer", "minimum": 0, "maximum": 40320 },
+        "findings": { "type": "integer", "minimum": 0, "maximum": 40960 }
+      }
+    },
+    "instrument_ids": {
+      "type": "array",
+      "maxItems": 28,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^fx:[a-z]{3}-[a-z]{3}$" }
+    },
+    "finding_codes": {
+      "type": "array",
+      "maxItems": 19,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "SCHEMA_INVALID",
+          "UNKNOWN_FIELD",
+          "LICENSING_AMBIGUOUS",
+          "LICENSING_RESTRICTED",
+          "BATCH_OVERSIZED",
+          "TIMESTAMP_INVALID",
+          "SYMBOL_INVALID",
+          "INSTRUMENT_ID_INVALID",
+          "DECIMAL_INVALID",
+          "OHLC_INVALID",
+          "DUPLICATE_BAR",
+          "OUT_OF_ORDER_BAR",
+          "LATE_BAR",
+          "BAR_GAP",
+          "PARTIAL_BATCH",
+          "STALE_BATCH",
+          "MARKET_CLOSED",
+          "SOURCE_UNAVAILABLE",
+          "STATE_INVALID"
+        ]
+      }
+    }
+  }
+}
