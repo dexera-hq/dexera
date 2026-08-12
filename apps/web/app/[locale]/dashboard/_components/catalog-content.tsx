@@ -4,6 +4,7 @@ import * as React from "react";
 import { Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { BatchQualityPanel } from "./batch-quality-panel";
 import { useCatalogColumns } from "./catalog-availability";
 import { CatalogOverview } from "./catalog-overview";
 import { DataGrid } from "@/components/patterns/data-grid";
@@ -18,6 +19,7 @@ export function CatalogContent({ catalog }: { catalog: InstrumentCatalog }) {
   return (
     <>
       <CatalogOverview catalog={catalog} />
+      <BatchQualityPanel />
       <section className="mt-3 overflow-hidden rounded-xl border bg-card shadow-xs">
         <div className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
           <div>

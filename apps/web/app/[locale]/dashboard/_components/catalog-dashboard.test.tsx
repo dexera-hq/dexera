@@ -78,7 +78,9 @@ describe("CatalogDashboard", () => {
     expect(pairHeader).toHaveAttribute("aria-sort", "descending");
 
     await user.type(screen.getByRole("searchbox", { name: "Search instrument catalog" }), "none");
-    expect(screen.getByRole("status")).toHaveTextContent("No pairs match these filters");
+    expect(
+      screen.getByText("No pairs match these filters").closest('[role="status"]'),
+    ).toBeVisible();
   });
 
   it.each([
@@ -99,7 +101,7 @@ describe("CatalogDashboard", () => {
     retry.focus();
     await user.click(retry);
     await screen.findByRole("table", { name: "FX instrument availability catalog" });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.filter(([input]) => input === "/api/v1/catalog")).toHaveLength(2);
   });
 
   it.each([
@@ -132,5 +134,32 @@ describe("CatalogDashboard", () => {
     await waitFor(() => {
       expect(retry).toHaveFocus();
     });
+  });
+
+  it("keeps the catalog usable when batch validation is unavailable", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        if (input === "/api/v1/catalog") {
+          return Promise.resolve(response(catalogFixture()));
+        }
+        if (input === "/api/v1/batch-validation") {
+          return Promise.resolve(response({}, false));
+        }
+        return Promise.reject(new TypeError("Unexpected request"));
+      }),
+    );
+    renderWithIntl(<CatalogDashboard />);
+
+    const table = await screen.findByRole("table", { name: "FX instrument availability catalog" });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Batch quality is unavailable");
+
+    const pairHeader = within(table).getByRole("columnheader", { name: /pair/i });
+    await user.click(within(table).getByRole("button", { name: "Sort by Pair" }));
+    expect(pairHeader).toHaveAttribute("aria-sort", "descending");
+    await user.type(screen.getByRole("searchbox", { name: "Search instrument catalog" }), "EUR");
+    expect(screen.getByText("EUR/USD")).toBeVisible();
   });
 });
