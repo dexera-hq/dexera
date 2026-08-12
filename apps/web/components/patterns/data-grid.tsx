@@ -33,6 +33,7 @@ function DataGrid<TData>({
   initialSorting,
   onRowActivate,
   onSelectionChange,
+  selectable = true,
 }: DataGridProps<TData>) {
   const { table, selectionCount } = useDataGrid({
     data,
@@ -41,6 +42,7 @@ function DataGrid<TData>({
     filterText,
     initialSorting,
     onSelectionChange,
+    selectable,
   });
 
   const blocked = blockingScenario[scenario];
@@ -62,7 +64,7 @@ function DataGrid<TData>({
         getRowId={getRowId}
         onRowActivate={onRowActivate}
       />
-      <DataGridFooter table={table} selectionCount={selectionCount} />
+      <DataGridFooter table={table} selectionCount={selectionCount} selectable={selectable} />
     </div>
   );
 }

@@ -5,6 +5,7 @@ const localeRegistry = [
 
 const publicRoutes = [
   { id: "home", pathname: "/" },
+  { id: "dashboard", pathname: "/dashboard/" },
   { id: "ui", pathname: "/ui/" },
 ] as const;
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, BookOpen } from "lucide-react";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
@@ -79,10 +79,16 @@ export default async function HomePage({ params }: PageProps) {
             {t("description")}
           </p>
 
-          <Link href="/ui/" className={buttonVariants({ size: "lg", className: "mt-7" })}>
-            {t("openUi")}
-            <ArrowRight aria-hidden="true" />
-          </Link>
+          <div className="mt-7 flex flex-wrap gap-2">
+            <Link href="/dashboard/" className={buttonVariants({ size: "lg" })}>
+              {t("openDashboard")}
+              <ArrowRight aria-hidden="true" />
+            </Link>
+            <Link href="/ui/" className={buttonVariants({ variant: "outline", size: "lg" })}>
+              <BookOpen aria-hidden="true" />
+              {t("viewUi")}
+            </Link>
+          </div>
         </section>
       </main>
     </NextIntlClientProvider>

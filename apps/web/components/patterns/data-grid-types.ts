@@ -28,6 +28,7 @@ interface DataGridProps<TData> {
   initialSorting?: { id: string; desc: boolean }[];
   onRowActivate?: (row: TData) => void;
   onSelectionChange?: (count: number) => void;
+  selectable?: boolean;
 }
 
 export type { DataGridColumn, DataGridDensity, DataGridProps, DataGridScenario };

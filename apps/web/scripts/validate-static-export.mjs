@@ -10,6 +10,20 @@ const origin = new URL(configuredOrigin).origin;
 const pages = [
   {
     locale: "en-US",
+    route: "dashboard/",
+    title: "Instrument availability dashboard",
+    visible: "Loading instrument catalog",
+    ogLocale: "en_US",
+  },
+  {
+    locale: "fr-FR",
+    route: "dashboard/",
+    title: "Tableau de disponibilité des instruments",
+    visible: "Chargement du catalogue d&#x27;instruments",
+    ogLocale: "fr_FR",
+  },
+  {
+    locale: "en-US",
     route: "",
     title: "Dexera",
     visible: "Dexera workspace",
@@ -48,7 +62,10 @@ for (const page of pages) {
     html.includes(`property="og:locale" content="${page.ogLocale}"`),
     `missing Open Graph locale for ${pathname}`,
   );
-  assert(!/\b(?:common|home|metadata|ui)\.[A-Za-z]/.test(html), `raw message key in ${pathname}`);
+  assert(
+    !/\b(?:common|dashboard|home|metadata|ui)\.[A-Za-z]/.test(html),
+    `raw message key in ${pathname}`,
+  );
 }
 
 assert(existsSync(path.join(output, "404.html")), "missing exported 404.html");
@@ -85,7 +102,10 @@ for (const url of sitemapUrls) {
       `missing ${alternate} alternate for ${pathname}`,
     );
   }
-  assert(!/\b(?:common|home|metadata|ui)\.[A-Za-z]/.test(html), `raw message key in ${pathname}`);
+  assert(
+    !/\b(?:common|dashboard|home|metadata|ui)\.[A-Za-z]/.test(html),
+    `raw message key in ${pathname}`,
+  );
 }
 assert(sitemap.includes('hreflang="x-default"'), "missing x-default sitemap alternates");
 

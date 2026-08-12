@@ -1,16 +1,16 @@
-# Dexera web UI system
+# Dexera web client
 
-The web package is a statically exported Next.js App Router client. Its home page is the
-deterministic proof for Dexera's compact, provenance-aware interface system; it is not a live market
-workflow.
+The web package is a statically exported Next.js App Router client. The localized `/dashboard/`
+route is the first product surface and reads the private same-origin instrument catalog. The `/ui/`
+route remains the deterministic proof for Dexera's compact, provenance-aware interface system.
 
 ## Localization and public origin
 
 Every public page is statically exported beneath an explicit BCP 47 locale prefix. The supported
 locales, default locale, public routes, Open Graph locale codes, and `dexera_locale` preference
 cookie live in `i18n/config.ts`. Message catalogs live in `i18n/messages/<locale>.json` and use the
-`common`, `home`, `ui`, and `metadata` namespaces. Catalogs must have identical keys and node shapes;
-there is no cross-language message fallback.
+`common`, `home`, `dashboard`, `ui`, and `metadata` namespaces. Catalogs must have identical keys and
+node shapes; there is no cross-language message fallback.
 
 To add a locale, add it to the registry and supply a structurally complete catalog. Route generation,
 locale switching, SEO alternates, sitemap entries, and Worker negotiation consume the registry.
@@ -57,7 +57,12 @@ the global Motion provider and CSS both respect `prefers-reduced-motion`.
 
 ## Fixtures and states
 
-The showcase reads `fixtures/ui/v1/fx-dashboard.json`. Fixture prices remain decimal strings,
+The dashboard loads `/api/v1/catalog`, validates the complete response contract in the browser, and
+renders API-unavailable and contract-invalid failures separately. It shows no market values for
+unavailable or intentionally excluded instruments. The required empty state represents a search
+with no matches; an empty API catalog violates the versioned contract.
+
+The `/ui/` showcase reads `fixtures/ui/v1/fx-dashboard.json`. Fixture prices remain decimal strings,
 symbols use canonical `BASE/QUOTE`, and timestamps are UTC RFC3339. The scenario selector proves
 ready, loading, empty, error, stale, partial, unavailable, and insufficient-data behavior without a
 provider connection or server secret.

@@ -24,6 +24,7 @@ interface UseDataGridOptions<TData> {
   filterText: string;
   initialSorting?: SortingState;
   onSelectionChange?: (count: number) => void;
+  selectable: boolean;
 }
 
 function getSearchValue<TData>(column: DataGridColumn<TData>, row: TData): string {
@@ -41,6 +42,7 @@ function useDataGrid<TData>({
   filterText,
   initialSorting,
   onSelectionChange,
+  selectable,
 }: UseDataGridOptions<TData>) {
   const t = useTranslations("ui.grid");
   const [sorting, setSorting] = React.useState<SortingState>(initialSorting ?? []);
@@ -49,32 +51,36 @@ function useDataGrid<TData>({
 
   const columnDefinitions = React.useMemo<ColumnDef<TData>[]>(
     () => [
-      {
-        id: "select",
-        enableSorting: false,
-        enableHiding: false,
-        header: ({ table }) => (
-          <Checkbox
-            aria-label={t("selectAll")}
-            checked={table.getIsAllPageRowsSelected()}
-            onCheckedChange={(checked) => {
-              table.toggleAllPageRowsSelected(checked);
-            }}
-          />
-        ),
-        cell: ({ row }) => (
-          <Checkbox
-            aria-label={t("selectRow", { instrument: getRowId(row.original) })}
-            checked={row.getIsSelected()}
-            onCheckedChange={(checked) => {
-              row.toggleSelected(checked);
-            }}
-            onClick={(event) => {
-              event.stopPropagation();
-            }}
-          />
-        ),
-      },
+      ...(selectable
+        ? [
+            {
+              id: "select",
+              enableSorting: false,
+              enableHiding: false,
+              header: ({ table }) => (
+                <Checkbox
+                  aria-label={t("selectAll")}
+                  checked={table.getIsAllPageRowsSelected()}
+                  onCheckedChange={(checked) => {
+                    table.toggleAllPageRowsSelected(checked);
+                  }}
+                />
+              ),
+              cell: ({ row }) => (
+                <Checkbox
+                  aria-label={t("selectRow", { instrument: getRowId(row.original) })}
+                  checked={row.getIsSelected()}
+                  onCheckedChange={(checked) => {
+                    row.toggleSelected(checked);
+                  }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                  }}
+                />
+              ),
+            } satisfies ColumnDef<TData>,
+          ]
+        : []),
       ...columns.map<ColumnDef<TData>>((column) => ({
         id: column.id,
         accessorFn: column.sortValue ?? column.filterValue ?? (() => ""),
@@ -89,7 +95,7 @@ function useDataGrid<TData>({
         cell: ({ row }) => column.accessor(row.original),
       })),
     ],
-    [columns, getRowId, t],
+    [columns, getRowId, selectable, t],
   );
 
   // TanStack Table returns callbacks the React Compiler cannot safely memoize.
@@ -119,6 +125,7 @@ function useDataGrid<TData>({
     onColumnVisibilityChange: setColumnVisibility,
     state: { sorting, rowSelection, columnVisibility, globalFilter: filterText },
     initialState: { pagination: { pageSize: 6 } },
+    enableRowSelection: selectable,
   });
 
   return { table, selectionCount: Object.keys(rowSelection).length };

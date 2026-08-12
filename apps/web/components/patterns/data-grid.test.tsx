@@ -114,4 +114,19 @@ describe("DataGrid", () => {
     );
     expect(screen.getByRole("status")).toHaveTextContent("No pairs match");
   });
+
+  it("supports a non-selectable catalog presentation", () => {
+    renderWithIntl(
+      <DataGrid
+        ariaLabel="Catalog grid"
+        data={rows}
+        columns={columns}
+        getRowId={(row) => row.id}
+        selectable={false}
+      />,
+    );
+
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.getByText("7 pairs")).toBeVisible();
+  });
 });
