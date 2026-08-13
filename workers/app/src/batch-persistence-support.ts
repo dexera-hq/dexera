@@ -14,6 +14,7 @@ import type {
   StoredAttempt,
 } from "./persistence-types";
 import { PersistenceError } from "./persistence-types";
+import { ONE_MINUTE_MS } from "./provider-batch-constants";
 import { deriveManifestId } from "./storage-identity";
 
 export interface PersistenceBundle {
@@ -99,6 +100,7 @@ export function createLedgerAttempt(
   bundle?: PersistenceBundle,
   failureCode?: PersistenceFailureCode,
 ): LedgerAttempt {
+  const coveredThrough = bundle === undefined ? undefined : dataThroughAt(request.batch);
   return {
     attemptId: request.attemptId,
     schemaVersion: SCHEMA_VERSION,
@@ -117,10 +119,35 @@ export function createLedgerAttempt(
       ? {}
       : {
           normalizedAt: request.batch.normalized_at,
+          ...(coveredThrough === undefined ? {} : { dataThroughAt: coveredThrough }),
           manifest: bundle.manifest,
           manifestObject: bundle.manifestObject,
         }),
   };
+}
+
+/**
+ * The oldest observation end across the instruments that carry bars: the instant through
+ * which every covered instrument has data. Normalization grades batch freshness from this
+ * same anchor by taking the worst instrument, so persisting it lets freshness be re-graded
+ * later against the observations instead of against ingestion timing.
+ *
+ * Undefined when no instrument carries bars, which is exactly when batch freshness is
+ * `not_applicable`.
+ */
+export function dataThroughAt(batch: NormalizedProviderBatch): string | undefined {
+  let oldest: string | undefined;
+  for (const series of batch.instruments) {
+    const last = series.bars.at(-1);
+    if (last === undefined) {
+      continue;
+    }
+    const end = new Date(new Date(last.observed_at).getTime() + ONE_MINUTE_MS).toISOString();
+    if (oldest === undefined || end < oldest) {
+      oldest = end;
+    }
+  }
+  return oldest;
 }
 
 export function acceptedResult(

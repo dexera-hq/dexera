@@ -116,6 +116,8 @@ export interface LedgerAttempt {
   startedAt: string;
   completedAt: string;
   normalizedAt?: string;
+  /** Oldest observation end the accepted batch covers; absent when it carries no bars. */
+  dataThroughAt?: string;
   manifest?: BatchManifest;
   manifestObject?: R2ObjectReference;
 }

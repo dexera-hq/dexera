@@ -1,0 +1,1211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/ingestion-state.schema.json",
+  "title": "IngestionState",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "stream_id", "observed_at", "state", "degraded_reasons"],
+  "if": {
+    "required": ["state"],
+    "properties": {
+      "state": {
+        "const": "no_history"
+      }
+    }
+  },
+  "then": {
+    "not": {
+      "anyOf": [
+        {
+          "required": ["last_good"]
+        },
+        {
+          "required": ["latest_attempt"]
+        }
+      ]
+    },
+    "properties": {
+      "degraded_reasons": {
+        "type": "array",
+        "maxItems": 0
+      }
+    }
+  },
+  "else": {
+    "required": ["latest_attempt"],
+    "if": {
+      "required": ["state"],
+      "properties": {
+        "state": {
+          "const": "ready"
+        }
+      }
+    },
+    "then": {
+      "required": ["last_good"],
+      "properties": {
+        "degraded_reasons": {
+          "type": "array",
+          "maxItems": 0
+        }
+      }
+    },
+    "else": {
+      "anyOf": [
+        {
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "not": {
+            "required": ["last_good"]
+          }
+        }
+      ]
+    },
+    "allOf": [
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_basis"],
+              "properties": {
+                "data_through_basis": {
+                  "enum": ["observed", "estimated_lower_bound"]
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_at"]
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_basis"],
+              "properties": {
+                "data_through_basis": {
+                  "enum": ["unknown", "not_applicable"]
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "not": {
+                "required": ["data_through_at"]
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["freshness"],
+              "properties": {
+                "freshness": {
+                  "enum": ["not_applicable"]
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_basis"],
+              "properties": {
+                "data_through_basis": {
+                  "enum": ["not_applicable"]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["freshness"],
+              "properties": {
+                "freshness": {
+                  "enum": ["fresh", "delayed", "stale"]
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_basis"],
+              "properties": {
+                "data_through_basis": {
+                  "enum": ["observed", "estimated_lower_bound", "unknown"]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["state"],
+          "properties": {
+            "state": {
+              "const": "ready"
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["last_good", "latest_attempt"],
+          "properties": {
+            "latest_attempt": {
+              "type": "object",
+              "required": ["outcome"],
+              "properties": {
+                "outcome": {
+                  "const": "accepted"
+                }
+              }
+            },
+            "last_good": {
+              "type": "object",
+              "required": ["freshness", "completeness", "availability", "data_through_basis"],
+              "properties": {
+                "freshness": {
+                  "enum": ["fresh", "not_applicable"]
+                },
+                "completeness": {
+                  "const": "complete"
+                },
+                "availability": {
+                  "const": "available"
+                },
+                "data_through_basis": {
+                  "enum": ["observed", "estimated_lower_bound", "not_applicable"]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "PERSISTENCE_FAILURE"
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["latest_attempt"],
+          "properties": {
+            "latest_attempt": {
+              "type": "object",
+              "required": ["outcome"],
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["latest_attempt"],
+          "properties": {
+            "latest_attempt": {
+              "type": "object",
+              "required": ["outcome"],
+              "properties": {
+                "outcome": {
+                  "const": "failed"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "PERSISTENCE_FAILURE"
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "QUARANTINED"
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["latest_attempt"],
+          "properties": {
+            "latest_attempt": {
+              "type": "object",
+              "required": ["outcome"],
+              "properties": {
+                "outcome": {
+                  "const": "quarantined"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["latest_attempt"],
+          "properties": {
+            "latest_attempt": {
+              "type": "object",
+              "required": ["outcome"],
+              "properties": {
+                "outcome": {
+                  "const": "quarantined"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "QUARANTINED"
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "REJECTED"
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["latest_attempt"],
+          "properties": {
+            "latest_attempt": {
+              "type": "object",
+              "required": ["outcome"],
+              "properties": {
+                "outcome": {
+                  "const": "rejected"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["latest_attempt"],
+          "properties": {
+            "latest_attempt": {
+              "type": "object",
+              "required": ["outcome"],
+              "properties": {
+                "outcome": {
+                  "const": "rejected"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "REJECTED"
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "STALE"
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["freshness"],
+              "properties": {
+                "freshness": {
+                  "const": "stale"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["freshness"],
+              "properties": {
+                "freshness": {
+                  "const": "stale"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "STALE"
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "DELAYED"
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["freshness"],
+              "properties": {
+                "freshness": {
+                  "const": "delayed"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["freshness"],
+              "properties": {
+                "freshness": {
+                  "const": "delayed"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "DELAYED"
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "PARTIAL"
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["completeness"],
+              "properties": {
+                "completeness": {
+                  "const": "partial"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["completeness"],
+              "properties": {
+                "completeness": {
+                  "const": "partial"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "PARTIAL"
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "EMPTY"
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["completeness"],
+              "properties": {
+                "completeness": {
+                  "const": "empty"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["completeness"],
+              "properties": {
+                "completeness": {
+                  "const": "empty"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "EMPTY"
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "MARKET_CLOSED"
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["availability"],
+              "properties": {
+                "availability": {
+                  "const": "market_closed"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["availability"],
+              "properties": {
+                "availability": {
+                  "const": "market_closed"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "MARKET_CLOSED"
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "UNAVAILABLE"
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["availability"],
+              "properties": {
+                "availability": {
+                  "const": "unavailable"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["availability"],
+              "properties": {
+                "availability": {
+                  "const": "unavailable"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "UNAVAILABLE"
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "not": {
+            "required": ["last_good"]
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "not": {
+                "contains": {
+                  "const": "STALE"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "not": {
+            "required": ["last_good"]
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "not": {
+                "contains": {
+                  "const": "DELAYED"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "not": {
+            "required": ["last_good"]
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "not": {
+                "contains": {
+                  "const": "PARTIAL"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "not": {
+            "required": ["last_good"]
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "not": {
+                "contains": {
+                  "const": "EMPTY"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "not": {
+            "required": ["last_good"]
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "not": {
+                "contains": {
+                  "const": "MARKET_CLOSED"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "not": {
+            "required": ["last_good"]
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "not": {
+                "contains": {
+                  "const": "UNAVAILABLE"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "COVERAGE_UNKNOWN"
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_basis"],
+              "properties": {
+                "data_through_basis": {
+                  "const": "unknown"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_basis"],
+              "properties": {
+                "data_through_basis": {
+                  "const": "unknown"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "COVERAGE_UNKNOWN"
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "not": {
+            "required": ["last_good"]
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "not": {
+                "contains": {
+                  "const": "COVERAGE_UNKNOWN"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "stream_id": {
+      "type": "string",
+      "pattern": "^fx:[a-z0-9][a-z0-9:.-]*$"
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "state": {
+      "type": "string",
+      "enum": ["ready", "degraded", "no_history"]
+    },
+    "degraded_reasons": {
+      "type": "array",
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "DELAYED",
+          "STALE",
+          "PARTIAL",
+          "EMPTY",
+          "MARKET_CLOSED",
+          "UNAVAILABLE",
+          "QUARANTINED",
+          "REJECTED",
+          "COVERAGE_UNKNOWN",
+          "PERSISTENCE_FAILURE"
+        ]
+      }
+    },
+    "last_good": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attempt_id",
+        "completed_at",
+        "normalized_at",
+        "batch_id",
+        "source_id",
+        "source_batch_id",
+        "availability",
+        "completeness",
+        "freshness",
+        "counts",
+        "manifest",
+        "finding_codes",
+        "data_through_basis"
+      ],
+      "properties": {
+        "attempt_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "completed_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+        },
+        "normalized_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+        },
+        "data_through_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+        },
+        "data_through_basis": {
+          "type": "string",
+          "enum": ["observed", "estimated_lower_bound", "unknown", "not_applicable"]
+        },
+        "batch_id": {
+          "type": "string",
+          "pattern": "^batch:[a-z0-9][a-z0-9:.-]*$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^(?:fixture|source):[a-z0-9][a-z0-9:.-]*$"
+        },
+        "source_batch_id": {
+          "type": "string",
+          "pattern": "^source-batch:[a-z0-9][a-z0-9:.-]*$"
+        },
+        "availability": {
+          "type": "string",
+          "enum": ["available", "market_closed", "unavailable"]
+        },
+        "completeness": {
+          "type": "string",
+          "enum": ["complete", "partial", "empty"]
+        },
+        "freshness": {
+          "type": "string",
+          "enum": ["fresh", "delayed", "stale", "not_applicable"]
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["expected_instruments", "accepted_instruments", "normalized_bars"],
+          "properties": {
+            "expected_instruments": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 28
+            },
+            "accepted_instruments": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 28
+            },
+            "normalized_bars": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 40320
+            }
+          }
+        },
+        "manifest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "content_hash", "byte_length", "revision"],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^manifest:sha256:[a-f0-9]{64}$"
+            },
+            "content_hash": {
+              "type": "string",
+              "pattern": "^sha256:[a-f0-9]{64}$"
+            },
+            "byte_length": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "finding_codes": {
+          "type": "array",
+          "maxItems": 19,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "SCHEMA_INVALID",
+              "UNKNOWN_FIELD",
+              "LICENSING_AMBIGUOUS",
+              "LICENSING_RESTRICTED",
+              "BATCH_OVERSIZED",
+              "TIMESTAMP_INVALID",
+              "SYMBOL_INVALID",
+              "INSTRUMENT_ID_INVALID",
+              "DECIMAL_INVALID",
+              "OHLC_INVALID",
+              "DUPLICATE_BAR",
+              "OUT_OF_ORDER_BAR",
+              "LATE_BAR",
+              "BAR_GAP",
+              "PARTIAL_BATCH",
+              "STALE_BATCH",
+              "MARKET_CLOSED",
+              "SOURCE_UNAVAILABLE",
+              "STATE_INVALID"
+            ]
+          }
+        }
+      }
+    },
+    "latest_attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempt_id", "outcome", "completed_at", "finding_codes"],
+      "if": {
+        "required": ["outcome"],
+        "properties": {
+          "outcome": {
+            "const": "failed"
+          }
+        }
+      },
+      "then": {
+        "required": ["failure_code"]
+      },
+      "else": {
+        "not": {
+          "required": ["failure_code"]
+        }
+      },
+      "properties": {
+        "attempt_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["accepted", "failed", "quarantined", "rejected"]
+        },
+        "completed_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+        },
+        "failure_code": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_]+$"
+        },
+        "finding_codes": {
+          "type": "array",
+          "maxItems": 19,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "SCHEMA_INVALID",
+              "UNKNOWN_FIELD",
+              "LICENSING_AMBIGUOUS",
+              "LICENSING_RESTRICTED",
+              "BATCH_OVERSIZED",
+              "TIMESTAMP_INVALID",
+              "SYMBOL_INVALID",
+              "INSTRUMENT_ID_INVALID",
+              "DECIMAL_INVALID",
+              "OHLC_INVALID",
+              "DUPLICATE_BAR",
+              "OUT_OF_ORDER_BAR",
+              "LATE_BAR",
+              "BAR_GAP",
+              "PARTIAL_BATCH",
+              "STALE_BATCH",
+              "MARKET_CLOSED",
+              "SOURCE_UNAVAILABLE",
+              "STATE_INVALID"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

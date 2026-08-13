@@ -10,7 +10,10 @@ import {
   type ProviderBatchValidationInputProvider,
 } from "./batch-validation";
 import { handleCatalogRequest, type InstrumentCatalogProvider } from "./catalog";
+import { D1IngestionStateReader } from "./d1-ingestion-state-reader";
 import { apiError, json } from "./http";
+import { handleIngestionStateRequest } from "./ingestion-state";
+import type { IngestionStateReader } from "./ingestion-state-types";
 import { localeRedirect } from "./locale";
 import { createMarketJob, isEnvironment, isMarketJob } from "./market-job";
 import type { ProviderBatchAdapter } from "./provider-batch";
@@ -27,6 +30,16 @@ export {
   type SourceRepresentationInput,
 } from "./batch-persistence";
 export { D1IngestionLedger, R2ImmutableObjectStore } from "./cloudflare-persistence";
+export { D1IngestionStateReader } from "./d1-ingestion-state-reader";
+// The Worker entrypoint may only export handlers, classes, and types: workerd rejects
+// plain value exports such as string constants. Import INGESTION_STREAM_ID from
+// ./ingestion-state directly.
+export { handleIngestionStateRequest } from "./ingestion-state";
+export {
+  IngestionStateContractError,
+  type IngestionStateReader,
+  type StoredIngestionState,
+} from "./ingestion-state-types";
 export { InMemoryImmutableObjectStore, InMemoryIngestionLedger } from "./persistence-fakes";
 export {
   ProviderBatchAdapterError,
@@ -54,6 +67,7 @@ interface RequestServices {
   instrumentCatalog?: InstrumentCatalogProvider;
   providerBatchInput?: ProviderBatchValidationInputProvider;
   providerBatchAdapter?: ProviderBatchAdapter;
+  ingestionState?: IngestionStateReader;
 }
 
 function isNonEmptyString(value: unknown): value is string {
@@ -97,6 +111,14 @@ export function handleRequest(
       services.providerBatchInput,
       services.providerBatchAdapter,
     );
+  }
+
+  if (url.pathname === "/api/v1/ingestion-state" || url.pathname === "/api/v1/ingestion-state/") {
+    const database = hasMethod(env.DB, "prepare") ? env.DB : undefined;
+    const reader =
+      services.ingestionState ??
+      (database === undefined ? undefined : new D1IngestionStateReader(database));
+    return handleIngestionStateRequest(request, requestId, reader, services.now);
   }
 
   if (url.pathname === "/api/v1/health") {
