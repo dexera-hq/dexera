@@ -186,8 +186,8 @@ export class D1IngestionLedger implements IngestionLedger {
             this.database
               .prepare(
                 `INSERT INTO ingestion_attempt_observations
-                  (attempt_id, schema_version, data_through_at)
-                 VALUES (?, ?, ?)`,
+                  (attempt_id, schema_version, data_through_at, data_through_basis)
+                 VALUES (?, ?, ?, 'observed')`,
               )
               .bind(attempt.attemptId, attempt.schemaVersion, attempt.dataThroughAt),
           ]),

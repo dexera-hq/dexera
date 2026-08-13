@@ -110,14 +110,17 @@ await withTemporaryDatabase("dexera-d1-coverage-", (database) => {
   assertIngestionLedgerSchema(database);
   assert.deepEqual(
     database.queryRows(
-      "SELECT attempt_id, data_through_at FROM ingestion_attempt_observations ORDER BY attempt_id",
+      `SELECT attempt_id, data_through_at, data_through_basis
+       FROM ingestion_attempt_observations ORDER BY attempt_id`,
     ),
     [
       {
         attempt_id: "attempt:pre-coverage:1",
         // The grade was `fresh`, so the earliest observation end it can represent is the
-        // normalization instant minus the policy's 120-second fresh window.
+        // normalization instant minus the policy's 120-second fresh window, and it is
+        // published as a bound rather than an observation.
         data_through_at: "2026-08-12T07:58:02.000Z",
+        data_through_basis: "estimated_lower_bound",
       },
     ],
   );

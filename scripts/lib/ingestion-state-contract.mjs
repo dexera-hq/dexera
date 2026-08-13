@@ -12,6 +12,7 @@ const lastGood = {
   completed_at: COMPLETED_AT,
   normalized_at: COMPLETED_AT,
   data_through_at: COMPLETED_AT,
+  data_through_basis: "observed",
   batch_id: "batch:contract:1",
   source_id: "fixture:licensed-safe:synthetic-fx-v1",
   source_batch_id: "source-batch:contract:1",
@@ -72,6 +73,71 @@ const cases = [
       state: "degraded",
       degraded_reasons: ["PERSISTENCE_FAILURE"],
       latest_attempt: attempt("failed", { failure_code: "OBJECT_STORE_UNAVAILABLE" }),
+    },
+  ],
+  [
+    "unknown coverage reported as such",
+    true,
+    {
+      state: "degraded",
+      degraded_reasons: ["STALE", "COVERAGE_UNKNOWN"],
+      last_good: {
+        ...lastGood,
+        freshness: "stale",
+        data_through_at: undefined,
+        data_through_basis: "unknown",
+      },
+      latest_attempt: attempt("accepted"),
+    },
+  ],
+  [
+    "unknown coverage carrying a timestamp anyway",
+    false,
+    {
+      state: "degraded",
+      degraded_reasons: ["STALE", "COVERAGE_UNKNOWN"],
+      last_good: { ...lastGood, freshness: "stale", data_through_basis: "unknown" },
+      latest_attempt: attempt("accepted"),
+    },
+  ],
+  [
+    "unknown coverage without its reason",
+    false,
+    {
+      state: "degraded",
+      degraded_reasons: ["STALE"],
+      last_good: {
+        ...lastGood,
+        freshness: "stale",
+        data_through_at: undefined,
+        data_through_basis: "unknown",
+      },
+      latest_attempt: attempt("accepted"),
+    },
+  ],
+  [
+    "ready on an unknown anchor",
+    false,
+    {
+      state: "ready",
+      degraded_reasons: [],
+      last_good: { ...lastGood, data_through_at: undefined, data_through_basis: "unknown" },
+      latest_attempt: attempt("accepted"),
+    },
+  ],
+  [
+    "ungraded batch claiming an observed anchor",
+    false,
+    {
+      state: "degraded",
+      degraded_reasons: ["EMPTY", "MARKET_CLOSED"],
+      last_good: {
+        ...lastGood,
+        freshness: "not_applicable",
+        completeness: "empty",
+        availability: "market_closed",
+      },
+      latest_attempt: attempt("accepted"),
     },
   ],
   [

@@ -31,7 +31,7 @@ function lastGood(overrides: Partial<StoredLastGood> = {}): StoredLastGood {
     attemptId: "attempt:complete:1",
     completedAt: LAST_GOOD_AT,
     normalizedAt: LAST_GOOD_AT,
-    dataThroughAt: LAST_GOOD_AT,
+    dataThrough: { basis: "observed", at: LAST_GOOD_AT },
     batchId: "batch:synthetic:1",
     sourceId: "fixture:licensed-safe:synthetic-fx-v1",
     sourceBatchId: "source-batch:synthetic:1",
@@ -104,6 +104,7 @@ describe("ingestion state route", () => {
       completed_at: LAST_GOOD_AT,
       normalized_at: LAST_GOOD_AT,
       data_through_at: LAST_GOOD_AT,
+      data_through_basis: "observed",
       batch_id: "batch:synthetic:1",
       source_id: "fixture:licensed-safe:synthetic-fx-v1",
       source_batch_id: "source-batch:synthetic:1",
@@ -167,7 +168,7 @@ describe("ingestion state route", () => {
     const { body } = await get(
       reader({
         lastGood: lastGood({
-          dataThroughAt: undefined,
+          dataThrough: { basis: "not_applicable" },
           availability: "market_closed",
           completeness: "empty",
           freshness: "not_applicable",
@@ -231,7 +232,7 @@ describe("ingestion state route", () => {
         lastGood: lastGood({
           completedAt: "2026-08-11T09:00:00.000Z",
           normalizedAt: "2026-08-11T09:00:00.000Z",
-          dataThroughAt: "2026-08-11T09:00:00.000Z",
+          dataThrough: { basis: "observed", at: "2026-08-11T09:00:00.000Z" },
           freshness: "fresh",
         }),
         latestAttempt: latestAttempt({ completedAt: "2026-08-11T09:00:00.000Z" }),
@@ -242,13 +243,52 @@ describe("ingestion state route", () => {
     expect(body.last_good?.freshness).toBe("stale");
   });
 
+  it("never claims readiness when the observation anchor is unknown", async () => {
+    // A batch accepted before coverage existed whose grade admits no safe reconstruction.
+    const { body } = await get(
+      reader({
+        lastGood: lastGood({ dataThrough: { basis: "unknown" }, freshness: "stale" }),
+        latestAttempt: latestAttempt(),
+      }),
+    );
+    expect(body.state).toBe("degraded");
+    expect(body.degraded_reasons).toEqual(["STALE", "COVERAGE_UNKNOWN"]);
+    expect(body.last_good?.data_through_basis).toBe("unknown");
+    expect(body.last_good).not.toHaveProperty("data_through_at");
+  });
+
+  it("does not re-grade freshness from an unknown anchor", async () => {
+    const { body } = await get(
+      reader({
+        lastGood: lastGood({ dataThrough: { basis: "unknown" }, freshness: "delayed" }),
+        latestAttempt: latestAttempt(),
+      }),
+    );
+    // The stored grade is reported as-is; elapsed time cannot be measured without an anchor.
+    expect(body.last_good?.freshness).toBe("delayed");
+    expect(body.degraded_reasons).toEqual(["DELAYED", "COVERAGE_UNKNOWN"]);
+  });
+
+  it("marks a reconstructed anchor as a bound rather than an observation", async () => {
+    const { body } = await get(
+      reader({
+        lastGood: lastGood({
+          dataThrough: { basis: "estimated_lower_bound", at: "2026-08-12T08:59:30.000Z" },
+        }),
+        latestAttempt: latestAttempt(),
+      }),
+    );
+    expect(body.last_good?.data_through_basis).toBe("estimated_lower_bound");
+    expect(body.state).toBe("ready");
+  });
+
   it("ages the batch from its observations, not from normalization or commit", async () => {
     // The reviewed regression: observations end 135s before the read while normalization and
     // commit are only seconds old, so anchoring on either would still report fresh.
     const { body } = await get(
       reader({
         lastGood: lastGood({
-          dataThroughAt: "2026-08-12T08:57:45.000Z",
+          dataThrough: { basis: "observed", at: "2026-08-12T08:57:45.000Z" },
           normalizedAt: "2026-08-12T08:59:30.000Z",
           completedAt: "2026-08-12T08:59:50.000Z",
         }),
@@ -266,7 +306,7 @@ describe("ingestion state route", () => {
         lastGood: lastGood({
           completedAt: "2026-08-12T08:55:00.000Z",
           normalizedAt: "2026-08-12T08:55:00.000Z",
-          dataThroughAt: "2026-08-12T08:55:00.000Z",
+          dataThrough: { basis: "observed", at: "2026-08-12T08:55:00.000Z" },
         }),
         latestAttempt: latestAttempt({ completedAt: "2026-08-12T08:55:00.000Z" }),
       }),
@@ -281,7 +321,7 @@ describe("ingestion state route", () => {
         lastGood: lastGood({
           completedAt: "2026-08-11T09:00:00.000Z",
           normalizedAt: "2026-08-11T09:00:00.000Z",
-          dataThroughAt: undefined,
+          dataThrough: { basis: "not_applicable" },
           availability: "market_closed",
           completeness: "empty",
           freshness: "not_applicable",
@@ -314,6 +354,7 @@ describe("ingestion state route", () => {
       "completeness",
       "counts",
       "data_through_at",
+      "data_through_basis",
       "finding_codes",
       "freshness",
       "manifest",

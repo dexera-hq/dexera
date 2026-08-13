@@ -72,6 +72,122 @@
       {
         "if": {
           "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_basis"],
+              "properties": {
+                "data_through_basis": {
+                  "enum": ["observed", "estimated_lower_bound"]
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_at"]
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_basis"],
+              "properties": {
+                "data_through_basis": {
+                  "enum": ["unknown", "not_applicable"]
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "not": {
+                "required": ["data_through_at"]
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["freshness"],
+              "properties": {
+                "freshness": {
+                  "enum": ["not_applicable"]
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_basis"],
+              "properties": {
+                "data_through_basis": {
+                  "enum": ["not_applicable"]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["freshness"],
+              "properties": {
+                "freshness": {
+                  "enum": ["fresh", "delayed", "stale"]
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_basis"],
+              "properties": {
+                "data_through_basis": {
+                  "enum": ["observed", "estimated_lower_bound", "unknown"]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
           "required": ["state"],
           "properties": {
             "state": {
@@ -94,7 +210,7 @@
             },
             "last_good": {
               "type": "object",
-              "required": ["freshness", "completeness", "availability"],
+              "required": ["freshness", "completeness", "availability", "data_through_basis"],
               "properties": {
                 "freshness": {
                   "enum": ["fresh", "not_applicable"]
@@ -104,6 +220,9 @@
                 },
                 "availability": {
                   "const": "available"
+                },
+                "data_through_basis": {
+                  "enum": ["observed", "estimated_lower_bound", "not_applicable"]
                 }
               }
             }
@@ -757,6 +876,85 @@
             }
           }
         }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "COVERAGE_UNKNOWN"
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_basis"],
+              "properties": {
+                "data_through_basis": {
+                  "const": "unknown"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "required": ["last_good"],
+          "properties": {
+            "last_good": {
+              "type": "object",
+              "required": ["data_through_basis"],
+              "properties": {
+                "data_through_basis": {
+                  "const": "unknown"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["degraded_reasons"],
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "contains": {
+                "const": "COVERAGE_UNKNOWN"
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "type": "object",
+          "not": {
+            "required": ["last_good"]
+          }
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "degraded_reasons": {
+              "type": "array",
+              "not": {
+                "contains": {
+                  "const": "COVERAGE_UNKNOWN"
+                }
+              }
+            }
+          }
+        }
       }
     ]
   },
@@ -780,7 +978,7 @@
     },
     "degraded_reasons": {
       "type": "array",
-      "maxItems": 9,
+      "maxItems": 10,
       "uniqueItems": true,
       "items": {
         "type": "string",
@@ -793,6 +991,7 @@
           "UNAVAILABLE",
           "QUARANTINED",
           "REJECTED",
+          "COVERAGE_UNKNOWN",
           "PERSISTENCE_FAILURE"
         ]
       }
@@ -800,22 +999,6 @@
     "last_good": {
       "type": "object",
       "additionalProperties": false,
-      "if": {
-        "required": ["freshness"],
-        "properties": {
-          "freshness": {
-            "const": "not_applicable"
-          }
-        }
-      },
-      "then": {
-        "not": {
-          "required": ["data_through_at"]
-        }
-      },
-      "else": {
-        "required": ["data_through_at"]
-      },
       "required": [
         "attempt_id",
         "completed_at",
@@ -828,7 +1011,8 @@
         "freshness",
         "counts",
         "manifest",
-        "finding_codes"
+        "finding_codes",
+        "data_through_basis"
       ],
       "properties": {
         "attempt_id": {
@@ -849,6 +1033,10 @@
           "type": "string",
           "format": "date-time",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+        },
+        "data_through_basis": {
+          "type": "string",
+          "enum": ["observed", "estimated_lower_bound", "unknown", "not_applicable"]
         },
         "batch_id": {
           "type": "string",

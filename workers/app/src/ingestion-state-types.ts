@@ -6,6 +6,11 @@ import type {
 
 export type IngestionStreamId = IngestionState["stream_id"];
 export type DegradedReason = IngestionState["degraded_reasons"][number];
+export type DataThroughBasis = "observed" | "estimated_lower_bound";
+
+export type DataThroughCoverage =
+  { basis: DataThroughBasis; at: string } | { basis: "unknown" } | { basis: "not_applicable" };
+
 export type AttemptOutcome = "accepted" | "failed" | "quarantined" | "rejected";
 
 /** Contract-safe manifest lineage. The R2 object key stays out of operator responses. */
@@ -27,10 +32,11 @@ export interface StoredLastGood {
   /** When the batch was normalized: the instant its freshness was graded at ingest. */
   normalizedAt: string;
   /**
-   * Oldest observation end the batch covers. Absent only when it carries no usable bars,
-   * which is exactly when its freshness is `not_applicable`.
+   * Oldest observation end the batch covers, with how that instant was established.
+   * `unknown` means the ledger holds no anchor for a graded batch, so freshness cannot be
+   * re-graded and must not be presented as current.
    */
-  dataThroughAt?: string;
+  dataThrough: DataThroughCoverage;
   batchId: string;
   sourceId: string;
   sourceBatchId: string;

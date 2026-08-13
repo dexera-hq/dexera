@@ -67,16 +67,13 @@ function observedFreshnessOf(
   lastGood: StoredLastGood,
   observedAt: Date,
 ): StoredLastGood["freshness"] {
-  if (
-    lastGood.freshness === "not_applicable" ||
-    lastGood.availability !== "available" ||
-    lastGood.dataThroughAt === undefined
-  ) {
-    // Market-closed and unavailable batches legitimately stop producing observations; their
-    // own reasons already describe them, so elapsed time must not be read as decay.
+  const coverage = lastGood.dataThrough;
+  if (lastGood.availability !== "available" || !("at" in coverage)) {
+    // Market-closed and unavailable batches legitimately stop producing observations, and an
+    // unknown anchor cannot be re-graded at all, so elapsed time must not be read as decay.
     return lastGood.freshness;
   }
-  const ageSeconds = (observedAt.getTime() - new Date(lastGood.dataThroughAt).getTime()) / 1000;
+  const ageSeconds = (observedAt.getTime() - new Date(coverage.at).getTime()) / 1000;
   if (ageSeconds > freshnessPolicy.delayed_max_age_seconds) {
     return "stale";
   }
@@ -121,6 +118,10 @@ function degradedReasons(state: StoredIngestionState, observedAt: Date): Degrade
   if (latestAttempt?.outcome === "rejected") {
     reasons.push("REJECTED");
   }
+  // An unknown anchor means freshness cannot be re-graded, so readiness must never be claimed.
+  if (lastGood?.dataThrough.basis === "unknown") {
+    reasons.push("COVERAGE_UNKNOWN");
+  }
   if (latestAttempt?.outcome === "failed") {
     reasons.push("PERSISTENCE_FAILURE");
   }
@@ -136,7 +137,8 @@ function lastGoodPayload(
     attempt_id: lastGood.attemptId,
     completed_at: lastGood.completedAt,
     normalized_at: lastGood.normalizedAt,
-    ...(lastGood.dataThroughAt === undefined ? {} : { data_through_at: lastGood.dataThroughAt }),
+    ...("at" in lastGood.dataThrough ? { data_through_at: lastGood.dataThrough.at } : {}),
+    data_through_basis: lastGood.dataThrough.basis,
     batch_id: lastGood.batchId,
     source_id: lastGood.sourceId,
     source_batch_id: lastGood.sourceBatchId,
@@ -170,6 +172,19 @@ function latestAttemptPayload(
   };
 }
 
+/** The published basis and timestamp must agree, and an anchor is required to claim one. */
+function hasAnchorWhenClaimed(lastGood: NonNullable<IngestionState["last_good"]>): boolean {
+  const anchored =
+    lastGood.data_through_basis === "observed" ||
+    lastGood.data_through_basis === "estimated_lower_bound";
+  if (anchored !== (lastGood.data_through_at !== undefined)) {
+    return false;
+  }
+  return (
+    (lastGood.freshness === "not_applicable") === (lastGood.data_through_basis === "not_applicable")
+  );
+}
+
 function isValidLastGood(lastGood: NonNullable<IngestionState["last_good"]>): boolean {
   const { counts } = lastGood;
   return (
@@ -180,7 +195,7 @@ function isValidLastGood(lastGood: NonNullable<IngestionState["last_good"]>): bo
     (lastGood.data_through_at === undefined ||
       (isCanonicalTimestamp(lastGood.data_through_at) &&
         lastGood.data_through_at <= lastGood.normalized_at)) &&
-    (lastGood.freshness === "not_applicable") === (lastGood.data_through_at === undefined) &&
+    hasAnchorWhenClaimed(lastGood) &&
     BATCH_ID_PATTERN.test(lastGood.batch_id) &&
     SOURCE_ID_PATTERN.test(lastGood.source_id) &&
     SOURCE_BATCH_ID_PATTERN.test(lastGood.source_batch_id) &&

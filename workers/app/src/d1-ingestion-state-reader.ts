@@ -2,6 +2,8 @@ import { PROVIDER_BATCH_FINDING_CODES } from "../../../contracts/generated/types
 import type { ProviderBatchFindingCode } from "../../../contracts/generated/typescript/contracts";
 import type {
   AttemptOutcome,
+  DataThroughBasis,
+  DataThroughCoverage,
   IngestionStateReader,
   StoredIngestionState,
   StoredLastGood,
@@ -16,6 +18,7 @@ interface LastGoodRow {
   completed_at: string;
   normalized_at: string | null;
   data_through_at: string | null;
+  data_through_basis: DataThroughBasis | null;
   batch_id: string | null;
   source_id: string | null;
   source_batch_id: string | null;
@@ -73,6 +76,24 @@ function manifestReference(row: LastGoodRow): StoredManifestReference {
   };
 }
 
+/**
+ * A graded batch accepted before coverage existed has no anchor and no safe reconstruction,
+ * so it is reported as unknown rather than failing the read or inventing an instant.
+ */
+function coverageOf(
+  freshness: NonNullable<LastGoodRow["freshness"]>,
+  at: string | null,
+  basis: DataThroughBasis | null,
+): DataThroughCoverage {
+  if (freshness === "not_applicable") {
+    return { basis: "not_applicable" };
+  }
+  if (at === null || basis === null) {
+    return { basis: "unknown" };
+  }
+  return { basis, at };
+}
+
 function lastGood(row: LastGoodRow, findingCodes: ProviderBatchFindingCode[]): StoredLastGood {
   const {
     availability,
@@ -83,6 +104,7 @@ function lastGood(row: LastGoodRow, findingCodes: ProviderBatchFindingCode[]): S
     normalized_bar_count,
     normalized_at,
     data_through_at,
+    data_through_basis,
     batch_id,
     source_id,
     source_batch_id,
@@ -105,14 +127,12 @@ function lastGood(row: LastGoodRow, findingCodes: ProviderBatchFindingCode[]): S
   ) {
     throw new IngestionStateContractError("accepted attempt has incomplete batch lineage");
   }
-  if (freshness !== "not_applicable" && data_through_at === null) {
-    throw new IngestionStateContractError("graded attempt has no observation coverage");
-  }
+
   return {
     attemptId: row.attempt_id,
     completedAt: row.completed_at,
     normalizedAt: normalized_at,
-    ...(data_through_at === null ? {} : { dataThroughAt: data_through_at }),
+    dataThrough: coverageOf(freshness, data_through_at, data_through_basis),
     batchId: batch_id,
     sourceId: source_id,
     sourceBatchId: source_batch_id,
@@ -174,7 +194,8 @@ export class D1IngestionStateReader implements IngestionStateReader {
         this.database
           .prepare(
             `SELECT accepted.attempt_id, accepted.completed_at, accepted.normalized_at,
-                    coverage.data_through_at, accepted.batch_id,
+                    coverage.data_through_at, coverage.data_through_basis,
+                    accepted.batch_id,
                     accepted.source_id, accepted.source_batch_id, accepted.availability,
                     accepted.completeness, accepted.freshness, accepted.expected_instrument_count,
                     accepted.accepted_instrument_count, accepted.normalized_bar_count,
