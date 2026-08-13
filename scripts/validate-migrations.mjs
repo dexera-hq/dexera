@@ -25,6 +25,7 @@ assert.deepEqual(ledgerMigrations, [
   "20260812000000_ingestion_attempts.sql",
   "20260812000100_ingestion_findings.sql",
   "20260812000200_ingestion_current_pointers.sql",
+  "20260812000300_ingestion_attempt_observations.sql",
 ]);
 
 async function withTemporaryDatabase(prefix, validate) {
@@ -65,6 +66,7 @@ await withTemporaryDatabase("dexera-d1-upgrade-", (database) => {
     [
       { component: "application", schema_version: "1.0.0" },
       { component: "ingestion_ledger", schema_version: "1.0.0" },
+      { component: "ingestion_observations", schema_version: "1.0.0" },
       { component: "representative_existing_component", schema_version: "1.0.0" },
     ],
   );

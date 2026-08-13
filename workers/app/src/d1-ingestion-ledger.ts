@@ -180,6 +180,17 @@ export class D1IngestionLedger implements IngestionLedger {
           nullable(manifest?.created_at),
           nullable(manifest?.supersedes),
         ),
+      ...(attempt.dataThroughAt === undefined
+        ? []
+        : [
+            this.database
+              .prepare(
+                `INSERT INTO ingestion_attempt_observations
+                  (attempt_id, schema_version, data_through_at)
+                 VALUES (?, ?, ?)`,
+              )
+              .bind(attempt.attemptId, attempt.schemaVersion, attempt.dataThroughAt),
+          ]),
       ...commit.findings.map((finding) =>
         this.database
           .prepare(

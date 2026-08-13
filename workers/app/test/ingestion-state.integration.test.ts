@@ -143,6 +143,19 @@ describe("ingestion state route over local D1", () => {
     expect(JSON.stringify(state)).not.toContain("v1/");
   });
 
+  it("ages the retained batch from its observations, not from ingestion timing", async () => {
+    // The reviewed regression, end to end: the fixture's newest bar ends at 08:03:00 and it
+    // normalizes at 08:03:30. A read at 08:05:15 is 105s after normalization but 135s after
+    // the observations, so the policy's 120s fresh window has already elapsed.
+    await persistAccepted();
+    const state = await readState("2026-08-12T08:05:15.000Z");
+
+    expect(state.last_good?.data_through_at).toBe("2026-08-12T08:03:00.000Z");
+    expect(state.last_good?.freshness).toBe("delayed");
+    expect(state.degraded_reasons).toEqual(["DELAYED"]);
+    expect(state.state).toBe("degraded");
+  });
+
   it("never refreshes the last-good timestamp when a later attempt fails", async () => {
     await persistAccepted();
     await insertAttempt({

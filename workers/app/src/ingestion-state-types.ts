@@ -26,6 +26,11 @@ export interface StoredLastGood {
   completedAt: string;
   /** When the batch was normalized: the instant its freshness was graded at ingest. */
   normalizedAt: string;
+  /**
+   * Oldest observation end the batch covers. Absent only when it carries no usable bars,
+   * which is exactly when its freshness is `not_applicable`.
+   */
+  dataThroughAt?: string;
   batchId: string;
   sourceId: string;
   sourceBatchId: string;

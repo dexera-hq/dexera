@@ -31,6 +31,7 @@ function lastGood(overrides: Partial<StoredLastGood> = {}): StoredLastGood {
     attemptId: "attempt:complete:1",
     completedAt: LAST_GOOD_AT,
     normalizedAt: LAST_GOOD_AT,
+    dataThroughAt: LAST_GOOD_AT,
     batchId: "batch:synthetic:1",
     sourceId: "fixture:licensed-safe:synthetic-fx-v1",
     sourceBatchId: "source-batch:synthetic:1",
@@ -102,6 +103,7 @@ describe("ingestion state route", () => {
       attempt_id: "attempt:complete:1",
       completed_at: LAST_GOOD_AT,
       normalized_at: LAST_GOOD_AT,
+      data_through_at: LAST_GOOD_AT,
       batch_id: "batch:synthetic:1",
       source_id: "fixture:licensed-safe:synthetic-fx-v1",
       source_batch_id: "source-batch:synthetic:1",
@@ -165,6 +167,7 @@ describe("ingestion state route", () => {
     const { body } = await get(
       reader({
         lastGood: lastGood({
+          dataThroughAt: undefined,
           availability: "market_closed",
           completeness: "empty",
           freshness: "not_applicable",
@@ -228,6 +231,7 @@ describe("ingestion state route", () => {
         lastGood: lastGood({
           completedAt: "2026-08-11T09:00:00.000Z",
           normalizedAt: "2026-08-11T09:00:00.000Z",
+          dataThroughAt: "2026-08-11T09:00:00.000Z",
           freshness: "fresh",
         }),
         latestAttempt: latestAttempt({ completedAt: "2026-08-11T09:00:00.000Z" }),
@@ -238,13 +242,14 @@ describe("ingestion state route", () => {
     expect(body.last_good?.freshness).toBe("stale");
   });
 
-  it("ages the batch from normalization rather than from ingestion completion", async () => {
-    // Normalized 5 minutes before the read but only committed 10 seconds before it: anchoring
-    // on the commit instant would still call this fresh.
+  it("ages the batch from its observations, not from normalization or commit", async () => {
+    // The reviewed regression: observations end 135s before the read while normalization and
+    // commit are only seconds old, so anchoring on either would still report fresh.
     const { body } = await get(
       reader({
         lastGood: lastGood({
-          normalizedAt: "2026-08-12T08:55:00.000Z",
+          dataThroughAt: "2026-08-12T08:57:45.000Z",
+          normalizedAt: "2026-08-12T08:59:30.000Z",
           completedAt: "2026-08-12T08:59:50.000Z",
         }),
         latestAttempt: latestAttempt({ completedAt: "2026-08-12T08:59:50.000Z" }),
@@ -261,6 +266,7 @@ describe("ingestion state route", () => {
         lastGood: lastGood({
           completedAt: "2026-08-12T08:55:00.000Z",
           normalizedAt: "2026-08-12T08:55:00.000Z",
+          dataThroughAt: "2026-08-12T08:55:00.000Z",
         }),
         latestAttempt: latestAttempt({ completedAt: "2026-08-12T08:55:00.000Z" }),
       }),
@@ -275,6 +281,7 @@ describe("ingestion state route", () => {
         lastGood: lastGood({
           completedAt: "2026-08-11T09:00:00.000Z",
           normalizedAt: "2026-08-11T09:00:00.000Z",
+          dataThroughAt: undefined,
           availability: "market_closed",
           completeness: "empty",
           freshness: "not_applicable",
@@ -306,6 +313,7 @@ describe("ingestion state route", () => {
       "completed_at",
       "completeness",
       "counts",
+      "data_through_at",
       "finding_codes",
       "freshness",
       "manifest",

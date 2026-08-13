@@ -59,21 +59,24 @@ function areKnownFindingCodes(codes: ProviderBatchFindingCode[]): boolean {
  * at ingest and is immutable, so a stalled pipeline that never records another attempt would
  * otherwise keep reporting the freshness it had when it was still alive.
  *
- * The age is measured from `normalized_at`, the instant ingest graded the batch against its
- * newest bar. That anchor still trails the observations themselves, so this can only
- * understate age by the ingest grading margin, never overstate it. Measuring from the
- * observation instant itself would require the ledger to persist a data-through timestamp.
+ * The age is measured from `data_through_at`, the oldest observation end the batch covers,
+ * which is the anchor normalization itself grades against. Measuring from normalization or
+ * commit time would hide the gap between the newest observation and its ingestion.
  */
 function observedFreshnessOf(
   lastGood: StoredLastGood,
   observedAt: Date,
 ): StoredLastGood["freshness"] {
-  if (lastGood.freshness === "not_applicable" || lastGood.availability !== "available") {
+  if (
+    lastGood.freshness === "not_applicable" ||
+    lastGood.availability !== "available" ||
+    lastGood.dataThroughAt === undefined
+  ) {
     // Market-closed and unavailable batches legitimately stop producing observations; their
     // own reasons already describe them, so elapsed time must not be read as decay.
     return lastGood.freshness;
   }
-  const ageSeconds = (observedAt.getTime() - new Date(lastGood.normalizedAt).getTime()) / 1000;
+  const ageSeconds = (observedAt.getTime() - new Date(lastGood.dataThroughAt).getTime()) / 1000;
   if (ageSeconds > freshnessPolicy.delayed_max_age_seconds) {
     return "stale";
   }
@@ -133,6 +136,7 @@ function lastGoodPayload(
     attempt_id: lastGood.attemptId,
     completed_at: lastGood.completedAt,
     normalized_at: lastGood.normalizedAt,
+    ...(lastGood.dataThroughAt === undefined ? {} : { data_through_at: lastGood.dataThroughAt }),
     batch_id: lastGood.batchId,
     source_id: lastGood.sourceId,
     source_batch_id: lastGood.sourceBatchId,
@@ -173,6 +177,10 @@ function isValidLastGood(lastGood: NonNullable<IngestionState["last_good"]>): bo
     isCanonicalTimestamp(lastGood.completed_at) &&
     isCanonicalTimestamp(lastGood.normalized_at) &&
     lastGood.normalized_at <= lastGood.completed_at &&
+    (lastGood.data_through_at === undefined ||
+      (isCanonicalTimestamp(lastGood.data_through_at) &&
+        lastGood.data_through_at <= lastGood.normalized_at)) &&
+    (lastGood.freshness === "not_applicable") === (lastGood.data_through_at === undefined) &&
     BATCH_ID_PATTERN.test(lastGood.batch_id) &&
     SOURCE_ID_PATTERN.test(lastGood.source_id) &&
     SOURCE_BATCH_ID_PATTERN.test(lastGood.source_batch_id) &&

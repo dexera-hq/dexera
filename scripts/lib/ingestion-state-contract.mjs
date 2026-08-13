@@ -11,6 +11,7 @@ const lastGood = {
   attempt_id: "attempt:contract:1",
   completed_at: COMPLETED_AT,
   normalized_at: COMPLETED_AT,
+  data_through_at: COMPLETED_AT,
   batch_id: "batch:contract:1",
   source_id: "fixture:licensed-safe:synthetic-fx-v1",
   source_batch_id: "source-batch:contract:1",
@@ -109,6 +110,75 @@ const cases = [
     },
   ],
   [
+    "ready with a failed latest attempt",
+    false,
+    {
+      state: "ready",
+      degraded_reasons: [],
+      last_good: lastGood,
+      latest_attempt: attempt("failed", { failure_code: "LEDGER_UNAVAILABLE" }),
+    },
+  ],
+  [
+    "ready with stale last-good data",
+    false,
+    {
+      state: "ready",
+      degraded_reasons: [],
+      last_good: { ...lastGood, freshness: "stale" },
+      latest_attempt: attempt("accepted"),
+    },
+  ],
+  [
+    "persistence failure alongside an accepted latest attempt",
+    false,
+    {
+      state: "degraded",
+      degraded_reasons: ["PERSISTENCE_FAILURE"],
+      last_good: lastGood,
+      latest_attempt: attempt("accepted"),
+    },
+  ],
+  [
+    "quarantine reason missing for a quarantined attempt",
+    false,
+    {
+      state: "degraded",
+      degraded_reasons: ["STALE"],
+      last_good: { ...lastGood, freshness: "stale" },
+      latest_attempt: attempt("quarantined"),
+    },
+  ],
+  [
+    "stale reason without a retained batch",
+    false,
+    {
+      state: "degraded",
+      degraded_reasons: ["STALE", "PERSISTENCE_FAILURE"],
+      latest_attempt: attempt("failed", { failure_code: "LEDGER_UNAVAILABLE" }),
+    },
+  ],
+  [
+    "stale reason disagreeing with last-good freshness",
+    false,
+    {
+      state: "degraded",
+      degraded_reasons: ["STALE"],
+      last_good: lastGood,
+      latest_attempt: attempt("accepted"),
+    },
+  ],
+  [
+    "graded batch without observation coverage",
+    false,
+    {
+      state: "ready",
+      degraded_reasons: [],
+      last_good: { ...lastGood, data_through_at: undefined },
+      latest_attempt: attempt("accepted"),
+    },
+  ],
+  [
     "failed attempt without a failure code",
     false,
     {
@@ -124,7 +194,7 @@ const cases = [
     {
       state: "degraded",
       degraded_reasons: ["STALE"],
-      last_good: lastGood,
+      last_good: { ...lastGood, freshness: "stale" },
       latest_attempt: attempt("accepted", { failure_code: "LEDGER_UNAVAILABLE" }),
     },
   ],

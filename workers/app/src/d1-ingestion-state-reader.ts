@@ -15,6 +15,7 @@ interface LastGoodRow {
   attempt_id: string;
   completed_at: string;
   normalized_at: string | null;
+  data_through_at: string | null;
   batch_id: string | null;
   source_id: string | null;
   source_batch_id: string | null;
@@ -81,6 +82,7 @@ function lastGood(row: LastGoodRow, findingCodes: ProviderBatchFindingCode[]): S
     accepted_instrument_count,
     normalized_bar_count,
     normalized_at,
+    data_through_at,
     batch_id,
     source_id,
     source_batch_id,
@@ -103,10 +105,14 @@ function lastGood(row: LastGoodRow, findingCodes: ProviderBatchFindingCode[]): S
   ) {
     throw new IngestionStateContractError("accepted attempt has incomplete batch lineage");
   }
+  if (freshness !== "not_applicable" && data_through_at === null) {
+    throw new IngestionStateContractError("graded attempt has no observation coverage");
+  }
   return {
     attemptId: row.attempt_id,
     completedAt: row.completed_at,
     normalizedAt: normalized_at,
+    ...(data_through_at === null ? {} : { dataThroughAt: data_through_at }),
     batchId: batch_id,
     sourceId: source_id,
     sourceBatchId: source_batch_id,
@@ -168,7 +174,7 @@ export class D1IngestionStateReader implements IngestionStateReader {
         this.database
           .prepare(
             `SELECT accepted.attempt_id, accepted.completed_at, accepted.normalized_at,
-                    accepted.batch_id,
+                    coverage.data_through_at, accepted.batch_id,
                     accepted.source_id, accepted.source_batch_id, accepted.availability,
                     accepted.completeness, accepted.freshness, accepted.expected_instrument_count,
                     accepted.accepted_instrument_count, accepted.normalized_bar_count,
@@ -177,6 +183,8 @@ export class D1IngestionStateReader implements IngestionStateReader {
              FROM ingestion_current_pointers AS pointer
              JOIN ingestion_attempts AS accepted
                ON accepted.attempt_id = pointer.accepted_attempt_id
+             LEFT JOIN ingestion_attempt_observations AS coverage
+               ON coverage.attempt_id = accepted.attempt_id
              WHERE pointer.stream_id = ?`,
           )
           .bind(streamId),
