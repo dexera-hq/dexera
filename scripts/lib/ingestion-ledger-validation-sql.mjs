@@ -16,6 +16,7 @@ export function acceptedAttempt({
   normalizedAt,
   revision = 1,
   supersedesManifestId,
+  freshness = "fresh",
   // Seeds that run before the coverage migration cannot reference its table yet.
   withCoverage = true,
 }) {
@@ -32,7 +33,7 @@ export function acceptedAttempt({
     "accepted",
     "available",
     "complete",
-    "fresh",
+    freshness,
     28,
     28,
     28,

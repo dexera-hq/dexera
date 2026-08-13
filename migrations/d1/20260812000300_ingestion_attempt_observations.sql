@@ -102,7 +102,9 @@ END;
 CREATE TRIGGER IF NOT EXISTS ingestion_current_pointers_require_coverage_update
 BEFORE UPDATE ON ingestion_current_pointers
 BEGIN
-  SELECT CASE WHEN EXISTS (
+  -- Only a genuine move is checked. Repeated advancement stays an idempotent no-op, so a
+  -- pointer left uncovered by the backfill remains serviceable instead of becoming unwritable.
+  SELECT CASE WHEN NEW.accepted_attempt_id <> OLD.accepted_attempt_id AND EXISTS (
     SELECT 1
     FROM ingestion_attempts AS accepted
     WHERE accepted.attempt_id = NEW.accepted_attempt_id

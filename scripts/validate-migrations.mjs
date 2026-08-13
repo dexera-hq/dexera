@@ -97,12 +97,26 @@ await withTemporaryDatabase("dexera-d1-coverage-", (database) => {
     "recording an accepted attempt before coverage existed",
   );
   database.execute(
+    acceptedAttempt({
+      attemptId: "attempt:pre-coverage-stale:1",
+      idempotencyKey: "ingest-universe:2026-08-12T08:01",
+      sourceBatchId: "source-batch:licensed-safe:20260812t0801z",
+      batchId: "batch:licensed-safe:20260812t0801z",
+      digest: "f".repeat(64),
+      completedAt: "2026-08-12T08:01:03.000Z",
+      normalizedAt: "2026-08-12T08:01:02.000Z",
+      freshness: "stale",
+      withCoverage: false,
+    }),
+    "recording a stale accepted attempt before coverage existed",
+  );
+  database.execute(
     `
       INSERT INTO ingestion_current_pointers
         (stream_id, schema_version, accepted_attempt_id, updated_at)
-      VALUES ('fx:universe', '1.0.0', 'attempt:pre-coverage:1', '2026-08-12T08:00:04.000Z');
+      VALUES ('fx:universe', '1.0.0', 'attempt:pre-coverage-stale:1', '2026-08-12T08:01:04.000Z');
     `,
-    "advancing the pointer before coverage existed",
+    "advancing the pointer to the stale attempt before coverage existed",
   );
 
   database.executeFile(coverageMigration);
@@ -123,6 +137,10 @@ await withTemporaryDatabase("dexera-d1-coverage-", (database) => {
         data_through_basis: "estimated_lower_bound",
       },
     ],
+  );
+  database.execute(
+    "UPDATE ingestion_current_pointers SET accepted_attempt_id = accepted_attempt_id, updated_at = updated_at WHERE stream_id = 'fx:universe'",
+    "treating repeated advancement of an uncovered stale pointer as a no-op",
   );
   database.expectFailure(
     `
