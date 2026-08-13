@@ -24,6 +24,8 @@ export interface StoredManifestReference {
 export interface StoredLastGood {
   attemptId: string;
   completedAt: string;
+  /** When the batch was normalized: the instant its freshness was graded at ingest. */
+  normalizedAt: string;
   batchId: string;
   sourceId: string;
   sourceBatchId: string;

@@ -14,6 +14,7 @@ import { PersistenceError } from "./persistence-types";
 interface LastGoodRow {
   attempt_id: string;
   completed_at: string;
+  normalized_at: string | null;
   batch_id: string | null;
   source_id: string | null;
   source_batch_id: string | null;
@@ -79,6 +80,7 @@ function lastGood(row: LastGoodRow, findingCodes: ProviderBatchFindingCode[]): S
     expected_instrument_count,
     accepted_instrument_count,
     normalized_bar_count,
+    normalized_at,
     batch_id,
     source_id,
     source_batch_id,
@@ -93,12 +95,18 @@ function lastGood(row: LastGoodRow, findingCodes: ProviderBatchFindingCode[]): S
   ) {
     throw new IngestionStateContractError("accepted attempt has no validation summary");
   }
-  if (batch_id === null || source_id === null || source_batch_id === null) {
+  if (
+    batch_id === null ||
+    source_id === null ||
+    source_batch_id === null ||
+    normalized_at === null
+  ) {
     throw new IngestionStateContractError("accepted attempt has incomplete batch lineage");
   }
   return {
     attemptId: row.attempt_id,
     completedAt: row.completed_at,
+    normalizedAt: normalized_at,
     batchId: batch_id,
     sourceId: source_id,
     sourceBatchId: source_batch_id,
@@ -159,7 +167,8 @@ export class D1IngestionStateReader implements IngestionStateReader {
       batched = await this.database.batch<Record<string, unknown>>([
         this.database
           .prepare(
-            `SELECT accepted.attempt_id, accepted.completed_at, accepted.batch_id,
+            `SELECT accepted.attempt_id, accepted.completed_at, accepted.normalized_at,
+                    accepted.batch_id,
                     accepted.source_id, accepted.source_batch_id, accepted.availability,
                     accepted.completeness, accepted.freshness, accepted.expected_instrument_count,
                     accepted.accepted_instrument_count, accepted.normalized_bar_count,

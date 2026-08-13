@@ -5,6 +5,28 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "stream_id", "observed_at", "state", "degraded_reasons"],
+  "if": { "required": ["state"], "properties": { "state": { "const": "no_history" } } },
+  "then": {
+    "not": { "anyOf": [{ "required": ["last_good"] }, { "required": ["latest_attempt"] }] },
+    "properties": { "degraded_reasons": { "type": "array", "maxItems": 0 } }
+  },
+  "else": {
+    "required": ["latest_attempt"],
+    "if": { "required": ["state"], "properties": { "state": { "const": "ready" } } },
+    "then": {
+      "required": ["last_good"],
+      "properties": { "degraded_reasons": { "type": "array", "maxItems": 0 } }
+    },
+    "else": {
+      "anyOf": [
+        {
+          "required": ["degraded_reasons"],
+          "properties": { "degraded_reasons": { "type": "array", "minItems": 1 } }
+        },
+        { "not": { "required": ["last_good"] } }
+      ]
+    }
+  },
   "properties": {
     "schema_version": { "type": "string", "const": "1.0.0" },
     "stream_id": { "type": "string", "pattern": "^fx:[a-z0-9][a-z0-9:.-]*$" },
@@ -39,6 +61,7 @@
       "required": [
         "attempt_id",
         "completed_at",
+        "normalized_at",
         "batch_id",
         "source_id",
         "source_batch_id",
@@ -52,6 +75,11 @@
       "properties": {
         "attempt_id": { "type": "string", "minLength": 1 },
         "completed_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+        },
+        "normalized_at": {
           "type": "string",
           "format": "date-time",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
@@ -127,6 +155,9 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["attempt_id", "outcome", "completed_at", "finding_codes"],
+      "if": { "required": ["outcome"], "properties": { "outcome": { "const": "failed" } } },
+      "then": { "required": ["failure_code"] },
+      "else": { "not": { "required": ["failure_code"] } },
       "properties": {
         "attempt_id": { "type": "string", "minLength": 1 },
         "outcome": {

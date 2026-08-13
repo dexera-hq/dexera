@@ -1,0 +1,147 @@
+const OBSERVED_AT = "2026-08-12T09:00:00.000Z";
+const COMPLETED_AT = "2026-08-12T08:59:30.000Z";
+
+const base = {
+  schema_version: "1.0.0",
+  stream_id: "fx:universe",
+  observed_at: OBSERVED_AT,
+};
+
+const lastGood = {
+  attempt_id: "attempt:contract:1",
+  completed_at: COMPLETED_AT,
+  normalized_at: COMPLETED_AT,
+  batch_id: "batch:contract:1",
+  source_id: "fixture:licensed-safe:synthetic-fx-v1",
+  source_batch_id: "source-batch:contract:1",
+  availability: "available",
+  completeness: "complete",
+  freshness: "fresh",
+  counts: { expected_instruments: 1, accepted_instruments: 1, normalized_bars: 1 },
+  manifest: {
+    id: `manifest:sha256:${"a".repeat(64)}`,
+    content_hash: `sha256:${"c".repeat(64)}`,
+    byte_length: 1,
+    revision: 1,
+  },
+  finding_codes: [],
+};
+
+function attempt(outcome, extra = {}) {
+  return {
+    attempt_id: "attempt:contract:1",
+    outcome,
+    completed_at: COMPLETED_AT,
+    finding_codes: [],
+    ...extra,
+  };
+}
+
+/**
+ * The published schema is the OpenAPI boundary, so it must reject documents the route can
+ * never emit. Independent `state`, `degraded_reasons`, `last_good`, and `latest_attempt`
+ * fields would otherwise admit contradictory ingestion states.
+ */
+const cases = [
+  [
+    "ready with both projections",
+    true,
+    {
+      state: "ready",
+      degraded_reasons: [],
+      last_good: lastGood,
+      latest_attempt: attempt("accepted"),
+    },
+  ],
+  ["no history without projections", true, { state: "no_history", degraded_reasons: [] }],
+  [
+    "degraded with a failure reason",
+    true,
+    {
+      state: "degraded",
+      degraded_reasons: ["PERSISTENCE_FAILURE"],
+      last_good: lastGood,
+      latest_attempt: attempt("failed", { failure_code: "LEDGER_UNAVAILABLE" }),
+    },
+  ],
+  [
+    "degraded before any batch was accepted",
+    true,
+    {
+      state: "degraded",
+      degraded_reasons: ["PERSISTENCE_FAILURE"],
+      latest_attempt: attempt("failed", { failure_code: "OBJECT_STORE_UNAVAILABLE" }),
+    },
+  ],
+  [
+    "ready without a retained batch",
+    false,
+    { state: "ready", degraded_reasons: [], latest_attempt: attempt("accepted") },
+  ],
+  [
+    "ready alongside degradation reasons",
+    false,
+    {
+      state: "ready",
+      degraded_reasons: ["STALE"],
+      last_good: lastGood,
+      latest_attempt: attempt("accepted"),
+    },
+  ],
+  [
+    "no history alongside projections",
+    false,
+    {
+      state: "no_history",
+      degraded_reasons: [],
+      last_good: lastGood,
+      latest_attempt: attempt("accepted"),
+    },
+  ],
+  [
+    "degraded without a reason while a batch is retained",
+    false,
+    {
+      state: "degraded",
+      degraded_reasons: [],
+      last_good: lastGood,
+      latest_attempt: attempt("accepted"),
+    },
+  ],
+  [
+    "failed attempt without a failure code",
+    false,
+    {
+      state: "degraded",
+      degraded_reasons: ["PERSISTENCE_FAILURE"],
+      last_good: lastGood,
+      latest_attempt: attempt("failed"),
+    },
+  ],
+  [
+    "non-failed attempt carrying a failure code",
+    false,
+    {
+      state: "degraded",
+      degraded_reasons: ["STALE"],
+      last_good: lastGood,
+      latest_attempt: attempt("accepted", { failure_code: "LEDGER_UNAVAILABLE" }),
+    },
+  ],
+];
+
+export function assertIngestionStateContract(ajv, schemaId) {
+  const validate = ajv.getSchema(schemaId);
+  if (validate === undefined) {
+    throw new Error(`Validator was not registered for ${schemaId}`);
+  }
+  for (const [label, expected, document] of cases) {
+    if (validate({ ...base, ...document }) !== expected) {
+      throw new Error(
+        expected
+          ? `Ingestion state contract rejects a reachable state: ${label}`
+          : `Ingestion state contract accepts a contradictory state: ${label}`,
+      );
+    }
+  }
+}

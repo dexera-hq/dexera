@@ -10,6 +10,7 @@ import {
   validateFixtureSemantics,
 } from "./lib/contract-fixtures.mjs";
 import { registerContractSchemas } from "./lib/contract-schemas.mjs";
+import { assertIngestionStateContract } from "./lib/ingestion-state-contract.mjs";
 import { PROVIDER_BATCH_FINDING_CODES } from "./lib/provider-batch.mjs";
 
 const api = await SwaggerParser.validate("contracts/openapi/v1/openapi.yaml");
@@ -108,5 +109,10 @@ for (const [fixtureFile, validate] of CUSTOM_FIXTURE_VALIDATORS) {
     throw new Error(`${fixtureFile}: invalid licensed-safe custom fixture`);
   }
 }
+
+assertIngestionStateContract(
+  ajv,
+  "https://dexera.internal/contracts/v1/ingestion-state.schema.json",
+);
 
 console.log("OpenAPI, JSON Schema, queue, storage, and versioned fixtures are valid.");

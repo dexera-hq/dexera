@@ -57,6 +57,7 @@ function acceptedRow(overrides: Record<string, unknown> = {}): Record<string, un
   return {
     attempt_id: "attempt:state:1",
     completed_at: "2026-08-12T10:00:00.000Z",
+    normalized_at: "2026-08-12T10:00:00.000Z",
     batch_id: "batch:synthetic:1",
     source_id: "fixture:licensed-safe:synthetic-fx-v1",
     source_batch_id: "source-batch:synthetic:1",

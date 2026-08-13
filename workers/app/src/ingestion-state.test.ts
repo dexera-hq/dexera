@@ -30,6 +30,7 @@ function lastGood(overrides: Partial<StoredLastGood> = {}): StoredLastGood {
   return {
     attemptId: "attempt:complete:1",
     completedAt: LAST_GOOD_AT,
+    normalizedAt: LAST_GOOD_AT,
     batchId: "batch:synthetic:1",
     sourceId: "fixture:licensed-safe:synthetic-fx-v1",
     sourceBatchId: "source-batch:synthetic:1",
@@ -100,6 +101,7 @@ describe("ingestion state route", () => {
     expect(body.last_good).toEqual({
       attempt_id: "attempt:complete:1",
       completed_at: LAST_GOOD_AT,
+      normalized_at: LAST_GOOD_AT,
       batch_id: "batch:synthetic:1",
       source_id: "fixture:licensed-safe:synthetic-fx-v1",
       source_batch_id: "source-batch:synthetic:1",
@@ -223,7 +225,11 @@ describe("ingestion state route", () => {
     // Nothing new was persisted for a day; the stored value still says "fresh".
     const { body } = await get(
       reader({
-        lastGood: lastGood({ completedAt: "2026-08-11T09:00:00.000Z", freshness: "fresh" }),
+        lastGood: lastGood({
+          completedAt: "2026-08-11T09:00:00.000Z",
+          normalizedAt: "2026-08-11T09:00:00.000Z",
+          freshness: "fresh",
+        }),
         latestAttempt: latestAttempt({ completedAt: "2026-08-11T09:00:00.000Z" }),
       }),
     );
@@ -232,11 +238,30 @@ describe("ingestion state route", () => {
     expect(body.last_good?.freshness).toBe("stale");
   });
 
+  it("ages the batch from normalization rather than from ingestion completion", async () => {
+    // Normalized 5 minutes before the read but only committed 10 seconds before it: anchoring
+    // on the commit instant would still call this fresh.
+    const { body } = await get(
+      reader({
+        lastGood: lastGood({
+          normalizedAt: "2026-08-12T08:55:00.000Z",
+          completedAt: "2026-08-12T08:59:50.000Z",
+        }),
+        latestAttempt: latestAttempt({ completedAt: "2026-08-12T08:59:50.000Z" }),
+      }),
+    );
+    expect(body.degraded_reasons).toEqual(["DELAYED"]);
+    expect(body.last_good?.freshness).toBe("delayed");
+  });
+
   it("escalates a batch older than the fresh threshold to delayed", async () => {
     const { body } = await get(
       reader({
         // 5 minutes old: past fresh_max_age_seconds (120) but within delayed_max_age (900).
-        lastGood: lastGood({ completedAt: "2026-08-12T08:55:00.000Z" }),
+        lastGood: lastGood({
+          completedAt: "2026-08-12T08:55:00.000Z",
+          normalizedAt: "2026-08-12T08:55:00.000Z",
+        }),
         latestAttempt: latestAttempt({ completedAt: "2026-08-12T08:55:00.000Z" }),
       }),
     );
@@ -249,6 +274,7 @@ describe("ingestion state route", () => {
       reader({
         lastGood: lastGood({
           completedAt: "2026-08-11T09:00:00.000Z",
+          normalizedAt: "2026-08-11T09:00:00.000Z",
           availability: "market_closed",
           completeness: "empty",
           freshness: "not_applicable",
@@ -283,6 +309,7 @@ describe("ingestion state route", () => {
       "finding_codes",
       "freshness",
       "manifest",
+      "normalized_at",
       "source_batch_id",
       "source_id",
     ]);
@@ -297,7 +324,10 @@ describe("ingestion state route", () => {
   it("refuses a snapshot whose last-good post-dates the latest attempt", async () => {
     const { response } = await get(
       reader({
-        lastGood: lastGood({ completedAt: "2026-08-12T08:59:00.000Z" }),
+        lastGood: lastGood({
+          completedAt: "2026-08-12T08:59:00.000Z",
+          normalizedAt: "2026-08-12T08:59:00.000Z",
+        }),
         latestAttempt: latestAttempt({ completedAt: "2026-08-12T08:30:00.000Z" }),
       }),
     );
@@ -315,7 +345,9 @@ describe("ingestion state route", () => {
 
   it("reports a contract violation when persisted state is invalid", async () => {
     const { response, body } = await get(
-      reader({ lastGood: lastGood({ completedAt: "not-a-timestamp" }) }),
+      reader({
+        lastGood: lastGood({ completedAt: "not-a-timestamp", normalizedAt: "not-a-timestamp" }),
+      }),
     );
     expect(response.status).toBe(500);
     expect(body).toMatchObject({ code: "ingestion_state_contract_violation" });

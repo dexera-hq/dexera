@@ -58,6 +58,11 @@ function areKnownFindingCodes(codes: ProviderBatchFindingCode[]): boolean {
  * Re-grades the retained batch against the age of the read. The stored value was graded once
  * at ingest and is immutable, so a stalled pipeline that never records another attempt would
  * otherwise keep reporting the freshness it had when it was still alive.
+ *
+ * The age is measured from `normalized_at`, the instant ingest graded the batch against its
+ * newest bar. That anchor still trails the observations themselves, so this can only
+ * understate age by the ingest grading margin, never overstate it. Measuring from the
+ * observation instant itself would require the ledger to persist a data-through timestamp.
  */
 function observedFreshnessOf(
   lastGood: StoredLastGood,
@@ -68,7 +73,7 @@ function observedFreshnessOf(
     // own reasons already describe them, so elapsed time must not be read as decay.
     return lastGood.freshness;
   }
-  const ageSeconds = (observedAt.getTime() - new Date(lastGood.completedAt).getTime()) / 1000;
+  const ageSeconds = (observedAt.getTime() - new Date(lastGood.normalizedAt).getTime()) / 1000;
   if (ageSeconds > freshnessPolicy.delayed_max_age_seconds) {
     return "stale";
   }
@@ -127,6 +132,7 @@ function lastGoodPayload(
   return {
     attempt_id: lastGood.attemptId,
     completed_at: lastGood.completedAt,
+    normalized_at: lastGood.normalizedAt,
     batch_id: lastGood.batchId,
     source_id: lastGood.sourceId,
     source_batch_id: lastGood.sourceBatchId,
@@ -165,6 +171,8 @@ function isValidLastGood(lastGood: NonNullable<IngestionState["last_good"]>): bo
   return (
     lastGood.attempt_id.length > 0 &&
     isCanonicalTimestamp(lastGood.completed_at) &&
+    isCanonicalTimestamp(lastGood.normalized_at) &&
+    lastGood.normalized_at <= lastGood.completed_at &&
     BATCH_ID_PATTERN.test(lastGood.batch_id) &&
     SOURCE_ID_PATTERN.test(lastGood.source_id) &&
     SOURCE_BATCH_ID_PATTERN.test(lastGood.source_batch_id) &&
@@ -189,10 +197,15 @@ function isValidLastGood(lastGood: NonNullable<IngestionState["last_good"]>): bo
 }
 
 function isValidLatestAttempt(attempt: NonNullable<IngestionState["latest_attempt"]>): boolean {
+  // The contract couples the two: only a failed attempt carries a failure code.
+  const failureCodeMatchesOutcome =
+    attempt.outcome === "failed"
+      ? attempt.failure_code !== undefined && FAILURE_CODE_PATTERN.test(attempt.failure_code)
+      : attempt.failure_code === undefined;
   return (
     attempt.attempt_id.length > 0 &&
     isCanonicalTimestamp(attempt.completed_at) &&
-    (attempt.failure_code === undefined || FAILURE_CODE_PATTERN.test(attempt.failure_code)) &&
+    failureCodeMatchesOutcome &&
     areKnownFindingCodes(attempt.finding_codes)
   );
 }

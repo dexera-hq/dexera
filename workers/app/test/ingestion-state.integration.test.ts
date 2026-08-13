@@ -21,7 +21,9 @@ declare module "vitest" {
 
 const complete = completeFixture as NormalizedProviderBatch;
 const encoder = new TextEncoder();
-const ACCEPTED_AT = "2026-08-12T10:00:00.000Z";
+// The fixture normalizes at 08:03:30, so the batch is accepted just after and read
+// inside the catalog's 120s fresh window.
+const ACCEPTED_AT = "2026-08-12T08:03:40.000Z";
 
 function source(): SourceRepresentationInput {
   return {
@@ -94,7 +96,7 @@ async function insertAttempt(values: {
     .run();
 }
 
-async function readState(observedAt = "2026-08-12T10:00:30.000Z"): Promise<IngestionState> {
+async function readState(observedAt = "2026-08-12T08:04:30.000Z"): Promise<IngestionState> {
   const response = await handleRequest(
     new Request("https://dexera.invalid/api/v1/ingestion-state"),
     env,
@@ -114,7 +116,7 @@ describe("ingestion state route over local D1", () => {
     expect(state).toEqual({
       schema_version: "1.0.0",
       stream_id: INGESTION_STREAM_ID,
-      observed_at: "2026-08-12T10:00:30.000Z",
+      observed_at: "2026-08-12T08:04:30.000Z",
       state: "no_history",
       degraded_reasons: [],
     });
@@ -146,7 +148,7 @@ describe("ingestion state route over local D1", () => {
     await insertAttempt({
       attemptId: "attempt:state:2",
       outcome: "failed",
-      completedAt: "2026-08-12T10:00:10.000Z",
+      completedAt: "2026-08-12T08:03:50.000Z",
       failureCode: "OBJECT_STORE_UNAVAILABLE",
     });
 
@@ -176,7 +178,7 @@ describe("ingestion state route over local D1", () => {
     await insertAttempt({
       attemptId: "attempt:state:3",
       outcome: "quarantined",
-      completedAt: "2026-08-12T10:00:20.000Z",
+      completedAt: "2026-08-12T08:04:00.000Z",
     });
     await env.DB.prepare(
       `INSERT INTO ingestion_attempt_findings (attempt_id, schema_version, finding_code, occurrence_count)
