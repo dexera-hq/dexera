@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/fx-returns-replay.schema.json",
+  "title": "FxReturnsReplay",
+  "description": "Committed golden cases for the deterministic FX returns calculation. Every case is replayed byte for byte by the native and the WASM build.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "algorithm_version",
+    "cases",
+    "rejected_requests",
+    "malformed_requests"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "algorithm_version": { "type": "string", "const": "returns-v1" },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "request", "expected"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "request": { "$ref": "#/$defs/request" },
+          "expected": { "$ref": "#/$defs/response" }
+        }
+      }
+    },
+    "rejected_requests": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Parseable requests that the calculation must refuse to answer at all.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "request", "expected_code"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "request": {
+            "type": "object",
+            "description": "Deliberately outside the request contract, so it is not validated here."
+          },
+          "expected_code": { "$ref": "#/$defs/input_error_code" }
+        }
+      }
+    },
+    "malformed_requests": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Raw payloads that do not deserialize into a request at all.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "request_json", "expected_code"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "request_json": { "type": "string" },
+          "expected_code": { "type": "string", "const": "malformed_request" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "timeframe": { "type": "string", "enum": ["PT5M", "PT15M", "PT1H", "PT4H", "P1D"] },
+    "canonical_timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "input_error_code": {
+      "type": "string",
+      "enum": [
+        "unsupported_schema_version",
+        "unsupported_algorithm_version",
+        "price_scale_out_of_range",
+        "return_scale_out_of_range",
+        "invalid_stale_threshold",
+        "invalid_price_bounds",
+        "no_timeframes",
+        "duplicate_timeframe",
+        "duplicate_instrument",
+        "invalid_timestamp",
+        "observations_not_ascending",
+        "observation_after_calculation",
+        "malformed_request"
+      ]
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["observed_at", "close_units"],
+      "properties": {
+        "observed_at": { "$ref": "#/$defs/canonical_timestamp" },
+        "close_units": { "type": "integer" }
+      }
+    },
+    "instrument_window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument_id",
+        "instrument",
+        "source_snapshot_id",
+        "price_basis",
+        "availability",
+        "observations"
+      ],
+      "properties": {
+        "instrument_id": { "type": "string", "pattern": "^fx:[a-z]{3}-[a-z]{3}$" },
+        "instrument": { "type": "string", "pattern": "^[A-Z]{3}/[A-Z]{3}$" },
+        "source_snapshot_id": { "type": "string", "minLength": 1 },
+        "price_basis": { "type": "string", "enum": ["mid", "bid", "ask"] },
+        "availability": {
+          "type": "string",
+          "enum": ["available", "market_closed", "unavailable"]
+        },
+        "observations": {
+          "type": "array",
+          "maxItems": 1440,
+          "items": { "$ref": "#/$defs/observation" }
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "algorithm_version",
+        "calculated_at",
+        "price_scale",
+        "return_scale",
+        "stale_after_seconds",
+        "price_bounds",
+        "timeframes",
+        "instruments"
+      ],
+      "properties": {
+        "schema_version": { "type": "string", "const": "1.0.0" },
+        "algorithm_version": { "type": "string", "const": "returns-v1" },
+        "calculated_at": { "$ref": "#/$defs/canonical_timestamp" },
+        "price_scale": { "type": "integer", "minimum": 0, "maximum": 18 },
+        "return_scale": { "type": "integer", "minimum": 2, "maximum": 8 },
+        "stale_after_seconds": { "type": "integer", "minimum": 1 },
+        "price_bounds": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min_units", "max_units"],
+          "properties": {
+            "min_units": { "type": "integer", "minimum": 1 },
+            "max_units": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "timeframes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/timeframe" }
+        },
+        "instruments": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 28,
+          "items": { "$ref": "#/$defs/instrument_window" }
+        }
+      }
+    },
+    "outcome": {
+      "description": "Exactly one state, with only the fields that state carries.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "units"],
+          "properties": {
+            "state": { "type": "string", "const": "computed" },
+            "units": { "type": "integer" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state"],
+          "properties": { "state": { "type": "string", "const": "market_closed" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "reason"],
+          "properties": {
+            "state": { "type": "string", "const": "missing_observation" },
+            "reason": {
+              "type": "string",
+              "enum": ["source_unavailable", "no_observations", "window_gap"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "age_seconds"],
+          "properties": {
+            "state": { "type": "string", "const": "stale_input" },
+            "age_seconds": { "type": "integer", "minimum": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "required_minutes", "available_minutes"],
+          "properties": {
+            "state": { "type": "string", "const": "insufficient_window" },
+            "required_minutes": { "type": "integer", "minimum": 1 },
+            "available_minutes": { "type": "integer", "minimum": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "reason"],
+          "properties": {
+            "state": { "type": "string", "const": "invalid_price" },
+            "reason": {
+              "type": "string",
+              "enum": ["base_out_of_bounds", "latest_out_of_bounds"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state"],
+          "properties": { "state": { "type": "string", "const": "overflow" } }
+        }
+      ]
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "algorithm_version",
+        "calculated_at",
+        "price_scale",
+        "return_scale",
+        "return_unit",
+        "rounding",
+        "stale_after_seconds",
+        "timeframes",
+        "returns"
+      ],
+      "properties": {
+        "schema_version": { "type": "string", "const": "1.0.0" },
+        "algorithm_version": { "type": "string", "const": "returns-v1" },
+        "calculated_at": { "$ref": "#/$defs/canonical_timestamp" },
+        "price_scale": { "type": "integer", "minimum": 0, "maximum": 18 },
+        "return_scale": { "type": "integer", "minimum": 2, "maximum": 8 },
+        "return_unit": { "type": "string", "const": "percent" },
+        "rounding": { "type": "string", "const": "half_away_from_zero" },
+        "stale_after_seconds": { "type": "integer", "minimum": 1 },
+        "timeframes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/timeframe" }
+        },
+        "returns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "instrument_id",
+              "instrument",
+              "source_snapshot_id",
+              "price_basis",
+              "timeframe",
+              "outcome"
+            ],
+            "properties": {
+              "instrument_id": { "type": "string", "pattern": "^fx:[a-z]{3}-[a-z]{3}$" },
+              "instrument": { "type": "string", "pattern": "^[A-Z]{3}/[A-Z]{3}$" },
+              "source_snapshot_id": { "type": "string", "minLength": 1 },
+              "price_basis": { "type": "string", "enum": ["mid", "bid", "ask"] },
+              "timeframe": { "$ref": "#/$defs/timeframe" },
+              "outcome": { "$ref": "#/$defs/outcome" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

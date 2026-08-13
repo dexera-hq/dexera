@@ -1,0 +1,841 @@
+{
+  "schema_version": "1.0.0",
+  "algorithm_version": "returns-v1",
+  "cases": [
+    {
+      "name": "the licensed-safe fx universe across two timeframes",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT15M", "PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "available",
+            "observations": [
+              {
+                "observed_at": "2026-08-12T08:45:00.000Z",
+                "close_units": 116800
+              },
+              {
+                "observed_at": "2026-08-12T08:50:00.000Z",
+                "close_units": 116830
+              },
+              {
+                "observed_at": "2026-08-12T08:55:00.000Z",
+                "close_units": 116842
+              },
+              {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "close_units": 116900
+              }
+            ]
+          },
+          {
+            "instrument_id": "fx:usd-jpy",
+            "instrument": "USD/JPY",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "available",
+            "observations": [
+              {
+                "observed_at": "2026-08-12T08:25:00.000Z",
+                "close_units": 15012300
+              },
+              {
+                "observed_at": "2026-08-12T08:40:00.000Z",
+                "close_units": 15014500
+              }
+            ]
+          },
+          {
+            "instrument_id": "fx:gbp-usd",
+            "instrument": "GBP/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          },
+          {
+            "instrument_id": "fx:aud-usd",
+            "instrument": "AUD/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "available",
+            "observations": []
+          },
+          {
+            "instrument_id": "fx:eur-gbp",
+            "instrument": "EUR/GBP",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "unavailable",
+            "observations": []
+          },
+          {
+            "instrument_id": "fx:nzd-usd",
+            "instrument": "NZD/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "available",
+            "observations": [
+              {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "close_units": 60100
+              },
+              {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "close_units": 60150
+              }
+            ]
+          },
+          {
+            "instrument_id": "fx:usd-cad",
+            "instrument": "USD/CAD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "available",
+            "observations": [
+              {
+                "observed_at": "2026-08-12T08:45:00.000Z",
+                "close_units": 138200
+              },
+              {
+                "observed_at": "2026-08-12T08:50:00.000Z",
+                "close_units": 138250
+              },
+              {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "close_units": 138300
+              }
+            ]
+          },
+          {
+            "instrument_id": "fx:cad-chf",
+            "instrument": "CAD/CHF",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "available",
+            "observations": [
+              {
+                "observed_at": "2026-08-12T08:45:00.000Z",
+                "close_units": 65300
+              },
+              {
+                "observed_at": "2026-08-12T08:55:00.000Z",
+                "close_units": 0
+              },
+              {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "close_units": 65400
+              }
+            ]
+          },
+          {
+            "instrument_id": "fx:aud-jpy",
+            "instrument": "AUD/JPY",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "available",
+            "observations": [
+              {
+                "observed_at": "2026-08-12T08:45:00.000Z",
+                "close_units": 9800000
+              },
+              {
+                "observed_at": "2026-08-12T08:55:00.000Z",
+                "close_units": 9810000
+              },
+              {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "close_units": 200000000
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "return_unit": "percent",
+        "rounding": "half_away_from_zero",
+        "stale_after_seconds": 900,
+        "timeframes": ["PT5M", "PT15M"],
+        "returns": [
+          {
+            "instrument_id": "fx:aud-jpy",
+            "instrument": "AUD/JPY",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT5M",
+            "outcome": {
+              "state": "invalid_price",
+              "reason": "latest_out_of_bounds"
+            }
+          },
+          {
+            "instrument_id": "fx:aud-jpy",
+            "instrument": "AUD/JPY",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT15M",
+            "outcome": {
+              "state": "invalid_price",
+              "reason": "latest_out_of_bounds"
+            }
+          },
+          {
+            "instrument_id": "fx:aud-usd",
+            "instrument": "AUD/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT5M",
+            "outcome": {
+              "state": "missing_observation",
+              "reason": "no_observations"
+            }
+          },
+          {
+            "instrument_id": "fx:aud-usd",
+            "instrument": "AUD/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT15M",
+            "outcome": {
+              "state": "missing_observation",
+              "reason": "no_observations"
+            }
+          },
+          {
+            "instrument_id": "fx:cad-chf",
+            "instrument": "CAD/CHF",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT5M",
+            "outcome": {
+              "state": "invalid_price",
+              "reason": "base_out_of_bounds"
+            }
+          },
+          {
+            "instrument_id": "fx:cad-chf",
+            "instrument": "CAD/CHF",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT15M",
+            "outcome": {
+              "state": "computed",
+              "units": 1531
+            }
+          },
+          {
+            "instrument_id": "fx:eur-gbp",
+            "instrument": "EUR/GBP",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT5M",
+            "outcome": {
+              "state": "missing_observation",
+              "reason": "source_unavailable"
+            }
+          },
+          {
+            "instrument_id": "fx:eur-gbp",
+            "instrument": "EUR/GBP",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT15M",
+            "outcome": {
+              "state": "missing_observation",
+              "reason": "source_unavailable"
+            }
+          },
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT5M",
+            "outcome": {
+              "state": "computed",
+              "units": 496
+            }
+          },
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT15M",
+            "outcome": {
+              "state": "computed",
+              "units": 856
+            }
+          },
+          {
+            "instrument_id": "fx:gbp-usd",
+            "instrument": "GBP/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT5M",
+            "outcome": {
+              "state": "market_closed"
+            }
+          },
+          {
+            "instrument_id": "fx:gbp-usd",
+            "instrument": "GBP/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT15M",
+            "outcome": {
+              "state": "market_closed"
+            }
+          },
+          {
+            "instrument_id": "fx:nzd-usd",
+            "instrument": "NZD/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT5M",
+            "outcome": {
+              "state": "insufficient_window",
+              "required_minutes": 5,
+              "available_minutes": 3
+            }
+          },
+          {
+            "instrument_id": "fx:nzd-usd",
+            "instrument": "NZD/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT15M",
+            "outcome": {
+              "state": "insufficient_window",
+              "required_minutes": 15,
+              "available_minutes": 3
+            }
+          },
+          {
+            "instrument_id": "fx:usd-cad",
+            "instrument": "USD/CAD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT5M",
+            "outcome": {
+              "state": "missing_observation",
+              "reason": "window_gap"
+            }
+          },
+          {
+            "instrument_id": "fx:usd-cad",
+            "instrument": "USD/CAD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT15M",
+            "outcome": {
+              "state": "computed",
+              "units": 724
+            }
+          },
+          {
+            "instrument_id": "fx:usd-jpy",
+            "instrument": "USD/JPY",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT5M",
+            "outcome": {
+              "state": "stale_input",
+              "age_seconds": 1200
+            }
+          },
+          {
+            "instrument_id": "fx:usd-jpy",
+            "instrument": "USD/JPY",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT15M",
+            "outcome": {
+              "state": "stale_input",
+              "age_seconds": 1200
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "wide price bounds admit a ratio beyond the published width",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 8,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1,
+          "max_units": 10000000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "available",
+            "observations": [
+              {
+                "observed_at": "2026-08-12T08:55:00.000Z",
+                "close_units": 1
+              },
+              {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "close_units": 2000000000
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 8,
+        "return_unit": "percent",
+        "rounding": "half_away_from_zero",
+        "stale_after_seconds": 900,
+        "timeframes": ["PT5M"],
+        "returns": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT5M",
+            "outcome": {
+              "state": "overflow"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "rejected_requests": [
+    {
+      "name": "a future request schema version",
+      "request": {
+        "schema_version": "2.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          }
+        ]
+      },
+      "expected_code": "unsupported_schema_version"
+    },
+    {
+      "name": "a future algorithm version",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v2",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          }
+        ]
+      },
+      "expected_code": "unsupported_algorithm_version"
+    },
+    {
+      "name": "a price scale beyond the decimal contract",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 19,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          }
+        ]
+      },
+      "expected_code": "price_scale_out_of_range"
+    },
+    {
+      "name": "a return scale that collapses to whole points",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 1,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          }
+        ]
+      },
+      "expected_code": "return_scale_out_of_range"
+    },
+    {
+      "name": "a non-positive stale threshold",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 0,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          }
+        ]
+      },
+      "expected_code": "invalid_stale_threshold"
+    },
+    {
+      "name": "price bounds that admit a zero base",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 0,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          }
+        ]
+      },
+      "expected_code": "invalid_price_bounds"
+    },
+    {
+      "name": "no timeframe at all",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": [],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          }
+        ]
+      },
+      "expected_code": "no_timeframes"
+    },
+    {
+      "name": "the same timeframe twice",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M", "PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          }
+        ]
+      },
+      "expected_code": "duplicate_timeframe"
+    },
+    {
+      "name": "the same instrument twice",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          },
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          }
+        ]
+      },
+      "expected_code": "duplicate_instrument"
+    },
+    {
+      "name": "a calculation instant that does not exist",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-02-30T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          }
+        ]
+      },
+      "expected_code": "invalid_timestamp"
+    },
+    {
+      "name": "an observation instant that does not exist",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "available",
+            "observations": [
+              {
+                "observed_at": "2026-08-12T09:00:60.000Z",
+                "close_units": 116900
+              }
+            ]
+          }
+        ]
+      },
+      "expected_code": "invalid_timestamp"
+    },
+    {
+      "name": "observations that do not ascend",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "available",
+            "observations": [
+              {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "close_units": 116900
+              },
+              {
+                "observed_at": "2026-08-12T08:55:00.000Z",
+                "close_units": 116842
+              }
+            ]
+          }
+        ]
+      },
+      "expected_code": "observations_not_ascending"
+    },
+    {
+      "name": "an observation later than the calculation",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "available",
+            "observations": [
+              {
+                "observed_at": "2026-08-12T09:00:00.001Z",
+                "close_units": 116900
+              }
+            ]
+          }
+        ]
+      },
+      "expected_code": "observation_after_calculation"
+    }
+  ],
+  "malformed_requests": [
+    {
+      "name": "text that is not JSON",
+      "request_json": "{ not json",
+      "expected_code": "malformed_request"
+    },
+    {
+      "name": "an object missing required request fields",
+      "request_json": "{\"schema_version\":\"1.0.0\"}",
+      "expected_code": "malformed_request"
+    },
+    {
+      "name": "an unknown request field",
+      "request_json": "{\"schema_version\":\"1.0.0\",\"algorithm_version\":\"returns-v1\",\"calculated_at\":\"2026-08-12T09:00:00.000Z\",\"price_scale\":5,\"return_scale\":4,\"stale_after_seconds\":900,\"price_bounds\":{\"min_units\":1000,\"max_units\":100000000},\"timeframes\":[\"PT5M\"],\"instruments\":[{\"instrument_id\":\"fx:eur-usd\",\"instrument\":\"EUR/USD\",\"source_snapshot_id\":\"fixture:licensed-safe:synthetic-fx-v1\",\"price_basis\":\"mid\",\"availability\":\"market_closed\",\"observations\":[]}],\"surprise\":1}",
+      "expected_code": "malformed_request"
+    },
+    {
+      "name": "a timeframe outside the supported set",
+      "request_json": "{\"schema_version\":\"1.0.0\",\"algorithm_version\":\"returns-v1\",\"calculated_at\":\"2026-08-12T09:00:00.000Z\",\"price_scale\":5,\"return_scale\":4,\"stale_after_seconds\":900,\"price_bounds\":{\"min_units\":1000,\"max_units\":100000000},\"timeframes\":[\"PT7M\"],\"instruments\":[{\"instrument_id\":\"fx:eur-usd\",\"instrument\":\"EUR/USD\",\"source_snapshot_id\":\"fixture:licensed-safe:synthetic-fx-v1\",\"price_basis\":\"mid\",\"availability\":\"market_closed\",\"observations\":[]}]}",
+      "expected_code": "malformed_request"
+    }
+  ]
+}
