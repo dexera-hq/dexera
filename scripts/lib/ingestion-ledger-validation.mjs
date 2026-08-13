@@ -21,6 +21,8 @@ const EXPECTED_SCHEMA_OBJECTS = [
   ["trigger", "ingestion_attempts_no_update"],
   ["trigger", "ingestion_attempts_validate_supersession"],
   ["trigger", "ingestion_current_pointers_no_delete"],
+  ["trigger", "ingestion_current_pointers_require_coverage_insert"],
+  ["trigger", "ingestion_current_pointers_require_coverage_update"],
   ["trigger", "ingestion_current_pointers_validate_insert"],
   ["trigger", "ingestion_current_pointers_validate_update"],
   ["view", "ingestion_attempt_finding_counts"],

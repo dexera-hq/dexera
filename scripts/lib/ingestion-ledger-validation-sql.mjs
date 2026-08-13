@@ -16,6 +16,8 @@ export function acceptedAttempt({
   normalizedAt,
   revision = 1,
   supersedesManifestId,
+  // Seeds that run before the coverage migration cannot reference its table yet.
+  withCoverage = true,
 }) {
   const values = [
     attemptId,
@@ -72,6 +74,13 @@ export function acceptedAttempt({
       manifest_content_hash, manifest_content_type, manifest_encoding,
       manifest_byte_length, manifest_revision, manifest_created_at, supersedes_manifest_id
     ) VALUES (${serialized.join(", ")});
+    ${
+      withCoverage
+        ? `INSERT OR IGNORE INTO ingestion_attempt_observations
+             (attempt_id, schema_version, data_through_at)
+           VALUES (${sqlString(attemptId)}, '1.0.0', ${sqlString(normalizedAt)});`
+        : ""
+    }
   `;
 }
 
