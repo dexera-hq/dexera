@@ -135,6 +135,18 @@ function outcomeFor(window, timeframe, request, location) {
   return { state: "computed", units: Number(units) };
 }
 
+function latestObservation(window, request, location) {
+  const last = window.observations.at(-1);
+  if (last === undefined) {
+    return null;
+  }
+  const at = parseInstant(last.observed_at, `${location}.latest_observation`);
+  return {
+    observed_at: last.observed_at,
+    age_seconds: Math.trunc((parseInstant(request.calculated_at, location) - at) / 1000),
+  };
+}
+
 function expectedResponse(request, location) {
   const timeframes = [...request.timeframes].sort(
     (left, right) => TIMEFRAME_MINUTES.get(left) - TIMEFRAME_MINUTES.get(right),
@@ -160,6 +172,11 @@ function expectedResponse(request, location) {
         source_snapshot_id: window.source_snapshot_id,
         price_basis: window.price_basis,
         timeframe,
+        latest_observation: latestObservation(
+          window,
+          request,
+          `${location}.${window.instrument_id}`,
+        ),
         outcome: outcomeFor(window, timeframe, request, `${location}.${window.instrument_id}`),
       })),
     ),

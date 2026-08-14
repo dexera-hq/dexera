@@ -182,6 +182,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT5M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T09:00:00.000Z",
+              "age_seconds": 0
+            },
             "outcome": {
               "state": "invalid_price",
               "reason": "latest_out_of_bounds"
@@ -193,6 +197,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT15M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T09:00:00.000Z",
+              "age_seconds": 0
+            },
             "outcome": {
               "state": "invalid_price",
               "reason": "latest_out_of_bounds"
@@ -204,6 +212,7 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT5M",
+            "latest_observation": null,
             "outcome": {
               "state": "missing_observation",
               "reason": "no_observations"
@@ -215,6 +224,7 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT15M",
+            "latest_observation": null,
             "outcome": {
               "state": "missing_observation",
               "reason": "no_observations"
@@ -226,6 +236,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT5M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T09:00:00.000Z",
+              "age_seconds": 0
+            },
             "outcome": {
               "state": "invalid_price",
               "reason": "base_out_of_bounds"
@@ -237,6 +251,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT15M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T09:00:00.000Z",
+              "age_seconds": 0
+            },
             "outcome": {
               "state": "computed",
               "units": 1531
@@ -248,6 +266,7 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT5M",
+            "latest_observation": null,
             "outcome": {
               "state": "missing_observation",
               "reason": "source_unavailable"
@@ -259,6 +278,7 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT15M",
+            "latest_observation": null,
             "outcome": {
               "state": "missing_observation",
               "reason": "source_unavailable"
@@ -270,6 +290,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT5M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T09:00:00.000Z",
+              "age_seconds": 0
+            },
             "outcome": {
               "state": "computed",
               "units": 496
@@ -281,6 +305,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT15M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T09:00:00.000Z",
+              "age_seconds": 0
+            },
             "outcome": {
               "state": "computed",
               "units": 856
@@ -292,6 +320,7 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT5M",
+            "latest_observation": null,
             "outcome": {
               "state": "market_closed"
             }
@@ -302,6 +331,7 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT15M",
+            "latest_observation": null,
             "outcome": {
               "state": "market_closed"
             }
@@ -312,6 +342,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT5M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T09:00:00.000Z",
+              "age_seconds": 0
+            },
             "outcome": {
               "state": "insufficient_window",
               "required_minutes": 5,
@@ -324,6 +358,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT15M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T09:00:00.000Z",
+              "age_seconds": 0
+            },
             "outcome": {
               "state": "insufficient_window",
               "required_minutes": 15,
@@ -336,6 +374,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT5M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T09:00:00.000Z",
+              "age_seconds": 0
+            },
             "outcome": {
               "state": "missing_observation",
               "reason": "window_gap"
@@ -347,6 +389,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT15M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T09:00:00.000Z",
+              "age_seconds": 0
+            },
             "outcome": {
               "state": "computed",
               "units": 724
@@ -358,6 +404,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT5M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T08:40:00.000Z",
+              "age_seconds": 1200
+            },
             "outcome": {
               "state": "stale_input",
               "age_seconds": 1200
@@ -369,6 +419,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT15M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T08:40:00.000Z",
+              "age_seconds": 1200
+            },
             "outcome": {
               "state": "stale_input",
               "age_seconds": 1200
@@ -428,6 +482,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT5M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T09:00:00.000Z",
+              "age_seconds": 0
+            },
             "outcome": {
               "state": "overflow"
             }
@@ -486,6 +544,10 @@
             "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
             "price_basis": "mid",
             "timeframe": "PT5M",
+            "latest_observation": {
+              "observed_at": "2026-08-12T09:00:00.000Z",
+              "age_seconds": 0
+            },
             "outcome": {
               "state": "overflow"
             }

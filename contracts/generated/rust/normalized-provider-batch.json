@@ -3,7 +3,7 @@
     "contracts/json-schema/v1/normalized-provider-batch.schema.json",
     "fixtures/provider/v1/normalized-batch-complete.json"
   ],
-  "source_sha256": "6009fe4ee83580722322d45e197c0e1e3fbf5adacb79b65af6c88bb78d9fad8a",
+  "source_sha256": "3da26a43734c8db342574fa80673cd9c9b4d8a02723e19c815c85426839390d6",
   "batch": {
     "id": "batch:licensed-safe:complete:20260812t0803z",
     "schema_version": "1.0.0",

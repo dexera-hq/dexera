@@ -287,6 +287,7 @@
               "source_snapshot_id",
               "price_basis",
               "timeframe",
+              "latest_observation",
               "outcome"
             ],
             "properties": {
@@ -295,6 +296,21 @@
               "source_snapshot_id": { "type": "string", "minLength": 1 },
               "price_basis": { "type": "string", "enum": ["mid", "bid", "ask"] },
               "timeframe": { "$ref": "#/$defs/timeframe" },
+              "latest_observation": {
+                "description": "Newest observation the window carried, or null when it carried none. Present even for a computed return, because downstream freshness grading cannot be derived from the outcome alone.",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["observed_at", "age_seconds"],
+                    "properties": {
+                      "observed_at": { "$ref": "#/$defs/canonical_timestamp" },
+                      "age_seconds": { "type": "integer", "minimum": 0 }
+                    }
+                  },
+                  { "type": "null" }
+                ]
+              },
               "outcome": { "$ref": "#/$defs/outcome" }
             }
           }

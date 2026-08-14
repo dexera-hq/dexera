@@ -198,6 +198,19 @@ pub enum ReturnOutcome {
     Overflow,
 }
 
+/// The newest observation a window carried, and how old it was at calculation time.
+///
+/// Held together rather than as two optional fields, because an age without the instant it was
+/// measured from cannot be re-graded and an instant without an age is only half the provenance.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LatestObservation {
+    pub observed_at: String,
+    /// Whole seconds to the request's `calculated_at`. Reported, never used to decide: a consumer
+    /// grading a threshold must re-measure from `observed_at`, since this discards the fraction.
+    pub age_seconds: i64,
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReturnCell {
@@ -206,6 +219,9 @@ pub struct ReturnCell {
     pub source_snapshot_id: String,
     pub price_basis: PriceBasis,
     pub timeframe: ReturnTimeframe,
+    /// `None` when the window carried no observation at all. Downstream freshness grading needs
+    /// this even for a computed return, which the outcome alone cannot supply.
+    pub latest_observation: Option<LatestObservation>,
     pub outcome: ReturnOutcome,
 }
 
@@ -347,6 +363,19 @@ struct ErrorBody<'a> {
 struct ParsedWindow<'a> {
     window: &'a InstrumentWindow,
     observations: Vec<(CanonicalInstant, i64)>,
+}
+
+impl ParsedWindow<'_> {
+    /// The newest observation, taken from the request's own text so the artifact republishes the
+    /// instant it was given rather than a reformatting of it.
+    fn latest_observation(&self, calculated_at: CanonicalInstant) -> Option<LatestObservation> {
+        let (at, _) = self.observations.last()?;
+        let observed_at = self.window.observations.last()?.observed_at.clone();
+        Some(LatestObservation {
+            observed_at,
+            age_seconds: calculated_at.seconds_since(*at),
+        })
+    }
 }
 
 /// Exact percentage change at `return_scale`, rounded half away from zero.
@@ -592,6 +621,7 @@ pub fn compute_returns(request: &ReturnsRequest) -> Result<ReturnsResponse, Retu
                 source_snapshot_id: parsed.window.source_snapshot_id.clone(),
                 price_basis: parsed.window.price_basis,
                 timeframe,
+                latest_observation: parsed.latest_observation(calculated_at),
                 outcome: outcome_for(
                     parsed,
                     timeframe,
@@ -902,6 +932,45 @@ mod tests {
                     ReturnOutcome::Computed { units: 7_759 }
                 ),
             ]
+        );
+    }
+
+    #[test]
+    fn every_cell_carries_the_observation_a_consumer_needs_to_grade_freshness() {
+        let response = compute_returns(&request(
+            &[ReturnTimeframe::FiveMinutes],
+            vec![
+                window(
+                    "fx:eur-usd",
+                    "EUR/USD",
+                    InstrumentAvailability::Available,
+                    &[
+                        ("2026-08-12T08:55:00.000Z", 116_842),
+                        ("2026-08-12T08:59:30.000Z", 116_900),
+                    ],
+                ),
+                window(
+                    "fx:gbp-usd",
+                    "GBP/USD",
+                    InstrumentAvailability::MarketClosed,
+                    &[],
+                ),
+            ],
+        ))
+        .expect("request is answerable");
+
+        // A computed cell must expose it too: the outcome alone cannot tell a consumer whether the
+        // input was fresh or merely delayed, which is a distinction this crate does not make.
+        let latest = response.returns[0]
+            .latest_observation
+            .as_ref()
+            .expect("an available window exposes its newest observation");
+        assert_eq!(latest.observed_at, "2026-08-12T08:59:30.000Z");
+        assert_eq!(latest.age_seconds, 30);
+
+        assert!(
+            response.returns[1].latest_observation.is_none(),
+            "a window with no observations has no newest one to expose"
         );
     }
 
