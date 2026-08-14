@@ -1,0 +1,2643 @@
+{
+  "schema_version": "1.0.0",
+  "algorithm_version": "ranking-v1",
+  "cases": [
+    {
+      "name": "the licensed-safe universe at fifteen minutes with every exclusion kind",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT15M",
+        "minimum_ranked": 3,
+        "eligible": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:usd-jpy",
+            "instrument": "USD/JPY",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:gbp-usd",
+            "instrument": "GBP/USD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:aud-usd",
+            "instrument": "AUD/USD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:eur-gbp",
+            "instrument": "EUR/GBP",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:nzd-usd",
+            "instrument": "NZD/USD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:usd-cad",
+            "instrument": "USD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:cad-chf",
+            "instrument": "CAD/CHF",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:aud-jpy",
+            "instrument": "AUD/JPY",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:eur-nzd",
+            "instrument": "EUR/NZD",
+            "availability": "intentionally_excluded",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:gbp-aud",
+            "instrument": "GBP/AUD",
+            "availability": "unavailable",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:gbp-cad",
+            "instrument": "GBP/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "restricted",
+              "schema_version": "1.0.0",
+              "rights_reference_id": "rights:fx-preview:v1",
+              "restrictions": ["display_not_permitted"]
+            }
+          },
+          {
+            "instrument_id": "fx:gbp-chf",
+            "instrument": "GBP/CHF",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M", "PT15M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "invalid_price",
+                "reason": "latest_out_of_bounds"
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "invalid_price",
+                "reason": "latest_out_of_bounds"
+              }
+            },
+            {
+              "instrument_id": "fx:aud-usd",
+              "instrument": "AUD/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": null,
+              "outcome": {
+                "state": "missing_observation",
+                "reason": "no_observations"
+              }
+            },
+            {
+              "instrument_id": "fx:aud-usd",
+              "instrument": "AUD/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": null,
+              "outcome": {
+                "state": "missing_observation",
+                "reason": "no_observations"
+              }
+            },
+            {
+              "instrument_id": "fx:cad-chf",
+              "instrument": "CAD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "invalid_price",
+                "reason": "base_out_of_bounds"
+              }
+            },
+            {
+              "instrument_id": "fx:cad-chf",
+              "instrument": "CAD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1531
+              }
+            },
+            {
+              "instrument_id": "fx:eur-gbp",
+              "instrument": "EUR/GBP",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": null,
+              "outcome": {
+                "state": "missing_observation",
+                "reason": "source_unavailable"
+              }
+            },
+            {
+              "instrument_id": "fx:eur-gbp",
+              "instrument": "EUR/GBP",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": null,
+              "outcome": {
+                "state": "missing_observation",
+                "reason": "source_unavailable"
+              }
+            },
+            {
+              "instrument_id": "fx:eur-usd",
+              "instrument": "EUR/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 496
+              }
+            },
+            {
+              "instrument_id": "fx:eur-usd",
+              "instrument": "EUR/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 856
+              }
+            },
+            {
+              "instrument_id": "fx:gbp-usd",
+              "instrument": "GBP/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": null,
+              "outcome": {
+                "state": "market_closed"
+              }
+            },
+            {
+              "instrument_id": "fx:gbp-usd",
+              "instrument": "GBP/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": null,
+              "outcome": {
+                "state": "market_closed"
+              }
+            },
+            {
+              "instrument_id": "fx:nzd-usd",
+              "instrument": "NZD/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "insufficient_window",
+                "required_minutes": 5,
+                "available_minutes": 3
+              }
+            },
+            {
+              "instrument_id": "fx:nzd-usd",
+              "instrument": "NZD/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "insufficient_window",
+                "required_minutes": 15,
+                "available_minutes": 3
+              }
+            },
+            {
+              "instrument_id": "fx:usd-cad",
+              "instrument": "USD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "missing_observation",
+                "reason": "window_gap"
+              }
+            },
+            {
+              "instrument_id": "fx:usd-cad",
+              "instrument": "USD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 724
+              }
+            },
+            {
+              "instrument_id": "fx:usd-jpy",
+              "instrument": "USD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:40:00.000Z",
+                "age_seconds": 1200
+              },
+              "outcome": {
+                "state": "stale_input",
+                "age_seconds": 1200
+              }
+            },
+            {
+              "instrument_id": "fx:usd-jpy",
+              "instrument": "USD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:40:00.000Z",
+                "age_seconds": 1200
+              },
+              "outcome": {
+                "state": "stale_input",
+                "age_seconds": 1200
+              }
+            }
+          ]
+        }
+      },
+      "expected": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "timeframe": "PT15M",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "returns_algorithm_version": "returns-v1",
+        "returns_calculated_at": "2026-08-12T09:00:00.000Z",
+        "return_scale": 4,
+        "coverage": {
+          "state": "partial",
+          "ranked": 3,
+          "eligible": 13
+        },
+        "rows": [
+          {
+            "instrument_id": "fx:cad-chf",
+            "instrument": "CAD/CHF",
+            "timeframe": "PT15M",
+            "freshness": "fresh",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": false,
+            "placement": {
+              "rank": 1,
+              "score_units": 1531,
+              "return_units": 1531,
+              "tie_group_size": 1
+            },
+            "exclusion_reason": null,
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "timeframe": "PT15M",
+            "freshness": "fresh",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": false,
+            "placement": {
+              "rank": 2,
+              "score_units": 856,
+              "return_units": 856,
+              "tie_group_size": 1
+            },
+            "exclusion_reason": null,
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:usd-cad",
+            "instrument": "USD/CAD",
+            "timeframe": "PT15M",
+            "freshness": "fresh",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": false,
+            "placement": {
+              "rank": 3,
+              "score_units": 724,
+              "return_units": 724,
+              "tie_group_size": 1
+            },
+            "exclusion_reason": null,
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:aud-jpy",
+            "instrument": "AUD/JPY",
+            "timeframe": "PT15M",
+            "freshness": "unavailable",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "implausible_price",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:aud-usd",
+            "instrument": "AUD/USD",
+            "timeframe": "PT15M",
+            "freshness": "unavailable",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "no_observations",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:eur-gbp",
+            "instrument": "EUR/GBP",
+            "timeframe": "PT15M",
+            "freshness": "unavailable",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "source_unavailable",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:eur-nzd",
+            "instrument": "EUR/NZD",
+            "timeframe": "PT15M",
+            "freshness": "unavailable",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": null,
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "intentionally_excluded",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:gbp-aud",
+            "instrument": "GBP/AUD",
+            "timeframe": "PT15M",
+            "freshness": "unavailable",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": null,
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "catalog_unavailable",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:gbp-cad",
+            "instrument": "GBP/CAD",
+            "timeframe": "PT15M",
+            "freshness": "unavailable",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": null,
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "license_withheld",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:gbp-chf",
+            "instrument": "GBP/CHF",
+            "timeframe": "PT15M",
+            "freshness": "unavailable",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": null,
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "missing_return",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:gbp-usd",
+            "instrument": "GBP/USD",
+            "timeframe": "PT15M",
+            "freshness": "market_closed",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "market_closed",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:nzd-usd",
+            "instrument": "NZD/USD",
+            "timeframe": "PT15M",
+            "freshness": "partial",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "insufficient_window",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:usd-jpy",
+            "instrument": "USD/JPY",
+            "timeframe": "PT15M",
+            "freshness": "stale",
+            "latest_observed_at": "2026-08-12T08:40:00.000Z",
+            "age_seconds": 1200,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "stale_excluded",
+            "uncertainty": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a tie separated by canonical instrument code, alongside a delayed input",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 3,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:aud-chf",
+            "instrument": "AUD/CHF",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:aud-jpy",
+            "instrument": "AUD/JPY",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "timeframe": "PT5M",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "returns_algorithm_version": "returns-v1",
+        "returns_calculated_at": "2026-08-12T09:00:00.000Z",
+        "return_scale": 4,
+        "coverage": {
+          "state": "complete",
+          "ranked": 3,
+          "eligible": 3
+        },
+        "rows": [
+          {
+            "instrument_id": "fx:aud-jpy",
+            "instrument": "AUD/JPY",
+            "timeframe": "PT5M",
+            "freshness": "delayed",
+            "latest_observed_at": "2026-08-12T08:57:00.000Z",
+            "age_seconds": 180,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": false,
+            "placement": {
+              "rank": 1,
+              "score_units": 1020,
+              "return_units": 1020,
+              "tie_group_size": 1
+            },
+            "exclusion_reason": null,
+            "uncertainty": ["delayed_input"]
+          },
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "timeframe": "PT5M",
+            "freshness": "fresh",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": false,
+            "placement": {
+              "rank": 2,
+              "score_units": 500,
+              "return_units": 500,
+              "tie_group_size": 2
+            },
+            "exclusion_reason": null,
+            "uncertainty": ["tie_broken_by_code"]
+          },
+          {
+            "instrument_id": "fx:aud-chf",
+            "instrument": "AUD/CHF",
+            "timeframe": "PT5M",
+            "freshness": "fresh",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": false,
+            "placement": {
+              "rank": 3,
+              "score_units": 500,
+              "return_units": -500,
+              "tie_group_size": 2
+            },
+            "exclusion_reason": null,
+            "uncertainty": ["tie_broken_by_code"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "too few ranked instruments to describe the universe",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 5,
+        "eligible": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:usd-jpy",
+            "instrument": "USD/JPY",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:gbp-usd",
+            "instrument": "GBP/USD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:aud-usd",
+            "instrument": "AUD/USD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:eur-gbp",
+            "instrument": "EUR/GBP",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:nzd-usd",
+            "instrument": "NZD/USD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:usd-cad",
+            "instrument": "USD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:cad-chf",
+            "instrument": "CAD/CHF",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:aud-jpy",
+            "instrument": "AUD/JPY",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:eur-nzd",
+            "instrument": "EUR/NZD",
+            "availability": "intentionally_excluded",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:gbp-aud",
+            "instrument": "GBP/AUD",
+            "availability": "unavailable",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:gbp-cad",
+            "instrument": "GBP/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "restricted",
+              "schema_version": "1.0.0",
+              "rights_reference_id": "rights:fx-preview:v1",
+              "restrictions": ["display_not_permitted"]
+            }
+          },
+          {
+            "instrument_id": "fx:gbp-chf",
+            "instrument": "GBP/CHF",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M", "PT15M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "invalid_price",
+                "reason": "latest_out_of_bounds"
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "invalid_price",
+                "reason": "latest_out_of_bounds"
+              }
+            },
+            {
+              "instrument_id": "fx:aud-usd",
+              "instrument": "AUD/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": null,
+              "outcome": {
+                "state": "missing_observation",
+                "reason": "no_observations"
+              }
+            },
+            {
+              "instrument_id": "fx:aud-usd",
+              "instrument": "AUD/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": null,
+              "outcome": {
+                "state": "missing_observation",
+                "reason": "no_observations"
+              }
+            },
+            {
+              "instrument_id": "fx:cad-chf",
+              "instrument": "CAD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "invalid_price",
+                "reason": "base_out_of_bounds"
+              }
+            },
+            {
+              "instrument_id": "fx:cad-chf",
+              "instrument": "CAD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1531
+              }
+            },
+            {
+              "instrument_id": "fx:eur-gbp",
+              "instrument": "EUR/GBP",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": null,
+              "outcome": {
+                "state": "missing_observation",
+                "reason": "source_unavailable"
+              }
+            },
+            {
+              "instrument_id": "fx:eur-gbp",
+              "instrument": "EUR/GBP",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": null,
+              "outcome": {
+                "state": "missing_observation",
+                "reason": "source_unavailable"
+              }
+            },
+            {
+              "instrument_id": "fx:eur-usd",
+              "instrument": "EUR/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 496
+              }
+            },
+            {
+              "instrument_id": "fx:eur-usd",
+              "instrument": "EUR/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 856
+              }
+            },
+            {
+              "instrument_id": "fx:gbp-usd",
+              "instrument": "GBP/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": null,
+              "outcome": {
+                "state": "market_closed"
+              }
+            },
+            {
+              "instrument_id": "fx:gbp-usd",
+              "instrument": "GBP/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": null,
+              "outcome": {
+                "state": "market_closed"
+              }
+            },
+            {
+              "instrument_id": "fx:nzd-usd",
+              "instrument": "NZD/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "insufficient_window",
+                "required_minutes": 5,
+                "available_minutes": 3
+              }
+            },
+            {
+              "instrument_id": "fx:nzd-usd",
+              "instrument": "NZD/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "insufficient_window",
+                "required_minutes": 15,
+                "available_minutes": 3
+              }
+            },
+            {
+              "instrument_id": "fx:usd-cad",
+              "instrument": "USD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "missing_observation",
+                "reason": "window_gap"
+              }
+            },
+            {
+              "instrument_id": "fx:usd-cad",
+              "instrument": "USD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 724
+              }
+            },
+            {
+              "instrument_id": "fx:usd-jpy",
+              "instrument": "USD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:40:00.000Z",
+                "age_seconds": 1200
+              },
+              "outcome": {
+                "state": "stale_input",
+                "age_seconds": 1200
+              }
+            },
+            {
+              "instrument_id": "fx:usd-jpy",
+              "instrument": "USD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT15M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:40:00.000Z",
+                "age_seconds": 1200
+              },
+              "outcome": {
+                "state": "stale_input",
+                "age_seconds": 1200
+              }
+            }
+          ]
+        }
+      },
+      "expected": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "timeframe": "PT5M",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "returns_algorithm_version": "returns-v1",
+        "returns_calculated_at": "2026-08-12T09:00:00.000Z",
+        "return_scale": 4,
+        "coverage": {
+          "state": "insufficient",
+          "ranked": 1,
+          "eligible": 13,
+          "minimum": 5
+        },
+        "rows": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "timeframe": "PT5M",
+            "freshness": "fresh",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": false,
+            "placement": {
+              "rank": 1,
+              "score_units": 496,
+              "return_units": 496,
+              "tie_group_size": 1
+            },
+            "exclusion_reason": null,
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:aud-jpy",
+            "instrument": "AUD/JPY",
+            "timeframe": "PT5M",
+            "freshness": "unavailable",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "implausible_price",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:aud-usd",
+            "instrument": "AUD/USD",
+            "timeframe": "PT5M",
+            "freshness": "unavailable",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "no_observations",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:cad-chf",
+            "instrument": "CAD/CHF",
+            "timeframe": "PT5M",
+            "freshness": "unavailable",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "implausible_price",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:eur-gbp",
+            "instrument": "EUR/GBP",
+            "timeframe": "PT5M",
+            "freshness": "unavailable",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "source_unavailable",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:eur-nzd",
+            "instrument": "EUR/NZD",
+            "timeframe": "PT5M",
+            "freshness": "unavailable",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": null,
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "intentionally_excluded",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:gbp-aud",
+            "instrument": "GBP/AUD",
+            "timeframe": "PT5M",
+            "freshness": "unavailable",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": null,
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "catalog_unavailable",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:gbp-cad",
+            "instrument": "GBP/CAD",
+            "timeframe": "PT5M",
+            "freshness": "unavailable",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": null,
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "license_withheld",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:gbp-chf",
+            "instrument": "GBP/CHF",
+            "timeframe": "PT5M",
+            "freshness": "unavailable",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": null,
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "missing_return",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:gbp-usd",
+            "instrument": "GBP/USD",
+            "timeframe": "PT5M",
+            "freshness": "market_closed",
+            "latest_observed_at": null,
+            "age_seconds": null,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "market_closed",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:nzd-usd",
+            "instrument": "NZD/USD",
+            "timeframe": "PT5M",
+            "freshness": "partial",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "insufficient_window",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:usd-cad",
+            "instrument": "USD/CAD",
+            "timeframe": "PT5M",
+            "freshness": "partial",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "window_gap",
+            "uncertainty": []
+          },
+          {
+            "instrument_id": "fx:usd-jpy",
+            "instrument": "USD/JPY",
+            "timeframe": "PT5M",
+            "freshness": "stale",
+            "latest_observed_at": "2026-08-12T08:40:00.000Z",
+            "age_seconds": 1200,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "stale_excluded",
+            "uncertainty": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "a return that cannot be published excludes its instrument",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 1,
+        "eligible": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 8,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:eur-usd",
+              "instrument": "EUR/USD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "overflow"
+              }
+            }
+          ]
+        }
+      },
+      "expected": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "timeframe": "PT5M",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "returns_algorithm_version": "returns-v1",
+        "returns_calculated_at": "2026-08-12T09:00:00.000Z",
+        "return_scale": 8,
+        "coverage": {
+          "state": "insufficient",
+          "ranked": 0,
+          "eligible": 1,
+          "minimum": 1
+        },
+        "rows": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "timeframe": "PT5M",
+            "freshness": "unavailable",
+            "latest_observed_at": "2026-08-12T09:00:00.000Z",
+            "age_seconds": 0,
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "is_excluded": true,
+            "placement": null,
+            "exclusion_reason": "unpublishable",
+            "uncertainty": []
+          }
+        ]
+      }
+    }
+  ],
+  "rejected_requests": [
+    {
+      "name": "a future request schema version",
+      "request": {
+        "schema_version": "2.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 1,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "unsupported_schema_version"
+    },
+    {
+      "name": "a future algorithm version",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v2",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 1,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "unsupported_algorithm_version"
+    },
+    {
+      "name": "a future licensing schema version",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 1,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "2.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "unsupported_licensing_schema_version"
+    },
+    {
+      "name": "a returns artifact from another schema",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 1,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "2.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "unsupported_returns_artifact"
+    },
+    {
+      "name": "a timeframe the artifact never computed",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "P1D",
+        "minimum_ranked": 1,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "timeframe_not_in_returns"
+    },
+    {
+      "name": "an empty eligible universe",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 1,
+        "eligible": [],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "no_eligible_instruments"
+    },
+    {
+      "name": "the same instrument eligible twice",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 1,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          },
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "duplicate_eligible_instrument"
+    },
+    {
+      "name": "freshness thresholds in the wrong order",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 900,
+          "delayed_max_age_seconds": 120
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 1,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "invalid_freshness_thresholds"
+    },
+    {
+      "name": "a minimum beyond the eligible universe",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 2,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "invalid_minimum_ranked"
+    },
+    {
+      "name": "a ranking instant that does not exist",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-02-30T09:00:00.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 1,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "invalid_timestamp"
+    },
+    {
+      "name": "a ranking produced before the returns it ranks",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T08:59:59.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 1,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "ranked_before_returns"
+    },
+    {
+      "name": "an artifact whose reported age disagrees with its instants",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 1,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/CAD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 1
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "inconsistent_returns_artifact"
+    },
+    {
+      "name": "an eligible symbol the artifact disagrees with",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "ranking-v1",
+        "ranked_at": "2026-08-12T09:00:01.000Z",
+        "materiality": "absolute_return",
+        "freshness_thresholds": {
+          "fresh_max_age_seconds": 120,
+          "delayed_max_age_seconds": 900
+        },
+        "timeframe": "PT5M",
+        "minimum_ranked": 1,
+        "eligible": [
+          {
+            "instrument_id": "fx:aud-cad",
+            "instrument": "AUD/CAD",
+            "availability": "enabled",
+            "licensing": {
+              "state": "fixture",
+              "schema_version": "1.0.0",
+              "fixture_id": "licensed-safe:synthetic-fx-v1"
+            }
+          }
+        ],
+        "returns": {
+          "schema_version": "1.0.0",
+          "algorithm_version": "returns-v1",
+          "calculated_at": "2026-08-12T09:00:00.000Z",
+          "price_scale": 5,
+          "return_scale": 4,
+          "return_unit": "percent",
+          "rounding": "half_away_from_zero",
+          "stale_after_seconds": 900,
+          "timeframes": ["PT5M"],
+          "returns": [
+            {
+              "instrument_id": "fx:aud-cad",
+              "instrument": "AUD/NZD",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-chf",
+              "instrument": "AUD/CHF",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "age_seconds": 0
+              },
+              "outcome": {
+                "state": "computed",
+                "units": -500
+              }
+            },
+            {
+              "instrument_id": "fx:aud-jpy",
+              "instrument": "AUD/JPY",
+              "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+              "price_basis": "mid",
+              "timeframe": "PT5M",
+              "latest_observation": {
+                "observed_at": "2026-08-12T08:57:00.000Z",
+                "age_seconds": 180
+              },
+              "outcome": {
+                "state": "computed",
+                "units": 1020
+              }
+            }
+          ]
+        }
+      },
+      "expected_code": "instrument_symbol_mismatch"
+    }
+  ],
+  "malformed_requests": [
+    {
+      "name": "text that is not JSON",
+      "request_json": "{ not json",
+      "expected_code": "malformed_request"
+    },
+    {
+      "name": "an object missing required request fields",
+      "request_json": "{\"schema_version\":\"1.0.0\"}",
+      "expected_code": "malformed_request"
+    },
+    {
+      "name": "an unknown request field",
+      "request_json": "{\"schema_version\":\"1.0.0\",\"algorithm_version\":\"ranking-v1\",\"ranked_at\":\"2026-08-12T09:00:01.000Z\",\"materiality\":\"absolute_return\",\"freshness_thresholds\":{\"fresh_max_age_seconds\":120,\"delayed_max_age_seconds\":900},\"timeframe\":\"PT5M\",\"minimum_ranked\":1,\"eligible\":[{\"instrument_id\":\"fx:aud-cad\",\"instrument\":\"AUD/CAD\",\"availability\":\"enabled\",\"licensing\":{\"state\":\"fixture\",\"schema_version\":\"1.0.0\",\"fixture_id\":\"licensed-safe:synthetic-fx-v1\"}}],\"returns\":{\"schema_version\":\"1.0.0\",\"algorithm_version\":\"returns-v1\",\"calculated_at\":\"2026-08-12T09:00:00.000Z\",\"price_scale\":5,\"return_scale\":4,\"return_unit\":\"percent\",\"rounding\":\"half_away_from_zero\",\"stale_after_seconds\":900,\"timeframes\":[\"PT5M\"],\"returns\":[{\"instrument_id\":\"fx:aud-cad\",\"instrument\":\"AUD/CAD\",\"source_snapshot_id\":\"fixture:licensed-safe:synthetic-fx-v1\",\"price_basis\":\"mid\",\"timeframe\":\"PT5M\",\"latest_observation\":{\"observed_at\":\"2026-08-12T09:00:00.000Z\",\"age_seconds\":0},\"outcome\":{\"state\":\"computed\",\"units\":500}},{\"instrument_id\":\"fx:aud-chf\",\"instrument\":\"AUD/CHF\",\"source_snapshot_id\":\"fixture:licensed-safe:synthetic-fx-v1\",\"price_basis\":\"mid\",\"timeframe\":\"PT5M\",\"latest_observation\":{\"observed_at\":\"2026-08-12T09:00:00.000Z\",\"age_seconds\":0},\"outcome\":{\"state\":\"computed\",\"units\":-500}},{\"instrument_id\":\"fx:aud-jpy\",\"instrument\":\"AUD/JPY\",\"source_snapshot_id\":\"fixture:licensed-safe:synthetic-fx-v1\",\"price_basis\":\"mid\",\"timeframe\":\"PT5M\",\"latest_observation\":{\"observed_at\":\"2026-08-12T08:57:00.000Z\",\"age_seconds\":180},\"outcome\":{\"state\":\"computed\",\"units\":1020}}]},\"surprise\":1}",
+      "expected_code": "malformed_request"
+    },
+    {
+      "name": "a materiality basis outside the supported set",
+      "request_json": "{\"schema_version\":\"1.0.0\",\"algorithm_version\":\"ranking-v1\",\"ranked_at\":\"2026-08-12T09:00:01.000Z\",\"materiality\":\"signed_return\",\"freshness_thresholds\":{\"fresh_max_age_seconds\":120,\"delayed_max_age_seconds\":900},\"timeframe\":\"PT5M\",\"minimum_ranked\":1,\"eligible\":[{\"instrument_id\":\"fx:aud-cad\",\"instrument\":\"AUD/CAD\",\"availability\":\"enabled\",\"licensing\":{\"state\":\"fixture\",\"schema_version\":\"1.0.0\",\"fixture_id\":\"licensed-safe:synthetic-fx-v1\"}}],\"returns\":{\"schema_version\":\"1.0.0\",\"algorithm_version\":\"returns-v1\",\"calculated_at\":\"2026-08-12T09:00:00.000Z\",\"price_scale\":5,\"return_scale\":4,\"return_unit\":\"percent\",\"rounding\":\"half_away_from_zero\",\"stale_after_seconds\":900,\"timeframes\":[\"PT5M\"],\"returns\":[{\"instrument_id\":\"fx:aud-cad\",\"instrument\":\"AUD/CAD\",\"source_snapshot_id\":\"fixture:licensed-safe:synthetic-fx-v1\",\"price_basis\":\"mid\",\"timeframe\":\"PT5M\",\"latest_observation\":{\"observed_at\":\"2026-08-12T09:00:00.000Z\",\"age_seconds\":0},\"outcome\":{\"state\":\"computed\",\"units\":500}},{\"instrument_id\":\"fx:aud-chf\",\"instrument\":\"AUD/CHF\",\"source_snapshot_id\":\"fixture:licensed-safe:synthetic-fx-v1\",\"price_basis\":\"mid\",\"timeframe\":\"PT5M\",\"latest_observation\":{\"observed_at\":\"2026-08-12T09:00:00.000Z\",\"age_seconds\":0},\"outcome\":{\"state\":\"computed\",\"units\":-500}},{\"instrument_id\":\"fx:aud-jpy\",\"instrument\":\"AUD/JPY\",\"source_snapshot_id\":\"fixture:licensed-safe:synthetic-fx-v1\",\"price_basis\":\"mid\",\"timeframe\":\"PT5M\",\"latest_observation\":{\"observed_at\":\"2026-08-12T08:57:00.000Z\",\"age_seconds\":180},\"outcome\":{\"state\":\"computed\",\"units\":1020}}]}}",
+      "expected_code": "malformed_request"
+    }
+  ]
+}

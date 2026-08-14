@@ -5,12 +5,14 @@
 //! target cannot accidentally exercise a different path than the one it claims to verify.
 
 use crate::decimal::FixedDecimal;
+use crate::ranking::{RankingRequest, rank_movers_json};
 use crate::returns::{ReturnsRequest, canonical_json, compute_returns_json};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const FIXED_POINT_FIXTURE: &str = include_str!("../../../fixtures/replay/fixed-point-smoke.json");
 const RETURNS_FIXTURE: &str = include_str!("../../../fixtures/replay/fx-returns.json");
+const RANKING_FIXTURE: &str = include_str!("../../../fixtures/replay/fx-ranking.json");
 
 #[derive(Debug, Deserialize)]
 struct SmokeFixture {
@@ -159,19 +161,87 @@ pub fn returns_replay_mismatches() -> Vec<String> {
     mismatches
 }
 
+#[derive(Debug, Deserialize)]
+struct RankingCase {
+    name: String,
+    request: RankingRequest,
+    expected: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct RankingReplayFixture {
+    cases: Vec<RankingCase>,
+    rejected_requests: Vec<RejectedCase>,
+    malformed_requests: Vec<MalformedCase>,
+}
+
+/// Runs every committed ranking case and describes each disagreement.
+///
+/// # Panics
+///
+/// Panics if the repository-owned fixture cannot be parsed, which contract validation prevents.
+#[must_use]
+pub fn ranking_replay_mismatches() -> Vec<String> {
+    let fixture: RankingReplayFixture =
+        serde_json::from_str(RANKING_FIXTURE).expect("ranking fixture must be valid");
+    let mut mismatches = Vec::new();
+
+    for case in &fixture.cases {
+        let request_json =
+            serde_json::to_string(&case.request).expect("parsed request must reserialize");
+        let actual = rank_movers_json(&request_json);
+        let expected = canonical_json(&case.expected);
+        if actual != expected {
+            mismatches.push(format!(
+                "{}: expected {expected} but produced {actual}",
+                case.name
+            ));
+        }
+    }
+
+    for rejected in &fixture.rejected_requests {
+        let request_json =
+            serde_json::to_string(&rejected.request).expect("fixture request must reserialize");
+        let actual = rank_movers_json(&request_json);
+        match error_code_of(&actual) {
+            Some(code) if code == rejected.expected_code => {}
+            _ => mismatches.push(format!(
+                "{}: expected error code {} but produced {actual}",
+                rejected.name, rejected.expected_code
+            )),
+        }
+    }
+
+    for malformed in &fixture.malformed_requests {
+        let actual = rank_movers_json(&malformed.request_json);
+        match error_code_of(&actual) {
+            Some(code) if code == malformed.expected_code => {}
+            _ => mismatches.push(format!(
+                "{}: expected error code {} but produced {actual}",
+                malformed.name, malformed.expected_code
+            )),
+        }
+    }
+
+    mismatches
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        FIXED_POINT_FIXTURE, RETURNS_FIXTURE, ReturnsReplayFixture, returns_replay_mismatches,
-        smoke_output_json,
+        FIXED_POINT_FIXTURE, RETURNS_FIXTURE, ReturnsReplayFixture, ranking_replay_mismatches,
+        returns_replay_mismatches, smoke_output_json,
     };
     use crate::instant::InstantError;
+    use crate::ranking::{ExclusionReason, RankingInputError};
     use crate::returns::{
         RETURNS_ALGORITHM_VERSION, RETURNS_SCHEMA_VERSION, ReturnOutcome, ReturnTimeframe,
         ReturnsInputError,
     };
     use serde_json::Value;
 
+    const RANKING_REPLAY_SCHEMA: &str =
+        include_str!("../../../contracts/json-schema/v1/fx-ranking-replay.schema.json");
     const RETURNS_REPLAY_SCHEMA: &str =
         include_str!("../../../contracts/json-schema/v1/fx-returns-replay.schema.json");
     const GENERATED_INSTRUMENT_CATALOG: &str =
@@ -193,6 +263,11 @@ mod tests {
     #[test]
     fn native_returns_output_matches_the_committed_golden_fixture() {
         assert_eq!(returns_replay_mismatches(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn native_ranking_output_matches_the_committed_golden_fixture() {
+        assert_eq!(ranking_replay_mismatches(), Vec::<String>::new());
     }
 
     #[test]
@@ -434,6 +509,133 @@ mod tests {
         }
     }
 
+    /// Every ranking input-error variant, with an exhaustive match that stops compiling if one is
+    /// added without being listed here.
+    fn every_ranking_input_error() -> Vec<RankingInputError> {
+        let errors = vec![
+            RankingInputError::UnsupportedSchemaVersion("2.0.0".to_owned()),
+            RankingInputError::UnsupportedAlgorithmVersion("ranking-v2".to_owned()),
+            RankingInputError::UnsupportedLicensingSchemaVersion("2.0.0".to_owned()),
+            RankingInputError::UnsupportedReturnsArtifact("schema version 2.0.0".to_owned()),
+            RankingInputError::TimeframeNotInReturns(ReturnTimeframe::OneDay),
+            RankingInputError::NoEligibleInstruments,
+            RankingInputError::DuplicateEligibleInstrument("fx:eur-usd".to_owned()),
+            RankingInputError::InvalidFreshnessThresholds {
+                fresh_max_age_seconds: 900,
+                delayed_max_age_seconds: 120,
+            },
+            RankingInputError::InvalidMinimumRanked {
+                minimum_ranked: 0,
+                eligible: 1,
+            },
+            RankingInputError::InvalidTimestamp {
+                field: "ranked_at".to_owned(),
+                error: InstantError::OutOfRange,
+            },
+            RankingInputError::RankedBeforeReturns {
+                ranked_at: "2026-08-12T08:00:00.000Z".to_owned(),
+                calculated_at: "2026-08-12T09:00:00.000Z".to_owned(),
+            },
+            RankingInputError::InconsistentReturnsArtifact("fx:eur-usd".to_owned()),
+            RankingInputError::InstrumentSymbolMismatch("fx:eur-usd".to_owned()),
+            RankingInputError::MalformedRequest("expected value".to_owned()),
+        ];
+        for error in &errors {
+            match error {
+                RankingInputError::UnsupportedSchemaVersion(_)
+                | RankingInputError::UnsupportedAlgorithmVersion(_)
+                | RankingInputError::UnsupportedLicensingSchemaVersion(_)
+                | RankingInputError::UnsupportedReturnsArtifact(_)
+                | RankingInputError::TimeframeNotInReturns(_)
+                | RankingInputError::NoEligibleInstruments
+                | RankingInputError::DuplicateEligibleInstrument(_)
+                | RankingInputError::InvalidFreshnessThresholds { .. }
+                | RankingInputError::InvalidMinimumRanked { .. }
+                | RankingInputError::InvalidTimestamp { .. }
+                | RankingInputError::RankedBeforeReturns { .. }
+                | RankingInputError::InconsistentReturnsArtifact(_)
+                | RankingInputError::InstrumentSymbolMismatch(_)
+                | RankingInputError::MalformedRequest(_) => {}
+            }
+        }
+        errors
+    }
+
+    /// Every exclusion reason, guarded the same way.
+    fn every_exclusion_reason() -> Vec<ExclusionReason> {
+        let reasons = vec![
+            ExclusionReason::IntentionallyExcluded,
+            ExclusionReason::CatalogUnavailable,
+            ExclusionReason::LicenseWithheld,
+            ExclusionReason::MarketClosed,
+            ExclusionReason::SourceUnavailable,
+            ExclusionReason::NoObservations,
+            ExclusionReason::WindowGap,
+            ExclusionReason::InsufficientWindow,
+            ExclusionReason::StaleExcluded,
+            ExclusionReason::ImplausiblePrice,
+            ExclusionReason::Unpublishable,
+            ExclusionReason::MissingReturn,
+        ];
+        for reason in &reasons {
+            match reason {
+                ExclusionReason::IntentionallyExcluded
+                | ExclusionReason::CatalogUnavailable
+                | ExclusionReason::LicenseWithheld
+                | ExclusionReason::MarketClosed
+                | ExclusionReason::SourceUnavailable
+                | ExclusionReason::NoObservations
+                | ExclusionReason::WindowGap
+                | ExclusionReason::InsufficientWindow
+                | ExclusionReason::StaleExcluded
+                | ExclusionReason::ImplausiblePrice
+                | ExclusionReason::Unpublishable
+                | ExclusionReason::MissingReturn => {}
+            }
+        }
+        reasons
+    }
+
+    fn declared(schema: &str, pointer: &str) -> std::collections::BTreeSet<String> {
+        let schema: Value = serde_json::from_str(schema).expect("schema JSON");
+        schema
+            .pointer(pointer)
+            .and_then(Value::as_array)
+            .expect("declared enum")
+            .iter()
+            .map(|entry| entry.as_str().expect("enum member is a string").to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn the_ranking_contract_declares_exactly_the_codes_the_crate_can_produce() {
+        assert_eq!(
+            every_ranking_input_error()
+                .iter()
+                .map(RankingInputError::code)
+                .map(str::to_owned)
+                .collect::<std::collections::BTreeSet<_>>(),
+            declared(RANKING_REPLAY_SCHEMA, "/$defs/input_error_code/enum"),
+            "the replay contract and RankingInputError::code must agree"
+        );
+    }
+
+    #[test]
+    fn the_ranking_contract_declares_exactly_the_exclusion_reasons_the_crate_can_produce() {
+        assert_eq!(
+            every_exclusion_reason()
+                .iter()
+                .map(|reason| serde_json::to_value(reason)
+                    .expect("reason serializes")
+                    .as_str()
+                    .expect("reason is a string")
+                    .to_owned())
+                .collect::<std::collections::BTreeSet<_>>(),
+            declared(RANKING_REPLAY_SCHEMA, "/$defs/exclusion_reason/enum"),
+            "the replay contract and ExclusionReason must agree"
+        );
+    }
+
     #[test]
     fn outcome_states_serialize_under_a_stable_tag() {
         let computed = serde_json::to_value(ReturnOutcome::Computed { units: -496 })
@@ -453,6 +655,14 @@ mod tests {
             let fixture: Value = serde_json::from_str(FIXED_POINT_FIXTURE).expect("fixture JSON");
             let actual: Value = serde_json::from_str(&smoke_output_json()).expect("output JSON");
             assert_eq!(actual, fixture["expected"]);
+        }
+
+        #[wasm_bindgen_test]
+        fn wasm_ranking_output_matches_the_same_golden_fixture() {
+            assert_eq!(
+                super::super::ranking_replay_mismatches(),
+                Vec::<String>::new()
+            );
         }
 
         #[wasm_bindgen_test]

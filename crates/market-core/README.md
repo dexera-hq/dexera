@@ -10,9 +10,18 @@ threshold the caller declares, and answers with either a return or an explicit r
 none — a closed market, a missing bar, a stale or too-short window, an implausible price. A missing
 return is never published as zero, and the response carries every input needed to replay it.
 
+`rank_movers` turns a whole returns artifact into a mover ranking. It takes the eligible universe
+with each instrument's catalog availability and licensing state, and answers with rows that either
+carry a placement or state why they carry none — catalog intent, a withheld licence, a closed
+market, missing or stale or implausible data. Nothing is dropped from the output, ties are reported
+alongside the canonical-code tie-break that separated them, and a stale input can never reach a
+score.
+
 Market policy stays outside the crate. Freshness thresholds and plausible price bounds arrive as
 request fields from the layer that owns the instrument catalog, so the arithmetic here remains
-portable.
+portable. Content-addressed identity stays outside too: `rank_movers_json` emits canonical
+sorted-key bytes and the caller digests them, which is why this crate carries no cryptographic
+dependency.
 
 Golden cases live in `fixtures/replay/`, validated against `contracts/json-schema/v1/` and
 independently recomputed by `scripts/lib/fx-returns-replay.mjs` so a fixture cannot silently become

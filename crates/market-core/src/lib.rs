@@ -6,12 +6,19 @@
 
 mod decimal;
 mod instant;
+mod ranking;
 mod replay;
 mod returns;
 
 pub use decimal::{FixedDecimal, FixedDecimalError, MAX_SCALE};
 pub use instant::{CanonicalInstant, InstantError};
-pub use replay::{returns_replay_mismatches, smoke_output_json};
+pub use ranking::{
+    CatalogAvailability, Coverage, EligibleInstrument, ExclusionReason, FreshnessThresholds,
+    LicenseRestriction, LicensingState, MaterialityBasis, RANKING_ALGORITHM_VERSION,
+    RANKING_SCHEMA_VERSION, RankedPlacement, RankedRow, RankingInputError, RankingRequest,
+    RankingResponse, RowFreshness, UncertaintyFlag, rank_movers, rank_movers_json,
+};
+pub use replay::{ranking_replay_mismatches, returns_replay_mismatches, smoke_output_json};
 pub use returns::{
     InstrumentAvailability, InstrumentWindow, InvalidPriceReason, LatestObservation,
     MAX_PUBLISHED_UNITS, MAX_RETURN_SCALE, MIN_RETURN_SCALE, MissingReason, Observation,
@@ -31,6 +38,15 @@ use wasm_bindgen::prelude::*;
 #[must_use]
 pub fn wasm_smoke_output_json() -> String {
     smoke_output_json()
+}
+
+/// Ranks movers from a serialized request through the WASM export.
+///
+/// Shares one implementation with the native path so the two cannot diverge.
+#[wasm_bindgen]
+#[must_use]
+pub fn wasm_ranking_json(request_json: &str) -> String {
+    rank_movers_json(request_json)
 }
 
 /// Computes returns from a serialized request through the WASM export.

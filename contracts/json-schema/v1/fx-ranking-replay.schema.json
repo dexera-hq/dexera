@@ -1,0 +1,333 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dexera.internal/contracts/v1/fx-ranking-replay.schema.json",
+  "title": "FxRankingReplay",
+  "description": "Committed golden cases for the deterministic FX mover ranking. Every case is replayed byte for byte by the native and the WASM build.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "algorithm_version",
+    "cases",
+    "rejected_requests",
+    "malformed_requests"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "algorithm_version": { "type": "string", "const": "ranking-v1" },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "request", "expected"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "request": { "$ref": "#/$defs/request" },
+          "expected": { "$ref": "#/$defs/response" }
+        }
+      }
+    },
+    "rejected_requests": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Parseable requests that the ranking must refuse to answer at all.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "request", "expected_code"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "request": {
+            "type": "object",
+            "description": "Deliberately outside the request contract, so it is not validated here."
+          },
+          "expected_code": { "$ref": "#/$defs/input_error_code" }
+        }
+      }
+    },
+    "malformed_requests": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Raw payloads that do not deserialize into a request at all.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "request_json", "expected_code"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "request_json": { "type": "string" },
+          "expected_code": { "type": "string", "const": "malformed_request" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "timeframe": { "type": "string", "enum": ["PT5M", "PT15M", "PT1H", "PT4H", "P1D"] },
+    "canonical_timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "instrument_id": { "type": "string", "pattern": "^fx:[a-z]{3}-[a-z]{3}$" },
+    "instrument": { "type": "string", "pattern": "^[A-Z]{3}/[A-Z]{3}$" },
+    "publishable_integer": {
+      "description": "Bounded to what a JSON number carries without changing value.",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "input_error_code": {
+      "type": "string",
+      "enum": [
+        "unsupported_schema_version",
+        "unsupported_algorithm_version",
+        "unsupported_licensing_schema_version",
+        "unsupported_returns_artifact",
+        "timeframe_not_in_returns",
+        "no_eligible_instruments",
+        "duplicate_eligible_instrument",
+        "invalid_freshness_thresholds",
+        "invalid_minimum_ranked",
+        "invalid_timestamp",
+        "ranked_before_returns",
+        "inconsistent_returns_artifact",
+        "instrument_symbol_mismatch",
+        "malformed_request"
+      ]
+    },
+    "exclusion_reason": {
+      "type": "string",
+      "enum": [
+        "intentionally_excluded",
+        "catalog_unavailable",
+        "license_withheld",
+        "market_closed",
+        "source_unavailable",
+        "no_observations",
+        "window_gap",
+        "insufficient_window",
+        "stale_excluded",
+        "implausible_price",
+        "unpublishable",
+        "missing_return"
+      ]
+    },
+    "row_freshness": {
+      "type": "string",
+      "enum": ["fresh", "delayed", "stale", "partial", "unavailable", "market_closed"]
+    },
+    "licensing_state": {
+      "$ref": "https://dexera.internal/contracts/v1/licensing-state.schema.json"
+    },
+    "freshness_thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fresh_max_age_seconds", "delayed_max_age_seconds"],
+      "properties": {
+        "fresh_max_age_seconds": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "delayed_max_age_seconds": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+      }
+    },
+    "eligible_instrument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instrument_id", "instrument", "availability", "licensing"],
+      "properties": {
+        "instrument_id": { "$ref": "#/$defs/instrument_id" },
+        "instrument": { "$ref": "#/$defs/instrument" },
+        "availability": {
+          "type": "string",
+          "enum": ["enabled", "unavailable", "intentionally_excluded"]
+        },
+        "licensing": { "$ref": "#/$defs/licensing_state" }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "algorithm_version",
+        "ranked_at",
+        "timeframe",
+        "materiality",
+        "freshness_thresholds",
+        "minimum_ranked",
+        "eligible",
+        "returns"
+      ],
+      "properties": {
+        "schema_version": { "type": "string", "const": "1.0.0" },
+        "algorithm_version": { "type": "string", "const": "ranking-v1" },
+        "ranked_at": { "$ref": "#/$defs/canonical_timestamp" },
+        "timeframe": { "$ref": "#/$defs/timeframe" },
+        "materiality": { "type": "string", "enum": ["absolute_return"] },
+        "freshness_thresholds": { "$ref": "#/$defs/freshness_thresholds" },
+        "minimum_ranked": { "type": "integer", "minimum": 1, "maximum": 28 },
+        "eligible": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 28,
+          "items": { "$ref": "#/$defs/eligible_instrument" }
+        },
+        "returns": {
+          "description": "The versioned returns artifact this ranking is derived from.",
+          "$ref": "https://dexera.internal/contracts/v1/fx-returns-replay.schema.json#/$defs/response"
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rank", "score_units", "return_units", "tie_group_size"],
+      "properties": {
+        "rank": { "type": "integer", "minimum": 1, "maximum": 28 },
+        "score_units": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "return_units": { "$ref": "#/$defs/publishable_integer" },
+        "tie_group_size": { "type": "integer", "minimum": 1, "maximum": 28 }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument_id",
+        "instrument",
+        "timeframe",
+        "freshness",
+        "latest_observed_at",
+        "age_seconds",
+        "source_snapshot_id",
+        "is_excluded",
+        "placement",
+        "exclusion_reason",
+        "uncertainty"
+      ],
+      "properties": {
+        "instrument_id": { "$ref": "#/$defs/instrument_id" },
+        "instrument": { "$ref": "#/$defs/instrument" },
+        "timeframe": { "$ref": "#/$defs/timeframe" },
+        "freshness": { "$ref": "#/$defs/row_freshness" },
+        "latest_observed_at": {
+          "oneOf": [{ "$ref": "#/$defs/canonical_timestamp" }, { "type": "null" }]
+        },
+        "age_seconds": {
+          "oneOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }]
+        },
+        "source_snapshot_id": {
+          "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+        },
+        "is_excluded": { "type": "boolean" },
+        "placement": { "oneOf": [{ "$ref": "#/$defs/placement" }, { "type": "null" }] },
+        "exclusion_reason": {
+          "oneOf": [{ "$ref": "#/$defs/exclusion_reason" }, { "type": "null" }]
+        },
+        "uncertainty": {
+          "description": "Empty when nothing qualifies the score.",
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 2,
+          "items": { "type": "string", "enum": ["delayed_input", "tie_broken_by_code"] }
+        }
+      },
+      "allOf": [
+        {
+          "description": "A row is excluded exactly when it has no placement and states a reason.",
+          "if": {
+            "type": "object",
+            "required": ["is_excluded"],
+            "properties": { "is_excluded": { "const": true } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "placement": { "type": "null" },
+              "exclusion_reason": { "$ref": "#/$defs/exclusion_reason" },
+              "uncertainty": { "type": "array", "maxItems": 0 }
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "placement": { "$ref": "#/$defs/placement" },
+              "exclusion_reason": { "type": "null" },
+              "freshness": { "type": "string", "enum": ["fresh", "delayed"] }
+            }
+          }
+        }
+      ]
+    },
+    "coverage": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "ranked", "eligible"],
+          "properties": {
+            "state": { "type": "string", "const": "complete" },
+            "ranked": { "type": "integer", "minimum": 0, "maximum": 28 },
+            "eligible": { "type": "integer", "minimum": 1, "maximum": 28 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "ranked", "eligible"],
+          "properties": {
+            "state": { "type": "string", "const": "partial" },
+            "ranked": { "type": "integer", "minimum": 0, "maximum": 28 },
+            "eligible": { "type": "integer", "minimum": 1, "maximum": 28 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "ranked", "eligible", "minimum"],
+          "properties": {
+            "state": { "type": "string", "const": "insufficient" },
+            "ranked": { "type": "integer", "minimum": 0, "maximum": 28 },
+            "eligible": { "type": "integer", "minimum": 1, "maximum": 28 },
+            "minimum": { "type": "integer", "minimum": 1, "maximum": 28 }
+          }
+        }
+      ]
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "algorithm_version",
+        "ranked_at",
+        "timeframe",
+        "materiality",
+        "freshness_thresholds",
+        "returns_algorithm_version",
+        "returns_calculated_at",
+        "return_scale",
+        "coverage",
+        "rows"
+      ],
+      "properties": {
+        "schema_version": { "type": "string", "const": "1.0.0" },
+        "algorithm_version": { "type": "string", "const": "ranking-v1" },
+        "ranked_at": { "$ref": "#/$defs/canonical_timestamp" },
+        "timeframe": { "$ref": "#/$defs/timeframe" },
+        "materiality": { "type": "string", "enum": ["absolute_return"] },
+        "freshness_thresholds": { "$ref": "#/$defs/freshness_thresholds" },
+        "returns_algorithm_version": { "type": "string", "const": "returns-v1" },
+        "returns_calculated_at": { "$ref": "#/$defs/canonical_timestamp" },
+        "return_scale": { "type": "integer", "minimum": 2, "maximum": 8 },
+        "coverage": { "$ref": "#/$defs/coverage" },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 28,
+          "items": { "$ref": "#/$defs/row" }
+        }
+      }
+    }
+  }
+}

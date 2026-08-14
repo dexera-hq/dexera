@@ -1,6 +1,7 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { validateDashboardFixture } from "./dashboard-fixture.mjs";
+import { validateFxRankingReplaySemantics } from "./fx-ranking-replay.mjs";
 import { validateFxReturnsReplaySemantics } from "./fx-returns-replay.mjs";
 import { validateInstrumentCatalogSemantics } from "./instrument-catalog.mjs";
 import {
@@ -36,6 +37,7 @@ export const FIXTURE_CONTRACTS = [
     "fixtures/replay/fixed-point-smoke.json",
   ],
   ["contracts/json-schema/v1/fx-returns-replay.schema.json", "fixtures/replay/fx-returns.json"],
+  ["contracts/json-schema/v1/fx-ranking-replay.schema.json", "fixtures/replay/fx-ranking.json"],
   ...["complete", "partial", "stale", "market-closed", "unavailable", "quarantined"].map(
     (state) => [
       "contracts/json-schema/v1/normalized-provider-batch.schema.json",
@@ -62,6 +64,9 @@ export function validateFixtureSemantics(fixtureFile, fixture) {
   }
   if (fixtureFile === "fixtures/replay/fx-returns.json") {
     validateFxReturnsReplaySemantics(fixture);
+  }
+  if (fixtureFile === "fixtures/replay/fx-ranking.json") {
+    validateFxRankingReplaySemantics(fixture);
   }
   if (fixtureFile.startsWith("fixtures/provider/v1/normalized-batch-")) {
     validateProviderBatchSemantics(fixture);
