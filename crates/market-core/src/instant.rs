@@ -142,13 +142,22 @@ impl CanonicalInstant {
         self.epoch_millis
     }
 
+    /// Milliseconds from `earlier` to `self`, negative when `self` precedes `earlier`.
+    ///
+    /// Use this for any comparison against a threshold. [`Self::seconds_since`] discards the
+    /// fraction, which would let an input a fraction of a second past a limit compare as inside it.
+    #[must_use]
+    pub const fn millis_since(self, earlier: Self) -> i64 {
+        self.epoch_millis - earlier.epoch_millis
+    }
+
     /// Whole seconds from `earlier` to `self`, negative when `self` precedes `earlier`.
     ///
-    /// Truncates toward zero, so a sub-second difference reads as zero rather than rounding an
-    /// age past a policy threshold.
+    /// Truncates toward zero, so this reports an elapsed age but must not decide one: comparing a
+    /// truncated age against a threshold admits everything in the discarded fraction.
     #[must_use]
     pub const fn seconds_since(self, earlier: Self) -> i64 {
-        (self.epoch_millis - earlier.epoch_millis) / MILLIS_PER_SECOND
+        self.millis_since(earlier) / MILLIS_PER_SECOND
     }
 
     /// Whole minutes from `earlier` to `self`, truncating toward zero.

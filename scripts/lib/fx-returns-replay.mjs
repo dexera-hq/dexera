@@ -37,8 +37,11 @@ const INPUT_ERROR_CODES = JSON.parse(
   await readFile("contracts/json-schema/v1/fx-returns-replay.schema.json", "utf8"),
 ).$defs.input_error_code.enum;
 
-const I64_MAX = 9223372036854775807n;
-const I64_MIN = -9223372036854775808n;
+/**
+ * Mirrors `MAX_PUBLISHED_UNITS`. The response crosses the WASM boundary as JSON, where an integer
+ * is a double, so this — not `i64` — is the width a published value must fit.
+ */
+const MAX_PUBLISHED_UNITS = BigInt(Number.MAX_SAFE_INTEGER);
 
 const absolute = (value) => (value < 0n ? -value : value);
 
@@ -94,9 +97,10 @@ function outcomeFor(window, timeframe, request, location) {
   const latest = observations.at(-1);
   assert.ok(latest.at <= calculatedAt, `${location}: observation is later than the calculation`);
 
-  const ageSeconds = Math.trunc((calculatedAt - latest.at) / 1000);
-  if (ageSeconds > request.stale_after_seconds) {
-    return { state: "stale_input", age_seconds: ageSeconds };
+  // Compared in milliseconds: grading a truncated age would treat everything inside the discarded
+  // fraction as fresh. The reported age is whole seconds, which is what the contract publishes.
+  if (calculatedAt - latest.at > request.stale_after_seconds * 1000) {
+    return { state: "stale_input", age_seconds: Math.trunc((calculatedAt - latest.at) / 1000) };
   }
 
   const requiredMinutes = TIMEFRAME_MINUTES.get(timeframe);
@@ -125,13 +129,9 @@ function outcomeFor(window, timeframe, request, location) {
   }
 
   const units = percentUnits(base.units, latest.units, request.return_scale);
-  if (units > I64_MAX || units < I64_MIN) {
+  if (units > MAX_PUBLISHED_UNITS || units < -MAX_PUBLISHED_UNITS) {
     return { state: "overflow" };
   }
-  assert.ok(
-    Number.isSafeInteger(Number(units)),
-    `${location}: a published return must survive a JSON number`,
-  );
   return { state: "computed", units: Number(units) };
 }
 
@@ -166,6 +166,28 @@ function expectedResponse(request, location) {
   };
 }
 
+/**
+ * Asserts every number the response publishes survives `JSON.parse` unchanged.
+ *
+ * A response is transported as JSON, where an integer is a double, so an exact value beyond
+ * `Number.MAX_SAFE_INTEGER` would be read back as a different number by any JavaScript consumer.
+ */
+function assertEveryNumberIsExact(value, location) {
+  if (Array.isArray(value)) {
+    value.forEach((entry, index) => assertEveryNumberIsExact(entry, `${location}[${index}]`));
+    return;
+  }
+  if (typeof value === "number") {
+    assert.ok(Number.isSafeInteger(value), `${location}: ${value} does not survive a JSON number`);
+    return;
+  }
+  if (typeof value === "object" && value !== null) {
+    for (const [key, entry] of Object.entries(value)) {
+      assertEveryNumberIsExact(entry, `${location}.${key}`);
+    }
+  }
+}
+
 export function validateFxReturnsReplaySemantics(fixture) {
   const observedStates = new Set();
 
@@ -175,6 +197,11 @@ export function validateFxReturnsReplaySemantics(fixture) {
       testCase.expected,
       expectedResponse(testCase.request, location),
       `${location}: the committed expectation disagrees with an independent recomputation`,
+    );
+    assertEveryNumberIsExact(testCase.expected, `${location}.expected`);
+    assert.ok(
+      testCase.request.instruments.length > 0 && testCase.expected.returns.length > 0,
+      `${location}: the response contract declares at least one return`,
     );
     for (const cell of testCase.expected.returns) {
       observedStates.add(cell.outcome.state);

@@ -361,6 +361,7 @@ mod tests {
                 max_units: 1,
             },
             ReturnsInputError::NoTimeframes,
+            ReturnsInputError::NoInstruments,
             ReturnsInputError::DuplicateTimeframe(ReturnTimeframe::FiveMinutes),
             ReturnsInputError::DuplicateInstrument("fx:eur-usd".to_owned()),
             ReturnsInputError::InvalidTimestamp {
@@ -384,6 +385,7 @@ mod tests {
                 | ReturnsInputError::InvalidStaleThreshold(_)
                 | ReturnsInputError::InvalidPriceBounds { .. }
                 | ReturnsInputError::NoTimeframes
+                | ReturnsInputError::NoInstruments
                 | ReturnsInputError::DuplicateTimeframe(_)
                 | ReturnsInputError::DuplicateInstrument(_)
                 | ReturnsInputError::InvalidTimestamp { .. }

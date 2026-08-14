@@ -434,6 +434,64 @@
           }
         ]
       }
+    },
+    {
+      "name": "an exact return that a JSON number would change on the way out",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 8,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "available",
+            "observations": [
+              {
+                "observed_at": "2026-08-12T08:55:00.000Z",
+                "close_units": 3
+              },
+              {
+                "observed_at": "2026-08-12T09:00:00.000Z",
+                "close_units": 27021601
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 8,
+        "return_unit": "percent",
+        "rounding": "half_away_from_zero",
+        "stale_after_seconds": 900,
+        "timeframes": ["PT5M"],
+        "returns": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "timeframe": "PT5M",
+            "outcome": {
+              "state": "overflow"
+            }
+          }
+        ]
+      }
     }
   ],
   "rejected_requests": [
@@ -625,6 +683,51 @@
         ]
       },
       "expected_code": "no_timeframes"
+    },
+    {
+      "name": "an empty universe",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 900,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": []
+      },
+      "expected_code": "no_instruments"
+    },
+    {
+      "name": "a stale threshold that cannot survive a JSON number",
+      "request": {
+        "schema_version": "1.0.0",
+        "algorithm_version": "returns-v1",
+        "calculated_at": "2026-08-12T09:00:00.000Z",
+        "price_scale": 5,
+        "return_scale": 4,
+        "stale_after_seconds": 9007199254740992,
+        "price_bounds": {
+          "min_units": 1000,
+          "max_units": 100000000
+        },
+        "timeframes": ["PT5M"],
+        "instruments": [
+          {
+            "instrument_id": "fx:eur-usd",
+            "instrument": "EUR/USD",
+            "source_snapshot_id": "fixture:licensed-safe:synthetic-fx-v1",
+            "price_basis": "mid",
+            "availability": "market_closed",
+            "observations": []
+          }
+        ]
+      },
+      "expected_code": "invalid_stale_threshold"
     },
     {
       "name": "the same timeframe twice",

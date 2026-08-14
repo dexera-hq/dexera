@@ -13,11 +13,11 @@ pub use decimal::{FixedDecimal, FixedDecimalError, MAX_SCALE};
 pub use instant::{CanonicalInstant, InstantError};
 pub use replay::{returns_replay_mismatches, smoke_output_json};
 pub use returns::{
-    InstrumentAvailability, InstrumentWindow, InvalidPriceReason, MAX_RETURN_SCALE,
-    MIN_RETURN_SCALE, MissingReason, Observation, PriceBasis, PriceBounds, RETURN_UNIT,
-    RETURNS_ALGORITHM_VERSION, RETURNS_SCHEMA_VERSION, ROUNDING_MODE, ReturnCell, ReturnOutcome,
-    ReturnTimeframe, ReturnsInputError, ReturnsRequest, ReturnsResponse, compute_returns,
-    compute_returns_json,
+    InstrumentAvailability, InstrumentWindow, InvalidPriceReason, MAX_PUBLISHED_UNITS,
+    MAX_RETURN_SCALE, MIN_RETURN_SCALE, MissingReason, Observation, PriceBasis, PriceBounds,
+    RETURN_UNIT, RETURNS_ALGORITHM_VERSION, RETURNS_SCHEMA_VERSION, ROUNDING_MODE, ReturnCell,
+    ReturnOutcome, ReturnTimeframe, ReturnsInputError, ReturnsRequest, ReturnsResponse,
+    compute_returns, compute_returns_json,
 };
 
 use wasm_bindgen::prelude::*;

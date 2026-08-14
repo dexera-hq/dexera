@@ -32,6 +32,16 @@ pub const ROUNDING_MODE: &str = "half_away_from_zero";
 pub const MIN_RETURN_SCALE: u32 = 2;
 pub const MAX_RETURN_SCALE: u32 = 8;
 
+/// Largest magnitude any published integer may carry.
+///
+/// The response crosses the WASM boundary as JSON, where an integer is a double. Beyond 2^53 - 1 a
+/// JSON parser silently returns a *different* number, so `i64` is not the publishable width — this
+/// is. A result outside it is reported as [`ReturnOutcome::Overflow`] rather than published as a
+/// value that would change on the way out.
+pub const MAX_PUBLISHED_UNITS: i64 = 9_007_199_254_740_991;
+
+const MILLIS_PER_SECOND: i128 = 1_000;
+
 /// Supported timeframes, ordered ascending by duration. The declaration order is the output order,
 /// so ranking never depends on the order a caller happened to request.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
@@ -182,8 +192,9 @@ pub enum ReturnOutcome {
     InvalidPrice {
         reason: InvalidPriceReason,
     },
-    /// The exact result does not fit the published integer width. Reachable only when the caller
-    /// declares price bounds wide enough to admit a ratio beyond `i64`.
+    /// The exact result cannot be published without changing value, because its magnitude exceeds
+    /// [`MAX_PUBLISHED_UNITS`]. Reachable only when the caller declares price bounds wide enough to
+    /// admit such a ratio, which no plausible FX price range does.
     Overflow,
 }
 
@@ -222,13 +233,26 @@ pub enum ReturnsInputError {
     PriceScaleOutOfRange(u32),
     ReturnScaleOutOfRange(u32),
     InvalidStaleThreshold(i64),
-    InvalidPriceBounds { min_units: i64, max_units: i64 },
+    InvalidPriceBounds {
+        min_units: i64,
+        max_units: i64,
+    },
     NoTimeframes,
+    /// An empty universe. Refused rather than answered with an empty result, because the response
+    /// contract declares at least one return and a caller with nothing to price has a bug upstream.
+    NoInstruments,
     DuplicateTimeframe(ReturnTimeframe),
     DuplicateInstrument(String),
-    InvalidTimestamp { field: String, error: InstantError },
-    ObservationsNotAscending { instrument_id: String },
-    ObservationAfterCalculation { instrument_id: String },
+    InvalidTimestamp {
+        field: String,
+        error: InstantError,
+    },
+    ObservationsNotAscending {
+        instrument_id: String,
+    },
+    ObservationAfterCalculation {
+        instrument_id: String,
+    },
     MalformedRequest(String),
 }
 
@@ -244,6 +268,7 @@ impl ReturnsInputError {
             Self::InvalidStaleThreshold(_) => "invalid_stale_threshold",
             Self::InvalidPriceBounds { .. } => "invalid_price_bounds",
             Self::NoTimeframes => "no_timeframes",
+            Self::NoInstruments => "no_instruments",
             Self::DuplicateTimeframe(_) => "duplicate_timeframe",
             Self::DuplicateInstrument(_) => "duplicate_instrument",
             Self::InvalidTimestamp { .. } => "invalid_timestamp",
@@ -270,9 +295,10 @@ impl fmt::Display for ReturnsInputError {
                 formatter,
                 "return scale {scale} is outside {MIN_RETURN_SCALE}..={MAX_RETURN_SCALE}"
             ),
-            Self::InvalidStaleThreshold(seconds) => {
-                write!(formatter, "stale threshold {seconds} must be positive")
-            }
+            Self::InvalidStaleThreshold(seconds) => write!(
+                formatter,
+                "stale threshold {seconds} must be positive and at most {MAX_PUBLISHED_UNITS}"
+            ),
             Self::InvalidPriceBounds {
                 min_units,
                 max_units,
@@ -281,6 +307,7 @@ impl fmt::Display for ReturnsInputError {
                 "price bounds {min_units}..={max_units} must satisfy 0 < min <= max"
             ),
             Self::NoTimeframes => formatter.write_str("at least one timeframe is required"),
+            Self::NoInstruments => formatter.write_str("at least one instrument is required"),
             Self::DuplicateTimeframe(timeframe) => {
                 write!(formatter, "timeframe {timeframe:?} is requested twice")
             }
@@ -324,8 +351,8 @@ struct ParsedWindow<'a> {
 
 /// Exact percentage change at `return_scale`, rounded half away from zero.
 ///
-/// Returns `None` when the exact result does not fit `i64`, which the caller reports as
-/// [`ReturnOutcome::Overflow`] rather than saturating to a wrong number.
+/// Returns `None` when the exact result cannot be published without changing value, which the
+/// caller reports as [`ReturnOutcome::Overflow`] rather than saturating or silently truncating.
 fn percent_units(base_units: i64, latest_units: i64, return_scale: u32) -> Option<i64> {
     debug_assert!(base_units > 0, "callers reject a non-positive base first");
     let factor = 10_i128.checked_pow(return_scale)?;
@@ -346,6 +373,11 @@ fn percent_units(base_units: i64, latest_units: i64, return_scale: u32) -> Optio
     } else {
         quotient
     };
+
+    let publishable = i128::from(MAX_PUBLISHED_UNITS);
+    if !(-publishable..=publishable).contains(&rounded) {
+        return None;
+    }
     i64::try_from(rounded).ok()
 }
 
@@ -423,9 +455,14 @@ fn outcome_for(
         };
     };
 
-    let age_seconds = calculated_at.seconds_since(latest_at);
-    if age_seconds > stale_after_seconds {
-        return ReturnOutcome::StaleInput { age_seconds };
+    // Compared in milliseconds. Truncating to whole seconds first would treat everything inside the
+    // discarded fraction as fresh, so an observation 900.999 s old would pass a 900 s threshold.
+    // The reported age stays whole seconds, which is what the contract publishes.
+    let age_millis = i128::from(calculated_at.millis_since(latest_at));
+    if age_millis > i128::from(stale_after_seconds) * MILLIS_PER_SECOND {
+        return ReturnOutcome::StaleInput {
+            age_seconds: calculated_at.seconds_since(latest_at),
+        };
     }
 
     let required_minutes = timeframe.minutes();
@@ -510,10 +547,15 @@ pub fn compute_returns(request: &ReturnsRequest) -> Result<ReturnsResponse, Retu
             request.return_scale,
         ));
     }
-    if request.stale_after_seconds <= 0 {
+    // The threshold is echoed back in the response, so it is held to the same publishable width as
+    // any other integer that has to survive the JSON boundary intact.
+    if request.stale_after_seconds <= 0 || request.stale_after_seconds > MAX_PUBLISHED_UNITS {
         return Err(ReturnsInputError::InvalidStaleThreshold(
             request.stale_after_seconds,
         ));
+    }
+    if request.instruments.is_empty() {
+        return Err(ReturnsInputError::NoInstruments);
     }
     if request.price_bounds.min_units <= 0
         || request.price_bounds.min_units > request.price_bounds.max_units
@@ -621,10 +663,10 @@ pub fn compute_returns_json(request_json: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        InstrumentAvailability, InstrumentWindow, InvalidPriceReason, MissingReason, Observation,
-        PriceBasis, PriceBounds, RETURNS_ALGORITHM_VERSION, RETURNS_SCHEMA_VERSION, ReturnOutcome,
-        ReturnTimeframe, ReturnsInputError, ReturnsRequest, compute_returns, compute_returns_json,
-        percent_units,
+        InstrumentAvailability, InstrumentWindow, InvalidPriceReason, MAX_PUBLISHED_UNITS,
+        MissingReason, Observation, PriceBasis, PriceBounds, RETURNS_ALGORITHM_VERSION,
+        RETURNS_SCHEMA_VERSION, ReturnOutcome, ReturnTimeframe, ReturnsInputError, ReturnsRequest,
+        compute_returns, compute_returns_json, percent_units,
     };
 
     const CALCULATED_AT: &str = "2026-08-12T09:00:00.000Z";
@@ -707,6 +749,27 @@ mod tests {
     fn an_exact_result_beyond_the_published_width_overflows_rather_than_saturating() {
         assert_eq!(percent_units(1, i64::MAX, 8), None);
         assert_eq!(percent_units(1, 1, 8), Some(0));
+    }
+
+    #[test]
+    fn a_result_that_would_change_value_in_json_is_not_published() {
+        // This fits `i64` but not a JSON double: a parser reads 90071993333333330 instead of
+        // 90071993333333333, so publishing it would hand the caller a different number.
+        assert_eq!(percent_units(3, 27_021_601, 8), None);
+
+        // At a base of 100 and scale zero the result is exactly `latest - 100`, which puts the
+        // boundary itself and the step past it one unit apart. Both still fit `i64`, so this pins
+        // the publishable limit rather than the machine one, in both directions.
+        assert_eq!(
+            percent_units(100, MAX_PUBLISHED_UNITS + 100, 0),
+            Some(MAX_PUBLISHED_UNITS)
+        );
+        assert_eq!(percent_units(100, MAX_PUBLISHED_UNITS + 101, 0), None);
+        assert_eq!(
+            percent_units(100, 100 - MAX_PUBLISHED_UNITS, 0),
+            Some(-MAX_PUBLISHED_UNITS)
+        );
+        assert_eq!(percent_units(100, 99 - MAX_PUBLISHED_UNITS, 0), None);
     }
 
     /// Deterministic sweep over pseudo-random windows. Seeded rather than sampled so a failure is
@@ -888,6 +951,78 @@ mod tests {
                 reason: MissingReason::NoObservations
             }
         );
+    }
+
+    #[test]
+    fn an_age_a_fraction_past_the_threshold_is_stale() {
+        let mut fractional = request(
+            &[ReturnTimeframe::FiveMinutes],
+            vec![window(
+                "fx:eur-usd",
+                "EUR/USD",
+                InstrumentAvailability::Available,
+                &[
+                    ("2026-08-12T08:40:00.000Z", 116_800),
+                    ("2026-08-12T08:45:00.000Z", 116_842),
+                ],
+            )],
+        );
+        // 900.999 s old against a 900 s threshold. Grading on whole seconds would call this fresh
+        // and publish a return from it; the worker's freshness grading already calls it stale.
+        fractional.calculated_at = "2026-08-12T09:00:00.999Z".to_owned();
+        assert_eq!(
+            only_outcome(&fractional),
+            ReturnOutcome::StaleInput { age_seconds: 900 }
+        );
+
+        // Exactly at the threshold is still usable, and the reported age stays whole seconds.
+        fractional.calculated_at = "2026-08-12T09:00:00.000Z".to_owned();
+        assert_eq!(
+            only_outcome(&fractional),
+            ReturnOutcome::Computed { units: 360 }
+        );
+    }
+
+    #[test]
+    fn an_empty_universe_is_refused_rather_than_answered_with_nothing() {
+        let mut empty = request(&[ReturnTimeframe::FiveMinutes], Vec::new());
+        assert_eq!(
+            compute_returns(&empty),
+            Err(ReturnsInputError::NoInstruments),
+            "an empty result would violate the response contract"
+        );
+
+        empty.instruments = vec![window(
+            "fx:eur-usd",
+            "EUR/USD",
+            InstrumentAvailability::MarketClosed,
+            &[],
+        )];
+        assert!(compute_returns(&empty).is_ok());
+    }
+
+    #[test]
+    fn a_stale_threshold_that_cannot_survive_json_is_refused() {
+        let mut unpublishable = request(
+            &[ReturnTimeframe::FiveMinutes],
+            vec![window(
+                "fx:eur-usd",
+                "EUR/USD",
+                InstrumentAvailability::MarketClosed,
+                &[],
+            )],
+        );
+        unpublishable.stale_after_seconds = MAX_PUBLISHED_UNITS + 1;
+        assert_eq!(
+            compute_returns(&unpublishable),
+            Err(ReturnsInputError::InvalidStaleThreshold(
+                MAX_PUBLISHED_UNITS + 1
+            )),
+            "the response echoes this field, so it must publish without changing value"
+        );
+
+        unpublishable.stale_after_seconds = MAX_PUBLISHED_UNITS;
+        assert!(compute_returns(&unpublishable).is_ok());
     }
 
     #[test]
