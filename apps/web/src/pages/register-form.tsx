@@ -1,6 +1,6 @@
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 
-import { AuthHeading, authInputClassNames, DisabledGoogleButton } from "@/components/auth-shell";
+import { AuthHeading, authInputClassNames, GoogleAuthButton } from "@/components/auth-shell";
 import { StatefulButton } from "@/components/motion/button";
 import { Checkbox } from "@/components/motion/checkbox";
 import { Input } from "@/components/motion/input";
@@ -13,6 +13,7 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
     completeTurnstile,
     email,
     errors,
+    googleState,
     invitation,
     invalidInvitation,
     message,
@@ -24,10 +25,12 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
     setTerms,
     showPassword,
     state,
+    startGoogleRegistration,
     submit,
     terms,
     togglePassword,
   } = registration;
+  const hasError = state === "error" || googleState === "error";
 
   return (
     <form onSubmit={submit} className="flex w-full max-w-[420px] flex-col gap-4" noValidate>
@@ -40,7 +43,11 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
             : "Set up your workspace and start turning market movement into context."
         }
       />
-      <DisabledGoogleButton />
+      <GoogleAuthButton
+        state={googleState}
+        disabled={invalidInvitation}
+        onClick={() => void startGoogleRegistration()}
+      />
       {invalidInvitation ? (
         <p
           role="alert"
@@ -105,8 +112,8 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
       <Turnstile onSuccess={completeTurnstile} />
       {message ? (
         <p
-          role={state === "error" ? "alert" : "status"}
-          className={`text-[12px] ${state === "error" ? "text-destructive" : "text-[#6d6d67]"}`}
+          role={hasError ? "alert" : "status"}
+          className={`text-[12px] ${hasError ? "text-destructive" : "text-[#6d6d67]"}`}
         >
           {message}
         </p>

@@ -1,16 +1,9 @@
-import { accessAuditEvent, createDatabase, type Database } from "@dexera/db";
+import { createDatabase, type Database } from "@dexera/db";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 
-import {
-  isWaitlistEnabled,
-  markInvitationAccepted,
-  normalizeEmail,
-  parseBootstrapAdmins,
-  type RegistrationGrant,
-  resolveRegistrationGrant,
-} from "./access";
+import { createRegistrationAccess } from "./auth-registration";
 import { sendEmail } from "./email";
 
 export type AuthBindings = {
@@ -18,6 +11,8 @@ export type AuthBindings = {
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
   BOOTSTRAP_ADMIN_EMAILS: string;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
   RESEND_API_KEY: string;
   RESEND_FROM: string;
   WAITLIST_ENABLED: string;
@@ -29,7 +24,7 @@ export function createAuth(
   db: Database,
   waitUntil: (promise: Promise<unknown>) => void,
 ) {
-  let pendingRegistration: { email: string; grant: RegistrationGrant } | null = null;
+  const registration = createRegistrationAccess(bindings, db);
   const emailBindings = {
     RESEND_API_KEY: bindings.RESEND_API_KEY,
     RESEND_FROM: bindings.RESEND_FROM,
@@ -54,30 +49,33 @@ export function createAuth(
       },
     },
     rateLimit: { enabled: true, window: 60, max: 10 },
+    socialProviders: {
+      google: {
+        clientId: bindings.GOOGLE_CLIENT_ID,
+        clientSecret: bindings.GOOGLE_CLIENT_SECRET,
+        disableImplicitSignUp: true,
+      },
+    },
+    account: {
+      encryptOAuthTokens: true,
+      storeStateStrategy: "cookie",
+      accountLinking: {
+        enabled: true,
+        allowDifferentEmails: false,
+        requireLocalEmailVerified: true,
+      },
+    },
     hooks: {
       before: createAuthMiddleware(async (context) => {
         if (context.path !== "/sign-up/email") return;
-        const candidateEmail = context.body.email;
-        if (typeof candidateEmail !== "string") {
-          throw new APIError("BAD_REQUEST", { message: "Enter a valid email address." });
-        }
-        const email = normalizeEmail(candidateEmail);
         const invitationToken =
           context.request?.headers.get("x-dexera-invite") ??
           context.headers?.get("x-dexera-invite") ??
           null;
-        const grant = await resolveRegistrationGrant({
-          db,
-          email,
+        context.body.email = await registration.authorizeEmailSignUp(
+          context.body.email,
           invitationToken,
-          waitlistEnabled: isWaitlistEnabled(bindings.WAITLIST_ENABLED),
-          bootstrapAdmins: parseBootstrapAdmins(bindings.BOOTSTRAP_ADMIN_EMAILS),
-        });
-        if (!grant) {
-          throw new APIError("FORBIDDEN", { message: "Registration requires an invitation." });
-        }
-        pendingRegistration = { email, grant };
-        context.body.email = email;
+        );
       }),
     },
     user: {
@@ -126,36 +124,8 @@ export function createAuth(
     databaseHooks: {
       user: {
         create: {
-          async before(candidate) {
-            const email = normalizeEmail(candidate.email);
-            if (!pendingRegistration || pendingRegistration.email !== email) {
-              throw new APIError("FORBIDDEN", { message: "Registration requires an invitation." });
-            }
-            const { grant } = pendingRegistration;
-            return {
-              data: {
-                ...candidate,
-                email,
-                emailVerified: grant.verifiesEmail,
-                role: grant.role,
-                accessStatus: "active",
-              },
-            };
-          },
-          async after(created) {
-            if (!pendingRegistration || pendingRegistration.email !== created.email) return;
-            const { grant } = pendingRegistration;
-            await markInvitationAccepted(db, grant, created.id, created.email);
-            if (!grant.invitationId) {
-              await db.insert(accessAuditEvent).values({
-                id: crypto.randomUUID(),
-                targetUserId: created.id,
-                targetEmail: created.email,
-                action: "user.registered",
-                role: grant.role,
-              });
-            }
-          },
+          before: registration.prepareUser,
+          after: registration.completeUser,
         },
       },
     },

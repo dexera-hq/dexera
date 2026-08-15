@@ -19,6 +19,8 @@ export default defineConfig({
           TEST_MIGRATIONS: await readD1Migrations(migrationsPath),
           BETTER_AUTH_SECRET: "test-secret-that-is-at-least-thirty-two-characters",
           BOOTSTRAP_ADMIN_EMAILS: "admin@example.com",
+          GOOGLE_CLIENT_ID: "test-google-client-id",
+          GOOGLE_CLIENT_SECRET: "test-google-client-secret",
           RESEND_API_KEY: "re_test_key",
           TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
         },

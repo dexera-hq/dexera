@@ -6,6 +6,7 @@ import { useAccess } from "@/lib/access-context";
 import { apiFetch } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { isValidEmail } from "@/lib/forms";
+import { getOAuthError } from "@/lib/oauth-errors";
 
 type Invitation = {
   valid: boolean;
@@ -38,7 +39,10 @@ export function useRegistration() {
   const [showPassword, setShowPassword] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [state, setState] = useState<ButtonState>("idle");
-  const [message, setMessage] = useState("");
+  const [googleState, setGoogleState] = useState<ButtonState>(() =>
+    getOAuthError(searchParams, "register") ? "error" : "idle",
+  );
+  const [message, setMessage] = useState(() => getOAuthError(searchParams, "register"));
   const [errors, setErrors] = useState<RegistrationErrors>(EMPTY_ERRORS);
 
   useEffect(() => {
@@ -55,6 +59,39 @@ export function useRegistration() {
     setErrors((current) => ({ ...current, [field]: "" }));
     setMessage("");
     if (state === "error") setState("idle");
+    if (googleState === "error") setGoogleState("idle");
+  }
+
+  async function startGoogleRegistration() {
+    if (!terms) {
+      setErrors((current) => ({
+        ...current,
+        terms: "Accept the terms to create your account.",
+      }));
+      setGoogleState("error");
+      return;
+    }
+
+    setGoogleState("loading");
+    setMessage("");
+    const origin = window.location.origin;
+    const errorURL = new URL("/register", origin);
+    if (invitationToken) errorURL.searchParams.set("invite", invitationToken);
+    try {
+      const result = await authClient.signIn.social({
+        provider: "google",
+        requestSignUp: true,
+        callbackURL: `${origin}/`,
+        errorCallbackURL: errorURL.href,
+        ...(invitationToken ? { additionalData: { invitationToken } } : {}),
+      });
+      if (!result.error) return;
+      setGoogleState("error");
+      setMessage(result.error.message ?? "Unable to continue with Google.");
+    } catch {
+      setGoogleState("error");
+      setMessage("Unable to continue with Google. Please try again.");
+    }
   }
 
   async function submit(event: FormEvent) {
@@ -121,6 +158,7 @@ export function useRegistration() {
     },
     email,
     errors,
+    googleState,
     invitation,
     invalidInvitation: Boolean(invitationToken && invitation && !invitation.valid),
     message,
@@ -144,6 +182,7 @@ export function useRegistration() {
     },
     showPassword,
     state,
+    startGoogleRegistration,
     submit,
     terms,
     togglePassword() {

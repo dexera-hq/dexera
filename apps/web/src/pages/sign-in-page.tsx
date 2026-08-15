@@ -1,12 +1,12 @@
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import {
   AuthHeading,
   AuthShell,
   authInputClassNames,
-  DisabledGoogleButton,
+  GoogleAuthButton,
 } from "@/components/auth-shell";
 import { StatefulButton, type ButtonState } from "@/components/motion/button";
 import { Checkbox } from "@/components/motion/checkbox";
@@ -14,6 +14,7 @@ import { Input } from "@/components/motion/input";
 import { useAccess } from "@/lib/access-context";
 import { authClient } from "@/lib/auth-client";
 import { isValidEmail } from "@/lib/forms";
+import { getOAuthError } from "@/lib/oauth-errors";
 
 type SignInErrors = {
   email: string;
@@ -22,13 +23,37 @@ type SignInErrors = {
 
 export function SignInPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { refresh } = useAccess();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [state, setState] = useState<ButtonState>("idle");
+  const [googleState, setGoogleState] = useState<ButtonState>(() =>
+    getOAuthError(searchParams, "sign-in") ? "error" : "idle",
+  );
+  const [message, setMessage] = useState(() => getOAuthError(searchParams, "sign-in"));
   const [errors, setErrors] = useState<SignInErrors>({ email: "", password: "" });
+
+  async function continueWithGoogle() {
+    setGoogleState("loading");
+    setMessage("");
+    const origin = window.location.origin;
+    try {
+      const result = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: `${origin}/`,
+        errorCallbackURL: `${origin}/sign-in`,
+      });
+      if (!result.error) return;
+      setGoogleState("error");
+      setMessage(result.error.message ?? "Unable to continue with Google.");
+    } catch {
+      setGoogleState("error");
+      setMessage("Unable to continue with Google. Please try again.");
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -67,7 +92,12 @@ export function SignInPage() {
           title="Sign in to Dexera"
           description="Access the market intelligence built around how you move."
         />
-        <DisabledGoogleButton />
+        <GoogleAuthButton state={googleState} onClick={() => void continueWithGoogle()} />
+        {message ? (
+          <p role="alert" className="text-[13px] text-destructive">
+            {message}
+          </p>
+        ) : null}
         <Input
           label="Email address"
           type="email"

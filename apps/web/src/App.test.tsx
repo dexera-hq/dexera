@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +6,7 @@ import { App } from "./App";
 
 const useAccessMock = vi.hoisted(() => vi.fn());
 const useReducedMotionMock = vi.hoisted(() => vi.fn(() => false));
+const signInSocialMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/access-context", () => ({ useAccess: useAccessMock }));
 vi.mock("motion/react", async (importOriginal) => ({
@@ -14,6 +15,12 @@ vi.mock("motion/react", async (importOriginal) => ({
 }));
 vi.mock("@/components/turnstile", () => ({
   Turnstile: () => <div data-testid="turnstile" />,
+}));
+vi.mock("@/lib/auth-client", () => ({
+  authClient: {
+    signIn: { email: vi.fn(), social: signInSocialMock },
+    signUp: { email: vi.fn() },
+  },
 }));
 
 function renderRoute(path: string) {
@@ -29,6 +36,10 @@ describe("App", () => {
     cleanup();
     vi.restoreAllMocks();
     useReducedMotionMock.mockReturnValue(false);
+    signInSocialMock.mockResolvedValue({
+      data: { url: "https://accounts.google.com" },
+      error: null,
+    });
     useAccessMock.mockReturnValue({
       loading: false,
       waitlistEnabled: true,
@@ -92,11 +103,32 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps Google authentication visibly unavailable", () => {
+  it("starts Google sign-in without allowing implicit registration", async () => {
     renderRoute("/sign-in");
 
-    expect(screen.getByText(/Google sign-in coming soon/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Google sign-in coming soon/i })).toBeDisabled();
+    const googleButton = screen.getByRole("button", { name: /Continue with Google/i });
+    expect(googleButton).toBeEnabled();
+    fireEvent.click(googleButton);
+
+    await waitFor(() =>
+      expect(signInSocialMock).toHaveBeenCalledWith({
+        provider: "google",
+        callbackURL: `${window.location.origin}/`,
+        errorCallbackURL: `${window.location.origin}/sign-in`,
+      }),
+    );
+  });
+
+  it("shows Google callback errors on the originating page", () => {
+    renderRoute("/sign-in?error=access_denied");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Google authentication was canceled.");
+  });
+
+  it("shows invitation failures returned from Google registration", () => {
+    renderRoute("/register?error=REGISTRATION_REQUIRES_INVITATION");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Registration requires an invitation.");
   });
 
   it("shows form errors inline on their invalid inputs", () => {

@@ -1,6 +1,7 @@
-import { Globe2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+
+import { StatefulButton, type ButtonState } from "@/components/motion/button";
 
 type AuthShellProps = {
   statement: string;
@@ -85,17 +86,52 @@ export function AuthHeading({
   );
 }
 
-export function DisabledGoogleButton() {
+function GoogleIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4">
+      <path
+        fill="#4285f4"
+        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.31v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.09Z"
+      />
+      <path
+        fill="#34a853"
+        d="M12 23c2.97 0 5.46-.98 7.29-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.72 1.06a6.36 6.36 0 0 1-5.97-4.4H2.34V17A11 11 0 0 0 12 23Z"
+      />
+      <path
+        fill="#fbbc05"
+        d="M6.03 14.23A6.6 6.6 0 0 1 5.69 12c0-.77.13-1.52.34-2.23V7H2.34A11 11 0 0 0 1 12c0 1.78.43 3.46 1.34 5l3.69-2.77Z"
+      />
+      <path
+        fill="#ea4335"
+        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15A10.55 10.55 0 0 0 12 1a11 11 0 0 0-9.66 6l3.69 2.77A6.36 6.36 0 0 1 12 5.38Z"
+      />
+    </svg>
+  );
+}
+
+export function GoogleAuthButton({
+  disabled,
+  onClick,
+  state = "idle",
+}: {
+  disabled?: boolean;
+  onClick: () => void;
+  state?: ButtonState;
+}) {
   return (
     <>
-      <button
+      <StatefulButton
         type="button"
-        disabled
-        className="flex h-14 w-full cursor-not-allowed items-center justify-center gap-3 border border-[#d8d8d2] bg-white text-[14px] text-[#6d6d67] opacity-70"
+        state={state}
+        disabled={disabled}
+        onClick={onClick}
+        loadingText="Connecting to Google"
+        errorText="Try Google again"
+        icon={<GoogleIcon />}
+        className="h-14 w-full border border-[#d8d8d2] bg-white text-[14px] text-[#050505] hover:bg-white/70"
       >
-        <Globe2 className="size-4" />
-        Google sign-in coming soon
-      </button>
+        Continue with Google
+      </StatefulButton>
       <div className="flex items-center gap-3" aria-hidden="true">
         <span className="h-px flex-1 bg-[#d8d8d2]" />
         <span className="font-mono text-[9px] tracking-[0.1em] text-[#6d6d67]">OR</span>

@@ -29,13 +29,27 @@ pnpm dev
 
 The examples use Cloudflare's public Turnstile test keys. Replace the Resend placeholder only when testing email delivery. `.dev.vars` stays untracked and is copied into newly created Conductor workspaces through `.worktreeinclude`.
 
+### Google OAuth
+
+Create a Google OAuth client with the **Web application** type, then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `apps/api/.dev.vars`. Register this local callback URL in Google Cloud, following the [Better Auth Google setup](https://better-auth.com/docs/authentication/google):
+
+```text
+http://localhost:<API_PORT>/api/auth/callback/google
+```
+
+For the default `pnpm dev` ports, `API_PORT` is `8787`. Conductor assigns each workspace its own ports and starts the API on `CONDUCTOR_PORT + 1`, so register the exact callback URL for every workspace used to test Google authentication. The existing `.worktreeinclude` copies `apps/api/.dev.vars` into new local workspaces; no Conductor settings change is required.
+
+Google registration follows the same Dexera access rules as password registration. While the waitlist is enabled, the Google email must match a valid invitation or a configured bootstrap administrator.
+
 ## Deployment
 
 The repository needs `CLOUDFLARE_DEPLOY_ENABLED=true` as a repository variable. The `production` GitHub environment needs:
 
-- Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BETTER_AUTH_SECRET` (at least 32 random characters), `BOOTSTRAP_ADMIN_EMAILS`, `RESEND_API_KEY`, and `TURNSTILE_SECRET_KEY`.
+- Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BETTER_AUTH_SECRET` (at least 32 random characters), `BOOTSTRAP_ADMIN_EMAILS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`, and `TURNSTILE_SECRET_KEY`.
 - Variables: `PRODUCTION_API_URL`, `PRODUCTION_WEB_ORIGIN`, `PRODUCTION_RESEND_FROM`, `PRODUCTION_TURNSTILE_SITE_KEY`, and `PRODUCTION_WAITLIST_ENABLED` (`true` or `false`).
 
 Use same-site HTTPS custom subdomains for `PRODUCTION_API_URL` and `PRODUCTION_WEB_ORIGIN` so credentialed secure cookies work as intended. The Resend sender must be on a verified domain.
+
+Register `${PRODUCTION_API_URL}/api/auth/callback/google` as the production Google OAuth callback URL. Google requires an exact match, including the scheme, host, and path.
 
 On `main`, CI validates the repo, creates or reuses `dexera-db`, `dexera-storage`, and `dexera-web`, applies D1 migrations, deploys the Worker and its secrets atomically, then deploys the Pages app. Pull requests only run checks. To change the waitlist state, update `PRODUCTION_WAITLIST_ENABLED` and dispatch the deployment workflow; the frontend never overrides this Worker flag.
