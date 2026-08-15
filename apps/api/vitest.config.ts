@@ -1,10 +1,28 @@
-import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-pool-workers";
 import { defineConfig } from "vitest/config";
 
+const migrationsPath = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../packages/db/drizzle",
+);
+
 export default defineConfig({
+  test: { setupFiles: ["./test/setup.ts"] },
   plugins: [
-    cloudflareTest({
+    cloudflareTest(async () => ({
       wrangler: { configPath: "./wrangler.jsonc" },
-    }),
+      miniflare: {
+        bindings: {
+          TEST_MIGRATIONS: await readD1Migrations(migrationsPath),
+          BETTER_AUTH_SECRET: "test-secret-that-is-at-least-thirty-two-characters",
+          BOOTSTRAP_ADMIN_EMAILS: "admin@example.com",
+          RESEND_API_KEY: "re_test_key",
+          TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
+        },
+      },
+    })),
   ],
 });

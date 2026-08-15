@@ -5,8 +5,23 @@
   "compatibility_date": "2026-08-14",
   "send_metrics": false,
   "vars": {
+    "BETTER_AUTH_URL": "http://localhost:8787",
+    "RESEND_FROM": "Dexera <onboarding@resend.dev>",
+    "WAITLIST_ENABLED": "true",
     "WEB_ORIGIN": "http://localhost:5173",
   },
+  "ratelimits": [
+    {
+      "name": "WAITLIST_RATE_LIMIT",
+      "namespace_id": "584921",
+      "simple": { "limit": 5, "period": 60 },
+    },
+    {
+      "name": "AUTH_RATE_LIMIT",
+      "namespace_id": "584922",
+      "simple": { "limit": 10, "period": 60 },
+    },
+  ],
   "d1_databases": [
     {
       "binding": "DB",

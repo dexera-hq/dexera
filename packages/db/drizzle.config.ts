@@ -4,4 +4,5 @@ export default defineConfig({
   dialect: "sqlite",
   out: "./drizzle",
   schema: "./src/schema.ts",
+  migrations: { prefix: "timestamp" },
 });

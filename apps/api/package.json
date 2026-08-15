@@ -20,7 +20,10 @@
   },
   "dependencies": {
     "@dexera/db": "workspace:*",
-    "hono": "4.13.2"
+    "better-auth": "^1.6.28",
+    "hono": "4.13.2",
+    "resend": "^6.20.0",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "0.21.3",
