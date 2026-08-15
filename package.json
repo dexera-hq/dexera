@@ -1,0 +1,32 @@
+{
+  "name": "dexera",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "turbo run build",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "db:generate": "pnpm --filter @dexera/db db:generate",
+    "db:migrate:local": "pnpm --filter @dexera/api db:migrate:local",
+    "db:migrate:remote": "pnpm --filter @dexera/api db:migrate:remote",
+    "dev": "turbo run dev",
+    "format": "oxfmt .",
+    "format:check": "oxfmt --check .",
+    "lint": "oxlint --deny-warnings .",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "26.2.0",
+    "oxfmt": "0.63.0",
+    "oxlint": "1.78.0",
+    "turbo": "2.10.10",
+    "typescript": "7.0.2",
+    "wrangler": "4.123.0"
+  },
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=11.0.0"
+  },
+  "packageManager": "pnpm@11.21.0"
+}
