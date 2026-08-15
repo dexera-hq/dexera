@@ -4,13 +4,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useRegistration } from "./use-registration";
 
-const { apiFetchMock, navigateMock, refreshMock, signInMock, signUpMock } = vi.hoisted(() => ({
-  apiFetchMock: vi.fn(),
-  navigateMock: vi.fn(),
-  refreshMock: vi.fn(),
-  signInMock: vi.fn(),
-  signUpMock: vi.fn(),
-}));
+const { apiFetchMock, navigateMock, refreshMock, signInMock, signInSocialMock, signUpMock } =
+  vi.hoisted(() => ({
+    apiFetchMock: vi.fn(),
+    navigateMock: vi.fn(),
+    refreshMock: vi.fn(),
+    signInMock: vi.fn(),
+    signInSocialMock: vi.fn(),
+    signUpMock: vi.fn(),
+  }));
 
 vi.mock("react-router-dom", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-router-dom")>()),
@@ -20,7 +22,10 @@ vi.mock("react-router-dom", async (importOriginal) => ({
 vi.mock("@/lib/access-context", () => ({ useAccess: () => ({ refresh: refreshMock }) }));
 vi.mock("@/lib/api", () => ({ apiFetch: apiFetchMock }));
 vi.mock("@/lib/auth-client", () => ({
-  authClient: { signIn: { email: signInMock }, signUp: { email: signUpMock } },
+  authClient: {
+    signIn: { email: signInMock, social: signInSocialMock },
+    signUp: { email: signUpMock },
+  },
 }));
 
 describe("useRegistration", () => {
@@ -33,6 +38,10 @@ describe("useRegistration", () => {
     });
     signUpMock.mockResolvedValue({ data: { token: null }, error: null });
     signInMock.mockResolvedValue({ data: { token: "session-token" }, error: null });
+    signInSocialMock.mockResolvedValue({
+      data: { url: "https://accounts.google.com" },
+      error: null,
+    });
     refreshMock.mockResolvedValue(undefined);
   });
 
@@ -62,5 +71,29 @@ describe("useRegistration", () => {
     });
     expect(refreshMock).toHaveBeenCalledOnce();
     expect(navigateMock).toHaveBeenCalledWith("/", { replace: true });
+  });
+
+  it("requires terms and forwards the invitation for Google registration", async () => {
+    const { result } = renderHook(() => useRegistration());
+    await waitFor(() => expect(result.current.invitation?.valid).toBe(true));
+
+    await act(async () => {
+      await result.current.startGoogleRegistration();
+    });
+    expect(signInSocialMock).not.toHaveBeenCalled();
+    expect(result.current.errors.terms).toBe("Accept the terms to create your account.");
+
+    act(() => result.current.setTerms(true));
+    await act(async () => {
+      await result.current.startGoogleRegistration();
+    });
+
+    expect(signInSocialMock).toHaveBeenCalledWith({
+      provider: "google",
+      requestSignUp: true,
+      callbackURL: `${window.location.origin}/`,
+      errorCallbackURL: `${window.location.origin}/register?invite=valid-invitation`,
+      additionalData: { invitationToken: "valid-invitation" },
+    });
   });
 });

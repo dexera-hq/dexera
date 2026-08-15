@@ -1,0 +1,103 @@
+import { accessAuditEvent, type Database } from "@dexera/db";
+import { APIError, getOAuthState } from "better-auth/api";
+
+import {
+  isWaitlistEnabled,
+  markInvitationAccepted,
+  normalizeEmail,
+  parseBootstrapAdmins,
+  type RegistrationGrant,
+  resolveRegistrationGrant,
+} from "./access";
+
+const REGISTRATION_REQUIRED_MESSAGE = "Registration requires an invitation.";
+
+type RegistrationBindings = {
+  BOOTSTRAP_ADMIN_EMAILS: string;
+  WAITLIST_ENABLED: string;
+};
+
+type UserCandidate = {
+  email: string;
+  emailVerified: boolean;
+  [key: string]: unknown;
+};
+
+export function createRegistrationAccess(bindings: RegistrationBindings, db: Database) {
+  let pendingRegistration: { email: string; grant: RegistrationGrant } | null = null;
+
+  async function resolveGrant(email: string, invitationToken: string | null) {
+    return resolveRegistrationGrant({
+      db,
+      email,
+      invitationToken,
+      waitlistEnabled: isWaitlistEnabled(bindings.WAITLIST_ENABLED),
+      bootstrapAdmins: parseBootstrapAdmins(bindings.BOOTSTRAP_ADMIN_EMAILS),
+    });
+  }
+
+  return {
+    async authorizeEmailSignUp(candidateEmail: unknown, invitationToken: string | null) {
+      if (typeof candidateEmail !== "string") {
+        throw new APIError("BAD_REQUEST", { message: "Enter a valid email address." });
+      }
+      const email = normalizeEmail(candidateEmail);
+      const grant = await resolveGrant(email, invitationToken);
+      if (!grant) {
+        throw new APIError("FORBIDDEN", { message: REGISTRATION_REQUIRED_MESSAGE });
+      }
+      pendingRegistration = { email, grant };
+      return email;
+    },
+
+    async prepareUser(candidate: UserCandidate) {
+      const email = normalizeEmail(candidate.email);
+      let isOAuthSignUp = false;
+      let grant = pendingRegistration?.email === email ? pendingRegistration.grant : undefined;
+      if (!grant) {
+        const oauthState = await getOAuthState();
+        const invitationToken =
+          typeof oauthState?.invitationToken === "string" &&
+          oauthState.invitationToken.length <= 256
+            ? oauthState.invitationToken
+            : null;
+        if (oauthState?.requestSignUp) {
+          isOAuthSignUp = true;
+          grant = (await resolveGrant(email, invitationToken)) ?? undefined;
+        }
+      }
+      if (!grant) {
+        throw new APIError("FORBIDDEN", {
+          message: isOAuthSignUp
+            ? "REGISTRATION_REQUIRES_INVITATION"
+            : REGISTRATION_REQUIRED_MESSAGE,
+        });
+      }
+      pendingRegistration = { email, grant };
+      return {
+        data: {
+          ...candidate,
+          email,
+          emailVerified: candidate.emailVerified || grant.verifiesEmail,
+          role: grant.role,
+          accessStatus: "active" as const,
+        },
+      };
+    },
+
+    async completeUser(created: { email: string; id: string }) {
+      if (!pendingRegistration || pendingRegistration.email !== created.email) return;
+      const { grant } = pendingRegistration;
+      await markInvitationAccepted(db, grant, created.id, created.email);
+      if (!grant.invitationId) {
+        await db.insert(accessAuditEvent).values({
+          id: crypto.randomUUID(),
+          targetUserId: created.id,
+          targetEmail: created.email,
+          action: "user.registered",
+          role: grant.role,
+        });
+      }
+    },
+  };
+}
