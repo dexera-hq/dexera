@@ -63,21 +63,19 @@ jobs:
       - name: Apply D1 migrations
         run: pnpm --filter @dexera/api db:migrate:remote
       - name: Deploy Worker
-        run: >-
-          pnpm --filter @dexera/api exec wrangler deploy
-          --var "BETTER_AUTH_URL:$PRODUCTION_API_URL"
-          --var "RESEND_FROM:$PRODUCTION_RESEND_FROM"
-          --var "WAITLIST_ENABLED:$PRODUCTION_WAITLIST_ENABLED"
-          --var "WEB_ORIGIN:$PRODUCTION_WEB_ORIGIN"
-      - name: Sync Worker secrets
         run: |
+          umask 077
+          worker_secrets_file="$RUNNER_TEMP/dexera-worker-secrets.json"
+          trap 'rm -f "$worker_secrets_file"' EXIT
           jq -n \
-            --arg betterAuth "$BETTER_AUTH_SECRET" \
-            --arg bootstrapAdmins "$BOOTSTRAP_ADMIN_EMAILS" \
-            --arg resend "$RESEND_API_KEY" \
-            --arg turnstile "$TURNSTILE_SECRET_KEY" \
-            '{BETTER_AUTH_SECRET: $betterAuth, BOOTSTRAP_ADMIN_EMAILS: $bootstrapAdmins, RESEND_API_KEY: $resend, TURNSTILE_SECRET_KEY: $turnstile}' \
-            | pnpm --filter @dexera/api exec wrangler secret bulk
+            '{BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET, BOOTSTRAP_ADMIN_EMAILS: env.BOOTSTRAP_ADMIN_EMAILS, RESEND_API_KEY: env.RESEND_API_KEY, TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY}' \
+            > "$worker_secrets_file"
+          pnpm --filter @dexera/api exec wrangler deploy \
+            --var "BETTER_AUTH_URL:$PRODUCTION_API_URL" \
+            --var "RESEND_FROM:$PRODUCTION_RESEND_FROM" \
+            --var "WAITLIST_ENABLED:$PRODUCTION_WAITLIST_ENABLED" \
+            --var "WEB_ORIGIN:$PRODUCTION_WEB_ORIGIN" \
+            --secrets-file "$worker_secrets_file"
       - name: Build Pages app
         run: pnpm --filter @dexera/web build
         env:

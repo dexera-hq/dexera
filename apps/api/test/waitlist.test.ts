@@ -1,6 +1,8 @@
+import { createDatabase, waitlistEntry } from "@dexera/db";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { loadWaitlistPage } from "../src/admin-waitlist-routes";
 import { mockExternalServices, workerFetch } from "./helpers";
 
 describe("waitlist", () => {
@@ -53,5 +55,30 @@ describe("waitlist", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ valid: false });
+  });
+
+  it("paginates every entry when a page boundary shares a timestamp", async () => {
+    const db = createDatabase(env.DB);
+    const createdAt = new Date("2026-08-15T12:00:00.000Z");
+    for (const entry of Array.from({ length: 30 }, (_, index) => ({
+      id: `same-time-${index.toString().padStart(2, "0")}`,
+      email: `same-time-${index.toString().padStart(2, "0")}@example.com`,
+      createdAt,
+    }))) {
+      await db.insert(waitlistEntry).values(entry);
+    }
+
+    const firstPage = await loadWaitlistPage({ db, limit: 25, search: "same-time-" });
+    const secondPage = await loadWaitlistPage({
+      db,
+      limit: 25,
+      cursor: firstPage.nextCursor!,
+      search: "same-time-",
+    });
+    const ids = [...firstPage.items, ...secondPage.items].map((entry) => entry.id);
+
+    expect(firstPage.items).toHaveLength(25);
+    expect(secondPage.items).toHaveLength(5);
+    expect(new Set(ids).size).toBe(30);
   });
 });

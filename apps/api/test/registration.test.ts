@@ -1,6 +1,6 @@
 import { accessInvitation, createDatabase, user, waitlistEntry } from "@dexera/db";
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createInvitationToken,
@@ -138,6 +138,13 @@ describe("registration access", () => {
     });
 
     expect(response.status).toBe(200);
+    expect(
+      vi.mocked(fetch).mock.calls.some(([input]) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        return url.startsWith("https://api.resend.com/");
+      }),
+    ).toBe(false);
     await expect(
       env.DB.prepare("SELECT email, emailVerified, role, accessStatus FROM user WHERE email = ?")
         .bind("signup@example.com")

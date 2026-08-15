@@ -91,6 +91,7 @@ export function createAuth(
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
       async sendVerificationEmail({ user, url, token }) {
+        if (user.emailVerified) return;
         waitUntil(
           sendEmail(emailBindings, {
             to: user.email,

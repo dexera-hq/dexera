@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -38,27 +38,42 @@ export function AdminPage() {
   const [inviteRole, setInviteRole] = useState<Role>("member");
   const [inviteState, setInviteState] = useState<ButtonState>("idle");
   const [inviteError, setInviteError] = useState("");
+  const requestController = useRef<AbortController | null>(null);
+  const loadingMore = useRef(false);
 
   const load = useCallback(
     async (cursor?: string, append = false) => {
-      if (!append) setLoading(true);
+      if (append && loadingMore.current) return;
+      requestController.current?.abort();
+      const controller = new AbortController();
+      requestController.current = controller;
+      loadingMore.current = append;
+      setLoading(true);
       const parameters = new URLSearchParams({ limit: "25" });
       if (status !== "all") parameters.set("status", status);
       if (search.trim()) parameters.set("search", search.trim());
       if (cursor) parameters.set("cursor", cursor);
       try {
-        const result = await apiFetch<WaitlistResponse>(`/admin/waitlist?${parameters}`);
+        const result = await apiFetch<WaitlistResponse>(`/admin/waitlist?${parameters}`, {
+          signal: controller.signal,
+        });
         setRows((current) => (append ? [...current, ...result.items] : result.items));
         setCounts(result.counts);
         setNextCursor(result.nextCursor);
       } catch (error) {
-        showToast({
-          title: "Unable to load waitlist",
-          description: error instanceof Error ? error.message : "Try again.",
-          status: "error",
-        });
+        if (!(error instanceof Error && error.name === "AbortError")) {
+          showToast({
+            title: "Unable to load waitlist",
+            description: error instanceof Error ? error.message : "Try again.",
+            status: "error",
+          });
+        }
       } finally {
-        setLoading(false);
+        if (requestController.current === controller) {
+          requestController.current = null;
+          setLoading(false);
+        }
+        if (append) loadingMore.current = false;
       }
     },
     [search, showToast, status],
@@ -66,7 +81,10 @@ export function AdminPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 220);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      requestController.current?.abort();
+    };
   }, [load]);
 
   const action = useCallback<AdminAction>(

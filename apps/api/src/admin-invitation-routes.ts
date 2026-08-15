@@ -23,9 +23,7 @@ export const adminInvitationRoutes = new Hono<AppEnv>()
       email: input.email,
       role: input.role,
     });
-    context.executionCtx.waitUntil(
-      accessInvitationEmail(context.env, invitation.email, invitation.token, invitation.id),
-    );
+    await accessInvitationEmail(context.env, invitation.email, invitation.token, invitation.id);
     return context.json({ success: true, invitation: { ...invitation, token: undefined } });
   })
   .post("/invitations/:id/resend", async (context) => {
@@ -41,9 +39,7 @@ export const adminInvitationRoutes = new Hono<AppEnv>()
       role: previous.role,
       entryId: previous.waitlistEntryId,
     });
-    context.executionCtx.waitUntil(
-      accessInvitationEmail(context.env, invitation.email, invitation.token, invitation.id),
-    );
+    await accessInvitationEmail(context.env, invitation.email, invitation.token, invitation.id);
     return context.json({ success: true });
   })
   .post("/invitations/:id/revoke", async (context) => {

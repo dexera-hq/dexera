@@ -38,4 +38,4 @@ The repository needs `CLOUDFLARE_DEPLOY_ENABLED=true` as a repository variable. 
 
 Use same-site HTTPS custom subdomains for `PRODUCTION_API_URL` and `PRODUCTION_WEB_ORIGIN` so credentialed secure cookies work as intended. The Resend sender must be on a verified domain.
 
-On `main`, CI validates the repo, creates or reuses `dexera-db`, `dexera-storage`, and `dexera-web`, applies D1 migrations, deploys the Worker, syncs its secrets, then deploys the Pages app. Pull requests only run checks. To change the waitlist state, update `PRODUCTION_WAITLIST_ENABLED` and dispatch the deployment workflow; the frontend never overrides this Worker flag.
+On `main`, CI validates the repo, creates or reuses `dexera-db`, `dexera-storage`, and `dexera-web`, applies D1 migrations, deploys the Worker and its secrets atomically, then deploys the Pages app. Pull requests only run checks. To change the waitlist state, update `PRODUCTION_WAITLIST_ENABLED` and dispatch the deployment workflow; the frontend never overrides this Worker flag.

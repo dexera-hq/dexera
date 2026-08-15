@@ -97,11 +97,18 @@ export function useRegistration() {
       return;
     }
 
-    setState("success");
     if (invitation?.valid) {
+      const signInResult = await authClient.signIn.email({ email, password });
+      if (signInResult.error) {
+        setState("error");
+        setMessage(signInResult.error.message ?? "Sign in to continue to your workspace.");
+        return;
+      }
       await refresh();
+      setState("success");
       navigate("/", { replace: true });
     } else {
+      setState("success");
       setMessage("Check your inbox to verify your email and finish registration.");
     }
   }
