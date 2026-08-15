@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: vars.CLOUDFLARE_DEPLOY_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && vars.CLOUDFLARE_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: production
     env:
