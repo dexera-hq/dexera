@@ -6,6 +6,7 @@
   "scripts": {
     "build": "turbo run build",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "cloudflare:provision": "node scripts/provision-cloudflare.mjs",
     "db:generate": "pnpm --filter @dexera/db db:generate",
     "db:migrate:local": "pnpm --filter @dexera/api db:migrate:local",
     "db:migrate:remote": "pnpm --filter @dexera/api db:migrate:remote",

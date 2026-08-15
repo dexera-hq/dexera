@@ -11,7 +11,7 @@
     {
       "binding": "DB",
       "database_name": "dexera-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "f38b5bb5-5157-40b8-9f3b-b55cbfa53505",
       "migrations_dir": "../../packages/db/drizzle",
     },
   ],
