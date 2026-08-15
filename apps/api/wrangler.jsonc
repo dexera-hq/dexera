@@ -1,0 +1,24 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "dexera-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-14",
+  "send_metrics": false,
+  "vars": {
+    "WEB_ORIGIN": "http://localhost:5173",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dexera-db",
+      "database_id": "f38b5bb5-5157-40b8-9f3b-b55cbfa53505",
+      "migrations_dir": "../../packages/db/drizzle",
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "STORAGE",
+      "bucket_name": "dexera-storage",
+    },
+  ],
+}
