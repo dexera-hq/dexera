@@ -1,2 +1,2 @@
-// Domain tables will be added here with their generated migrations.
-export {};
+export * from "./access-schema";
+export * from "./auth-schema";

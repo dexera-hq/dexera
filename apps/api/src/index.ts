@@ -1,47 +1,64 @@
-import { createDatabase, type Database } from "@dexera/db";
+import { createDatabase } from "@dexera/db";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 
-type Variables = {
-  db: Database;
-};
+import { adminRoutes } from "./admin-routes";
+import { createAuth } from "./auth";
+import type { AppEnv } from "./env";
+import { clientIp, isAllowedOrigin } from "./http";
+import { publicRoutes } from "./public-routes";
+import { verifyTurnstile } from "./turnstile";
 
-export type Bindings = {
-  DB: D1Database;
-  STORAGE: R2Bucket;
-  WEB_ORIGIN: string;
-};
+export type { Bindings } from "./env";
 
-function isAllowedOrigin(origin: string, configuredOrigin: string) {
-  return origin === configuredOrigin || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
-}
-
-const app = new Hono<{ Bindings: Bindings; Variables: Variables }>()
+const app = new Hono<AppEnv>()
   .use(secureHeaders())
   .use(
     cors({
       origin: (origin, context) =>
         isAllowedOrigin(origin, context.env.WEB_ORIGIN) ? origin : context.env.WEB_ORIGIN,
+      credentials: true,
+      allowHeaders: ["Content-Type", "x-dexera-invite", "x-turnstile-token"],
+      allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     }),
   )
   .use(async (context, next) => {
-    context.set("db", createDatabase(context.env.DB));
+    const db = createDatabase(context.env.DB);
+    const auth = createAuth(context.env, db, (promise) => context.executionCtx.waitUntil(promise));
+    context.set("db", db);
+    context.set("auth", auth);
     await next();
   });
 
-const routes = app.get("/health", (context) =>
-  context.json(
-    {
-      status: "ok",
-      service: "api",
-    } as const,
-    200,
-  ),
-);
+app.use("/api/auth/*", async (context, next) => {
+  const path = new URL(context.req.url).pathname;
+  if (context.req.method === "POST") {
+    const rate = await context.env.AUTH_RATE_LIMIT.limit({
+      key: `${path}:${clientIp(context.req.raw)}`,
+    });
+    if (!rate.success) return context.json({ error: "Too many attempts. Try again shortly." }, 429);
+  }
+  if (path.endsWith("/sign-up/email")) {
+    const verified = await verifyTurnstile({
+      secret: context.env.TURNSTILE_SECRET_KEY,
+      token: context.req.header("x-turnstile-token"),
+      remoteIp: context.req.header("cf-connecting-ip"),
+    });
+    if (!verified) return context.json({ error: "Verification failed. Please try again." }, 400);
+  }
+  await next();
+});
+
+app.on(["GET", "POST"], "/api/auth/*", (context) => context.get("auth").handler(context.req.raw));
+
+const routes = app.route("/", publicRoutes).route("/admin", adminRoutes);
 
 routes.notFound((context) => context.json({ error: "Not found" }, 404));
-routes.onError((_error, context) => context.json({ error: "Internal server error" }, 500));
+routes.onError((error, context) => {
+  console.error(error);
+  return context.json({ error: "Internal server error" }, 500);
+});
 
 export type AppType = typeof routes;
 

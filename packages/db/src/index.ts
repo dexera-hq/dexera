@@ -7,4 +7,5 @@ export function createDatabase(binding: D1Database) {
 }
 
 export type Database = ReturnType<typeof createDatabase>;
+export { and, count, desc, eq, gt, inArray, isNull, like, lt, or } from "drizzle-orm";
 export * from "./schema";

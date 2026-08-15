@@ -1,0 +1,155 @@
+import { ArrowLeft, LogOut, Search, Send } from "lucide-react";
+import type { FormEvent } from "react";
+import { Link } from "react-router-dom";
+
+import { Button, StatefulButton } from "@/components/motion/button";
+import { Input } from "@/components/motion/input";
+
+import {
+  type InviteFormState,
+  type Role,
+  type Status,
+  type StatusFilter,
+  statuses,
+} from "./admin-types";
+
+export function AdminHeader({ signOut }: { signOut: () => Promise<void> }) {
+  return (
+    <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#d8d8d2] pb-6">
+      <div>
+        <Link
+          to="/app"
+          className="inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.1em] text-[#6d6d67]"
+        >
+          <ArrowLeft className="size-3.5" /> WORKSPACE
+        </Link>
+        <h1 className="mt-3 font-display text-4xl font-semibold tracking-[-0.04em]">
+          Waitlist access
+        </h1>
+      </div>
+      <Button variant="ghost" onClick={signOut} className="rounded-none">
+        <LogOut className="size-4" /> Sign out
+      </Button>
+    </header>
+  );
+}
+
+export function AdminSummary({
+  counts,
+  setStatus,
+}: {
+  counts: Partial<Record<Status, number>>;
+  setStatus: (status: StatusFilter) => void;
+}) {
+  return (
+    <section className="mt-8 grid gap-px bg-[#d8d8d2] sm:grid-cols-4">
+      {statuses.slice(1).map((item) => (
+        <button
+          key={item.value}
+          onClick={() => setStatus(item.value)}
+          className="bg-[#f5f5f2] p-5 text-left transition-colors hover:bg-white"
+        >
+          <span className="font-mono text-[9px] tracking-[0.12em] text-[#6d6d67]">
+            {item.label.toUpperCase()}
+          </span>
+          <strong className="mt-2 block font-display text-3xl">
+            {counts[item.value as Status] ?? 0}
+          </strong>
+        </button>
+      ))}
+    </section>
+  );
+}
+
+export function AdminToolbar({
+  invite,
+  setEmail,
+  setRole,
+  sendInvite,
+  search,
+  setSearch,
+}: {
+  invite: InviteFormState;
+  setEmail: (email: string) => void;
+  setRole: (role: Role) => void;
+  sendInvite: (event: FormEvent) => Promise<void>;
+  search: string;
+  setSearch: (search: string) => void;
+}) {
+  return (
+    <section className="mt-8 border border-[#d8d8d2] bg-white p-5">
+      <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+        <form
+          onSubmit={sendInvite}
+          className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-end"
+          noValidate
+        >
+          <Input
+            label="Invite someone directly"
+            type="email"
+            placeholder="person@company.com"
+            value={invite.email}
+            onChange={setEmail}
+            error={invite.error}
+            className="min-w-0 flex-1"
+            classNames={{ field: "rounded-none bg-[#f5f5f2]", label: "font-mono text-[10px]" }}
+          />
+          <div className="flex h-11 border border-[#d8d8d2]">
+            {(["member", "tester"] as Role[]).map((role) => (
+              <button
+                key={role}
+                type="button"
+                onClick={() => setRole(role)}
+                className={`px-4 text-[12px] capitalize ${invite.role === role ? "bg-[#050505] text-white" : "bg-white"}`}
+              >
+                {role}
+              </button>
+            ))}
+          </div>
+          <StatefulButton
+            type="submit"
+            state={invite.state}
+            loadingText="Sending"
+            successText="Sent"
+            errorText="Retry"
+            icon={<Send className="size-4" />}
+            className="h-11 rounded-none"
+          >
+            Send invite
+          </StatefulButton>
+        </form>
+        <Input
+          aria-label="Search waitlist"
+          placeholder="Search email"
+          value={search}
+          onChange={setSearch}
+          leftIcon={<Search />}
+          className="w-full lg:max-w-xs"
+          classNames={{ field: "rounded-none bg-[#f5f5f2]" }}
+        />
+      </div>
+    </section>
+  );
+}
+
+export function AdminFilters({
+  status,
+  setStatus,
+}: {
+  status: StatusFilter;
+  setStatus: (status: StatusFilter) => void;
+}) {
+  return (
+    <div className="mt-5 flex flex-wrap gap-2">
+      {statuses.map((item) => (
+        <button
+          key={item.value}
+          onClick={() => setStatus(item.value)}
+          className={`border px-4 py-2 font-mono text-[10px] tracking-[0.08em] ${status === item.value ? "border-[#050505] bg-[#050505] text-white" : "border-[#d8d8d2]"}`}
+        >
+          {item.label.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
+}
