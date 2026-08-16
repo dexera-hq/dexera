@@ -44,10 +44,11 @@ export function AdminSummary({
   return (
     <section className="mt-8 grid gap-px bg-[#d8d8d2] sm:grid-cols-4">
       {statuses.slice(1).map((item) => (
-        <button
+        <Button
           key={item.value}
+          variant="ghost"
           onClick={() => setStatus(item.value)}
-          className="bg-[#f5f5f2] p-5 text-left transition-colors hover:bg-white"
+          className="h-auto flex-col items-start justify-start rounded-none bg-[#f5f5f2] p-5 text-left hover:bg-white"
         >
           <span className="font-mono text-[9px] tracking-[0.12em] text-[#6d6d67]">
             {item.label.toUpperCase()}
@@ -55,7 +56,7 @@ export function AdminSummary({
           <strong className="mt-2 block font-display text-3xl">
             {counts[item.value as Status] ?? 0}
           </strong>
-        </button>
+        </Button>
       ))}
     </section>
   );
@@ -96,14 +97,15 @@ export function AdminToolbar({
           />
           <div className="flex h-11 border border-[#d8d8d2]">
             {(["member", "tester"] as Role[]).map((role) => (
-              <button
+              <Button
                 key={role}
-                type="button"
+                variant="ghost"
                 onClick={() => setRole(role)}
-                className={`px-4 text-[12px] capitalize ${invite.role === role ? "bg-[#050505] text-white" : "bg-white"}`}
+                aria-pressed={invite.role === role}
+                className={`h-full rounded-none px-4 text-[12px] capitalize ${invite.role === role ? "bg-[#050505] text-white hover:bg-[#050505] hover:text-white" : "bg-white text-[#050505]"}`}
               >
                 {role}
-              </button>
+              </Button>
             ))}
           </div>
           <StatefulButton
@@ -142,13 +144,15 @@ export function AdminFilters({
   return (
     <div className="mt-5 flex flex-wrap gap-2">
       {statuses.map((item) => (
-        <button
+        <Button
           key={item.value}
+          variant="ghost"
           onClick={() => setStatus(item.value)}
-          className={`border px-4 py-2 font-mono text-[10px] tracking-[0.08em] ${status === item.value ? "border-[#050505] bg-[#050505] text-white" : "border-[#d8d8d2]"}`}
+          aria-pressed={status === item.value}
+          className={`h-auto rounded-none border px-4 py-2 font-mono text-[10px] tracking-[0.08em] ${status === item.value ? "border-[#050505] bg-[#050505] text-white hover:bg-[#050505] hover:text-white" : "border-[#d8d8d2] text-[#050505]"}`}
         >
           {item.label.toUpperCase()}
-        </button>
+        </Button>
       ))}
     </div>
   );

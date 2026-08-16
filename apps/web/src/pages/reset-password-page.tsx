@@ -3,7 +3,7 @@ import { type FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { AuthHeading, AuthShell, authInputClassNames } from "@/components/auth-shell";
-import { StatefulButton, type ButtonState } from "@/components/motion/button";
+import { Button, StatefulButton, type ButtonState } from "@/components/motion/button";
 import { Input } from "@/components/motion/input";
 import { authClient } from "@/lib/auth-client";
 
@@ -72,13 +72,15 @@ export function ResetPasswordPage() {
           error={passwordError}
           classNames={authInputClassNames}
           rightIcon={
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={() => setShowPassword((current) => !current)}
               aria-label={showPassword ? "Hide password" : "Show password"}
+              className="size-11 rounded-none"
             >
               {showPassword ? <EyeOff /> : <Eye />}
-            </button>
+            </Button>
           }
         />
         {message ? (

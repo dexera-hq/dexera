@@ -1,7 +1,7 @@
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 
 import { AuthHeading, authInputClassNames, GoogleAuthButton } from "@/components/auth-shell";
-import { StatefulButton } from "@/components/motion/button";
+import { Button, StatefulButton } from "@/components/motion/button";
 import { Checkbox } from "@/components/motion/checkbox";
 import { Input } from "@/components/motion/input";
 import { Turnstile } from "@/components/turnstile";
@@ -87,13 +87,15 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
         error={errors.password}
         classNames={authInputClassNames}
         rightIcon={
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={togglePassword}
             aria-label={showPassword ? "Hide password" : "Show password"}
+            className="size-11 rounded-none"
           >
             {showPassword ? <EyeOff /> : <Eye />}
-          </button>
+          </Button>
         }
       />
       <div className="flex flex-col gap-1.5">
