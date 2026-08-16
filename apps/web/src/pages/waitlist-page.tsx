@@ -9,7 +9,7 @@ import { Turnstile } from "@/components/turnstile";
 import { apiFetch } from "@/lib/api";
 import { humanizeError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
-import { getLocale, m } from "@/lib/i18n";
+import { getLocale, localizeHref, m } from "@/lib/i18n";
 
 export function WaitlistPage() {
   const [email, setEmail] = useState("");
@@ -73,12 +73,12 @@ export function WaitlistPage() {
           >
             DEXERA
           </Link>
-          <Link
-            to="/sign-in"
+          <a
+            href={localizeHref("/sign-in")}
             className="font-mono text-[10px] tracking-[0.12em] text-white/80 transition-colors hover:text-white"
           >
             {m.waitlist_member_sign_in()}
-          </Link>
+          </a>
         </nav>
 
         <section className="my-auto max-w-[860px] py-20 lg:translate-y-[-1vh]">
