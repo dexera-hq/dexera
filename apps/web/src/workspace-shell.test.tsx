@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -71,7 +71,6 @@ function mockActiveUser(role: "member" | "admin" = "member") {
 
 describe("workspace shell", () => {
   beforeEach(() => {
-    cleanup();
     vi.restoreAllMocks();
     useReducedMotionMock.mockReturnValue(false);
     signOutMock.mockResolvedValue({ data: null, error: null });
