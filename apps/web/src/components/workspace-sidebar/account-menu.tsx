@@ -80,9 +80,16 @@ export function AccountMenu({ collapsed, user }: { collapsed: boolean; user: Acc
     if (busy) return;
     if (locale === getLocale()) return closeMenu(true);
     setBusy(true);
-    await authClient.updateUser({ locale });
-    await refresh().catch(() => undefined);
-    window.location.assign(localizeUrl(window.location.href, { locale }).href);
+    try {
+      const result = await authClient.updateUser({ locale });
+      if (result.error) return;
+      await refresh().catch(() => undefined);
+      window.location.assign(localizeUrl(window.location.href, { locale }).href);
+    } catch {
+      // Keep the menu open so a failed request can be retried.
+    } finally {
+      setBusy(false);
+    }
   }
 
   const trigger = (

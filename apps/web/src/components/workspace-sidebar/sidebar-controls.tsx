@@ -50,11 +50,22 @@ export function SidebarItem({
     </>
   );
   const item = href ? (
-    <Link to={href} className={className} aria-current={active ? "page" : undefined}>
+    <Link
+      to={href}
+      className={className}
+      aria-current={active ? "page" : undefined}
+      aria-label={collapsed ? label : undefined}
+    >
       {content}
     </Link>
   ) : (
-    <button type="button" className={className} aria-disabled="true" onClick={() => undefined}>
+    <button
+      type="button"
+      className={className}
+      aria-disabled="true"
+      aria-label={collapsed ? label : undefined}
+      onClick={() => undefined}
+    >
       {content}
     </button>
   );
@@ -85,6 +96,7 @@ export function SidebarUtility({
     <button
       type="button"
       aria-disabled="true"
+      aria-label={collapsed ? label : undefined}
       onClick={() => undefined}
       className={cn(
         "relative flex h-[38px] items-center rounded-lg text-[#b8b8b8] hover:bg-[#151515] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b6dff]",

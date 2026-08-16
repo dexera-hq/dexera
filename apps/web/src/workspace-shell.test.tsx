@@ -131,6 +131,9 @@ describe("workspace shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(sidebar).toHaveAttribute("data-collapsed", "true");
     expect(window.localStorage.getItem("dexera.sidebar.collapsed")).toBe("true");
+    expect(screen.getByRole("link", { name: "Home" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Wallet Tracker" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
     expect(sidebar).toHaveAttribute("data-collapsed", "false");
@@ -159,6 +162,21 @@ describe("workspace shell", () => {
     fireEvent.click(screen.getByRole("menuitemradio", { name: "French" }));
 
     await waitFor(() => expect(updateUserMock).toHaveBeenCalledWith({ locale: "fr" }));
+  });
+
+  it("keeps the language menu available when a locale update fails", async () => {
+    updateUserMock.mockResolvedValue({ data: null, error: { message: "request failed" } });
+    const refresh = mockActiveUser();
+    renderRoute("/app");
+
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Language" }));
+    const frenchOption = screen.getByRole("menuitemradio", { name: "French" });
+    fireEvent.click(frenchOption);
+
+    await waitFor(() => expect(frenchOption).toBeEnabled());
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.getByRole("menu", { name: "Account menu" })).toBeInTheDocument();
   });
 
   it("closes the account menu with Escape and signs out from it", async () => {
