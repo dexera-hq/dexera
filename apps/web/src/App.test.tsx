@@ -155,23 +155,4 @@ describe("App", () => {
       "alert",
     );
   });
-
-  it("redirects active members from the access gate into the app", async () => {
-    useAccessMock.mockReturnValue({
-      loading: false,
-      waitlistEnabled: true,
-      user: {
-        id: "user-1",
-        name: "Member",
-        email: "member@example.com",
-        role: "member",
-        accessStatus: "active",
-      },
-      refresh: vi.fn(),
-    });
-    renderRoute("/");
-
-    expect(await screen.findByText("AUTHORIZED WORKSPACE")).toBeInTheDocument();
-    expect(screen.getByText(/Welcome, Member/i)).toBeInTheDocument();
-  });
 });

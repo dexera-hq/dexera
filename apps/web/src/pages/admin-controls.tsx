@@ -1,6 +1,5 @@
-import { ArrowLeft, LogOut, Search, Send } from "lucide-react";
+import { Search, Send } from "lucide-react";
 import type { FormEvent } from "react";
-import { Link } from "react-router-dom";
 
 import { Button, StatefulButton } from "@/components/motion/button";
 import { Input } from "@/components/motion/input";
@@ -14,25 +13,10 @@ import {
   statuses,
 } from "./admin-types";
 
-export function AdminHeader({ signOut }: { signOut: () => Promise<void> }) {
+export function AdminHeader() {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#d8d8d2] pb-6">
-      <div>
-        <Link
-          to="/app"
-          className="inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.1em] text-[#6d6d67]"
-        >
-          <ArrowLeft className="size-3.5" /> {m.admin_workspace()}
-        </Link>
-        <h1 className="mt-3 font-display text-4xl font-semibold tracking-[-0.04em]">
-          {m.admin_title()}
-        </h1>
-      </div>
-      <div className="flex items-start gap-3">
-        <Button variant="ghost" onClick={signOut} className="rounded-none">
-          <LogOut className="size-4" /> {m.common_sign_out()}
-        </Button>
-      </div>
+    <header className="border-b border-[#d8d8d2] pb-6">
+      <h1 className="font-display text-4xl font-semibold tracking-[-0.04em]">{m.admin_title()}</h1>
     </header>
   );
 }

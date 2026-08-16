@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
+import { WorkspaceLayout } from "@/components/workspace-layout";
 import { useAccess } from "@/lib/access-context";
 import { getLocale, m } from "@/lib/i18n";
 import { AdminPage } from "@/pages/admin-page";
@@ -121,21 +122,22 @@ export function App() {
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/access-denied" element={<AccessDeniedPage />} />
         <Route
-          path="/app"
           element={
             <ProtectedRoute>
-              <AppPage />
+              <WorkspaceLayout />
             </ProtectedRoute>
           }
-        />
-        <Route
-          path="/admin/waitlist"
-          element={
-            <ProtectedRoute admin>
-              <AdminPage />
-            </ProtectedRoute>
-          }
-        />
+        >
+          <Route path="/app" element={<AppPage />} />
+          <Route
+            path="/admin/waitlist"
+            element={
+              <ProtectedRoute admin>
+                <AdminPage />
+              </ProtectedRoute>
+            }
+          />
+        </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>
