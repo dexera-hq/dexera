@@ -55,7 +55,7 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: /Know what moves/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /member sign in/i })).toHaveAttribute(
       "href",
-      "/sign-in",
+      "/en/sign-in",
     );
     const videos = container.querySelectorAll("video");
     expect(videos).toHaveLength(2);
