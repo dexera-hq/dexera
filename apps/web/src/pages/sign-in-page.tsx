@@ -8,7 +8,7 @@ import {
   authInputClassNames,
   GoogleAuthButton,
 } from "@/components/auth-shell";
-import { StatefulButton, type ButtonState } from "@/components/motion/button";
+import { Button, StatefulButton, type ButtonState } from "@/components/motion/button";
 import { Checkbox } from "@/components/motion/checkbox";
 import { Input } from "@/components/motion/input";
 import { useAccess } from "@/lib/access-context";
@@ -127,13 +127,15 @@ export function SignInPage() {
           error={errors.password}
           classNames={authInputClassNames}
           rightIcon={
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={() => setShowPassword((current) => !current)}
               aria-label={showPassword ? "Hide password" : "Show password"}
+              className="size-11 rounded-none"
             >
               {showPassword ? <EyeOff /> : <Eye />}
-            </button>
+            </Button>
           }
           required
         />
