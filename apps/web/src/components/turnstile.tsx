@@ -1,7 +1,7 @@
 import { Turnstile as TurnstileWidget, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { forwardRef } from "react";
 
-const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "1x00000000000000000000AA";
+const siteKey = import.meta.env?.VITE_TURNSTILE_SITE_KEY ?? "1x00000000000000000000AA";
 
 export const Turnstile = forwardRef<
   TurnstileInstance,
