@@ -10,20 +10,28 @@ import { issueInvitation } from "./invitation-service";
 const directInviteInput = z.object({
   email: z.string().trim().email().max(320),
   role: z.enum(["member", "tester"]).default("member"),
+  locale: z.enum(["en", "fr"]).default("en"),
 });
 
 export const adminInvitationRoutes = new Hono<AppEnv>()
   .post("/invitations", async (context) => {
     const input = await readJson(context.req.raw, directInviteInput);
-    if (!input) return context.json({ error: "Enter a valid email address." }, 400);
+    if (!input) return context.json({ error: "invalid_email" }, 400);
     const session = (await getSession(context.get("auth"), context.req.raw))!;
     const invitation = await issueInvitation({
       db: context.get("db"),
       actorUserId: session.user.id,
       email: input.email,
       role: input.role,
+      locale: input.locale,
     });
-    await accessInvitationEmail(context.env, invitation.email, invitation.token, invitation.id);
+    await accessInvitationEmail(
+      context.env,
+      invitation.email,
+      invitation.token,
+      invitation.id,
+      invitation.locale,
+    );
     return context.json({ success: true, invitation: { ...invitation, token: undefined } });
   })
   .post("/invitations/:id/resend", async (context) => {
@@ -31,15 +39,22 @@ export const adminInvitationRoutes = new Hono<AppEnv>()
     const previous = await context.get("db").query.accessInvitation.findFirst({
       where: eq(accessInvitation.id, context.req.param("id")),
     });
-    if (!previous) return context.json({ error: "Invitation not found." }, 404);
+    if (!previous) return context.json({ error: "invitation_not_found" }, 404);
     const invitation = await issueInvitation({
       db: context.get("db"),
       actorUserId: session.user.id,
       email: previous.email,
       role: previous.role,
+      locale: previous.locale,
       entryId: previous.waitlistEntryId,
     });
-    await accessInvitationEmail(context.env, invitation.email, invitation.token, invitation.id);
+    await accessInvitationEmail(
+      context.env,
+      invitation.email,
+      invitation.token,
+      invitation.id,
+      invitation.locale,
+    );
     return context.json({ success: true });
   })
   .post("/invitations/:id/revoke", async (context) => {
@@ -48,7 +63,7 @@ export const adminInvitationRoutes = new Hono<AppEnv>()
     const invitation = await db.query.accessInvitation.findFirst({
       where: eq(accessInvitation.id, context.req.param("id")),
     });
-    if (!invitation) return context.json({ error: "Invitation not found." }, 404);
+    if (!invitation) return context.json({ error: "invitation_not_found" }, 404);
     await db.batch([
       db
         .update(accessInvitation)

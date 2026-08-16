@@ -29,6 +29,20 @@ pnpm dev
 
 The examples use Cloudflare's public Turnstile test keys. Replace the Resend placeholder only when testing email delivery. `.dev.vars` stays untracked and is copied into newly created Conductor workspaces through `.worktreeinclude`.
 
+Generate schema migrations with a descriptive lowercase `snake_case` name:
+
+```sh
+pnpm db:generate add_locale_columns
+```
+
+Drizzle prefixes the name with a timestamp. Migration filenames already present on `main` must not be renamed because D1 records applied migrations by filename.
+
+### Localization
+
+Dexera supports English and French through type-safe Paraglide catalogs in `packages/localization/messages`. Public URLs are locale-prefixed (`/en` and `/fr`); English is the fallback for existing accounts and unsupported browser languages. Account and invitation locales control transactional email copy, while the interface intentionally does not expose a language switcher.
+
+The web build compiles both the Vite application and the localized Pages Functions bundle. The localized landing page is server-rendered on Pages and reads the live waitlist flag from the `dexera-api` Worker through a Cloudflare service binding.
+
 ### Google OAuth
 
 Create a Google OAuth client with the **Web application** type, then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `apps/api/.dev.vars`. Register this local callback URL in Google Cloud, following the [Better Auth Google setup](https://better-auth.com/docs/authentication/google):

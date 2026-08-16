@@ -14,10 +14,11 @@
     }
   },
   "scripts": {
-    "db:generate": "drizzle-kit generate",
+    "db:generate": "node scripts/generate-migration.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@dexera/localization": "workspace:*",
     "drizzle-orm": "0.45.2"
   },
   "devDependencies": {

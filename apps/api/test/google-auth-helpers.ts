@@ -10,10 +10,12 @@ type WorkerFetch = (path: string, init?: RequestInit) => Promise<Response>;
 export async function startGoogleFlow({
   fetcher = workerFetch,
   invitationToken,
+  locale = "en",
   requestSignUp = false,
 }: {
   fetcher?: WorkerFetch;
   invitationToken?: string;
+  locale?: "en" | "fr";
   requestSignUp?: boolean;
 } = {}) {
   const ipBytes = crypto.getRandomValues(new Uint8Array(2));
@@ -32,7 +34,7 @@ export async function startGoogleFlow({
       callbackURL: "http://localhost:5173/",
       errorCallbackURL: errorURL.href,
       requestSignUp,
-      ...(invitationToken ? { additionalData: { invitationToken } } : {}),
+      additionalData: { locale, ...(invitationToken ? { invitationToken } : {}) },
     }),
   });
 

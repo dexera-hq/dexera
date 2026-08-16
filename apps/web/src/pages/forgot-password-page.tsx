@@ -6,6 +6,7 @@ import { StatefulButton, type ButtonState } from "@/components/motion/button";
 import { Input } from "@/components/motion/input";
 import { authClient } from "@/lib/auth-client";
 import { isValidEmail } from "@/lib/forms";
+import { localizeHref, m } from "@/lib/i18n";
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -16,7 +17,7 @@ export function ForgotPasswordPage() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!isValidEmail(email)) {
-      setEmailError("Enter a valid email address.");
+      setEmailError(m.error_invalid_email());
       setMessage("");
       setState("error");
       return;
@@ -25,31 +26,31 @@ export function ForgotPasswordPage() {
     setEmailError("");
     const result = await authClient.requestPasswordReset({
       email,
-      redirectTo: `${window.location.origin}/reset-password`,
+      redirectTo: new URL(localizeHref("/reset-password"), window.location.origin).href,
     });
     setState(result.error ? "error" : "success");
-    setMessage("If that account exists, a reset link will arrive shortly.");
+    setMessage(m.forgot_message());
   }
 
   return (
     <AuthShell
-      statement="Return to the signal without losing the thread."
-      caption="Secure recovery keeps your workspace and market context protected."
-      prompt="Remembered it?"
-      promptLink="Sign in"
+      statement={m.forgot_statement()}
+      caption={m.forgot_caption()}
+      prompt={m.forgot_prompt()}
+      promptLink={m.register_sign_in()}
       promptHref="/sign-in"
     >
       <form onSubmit={submit} className="flex w-full max-w-[420px] flex-col gap-5" noValidate>
         <AuthHeading
-          eyebrow="ACCOUNT RECOVERY"
-          title="Reset your password"
-          description="Enter your account email and we’ll send a private reset link."
+          eyebrow={m.forgot_eyebrow()}
+          title={m.forgot_title()}
+          description={m.forgot_description()}
         />
         <Input
-          label="Email address"
+          label={m.auth_email()}
           type="email"
           autoComplete="email"
-          placeholder="name@company.com"
+          placeholder={m.auth_email_placeholder()}
           value={email}
           onChange={(value) => {
             setEmail(value);
@@ -70,13 +71,13 @@ export function ForgotPasswordPage() {
         <StatefulButton
           type="submit"
           state={state}
-          loadingText="Sending link"
-          successText="Link sent"
-          errorText="Try again"
+          loadingText={m.forgot_loading()}
+          successText={m.forgot_success()}
+          errorText={m.common_retry()}
           icon={<ArrowRight className="size-4" />}
           className="h-14 w-full bg-[#050505] text-[#f5f5f2]"
         >
-          Send reset link
+          {m.forgot_action()}
         </StatefulButton>
       </form>
     </AuthShell>

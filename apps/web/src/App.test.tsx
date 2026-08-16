@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
+import { overwriteGetLocale } from "./paraglide/runtime.js";
 
 const useAccessMock = vi.hoisted(() => vi.fn());
 const useReducedMotionMock = vi.hoisted(() => vi.fn(() => false));
@@ -40,6 +41,7 @@ describe("App", () => {
       data: { url: "https://accounts.google.com" },
       error: null,
     });
+    overwriteGetLocale(() => "en");
     useAccessMock.mockReturnValue({
       loading: false,
       waitlistEnabled: true,
@@ -113,8 +115,8 @@ describe("App", () => {
     await waitFor(() =>
       expect(signInSocialMock).toHaveBeenCalledWith({
         provider: "google",
-        callbackURL: `${window.location.origin}/`,
-        errorCallbackURL: `${window.location.origin}/sign-in`,
+        callbackURL: `${window.location.origin}/en/`,
+        errorCallbackURL: `${window.location.origin}/en/sign-in`,
       }),
     );
   });
@@ -140,6 +142,18 @@ describe("App", () => {
     expect(email).toHaveAttribute("aria-invalid", "true");
     expect(email.closest("[data-state]")).toHaveAttribute("data-state", "error");
     expect(screen.getByText("Enter a valid email address.")).toHaveAttribute("role", "alert");
+  });
+
+  it("renders the waitlist and validation in French", () => {
+    overwriteGetLocale(() => "fr");
+    renderRoute("/");
+
+    expect(screen.getByRole("heading", { name: /Anticipez les mouvements/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "REJOINDRE LA LISTE" }));
+    expect(screen.getByText("Saisissez une adresse e-mail valide.")).toHaveAttribute(
+      "role",
+      "alert",
+    );
   });
 
   it("redirects active members from the access gate into the app", async () => {

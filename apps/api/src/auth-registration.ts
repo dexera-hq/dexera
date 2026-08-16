@@ -1,4 +1,5 @@
 import { accessAuditEvent, type Database } from "@dexera/db";
+import { normalizeLocale } from "@dexera/localization";
 import { APIError, getOAuthState } from "better-auth/api";
 
 import {
@@ -10,7 +11,7 @@ import {
   resolveRegistrationGrant,
 } from "./access";
 
-const REGISTRATION_REQUIRED_MESSAGE = "Registration requires an invitation.";
+const REGISTRATION_REQUIRED_MESSAGE = "REGISTRATION_REQUIRES_INVITATION";
 
 type RegistrationBindings = {
   BOOTSTRAP_ADMIN_EMAILS: string;
@@ -20,6 +21,7 @@ type RegistrationBindings = {
 type UserCandidate = {
   email: string;
   emailVerified: boolean;
+  locale?: unknown;
   [key: string]: unknown;
 };
 
@@ -39,7 +41,7 @@ export function createRegistrationAccess(bindings: RegistrationBindings, db: Dat
   return {
     async authorizeEmailSignUp(candidateEmail: unknown, invitationToken: string | null) {
       if (typeof candidateEmail !== "string") {
-        throw new APIError("BAD_REQUEST", { message: "Enter a valid email address." });
+        throw new APIError("BAD_REQUEST", { message: "invalid_email" });
       }
       const email = normalizeEmail(candidateEmail);
       const grant = await resolveGrant(email, invitationToken);
@@ -52,10 +54,12 @@ export function createRegistrationAccess(bindings: RegistrationBindings, db: Dat
 
     async prepareUser(candidate: UserCandidate) {
       const email = normalizeEmail(candidate.email);
+      let requestedLocale = candidate.locale;
       let isOAuthSignUp = false;
       let grant = pendingRegistration?.email === email ? pendingRegistration.grant : undefined;
       if (!grant) {
         const oauthState = await getOAuthState();
+        if (oauthState?.requestSignUp) requestedLocale = oauthState.locale ?? requestedLocale;
         const invitationToken =
           typeof oauthState?.invitationToken === "string" &&
           oauthState.invitationToken.length <= 256
@@ -81,6 +85,7 @@ export function createRegistrationAccess(bindings: RegistrationBindings, db: Dat
           emailVerified: candidate.emailVerified || grant.verifiesEmail,
           role: grant.role,
           accessStatus: "active" as const,
+          locale: normalizeLocale(requestedLocale),
         },
       };
     },

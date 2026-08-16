@@ -8,8 +8,8 @@ import { getSession, isAdminSession } from "./http";
 
 const admin = new Hono<AppEnv>().use("*", async (context, next) => {
   const session = await getSession(context.get("auth"), context.req.raw);
-  if (!session) return context.json({ error: "Unauthorized" }, 401);
-  if (!isAdminSession(session)) return context.json({ error: "Forbidden" }, 403);
+  if (!session) return context.json({ error: "unauthorized" }, 401);
+  if (!isAdminSession(session)) return context.json({ error: "forbidden" }, 403);
   await next();
 });
 

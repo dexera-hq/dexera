@@ -2,6 +2,8 @@ import { Check, Loader2, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { forwardRef, type ReactNode } from "react";
 
+import { m } from "@/lib/i18n";
+
 import { Button, type ButtonProps } from "./base";
 
 export type ButtonState = "idle" | "loading" | "success" | "error";
@@ -20,9 +22,9 @@ export const StatefulButton = forwardRef<HTMLButtonElement, StatefulButtonProps>
     {
       state = "idle",
       children,
-      loadingText = "Loading",
-      successText = "Done",
-      errorText = "Try again",
+      loadingText = m.common_loading(),
+      successText = m.common_done(),
+      errorText = m.common_retry(),
       icon,
       disabled,
       ...rest

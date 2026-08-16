@@ -5,6 +5,7 @@ import { Button, StatefulButton } from "@/components/motion/button";
 import { Checkbox } from "@/components/motion/checkbox";
 import { Input } from "@/components/motion/input";
 import { Turnstile } from "@/components/turnstile";
+import { m } from "@/lib/i18n";
 
 import type { RegistrationController } from "./use-registration";
 
@@ -35,12 +36,10 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
   return (
     <form onSubmit={submit} className="flex w-full max-w-[420px] flex-col gap-4" noValidate>
       <AuthHeading
-        eyebrow="JOIN DEXERA"
-        title="Create your account"
+        eyebrow={m.register_eyebrow()}
+        title={m.register_title()}
         description={
-          invitation?.valid
-            ? `Your ${invitation.role ?? "member"} access is ready. This invitation verifies your email.`
-            : "Set up your workspace and start turning market movement into context."
+          invitation?.valid ? m.register_invited_description() : m.register_description()
         }
       />
       <GoogleAuthButton
@@ -53,24 +52,23 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
           role="alert"
           className="border border-destructive/30 bg-destructive/5 p-3 text-[13px] text-destructive"
         >
-          This invitation is invalid, expired, or has already been used. Ask an administrator for a
-          new link.
+          {m.error_invalid_invitation()}
         </p>
       ) : null}
       <Input
-        label="Full name"
+        label={m.auth_full_name()}
         autoComplete="name"
-        placeholder="Alex Morgan"
+        placeholder={m.auth_name_placeholder()}
         value={name}
         onChange={setName}
         error={errors.name}
         classNames={authInputClassNames}
       />
       <Input
-        label="Work email"
+        label={m.auth_work_email()}
         type="email"
         autoComplete="email"
-        placeholder="name@company.com"
+        placeholder={m.auth_email_placeholder()}
         value={email}
         onChange={setEmail}
         error={errors.email}
@@ -78,10 +76,10 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
         classNames={authInputClassNames}
       />
       <Input
-        label="Create password"
+        label={m.register_password()}
         type={showPassword ? "text" : "password"}
         autoComplete="new-password"
-        placeholder="At least 8 characters"
+        placeholder={m.auth_password_minimum()}
         value={password}
         onChange={setPassword}
         error={errors.password}
@@ -91,7 +89,7 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
             variant="ghost"
             size="icon"
             onClick={togglePassword}
-            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
             className="size-11 rounded-none"
           >
             {showPassword ? <EyeOff /> : <Eye />}
@@ -102,7 +100,7 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
         <Checkbox
           checked={terms}
           onCheckedChange={setTerms}
-          label="I agree to the Terms of Service and Privacy Policy."
+          label={m.auth_terms()}
           {...(errors.terms ? { "aria-describedby": "terms-error" } : {})}
         />
         {errors.terms ? (
@@ -124,13 +122,13 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
         type="submit"
         state={state}
         disabled={invalidInvitation}
-        loadingText="Creating account"
-        successText="Account created"
-        errorText="Try again"
+        loadingText={m.register_loading()}
+        successText={m.register_success()}
+        errorText={m.common_retry()}
         icon={<ArrowRight className="size-4" />}
         className="h-14 w-full bg-[#050505] text-[14px] text-[#f5f5f2]"
       >
-        Create account
+        {m.register_action()}
       </StatefulButton>
     </form>
   );
