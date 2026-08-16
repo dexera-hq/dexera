@@ -102,7 +102,7 @@ export function AdminToolbar({
                 variant="ghost"
                 onClick={() => setRole(role)}
                 aria-pressed={invite.role === role}
-                className={`h-full rounded-none px-4 text-[12px] capitalize ${invite.role === role ? "bg-[#050505] text-white hover:bg-[#050505]" : "bg-white text-[#050505]"}`}
+                className={`h-full rounded-none px-4 text-[12px] capitalize ${invite.role === role ? "bg-[#050505] text-white hover:bg-[#050505] hover:text-white" : "bg-white text-[#050505]"}`}
               >
                 {role}
               </Button>
@@ -149,7 +149,7 @@ export function AdminFilters({
           variant="ghost"
           onClick={() => setStatus(item.value)}
           aria-pressed={status === item.value}
-          className={`h-auto rounded-none border px-4 py-2 font-mono text-[10px] tracking-[0.08em] ${status === item.value ? "border-[#050505] bg-[#050505] text-white hover:bg-[#050505]" : "border-[#d8d8d2] text-[#050505]"}`}
+          className={`h-auto rounded-none border px-4 py-2 font-mono text-[10px] tracking-[0.08em] ${status === item.value ? "border-[#050505] bg-[#050505] text-white hover:bg-[#050505] hover:text-white" : "border-[#d8d8d2] text-[#050505]"}`}
         >
           {item.label.toUpperCase()}
         </Button>
