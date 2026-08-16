@@ -1,4 +1,7 @@
+import type { Locale } from "@dexera/localization";
+
 import type { ButtonState } from "@/components/motion/button";
+import { m } from "@/lib/i18n";
 
 export type Role = "member" | "tester";
 export type Status = "waiting" | "invited" | "accepted" | "rejected";
@@ -8,6 +11,7 @@ export type WaitlistRow = {
   id: string;
   email: string;
   status: Status;
+  locale: Locale;
   createdAt: string;
   invitation: null | {
     id: string;
@@ -15,12 +19,14 @@ export type WaitlistRow = {
     expiresAt: string;
     usedAt: string | null;
     revokedAt: string | null;
+    locale: Locale;
   };
   user: null | {
     id: string;
     email: string;
     role: "admin" | Role;
     accessStatus: "active" | "revoked";
+    locale: Locale;
   };
 };
 
@@ -44,10 +50,10 @@ export type InviteFormState = {
   state: ButtonState;
 };
 
-export const statuses: Array<{ value: StatusFilter; label: string }> = [
-  { value: "all", label: "All" },
-  { value: "waiting", label: "Waiting" },
-  { value: "invited", label: "Invited" },
-  { value: "accepted", label: "Accepted" },
-  { value: "rejected", label: "Rejected" },
+export const statuses: Array<{ value: StatusFilter; label: () => string }> = [
+  { value: "all", label: m.admin_all },
+  { value: "waiting", label: m.admin_waiting },
+  { value: "invited", label: m.common_invited },
+  { value: "accepted", label: m.admin_accepted },
+  { value: "rejected", label: m.admin_rejected },
 ];

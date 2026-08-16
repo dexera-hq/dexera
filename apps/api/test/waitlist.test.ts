@@ -1,6 +1,6 @@
 import { createDatabase, waitlistEntry } from "@dexera/db";
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loadWaitlistPage } from "../src/admin-waitlist-routes";
 import { mockExternalServices, workerFetch } from "./helpers";
@@ -12,12 +12,20 @@ describe("waitlist", () => {
     const first = await workerFetch("/waitlist", {
       method: "POST",
       headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" },
-      body: JSON.stringify({ email: "  Person@Example.COM ", turnstileToken: "valid-token" }),
+      body: JSON.stringify({
+        email: "  Person@Example.COM ",
+        turnstileToken: "valid-token",
+        locale: "en",
+      }),
     });
     const duplicate = await workerFetch("/waitlist", {
       method: "POST",
       headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.11" },
-      body: JSON.stringify({ email: "person@example.com", turnstileToken: "valid-token" }),
+      body: JSON.stringify({
+        email: "person@example.com",
+        turnstileToken: "valid-token",
+        locale: "fr",
+      }),
     });
 
     expect(first.status).toBe(200);
@@ -26,11 +34,39 @@ describe("waitlist", () => {
     expect(await duplicate.json()).toEqual(firstBody);
     expect(firstBody).toMatchObject({ success: true });
     const stored = await env.DB.prepare(
-      "SELECT email, COUNT(*) AS total FROM waitlist_entry WHERE email = ? GROUP BY email",
+      "SELECT email, locale, COUNT(*) AS total FROM waitlist_entry WHERE email = ? GROUP BY email, locale",
     )
       .bind("person@example.com")
       .first();
-    expect(stored).toEqual({ email: "person@example.com", total: 1 });
+    expect(stored).toEqual({ email: "person@example.com", locale: "fr", total: 1 });
+  });
+
+  it("uses Accept-Language and sends a localized acknowledgment", async () => {
+    const response = await workerFetch("/waitlist", {
+      method: "POST",
+      headers: {
+        "accept-language": "en;q=0.3, fr-FR;q=0.9",
+        "content-type": "application/json",
+        "cf-connecting-ip": "203.0.113.90",
+      },
+      body: JSON.stringify({
+        email: `french-${crypto.randomUUID()}@example.com`,
+        turnstileToken: "valid-token",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    const resendCall = vi.mocked(fetch).mock.calls.find(([input]) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return url.startsWith("https://api.resend.com/");
+    });
+    expect(resendCall).toBeDefined();
+    const payload = JSON.parse(String(resendCall?.[1]?.body)) as {
+      subject: string;
+      html: string;
+    };
+    expect(payload.subject).toBe("Vous êtes sur la liste d’attente Dexera");
+    expect(payload.html).toContain('<html lang="fr">');
   });
 
   it("rejects failed Turnstile and malformed submissions", async () => {

@@ -1,0 +1,84 @@
+import { createElement, StrictMode } from "react";
+import { renderToReadableStream } from "react-dom/server.edge";
+import { StaticRouter } from "react-router-dom";
+
+import { AccessProvider } from "../src/lib/access-context";
+import { localizedLandingMetadata, localizedSignInUrl } from "../src/lib/landing";
+import { WaitlistPage } from "../src/pages/waitlist-page";
+import * as m from "../src/paraglide/messages.js";
+import { paraglideMiddleware } from "../src/paraglide/server.js";
+
+interface PagesEnv {
+  API: Fetcher;
+  ASSETS: Fetcher;
+}
+
+interface PagesContext {
+  env: PagesEnv;
+  params: { locale?: string };
+  request: Request;
+}
+
+export async function onRequest(context: PagesContext) {
+  const locale = context.params.locale;
+  if (locale !== "en" && locale !== "fr") return context.env.ASSETS.fetch(context.request);
+
+  return paraglideMiddleware(context.request, async () => {
+    const configResponse = await context.env.API.fetch("https://dexera-api/access/config");
+    if (!configResponse.ok) {
+      return new Response(m.error_request_failed({}, { locale }), { status: 502 });
+    }
+    const config = (await configResponse.json()) as { waitlistEnabled: boolean };
+    if (!config.waitlistEnabled) {
+      return Response.redirect(localizedSignInUrl(locale, context.request.url), 302);
+    }
+
+    const [template, stream] = await Promise.all([
+      context.env.ASSETS.fetch(new Request(new URL("/landing.html", context.request.url))),
+      renderToReadableStream(
+        createElement(
+          StrictMode,
+          null,
+          createElement(
+            StaticRouter,
+            { basename: `/${locale}`, location: `/${locale}` },
+            createElement(AccessProvider, null, createElement(WaitlistPage)),
+          ),
+        ),
+      ),
+    ]);
+    if (!template.ok) return template;
+
+    const html = await new Response(stream).text();
+    const origin = new URL(context.request.url).origin;
+    const metadata = localizedLandingMetadata(locale, origin);
+
+    return new HTMLRewriter()
+      .on("html", {
+        element(element) {
+          element.setAttribute("lang", locale);
+        },
+      })
+      .on("title", {
+        element(element) {
+          element.setInnerContent(metadata.title);
+        },
+      })
+      .on('meta[name="description"]', {
+        element(element) {
+          element.setAttribute("content", metadata.description);
+        },
+      })
+      .on("head", {
+        element(element) {
+          element.append(metadata.links, { html: true });
+        },
+      })
+      .on("#root", {
+        element(element) {
+          element.setInnerContent(html, { html: true });
+        },
+      })
+      .transform(template);
+  });
+}

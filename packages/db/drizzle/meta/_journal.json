@@ -15,6 +15,13 @@
       "when": 1786814519468,
       "tag": "20260815172159_create_access_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1786915673845,
+      "tag": "20260816212753_add_locale_columns",
+      "breakpoints": true
     }
   ]
 }

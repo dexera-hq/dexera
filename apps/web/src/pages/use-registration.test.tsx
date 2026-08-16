@@ -91,9 +91,9 @@ describe("useRegistration", () => {
     expect(signInSocialMock).toHaveBeenCalledWith({
       provider: "google",
       requestSignUp: true,
-      callbackURL: `${window.location.origin}/`,
-      errorCallbackURL: `${window.location.origin}/register?invite=valid-invitation`,
-      additionalData: { invitationToken: "valid-invitation" },
+      callbackURL: `${window.location.origin}/en/`,
+      errorCallbackURL: `${window.location.origin}/en/register?invite=valid-invitation`,
+      additionalData: { invitationToken: "valid-invitation", locale: "en" },
     });
   });
 });

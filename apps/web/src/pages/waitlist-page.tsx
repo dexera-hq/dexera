@@ -7,7 +7,9 @@ import { Input } from "@/components/motion/input";
 import { PingPongVideo } from "@/components/ping-pong-video";
 import { Turnstile } from "@/components/turnstile";
 import { apiFetch } from "@/lib/api";
+import { humanizeError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
+import { getLocale, m } from "@/lib/i18n";
 
 export function WaitlistPage() {
   const [email, setEmail] = useState("");
@@ -22,27 +24,27 @@ export function WaitlistPage() {
     setMessage("");
     if (!isValidEmail(email)) {
       setState("error");
-      setEmailError("Enter a valid email address.");
-      if (!turnstileToken) setMessage("Complete the security check.");
+      setEmailError(m.error_invalid_email());
+      if (!turnstileToken) setMessage(m.error_security_required());
       return;
     }
     if (!turnstileToken) {
       setState("error");
-      setMessage("Complete the security check.");
+      setMessage(m.error_security_required());
       return;
     }
     setState("loading");
     setMessage("");
     try {
-      const result = await apiFetch<{ message: string }>("/waitlist", {
+      await apiFetch<{ message: string }>("/waitlist", {
         method: "POST",
-        body: JSON.stringify({ email, turnstileToken }),
+        body: JSON.stringify({ email, turnstileToken, locale: getLocale() }),
       });
       setState("success");
-      setMessage(result.message);
+      setMessage(m.waitlist_success());
     } catch (error) {
       setState("error");
-      setMessage(error instanceof Error ? error.message : "Something went wrong.");
+      setMessage(humanizeError(error));
     }
   }
 
@@ -75,7 +77,7 @@ export function WaitlistPage() {
             to="/sign-in"
             className="font-mono text-[10px] tracking-[0.12em] text-white/80 transition-colors hover:text-white"
           >
-            MEMBER SIGN IN
+            {m.waitlist_member_sign_in()}
           </Link>
         </nav>
 
@@ -83,25 +85,25 @@ export function WaitlistPage() {
           <div className="mb-6 flex items-center gap-3">
             <span className="h-px w-11 bg-white" />
             <span className="font-mono text-[10px] tracking-[0.14em] sm:text-[11px]">
-              GLOBAL MARKET INTELLIGENCE
+              {m.waitlist_eyebrow()}
             </span>
           </div>
           <h1 className="max-w-[850px] font-display text-[clamp(3.3rem,6vw,5.4rem)] leading-[0.94] tracking-[-0.055em]">
-            Know what moves.
+            {m.waitlist_title_line_one()}
             <br />
-            Before it moves.
+            {m.waitlist_title_line_two()}
           </h1>
           <p className="mt-6 max-w-[620px] text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
-            Find what’s trending across global financial markets.
+            {m.waitlist_description()}
           </p>
 
           <form onSubmit={submit} className="mt-6 max-w-[650px]" noValidate>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
               <Input
-                aria-label="Work email"
+                aria-label={m.waitlist_email_label()}
                 type="email"
                 autoComplete="email"
-                placeholder="you@company.com"
+                placeholder={m.waitlist_email_placeholder()}
                 value={email}
                 onChange={(value) => {
                   setEmail(value);
@@ -122,13 +124,13 @@ export function WaitlistPage() {
               <StatefulButton
                 type="submit"
                 state={state}
-                loadingText="JOINING"
-                successText="YOU’RE IN"
-                errorText="TRY AGAIN"
+                loadingText={m.waitlist_joining()}
+                successText={m.waitlist_joined()}
+                errorText={m.waitlist_try_again()}
                 icon={<ArrowUpRight className="size-4" />}
                 className="h-[58px] shrink-0 bg-[#f5f5f2] px-6 font-mono text-[11px] font-semibold tracking-[0.08em] text-black hover:bg-white sm:min-w-[190px]"
               >
-                JOIN WAITLIST
+                {m.waitlist_join()}
               </StatefulButton>
             </div>
             <Turnstile

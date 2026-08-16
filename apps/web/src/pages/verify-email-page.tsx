@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { AuthHeading, AuthShell } from "@/components/auth-shell";
+import { m } from "@/lib/i18n";
 
 export function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
@@ -9,35 +10,25 @@ export function VerifyEmailPage() {
 
   return (
     <AuthShell
-      statement={
-        verificationFailed
-          ? "A fresh verification link will get you moving."
-          : "Verified access. Sharper context starts here."
-      }
-      caption={
-        verificationFailed
-          ? "Expired and invalid links never change your account."
-          : "Your email is confirmed and your workspace is ready."
-      }
-      prompt="Already verified?"
-      promptLink="Sign in"
+      statement={verificationFailed ? m.verify_failure_statement() : m.verify_success_statement()}
+      caption={verificationFailed ? m.verify_failure_caption() : m.verify_success_caption()}
+      prompt={m.verify_prompt()}
+      promptLink={m.register_sign_in()}
       promptHref="/sign-in"
     >
       <div className="w-full max-w-[420px]">
         <AuthHeading
-          eyebrow={verificationFailed ? "VERIFICATION NEEDED" : "EMAIL VERIFIED"}
-          title={verificationFailed ? "This link is no longer valid" : "Your account is ready"}
+          eyebrow={verificationFailed ? m.verify_needed() : m.verify_complete()}
+          title={verificationFailed ? m.verify_failure_title() : m.verify_success_title()}
           description={
-            verificationFailed
-              ? "Sign in to request a new verification email and continue securely."
-              : "Continue to Dexera to start working with the signals that matter."
+            verificationFailed ? m.verify_failure_description() : m.verify_success_description()
           }
         />
         <Link
           to={verificationFailed ? "/sign-in" : "/"}
           className="mt-8 flex h-14 items-center justify-center gap-2 bg-[#050505] text-[14px] font-semibold text-[#f5f5f2]"
         >
-          {verificationFailed ? "Return to sign in" : "Continue to Dexera"}{" "}
+          {verificationFailed ? m.verify_return() : m.verify_continue()}{" "}
           <ArrowRight className="size-4" />
         </Link>
       </div>

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 
 import { Button, StatefulButton } from "@/components/motion/button";
 import { Input } from "@/components/motion/input";
+import { m } from "@/lib/i18n";
 
 import {
   type InviteFormState,
@@ -21,15 +22,17 @@ export function AdminHeader({ signOut }: { signOut: () => Promise<void> }) {
           to="/app"
           className="inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.1em] text-[#6d6d67]"
         >
-          <ArrowLeft className="size-3.5" /> WORKSPACE
+          <ArrowLeft className="size-3.5" /> {m.admin_workspace()}
         </Link>
         <h1 className="mt-3 font-display text-4xl font-semibold tracking-[-0.04em]">
-          Waitlist access
+          {m.admin_title()}
         </h1>
       </div>
-      <Button variant="ghost" onClick={signOut} className="rounded-none">
-        <LogOut className="size-4" /> Sign out
-      </Button>
+      <div className="flex items-start gap-3">
+        <Button variant="ghost" onClick={signOut} className="rounded-none">
+          <LogOut className="size-4" /> {m.common_sign_out()}
+        </Button>
+      </div>
     </header>
   );
 }
@@ -51,7 +54,7 @@ export function AdminSummary({
           className="h-auto flex-col items-start justify-start rounded-none bg-[#f5f5f2] p-5 text-left hover:bg-white"
         >
           <span className="font-mono text-[9px] tracking-[0.12em] text-[#6d6d67]">
-            {item.label.toUpperCase()}
+            {item.label().toUpperCase()}
           </span>
           <strong className="mt-2 block font-display text-3xl">
             {counts[item.value as Status] ?? 0}
@@ -86,9 +89,9 @@ export function AdminToolbar({
           noValidate
         >
           <Input
-            label="Invite someone directly"
+            label={m.admin_invite_label()}
             type="email"
-            placeholder="person@company.com"
+            placeholder={m.admin_invite_placeholder()}
             value={invite.email}
             onChange={setEmail}
             error={invite.error}
@@ -111,18 +114,18 @@ export function AdminToolbar({
           <StatefulButton
             type="submit"
             state={invite.state}
-            loadingText="Sending"
-            successText="Sent"
-            errorText="Retry"
+            loadingText={m.common_sending()}
+            successText={m.common_sent()}
+            errorText={m.common_retry()}
             icon={<Send className="size-4" />}
             className="h-11 rounded-none"
           >
-            Send invite
+            {m.admin_send_invite()}
           </StatefulButton>
         </form>
         <Input
-          aria-label="Search waitlist"
-          placeholder="Search email"
+          aria-label={m.admin_search_label()}
+          placeholder={m.admin_search_placeholder()}
           value={search}
           onChange={setSearch}
           leftIcon={<Search />}
@@ -151,7 +154,7 @@ export function AdminFilters({
           aria-pressed={status === item.value}
           className={`h-auto rounded-none border px-4 py-2 font-mono text-[10px] tracking-[0.08em] ${status === item.value ? "border-[#050505] bg-[#050505] text-white hover:bg-[#050505] hover:text-white" : "border-[#d8d8d2] text-[#050505]"}`}
         >
-          {item.label.toUpperCase()}
+          {item.label().toUpperCase()}
         </Button>
       ))}
     </div>

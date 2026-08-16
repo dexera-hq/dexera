@@ -38,20 +38,27 @@ export const adminWaitlistRoutes = new Hono<AppEnv>()
   })
   .post("/waitlist/:id/invite", async (context) => {
     const input = await readJson(context.req.raw, inviteInput);
-    if (!input) return context.json({ error: "Invalid invitation." }, 400);
+    if (!input) return context.json({ error: "invalid_invitation" }, 400);
     const session = (await getSession(context.get("auth"), context.req.raw))!;
     const entry = await context.get("db").query.waitlistEntry.findFirst({
       where: eq(waitlistEntry.id, context.req.param("id")),
     });
-    if (!entry) return context.json({ error: "Waitlist entry not found." }, 404);
+    if (!entry) return context.json({ error: "waitlist_entry_not_found" }, 404);
     const invitation = await issueInvitation({
       db: context.get("db"),
       actorUserId: session.user.id,
       email: entry.email,
       role: input.role,
+      locale: entry.locale,
       entryId: entry.id,
     });
-    await accessInvitationEmail(context.env, invitation.email, invitation.token, invitation.id);
+    await accessInvitationEmail(
+      context.env,
+      invitation.email,
+      invitation.token,
+      invitation.id,
+      invitation.locale,
+    );
     return context.json({ success: true, invitation: { ...invitation, token: undefined } });
   })
   .post("/waitlist/:id/reject", async (context) => {
@@ -69,7 +76,7 @@ async function transitionWaitlist(
   const id = context.req.param("id");
   const db = context.get("db");
   const entry = await db.query.waitlistEntry.findFirst({ where: eq(waitlistEntry.id, id) });
-  if (!entry) return context.json({ error: "Waitlist entry not found." }, 404);
+  if (!entry) return context.json({ error: "waitlist_entry_not_found" }, 404);
   await db.batch([
     db
       .update(waitlistEntry)
@@ -144,6 +151,7 @@ export async function loadWaitlistPage({
           email: user.email,
           role: user.role,
           accessStatus: user.accessStatus,
+          locale: user.locale,
         })
         .from(user)
         .where(inArray(user.email, emails))

@@ -37,7 +37,7 @@ app.use("/api/auth/*", async (context, next) => {
     const rate = await context.env.AUTH_RATE_LIMIT.limit({
       key: `${path}:${clientIp(context.req.raw)}`,
     });
-    if (!rate.success) return context.json({ error: "Too many attempts. Try again shortly." }, 429);
+    if (!rate.success) return context.json({ error: "rate_limited" }, 429);
   }
   if (path.endsWith("/sign-up/email")) {
     const verified = await verifyTurnstile({
@@ -45,7 +45,7 @@ app.use("/api/auth/*", async (context, next) => {
       token: context.req.header("x-turnstile-token"),
       remoteIp: context.req.header("cf-connecting-ip"),
     });
-    if (!verified) return context.json({ error: "Verification failed. Please try again." }, 400);
+    if (!verified) return context.json({ error: "turnstile_failed" }, 400);
   }
   await next();
 });
@@ -54,10 +54,10 @@ app.on(["GET", "POST"], "/api/auth/*", (context) => context.get("auth").handler(
 
 const routes = app.route("/", publicRoutes).route("/admin", adminRoutes);
 
-routes.notFound((context) => context.json({ error: "Not found" }, 404));
+routes.notFound((context) => context.json({ error: "not_found" }, 404));
 routes.onError((error, context) => {
   console.error(error);
-  return context.json({ error: "Internal server error" }, 500);
+  return context.json({ error: "request_failed" }, 500);
 });
 
 export type AppType = typeof routes;

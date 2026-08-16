@@ -1,3 +1,4 @@
+import type { Locale } from "@dexera/localization";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 
 import { apiFetch } from "./api";
@@ -8,6 +9,7 @@ export type AccessUser = {
   email: string;
   role: "admin" | "tester" | "member";
   accessStatus: "active" | "revoked";
+  locale: Locale;
 };
 
 type AccessState = {

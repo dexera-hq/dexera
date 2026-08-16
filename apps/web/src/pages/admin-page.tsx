@@ -9,7 +9,9 @@ import type { ButtonState } from "@/components/motion/button";
 import { useAccess } from "@/lib/access-context";
 import { apiFetch } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { humanizeError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
+import { getLocale, m } from "@/lib/i18n";
 
 import { AdminFilters, AdminHeader, AdminSummary, AdminToolbar } from "./admin-controls";
 import type {
@@ -63,8 +65,8 @@ export function AdminPage() {
       } catch (error) {
         if (!(error instanceof Error && error.name === "AbortError")) {
           showToast({
-            title: "Unable to load waitlist",
-            description: error instanceof Error ? error.message : "Try again.",
+            title: m.admin_load_failed(),
+            description: humanizeError(error),
             status: "error",
           });
         }
@@ -92,12 +94,12 @@ export function AdminPage() {
       setBusyId(id);
       try {
         await apiFetch(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
-        showToast({ title: "Access updated", status: "success" });
+        showToast({ title: m.admin_access_updated(), status: "success" });
         await load();
       } catch (error) {
         showToast({
-          title: "Action failed",
-          description: error instanceof Error ? error.message : "Try again.",
+          title: m.admin_action_failed(),
+          description: humanizeError(error),
           status: "error",
         });
       } finally {
@@ -110,7 +112,7 @@ export function AdminPage() {
   async function sendDirectInvite(event: FormEvent) {
     event.preventDefault();
     if (!isValidEmail(inviteEmail)) {
-      setInviteError("Enter a valid email address.");
+      setInviteError(m.error_invalid_email());
       setInviteState("error");
       return;
     }
@@ -119,17 +121,17 @@ export function AdminPage() {
     try {
       await apiFetch("/admin/invitations", {
         method: "POST",
-        body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
+        body: JSON.stringify({ email: inviteEmail, role: inviteRole, locale: getLocale() }),
       });
       setInviteState("success");
       setInviteEmail("");
-      showToast({ title: "Invitation sent", status: "success" });
+      showToast({ title: m.admin_invitation_sent(), status: "success" });
     } catch (error) {
       setInviteState("error");
-      setInviteError(error instanceof Error ? error.message : "Unable to send invitation.");
+      setInviteError(humanizeError(error));
       showToast({
-        title: "Invitation failed",
-        description: error instanceof Error ? error.message : "Try again.",
+        title: m.admin_invitation_failed(),
+        description: humanizeError(error),
         status: "error",
       });
     }
@@ -146,7 +148,12 @@ export function AdminPage() {
       <AdminHeader signOut={signOut} />
       <AdminSummary counts={counts} setStatus={setStatus} />
       <AdminToolbar
-        invite={{ email: inviteEmail, error: inviteError, role: inviteRole, state: inviteState }}
+        invite={{
+          email: inviteEmail,
+          error: inviteError,
+          role: inviteRole,
+          state: inviteState,
+        }}
         setEmail={(email) => {
           setInviteEmail(email);
           setInviteError("");
