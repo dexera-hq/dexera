@@ -31,6 +31,24 @@ function renderRoute(path: string) {
   );
 }
 
+function prepareMedia(video: HTMLVideoElement, duration: number) {
+  Object.defineProperty(video, "duration", { configurable: true, value: duration });
+  Object.defineProperty(video, "readyState", {
+    configurable: true,
+    value: HTMLMediaElement.HAVE_METADATA,
+  });
+  fireEvent.loadedMetadata(video);
+}
+
+function scrollPageTo(progress: number) {
+  Object.defineProperty(document.documentElement, "scrollHeight", {
+    configurable: true,
+    value: 3000,
+  });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 1000 });
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 2000 * progress });
+}
+
 describe("App", () => {
   beforeEach(() => {
     cleanup();
@@ -48,7 +66,8 @@ describe("App", () => {
     });
   });
 
-  it("renders the waitlist with its resilient video background", () => {
+  it("renders the waitlist background as a paused, scroll-owned video", () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
     const { container } = renderRoute("/");
 
     expect(screen.getByRole("heading", { name: /Know what moves/i })).toBeInTheDocument();
@@ -56,51 +75,77 @@ describe("App", () => {
       "href",
       "/sign-in",
     );
+
     const videos = container.querySelectorAll("video");
-    expect(videos).toHaveLength(2);
-    expect(videos[0]).toHaveAttribute("autoplay");
-    expect(videos[0]).not.toHaveAttribute("loop");
-    expect(videos[0]).toHaveAttribute("playsinline");
-    expect(videos[0]).toHaveAttribute("poster", "/media/dexera-market-floor.png");
-    expect(videos[0]).not.toHaveAttribute("controls");
-    expect(videos[1]).not.toHaveAttribute("autoplay");
-    fireEvent.error(videos[1]!);
-    expect(container.querySelector("video")).toBeNull();
-    expect(
-      container.querySelector('img[src="/media/dexera-market-floor.png"]'),
-    ).toBeInTheDocument();
+    expect(videos).toHaveLength(1);
+    const video = videos[0]!;
+    expect(video).toHaveAttribute("playsinline");
+    expect(video).not.toHaveAttribute("controls");
+    expect(video).not.toHaveAttribute("autoplay");
+    expect(video).not.toHaveAttribute("loop");
+    expect(video.muted).toBe(true);
+    expect(container.querySelector("video source")).toHaveAttribute(
+      "src",
+      "/media/dexera-seedance.mp4",
+    );
+    // The scroll owns the playhead; playing would fight it for the same property.
+    expect(play).not.toHaveBeenCalled();
   });
 
-  it("plays the waitlist background forward and then in reverse", () => {
-    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  it("eases the playhead toward the page progress instead of jumping to it", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
     const { container } = renderRoute("/");
-    const videos = container.querySelectorAll("video");
-    const forward = videos[0]!;
-    const reverse = videos[1]!;
+    const video = container.querySelector("video")!;
+    prepareMedia(video, 12);
+    scrollPageTo(0.5);
 
-    fireEvent.canPlay(forward);
-    fireEvent.canPlay(reverse);
-    fireEvent.ended(forward);
+    fireEvent.scroll(window);
+    expect(frames).toHaveLength(1);
 
-    expect(reverse).toHaveClass("opacity-100");
-    expect(forward).toHaveClass("opacity-0");
-    expect(play).toHaveBeenLastCalledWith();
+    // The first frame only times the clock: there is no earlier frame timestamp to measure
+    // against, and inventing one would move the playhead by a guessed amount.
+    frames.shift()!(1_000);
+    expect(video.currentTime).toBe(0);
 
-    fireEvent.ended(reverse);
+    // The next 16 ms frame covers roughly 1 - e^(-0.128) of the six-second distance, so the
+    // playhead moves toward the target without arriving at it.
+    frames.shift()!(1_016);
+    expect(video.currentTime).toBeGreaterThan(0);
+    expect(video.currentTime).toBeLessThan(6);
 
-    expect(forward).toHaveClass("opacity-100");
-    expect(reverse).toHaveClass("opacity-0");
-    expect(play).toHaveBeenCalledTimes(2);
+    // Running the queue out converges on the target rather than oscillating around it.
+    for (let tick = 2; tick <= 200 && frames.length > 0; tick += 1) {
+      frames.shift()!(1_000 + tick * 16);
+    }
+    expect(video.currentTime).toBeCloseTo(6, 2);
   });
 
-  it("suppresses background video for reduced-motion visitors", () => {
+  it("contains overscroll while the scrub track is mounted and restores it after", () => {
+    const { unmount } = renderRoute("/");
+    expect(document.documentElement.style.overscrollBehaviorY).toBe("none");
+
+    unmount();
+    expect(document.documentElement.style.overscrollBehaviorY).toBe("");
+  });
+
+  it("holds the first frame for reduced-motion visitors", () => {
     useReducedMotionMock.mockReturnValue(true);
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    const frame = vi.spyOn(window, "requestAnimationFrame");
     const { container } = renderRoute("/");
+    const video = container.querySelector("video")!;
+    prepareMedia(video, 12);
+    scrollPageTo(0.9);
 
-    expect(container.querySelector("video")).toBeNull();
-    expect(
-      container.querySelector('img[src="/media/dexera-market-floor.png"]'),
-    ).toBeInTheDocument();
+    fireEvent.scroll(window);
+
+    expect(video.currentTime).toBe(0);
+    expect(frame).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
   });
 
   it("starts Google sign-in without allowing implicit registration", async () => {
