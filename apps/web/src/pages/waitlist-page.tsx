@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowDown, ArrowUpRight } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -94,18 +94,23 @@ export function WaitlistPage() {
           >
             DEXERA
           </Link>
-          <Link
-            to="/sign-in"
-            className="font-mono text-[10px] tracking-[0.12em] text-white/80 transition-colors hover:text-white"
-          >
-            MEMBER SIGN IN
-          </Link>
+          <div className="flex items-center gap-6">
+            <a
+              href="#join"
+              className="font-mono text-[10px] tracking-[0.12em] text-white/80 transition-colors hover:text-white"
+            >
+              JOIN WAITLIST
+            </a>
+            <Link
+              to="/sign-in"
+              className="font-mono text-[10px] tracking-[0.12em] text-white/80 transition-colors hover:text-white"
+            >
+              MEMBER SIGN IN
+            </Link>
+          </div>
         </nav>
 
-        <section
-          id="join"
-          className="flex min-h-[calc(100dvh-6rem)] max-w-[860px] flex-col justify-center py-16"
-        >
+        <section className="flex min-h-[calc(100dvh-6rem)] max-w-[860px] flex-col justify-center py-16">
           <div className="mb-6 flex items-center gap-3">
             <span className="h-px w-11 bg-white" />
             <span className="font-mono text-[10px] tracking-[0.14em] sm:text-[11px]">
@@ -120,7 +125,48 @@ export function WaitlistPage() {
           <p className="mt-6 max-w-[620px] text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
             Find what’s trending across global financial markets.
           </p>
+          <div
+            aria-hidden="true"
+            className="mt-14 flex items-center gap-3 font-mono text-[10px] tracking-[0.14em] text-white/60"
+          >
+            <ArrowDown className="size-4" />
+            KEEP SCROLLING
+          </div>
+        </section>
 
+        {SECTIONS.map((section) => (
+          <section
+            key={section.label}
+            className="flex min-h-dvh max-w-[860px] flex-col justify-center py-16"
+          >
+            <div className="mb-6 flex items-center gap-3">
+              <span className="h-px w-11 bg-white" />
+              <span className="font-mono text-[10px] tracking-[0.14em] sm:text-[11px]">
+                {section.label}
+              </span>
+            </div>
+            <h2 className="font-display text-[clamp(2.4rem,4.6vw,4rem)] leading-[0.98] tracking-[-0.045em]">
+              {section.heading}
+            </h2>
+            <p className="mt-6 max-w-[620px] text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
+              {section.body}
+            </p>
+          </section>
+        ))}
+
+        <section id="join" className="flex min-h-dvh max-w-[860px] flex-col justify-center py-16">
+          <div className="mb-6 flex items-center gap-3">
+            <span className="h-px w-11 bg-white" />
+            <span className="font-mono text-[10px] tracking-[0.14em] sm:text-[11px]">
+              EARLY ACCESS
+            </span>
+          </div>
+          <h2 className="font-display text-[clamp(2.4rem,4.6vw,4rem)] leading-[0.98] tracking-[-0.045em]">
+            Get in early.
+          </h2>
+          <p className="mt-6 max-w-[620px] text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
+            Dexera is opening to a first group of members.
+          </p>
           <form onSubmit={submit} className="mt-6 max-w-[650px]" noValidate>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
               <Input
@@ -173,42 +219,6 @@ export function WaitlistPage() {
               {message}
             </p>
           </form>
-        </section>
-
-        {SECTIONS.map((section) => (
-          <section
-            key={section.label}
-            className="flex min-h-dvh max-w-[860px] flex-col justify-center py-16"
-          >
-            <div className="mb-6 flex items-center gap-3">
-              <span className="h-px w-11 bg-white" />
-              <span className="font-mono text-[10px] tracking-[0.14em] sm:text-[11px]">
-                {section.label}
-              </span>
-            </div>
-            <h2 className="font-display text-[clamp(2.4rem,4.6vw,4rem)] leading-[0.98] tracking-[-0.045em]">
-              {section.heading}
-            </h2>
-            <p className="mt-6 max-w-[620px] text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
-              {section.body}
-            </p>
-          </section>
-        ))}
-
-        <section className="flex min-h-dvh max-w-[860px] flex-col justify-center py-16">
-          <h2 className="font-display text-[clamp(2.4rem,4.6vw,4rem)] leading-[0.98] tracking-[-0.045em]">
-            Get in early.
-          </h2>
-          <p className="mt-6 max-w-[620px] text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
-            Dexera is opening to a first group of members.
-          </p>
-          <a
-            href="#join"
-            className="mt-8 inline-flex h-[58px] w-fit items-center gap-2 bg-[#f5f5f2] px-6 font-mono text-[11px] font-semibold tracking-[0.08em] text-black transition-colors hover:bg-white"
-          >
-            JOIN WAITLIST
-            <ArrowUpRight className="size-4" />
-          </a>
         </section>
       </div>
     </main>
