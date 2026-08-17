@@ -5,13 +5,16 @@ import type { ButtonState } from "@/components/motion/button";
 import { useAccess } from "@/lib/access-context";
 import { apiFetch } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { humanizeAuthError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
+import { getLocale, localizeHref, m } from "@/lib/i18n";
 import { getOAuthError } from "@/lib/oauth-errors";
 
 type Invitation = {
   valid: boolean;
   email?: string;
   role?: "member" | "tester";
+  locale?: "en" | "fr";
   expiresAt?: string;
 };
 
@@ -66,7 +69,7 @@ export function useRegistration() {
     if (!terms) {
       setErrors((current) => ({
         ...current,
-        terms: "Accept the terms to create your account.",
+        terms: m.auth_accept_terms(),
       }));
       setGoogleState("error");
       return;
@@ -75,34 +78,34 @@ export function useRegistration() {
     setGoogleState("loading");
     setMessage("");
     const origin = window.location.origin;
-    const errorURL = new URL("/register", origin);
+    const errorURL = new URL(localizeHref("/register"), origin);
     if (invitationToken) errorURL.searchParams.set("invite", invitationToken);
     try {
       const result = await authClient.signIn.social({
         provider: "google",
         requestSignUp: true,
-        callbackURL: `${origin}/`,
+        callbackURL: new URL(localizeHref("/"), origin).href,
         errorCallbackURL: errorURL.href,
-        ...(invitationToken ? { additionalData: { invitationToken } } : {}),
+        additionalData: { locale: getLocale(), ...(invitationToken ? { invitationToken } : {}) },
       });
       if (!result.error) return;
       setGoogleState("error");
-      setMessage(result.error.message ?? "Unable to continue with Google.");
+      setMessage(result.error.message ?? m.error_google_continue());
     } catch {
       setGoogleState("error");
-      setMessage("Unable to continue with Google. Please try again.");
+      setMessage(m.error_google_continue());
     }
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const nextErrors: RegistrationErrors = { ...EMPTY_ERRORS };
-    if (!name.trim()) nextErrors.name = "Enter your full name.";
-    if (!isValidEmail(email)) nextErrors.email = "Enter a valid email address.";
-    if (password.length < 8) nextErrors.password = "Use at least eight characters.";
-    if (!terms) nextErrors.terms = "Accept the terms to create your account.";
+    if (!name.trim()) nextErrors.name = m.auth_invalid_name();
+    if (!isValidEmail(email)) nextErrors.email = m.error_invalid_email();
+    if (password.length < 8) nextErrors.password = m.auth_invalid_password();
+    if (!terms) nextErrors.terms = m.auth_accept_terms();
     setErrors(nextErrors);
-    setMessage(turnstileToken ? "" : "Complete the security check.");
+    setMessage(turnstileToken ? "" : m.error_security_required());
     if (Object.values(nextErrors).some(Boolean) || !turnstileToken) {
       setState("error");
       return;
@@ -115,8 +118,9 @@ export function useRegistration() {
         name: name.trim(),
         email,
         password,
-        callbackURL: `${window.location.origin}/verify-email`,
-      },
+        callbackURL: new URL(localizeHref("/verify-email"), window.location.origin).href,
+        locale: getLocale(),
+      } as never,
       {
         headers: {
           "x-dexera-invite": invitationToken,
@@ -126,7 +130,7 @@ export function useRegistration() {
     );
     if (result.error) {
       setState("error");
-      const error = result.error.message ?? "Unable to create your account.";
+      const error = humanizeAuthError(result.error);
       if (/password/i.test(error)) setErrors({ ...EMPTY_ERRORS, password: error });
       else if (/email|user already exists/i.test(error))
         setErrors({ ...EMPTY_ERRORS, email: error });
@@ -138,7 +142,7 @@ export function useRegistration() {
       const signInResult = await authClient.signIn.email({ email, password });
       if (signInResult.error) {
         setState("error");
-        setMessage(signInResult.error.message ?? "Sign in to continue to your workspace.");
+        setMessage(humanizeAuthError(signInResult.error, m.register_sign_in_message));
         return;
       }
       await refresh();
@@ -146,7 +150,7 @@ export function useRegistration() {
       navigate("/", { replace: true });
     } else {
       setState("success");
-      setMessage("Check your inbox to verify your email and finish registration.");
+      setMessage(m.register_verify_message());
     }
   }
 

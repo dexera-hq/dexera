@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { StatefulButton, type ButtonState } from "@/components/motion/button";
+import { m } from "@/lib/i18n";
 
 type AuthShellProps = {
   statement: string;
@@ -55,7 +56,7 @@ export function AuthShell({
         </div>
         <div className="flex flex-1 items-center justify-center py-12">{children}</div>
         <p className="text-center font-mono text-[9px] tracking-[0.06em] text-[#6d6d67]">
-          Secure access is reserved for authorized Dexera members.
+          {m.auth_secure_footer()}
         </p>
       </section>
     </main>
@@ -125,16 +126,18 @@ export function GoogleAuthButton({
         state={state}
         disabled={disabled}
         onClick={onClick}
-        loadingText="Connecting to Google"
-        errorText="Try Google again"
+        loadingText={m.auth_google_connecting()}
+        errorText={m.auth_google_retry()}
         icon={<GoogleIcon />}
         className="h-14 w-full border border-[#d8d8d2] bg-white text-[14px] text-[#050505] hover:bg-white/70"
       >
-        Continue with Google
+        {m.auth_google_continue()}
       </StatefulButton>
       <div className="flex items-center gap-3" aria-hidden="true">
         <span className="h-px flex-1 bg-[#d8d8d2]" />
-        <span className="font-mono text-[9px] tracking-[0.1em] text-[#6d6d67]">OR</span>
+        <span className="font-mono text-[9px] tracking-[0.1em] text-[#6d6d67]">
+          {m.common_or()}
+        </span>
         <span className="h-px flex-1 bg-[#d8d8d2]" />
       </div>
     </>

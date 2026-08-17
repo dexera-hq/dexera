@@ -1,5 +1,6 @@
+import type { Locale } from "@dexera/localization";
 import { relations, sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const accessRoles = ["admin", "tester", "member"] as const;
 export type AccessRole = (typeof accessRoles)[number];
@@ -17,6 +18,7 @@ export const user = sqliteTable(
     image: text(),
     role: text().$type<AccessRole>().notNull().default("member"),
     accessStatus: text().$type<AccessStatus>().notNull().default("active"),
+    locale: text().$type<Locale>().notNull().default("en"),
     createdAt: integer({ mode: "timestamp_ms" })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
@@ -28,6 +30,7 @@ export const user = sqliteTable(
   (table) => [
     uniqueIndex("user_email_unique").on(table.email),
     index("user_role_idx").on(table.role),
+    check("user_locale_check", sql`${table.locale} in ('en', 'fr')`),
   ],
 );
 

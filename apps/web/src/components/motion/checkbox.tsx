@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useRef } from "react";
 
 import { EASE_OUT, SPRING_PRESS } from "@/lib/ease";
+import { m } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const CHECK_PATH = "M5 13l4 4L19 7";
@@ -97,7 +98,9 @@ export function Checkbox({
               transition={reduce ? { duration: 0 } : { duration: 0.16, ease: EASE_OUT }}
               aria-hidden
             >
-              <title>{indeterminate ? "Partially selected" : "Selected"}</title>
+              <title>
+                {indeterminate ? m.common_partially_selected() : m.common_selected_state()}
+              </title>
               <motion.path
                 d={path}
                 initial={reduce ? { pathLength: 1 } : { pathLength: 0 }}

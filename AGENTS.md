@@ -4,5 +4,5 @@
 - Keep runtime infrastructure on Cloudflare. The frontend targets Pages; backend code targets Workers; relational data uses D1 and object storage uses R2.
 - Generate D1 migrations with Drizzle and commit the generated SQL. Never apply remote migrations from a pull request.
 - Use Oxlint and Oxfmt instead of ESLint and Prettier.
-- BeUI is available through the `@beui` shadcn registry and the connected MCP. Do not add components or make visual-design decisions unless the task asks for them.
+- Prefer existing BeUI components for application-level UI primitives whenever an appropriate component exists. Build domain-specific compositions from those primitives; native elements are acceptable inside component implementations or when BeUI has no suitable equivalent. Add BeUI components through the `@beui` registry or connected MCP only when the task requires them.
 - Use Conventional Commits.

@@ -46,7 +46,8 @@ describe("email registration", () => {
         name: "Signup User",
         email: " SIGNUP@EXAMPLE.COM ",
         password: "a-secure-test-password",
-        callbackURL: "http://localhost:5173/verify-email",
+        callbackURL: "http://localhost:5173/fr/verify-email",
+        locale: "fr",
       }),
     });
 
@@ -59,7 +60,9 @@ describe("email registration", () => {
       }),
     ).toBe(false);
     await expect(
-      env.DB.prepare("SELECT email, emailVerified, role, accessStatus FROM user WHERE email = ?")
+      env.DB.prepare(
+        "SELECT email, emailVerified, role, accessStatus, locale FROM user WHERE email = ?",
+      )
         .bind("signup@example.com")
         .first(),
     ).resolves.toEqual({
@@ -67,6 +70,7 @@ describe("email registration", () => {
       emailVerified: 1,
       role: "tester",
       accessStatus: "active",
+      locale: "fr",
     });
     await expect(findValidInvitation(db, token)).resolves.toBeFalsy();
   });

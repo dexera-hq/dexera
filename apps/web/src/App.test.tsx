@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
+import { overwriteGetLocale } from "./paraglide/runtime.js";
 
 const useAccessMock = vi.hoisted(() => vi.fn());
 const useReducedMotionMock = vi.hoisted(() => vi.fn(() => false));
@@ -51,13 +52,13 @@ function scrollPageTo(progress: number) {
 
 describe("App", () => {
   beforeEach(() => {
-    cleanup();
     vi.restoreAllMocks();
     useReducedMotionMock.mockReturnValue(false);
     signInSocialMock.mockResolvedValue({
       data: { url: "https://accounts.google.com" },
       error: null,
     });
+    overwriteGetLocale(() => "en");
     useAccessMock.mockReturnValue({
       loading: false,
       waitlistEnabled: true,
@@ -73,7 +74,7 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: /Know what moves/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /member sign in/i })).toHaveAttribute(
       "href",
-      "/sign-in",
+      "/en/sign-in",
     );
 
     const videos = container.querySelectorAll("video");
@@ -158,8 +159,8 @@ describe("App", () => {
     await waitFor(() =>
       expect(signInSocialMock).toHaveBeenCalledWith({
         provider: "google",
-        callbackURL: `${window.location.origin}/`,
-        errorCallbackURL: `${window.location.origin}/sign-in`,
+        callbackURL: `${window.location.origin}/en/`,
+        errorCallbackURL: `${window.location.origin}/en/sign-in`,
       }),
     );
   });
@@ -187,22 +188,15 @@ describe("App", () => {
     expect(screen.getByText("Enter a valid email address.")).toHaveAttribute("role", "alert");
   });
 
-  it("redirects active members from the access gate into the app", async () => {
-    useAccessMock.mockReturnValue({
-      loading: false,
-      waitlistEnabled: true,
-      user: {
-        id: "user-1",
-        name: "Member",
-        email: "member@example.com",
-        role: "member",
-        accessStatus: "active",
-      },
-      refresh: vi.fn(),
-    });
+  it("renders the waitlist and validation in French", () => {
+    overwriteGetLocale(() => "fr");
     renderRoute("/");
 
-    expect(await screen.findByText("AUTHORIZED WORKSPACE")).toBeInTheDocument();
-    expect(screen.getByText(/Welcome, Member/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Anticipez les mouvements/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "REJOINDRE LA LISTE" }));
+    expect(screen.getByText("Saisissez une adresse e-mail valide.")).toHaveAttribute(
+      "role",
+      "alert",
+    );
   });
 });

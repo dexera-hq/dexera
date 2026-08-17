@@ -35,14 +35,19 @@ describe("Google registration", () => {
     mockExternalServices({ googleProfile: googleUser("google-signup@example.com") });
 
     const response = await finishGoogleFlow(
-      await startGoogleFlow({ invitationToken: token, requestSignUp: true }),
+      await startGoogleFlow({ invitationToken: token, locale: "fr", requestSignUp: true }),
     );
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe("http://localhost:5173/");
     await expect(
       db.query.user.findFirst({ where: eq(user.email, "google-signup@example.com") }),
-    ).resolves.toMatchObject({ emailVerified: true, role: "tester", accessStatus: "active" });
+    ).resolves.toMatchObject({
+      emailVerified: true,
+      role: "tester",
+      accessStatus: "active",
+      locale: "fr",
+    });
     const googleAccount = await db.query.account.findFirst({
       where: eq(account.providerId, "google"),
     });

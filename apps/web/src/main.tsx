@@ -4,6 +4,8 @@ import { BrowserRouter } from "react-router-dom";
 
 import { App } from "./App";
 import { AccessProvider } from "./lib/access-context";
+import { getLocale } from "./lib/i18n";
+import { redirectToPreferredLocale } from "./lib/locale-bootstrap";
 
 import "@fontsource-variable/geist";
 import "@fontsource-variable/inter";
@@ -18,12 +20,14 @@ if (!root) {
   throw new Error("Root element not found");
 }
 
-createRoot(root).render(
-  <StrictMode>
-    <BrowserRouter>
-      <AccessProvider>
-        <App />
-      </AccessProvider>
-    </BrowserRouter>
-  </StrictMode>,
-);
+if (!(await redirectToPreferredLocale())) {
+  createRoot(root).render(
+    <StrictMode>
+      <BrowserRouter basename={`/${getLocale()}`}>
+        <AccessProvider>
+          <App />
+        </AccessProvider>
+      </BrowserRouter>
+    </StrictMode>,
+  );
+}

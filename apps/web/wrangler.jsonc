@@ -3,5 +3,7 @@
   "name": "dexera-web",
   "pages_build_output_dir": "./dist",
   "compatibility_date": "2026-08-14",
+  "compatibility_flags": ["nodejs_compat"],
+  "services": [{ "binding": "API", "service": "dexera-api" }],
   "send_metrics": false,
 }

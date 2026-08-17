@@ -8,12 +8,14 @@ import {
   authInputClassNames,
   GoogleAuthButton,
 } from "@/components/auth-shell";
-import { StatefulButton, type ButtonState } from "@/components/motion/button";
+import { Button, StatefulButton, type ButtonState } from "@/components/motion/button";
 import { Checkbox } from "@/components/motion/checkbox";
 import { Input } from "@/components/motion/input";
 import { useAccess } from "@/lib/access-context";
 import { authClient } from "@/lib/auth-client";
+import { humanizeAuthError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
+import { localizeHref, m } from "@/lib/i18n";
 import { getOAuthError } from "@/lib/oauth-errors";
 
 type SignInErrors = {
@@ -43,23 +45,23 @@ export function SignInPage() {
     try {
       const result = await authClient.signIn.social({
         provider: "google",
-        callbackURL: `${origin}/`,
-        errorCallbackURL: `${origin}/sign-in`,
+        callbackURL: new URL(localizeHref("/"), origin).href,
+        errorCallbackURL: new URL(localizeHref("/sign-in"), origin).href,
       });
       if (!result.error) return;
       setGoogleState("error");
-      setMessage(result.error.message ?? "Unable to continue with Google.");
+      setMessage(result.error.message ?? m.error_google_continue());
     } catch {
       setGoogleState("error");
-      setMessage("Unable to continue with Google. Please try again.");
+      setMessage(m.error_google_continue());
     }
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const nextErrors: SignInErrors = { email: "", password: "" };
-    if (!isValidEmail(email)) nextErrors.email = "Enter a valid email address.";
-    if (!password) nextErrors.password = "Enter your password.";
+    if (!isValidEmail(email)) nextErrors.email = m.error_invalid_email();
+    if (!password) nextErrors.password = m.sign_in_password_required();
     if (Object.values(nextErrors).some(Boolean)) {
       setErrors(nextErrors);
       setState("error");
@@ -70,7 +72,7 @@ export function SignInPage() {
     const result = await authClient.signIn.email({ email, password, rememberMe });
     if (result.error) {
       setState("error");
-      setErrors({ email: "", password: result.error.message ?? "Unable to sign in." });
+      setErrors({ email: "", password: humanizeAuthError(result.error) });
       return;
     }
     setState("success");
@@ -80,17 +82,17 @@ export function SignInPage() {
 
   return (
     <AuthShell
-      statement="The market moves fast. Your intelligence should move faster."
-      caption="Return to your Dexera workspace and pick up where the signal left off."
-      prompt="New to Dexera?"
-      promptLink="Create account"
+      statement={m.sign_in_statement()}
+      caption={m.sign_in_caption()}
+      prompt={m.sign_in_prompt()}
+      promptLink={m.sign_in_create()}
       promptHref="/register"
     >
       <form onSubmit={submit} className="flex w-full max-w-[420px] flex-col gap-5" noValidate>
         <AuthHeading
-          eyebrow="WELCOME BACK"
-          title="Sign in to Dexera"
-          description="Access the market intelligence built around how you move."
+          eyebrow={m.sign_in_eyebrow()}
+          title={m.sign_in_title()}
+          description={m.sign_in_description()}
         />
         <GoogleAuthButton state={googleState} onClick={() => void continueWithGoogle()} />
         {message ? (
@@ -99,10 +101,10 @@ export function SignInPage() {
           </p>
         ) : null}
         <Input
-          label="Email address"
+          label={m.auth_email()}
           type="email"
           autoComplete="email"
-          placeholder="name@company.com"
+          placeholder={m.auth_email_placeholder()}
           value={email}
           onChange={(value) => {
             setEmail(value);
@@ -114,10 +116,10 @@ export function SignInPage() {
           required
         />
         <Input
-          label="Password"
+          label={m.auth_password()}
           type={showPassword ? "text" : "password"}
           autoComplete="current-password"
-          placeholder="Enter your password"
+          placeholder={m.auth_password_placeholder()}
           value={password}
           onChange={(value) => {
             setPassword(value);
@@ -127,32 +129,38 @@ export function SignInPage() {
           error={errors.password}
           classNames={authInputClassNames}
           rightIcon={
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={() => setShowPassword((current) => !current)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
+              className="size-11 rounded-none"
             >
               {showPassword ? <EyeOff /> : <Eye />}
-            </button>
+            </Button>
           }
           required
         />
         <div className="flex items-center justify-between text-[13px]">
-          <Checkbox checked={rememberMe} onCheckedChange={setRememberMe} label="Remember me" />
+          <Checkbox
+            checked={rememberMe}
+            onCheckedChange={setRememberMe}
+            label={m.sign_in_remember()}
+          />
           <Link to="/forgot-password" className="font-semibold hover:underline">
-            Forgot password?
+            {m.sign_in_forgot()}
           </Link>
         </div>
         <StatefulButton
           type="submit"
           state={state}
-          loadingText="Signing in"
-          successText="Signed in"
-          errorText="Try again"
+          loadingText={m.sign_in_loading()}
+          successText={m.sign_in_success()}
+          errorText={m.common_retry()}
           icon={<ArrowRight className="size-4" />}
           className="h-14 w-full bg-[#050505] text-[14px] text-[#f5f5f2]"
         >
-          Sign in
+          {m.sign_in_action()}
         </StatefulButton>
       </form>
     </AuthShell>

@@ -16,12 +16,14 @@ export async function issueInvitation({
   actorUserId,
   email,
   role,
+  locale,
   entryId,
 }: {
   db: Database;
   actorUserId: string;
   email: string;
   role: Exclude<AccessRole, "admin">;
+  locale: "en" | "fr";
   entryId?: string | null;
 }) {
   const normalizedEmail = normalizeEmail(email);
@@ -45,6 +47,7 @@ export async function issueInvitation({
     email: normalizedEmail,
     tokenHash,
     role,
+    locale,
     waitlistEntryId: entryId,
     invitedByUserId: actorUserId,
     expiresAt,
@@ -76,5 +79,5 @@ export async function issueInvitation({
       : [revokeExisting, createInvitation, audit],
   );
 
-  return { id: invitationId, email: normalizedEmail, token, role, expiresAt };
+  return { id: invitationId, email: normalizedEmail, token, role, locale, expiresAt };
 }

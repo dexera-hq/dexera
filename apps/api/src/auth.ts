@@ -1,10 +1,12 @@
 import { createDatabase, type Database } from "@dexera/db";
+import { normalizeLocale } from "@dexera/localization";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 
 import { createRegistrationAccess } from "./auth-registration";
 import { sendEmail } from "./email";
+import * as m from "./paraglide/messages.js";
 
 export type AuthBindings = {
   DB: D1Database;
@@ -82,6 +84,7 @@ export function createAuth(
       additionalFields: {
         role: { type: ["admin", "tester", "member"], input: false, defaultValue: "member" },
         accessStatus: { type: ["active", "revoked"], input: false, defaultValue: "active" },
+        locale: { type: ["en", "fr"], input: true, defaultValue: "en" },
       },
     },
     emailVerification: {
@@ -90,13 +93,15 @@ export function createAuth(
       autoSignInAfterVerification: true,
       async sendVerificationEmail({ user, url, token }) {
         if (user.emailVerified) return;
+        const locale = normalizeLocale((user as typeof user & { locale?: unknown }).locale);
         waitUntil(
           sendEmail(emailBindings, {
             to: user.email,
-            subject: "Verify your Dexera email",
-            heading: "Verify your email.",
-            body: "Confirm your email address to finish creating your Dexera account.",
-            action: { label: "Verify email", url },
+            locale,
+            subject: m.email_verify_subject({}, { locale }),
+            heading: m.email_verify_heading({}, { locale }),
+            body: m.email_verify_body({}, { locale }),
+            action: { label: m.email_verify_action({}, { locale }), url },
             idempotencyKey: `verify-${token}`,
           }),
         );
@@ -109,13 +114,15 @@ export function createAuth(
       maxPasswordLength: 128,
       revokeSessionsOnPasswordReset: true,
       async sendResetPassword({ user, url, token }) {
+        const locale = normalizeLocale((user as typeof user & { locale?: unknown }).locale);
         waitUntil(
           sendEmail(emailBindings, {
             to: user.email,
-            subject: "Reset your Dexera password",
-            heading: "Reset your password.",
-            body: "Use this private link within one hour. If you did not request a reset, you can ignore this email.",
-            action: { label: "Reset password", url },
+            locale,
+            subject: m.email_reset_subject({}, { locale }),
+            heading: m.email_reset_heading({}, { locale }),
+            body: m.email_reset_body({}, { locale }),
+            action: { label: m.email_reset_action({}, { locale }), url },
             idempotencyKey: `password-reset-${token}`,
           }),
         );

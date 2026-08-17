@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "turbo run build",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "check": "pnpm i18n:compile && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "cloudflare:provision": "node scripts/provision-cloudflare.mjs",
     "db:generate": "pnpm --filter @dexera/db db:generate",
     "db:migrate:local": "pnpm --filter @dexera/api db:migrate:local",
@@ -13,6 +13,7 @@
     "dev": "turbo run dev",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
+    "i18n:compile": "pnpm --filter @dexera/api i18n:compile && pnpm --filter @dexera/web i18n:compile",
     "lint": "oxlint --deny-warnings .",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck"

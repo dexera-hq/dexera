@@ -6,9 +6,14 @@ run_mode = "concurrent"
 
 [scripts.run.dev]
 available_in = ["local"]
-command = 'WEB_PORT="$CONDUCTOR_PORT" API_PORT="$((CONDUCTOR_PORT + 1))" VITE_API_URL="http://localhost:$((CONDUCTOR_PORT + 1))" pnpm dev'
+command = 'pnpm db:migrate:local && WEB_PORT="$CONDUCTOR_PORT" API_PORT="$((CONDUCTOR_PORT + 1))" VITE_API_URL="http://localhost:$((CONDUCTOR_PORT + 1))" pnpm dev'
 default = true
 icon = "play"
+
+[scripts.run.dev-no-waitlist]
+available_in = ["local"]
+command = 'pnpm db:migrate:local && WEB_PORT="$CONDUCTOR_PORT" API_PORT="$((CONDUCTOR_PORT + 1))" VITE_API_URL="http://localhost:$((CONDUCTOR_PORT + 1))" WAITLIST_ENABLED="false" pnpm dev'
+icon = "list-x"
 
 [scripts.run.check]
 command = "pnpm check"

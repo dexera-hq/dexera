@@ -3,9 +3,11 @@ import { type FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { AuthHeading, AuthShell, authInputClassNames } from "@/components/auth-shell";
-import { StatefulButton, type ButtonState } from "@/components/motion/button";
+import { Button, StatefulButton, type ButtonState } from "@/components/motion/button";
 import { Input } from "@/components/motion/input";
 import { authClient } from "@/lib/auth-client";
+import { humanizeAuthError } from "@/lib/errors";
+import { m } from "@/lib/i18n";
 
 export function ResetPasswordPage() {
   const navigate = useNavigate();
@@ -21,14 +23,14 @@ export function ResetPasswordPage() {
     event.preventDefault();
     if (password.length < 8) {
       setState("error");
-      setPasswordError("Use at least eight characters.");
-      setMessage(token ? "" : "This reset link is invalid.");
+      setPasswordError(m.auth_invalid_password());
+      setMessage(token ? "" : m.reset_invalid());
       return;
     }
     if (!token) {
       setState("error");
       setPasswordError("");
-      setMessage("This reset link is invalid.");
+      setMessage(m.reset_invalid());
       return;
     }
     setState("loading");
@@ -37,7 +39,7 @@ export function ResetPasswordPage() {
     const result = await authClient.resetPassword({ newPassword: password, token });
     if (result.error) {
       setState("error");
-      setMessage(result.error.message ?? "This reset link is invalid or expired.");
+      setMessage(humanizeAuthError(result.error, m.reset_expired));
       return;
     }
     setState("success");
@@ -46,23 +48,23 @@ export function ResetPasswordPage() {
 
   return (
     <AuthShell
-      statement="A secure reset. Then back to what moves."
-      caption="Your other active sessions are revoked when the password changes."
-      prompt="Back to access?"
-      promptLink="Sign in"
+      statement={m.reset_statement()}
+      caption={m.reset_caption()}
+      prompt={m.reset_prompt()}
+      promptLink={m.register_sign_in()}
       promptHref="/sign-in"
     >
       <form onSubmit={submit} className="flex w-full max-w-[420px] flex-col gap-5" noValidate>
         <AuthHeading
-          eyebrow="SECURE RESET"
-          title="Choose a new password"
-          description="Use at least eight characters for your new Dexera password."
+          eyebrow={m.reset_eyebrow()}
+          title={m.reset_title()}
+          description={m.reset_description()}
         />
         <Input
-          label="New password"
+          label={m.reset_new_password()}
           type={showPassword ? "text" : "password"}
           autoComplete="new-password"
-          placeholder="At least 8 characters"
+          placeholder={m.auth_password_minimum()}
           value={password}
           onChange={(value) => {
             setPassword(value);
@@ -72,13 +74,15 @@ export function ResetPasswordPage() {
           error={passwordError}
           classNames={authInputClassNames}
           rightIcon={
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={() => setShowPassword((current) => !current)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
+              className="size-11 rounded-none"
             >
               {showPassword ? <EyeOff /> : <Eye />}
-            </button>
+            </Button>
           }
         />
         {message ? (
@@ -92,13 +96,13 @@ export function ResetPasswordPage() {
         <StatefulButton
           type="submit"
           state={state}
-          loadingText="Updating"
-          successText="Password updated"
-          errorText="Try again"
+          loadingText={m.reset_loading()}
+          successText={m.reset_success()}
+          errorText={m.common_retry()}
           icon={<ArrowRight className="size-4" />}
           className="h-14 w-full bg-[#050505] text-[#f5f5f2]"
         >
-          Update password
+          {m.reset_action()}
         </StatefulButton>
       </form>
     </AuthShell>

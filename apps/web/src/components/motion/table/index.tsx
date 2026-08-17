@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Checkbox } from "@/components/motion/checkbox";
+import { m } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import type { SortState, TableColumn, TableProps } from "./types";
@@ -22,7 +23,7 @@ export function Table<T>({
   height = 440,
   onEndReached,
   loading = false,
-  emptyState = "No data",
+  emptyState = m.common_no_data(),
   className,
 }: TableProps<T>) {
   const [internalSort, setInternalSort] = useState<SortState | null>(defaultSort);
@@ -92,7 +93,7 @@ export function Table<T>({
                         : selectedRowIds.filter((id) => !rowIds.includes(id)),
                     )
                   }
-                  aria-label="Select all visible rows"
+                  aria-label={m.common_select_visible_rows()}
                 />
               </th>
             ) : null}
