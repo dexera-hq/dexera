@@ -120,7 +120,7 @@ export function WaitlistPage() {
               {m.waitlist_eyebrow()}
             </span>
           </div>
-          <h1 className="max-w-[850px] font-display text-[clamp(3.3rem,6vw,5.4rem)] leading-[0.94] tracking-[-0.055em]">
+          <h1 className="max-w-[850px] font-condensed text-[clamp(3.6rem,7.5vw,6.6rem)] font-extrabold uppercase leading-[0.86] tracking-[-0.015em]">
             {m.waitlist_title_line_one()}
             <br />
             {m.waitlist_title_line_two()}
@@ -148,7 +148,7 @@ export function WaitlistPage() {
                 {section.label()}
               </span>
             </div>
-            <h2 className="font-display text-[clamp(2.4rem,4.6vw,4rem)] leading-[0.98] tracking-[-0.045em]">
+            <h2 className="font-condensed text-[clamp(3rem,6.5vw,5.5rem)] font-extrabold uppercase leading-[0.88] tracking-[-0.015em]">
               {section.heading()}
             </h2>
             <p className="mt-6 max-w-[620px] text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
@@ -164,7 +164,7 @@ export function WaitlistPage() {
               {m.waitlist_early_access_label()}
             </span>
           </div>
-          <h2 className="font-display text-[clamp(2.4rem,4.6vw,4rem)] leading-[0.98] tracking-[-0.045em]">
+          <h2 className="font-condensed text-[clamp(3rem,6.5vw,5.5rem)] font-extrabold uppercase leading-[0.88] tracking-[-0.015em]">
             {m.waitlist_closing_heading()}
           </h2>
           <p className="mt-6 max-w-[620px] text-[17px] leading-relaxed text-white/90 sm:text-[19px]">

@@ -6,8 +6,15 @@ type ScrollScrubVideoProps = {
   src: string;
 };
 
-/** Higher converges on the scroll position faster. */
-const SMOOTHING = 8;
+/**
+ * Higher converges on the scroll position faster.
+ *
+ * This only exists to absorb the discrete jumps a wheel or trackpad emits; it is not meant to be
+ * felt. At 8 the backdrop was still drifting roughly half a second after the text had stopped,
+ * which reads as the two layers coming apart on a fast flick. At 20 the playhead settles inside a
+ * quarter of a second while still averaging over several frames.
+ */
+const SMOOTHING = 20;
 
 /** A backgrounded tab hands back a huge delta; clamping keeps the first frame from jumping. */
 const MAX_FRAME_SECONDS = 1 / 15;
