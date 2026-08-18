@@ -7,6 +7,8 @@ import { AccessProvider } from "./lib/access-context";
 import { getLocale } from "./lib/i18n";
 import { redirectToPreferredLocale } from "./lib/locale-bootstrap";
 
+import "@fontsource/barlow-condensed/700.css";
+import "@fontsource/barlow-condensed/800.css";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/inter";
 
