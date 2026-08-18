@@ -113,115 +113,126 @@ export function WaitlistPage() {
           </div>
         </nav>
 
-        <section className="flex min-h-[calc(100dvh-6rem)] max-w-[860px] flex-col justify-center py-16">
-          <div className="mb-6 flex items-center gap-3">
-            <span className="h-px w-11 bg-white" />
-            <span className="font-mono text-[10px] tracking-[0.14em] sm:text-[11px]">
-              {m.waitlist_eyebrow()}
-            </span>
+        <section className="grid min-h-dvh grid-cols-1 items-start gap-x-16 gap-y-8 py-16 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:content-center min-h-[calc(100dvh-6rem)]">
+          <div>
+            <div className="mb-6 flex items-center gap-3">
+              <span className="h-px w-11 bg-white" />
+              <span className="font-mono text-[10px] tracking-[0.14em] sm:text-[11px]">
+                {m.waitlist_eyebrow()}
+              </span>
+            </div>
+            <h1 className="font-condensed text-[clamp(2.9rem,6.1vw,6rem)] font-extrabold uppercase leading-[0.86] tracking-[-0.015em]">
+              {m.waitlist_title_line_one()}
+              <br />
+              {m.waitlist_title_line_two()}
+            </h1>
+            <div
+              aria-hidden="true"
+              className="mt-14 flex items-center gap-3 font-mono text-[10px] tracking-[0.14em] text-white/60"
+            >
+              <ArrowDown className="size-4" />
+              {m.waitlist_scroll_cue()}
+            </div>
           </div>
-          <h1 className="max-w-[850px] font-condensed text-[clamp(3.6rem,7.5vw,6.6rem)] font-extrabold uppercase leading-[0.86] tracking-[-0.015em]">
-            {m.waitlist_title_line_one()}
-            <br />
-            {m.waitlist_title_line_two()}
-          </h1>
-          <p className="mt-6 max-w-[620px] text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
+          <p className="text-[17px] leading-relaxed text-white/90 sm:text-[19px] lg:pt-[9vh]">
             {m.waitlist_description()}
           </p>
-          <div
-            aria-hidden="true"
-            className="mt-14 flex items-center gap-3 font-mono text-[10px] tracking-[0.14em] text-white/60"
-          >
-            <ArrowDown className="size-4" />
-            {m.waitlist_scroll_cue()}
-          </div>
         </section>
 
         {SECTIONS.map((section) => (
           <section
             key={section.key}
-            className="flex min-h-dvh max-w-[860px] flex-col justify-center py-16"
+            className="grid min-h-dvh grid-cols-1 items-start gap-x-16 gap-y-8 py-16 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:content-center"
           >
-            <div className="mb-6 flex items-center gap-3">
-              <span className="h-px w-11 bg-white" />
-              <span className="font-mono text-[10px] tracking-[0.14em] sm:text-[11px]">
-                {section.label()}
-              </span>
+            <div>
+              <div className="mb-6 flex items-center gap-3">
+                <span className="h-px w-11 bg-white" />
+                <span className="font-mono text-[10px] tracking-[0.14em] sm:text-[11px]">
+                  {section.label()}
+                </span>
+              </div>
+              <h2 className="font-condensed text-[clamp(2.6rem,5.4vw,5rem)] font-extrabold uppercase leading-[0.88] tracking-[-0.015em]">
+                {section.heading()}
+              </h2>
             </div>
-            <h2 className="font-condensed text-[clamp(3rem,6.5vw,5.5rem)] font-extrabold uppercase leading-[0.88] tracking-[-0.015em]">
-              {section.heading()}
-            </h2>
-            <p className="mt-6 max-w-[620px] text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
+            <p className="text-[17px] leading-relaxed text-white/90 sm:text-[19px] lg:pt-[9vh]">
               {section.body()}
             </p>
           </section>
         ))}
 
-        <section id="join" className="flex min-h-dvh max-w-[860px] flex-col justify-center py-16">
-          <div className="mb-6 flex items-center gap-3">
-            <span className="h-px w-11 bg-white" />
-            <span className="font-mono text-[10px] tracking-[0.14em] sm:text-[11px]">
-              {m.waitlist_early_access_label()}
-            </span>
+        <section
+          id="join"
+          className="grid min-h-dvh grid-cols-1 items-start gap-x-16 gap-y-8 py-16 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:content-center"
+        >
+          <div>
+            <div className="mb-6 flex items-center gap-3">
+              <span className="h-px w-11 bg-white" />
+              <span className="font-mono text-[10px] tracking-[0.14em] sm:text-[11px]">
+                {m.waitlist_early_access_label()}
+              </span>
+            </div>
+            <h2 className="font-condensed text-[clamp(2.6rem,5.4vw,5rem)] font-extrabold uppercase leading-[0.88] tracking-[-0.015em]">
+              {m.waitlist_closing_heading()}
+            </h2>
           </div>
-          <h2 className="font-condensed text-[clamp(3rem,6.5vw,5.5rem)] font-extrabold uppercase leading-[0.88] tracking-[-0.015em]">
-            {m.waitlist_closing_heading()}
-          </h2>
-          <p className="mt-6 max-w-[620px] text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
-            {m.waitlist_closing_body()}
-          </p>
-          <form onSubmit={submit} className="mt-6 max-w-[650px]" noValidate>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-              <Input
-                aria-label={m.waitlist_email_label()}
-                type="email"
-                autoComplete="email"
-                placeholder={m.waitlist_email_placeholder()}
-                value={email}
-                onChange={(value) => {
-                  setEmail(value);
-                  setEmailError("");
+          <div className="lg:pt-[9vh]">
+            <p className="text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
+              {m.waitlist_closing_body()}
+            </p>
+            <form onSubmit={submit} className="mt-6 max-w-[650px]" noValidate>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                <Input
+                  aria-label={m.waitlist_email_label()}
+                  type="email"
+                  autoComplete="email"
+                  placeholder={m.waitlist_email_placeholder()}
+                  value={email}
+                  onChange={(value) => {
+                    setEmail(value);
+                    setEmailError("");
+                    if (state === "error") setState("idle");
+                  }}
+                  error={emailError}
+                  disabled={state === "loading" || state === "success"}
+                  className="min-w-0 flex-1 gap-0"
+                  classNames={{
+                    field:
+                      "h-[58px] rounded-none border-white/20 bg-black/40 ring-0 focus-within:border-white/60 focus-within:ring-0",
+                    input:
+                      "px-5 font-mono text-[13px] text-white caret-white placeholder:text-[#b8b8b2]",
+                    errorMessage: "px-0 font-mono text-[11px] text-red-200",
+                  }}
+                />
+                <StatefulButton
+                  type="submit"
+                  state={state}
+                  loadingText={m.waitlist_joining()}
+                  successText={m.waitlist_joined()}
+                  errorText={m.waitlist_try_again()}
+                  icon={<ArrowUpRight className="size-4" />}
+                  className="h-[58px] shrink-0 bg-[#f5f5f2] px-6 font-mono text-[11px] font-semibold tracking-[0.08em] text-black hover:bg-white sm:min-w-[190px]"
+                >
+                  {m.waitlist_join()}
+                </StatefulButton>
+              </div>
+              <Turnstile
+                onSuccess={(token) => {
+                  setTurnstileToken(token);
+                  setMessage("");
                   if (state === "error") setState("idle");
                 }}
-                error={emailError}
-                disabled={state === "loading" || state === "success"}
-                className="min-w-0 flex-1 gap-0"
-                classNames={{
-                  field:
-                    "h-[58px] rounded-none border-white/20 bg-black/40 ring-0 focus-within:border-white/60 focus-within:ring-0",
-                  input:
-                    "px-5 font-mono text-[13px] text-white caret-white placeholder:text-[#b8b8b2]",
-                  errorMessage: "px-0 font-mono text-[11px] text-red-200",
-                }}
+                theme="dark"
               />
-              <StatefulButton
-                type="submit"
-                state={state}
-                loadingText={m.waitlist_joining()}
-                successText={m.waitlist_joined()}
-                errorText={m.waitlist_try_again()}
-                icon={<ArrowUpRight className="size-4" />}
-                className="h-[58px] shrink-0 bg-[#f5f5f2] px-6 font-mono text-[11px] font-semibold tracking-[0.08em] text-black hover:bg-white sm:min-w-[190px]"
+              <p
+                role={state === "error" ? "alert" : "status"}
+                aria-live="polite"
+                className={`mt-3 min-h-5 font-mono text-[11px] ${state === "error" ? "text-red-200" : "text-white/75"}`}
               >
-                {m.waitlist_join()}
-              </StatefulButton>
-            </div>
-            <Turnstile
-              onSuccess={(token) => {
-                setTurnstileToken(token);
-                setMessage("");
-                if (state === "error") setState("idle");
-              }}
-              theme="dark"
-            />
-            <p
-              role={state === "error" ? "alert" : "status"}
-              aria-live="polite"
-              className={`mt-3 min-h-5 font-mono text-[11px] ${state === "error" ? "text-red-200" : "text-white/75"}`}
-            >
-              {message}
-            </p>
-          </form>
+                {message}
+              </p>
+            </form>
+          </div>
         </section>
       </div>
     </main>
