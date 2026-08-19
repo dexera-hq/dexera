@@ -84,8 +84,9 @@ describe("App", () => {
     });
   });
 
-  it("renders the waitlist background as a paused, scroll-owned video", () => {
+  it("renders the waitlist background as a paused, scroll-owned video", async () => {
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause");
     const { container } = renderRoute("/");
 
     expect(screen.getByRole("heading", { name: /Know what moves/i })).toBeInTheDocument();
@@ -106,8 +107,10 @@ describe("App", () => {
       "src",
       "/media/dexera-seedance.mp4",
     );
-    // The scroll owns the playhead; playing would fight it for the same property.
-    expect(play).not.toHaveBeenCalled();
+    // The scroll owns the playhead. The element is played for an instant to warm its decoder and
+    // paused straight away, so it never runs on its own.
+    expect(play).toHaveBeenCalled();
+    await waitFor(() => expect(pause).toHaveBeenCalled());
   });
 
   it("eases the playhead toward the page progress instead of jumping to it", () => {
@@ -150,22 +153,37 @@ describe("App", () => {
     expect(document.documentElement.style.overscrollBehaviorY).toBe("");
   });
 
-  it("keeps video on a narrow screen but loops it instead of scrubbing", () => {
+  it("scrubs a narrow screen too, from a portrait cut", () => {
     mockViewportWidth(false);
     const { container } = renderRoute("/");
 
     const video = container.querySelector("video")!;
-    expect(video).not.toBeNull();
-    expect(video).toHaveAttribute("autoplay");
-    expect(video).toHaveAttribute("loop");
+    // Still the scrub: never autoplaying, never looping.
+    expect(video).not.toHaveAttribute("autoplay");
+    expect(video).not.toHaveAttribute("loop");
     expect(video).toHaveAttribute("playsinline");
     expect(video.muted).toBe(true);
-    // A portrait cut, so a phone is not shown a quarter of a landscape frame.
     expect(container.querySelector("video source")).toHaveAttribute(
       "src",
       "/media/dexera-seedance-portrait.mp4",
     );
     expect(video).toHaveAttribute("poster", "/media/dexera-seedance-portrait.jpg");
+  });
+
+  it("warms the decoder so a seeked frame actually paints, then pauses again", async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause");
+    renderRoute("/");
+
+    // A cold decoder paints nothing at a seeked position on mobile Safari, so the element is
+    // played and immediately paused — never left running. Each mounted element warms its own
+    // decoder, so the count follows the number of sources the viewport went through.
+    expect(play).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(pause.mock.invocationCallOrder.at(-1)).toBeGreaterThan(
+        play.mock.invocationCallOrder[0]!,
+      ),
+    );
   });
 
   it("shows a still and no video at all for reduced motion", () => {

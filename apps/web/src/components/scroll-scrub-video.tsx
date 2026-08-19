@@ -6,6 +6,7 @@ type ScrollScrubVideoProps = {
   src: string;
   compactSrc: string;
   compactPoster: string;
+  poster: string;
   still: string;
 };
 
@@ -26,6 +27,7 @@ export function ScrollScrubVideo({
   src,
   compactSrc,
   compactPoster,
+  poster,
   still,
 }: ScrollScrubVideoProps) {
   const reduceMotion = useReducedMotion();
@@ -41,14 +43,30 @@ export function ScrollScrubVideo({
     return () => query.removeEventListener("change", sync);
   }, []);
 
-  const scrubbable = wideEnough && !reduceMotion;
+  const scrubbable = !reduceMotion;
   const shared = `${className ?? ""} object-cover`;
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !scrubbable) return undefined;
 
-    video.pause();
+    // A never-played element leaves its decoder cold, and mobile Safari then paints nothing at a
+    // seeked position. One play immediately followed by pause warms it without the video ever
+    // running: muted playback needs no gesture, and a touch is the fallback when it is refused.
+    let released = false;
+    const unlock = () => {
+      if (released) return;
+      released = true;
+      const started = video.play();
+      const settle = () => video.pause();
+      if (started)
+        started.then(settle, () => {
+          released = false;
+        });
+      else settle();
+    };
+    unlock();
+    window.addEventListener("touchstart", unlock, { passive: true, once: true });
 
     let current = 0;
     let target = 0;
@@ -96,51 +114,34 @@ export function ScrollScrubVideo({
     window.addEventListener("resize", sync, { passive: true });
 
     return () => {
+      window.removeEventListener("touchstart", unlock);
       if (frame) cancelAnimationFrame(frame);
       video.removeEventListener("loadedmetadata", settle);
       window.removeEventListener("scroll", sync);
       window.removeEventListener("resize", sync);
     };
-  }, [scrubbable]);
+    // wideEnough is a dependency because changing it remounts the element for the other source;
+    // without it the listeners would stay bound to the element that was just replaced.
+  }, [scrubbable, wideEnough]);
 
   if (reduceMotion) {
     return <img src={still} alt="" aria-hidden="true" className={shared} />;
   }
 
-  // Scrubbing needs a paused element the page seeks through, which mobile Safari does not reliably
-  // paint. Looping playback is the one form of inline video it does honour, so a phone keeps the
-  // motion and gets a portrait cut framed for it rather than a quarter of a landscape frame.
-  if (!wideEnough) {
-    return (
-      <video
-        key="compact"
-        aria-hidden="true"
-        autoPlay
-        loop
-        muted
-        playsInline
-        preload="metadata"
-        poster={compactPoster}
-        disablePictureInPicture
-        className={shared}
-      >
-        <source src={compactSrc} type="video/mp4" />
-      </video>
-    );
-  }
-
   return (
     <video
-      key="scrub"
+      // Remounting on a width change is what makes the browser pick up the other source.
+      key={wideEnough ? "wide" : "compact"}
       ref={videoRef}
       aria-hidden="true"
       muted
       playsInline
       preload="auto"
+      poster={wideEnough ? poster : compactPoster}
       disablePictureInPicture
       className={shared}
     >
-      <source src={src} type="video/mp4" />
+      <source src={wideEnough ? src : compactSrc} type="video/mp4" />
     </video>
   );
 }

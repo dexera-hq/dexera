@@ -141,6 +141,7 @@ export function WaitlistPage() {
           src="/media/dexera-seedance.mp4"
           compactSrc="/media/dexera-seedance-portrait.mp4"
           compactPoster="/media/dexera-seedance-portrait.jpg"
+          poster="/media/dexera-seedance-still.jpg"
           still="/media/dexera-seedance-still.jpg"
           className="absolute inset-0 size-full"
         />
