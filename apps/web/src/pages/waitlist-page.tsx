@@ -35,12 +35,6 @@ const SECTIONS = [
   },
 ] as const;
 
-/**
- * Where a section sits on the page.
- *
- * Applying one split to every section reads as alignment rather than composition — the eye stops
- * moving. Alternating anchors it left, then right, then across both.
- */
 type Placement = "left" | "right" | "split";
 
 const GRID =
@@ -48,7 +42,6 @@ const GRID =
 
 function Eyebrow({ label, alignRight }: { label: string; alignRight?: boolean }) {
   return (
-    // Reversing the row moves the rule to the outside edge, so it still leads into the words.
     <div className={`mb-6 flex items-center gap-3 ${alignRight ? "lg:flex-row-reverse" : ""}`}>
       <span className="h-px w-11 bg-white" />
       <span className="font-mono text-[10px] tracking-[0.14em] sm:text-[11px]">{label}</span>
@@ -96,9 +89,6 @@ function Panel({
 }
 
 export function WaitlistPage() {
-  // The scrub track is taller than the viewport, so the browser offers its elastic overscroll at
-  // both ends. Bouncing drags the pinned backdrop away from the edge and shows what sits behind
-  // it, which reads as falling out of the page. Chaining is restored when the page unmounts.
   useEffect(() => {
     const root = document.documentElement;
     const previous = root.style.overscrollBehaviorY;
@@ -147,7 +137,13 @@ export function WaitlistPage() {
   return (
     <main className="relative bg-black text-[#f5f5f2]">
       <div aria-hidden="true" className="pointer-events-none fixed inset-0">
-        <ScrollScrubVideo src="/media/dexera-seedance.mp4" className="absolute inset-0 size-full" />
+        <ScrollScrubVideo
+          src="/media/dexera-seedance.mp4"
+          compactSrc="/media/dexera-seedance-portrait.mp4"
+          compactPoster="/media/dexera-seedance-portrait.jpg"
+          still="/media/dexera-seedance-still.jpg"
+          className="absolute inset-0 size-full"
+        />
         <div className="absolute inset-0 bg-black/55" />
         <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,.35),transparent_72%)]" />
       </div>

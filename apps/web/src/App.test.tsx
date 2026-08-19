@@ -32,6 +32,22 @@ function renderRoute(path: string) {
   );
 }
 
+function mockViewportWidth(wide: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: vi.fn((query: string) => ({
+      matches: wide && query === "(min-width: 1024px)",
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+}
+
 function prepareMedia(video: HTMLVideoElement, duration: number) {
   Object.defineProperty(video, "duration", { configurable: true, value: duration });
   Object.defineProperty(video, "readyState", {
@@ -54,6 +70,7 @@ describe("App", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     useReducedMotionMock.mockReturnValue(false);
+    mockViewportWidth(true);
     signInSocialMock.mockResolvedValue({
       data: { url: "https://accounts.google.com" },
       error: null,
@@ -133,19 +150,31 @@ describe("App", () => {
     expect(document.documentElement.style.overscrollBehaviorY).toBe("");
   });
 
-  it("holds the first frame for reduced-motion visitors", () => {
+  it("keeps video on a narrow screen but loops it instead of scrubbing", () => {
+    mockViewportWidth(false);
+    const { container } = renderRoute("/");
+
+    const video = container.querySelector("video")!;
+    expect(video).not.toBeNull();
+    expect(video).toHaveAttribute("autoplay");
+    expect(video).toHaveAttribute("loop");
+    expect(video).toHaveAttribute("playsinline");
+    expect(video.muted).toBe(true);
+    // A portrait cut, so a phone is not shown a quarter of a landscape frame.
+    expect(container.querySelector("video source")).toHaveAttribute(
+      "src",
+      "/media/dexera-seedance-portrait.mp4",
+    );
+    expect(video).toHaveAttribute("poster", "/media/dexera-seedance-portrait.jpg");
+  });
+
+  it("shows a still and no video at all for reduced motion", () => {
     useReducedMotionMock.mockReturnValue(true);
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
-    const frame = vi.spyOn(window, "requestAnimationFrame");
     const { container } = renderRoute("/");
-    const video = container.querySelector("video")!;
-    prepareMedia(video, 12);
-    scrollPageTo(0.9);
 
-    fireEvent.scroll(window);
-
-    expect(video.currentTime).toBe(0);
-    expect(frame).not.toHaveBeenCalled();
+    expect(container.querySelector("video")).toBeNull();
+    expect(container.querySelector('img[src="/media/dexera-seedance-still.jpg"]')).not.toBeNull();
     expect(play).not.toHaveBeenCalled();
   });
 
