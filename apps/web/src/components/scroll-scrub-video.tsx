@@ -1,28 +1,19 @@
 import { useReducedMotion } from "motion/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type ScrollScrubVideoProps = {
   className?: string;
   src: string;
+  compactSrc: string;
+  compactPoster: string;
+  poster: string;
+  still: string;
 };
 
-/**
- * Higher converges on the scroll position faster.
- *
- * This only exists to absorb the discrete jumps a wheel or trackpad emits; it is not meant to be
- * felt. At 8 the backdrop was still drifting roughly half a second after the text had stopped,
- * which reads as the two layers coming apart on a fast flick. At 20 the playhead settles inside a
- * quarter of a second while still averaging over several frames.
- */
+const SCRUB_MIN_WIDTH = 1024;
 const SMOOTHING = 20;
-
-/** A backgrounded tab hands back a huge delta; clamping keeps the first frame from jumping. */
 const MAX_FRAME_SECONDS = 1 / 15;
-
-/** Sentinel for "no frame timed yet", so the first delta is zero rather than a jump. */
 const UNTIMED = 0;
-
-/** Below this the remaining distance is far under one frame, so snap and stop animating. */
 const SETTLED_SECONDS = 0.001;
 
 function pageProgress() {
@@ -31,35 +22,48 @@ function pageProgress() {
   return Math.min(1, Math.max(0, window.scrollY / scrollable));
 }
 
-/**
- * A full-viewport background video whose playhead is owned by the scroll position.
- *
- * The video is never played. `play()` would fight the scroll for the playhead and would also need
- * an autoplay gesture on some browsers; instead the element stays paused and `currentTime` is
- * driven directly from page progress.
- *
- * The playhead is eased rather than assigned straight from the scroll position, because a wheel or
- * trackpad emits large discrete jumps and seeking to each one reads as a stutter. Reduced-motion
- * visitors get the first frame, held still.
- */
-export function ScrollScrubVideo({ className, src }: ScrollScrubVideoProps) {
+export function ScrollScrubVideo({
+  className,
+  src,
+  compactSrc,
+  compactPoster,
+  poster,
+  still,
+}: ScrollScrubVideoProps) {
   const reduceMotion = useReducedMotion();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [wideEnough, setWideEnough] = useState(false);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return undefined;
+    const query = window.matchMedia(`(min-width: ${SCRUB_MIN_WIDTH}px)`);
+    const sync = () => setWideEnough(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
+
+  const scrubbable = !reduceMotion;
+  const shared = `${className ?? ""} object-cover`;
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return undefined;
+    if (!video || !scrubbable) return undefined;
 
-    video.pause();
-
-    if (reduceMotion) {
-      const freeze = () => {
-        video.currentTime = 0;
-      };
-      freeze();
-      video.addEventListener("loadedmetadata", freeze);
-      return () => video.removeEventListener("loadedmetadata", freeze);
-    }
+    let released = false;
+    const unlock = () => {
+      if (released) return;
+      released = true;
+      const started = video.play();
+      const settle = () => video.pause();
+      if (started)
+        started.then(settle, () => {
+          released = false;
+        });
+      else settle();
+    };
+    unlock();
+    window.addEventListener("touchstart", unlock, { passive: true, once: true });
 
     let current = 0;
     let target = 0;
@@ -67,14 +71,10 @@ export function ScrollScrubVideo({ className, src }: ScrollScrubVideoProps) {
     let frame = 0;
 
     const seek = (seconds: number) => {
-      // Assigning before metadata arrives is discarded, so the playhead is applied again on load.
       if (video.readyState >= HTMLMediaElement.HAVE_METADATA) video.currentTime = seconds;
     };
 
     const step = (now: number) => {
-      // Timed only against other frame timestamps. A frame timestamp marks the start of its frame,
-      // so measuring it against a clock read taken mid-frame can yield a negative delta, which
-      // would drive the easing backwards past zero.
       if (previous === UNTIMED) previous = now;
       const elapsed = Math.min(Math.max((now - previous) / 1000, 0), MAX_FRAME_SECONDS);
       previous = now;
@@ -111,24 +111,31 @@ export function ScrollScrubVideo({ className, src }: ScrollScrubVideoProps) {
     window.addEventListener("resize", sync, { passive: true });
 
     return () => {
+      window.removeEventListener("touchstart", unlock);
       if (frame) cancelAnimationFrame(frame);
       video.removeEventListener("loadedmetadata", settle);
       window.removeEventListener("scroll", sync);
       window.removeEventListener("resize", sync);
     };
-  }, [reduceMotion]);
+  }, [scrubbable, wideEnough]);
+
+  if (reduceMotion) {
+    return <img src={still} alt="" aria-hidden="true" className={shared} />;
+  }
 
   return (
     <video
+      key={wideEnough ? "wide" : "compact"}
       ref={videoRef}
       aria-hidden="true"
       muted
       playsInline
       preload="auto"
+      poster={wideEnough ? poster : compactPoster}
       disablePictureInPicture
-      className={`${className ?? ""} object-cover`}
+      className={shared}
     >
-      <source src={src} type="video/mp4" />
+      <source src={wideEnough ? src : compactSrc} type="video/mp4" />
     </video>
   );
 }
