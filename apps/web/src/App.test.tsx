@@ -107,8 +107,6 @@ describe("App", () => {
       "src",
       "/media/dexera-seedance.mp4",
     );
-    // The scroll owns the playhead. The element is played for an instant to warm its decoder and
-    // paused straight away, so it never runs on its own.
     expect(play).toHaveBeenCalled();
     await waitFor(() => expect(pause).toHaveBeenCalled());
   });
@@ -127,18 +125,13 @@ describe("App", () => {
     fireEvent.scroll(window);
     expect(frames).toHaveLength(1);
 
-    // The first frame only times the clock: there is no earlier frame timestamp to measure
-    // against, and inventing one would move the playhead by a guessed amount.
     frames.shift()!(1_000);
     expect(video.currentTime).toBe(0);
 
-    // The next 16 ms frame covers roughly 1 - e^(-0.128) of the six-second distance, so the
-    // playhead moves toward the target without arriving at it.
     frames.shift()!(1_016);
     expect(video.currentTime).toBeGreaterThan(0);
     expect(video.currentTime).toBeLessThan(6);
 
-    // Running the queue out converges on the target rather than oscillating around it.
     for (let tick = 2; tick <= 200 && frames.length > 0; tick += 1) {
       frames.shift()!(1_000 + tick * 16);
     }
@@ -158,7 +151,6 @@ describe("App", () => {
     const { container } = renderRoute("/");
 
     const video = container.querySelector("video")!;
-    // Still the scrub: never autoplaying, never looping.
     expect(video).not.toHaveAttribute("autoplay");
     expect(video).not.toHaveAttribute("loop");
     expect(video).toHaveAttribute("playsinline");
@@ -175,9 +167,6 @@ describe("App", () => {
     const pause = vi.spyOn(HTMLMediaElement.prototype, "pause");
     renderRoute("/");
 
-    // A cold decoder paints nothing at a seeked position on mobile Safari, so the element is
-    // played and immediately paused — never left running. Each mounted element warms its own
-    // decoder, so the count follows the number of sources the viewport went through.
     expect(play).toHaveBeenCalled();
     await waitFor(() =>
       expect(pause.mock.invocationCallOrder.at(-1)).toBeGreaterThan(

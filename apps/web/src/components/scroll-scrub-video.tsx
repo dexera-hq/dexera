@@ -50,9 +50,6 @@ export function ScrollScrubVideo({
     const video = videoRef.current;
     if (!video || !scrubbable) return undefined;
 
-    // A never-played element leaves its decoder cold, and mobile Safari then paints nothing at a
-    // seeked position. One play immediately followed by pause warms it without the video ever
-    // running: muted playback needs no gesture, and a touch is the fallback when it is refused.
     let released = false;
     const unlock = () => {
       if (released) return;
@@ -120,8 +117,6 @@ export function ScrollScrubVideo({
       window.removeEventListener("scroll", sync);
       window.removeEventListener("resize", sync);
     };
-    // wideEnough is a dependency because changing it remounts the element for the other source;
-    // without it the listeners would stay bound to the element that was just replaced.
   }, [scrubbable, wideEnough]);
 
   if (reduceMotion) {
@@ -130,7 +125,6 @@ export function ScrollScrubVideo({
 
   return (
     <video
-      // Remounting on a width change is what makes the browser pick up the other source.
       key={wideEnough ? "wide" : "compact"}
       ref={videoRef}
       aria-hidden="true"
