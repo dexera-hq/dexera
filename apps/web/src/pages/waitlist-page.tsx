@@ -160,13 +160,13 @@ export function WaitlistPage() {
           <div className="flex items-center gap-6">
             <a
               href="#join"
-              className="font-mono text-[10px] tracking-[0.12em] text-white/80 transition-colors hover:text-white"
+              className="hidden font-mono text-[10px] whitespace-nowrap tracking-[0.12em] text-white/80 transition-colors hover:text-white sm:inline"
             >
               {m.waitlist_join()}
             </a>
             <a
               href={localizeHref("/sign-in")}
-              className="font-mono text-[10px] tracking-[0.12em] text-white/80 transition-colors hover:text-white"
+              className="font-mono text-[10px] whitespace-nowrap tracking-[0.12em] text-white/80 transition-colors hover:text-white"
             >
               {m.waitlist_member_sign_in()}
             </a>
