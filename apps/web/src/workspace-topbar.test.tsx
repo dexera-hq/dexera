@@ -1,0 +1,85 @@
+import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { WorkspaceLayout } from "./components/workspace-layout";
+import { overwriteGetLocale } from "./paraglide/runtime.js";
+
+const useAccessMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/access-context", () => ({ useAccess: useAccessMock }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/components/workspace-sidebar", () => ({
+  WorkspaceSidebar: () => <aside aria-label="Workspace navigation" />,
+}));
+
+function mockUser(name: string, email = "member@example.com") {
+  useAccessMock.mockReturnValue({
+    loading: false,
+    waitlistEnabled: true,
+    user: {
+      id: "member-1",
+      name,
+      email,
+      role: "member",
+      accessStatus: "active",
+      locale: "en",
+    },
+    refresh: vi.fn(),
+  });
+}
+
+function renderWorkspace(path = "/app") {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route element={<WorkspaceLayout />}>
+          <Route path="/app" element={<h1>Workspace home</h1>} />
+          <Route path="/app/admin" element={<h1>Workspace admin</h1>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe("workspace topbar", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    overwriteGetLocale(() => "en");
+    mockUser("Marcel Kargul");
+  });
+
+  it.each([
+    ["/app", "Workspace home"],
+    ["/app/admin", "Workspace admin"],
+  ])("renders above the protected route at %s", (path, routeHeading) => {
+    renderWorkspace(path);
+
+    expect(screen.getByRole("banner", { name: "Workspace toolbar" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: routeHeading })).toBeInTheDocument();
+  });
+
+  it("matches the Pencil profile and responsive mobile controls", () => {
+    renderWorkspace();
+
+    const topbar = screen.getByRole("banner", { name: "Workspace toolbar" });
+    const profile = within(topbar).getByLabelText("User profile for Marcel Kargul");
+    const name = within(profile).getByText("Marcel Kargul");
+
+    expect(within(topbar).getByRole("status", { name: "Notifications" })).toBeInTheDocument();
+    expect(within(profile).getByText("MK")).toBeInTheDocument();
+    expect(name).toHaveClass("hidden", "sm:inline");
+    expect(within(topbar).getByRole("button", { name: "Open workspace navigation" })).toHaveClass(
+      "md:hidden",
+    );
+  });
+
+  it("falls back to the email username when the display name is empty", () => {
+    mockUser(" ", "fallback.user@example.com");
+    renderWorkspace();
+
+    const topbar = screen.getByRole("banner", { name: "Workspace toolbar" });
+    expect(within(topbar).getByText("FU")).toBeInTheDocument();
+    expect(within(topbar).getByText("fallback.user@example.com")).toBeInTheDocument();
+  });
+});
