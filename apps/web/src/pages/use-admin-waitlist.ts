@@ -119,6 +119,7 @@ export function useAdminWaitlist() {
   );
 
   const loadMore = useCallback((cursor: string) => load(cursor, true), [load]);
+  const reload = useCallback(() => load(), [load]);
 
   function changeStatus(nextStatus: StatusFilter) {
     setSelectedIds([]);
@@ -144,6 +145,7 @@ export function useAdminWaitlist() {
     action,
     bulkAction,
     loadMore,
+    reload,
     changeStatus,
     changeSearch,
   };

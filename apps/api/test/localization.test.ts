@@ -1,4 +1,4 @@
-import { accessInvitation, createDatabase, eq, user } from "@dexera/db";
+import { accessInvitation, createDatabase, eq, user, waitlistEntry } from "@dexera/db";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -28,7 +28,10 @@ describe("localized invitations", () => {
 
     await expect(
       db.query.accessInvitation.findFirst({ where: eq(accessInvitation.id, invitation.id) }),
-    ).resolves.toMatchObject({ locale: "fr" });
+    ).resolves.toMatchObject({ locale: "fr", waitlistEntryId: expect.any(String) });
+    await expect(
+      db.query.waitlistEntry.findFirst({ where: eq(waitlistEntry.email, invitation.email) }),
+    ).resolves.toMatchObject({ locale: "fr", status: "invited" });
     await accessInvitationEmail(
       env,
       invitation.email,

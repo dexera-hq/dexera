@@ -8,7 +8,7 @@ import { humanizeError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
 import { getLocale, m } from "@/lib/i18n";
 
-export function useAdminInvite() {
+export function useAdminInvite(onSuccess?: () => void | Promise<void>) {
   const [email, setEmailState] = useState("");
   const [state, setState] = useState<ButtonState>("idle");
   const [error, setError] = useState("");
@@ -37,6 +37,7 @@ export function useAdminInvite() {
       setState("success");
       setEmailState("");
       toast.success(m.admin_invitation_sent());
+      await onSuccess?.();
     } catch (requestError) {
       const description = humanizeError(requestError);
       setState("error");
