@@ -42,7 +42,7 @@ export function MarketSearch() {
             size="icon-lg"
             aria-label={m.sidebar_search_markets()}
             onClick={focusSearch}
-            className="size-10 rounded-lg border-[#e1e4e9] bg-white text-[#6f7886] shadow-none"
+            className="mx-auto size-10 rounded-lg border-[#e1e4e9] bg-white text-[#6f7886] shadow-none"
           >
             <Search aria-hidden="true" className="size-[17px]" />
           </Button>

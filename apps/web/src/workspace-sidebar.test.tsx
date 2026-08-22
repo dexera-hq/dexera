@@ -104,6 +104,23 @@ describe("workspace sidebar", () => {
     );
   });
 
+  it("collapses and expands the Markets category", () => {
+    renderApp();
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Markets" }));
+
+    expect(screen.queryByRole("button", { name: "Stocks" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Expand Markets" }));
+    expect(screen.getByRole("button", { name: "Stocks" })).toBeInTheDocument();
+  });
+
+  it("centers the search control in the collapsed sidebar", () => {
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+
+    expect(screen.getByRole("button", { name: "Search markets" })).toHaveClass("mx-auto");
+  });
+
   it("signs out and refreshes access state", async () => {
     renderApp();
 

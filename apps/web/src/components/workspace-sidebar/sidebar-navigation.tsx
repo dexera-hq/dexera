@@ -12,9 +12,10 @@ import {
   Star,
   type LucideIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   SidebarMenu,
   SidebarMenuBadge,
@@ -74,12 +75,27 @@ function DestinationButton({
   );
 }
 
-function SectionHeading({ children, chevron = false }: { children: ReactNode; chevron?: boolean }) {
+function SectionHeading({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-[25px] items-center justify-between px-2 text-[11px] font-semibold tracking-[0.4px] text-[#8a92a0]">
       <span>{children}</span>
-      {chevron ? <ChevronDown aria-hidden="true" className="size-3.5 text-[#929aa7]" /> : null}
     </div>
+  );
+}
+
+function MarketsHeading({ open }: { open: boolean }) {
+  return (
+    <CollapsibleTrigger
+      type="button"
+      aria-label={open ? m.sidebar_collapse_markets() : m.sidebar_expand_markets()}
+      className="group flex h-[25px] w-full items-center justify-between rounded px-2 text-[11px] font-semibold tracking-[0.4px] text-[#8a92a0] outline-none hover:bg-white/70 focus-visible:ring-2 focus-visible:ring-[#1463ff]/40"
+    >
+      <span>{m.sidebar_markets()}</span>
+      <ChevronDown
+        aria-hidden="true"
+        className="size-3.5 text-[#929aa7] transition-transform group-data-[state=closed]:-rotate-90"
+      />
+    </CollapsibleTrigger>
   );
 }
 
@@ -101,10 +117,11 @@ function NavigationDivider() {
 export function MarketNavigation() {
   const location = useLocation();
   const expanded = useSidebarExpanded();
+  const [marketsOpen, setMarketsOpen] = useState(true);
   const groups: Array<{
     heading: string;
     destinations: SidebarDestination[];
-    chevron?: boolean;
+    collapsible?: boolean;
   }> = [
     {
       heading: m.sidebar_discover(),
@@ -124,7 +141,7 @@ export function MarketNavigation() {
     },
     {
       heading: m.sidebar_markets(),
-      chevron: true,
+      collapsible: true,
       destinations: [
         { icon: ChartCandlestick, label: m.sidebar_stocks() },
         { icon: Bitcoin, label: m.sidebar_crypto() },
@@ -139,12 +156,8 @@ export function MarketNavigation() {
       aria-label={m.sidebar_markets_navigation()}
       className={cn("flex flex-col", expanded ? "px-2" : "items-center gap-1 px-4")}
     >
-      {groups.map((group, groupIndex) => (
-        <div key={group.heading} className="contents">
-          {groupIndex > 0 ? <NavigationDivider /> : null}
-          {expanded ? (
-            <SectionHeading chevron={group.chevron ?? false}>{group.heading}</SectionHeading>
-          ) : null}
+      {groups.map((group, groupIndex) => {
+        const destinations = (
           <SidebarMenu className="gap-0 group-data-[collapsible=icon]:gap-1">
             {group.destinations.map((destination, destinationIndex) => (
               <DestinationButton
@@ -154,8 +167,31 @@ export function MarketNavigation() {
               />
             ))}
           </SidebarMenu>
-        </div>
-      ))}
+        );
+
+        if (group.collapsible) {
+          return (
+            <Collapsible
+              key={group.heading}
+              open={expanded ? marketsOpen : true}
+              onOpenChange={setMarketsOpen}
+              className="contents"
+            >
+              <NavigationDivider />
+              {expanded ? <MarketsHeading open={marketsOpen} /> : null}
+              <CollapsibleContent className="contents">{destinations}</CollapsibleContent>
+            </Collapsible>
+          );
+        }
+
+        return (
+          <div key={group.heading} className="contents">
+            {groupIndex > 0 ? <NavigationDivider /> : null}
+            {expanded ? <SectionHeading>{group.heading}</SectionHeading> : null}
+            {destinations}
+          </div>
+        );
+      })}
     </nav>
   );
 }

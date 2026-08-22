@@ -186,6 +186,8 @@
   "sidebar_price_alerts": "Price Alerts",
   "sidebar_daily_briefing": "Daily Briefing",
   "sidebar_markets": "MARKETS",
+  "sidebar_collapse_markets": "Collapse Markets",
+  "sidebar_expand_markets": "Expand Markets",
   "sidebar_stocks": "Stocks",
   "sidebar_crypto": "Crypto",
   "sidebar_forex": "Forex",
