@@ -7,6 +7,8 @@ import { apiUrl } from "./lib/api";
 import { getLocale, localizeHref } from "./lib/i18n";
 import { WaitlistPage } from "./pages/waitlist-page";
 
+import "@fontsource/barlow-condensed/700.css";
+import "@fontsource/barlow-condensed/800.css";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/inter";
 
