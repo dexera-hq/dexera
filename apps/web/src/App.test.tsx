@@ -150,6 +150,7 @@ describe("App", () => {
     renderRoute("/app");
 
     expect(screen.getByRole("complementary", { name: "Workspace navigation" })).toBeInTheDocument();
+    expect(screen.getByRole("banner", { name: "Workspace toolbar" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Market Pulse" })).toHaveAttribute(
       "data-active",
       "true",
@@ -163,6 +164,7 @@ describe("App", () => {
     renderRoute("/app/admin");
 
     expect(await screen.findByRole("heading", { name: "Waitlist access" })).toBeInTheDocument();
+    expect(screen.getByRole("banner", { name: "Workspace toolbar" })).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Workspace navigation" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Access admin" })).toHaveAttribute(
       "aria-current",

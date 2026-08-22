@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
-import { m } from "@/lib/i18n";
+import { WorkspaceTopbar } from "@/components/workspace-topbar";
 
 const SIDEBAR_STORAGE_KEY = "dexera.sidebar.collapsed";
 
@@ -30,12 +30,14 @@ export function WorkspaceLayout() {
   return (
     <SidebarProvider open={open} onOpenChange={updateOpen}>
       <WorkspaceSidebar />
-      <SidebarInset id="workspace-content" className="min-w-0 bg-[#f5f5f2]">
-        <SidebarTrigger
-          aria-label={m.sidebar_mobile_open()}
-          className="fixed left-3 top-3 z-40 border border-[#e1e4e9] bg-white text-[#606977] shadow-sm md:hidden"
-        />
-        <Outlet />
+      <SidebarInset
+        id="workspace-content"
+        className="h-dvh min-h-0 min-w-0 overflow-hidden bg-[#f5f5f2]"
+      >
+        <WorkspaceTopbar />
+        <div className="min-h-0 flex-1 overflow-auto lg:overflow-hidden">
+          <Outlet />
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );

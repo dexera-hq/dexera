@@ -11,7 +11,7 @@ export function AdminPage() {
   const invitation = useAdminInvite();
 
   return (
-    <div className="flex min-h-dvh flex-col gap-4 overflow-visible bg-background px-4 py-6 text-foreground sm:px-6 lg:h-dvh lg:overflow-hidden lg:px-8">
+    <div className="flex min-h-full flex-col gap-4 overflow-visible bg-background px-4 py-6 text-foreground sm:px-6 lg:h-full lg:min-h-0 lg:overflow-hidden lg:px-8">
       <h1 className="sr-only">{m.admin_title()}</h1>
       <AdminSummary
         counts={waitlist.counts}
