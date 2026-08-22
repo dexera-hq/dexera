@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import type { ButtonState } from "@/components/motion/button";
+import type { ButtonState } from "@/components/stateful-button";
 import { useAccess } from "@/lib/access-context";
 import { apiFetch } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link } from "react-router-dom";
 
 import { ScrollScrubVideo } from "@/components/scroll-scrub-video";
+import { Button } from "@/components/ui/button";
 import { localizeHref, m } from "@/lib/i18n";
 
 import { WaitlistContent } from "./waitlist-content";
@@ -18,7 +19,7 @@ export function WaitlistPage() {
   }, []);
 
   return (
-    <main className="relative bg-black text-[#f5f5f2]">
+    <main className="dark relative bg-black text-[#f5f5f2]">
       <div aria-hidden="true" className="pointer-events-none fixed inset-0">
         <ScrollScrubVideo
           src="/media/dexera-seedance.mp4"
@@ -41,18 +42,22 @@ export function WaitlistPage() {
             DEXERA
           </Link>
           <div className="flex items-center gap-6">
-            <a
-              href="#join"
-              className="hidden font-mono text-[10px] whitespace-nowrap tracking-[0.12em] text-white/80 transition-colors hover:text-white sm:inline"
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="hidden font-mono text-[10px] tracking-[0.12em] sm:inline-flex"
             >
-              {m.waitlist_join()}
-            </a>
-            <a
-              href={localizeHref("/sign-in")}
-              className="font-mono text-[10px] whitespace-nowrap tracking-[0.12em] text-white/80 transition-colors hover:text-white"
+              <a href="#join">{m.waitlist_join()}</a>
+            </Button>
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="font-mono text-[10px] tracking-[0.12em]"
             >
-              {m.waitlist_member_sign_in()}
-            </a>
+              <a href={localizeHref("/sign-in")}>{m.waitlist_member_sign_in()}</a>
+            </Button>
           </div>
         </nav>
 

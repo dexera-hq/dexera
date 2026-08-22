@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import { App } from "./App";
+import { MotionProvider } from "./components/motion-provider";
 import { AccessProvider } from "./lib/access-context";
 import { getLocale } from "./lib/i18n";
 import { redirectToPreferredLocale } from "./lib/locale-bootstrap";
@@ -27,7 +28,9 @@ if (!(await redirectToPreferredLocale())) {
     <StrictMode>
       <BrowserRouter basename={`/${getLocale()}`}>
         <AccessProvider>
-          <App />
+          <MotionProvider>
+            <App />
+          </MotionProvider>
         </AccessProvider>
       </BrowserRouter>
     </StrictMode>,

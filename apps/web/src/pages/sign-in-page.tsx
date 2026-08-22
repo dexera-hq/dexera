@@ -2,15 +2,14 @@ import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
-import {
-  AuthHeading,
-  AuthShell,
-  authInputClassNames,
-  GoogleAuthButton,
-} from "@/components/auth-shell";
-import { Button, StatefulButton, type ButtonState } from "@/components/motion/button";
-import { Checkbox } from "@/components/motion/checkbox";
-import { Input } from "@/components/motion/input";
+import { AnimatedMessage } from "@/components/animated-message";
+import { AuthHeading, AuthShell, GoogleAuthButton } from "@/components/auth-shell";
+import { FormField } from "@/components/form-field";
+import { StatefulButton, type ButtonState } from "@/components/stateful-button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access-context";
 import { authClient } from "@/lib/auth-client";
 import { humanizeAuthError } from "@/lib/errors";
@@ -95,58 +94,61 @@ export function SignInPage() {
           description={m.sign_in_description()}
         />
         <GoogleAuthButton state={googleState} onClick={() => void continueWithGoogle()} />
-        {message ? (
-          <p role="alert" className="text-[13px] text-destructive">
-            {message}
-          </p>
-        ) : null}
-        <Input
-          label={m.auth_email()}
-          type="email"
-          autoComplete="email"
-          placeholder={m.auth_email_placeholder()}
-          value={email}
-          onChange={(value) => {
-            setEmail(value);
-            setErrors((current) => ({ ...current, email: "" }));
-            if (state === "error") setState("idle");
-          }}
-          error={errors.email}
-          classNames={authInputClassNames}
-          required
-        />
-        <Input
-          label={m.auth_password()}
-          type={showPassword ? "text" : "password"}
-          autoComplete="current-password"
-          placeholder={m.auth_password_placeholder()}
-          value={password}
-          onChange={(value) => {
-            setPassword(value);
-            setErrors((current) => ({ ...current, password: "" }));
-            if (state === "error") setState("idle");
-          }}
-          error={errors.password}
-          classNames={authInputClassNames}
-          rightIcon={
-            <Button
-              variant="ghost"
-              size="icon"
+        <AnimatedMessage role="alert" className="text-destructive">
+          {message}
+        </AnimatedMessage>
+        <FormField id="sign-in-email" label={m.auth_email()} error={errors.email}>
+          <Input
+            id="sign-in-email"
+            type="email"
+            autoComplete="email"
+            placeholder={m.auth_email_placeholder()}
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setErrors((current) => ({ ...current, email: "" }));
+              if (state === "error") setState("idle");
+            }}
+            aria-invalid={Boolean(errors.email) || undefined}
+            aria-describedby={errors.email ? "sign-in-email-error" : undefined}
+            required
+          />
+        </FormField>
+        <FormField id="sign-in-password" label={m.auth_password()} error={errors.password}>
+          <InputGroup>
+            <InputGroupInput
+              id="sign-in-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder={m.auth_password_placeholder()}
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setErrors((current) => ({ ...current, password: "" }));
+                if (state === "error") setState("idle");
+              }}
+              aria-invalid={Boolean(errors.password) || undefined}
+              aria-describedby={errors.password ? "sign-in-password-error" : undefined}
+              required
+            />
+            <InputGroupButton
               onClick={() => setShowPassword((current) => !current)}
               aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
-              className="size-11 rounded-none"
+              size="icon-sm"
             >
               {showPassword ? <EyeOff /> : <Eye />}
-            </Button>
-          }
-          required
-        />
+            </InputGroupButton>
+          </InputGroup>
+        </FormField>
         <div className="flex items-center justify-between text-[13px]">
-          <Checkbox
-            checked={rememberMe}
-            onCheckedChange={setRememberMe}
-            label={m.sign_in_remember()}
-          />
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="remember-me"
+              checked={rememberMe}
+              onCheckedChange={(checked) => setRememberMe(checked === true)}
+            />
+            <Label htmlFor="remember-me">{m.sign_in_remember()}</Label>
+          </div>
           <Link to="/forgot-password" className="font-semibold hover:underline">
             {m.sign_in_forgot()}
           </Link>
@@ -158,7 +160,8 @@ export function SignInPage() {
           successText={m.sign_in_success()}
           errorText={m.common_retry()}
           icon={<ArrowRight className="size-4" />}
-          className="h-14 w-full bg-[#050505] text-[14px] text-[#f5f5f2]"
+          size="lg"
+          className="w-full"
         >
           {m.sign_in_action()}
         </StatefulButton>

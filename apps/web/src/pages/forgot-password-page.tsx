@@ -1,9 +1,11 @@
 import { ArrowRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
-import { AuthHeading, AuthShell, authInputClassNames } from "@/components/auth-shell";
-import { StatefulButton, type ButtonState } from "@/components/motion/button";
-import { Input } from "@/components/motion/input";
+import { AnimatedMessage } from "@/components/animated-message";
+import { AuthHeading, AuthShell } from "@/components/auth-shell";
+import { FormField } from "@/components/form-field";
+import { StatefulButton, type ButtonState } from "@/components/stateful-button";
+import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
 import { isValidEmail } from "@/lib/forms";
 import { localizeHref, m } from "@/lib/i18n";
@@ -46,28 +48,28 @@ export function ForgotPasswordPage() {
           title={m.forgot_title()}
           description={m.forgot_description()}
         />
-        <Input
-          label={m.auth_email()}
-          type="email"
-          autoComplete="email"
-          placeholder={m.auth_email_placeholder()}
-          value={email}
-          onChange={(value) => {
-            setEmail(value);
-            setEmailError("");
-            if (state === "error") setState("idle");
-          }}
-          error={emailError}
-          classNames={authInputClassNames}
-        />
-        {message ? (
-          <p
-            role={state === "error" ? "alert" : "status"}
-            className={`text-[13px] ${state === "error" ? "text-destructive" : "text-[#6d6d67]"}`}
-          >
-            {message}
-          </p>
-        ) : null}
+        <FormField id="forgot-email" label={m.auth_email()} error={emailError}>
+          <Input
+            id="forgot-email"
+            type="email"
+            autoComplete="email"
+            placeholder={m.auth_email_placeholder()}
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setEmailError("");
+              if (state === "error") setState("idle");
+            }}
+            aria-invalid={Boolean(emailError) || undefined}
+            aria-describedby={emailError ? "forgot-email-error" : undefined}
+          />
+        </FormField>
+        <AnimatedMessage
+          role={state === "error" ? "alert" : "status"}
+          className={state === "error" ? "text-destructive" : undefined}
+        >
+          {message}
+        </AnimatedMessage>
         <StatefulButton
           type="submit"
           state={state}
@@ -75,7 +77,8 @@ export function ForgotPasswordPage() {
           successText={m.forgot_success()}
           errorText={m.common_retry()}
           icon={<ArrowRight className="size-4" />}
-          className="h-14 w-full bg-[#050505] text-[#f5f5f2]"
+          size="lg"
+          className="w-full"
         >
           {m.forgot_action()}
         </StatefulButton>

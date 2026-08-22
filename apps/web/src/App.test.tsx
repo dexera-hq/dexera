@@ -8,8 +8,10 @@ import { overwriteGetLocale } from "./paraglide/runtime.js";
 const useAccessMock = vi.hoisted(() => vi.fn());
 const useReducedMotionMock = vi.hoisted(() => vi.fn(() => false));
 const signInSocialMock = vi.hoisted(() => vi.fn());
+const apiFetchMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/access-context", () => ({ useAccess: useAccessMock }));
+vi.mock("@/lib/api", () => ({ apiFetch: apiFetchMock }));
 vi.mock("motion/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("motion/react")>()),
   useReducedMotion: useReducedMotionMock,
@@ -48,6 +50,22 @@ function mockViewportWidth(wide: boolean) {
   });
 }
 
+function mockActiveUser(role: "member" | "admin" = "member") {
+  useAccessMock.mockReturnValue({
+    loading: false,
+    waitlistEnabled: true,
+    user: {
+      id: `${role}-1`,
+      name: role,
+      email: `${role}@example.com`,
+      role,
+      accessStatus: "active",
+      locale: "en",
+    },
+    refresh: vi.fn(),
+  });
+}
+
 describe("App", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -57,6 +75,7 @@ describe("App", () => {
       data: { url: "https://accounts.google.com" },
       error: null,
     });
+    apiFetchMock.mockResolvedValue({ items: [], counts: {}, nextCursor: null });
     overwriteGetLocale(() => "en");
     useAccessMock.mockReturnValue({
       loading: false,
@@ -121,8 +140,33 @@ describe("App", () => {
 
     const email = screen.getByRole("textbox", { name: "Email address" });
     expect(email).toHaveAttribute("aria-invalid", "true");
-    expect(email.closest("[data-state]")).toHaveAttribute("data-state", "error");
+    expect(email).toHaveAttribute("aria-describedby", "sign-in-email-error");
     expect(screen.getByText("Enter a valid email address.")).toHaveAttribute("role", "alert");
+  });
+
+  it("renders the protected app without a sidebar or replacement shell", () => {
+    mockActiveUser();
+    const { container } = renderRoute("/app");
+
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  });
+
+  it("renders the admin waitlist directly for administrators", async () => {
+    mockActiveUser("admin");
+    renderRoute("/admin/waitlist");
+
+    expect(await screen.findByRole("heading", { name: "Waitlist access" })).toBeVisible();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  });
+
+  it("keeps members out of the admin waitlist", async () => {
+    mockActiveUser();
+    renderRoute("/admin/waitlist");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Waitlist access" })).not.toBeInTheDocument(),
+    );
   });
 
   it("renders the waitlist and validation in French", () => {

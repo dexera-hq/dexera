@@ -1,5 +1,6 @@
 import { ArrowDown } from "lucide-react";
 
+import { Reveal, RevealSection } from "@/components/reveal";
 import { m } from "@/lib/i18n";
 
 const SECTIONS = [
@@ -83,7 +84,7 @@ export function WaitlistContent() {
   return (
     <>
       <section className={`${WAITLIST_SECTION_GRID} min-h-[calc(100dvh-6rem)]`}>
-        <div className="lg:col-span-7">
+        <Reveal className="lg:col-span-7">
           <WaitlistEyebrow label={m.waitlist_eyebrow()} />
           <h1 className="font-condensed text-[clamp(2.9rem,6.1vw,6rem)] font-extrabold uppercase leading-[0.86] tracking-[-0.015em]">
             {m.waitlist_title_line_one()}
@@ -97,21 +98,23 @@ export function WaitlistContent() {
             <ArrowDown className="size-4" />
             {m.waitlist_scroll_cue()}
           </div>
-        </div>
-        <p className="max-w-[520px] text-[17px] leading-relaxed text-white/90 sm:text-[19px] lg:col-span-4 lg:col-start-9 lg:pt-[9vh]">
-          {m.waitlist_description()}
-        </p>
+        </Reveal>
+        <Reveal className="max-w-[520px] lg:col-span-4 lg:col-start-9 lg:pt-[9vh]" delay={0.12}>
+          <p className="text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
+            {m.waitlist_description()}
+          </p>
+        </Reveal>
       </section>
 
       {SECTIONS.map((section) => (
-        <section key={section.key} className={WAITLIST_SECTION_GRID}>
+        <RevealSection key={section.key} className={WAITLIST_SECTION_GRID}>
           <WaitlistPanel
             placement={section.placement}
             label={section.label()}
             heading={section.heading()}
             body={section.body()}
           />
-        </section>
+        </RevealSection>
       ))}
     </>
   );

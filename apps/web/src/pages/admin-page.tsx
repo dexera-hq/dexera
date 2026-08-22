@@ -1,10 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 
-import {
-  AnimatedToastStack,
-  useAnimatedToastStack,
-} from "@/components/motion/animated-toast-stack";
-import type { ButtonState } from "@/components/motion/button";
+import type { ButtonState } from "@/components/stateful-button";
+import { Toaster } from "@/components/ui/sonner";
 import { apiFetch } from "@/lib/api";
 import { humanizeError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
@@ -22,8 +20,6 @@ import type {
 import { AdminWaitlistTable } from "./admin-waitlist-table";
 
 export function AdminPage() {
-  const toast = useAnimatedToastStack({ limit: 4 });
-  const { showToast } = toast;
   const [rows, setRows] = useState<WaitlistRow[]>([]);
   const [counts, setCounts] = useState<Partial<Record<Status, number>>>({});
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -59,11 +55,7 @@ export function AdminPage() {
         setNextCursor(result.nextCursor);
       } catch (error) {
         if (!(error instanceof Error && error.name === "AbortError")) {
-          showToast({
-            title: m.admin_load_failed(),
-            description: humanizeError(error),
-            status: "error",
-          });
+          toast.error(m.admin_load_failed(), { description: humanizeError(error) });
         }
       } finally {
         if (requestController.current === controller) {
@@ -73,7 +65,7 @@ export function AdminPage() {
         if (append) loadingMore.current = false;
       }
     },
-    [search, showToast, status],
+    [search, status],
   );
 
   useEffect(() => {
@@ -89,19 +81,15 @@ export function AdminPage() {
       setBusyId(id);
       try {
         await apiFetch(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
-        showToast({ title: m.admin_access_updated(), status: "success" });
+        toast.success(m.admin_access_updated());
         await load();
       } catch (error) {
-        showToast({
-          title: m.admin_action_failed(),
-          description: humanizeError(error),
-          status: "error",
-        });
+        toast.error(m.admin_action_failed(), { description: humanizeError(error) });
       } finally {
         setBusyId(null);
       }
     },
-    [load, showToast],
+    [load],
   );
 
   async function sendDirectInvite(event: FormEvent) {
@@ -120,15 +108,11 @@ export function AdminPage() {
       });
       setInviteState("success");
       setInviteEmail("");
-      showToast({ title: m.admin_invitation_sent(), status: "success" });
+      toast.success(m.admin_invitation_sent());
     } catch (error) {
       setInviteState("error");
       setInviteError(humanizeError(error));
-      showToast({
-        title: m.admin_invitation_failed(),
-        description: humanizeError(error),
-        status: "error",
-      });
+      toast.error(m.admin_invitation_failed(), { description: humanizeError(error) });
     }
   }
 
@@ -162,13 +146,7 @@ export function AdminPage() {
         loadMore={(cursor) => load(cursor, true)}
         action={action}
       />
-      <AnimatedToastStack
-        toasts={toast.toasts}
-        onDismiss={toast.dismissToast}
-        position="bottom-right"
-        fixed
-        classNames={{ surface: "rounded-none border-[#d8d8d2] bg-white" }}
-      />
+      <Toaster position="bottom-right" visibleToasts={4} />
     </div>
   );
 }
