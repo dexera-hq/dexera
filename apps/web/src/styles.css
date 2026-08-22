@@ -46,7 +46,6 @@
   --color-ring: var(--ring);
   --font-sans: "Inter Variable", sans-serif;
   --font-display: "Geist Variable", sans-serif;
-  /* Landing display face: condensed, heavy, set uppercase at large sizes. */
   --font-condensed: "Barlow Condensed", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-mono: "IBM Plex Mono", monospace;
 }

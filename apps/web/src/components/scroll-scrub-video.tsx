@@ -22,6 +22,23 @@ function pageProgress() {
   return Math.min(1, Math.max(0, window.scrollY / scrollable));
 }
 
+function ResponsiveStill({
+  className,
+  compactSrc,
+  src,
+}: {
+  className: string | undefined;
+  compactSrc: string;
+  src: string;
+}) {
+  return (
+    <picture className={className}>
+      <source media={`(min-width: ${SCRUB_MIN_WIDTH}px)`} srcSet={src} />
+      <img src={compactSrc} alt="" className="size-full object-cover" />
+    </picture>
+  );
+}
+
 export function ScrollScrubVideo({
   className,
   src,
@@ -32,7 +49,7 @@ export function ScrollScrubVideo({
 }: ScrollScrubVideoProps) {
   const reduceMotion = useReducedMotion();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [wideEnough, setWideEnough] = useState(false);
+  const [wideEnough, setWideEnough] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return undefined;
@@ -43,7 +60,7 @@ export function ScrollScrubVideo({
     return () => query.removeEventListener("change", sync);
   }, []);
 
-  const scrubbable = !reduceMotion;
+  const scrubbable = !reduceMotion && wideEnough !== null;
   const shared = `${className ?? ""} object-cover`;
 
   useEffect(() => {
@@ -120,7 +137,11 @@ export function ScrollScrubVideo({
   }, [scrubbable, wideEnough]);
 
   if (reduceMotion) {
-    return <img src={still} alt="" aria-hidden="true" className={shared} />;
+    return <ResponsiveStill className={className} compactSrc={compactPoster} src={still} />;
+  }
+
+  if (wideEnough === null) {
+    return <ResponsiveStill className={className} compactSrc={compactPoster} src={poster} />;
   }
 
   return (

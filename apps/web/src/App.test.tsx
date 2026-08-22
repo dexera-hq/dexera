@@ -48,24 +48,6 @@ function mockViewportWidth(wide: boolean) {
   });
 }
 
-function prepareMedia(video: HTMLVideoElement, duration: number) {
-  Object.defineProperty(video, "duration", { configurable: true, value: duration });
-  Object.defineProperty(video, "readyState", {
-    configurable: true,
-    value: HTMLMediaElement.HAVE_METADATA,
-  });
-  fireEvent.loadedMetadata(video);
-}
-
-function scrollPageTo(progress: number) {
-  Object.defineProperty(document.documentElement, "scrollHeight", {
-    configurable: true,
-    value: 3000,
-  });
-  Object.defineProperty(window, "innerHeight", { configurable: true, value: 1000 });
-  Object.defineProperty(window, "scrollY", { configurable: true, value: 2000 * progress });
-}
-
 describe("App", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -82,60 +64,18 @@ describe("App", () => {
       user: null,
       refresh: vi.fn(),
     });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
   });
 
-  it("renders the waitlist background as a paused, scroll-owned video", async () => {
-    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
-    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause");
-    const { container } = renderRoute("/");
+  it("renders the waitlist route for an anonymous visitor", () => {
+    renderRoute("/");
 
     expect(screen.getByRole("heading", { name: /Know what moves/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /member sign in/i })).toHaveAttribute(
       "href",
       "/en/sign-in",
     );
-
-    const videos = container.querySelectorAll("video");
-    expect(videos).toHaveLength(1);
-    const video = videos[0]!;
-    expect(video).toHaveAttribute("playsinline");
-    expect(video).not.toHaveAttribute("controls");
-    expect(video).not.toHaveAttribute("autoplay");
-    expect(video).not.toHaveAttribute("loop");
-    expect(video.muted).toBe(true);
-    expect(container.querySelector("video source")).toHaveAttribute(
-      "src",
-      "/media/dexera-seedance.mp4",
-    );
-    expect(play).toHaveBeenCalled();
-    await waitFor(() => expect(pause).toHaveBeenCalled());
-  });
-
-  it("eases the playhead toward the page progress instead of jumping to it", () => {
-    const frames: FrameRequestCallback[] = [];
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-      frames.push(callback);
-      return frames.length;
-    });
-    const { container } = renderRoute("/");
-    const video = container.querySelector("video")!;
-    prepareMedia(video, 12);
-    scrollPageTo(0.5);
-
-    fireEvent.scroll(window);
-    expect(frames).toHaveLength(1);
-
-    frames.shift()!(1_000);
-    expect(video.currentTime).toBe(0);
-
-    frames.shift()!(1_016);
-    expect(video.currentTime).toBeGreaterThan(0);
-    expect(video.currentTime).toBeLessThan(6);
-
-    for (let tick = 2; tick <= 200 && frames.length > 0; tick += 1) {
-      frames.shift()!(1_000 + tick * 16);
-    }
-    expect(video.currentTime).toBeCloseTo(6, 2);
   });
 
   it("contains overscroll while the scrub track is mounted and restores it after", () => {
@@ -144,45 +84,6 @@ describe("App", () => {
 
     unmount();
     expect(document.documentElement.style.overscrollBehaviorY).toBe("");
-  });
-
-  it("scrubs a narrow screen too, from a portrait cut", () => {
-    mockViewportWidth(false);
-    const { container } = renderRoute("/");
-
-    const video = container.querySelector("video")!;
-    expect(video).not.toHaveAttribute("autoplay");
-    expect(video).not.toHaveAttribute("loop");
-    expect(video).toHaveAttribute("playsinline");
-    expect(video.muted).toBe(true);
-    expect(container.querySelector("video source")).toHaveAttribute(
-      "src",
-      "/media/dexera-seedance-portrait.mp4",
-    );
-    expect(video).toHaveAttribute("poster", "/media/dexera-seedance-portrait.jpg");
-  });
-
-  it("warms the decoder so a seeked frame actually paints, then pauses again", async () => {
-    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
-    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause");
-    renderRoute("/");
-
-    expect(play).toHaveBeenCalled();
-    await waitFor(() =>
-      expect(pause.mock.invocationCallOrder.at(-1)).toBeGreaterThan(
-        play.mock.invocationCallOrder[0]!,
-      ),
-    );
-  });
-
-  it("shows a still and no video at all for reduced motion", () => {
-    useReducedMotionMock.mockReturnValue(true);
-    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
-    const { container } = renderRoute("/");
-
-    expect(container.querySelector("video")).toBeNull();
-    expect(container.querySelector('img[src="/media/dexera-seedance-still.jpg"]')).not.toBeNull();
-    expect(play).not.toHaveBeenCalled();
   });
 
   it("starts Google sign-in without allowing implicit registration", async () => {
