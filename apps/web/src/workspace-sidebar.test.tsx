@@ -138,6 +138,17 @@ describe("workspace sidebar", () => {
     expect(screen.getByRole("button", { name: "Search markets" })).toHaveClass("mx-auto");
   });
 
+  it("aligns the desktop sidebar separator with the workspace topbar", () => {
+    renderApp();
+
+    expect(document.querySelector("[data-slot='workspace-sidebar-topbar']")).toHaveClass(
+      "h-(--workspace-topbar-height)",
+    );
+    expect(screen.getByRole("banner", { name: "Workspace toolbar" })).toHaveClass(
+      "h-(--workspace-topbar-height)",
+    );
+  });
+
   it("signs out and refreshes access state", async () => {
     renderApp();
 

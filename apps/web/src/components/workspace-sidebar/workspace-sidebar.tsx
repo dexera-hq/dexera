@@ -27,9 +27,16 @@ export function WorkspaceSidebar() {
       className="border-r border-[#e2e5ea] bg-[#f6f7f9] text-[#1d2433]"
     >
       <aside aria-label={m.sidebar_navigation()} className="contents">
-        <SidebarHeader className="gap-2 px-0 pb-0 pt-3">
-          <SidebarAccount />
-          <SidebarSeparator className="mx-0 w-full bg-[#e3e6ea]" />
+        <SidebarHeader className="gap-2 p-0">
+          <div
+            data-slot="workspace-sidebar-topbar"
+            className="flex h-(--workspace-topbar-height) shrink-0 flex-col"
+          >
+            <div className="flex min-h-0 flex-1 flex-col justify-center">
+              <SidebarAccount />
+            </div>
+            <SidebarSeparator className="mx-0 w-full bg-[#e3e6ea]" />
+          </div>
           <MarketSearch />
         </SidebarHeader>
         <SidebarContent className="gap-0 overflow-hidden">

@@ -74,6 +74,21 @@ describe("workspace topbar", () => {
     );
   });
 
+  it("aligns the mobile sidebar trigger and topbar icons in one control row", () => {
+    renderWorkspace();
+
+    const topbar = screen.getByRole("banner", { name: "Workspace toolbar" });
+    const controls = topbar.querySelector("[data-slot='workspace-topbar-controls']");
+    const trigger = within(topbar).getByRole("button", { name: "Open workspace navigation" });
+    const notifications = within(topbar).getByRole("status", { name: "Notifications" });
+    const profile = within(topbar).getByLabelText("User profile for Marcel Kargul");
+
+    expect(controls).toHaveClass("h-10", "items-center");
+    expect(trigger).toHaveClass("size-10");
+    expect(notifications).toHaveClass("size-10");
+    expect(profile).toHaveClass("h-10");
+  });
+
   it("falls back to the email username when the display name is empty", () => {
     mockUser(" ", "fallback.user@example.com");
     renderWorkspace();
