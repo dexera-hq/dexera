@@ -4,6 +4,7 @@ import {
   and,
   type Database,
   eq,
+  inArray,
   isNull,
   waitlistEntry,
 } from "@dexera/db";
@@ -67,10 +68,16 @@ export async function issueInvitation({
       .set({
         status: "invited",
         invitedAt: now,
+        acceptedAt: null,
         rejectedAt: null,
         actedByUserId: actorUserId,
       })
-      .where(eq(waitlistEntry.id, waitlistEntryId)),
+      .where(
+        and(
+          eq(waitlistEntry.id, waitlistEntryId),
+          inArray(waitlistEntry.status, ["waiting", "invited", "rejected"]),
+        ),
+      ),
     audit,
   ]);
 

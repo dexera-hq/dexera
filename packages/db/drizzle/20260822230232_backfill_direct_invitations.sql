@@ -46,6 +46,83 @@ WHERE `latest`.`waitlistEntryId` IS NULL
 			)
 	);
 --> statement-breakpoint
+UPDATE `waitlist_entry`
+SET
+	`status` = 'accepted',
+	`updatedAt` = (unixepoch() * 1000),
+	`invitedAt` = (
+		SELECT `redeemed`.`createdAt`
+		FROM `access_invitation` AS `redeemed`
+		WHERE `redeemed`.`waitlistEntryId` IS NULL
+			AND `redeemed`.`email` = `waitlist_entry`.`email`
+			AND `redeemed`.`usedAt` IS NOT NULL
+		ORDER BY `redeemed`.`usedAt` DESC, `redeemed`.`createdAt` DESC, `redeemed`.`id` DESC
+		LIMIT 1
+	),
+	`acceptedAt` = (
+		SELECT `redeemed`.`usedAt`
+		FROM `access_invitation` AS `redeemed`
+		WHERE `redeemed`.`waitlistEntryId` IS NULL
+			AND `redeemed`.`email` = `waitlist_entry`.`email`
+			AND `redeemed`.`usedAt` IS NOT NULL
+		ORDER BY `redeemed`.`usedAt` DESC, `redeemed`.`createdAt` DESC, `redeemed`.`id` DESC
+		LIMIT 1
+	),
+	`rejectedAt` = NULL,
+	`actedByUserId` = (
+		SELECT `redeemed`.`invitedByUserId`
+		FROM `access_invitation` AS `redeemed`
+		WHERE `redeemed`.`waitlistEntryId` IS NULL
+			AND `redeemed`.`email` = `waitlist_entry`.`email`
+			AND `redeemed`.`usedAt` IS NOT NULL
+		ORDER BY `redeemed`.`usedAt` DESC, `redeemed`.`createdAt` DESC, `redeemed`.`id` DESC
+		LIMIT 1
+	)
+WHERE `status` <> 'accepted'
+	AND EXISTS (
+		SELECT 1
+		FROM `access_invitation` AS `redeemed`
+		WHERE `redeemed`.`waitlistEntryId` IS NULL
+			AND `redeemed`.`email` = `waitlist_entry`.`email`
+			AND `redeemed`.`usedAt` IS NOT NULL
+	);
+--> statement-breakpoint
+UPDATE `waitlist_entry`
+SET
+	`status` = 'invited',
+	`updatedAt` = (unixepoch() * 1000),
+	`invitedAt` = (
+		SELECT `active`.`createdAt`
+		FROM `access_invitation` AS `active`
+		WHERE `active`.`waitlistEntryId` IS NULL
+			AND `active`.`email` = `waitlist_entry`.`email`
+			AND `active`.`usedAt` IS NULL
+			AND `active`.`revokedAt` IS NULL
+		ORDER BY `active`.`createdAt` DESC, `active`.`id` DESC
+		LIMIT 1
+	),
+	`acceptedAt` = NULL,
+	`rejectedAt` = NULL,
+	`actedByUserId` = (
+		SELECT `active`.`invitedByUserId`
+		FROM `access_invitation` AS `active`
+		WHERE `active`.`waitlistEntryId` IS NULL
+			AND `active`.`email` = `waitlist_entry`.`email`
+			AND `active`.`usedAt` IS NULL
+			AND `active`.`revokedAt` IS NULL
+		ORDER BY `active`.`createdAt` DESC, `active`.`id` DESC
+		LIMIT 1
+	)
+WHERE `status` <> 'accepted'
+	AND EXISTS (
+		SELECT 1
+		FROM `access_invitation` AS `active`
+		WHERE `active`.`waitlistEntryId` IS NULL
+			AND `active`.`email` = `waitlist_entry`.`email`
+			AND `active`.`usedAt` IS NULL
+			AND `active`.`revokedAt` IS NULL
+	);
+--> statement-breakpoint
 UPDATE `access_invitation`
 SET `waitlistEntryId` = (
 	SELECT `waitlist_entry`.`id`
