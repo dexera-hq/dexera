@@ -44,6 +44,11 @@ describe("AdminPage", () => {
         locale: "en",
       });
     });
+    await waitFor(() => {
+      expect(
+        apiFetchMock.mock.calls.filter(([path]) => String(path).startsWith("/admin/waitlist?")),
+      ).toHaveLength(2);
+    });
   });
 
   it("shows compact inline validation for an invalid invitation email", () => {
