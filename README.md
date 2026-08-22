@@ -16,7 +16,7 @@ pnpm dev
 pnpm check
 ```
 
-Conductor automatically installs dependencies and assigns isolated ports. The interface uses the BeUI components installed from the connected `@beui` registry.
+Conductor automatically installs dependencies and assigns isolated ports. The interface uses shadcn components from the configured registry and Motion for animations and transitions.
 
 Copy the local examples before starting the apps:
 
