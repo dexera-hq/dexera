@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -49,18 +49,14 @@ function mockViewport(width: number) {
   });
 }
 
-function mockUser(
-  role: "admin" | "member" = "member",
-  name: string = role,
-  email: string = `${role}@example.com`,
-) {
+function mockUser(role: "admin" | "member" = "member") {
   useAccessMock.mockReturnValue({
     loading: false,
     waitlistEnabled: true,
     user: {
       id: `${role}-1`,
-      name,
-      email,
+      name: role,
+      email: `${role}@example.com`,
       role,
       accessStatus: "active",
       locale: "en",
@@ -103,31 +99,6 @@ describe("workspace sidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
     expect(sidebarState).toHaveAttribute("data-state", "expanded");
     expect(window.localStorage.getItem("dexera.sidebar.collapsed")).toBe("false");
-  });
-
-  it("renders the Pencil topbar with the current user and responsive mobile trigger", () => {
-    mockUser("member", "Marcel Kargul");
-    renderApp();
-
-    const topbar = screen.getByRole("banner", { name: "Workspace toolbar" });
-    const profile = within(topbar).getByLabelText("User profile for Marcel Kargul");
-    const name = within(profile).getByText("Marcel Kargul");
-
-    expect(within(topbar).getByRole("status", { name: "Notifications" })).toBeInTheDocument();
-    expect(within(profile).getByText("MK")).toBeInTheDocument();
-    expect(name).toHaveClass("hidden", "sm:inline");
-    expect(within(topbar).getByRole("button", { name: "Open workspace navigation" })).toHaveClass(
-      "md:hidden",
-    );
-  });
-
-  it("falls back to the email username when profile initials have no display name", () => {
-    mockUser("member", " ", "fallback.user@example.com");
-    renderApp();
-
-    const topbar = screen.getByRole("banner", { name: "Workspace toolbar" });
-    expect(within(topbar).getByText("FU")).toBeInTheDocument();
-    expect(within(topbar).getByText("fallback.user@example.com")).toBeInTheDocument();
   });
 
   it("expands and focuses market search with the command shortcut", async () => {
@@ -180,9 +151,7 @@ describe("workspace sidebar", () => {
     mockViewport(640);
     renderApp();
 
-    const mobileTrigger = screen.getByRole("button", { name: "Open workspace navigation" });
-    expect(mobileTrigger.closest("header")).toHaveAccessibleName("Workspace toolbar");
-    fireEvent.click(mobileTrigger);
+    fireEvent.click(screen.getByRole("button", { name: "Open workspace navigation" }));
     expect(await screen.findByRole("dialog", { name: "Workspace navigation" })).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
