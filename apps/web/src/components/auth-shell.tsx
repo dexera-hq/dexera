@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
-import { StatefulButton, type ButtonState } from "@/components/motion/button";
+import { StatefulButton, type ButtonState } from "@/components/stateful-button";
+import { Separator } from "@/components/ui/separator";
 import { m } from "@/lib/i18n";
 
 type AuthShellProps = {
@@ -129,27 +130,19 @@ export function GoogleAuthButton({
         loadingText={m.auth_google_connecting()}
         errorText={m.auth_google_retry()}
         icon={<GoogleIcon />}
-        className="h-14 w-full border border-[#d8d8d2] bg-white text-[14px] text-[#050505] hover:bg-white/70"
+        variant="outline"
+        size="lg"
+        className="w-full"
       >
         {m.auth_google_continue()}
       </StatefulButton>
       <div className="flex items-center gap-3" aria-hidden="true">
-        <span className="h-px flex-1 bg-[#d8d8d2]" />
-        <span className="font-mono text-[9px] tracking-[0.1em] text-[#6d6d67]">
+        <Separator className="flex-1" />
+        <span className="font-mono text-[9px] tracking-[0.1em] text-muted-foreground">
           {m.common_or()}
         </span>
-        <span className="h-px flex-1 bg-[#d8d8d2]" />
+        <Separator className="flex-1" />
       </div>
     </>
   );
 }
-
-export const authInputClassNames = {
-  root: "gap-2",
-  label: "px-0 font-mono text-[10px] font-medium tracking-[0.04em] text-[#050505]",
-  field:
-    "h-[58px] rounded-none border-[#d8d8d2] bg-white ring-0 focus-within:border-[#050505]/50 focus-within:ring-0",
-  input: "px-[18px] text-[14px] text-[#050505] placeholder:text-[#6d6d67]/80",
-  rightIcon: "text-[#6d6d67]",
-  errorMessage: "px-0",
-};

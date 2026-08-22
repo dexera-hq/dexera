@@ -1,10 +1,14 @@
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 
-import { AuthHeading, authInputClassNames, GoogleAuthButton } from "@/components/auth-shell";
-import { Button, StatefulButton } from "@/components/motion/button";
-import { Checkbox } from "@/components/motion/checkbox";
-import { Input } from "@/components/motion/input";
+import { AnimatedMessage } from "@/components/animated-message";
+import { AuthHeading, GoogleAuthButton } from "@/components/auth-shell";
+import { FormField } from "@/components/form-field";
+import { StatefulButton } from "@/components/stateful-button";
 import { Turnstile } from "@/components/turnstile";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { Label } from "@/components/ui/label";
 import { m } from "@/lib/i18n";
 
 import type { RegistrationController } from "./use-registration";
@@ -55,69 +59,73 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
           {m.error_invalid_invitation()}
         </p>
       ) : null}
-      <Input
-        label={m.auth_full_name()}
-        autoComplete="name"
-        placeholder={m.auth_name_placeholder()}
-        value={name}
-        onChange={setName}
-        error={errors.name}
-        classNames={authInputClassNames}
-      />
-      <Input
-        label={m.auth_work_email()}
-        type="email"
-        autoComplete="email"
-        placeholder={m.auth_email_placeholder()}
-        value={email}
-        onChange={setEmail}
-        error={errors.email}
-        disabled={Boolean(invitation?.valid)}
-        classNames={authInputClassNames}
-      />
-      <Input
-        label={m.register_password()}
-        type={showPassword ? "text" : "password"}
-        autoComplete="new-password"
-        placeholder={m.auth_password_minimum()}
-        value={password}
-        onChange={setPassword}
-        error={errors.password}
-        classNames={authInputClassNames}
-        rightIcon={
-          <Button
-            variant="ghost"
-            size="icon"
+      <FormField id="register-name" label={m.auth_full_name()} error={errors.name}>
+        <Input
+          id="register-name"
+          autoComplete="name"
+          placeholder={m.auth_name_placeholder()}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          aria-invalid={Boolean(errors.name) || undefined}
+          aria-describedby={errors.name ? "register-name-error" : undefined}
+        />
+      </FormField>
+      <FormField id="register-email" label={m.auth_work_email()} error={errors.email}>
+        <Input
+          id="register-email"
+          type="email"
+          autoComplete="email"
+          placeholder={m.auth_email_placeholder()}
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          aria-invalid={Boolean(errors.email) || undefined}
+          aria-describedby={errors.email ? "register-email-error" : undefined}
+          disabled={Boolean(invitation?.valid)}
+        />
+      </FormField>
+      <FormField id="register-password" label={m.register_password()} error={errors.password}>
+        <InputGroup>
+          <InputGroupInput
+            id="register-password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="new-password"
+            placeholder={m.auth_password_minimum()}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            aria-invalid={Boolean(errors.password) || undefined}
+            aria-describedby={errors.password ? "register-password-error" : undefined}
+          />
+          <InputGroupButton
             onClick={togglePassword}
             aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
-            className="size-11 rounded-none"
+            size="icon-sm"
           >
             {showPassword ? <EyeOff /> : <Eye />}
-          </Button>
-        }
-      />
+          </InputGroupButton>
+        </InputGroup>
+      </FormField>
       <div className="flex flex-col gap-1.5">
-        <Checkbox
-          checked={terms}
-          onCheckedChange={setTerms}
-          label={m.auth_terms()}
-          {...(errors.terms ? { "aria-describedby": "terms-error" } : {})}
-        />
-        {errors.terms ? (
-          <p id="terms-error" role="alert" className="text-xs text-destructive">
-            {errors.terms}
-          </p>
-        ) : null}
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id="terms"
+            checked={terms}
+            onCheckedChange={(checked) => setTerms(checked === true)}
+            aria-describedby={errors.terms ? "terms-error" : undefined}
+            aria-invalid={Boolean(errors.terms) || undefined}
+          />
+          <Label htmlFor="terms">{m.auth_terms()}</Label>
+        </div>
+        <AnimatedMessage id="terms-error" role="alert" className="text-destructive">
+          {errors.terms}
+        </AnimatedMessage>
       </div>
       <Turnstile onSuccess={completeTurnstile} />
-      {message ? (
-        <p
-          role={hasError ? "alert" : "status"}
-          className={`text-[12px] ${hasError ? "text-destructive" : "text-[#6d6d67]"}`}
-        >
-          {message}
-        </p>
-      ) : null}
+      <AnimatedMessage
+        role={hasError ? "alert" : "status"}
+        className={hasError ? "text-destructive" : undefined}
+      >
+        {message}
+      </AnimatedMessage>
       <StatefulButton
         type="submit"
         state={state}
@@ -126,7 +134,8 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
         successText={m.register_success()}
         errorText={m.common_retry()}
         icon={<ArrowRight className="size-4" />}
-        className="h-14 w-full bg-[#050505] text-[14px] text-[#f5f5f2]"
+        size="lg"
+        className="w-full"
       >
         {m.register_action()}
       </StatefulButton>

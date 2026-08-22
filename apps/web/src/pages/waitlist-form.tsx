@@ -1,9 +1,12 @@
 import { ArrowUpRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
-import { StatefulButton, type ButtonState } from "@/components/motion/button";
-import { Input } from "@/components/motion/input";
+import { AnimatedMessage } from "@/components/animated-message";
+import { RevealSection } from "@/components/reveal";
+import { StatefulButton, type ButtonState } from "@/components/stateful-button";
 import { Turnstile } from "@/components/turnstile";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/api";
 import { humanizeError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
@@ -49,7 +52,7 @@ export function WaitlistForm() {
   }
 
   return (
-    <section id="join" className={WAITLIST_SECTION_GRID}>
+    <RevealSection id="join" className={WAITLIST_SECTION_GRID}>
       <div className="lg:col-span-7">
         <WaitlistEyebrow label={m.waitlist_early_access_label()} />
         <h2 className="font-condensed text-[clamp(2.6rem,5.4vw,5rem)] font-extrabold uppercase leading-[0.88] tracking-[-0.015em]">
@@ -60,28 +63,32 @@ export function WaitlistForm() {
         </p>
         <form onSubmit={submit} className="mt-6 max-w-[650px]" noValidate>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-            <Input
-              aria-label={m.waitlist_email_label()}
-              type="email"
-              autoComplete="email"
-              placeholder={m.waitlist_email_placeholder()}
-              value={email}
-              onChange={(value) => {
-                setEmail(value);
-                setEmailError("");
-                if (state === "error") setState("idle");
-              }}
-              error={emailError}
-              disabled={state === "loading" || state === "success"}
-              className="min-w-0 flex-1 gap-0"
-              classNames={{
-                field:
-                  "h-[58px] rounded-none border-white/20 bg-black/40 ring-0 focus-within:border-white/60 focus-within:ring-0",
-                input:
-                  "px-5 font-mono text-[13px] text-white caret-white placeholder:text-[#b8b8b2]",
-                errorMessage: "px-0 font-mono text-[11px] text-red-200",
-              }}
-            />
+            <Field data-invalid={Boolean(emailError)} className="min-w-0 flex-1 gap-2">
+              <Input
+                id="waitlist-email"
+                aria-label={m.waitlist_email_label()}
+                aria-invalid={Boolean(emailError) || undefined}
+                aria-describedby={emailError ? "waitlist-email-error" : undefined}
+                type="email"
+                autoComplete="email"
+                placeholder={m.waitlist_email_placeholder()}
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  setEmailError("");
+                  if (state === "error") setState("idle");
+                }}
+                disabled={state === "loading" || state === "success"}
+                className="font-mono"
+              />
+              <AnimatedMessage
+                id="waitlist-email-error"
+                role="alert"
+                className="font-mono text-xs text-destructive"
+              >
+                {emailError}
+              </AnimatedMessage>
+            </Field>
             <StatefulButton
               type="submit"
               state={state}
@@ -89,7 +96,8 @@ export function WaitlistForm() {
               successText={m.waitlist_joined()}
               errorText={m.waitlist_try_again()}
               icon={<ArrowUpRight className="size-4" />}
-              className="h-[58px] shrink-0 bg-[#f5f5f2] px-6 font-mono text-[11px] font-semibold tracking-[0.08em] text-black hover:bg-white sm:min-w-[190px]"
+              size="lg"
+              className="shrink-0 font-mono text-[11px] tracking-[0.08em] sm:min-w-[190px]"
             >
               {m.waitlist_join()}
             </StatefulButton>
@@ -102,15 +110,14 @@ export function WaitlistForm() {
             }}
             theme="dark"
           />
-          <p
+          <AnimatedMessage
             role={state === "error" ? "alert" : "status"}
-            aria-live="polite"
-            className={`mt-3 min-h-5 font-mono text-[11px] ${state === "error" ? "text-red-200" : "text-white/75"}`}
+            className={`mt-3 min-h-5 font-mono text-[11px] ${state === "error" ? "text-destructive" : "text-muted-foreground"}`}
           >
             {message}
-          </p>
+          </AnimatedMessage>
         </form>
       </div>
-    </section>
+    </RevealSection>
   );
 }

@@ -1,11 +1,13 @@
 import type { Locale } from "@dexera/localization";
+import type { ReactNode } from "react";
 
-import type { ButtonState } from "@/components/motion/button";
+import type { ButtonState } from "@/components/stateful-button";
 import { m } from "@/lib/i18n";
 
 export type Role = "member" | "tester";
 export type Status = "waiting" | "invited" | "accepted" | "rejected";
 export type StatusFilter = "all" | Status;
+export type SortState = { key: string; direction: "asc" | "desc" };
 
 export type WaitlistRow = {
   id: string;
@@ -34,6 +36,15 @@ export type WaitlistResponse = {
   items: WaitlistRow[];
   counts: Partial<Record<Status, number>>;
   nextCursor: string | null;
+};
+
+export type AdminColumn = {
+  key: string;
+  header: ReactNode;
+  sortable?: boolean;
+  width?: string;
+  cell: (row: WaitlistRow) => ReactNode;
+  sortValue?: (row: WaitlistRow) => string | number;
 };
 
 export type AdminAction = (

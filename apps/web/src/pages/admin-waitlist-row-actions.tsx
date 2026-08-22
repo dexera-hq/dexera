@@ -1,6 +1,6 @@
 import { Check, RefreshCw, ShieldBan, ShieldCheck, X } from "lucide-react";
 
-import { Button } from "@/components/motion/button";
+import { Button } from "@/components/ui/button";
 import { m } from "@/lib/i18n";
 
 import type { AdminAction, WaitlistRow } from "./admin-types";
@@ -21,19 +21,19 @@ export function AdminWaitlistRowActions({
       {row.status === "waiting" || row.status === "rejected" ? (
         <>
           <Button
+            type="button"
             size="sm"
             disabled={busy}
             onClick={() => action(row.id, `/admin/waitlist/${row.id}/invite`, { role: "member" })}
-            className="rounded-none"
           >
             <Check className="size-3.5" /> {m.common_member()}
           </Button>
           <Button
+            type="button"
             size="sm"
             variant="outline"
             disabled={busy}
             onClick={() => action(row.id, `/admin/waitlist/${row.id}/invite`, { role: "tester" })}
-            className="rounded-none"
           >
             {m.common_tester()}
           </Button>
@@ -42,20 +42,20 @@ export function AdminWaitlistRowActions({
       {row.status === "invited" && invitationId ? (
         <>
           <Button
+            type="button"
             size="sm"
             variant="outline"
             disabled={busy}
             onClick={() => action(row.id, `/admin/invitations/${invitationId}/resend`)}
-            className="rounded-none"
           >
             <RefreshCw className="size-3.5" /> {m.admin_resend()}
           </Button>
           <Button
+            type="button"
             size="sm"
             variant="ghost"
             disabled={busy}
             onClick={() => action(row.id, `/admin/invitations/${invitationId}/revoke`)}
-            className="rounded-none"
           >
             {m.admin_revoke()}
           </Button>
@@ -63,33 +63,33 @@ export function AdminWaitlistRowActions({
       ) : null}
       {row.status === "waiting" ? (
         <Button
+          type="button"
           size="sm"
           variant="ghost"
           disabled={busy}
           onClick={() => action(row.id, `/admin/waitlist/${row.id}/reject`)}
-          className="rounded-none"
         >
           <X className="size-3.5" /> {m.admin_reject()}
         </Button>
       ) : null}
       {row.status === "rejected" ? (
         <Button
+          type="button"
           size="sm"
           variant="ghost"
           disabled={busy}
           onClick={() => action(row.id, `/admin/waitlist/${row.id}/reopen`)}
-          className="rounded-none"
         >
           {m.admin_reopen()}
         </Button>
       ) : null}
       {row.user?.role !== "admin" && userId ? (
         <Button
+          type="button"
           size="sm"
           variant="ghost"
           disabled={busy}
           onClick={() => changeAccess(row, userId, action)}
-          className="rounded-none"
         >
           {row.user?.accessStatus === "active" ? (
             <ShieldBan className="size-3.5" />

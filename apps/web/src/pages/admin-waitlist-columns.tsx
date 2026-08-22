@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 
-import type { TableColumn } from "@/components/motion/table";
+import { Badge } from "@/components/ui/badge";
 import { intlLocale, m } from "@/lib/i18n";
 
-import type { AdminAction, Status, WaitlistRow } from "./admin-types";
+import type { AdminAction, AdminColumn, Status } from "./admin-types";
 import { AdminWaitlistRowActions } from "./admin-waitlist-row-actions";
 
 export function useAdminWaitlistColumns({
@@ -13,7 +13,7 @@ export function useAdminWaitlistColumns({
   action: AdminAction;
   busyId: string | null;
 }) {
-  return useMemo<TableColumn<WaitlistRow>[]>(
+  return useMemo<AdminColumn[]>(
     () => [
       {
         key: "email",
@@ -67,16 +67,16 @@ export function useAdminWaitlistColumns({
 }
 
 function StatusLabel({ status }: { status: Status }) {
-  const styles: Record<Status, string> = {
-    waiting: "bg-amber-50 text-amber-800",
-    invited: "bg-blue-50 text-blue-800",
-    accepted: "bg-emerald-50 text-emerald-800",
-    rejected: "bg-neutral-100 text-neutral-600",
+  const variants: Record<Status, "default" | "secondary" | "destructive" | "outline"> = {
+    waiting: "outline",
+    invited: "secondary",
+    accepted: "default",
+    rejected: "destructive",
   };
   return (
-    <span className={`px-2 py-1 font-mono text-[9px] tracking-[0.08em] ${styles[status]}`}>
+    <Badge variant={variants[status]} className="font-mono text-[9px] tracking-[0.08em]">
       {statusLabel(status).toUpperCase()}
-    </span>
+    </Badge>
   );
 }
 

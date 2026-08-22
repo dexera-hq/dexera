@@ -1,8 +1,12 @@
 import { Search, Send } from "lucide-react";
 import type { FormEvent } from "react";
 
-import { Button, StatefulButton } from "@/components/motion/button";
-import { Input } from "@/components/motion/input";
+import { FormField } from "@/components/form-field";
+import { StatefulButton } from "@/components/stateful-button";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { m } from "@/lib/i18n";
 
 import {
@@ -29,13 +33,14 @@ export function AdminSummary({
   setStatus: (status: StatusFilter) => void;
 }) {
   return (
-    <section className="mt-8 grid gap-px bg-[#d8d8d2] sm:grid-cols-4">
+    <section className="mt-8 grid gap-3 sm:grid-cols-4">
       {statuses.slice(1).map((item) => (
         <Button
           key={item.value}
-          variant="ghost"
+          type="button"
+          variant="outline"
           onClick={() => setStatus(item.value)}
-          className="h-auto flex-col items-start justify-start rounded-none bg-[#f5f5f2] p-5 text-left hover:bg-white"
+          className="h-auto flex-col items-start justify-start p-5 text-left"
         >
           <span className="font-mono text-[9px] tracking-[0.12em] text-[#6d6d67]">
             {item.label().toUpperCase()}
@@ -65,36 +70,44 @@ export function AdminToolbar({
   setSearch: (search: string) => void;
 }) {
   return (
-    <section className="mt-8 border border-[#d8d8d2] bg-white p-5">
+    <section className="mt-8 rounded-lg border bg-card p-5 text-card-foreground">
       <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
         <form
           onSubmit={sendInvite}
           className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-end"
           noValidate
         >
-          <Input
+          <FormField
+            id="admin-invite-email"
             label={m.admin_invite_label()}
-            type="email"
-            placeholder={m.admin_invite_placeholder()}
-            value={invite.email}
-            onChange={setEmail}
             error={invite.error}
             className="min-w-0 flex-1"
-            classNames={{ field: "rounded-none bg-[#f5f5f2]", label: "font-mono text-[10px]" }}
-          />
-          <div className="flex h-11 border border-[#d8d8d2]">
+          >
+            <Input
+              id="admin-invite-email"
+              type="email"
+              placeholder={m.admin_invite_placeholder()}
+              value={invite.email}
+              onChange={(event) => setEmail(event.target.value)}
+              aria-invalid={Boolean(invite.error) || undefined}
+              aria-describedby={invite.error ? "admin-invite-email-error" : undefined}
+            />
+          </FormField>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={invite.role}
+            onValueChange={(role) => {
+              if (role === "member" || role === "tester") setRole(role);
+            }}
+            aria-label={m.common_access()}
+          >
             {(["member", "tester"] as Role[]).map((role) => (
-              <Button
-                key={role}
-                variant="ghost"
-                onClick={() => setRole(role)}
-                aria-pressed={invite.role === role}
-                className={`h-full rounded-none px-4 text-[12px] capitalize ${invite.role === role ? "bg-[#050505] text-white hover:bg-[#050505] hover:text-white" : "bg-white text-[#050505]"}`}
-              >
+              <ToggleGroupItem key={role} value={role} className="capitalize">
                 {role}
-              </Button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
           <StatefulButton
             type="submit"
             state={invite.state}
@@ -102,20 +115,22 @@ export function AdminToolbar({
             successText={m.common_sent()}
             errorText={m.common_retry()}
             icon={<Send className="size-4" />}
-            className="h-11 rounded-none"
+            size="lg"
           >
             {m.admin_send_invite()}
           </StatefulButton>
         </form>
-        <Input
-          aria-label={m.admin_search_label()}
-          placeholder={m.admin_search_placeholder()}
-          value={search}
-          onChange={setSearch}
-          leftIcon={<Search />}
-          className="w-full lg:max-w-xs"
-          classNames={{ field: "rounded-none bg-[#f5f5f2]" }}
-        />
+        <InputGroup className="w-full lg:max-w-xs">
+          <InputGroupAddon>
+            <Search />
+          </InputGroupAddon>
+          <InputGroupInput
+            aria-label={m.admin_search_label()}
+            placeholder={m.admin_search_placeholder()}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </InputGroup>
       </div>
     </section>
   );
@@ -129,18 +144,25 @@ export function AdminFilters({
   setStatus: (status: StatusFilter) => void;
 }) {
   return (
-    <div className="mt-5 flex flex-wrap gap-2">
+    <ToggleGroup
+      type="single"
+      variant="outline"
+      value={status}
+      onValueChange={(value) => {
+        if (statuses.some((item) => item.value === value)) setStatus(value as StatusFilter);
+      }}
+      className="mt-5 flex-wrap"
+      aria-label={m.common_status()}
+    >
       {statuses.map((item) => (
-        <Button
+        <ToggleGroupItem
           key={item.value}
-          variant="ghost"
-          onClick={() => setStatus(item.value)}
-          aria-pressed={status === item.value}
-          className={`h-auto rounded-none border px-4 py-2 font-mono text-[10px] tracking-[0.08em] ${status === item.value ? "border-[#050505] bg-[#050505] text-white hover:bg-[#050505] hover:text-white" : "border-[#d8d8d2] text-[#050505]"}`}
+          value={item.value}
+          className="font-mono text-[10px] tracking-[0.08em]"
         >
           {item.label().toUpperCase()}
-        </Button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }

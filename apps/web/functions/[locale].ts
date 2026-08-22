@@ -2,6 +2,7 @@ import { createElement, StrictMode } from "react";
 import { renderToReadableStream } from "react-dom/server.edge";
 import { StaticRouter } from "react-router-dom";
 
+import { MotionProvider } from "../src/components/motion-provider";
 import { AccessProvider } from "../src/lib/access-context";
 import { localizedLandingMetadata, localizedSignInUrl } from "../src/lib/landing";
 import { WaitlistPage } from "../src/pages/waitlist-page";
@@ -42,7 +43,11 @@ export async function onRequest(context: PagesContext) {
           createElement(
             StaticRouter,
             { basename: `/${locale}`, location: `/${locale}` },
-            createElement(AccessProvider, null, createElement(WaitlistPage)),
+            createElement(
+              AccessProvider,
+              null,
+              createElement(MotionProvider, null, createElement(WaitlistPage)),
+            ),
           ),
         ),
       ),

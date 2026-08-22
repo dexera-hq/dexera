@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
+import { MotionProvider } from "./components/motion-provider";
 import { AccessProvider } from "./lib/access-context";
 import { apiUrl } from "./lib/api";
 import { getLocale, localizeHref } from "./lib/i18n";
@@ -42,7 +43,9 @@ if (destination) {
     <StrictMode>
       <BrowserRouter basename={`/${getLocale()}`}>
         <AccessProvider>
-          <WaitlistPage />
+          <MotionProvider>
+            <WaitlistPage />
+          </MotionProvider>
         </AccessProvider>
       </BrowserRouter>
     </StrictMode>,
