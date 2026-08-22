@@ -8,7 +8,7 @@
   "send_metrics": false,
   "vars": {
     "BETTER_AUTH_URL": "http://localhost:8787",
-    "RESEND_FROM": "Dexera <onboarding@resend.dev>",
+    "RESEND_FROM": "Dexera <noreply@send.usedexera.com>",
     "WAITLIST_ENABLED": "true",
     "WEB_ORIGIN": "http://localhost:5173",
   },
