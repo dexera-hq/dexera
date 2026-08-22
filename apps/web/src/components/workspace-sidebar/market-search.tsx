@@ -46,7 +46,10 @@ export function MarketSearch() {
           transition={sidebarTransition(reduceMotion, 0.18)}
           style={{ transformOrigin: "left center" }}
         >
-          <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 size-4" />
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-2.5 size-[17px]"
+          />
           <SidebarInput
             ref={inputRef}
             type="search"

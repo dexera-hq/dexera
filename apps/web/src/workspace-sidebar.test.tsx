@@ -80,12 +80,18 @@ describe("workspace sidebar", () => {
     renderApp();
     const sidebar = screen.getByRole("complementary", { name: "Workspace navigation" });
     const sidebarState = sidebar.closest("[data-slot='sidebar']");
+    const marketPulseIcon = screen
+      .getByRole("button", { name: "Market Pulse" })
+      .querySelector("svg");
+
+    expect(marketPulseIcon).toHaveClass("size-[18px]!");
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
 
     expect(sidebarState).toHaveAttribute("data-state", "collapsed");
     expect(window.localStorage.getItem("dexera.sidebar.collapsed")).toBe("true");
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveClass("mx-auto");
+    expect(marketPulseIcon).toHaveClass("size-[18px]!");
     fireEvent.focus(screen.getByRole("button", { name: "Market Pulse" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Market Pulse");
 

@@ -59,10 +59,7 @@ function DestinationButton({
       >
         <Icon
           aria-hidden="true"
-          className={cn(
-            "size-4 text-[#6f7886] group-data-[collapsible=icon]:size-[18px]",
-            active && "text-[#252c39]",
-          )}
+          className={cn("size-[18px]! text-[#6f7886]", active && "text-[#252c39]")}
           strokeWidth={1.8}
         />
         <AnimatedLabel>{destination.label}</AnimatedLabel>

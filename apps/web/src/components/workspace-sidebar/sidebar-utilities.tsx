@@ -21,11 +21,7 @@ function UtilityButton({ icon: Icon, label }: { icon: LucideIcon; label: string 
         aria-label={label}
         className={utilityButtonClass}
       >
-        <Icon
-          aria-hidden="true"
-          className="size-4 text-[#737c89] group-data-[collapsible=icon]:size-[18px]"
-          strokeWidth={1.8}
-        />
+        <Icon aria-hidden="true" className="size-[18px]! text-[#737c89]" strokeWidth={1.8} />
         <AnimatedLabel>{label}</AnimatedLabel>
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -63,10 +59,7 @@ export function SidebarUtilities() {
               to="/app/admin"
               aria-current={location.pathname === "/app/admin" ? "page" : undefined}
             >
-              <ShieldCheck
-                aria-hidden="true"
-                className="size-4 text-[#737c89] group-data-[collapsible=icon]:size-[18px]"
-              />
+              <ShieldCheck aria-hidden="true" className="size-[18px]! text-[#737c89]" />
               <AnimatedLabel>{m.sidebar_access_admin()}</AnimatedLabel>
             </Link>
           </SidebarMenuButton>
@@ -84,11 +77,7 @@ export function SidebarUtilities() {
           onClick={() => void signOut()}
           className={utilityButtonClass}
         >
-          <LogOut
-            aria-hidden="true"
-            className="size-4 text-[#737c89] group-data-[collapsible=icon]:size-[18px]"
-            strokeWidth={1.8}
-          />
+          <LogOut aria-hidden="true" className="size-[18px]! text-[#737c89]" strokeWidth={1.8} />
           <AnimatedLabel>{m.common_sign_out()}</AnimatedLabel>
         </SidebarMenuButton>
       </SidebarMenuItem>
