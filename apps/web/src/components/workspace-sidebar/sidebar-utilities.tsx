@@ -10,7 +10,7 @@ import { m } from "@/lib/i18n";
 import { AnimatedLabel } from "./sidebar-motion";
 
 const utilityButtonClass =
-  "h-7 rounded-md px-2 text-[13px] font-normal text-[#606977] hover:bg-white hover:text-[#252c39] group-data-[collapsible=icon]:h-9! group-data-[collapsible=icon]:w-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:rounded-lg group-data-[collapsible=icon]:p-0!";
+  "rounded-md text-[13px] font-normal text-[#606977] hover:bg-white hover:text-[#252c39]";
 
 function UtilityButton({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
   return (
@@ -21,7 +21,7 @@ function UtilityButton({ icon: Icon, label }: { icon: LucideIcon; label: string 
         aria-label={label}
         className={utilityButtonClass}
       >
-        <Icon aria-hidden="true" className="size-[18px]! text-[#737c89]" strokeWidth={1.8} />
+        <Icon aria-hidden="true" className="size-4! text-[#737c89]" strokeWidth={1.8} />
         <AnimatedLabel>{label}</AnimatedLabel>
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -59,7 +59,7 @@ export function SidebarUtilities() {
               to="/app/admin"
               aria-current={location.pathname === "/app/admin" ? "page" : undefined}
             >
-              <ShieldCheck aria-hidden="true" className="size-[18px]! text-[#737c89]" />
+              <ShieldCheck aria-hidden="true" className="size-4! text-[#737c89]" />
               <AnimatedLabel>{m.sidebar_access_admin()}</AnimatedLabel>
             </Link>
           </SidebarMenuButton>
@@ -77,7 +77,7 @@ export function SidebarUtilities() {
           onClick={() => void signOut()}
           className={utilityButtonClass}
         >
-          <LogOut aria-hidden="true" className="size-[18px]! text-[#737c89]" strokeWidth={1.8} />
+          <LogOut aria-hidden="true" className="size-4! text-[#737c89]" strokeWidth={1.8} />
           <AnimatedLabel>{m.common_sign_out()}</AnimatedLabel>
         </SidebarMenuButton>
       </SidebarMenuItem>

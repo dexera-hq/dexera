@@ -36,7 +36,7 @@ export function WorkspaceSidebar() {
           <SetupProgressCard />
         </SidebarContent>
         <SidebarSeparator className="mx-0 w-full bg-[#e3e6ea]" />
-        <SidebarFooter className={cn("gap-0 px-2 pb-2.5 pt-2", !expanded && "items-center px-4")}>
+        <SidebarFooter className={cn("gap-0 px-2 pb-2.5 pt-2", !expanded && "items-center px-5")}>
           <SidebarUtilities />
         </SidebarFooter>
       </aside>

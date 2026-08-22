@@ -84,14 +84,14 @@ describe("workspace sidebar", () => {
       .getByRole("button", { name: "Market Pulse" })
       .querySelector("svg");
 
-    expect(marketPulseIcon).toHaveClass("size-[18px]!");
+    expect(marketPulseIcon).toHaveClass("size-4!");
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
 
     expect(sidebarState).toHaveAttribute("data-state", "collapsed");
     expect(window.localStorage.getItem("dexera.sidebar.collapsed")).toBe("true");
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveClass("mx-auto");
-    expect(marketPulseIcon).toHaveClass("size-[18px]!");
+    expect(marketPulseIcon).toHaveClass("size-4!");
     fireEvent.focus(screen.getByRole("button", { name: "Market Pulse" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Market Pulse");
 
@@ -158,7 +158,7 @@ describe("workspace sidebar", () => {
     useReducedMotionMock.mockReturnValue(true);
     renderApp();
 
-    expect(screen.getByText("Global market intelligence").closest("[style]")).toHaveStyle({
+    expect(screen.getByText("Complete your market setup").closest("[style]")).toHaveStyle({
       opacity: "1",
     });
   });
