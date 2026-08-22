@@ -17,10 +17,11 @@ vi.mock("motion/react", async (importOriginal) => ({
 }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    signIn: { email: vi.fn(), social: vi.fn() },
+    signIn: { social: vi.fn() },
     signUp: { email: vi.fn() },
     signOut: signOutMock,
   },
+  authClientWithoutRedirect: { signIn: { email: vi.fn() } },
 }));
 
 function renderApp(path = "/app") {
@@ -48,15 +49,15 @@ function mockViewport(width: number) {
   });
 }
 
-function mockMember() {
+function mockUser(role: "admin" | "member" = "member") {
   useAccessMock.mockReturnValue({
     loading: false,
     waitlistEnabled: true,
     user: {
-      id: "member-1",
-      name: "Member",
-      email: "member@example.com",
-      role: "member",
+      id: `${role}-1`,
+      name: role,
+      email: `${role}@example.com`,
+      role,
       accessStatus: "active",
       locale: "en",
     },
@@ -70,7 +71,7 @@ describe("workspace sidebar", () => {
     window.localStorage.clear();
     overwriteGetLocale(() => "en");
     mockViewport(1024);
-    mockMember();
+    mockUser();
     useReducedMotionMock.mockReturnValue(false);
     signOutMock.mockResolvedValue({ data: null, error: null });
     refreshMock.mockResolvedValue(undefined);
@@ -154,6 +155,21 @@ describe("workspace sidebar", () => {
     expect(await screen.findByRole("dialog", { name: "Workspace navigation" })).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Workspace navigation" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("closes the mobile sheet when navigating to access admin", async () => {
+    mockViewport(640);
+    mockUser("admin");
+    renderApp();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open workspace navigation" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Access admin" }));
+
     await waitFor(() =>
       expect(
         screen.queryByRole("dialog", { name: "Workspace navigation" }),

@@ -21,9 +21,10 @@ vi.mock("@/components/turnstile", () => ({
 }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    signIn: { email: vi.fn(), social: signInSocialMock },
+    signIn: { social: signInSocialMock },
     signUp: { email: vi.fn() },
   },
+  authClientWithoutRedirect: { signIn: { email: vi.fn() } },
 }));
 
 function renderRoute(path: string) {

@@ -3,10 +3,10 @@ import { createAuthClient } from "better-auth/react";
 
 import { apiUrl } from "./api";
 
-export const authClient = createAuthClient({
+const authClientOptions = {
   baseURL: apiUrl,
   basePath: "/api/auth",
-  fetchOptions: { credentials: "include" },
+  fetchOptions: { credentials: "include" as const },
   plugins: [
     inferAdditionalFields({
       user: {
@@ -14,4 +14,11 @@ export const authClient = createAuthClient({
       },
     }),
   ],
+};
+
+export const authClient = createAuthClient(authClientOptions);
+
+export const authClientWithoutRedirect = createAuthClient({
+  ...authClientOptions,
+  disableDefaultFetchPlugins: true,
 });

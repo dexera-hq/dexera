@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import type { ButtonState } from "@/components/stateful-button";
 import { useAccess } from "@/lib/access-context";
 import { apiFetch } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
+import { authClient, authClientWithoutRedirect } from "@/lib/auth-client";
 import { humanizeAuthError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
 import { getLocale, localizeHref, m } from "@/lib/i18n";
@@ -139,7 +139,7 @@ export function useRegistration() {
     }
 
     if (invitation?.valid) {
-      const signInResult = await authClient.signIn.email({
+      const signInResult = await authClientWithoutRedirect.signIn.email({
         email,
         password,
         callbackURL: new URL(localizeHref("/verify-email"), window.location.origin).href,

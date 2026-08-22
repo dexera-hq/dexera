@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access-context";
-import { authClient } from "@/lib/auth-client";
+import { authClient, authClientWithoutRedirect } from "@/lib/auth-client";
 import { humanizeAuthError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
 import { localizeHref, m } from "@/lib/i18n";
@@ -68,7 +68,7 @@ export function SignInPage() {
     }
     setState("loading");
     setErrors({ email: "", password: "" });
-    const result = await authClient.signIn.email({
+    const result = await authClientWithoutRedirect.signIn.email({
       email,
       password,
       rememberMe,

@@ -10,7 +10,8 @@ const signInEmailMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/access-context", () => ({ useAccess: () => ({ refresh: refreshMock }) }));
 vi.mock("@/lib/auth-client", () => ({
-  authClient: { signIn: { email: signInEmailMock, social: vi.fn() } },
+  authClient: { signIn: { social: vi.fn() } },
+  authClientWithoutRedirect: { signIn: { email: signInEmailMock } },
 }));
 vi.mock("motion/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("motion/react")>()),

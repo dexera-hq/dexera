@@ -2,7 +2,12 @@ import { CircleHelp, LogOut, Settings, ShieldCheck, type LucideIcon } from "luci
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from "@/components/ui/sidebar";
 import { useAccess } from "@/lib/access-context";
 import { authClient } from "@/lib/auth-client";
 import { m } from "@/lib/i18n";
@@ -30,6 +35,7 @@ function UtilityButton({ icon: Icon, label }: { icon: LucideIcon; label: string 
 
 export function SidebarUtilities() {
   const { user, refresh } = useAccess();
+  const { setOpenMobile } = useSidebar();
   const location = useLocation();
   const [signingOut, setSigningOut] = useState(false);
 
@@ -57,6 +63,7 @@ export function SidebarUtilities() {
           >
             <Link
               to="/app/admin"
+              onClick={() => setOpenMobile(false)}
               aria-current={location.pathname === "/app/admin" ? "page" : undefined}
             >
               <ShieldCheck aria-hidden="true" className="size-4! text-[#737c89]" />
