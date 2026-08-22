@@ -30,7 +30,7 @@ describe("registration grants", () => {
       id: "test-invitation",
       email: "invited@example.com",
       tokenHash: await hashToken(token),
-      role: "tester",
+      role: "member",
       waitlistEntryId: "test-invited-entry",
       invitedByUserId: "test-admin",
       expiresAt: new Date(Date.now() + 60_000),
@@ -52,14 +52,14 @@ describe("registration grants", () => {
       waitlistEnabled: true,
       bootstrapAdmins: new Set(),
     });
-    expect(grant).toMatchObject({ role: "tester", verifiesEmail: true });
+    expect(grant).toMatchObject({ role: "member", verifiesEmail: true });
 
     await db.insert(user).values({
       id: "invited-user",
       name: "Invited User",
       email: "invited@example.com",
       emailVerified: true,
-      role: "tester",
+      role: "member",
     });
     await markInvitationAccepted(db, grant!, "invited-user", "invited@example.com");
     await expect(findValidInvitation(db, token)).resolves.toBeFalsy();

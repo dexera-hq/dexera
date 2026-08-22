@@ -2,7 +2,6 @@ import {
   accessAuditEvent,
   accessInvitation,
   and,
-  type AccessRole,
   type Database,
   eq,
   isNull,
@@ -15,14 +14,12 @@ export async function issueInvitation({
   db,
   actorUserId,
   email,
-  role,
   locale,
   entryId,
 }: {
   db: Database;
   actorUserId: string;
   email: string;
-  role: Exclude<AccessRole, "admin">;
   locale: "en" | "fr";
   entryId?: string | null;
 }) {
@@ -46,7 +43,7 @@ export async function issueInvitation({
     id: invitationId,
     email: normalizedEmail,
     tokenHash,
-    role,
+    role: "member",
     locale,
     waitlistEntryId: entryId,
     invitedByUserId: actorUserId,
@@ -57,7 +54,7 @@ export async function issueInvitation({
     actorUserId,
     targetEmail: normalizedEmail,
     action: entryId ? "waitlist.invited" : "invitation.created",
-    role,
+    role: "member",
   });
 
   await db.batch(
@@ -79,5 +76,12 @@ export async function issueInvitation({
       : [revokeExisting, createInvitation, audit],
   );
 
-  return { id: invitationId, email: normalizedEmail, token, role, locale, expiresAt };
+  return {
+    id: invitationId,
+    email: normalizedEmail,
+    token,
+    role: "member" as const,
+    locale,
+    expiresAt,
+  };
 }

@@ -1,0 +1,56 @@
+import { Button } from "@/components/ui/button";
+import { m } from "@/lib/i18n";
+
+import { statusFilterLabel } from "./admin-action-labels";
+import type { Status, StatusFilter } from "./admin-types";
+
+const summaryStatuses: Array<{ status: StatusFilter; dot: string }> = [
+  { status: "all", dot: "bg-[var(--waitlist-total)]" },
+  { status: "waiting", dot: "bg-[var(--waitlist-waiting)]" },
+  { status: "invited", dot: "bg-[var(--waitlist-invited)]" },
+  { status: "accepted", dot: "bg-[var(--waitlist-granted)]" },
+];
+
+export function AdminSummary({
+  counts,
+  status,
+  setStatus,
+}: {
+  counts: Partial<Record<Status, number>>;
+  status: StatusFilter;
+  setStatus: (status: StatusFilter) => void;
+}) {
+  const total = Object.values(counts).reduce((sum, count) => sum + (count ?? 0), 0);
+
+  return (
+    <section
+      aria-label={m.admin_summary()}
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+    >
+      {summaryStatuses.map((item) => {
+        const count = item.status === "all" ? total : (counts[item.status as Status] ?? 0);
+        const label = item.status === "all" ? m.admin_total() : statusFilterLabel(item.status);
+
+        return (
+          <Button
+            key={item.status}
+            type="button"
+            variant="outline"
+            aria-label={`${count} ${label}`}
+            aria-pressed={status === item.status}
+            onClick={() => setStatus(item.status)}
+            className="h-[92px] flex-col items-start justify-center gap-2.5 rounded-[14px] border-[var(--waitlist-border)] bg-background px-5 py-[18px] text-left shadow-none hover:bg-[var(--waitlist-muted)]"
+          >
+            <strong className="text-2xl font-semibold leading-none text-[var(--waitlist-strong)]">
+              {count}
+            </strong>
+            <span className="inline-flex items-center gap-2 text-sm font-normal text-[var(--waitlist-label)]">
+              <span aria-hidden="true" className={`size-2 rounded-full ${item.dot}`} />
+              {label}
+            </span>
+          </Button>
+        );
+      })}
+    </section>
+  );
+}

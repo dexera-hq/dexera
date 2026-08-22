@@ -28,7 +28,7 @@ describe("Google registration", () => {
       id: "google-signup-invitation",
       email: "google-signup@example.com",
       tokenHash: await hashToken(token),
-      role: "tester",
+      role: "member",
       invitedByUserId: "google-signup-admin",
       expiresAt: new Date(Date.now() + 60_000),
     });
@@ -44,7 +44,7 @@ describe("Google registration", () => {
       db.query.user.findFirst({ where: eq(user.email, "google-signup@example.com") }),
     ).resolves.toMatchObject({
       emailVerified: true,
-      role: "tester",
+      role: "member",
       accessStatus: "active",
       locale: "fr",
     });
@@ -85,7 +85,7 @@ describe("Google registration", () => {
       id: "mismatch-invitation",
       email: "invitation-owner@example.com",
       tokenHash: await hashToken(token),
-      role: "tester",
+      role: "member",
       invitedByUserId: "mismatch-admin",
       expiresAt: new Date(Date.now() + 60_000),
     });

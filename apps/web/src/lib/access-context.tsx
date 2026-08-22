@@ -7,7 +7,7 @@ export type AccessUser = {
   id: string;
   name: string;
   email: string;
-  role: "admin" | "tester" | "member";
+  role: "admin" | "member";
   accessStatus: "active" | "revoked";
   locale: Locale;
 };

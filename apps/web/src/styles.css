@@ -31,6 +31,103 @@
   --sidebar-accent-foreground: #252c39;
   --sidebar-border: #e2e5ea;
   --sidebar-ring: #1463ff;
+  --waitlist-border: #e7e7e7;
+  --waitlist-input-border: #dadce0;
+  --waitlist-row-border: #e9eaec;
+  --waitlist-panel: #fafafa;
+  --waitlist-muted: #f5f5f5;
+  --waitlist-selected: #f7f9ff;
+  --waitlist-selected-border: #dce4ff;
+  --waitlist-strong: #111111;
+  --waitlist-text: #555a62;
+  --waitlist-prompt: #34383e;
+  --waitlist-label: #5f6368;
+  --waitlist-date-text: #62666d;
+  --waitlist-status-text: #5b6067;
+  --waitlist-subtle: #a0a3a8;
+  --waitlist-icon: #9ea3a8;
+  --waitlist-button-text: #555a62;
+  --waitlist-button-icon: #8a8f98;
+  --waitlist-total: #6b7280;
+  --waitlist-waiting: #f5b51b;
+  --waitlist-invited: #3466f6;
+  --waitlist-granted: #2bc77a;
+  --waitlist-rejected: #e7000b;
+}
+
+.waitlist-row > td {
+  border-bottom: 1px solid var(--waitlist-row-border);
+  background: var(--background);
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.waitlist-table thead th {
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.waitlist-row:last-child > td:first-child {
+  border-radius: 0 0 0 9px;
+}
+
+.waitlist-row:last-child > td:last-child {
+  border-radius: 0 0 9px 0;
+}
+
+.waitlist-row:hover > td,
+.waitlist-row:focus-within > td {
+  border-top: 1px solid var(--waitlist-muted);
+  border-bottom-color: var(--waitlist-muted);
+  background: var(--waitlist-muted);
+}
+
+.waitlist-row:hover > td:first-child,
+.waitlist-row:focus-within > td:first-child {
+  border-left: 1px solid var(--waitlist-muted);
+}
+
+.waitlist-row:hover > td:last-child,
+.waitlist-row:focus-within > td:last-child {
+  border-right: 1px solid var(--waitlist-muted);
+}
+
+.waitlist-row:first-child:hover > td,
+.waitlist-row:first-child:focus-within > td {
+  border-top-color: transparent;
+}
+
+.waitlist-row[data-state="selected"] > td {
+  border-top: 1px solid var(--waitlist-selected-border);
+  border-bottom-color: var(--waitlist-selected-border);
+  background: var(--waitlist-selected);
+}
+
+.waitlist-row[data-state="selected"] > td:first-child {
+  border-left: 1px solid var(--waitlist-selected-border);
+}
+
+.waitlist-row[data-state="selected"] > td:last-child {
+  border-right: 1px solid var(--waitlist-selected-border);
+}
+
+.waitlist-table:has(tbody > .waitlist-row:first-child[data-state="selected"]) thead th {
+  border-top: 1px solid var(--waitlist-selected-border);
+  background: var(--waitlist-selected);
+}
+
+.waitlist-table:has(tbody > .waitlist-row:first-child[data-state="selected"]) thead th:first-child {
+  border-left: 1px solid var(--waitlist-selected-border);
+}
+
+.waitlist-table:has(tbody > .waitlist-row:first-child[data-state="selected"]) thead th:last-child {
+  border-right: 1px solid var(--waitlist-selected-border);
+}
+
+.waitlist-row:first-child[data-state="selected"] > td {
+  border-top-color: transparent;
 }
 
 .dark {

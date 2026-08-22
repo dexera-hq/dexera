@@ -9,7 +9,6 @@ import { issueInvitation } from "./invitation-service";
 
 const directInviteInput = z.object({
   email: z.string().trim().email().max(320),
-  role: z.enum(["member", "tester"]).default("member"),
   locale: z.enum(["en", "fr"]).default("en"),
 });
 
@@ -22,7 +21,6 @@ export const adminInvitationRoutes = new Hono<AppEnv>()
       db: context.get("db"),
       actorUserId: session.user.id,
       email: input.email,
-      role: input.role,
       locale: input.locale,
     });
     await accessInvitationEmail(
@@ -44,7 +42,6 @@ export const adminInvitationRoutes = new Hono<AppEnv>()
       db: context.get("db"),
       actorUserId: session.user.id,
       email: previous.email,
-      role: previous.role,
       locale: previous.locale,
       entryId: previous.waitlistEntryId,
     });

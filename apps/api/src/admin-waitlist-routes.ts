@@ -15,14 +15,11 @@ import {
   type WaitlistStatus,
 } from "@dexera/db";
 import { Hono, type Context } from "hono";
-import { z } from "zod";
 
 import { accessInvitationEmail } from "./email";
 import type { AppEnv } from "./env";
-import { getSession, readJson, safeLimit } from "./http";
+import { getSession, safeLimit } from "./http";
 import { issueInvitation } from "./invitation-service";
-
-const inviteInput = z.object({ role: z.enum(["member", "tester"]).default("member") });
 
 export const adminWaitlistRoutes = new Hono<AppEnv>()
   .get("/waitlist", async (context) => {
@@ -37,8 +34,6 @@ export const adminWaitlistRoutes = new Hono<AppEnv>()
     );
   })
   .post("/waitlist/:id/invite", async (context) => {
-    const input = await readJson(context.req.raw, inviteInput);
-    if (!input) return context.json({ error: "invalid_invitation" }, 400);
     const session = (await getSession(context.get("auth"), context.req.raw))!;
     const entry = await context.get("db").query.waitlistEntry.findFirst({
       where: eq(waitlistEntry.id, context.req.param("id")),
@@ -48,7 +43,6 @@ export const adminWaitlistRoutes = new Hono<AppEnv>()
       db: context.get("db"),
       actorUserId: session.user.id,
       email: entry.email,
-      role: input.role,
       locale: entry.locale,
       entryId: entry.id,
     });

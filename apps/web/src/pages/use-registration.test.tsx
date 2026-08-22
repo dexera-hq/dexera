@@ -35,7 +35,7 @@ describe("useRegistration", () => {
     apiFetchMock.mockResolvedValue({
       valid: true,
       email: "invited@example.com",
-      role: "tester",
+      role: "member",
     });
     signUpMock.mockResolvedValue({ data: { token: null }, error: null });
     signInMock.mockResolvedValue({ data: { token: "session-token" }, error: null });

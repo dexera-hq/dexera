@@ -23,7 +23,6 @@ describe("localized invitations", () => {
       db,
       actorUserId: adminId,
       email: `invite-${crypto.randomUUID()}@example.com`,
-      role: "member",
       locale: "fr",
     });
 

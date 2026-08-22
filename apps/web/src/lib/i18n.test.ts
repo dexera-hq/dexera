@@ -25,8 +25,8 @@ describe("localized URLs and messages", () => {
   it("uses explicit French catalog messages", () => {
     overwriteGetLocale(() => "fr");
     expect(m.sign_in_title()).toBe("Connectez-vous à Dexera");
-    expect(m.admin_revoke_confirm({ email: "personne@example.com" })).toContain(
-      "personne@example.com",
-    );
+    expect(
+      m.admin_confirm_single({ action: "Suspendre", email: "personne@example.com" }),
+    ).toContain("personne@example.com");
   });
 });
