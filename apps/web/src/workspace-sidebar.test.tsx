@@ -114,6 +114,10 @@ describe("workspace sidebar", () => {
   it("animates the Markets category when collapsing and expanding", async () => {
     renderApp();
 
+    expect(
+      screen.getByRole("region", { name: "Complete your market setup" }).previousElementSibling,
+    ).toHaveClass("min-h-6");
+
     fireEvent.click(screen.getByRole("button", { name: "Collapse Markets" }));
 
     await waitFor(() =>

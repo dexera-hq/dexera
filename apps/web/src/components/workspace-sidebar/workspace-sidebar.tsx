@@ -33,6 +33,7 @@ export function WorkspaceSidebar() {
         </SidebarHeader>
         <SidebarContent className="gap-0 overflow-y-auto pt-2">
           <MarketNavigation />
+          <div aria-hidden="true" className="min-h-6 flex-1" />
           <SetupProgressCard />
         </SidebarContent>
         <SidebarSeparator className="mx-0 w-full bg-[#e3e6ea]" />
