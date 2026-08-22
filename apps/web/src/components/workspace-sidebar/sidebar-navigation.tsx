@@ -26,7 +26,7 @@ import {
 import { m } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-import { AnimatedLabel, useSidebarExpanded } from "./sidebar-motion";
+import { AnimatedLabel, sidebarTransition, useSidebarExpanded } from "./sidebar-motion";
 
 type SidebarDestination = {
   badge?: string;
@@ -77,26 +77,56 @@ function DestinationButton({
 }
 
 function SectionHeading({ children }: { children: ReactNode }) {
+  const reduceMotion = useReducedMotion();
+  const expanded = useSidebarExpanded();
+
   return (
-    <div className="flex h-[25px] items-center justify-between px-2 text-[11px] font-semibold tracking-[0.4px] text-[#8a92a0]">
-      <span>{children}</span>
-    </div>
+    <AnimatePresence initial={false}>
+      {expanded ? (
+        <motion.div
+          className="flex h-[25px] items-center justify-between overflow-hidden px-2 text-[11px] font-semibold tracking-[0.4px] text-[#8a92a0]"
+          initial={reduceMotion ? false : { height: 0, opacity: 0 }}
+          animate={{ height: 25, opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={sidebarTransition(reduceMotion, 0.18)}
+        >
+          <span>{children}</span>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   );
 }
 
 function MarketsHeading({ open }: { open: boolean }) {
+  const reduceMotion = useReducedMotion();
+  const expanded = useSidebarExpanded();
+
   return (
-    <CollapsibleTrigger
-      type="button"
-      aria-label={open ? m.sidebar_collapse_markets() : m.sidebar_expand_markets()}
-      className="group flex h-[25px] w-full items-center justify-between rounded px-2 text-[11px] font-semibold tracking-[0.4px] text-[#8a92a0] outline-none hover:bg-white/70 focus-visible:ring-2 focus-visible:ring-[#1463ff]/40"
-    >
-      <span>{m.sidebar_markets()}</span>
-      <ChevronDown
-        aria-hidden="true"
-        className="size-3.5 text-[#929aa7] transition-transform group-data-[state=closed]:-rotate-90"
-      />
-    </CollapsibleTrigger>
+    <div aria-hidden={!expanded} inert={!expanded} className="contents">
+      <AnimatePresence initial={false}>
+        {expanded ? (
+          <motion.div
+            className="overflow-hidden"
+            initial={reduceMotion ? false : { height: 0, opacity: 0 }}
+            animate={{ height: 25, opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={sidebarTransition(reduceMotion, 0.18)}
+          >
+            <CollapsibleTrigger
+              type="button"
+              aria-label={open ? m.sidebar_collapse_markets() : m.sidebar_expand_markets()}
+              className="group flex h-[25px] w-full items-center justify-between rounded px-2 text-[11px] font-semibold tracking-[0.4px] text-[#8a92a0] outline-none hover:bg-white/70 focus-visible:ring-2 focus-visible:ring-[#1463ff]/40"
+            >
+              <span>{m.sidebar_markets()}</span>
+              <ChevronDown
+                aria-hidden="true"
+                className="size-3.5 text-[#929aa7] transition-transform duration-200 group-data-[state=closed]:-rotate-90 motion-reduce:duration-0"
+              />
+            </CollapsibleTrigger>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -107,6 +137,7 @@ function NavigationDivider() {
     <div
       className={cn(
         "flex items-center justify-center",
+        "transition-[height,width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:duration-0",
         expanded ? "h-[17px] w-full" : "h-[13px] w-10",
       )}
     >
@@ -157,7 +188,10 @@ export function MarketNavigation() {
   return (
     <nav
       aria-label={m.sidebar_markets_navigation()}
-      className={cn("flex flex-col", expanded ? "px-2" : "items-center gap-1 px-4")}
+      className={cn(
+        "flex flex-col transition-[padding] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:duration-0",
+        expanded ? "px-2" : "items-center gap-1 px-4",
+      )}
     >
       {groups.map((group, groupIndex) => {
         const destinations = (
@@ -181,7 +215,7 @@ export function MarketNavigation() {
               className="contents"
             >
               <NavigationDivider />
-              {expanded ? <MarketsHeading open={marketsOpen} /> : null}
+              <MarketsHeading open={marketsOpen} />
               <CollapsibleContent
                 forceMount
                 aria-hidden={!marketsVisible}
@@ -210,7 +244,7 @@ export function MarketNavigation() {
         return (
           <div key={group.heading} className="contents">
             {groupIndex > 0 ? <NavigationDivider /> : null}
-            {expanded ? <SectionHeading>{group.heading}</SectionHeading> : null}
+            <SectionHeading>{group.heading}</SectionHeading>
             {destinations}
           </div>
         );
