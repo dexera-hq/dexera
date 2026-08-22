@@ -1,19 +1,34 @@
-import type { Locale } from "@dexera/localization";
+import { supportedLocales } from "@dexera/localization";
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-import { type AccessRole, user } from "./auth-schema";
+import { accessRoles, user } from "./auth-schema";
 
 export const waitlistStatuses = ["waiting", "invited", "accepted", "rejected"] as const;
 export type WaitlistStatus = (typeof waitlistStatuses)[number];
+
+export const invitationRoles = ["member"] as const;
+
+export const accessAuditActions = [
+  "access.active",
+  "access.revoked",
+  "invitation.created",
+  "invitation.redeemed",
+  "invitation.revoked",
+  "user.registered",
+  "waitlist.invited",
+  "waitlist.rejected",
+  "waitlist.reopened",
+] as const;
+export type AccessAuditAction = (typeof accessAuditActions)[number];
 
 export const waitlistEntry = sqliteTable(
   "waitlist_entry",
   {
     id: text().primaryKey(),
     email: text().notNull(),
-    status: text().$type<WaitlistStatus>().notNull().default("waiting"),
-    locale: text().$type<Locale>().notNull().default("en"),
+    status: text({ enum: waitlistStatuses }).notNull().default("waiting"),
+    locale: text({ enum: supportedLocales }).notNull().default("en"),
     createdAt: integer({ mode: "timestamp_ms" })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
@@ -29,6 +44,10 @@ export const waitlistEntry = sqliteTable(
   (table) => [
     uniqueIndex("waitlist_entry_email_unique").on(table.email),
     index("waitlist_entry_status_created_idx").on(table.status, table.createdAt),
+    check(
+      "waitlist_entry_status_check",
+      sql`${table.status} in ('waiting', 'invited', 'accepted', 'rejected')`,
+    ),
     check("waitlist_entry_locale_check", sql`${table.locale} in ('en', 'fr')`),
   ],
 );
@@ -39,8 +58,8 @@ export const accessInvitation = sqliteTable(
     id: text().primaryKey(),
     email: text().notNull(),
     tokenHash: text().notNull(),
-    role: text().$type<Exclude<AccessRole, "admin">>().notNull().default("member"),
-    locale: text().$type<Locale>().notNull().default("en"),
+    role: text({ enum: invitationRoles }).notNull().default("member"),
+    locale: text({ enum: supportedLocales }).notNull().default("en"),
     waitlistEntryId: text().references(() => waitlistEntry.id, { onDelete: "set null" }),
     invitedByUserId: text()
       .notNull()
@@ -55,6 +74,7 @@ export const accessInvitation = sqliteTable(
   (table) => [
     uniqueIndex("access_invitation_token_hash_unique").on(table.tokenHash),
     index("access_invitation_email_idx").on(table.email),
+    check("access_invitation_role_check", sql`${table.role} in ('member')`),
     check("access_invitation_locale_check", sql`${table.locale} in ('en', 'fr')`),
   ],
 );
@@ -66,12 +86,19 @@ export const accessAuditEvent = sqliteTable(
     actorUserId: text().references(() => user.id, { onDelete: "set null" }),
     targetUserId: text().references(() => user.id, { onDelete: "set null" }),
     targetEmail: text().notNull(),
-    action: text().notNull(),
-    role: text().$type<AccessRole>(),
+    action: text({ enum: accessAuditActions }).notNull(),
+    role: text({ enum: accessRoles }),
     metadata: text(),
     createdAt: integer({ mode: "timestamp_ms" })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
   },
-  (table) => [index("access_audit_target_idx").on(table.targetEmail, table.createdAt)],
+  (table) => [
+    index("access_audit_target_idx").on(table.targetEmail, table.createdAt),
+    check(
+      "access_audit_event_action_check",
+      sql`${table.action} in ('access.active', 'access.revoked', 'invitation.created', 'invitation.redeemed', 'invitation.revoked', 'user.registered', 'waitlist.invited', 'waitlist.rejected', 'waitlist.reopened')`,
+    ),
+    check("access_audit_event_role_check", sql`${table.role} in ('admin', 'member')`),
+  ],
 );

@@ -22,6 +22,13 @@
       "when": 1786915673845,
       "tag": "20260816212753_add_locale_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1787437027359,
+      "tag": "20260822221707_enforce_domain_constraints",
+      "breakpoints": true
     }
   ]
 }

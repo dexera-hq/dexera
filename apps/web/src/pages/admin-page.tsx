@@ -11,7 +11,7 @@ export function AdminPage() {
   const invitation = useAdminInvite();
 
   return (
-    <main className="flex min-h-dvh flex-col gap-4 overflow-visible bg-background px-4 py-6 text-foreground sm:px-6 lg:h-dvh lg:overflow-hidden lg:px-8">
+    <div className="flex min-h-dvh flex-col gap-4 overflow-visible bg-background px-4 py-6 text-foreground sm:px-6 lg:h-dvh lg:overflow-hidden lg:px-8">
       <h1 className="sr-only">{m.admin_title()}</h1>
       <AdminSummary
         counts={waitlist.counts}
@@ -45,6 +45,6 @@ export function AdminPage() {
         setSelectedIds={waitlist.setSelectedIds}
       />
       <Toaster position="bottom-right" visibleToasts={4} />
-    </main>
+    </div>
   );
 }
