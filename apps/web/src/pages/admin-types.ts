@@ -1,13 +1,9 @@
 import type { Locale } from "@dexera/localization";
-import type { ReactNode } from "react";
+import type { Dispatch, SetStateAction } from "react";
 
-import type { ButtonState } from "@/components/stateful-button";
-import { m } from "@/lib/i18n";
-
-export type Role = "member" | "tester";
 export type Status = "waiting" | "invited" | "accepted" | "rejected";
 export type StatusFilter = "all" | Status;
-export type SortState = { key: string; direction: "asc" | "desc" };
+export type SortState = { key: "createdAt"; direction: "asc" | "desc" };
 
 export type WaitlistRow = {
   id: string;
@@ -17,7 +13,7 @@ export type WaitlistRow = {
   createdAt: string;
   invitation: null | {
     id: string;
-    role: Role;
+    role: "member";
     expiresAt: string;
     usedAt: string | null;
     revokedAt: string | null;
@@ -26,7 +22,7 @@ export type WaitlistRow = {
   user: null | {
     id: string;
     email: string;
-    role: "admin" | Role;
+    role: "admin" | "member";
     accessStatus: "active" | "revoked";
     locale: Locale;
   };
@@ -38,33 +34,81 @@ export type WaitlistResponse = {
   nextCursor: string | null;
 };
 
-export type AdminColumn = {
-  key: string;
-  header: ReactNode;
-  sortable?: boolean;
-  width?: string;
-  cell: (row: WaitlistRow) => ReactNode;
-  sortValue?: (row: WaitlistRow) => string | number;
+export const adminActionKinds = [
+  "invite",
+  "reject",
+  "reopen",
+  "resend",
+  "revoke-invitation",
+  "pause-access",
+  "restore-access",
+] as const;
+
+export type AdminActionKind = (typeof adminActionKinds)[number];
+
+export type AdminActionRequest = {
+  path: string;
+  method?: "POST" | "PATCH";
+  body?: unknown;
 };
 
-export type AdminAction = (
-  id: string,
-  path: string,
-  body?: unknown,
-  method?: string,
-) => Promise<void>;
+export type AdminAction = (row: WaitlistRow, kind: AdminActionKind) => Promise<void>;
+export type AdminBulkAction = (rows: WaitlistRow[], kind: AdminActionKind) => Promise<void>;
+export type SelectionSetter = Dispatch<SetStateAction<string[]>>;
 
-export type InviteFormState = {
-  email: string;
-  error: string;
-  role: Role;
-  state: ButtonState;
-};
+export const primaryStatuses: Array<StatusFilter> = ["all", "waiting", "invited", "accepted"];
+export const allStatuses: Array<StatusFilter> = [...primaryStatuses, "rejected"];
 
-export const statuses: Array<{ value: StatusFilter; label: () => string }> = [
-  { value: "all", label: m.admin_all },
-  { value: "waiting", label: m.admin_waiting },
-  { value: "invited", label: m.common_invited },
-  { value: "accepted", label: m.admin_accepted },
-  { value: "rejected", label: m.admin_rejected },
-];
+export function getAdminActionRequest(
+  row: WaitlistRow,
+  kind: AdminActionKind,
+): AdminActionRequest | null {
+  if (kind === "invite" && (row.status === "waiting" || row.status === "rejected")) {
+    return { path: `/admin/waitlist/${row.id}/invite` };
+  }
+  if (kind === "reject" && row.status === "waiting") {
+    return { path: `/admin/waitlist/${row.id}/reject` };
+  }
+  if (kind === "reopen" && row.status === "rejected") {
+    return { path: `/admin/waitlist/${row.id}/reopen` };
+  }
+  if (kind === "resend" && row.status === "invited" && row.invitation?.id) {
+    return { path: `/admin/invitations/${row.invitation.id}/resend` };
+  }
+  if (kind === "revoke-invitation" && row.status === "invited" && row.invitation?.id) {
+    return { path: `/admin/invitations/${row.invitation.id}/revoke` };
+  }
+  if (
+    kind === "pause-access" &&
+    row.status === "accepted" &&
+    row.user?.role !== "admin" &&
+    row.user?.accessStatus === "active"
+  ) {
+    return {
+      path: `/admin/users/${row.user.id}/access`,
+      method: "PATCH",
+      body: { status: "revoked" },
+    };
+  }
+  if (
+    kind === "restore-access" &&
+    row.status === "accepted" &&
+    row.user?.role !== "admin" &&
+    row.user?.accessStatus === "revoked"
+  ) {
+    return {
+      path: `/admin/users/${row.user.id}/access`,
+      method: "PATCH",
+      body: { status: "active" },
+    };
+  }
+  return null;
+}
+
+export function getAvailableAdminActions(row: WaitlistRow) {
+  return adminActionKinds.filter((kind) => getAdminActionRequest(row, kind));
+}
+
+export function isDestructiveAdminAction(kind: AdminActionKind) {
+  return kind === "reject" || kind === "revoke-invitation" || kind === "pause-access";
+}

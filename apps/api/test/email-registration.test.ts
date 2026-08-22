@@ -27,7 +27,7 @@ describe("email registration", () => {
       id: "signup-invitation",
       email: "signup@example.com",
       tokenHash: await hashToken(token),
-      role: "tester",
+      role: "member",
       waitlistEntryId: "signup-entry",
       invitedByUserId: "signup-admin",
       expiresAt: new Date(Date.now() + 60_000),
@@ -68,7 +68,7 @@ describe("email registration", () => {
     ).resolves.toEqual({
       email: "signup@example.com",
       emailVerified: 1,
-      role: "tester",
+      role: "member",
       accessStatus: "active",
       locale: "fr",
     });

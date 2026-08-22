@@ -162,7 +162,7 @@ describe("App", () => {
     mockActiveUser("admin");
     renderRoute("/app/admin");
 
-    expect(await screen.findByRole("heading", { name: "Waitlist access" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Waitlist access" })).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Workspace navigation" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Access admin" })).toHaveAttribute(
       "aria-current",

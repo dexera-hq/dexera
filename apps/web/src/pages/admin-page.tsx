@@ -1,152 +1,50 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-
-import type { ButtonState } from "@/components/stateful-button";
 import { Toaster } from "@/components/ui/sonner";
-import { apiFetch } from "@/lib/api";
-import { humanizeError } from "@/lib/errors";
-import { isValidEmail } from "@/lib/forms";
-import { getLocale, m } from "@/lib/i18n";
+import { m } from "@/lib/i18n";
 
-import { AdminFilters, AdminHeader, AdminSummary, AdminToolbar } from "./admin-controls";
-import type {
-  AdminAction,
-  Role,
-  Status,
-  StatusFilter,
-  WaitlistResponse,
-  WaitlistRow,
-} from "./admin-types";
+import { AdminInvite, AdminSummary, AdminToolbar } from "./admin-controls";
 import { AdminWaitlistTable } from "./admin-waitlist-table";
+import { useAdminInvite } from "./use-admin-invite";
+import { useAdminWaitlist } from "./use-admin-waitlist";
 
 export function AdminPage() {
-  const [rows, setRows] = useState<WaitlistRow[]>([]);
-  const [counts, setCounts] = useState<Partial<Record<Status, number>>>({});
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [status, setStatus] = useState<StatusFilter>("all");
-  const [search, setSearch] = useState("");
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<Role>("member");
-  const [inviteState, setInviteState] = useState<ButtonState>("idle");
-  const [inviteError, setInviteError] = useState("");
-  const requestController = useRef<AbortController | null>(null);
-  const loadingMore = useRef(false);
-
-  const load = useCallback(
-    async (cursor?: string, append = false) => {
-      if (append && loadingMore.current) return;
-      requestController.current?.abort();
-      const controller = new AbortController();
-      requestController.current = controller;
-      loadingMore.current = append;
-      setLoading(true);
-      const parameters = new URLSearchParams({ limit: "25" });
-      if (status !== "all") parameters.set("status", status);
-      if (search.trim()) parameters.set("search", search.trim());
-      if (cursor) parameters.set("cursor", cursor);
-      try {
-        const result = await apiFetch<WaitlistResponse>(`/admin/waitlist?${parameters}`, {
-          signal: controller.signal,
-        });
-        setRows((current) => (append ? [...current, ...result.items] : result.items));
-        setCounts(result.counts);
-        setNextCursor(result.nextCursor);
-      } catch (error) {
-        if (!(error instanceof Error && error.name === "AbortError")) {
-          toast.error(m.admin_load_failed(), { description: humanizeError(error) });
-        }
-      } finally {
-        if (requestController.current === controller) {
-          requestController.current = null;
-          setLoading(false);
-        }
-        if (append) loadingMore.current = false;
-      }
-    },
-    [search, status],
-  );
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 220);
-    return () => {
-      window.clearTimeout(timer);
-      requestController.current?.abort();
-    };
-  }, [load]);
-
-  const action = useCallback<AdminAction>(
-    async (id, path, body, method = "POST") => {
-      setBusyId(id);
-      try {
-        await apiFetch(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
-        toast.success(m.admin_access_updated());
-        await load();
-      } catch (error) {
-        toast.error(m.admin_action_failed(), { description: humanizeError(error) });
-      } finally {
-        setBusyId(null);
-      }
-    },
-    [load],
-  );
-
-  async function sendDirectInvite(event: FormEvent) {
-    event.preventDefault();
-    if (!isValidEmail(inviteEmail)) {
-      setInviteError(m.error_invalid_email());
-      setInviteState("error");
-      return;
-    }
-    setInviteState("loading");
-    setInviteError("");
-    try {
-      await apiFetch("/admin/invitations", {
-        method: "POST",
-        body: JSON.stringify({ email: inviteEmail, role: inviteRole, locale: getLocale() }),
-      });
-      setInviteState("success");
-      setInviteEmail("");
-      toast.success(m.admin_invitation_sent());
-    } catch (error) {
-      setInviteState("error");
-      setInviteError(humanizeError(error));
-      toast.error(m.admin_invitation_failed(), { description: humanizeError(error) });
-    }
-  }
+  const waitlist = useAdminWaitlist();
+  const invitation = useAdminInvite();
 
   return (
-    <div className="min-h-dvh bg-[#f5f5f2] p-5 text-[#050505] sm:p-8 lg:p-10">
-      <AdminHeader />
-      <AdminSummary counts={counts} setStatus={setStatus} />
-      <AdminToolbar
-        invite={{
-          email: inviteEmail,
-          error: inviteError,
-          role: inviteRole,
-          state: inviteState,
-        }}
-        setEmail={(email) => {
-          setInviteEmail(email);
-          setInviteError("");
-          if (inviteState === "error") setInviteState("idle");
-        }}
-        setRole={setInviteRole}
-        sendInvite={sendDirectInvite}
-        search={search}
-        setSearch={setSearch}
+    <main className="flex min-h-dvh flex-col gap-4 overflow-visible bg-background px-4 py-6 text-foreground sm:px-6 lg:h-dvh lg:overflow-hidden lg:px-8">
+      <h1 className="sr-only">{m.admin_title()}</h1>
+      <AdminSummary
+        counts={waitlist.counts}
+        status={waitlist.status}
+        setStatus={waitlist.changeStatus}
       />
-      <AdminFilters status={status} setStatus={setStatus} />
+      <AdminInvite
+        email={invitation.email}
+        error={invitation.error}
+        state={invitation.state}
+        setEmail={invitation.setEmail}
+        sendInvite={invitation.sendInvite}
+      />
+      <AdminToolbar
+        status={waitlist.status}
+        setStatus={waitlist.changeStatus}
+        search={waitlist.search}
+        setSearch={waitlist.changeSearch}
+        selectedRows={waitlist.selectedRows}
+        bulkAction={waitlist.bulkAction}
+        busyIds={waitlist.busyIds}
+      />
       <AdminWaitlistTable
-        rows={rows}
-        loading={loading}
-        busyId={busyId}
-        nextCursor={nextCursor}
-        loadMore={(cursor) => load(cursor, true)}
-        action={action}
+        rows={waitlist.rows}
+        loading={waitlist.loading}
+        busyIds={waitlist.busyIds}
+        nextCursor={waitlist.nextCursor}
+        loadMore={waitlist.loadMore}
+        action={waitlist.action}
+        selectedIds={waitlist.selectedIds}
+        setSelectedIds={waitlist.setSelectedIds}
       />
       <Toaster position="bottom-right" visibleToasts={4} />
-    </div>
+    </main>
   );
 }

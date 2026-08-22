@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, ChevronsUpDown } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -11,56 +11,54 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { m } from "@/lib/i18n";
+import { intlLocale, m } from "@/lib/i18n";
 
-import type { AdminAction, AdminColumn, SortState, WaitlistRow } from "./admin-types";
-import { useAdminWaitlistColumns } from "./admin-waitlist-columns";
+import type { AdminAction, SelectionSetter, SortState, WaitlistRow } from "./admin-types";
+import { AdminWaitlistStatus } from "./admin-waitlist-columns";
+import { AdminWaitlistRowActions } from "./admin-waitlist-row-actions";
 
 export function AdminWaitlistTable({
   rows,
   loading,
-  busyId,
+  busyIds,
   nextCursor,
   loadMore,
   action,
+  selectedIds,
+  setSelectedIds,
 }: {
   rows: WaitlistRow[];
   loading: boolean;
-  busyId: string | null;
+  busyIds: Set<string>;
   nextCursor: string | null;
   loadMore: (cursor: string) => Promise<void>;
   action: AdminAction;
+  selectedIds: string[];
+  setSelectedIds: SelectionSetter;
 }) {
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [sort, setSort] = useState<SortState | null>(null);
-  const columns = useAdminWaitlistColumns({ action, busyId });
-  const sortedRows = useMemo(() => sortRows(rows, columns, sort), [columns, rows, sort]);
+  const sortedRows = useMemo(() => sortRows(rows, sort), [rows, sort]);
   const rowIds = sortedRows.map((row) => row.id);
   const allSelected = rowIds.length > 0 && rowIds.every((id) => selectedIds.includes(id));
   const someSelected = !allSelected && rowIds.some((id) => selectedIds.includes(id));
-  const height = Math.min(620, Math.max(360, window.innerHeight - 365));
 
-  function toggleSort(column: AdminColumn) {
-    if (!column.sortable) return;
+  function toggleSort() {
     setSort((current) =>
-      current?.key !== column.key
-        ? { key: column.key, direction: "asc" }
+      !current
+        ? { key: "createdAt", direction: "asc" }
         : current.direction === "asc"
-          ? { key: column.key, direction: "desc" }
+          ? { key: "createdAt", direction: "desc" }
           : null,
     );
   }
 
   return (
-    <section className="mt-4 overflow-hidden rounded-lg bg-card text-card-foreground">
-      {selectedIds.length ? (
-        <p className="border-x border-t px-4 py-3 font-mono text-[10px] tracking-[0.08em] text-muted-foreground">
-          {m.common_selected({ count: selectedIds.length }).toUpperCase()}
-        </p>
-      ) : null}
+    <section
+      aria-label={m.admin_waitlist_table()}
+      className="min-h-[360px] flex-1 overflow-hidden bg-background"
+    >
       <div
-        className="overflow-auto rounded-lg border [&>[data-slot=table-container]]:overflow-visible"
-        style={{ height }}
+        className="h-full min-h-[360px] overflow-auto [&>[data-slot=table-container]]:overflow-visible"
         onScroll={(event) => {
           if (!nextCursor || loading) return;
           const target = event.currentTarget;
@@ -69,52 +67,56 @@ export function AdminWaitlistTable({
           }
         }}
       >
-        <Table className="table-fixed">
+        <Table className="waitlist-table min-w-[760px] table-fixed border-separate border-spacing-0">
           <colgroup>
-            <col style={{ width: "48px" }} />
-            {columns.map((column) => (
-              <col key={column.key} style={column.width ? { width: column.width } : undefined} />
-            ))}
+            <col />
+            <col className="w-[190px]" />
+            <col className="w-[190px]" />
+            <col className="w-20" />
           </colgroup>
-          <TableHeader className="sticky top-0 z-10 bg-background">
-            <TableRow>
-              <TableHead className="px-4">
-                <Checkbox
-                  checked={someSelected ? "indeterminate" : allSelected}
-                  onCheckedChange={(checked) =>
-                    setSelectedIds((current) =>
-                      checked === true
-                        ? [...new Set([...current, ...rowIds])]
-                        : current.filter((id) => !rowIds.includes(id)),
-                    )
-                  }
-                  aria-label={m.common_select_visible_rows()}
-                />
-              </TableHead>
-              {columns.map((column) => (
-                <TableHead
-                  key={column.key}
-                  className="px-4 font-mono text-[10px] tracking-[0.08em] text-muted-foreground"
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={!column.sortable}
-                    onClick={() => toggleSort(column)}
-                    className="-ml-3 disabled:opacity-100"
-                  >
-                    {column.header}
-                    {sort?.key === column.key ? (
-                      sort.direction === "asc" ? (
-                        <ArrowUp className="size-3" />
-                      ) : (
-                        <ArrowDown className="size-3" />
+          <TableHeader className="sticky top-0 z-10 bg-background [&_tr]:border-0">
+            <TableRow className="h-9 bg-[var(--waitlist-muted)] hover:bg-[var(--waitlist-muted)]">
+              <TableHead className="h-9 rounded-tl-[9px] px-4 font-normal text-[var(--waitlist-subtle)]">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    checked={someSelected ? "indeterminate" : allSelected}
+                    onCheckedChange={(checked) =>
+                      setSelectedIds((current) =>
+                        checked === true
+                          ? [...new Set([...current, ...rowIds])]
+                          : current.filter((id) => !rowIds.includes(id)),
                       )
-                    ) : null}
-                  </Button>
-                </TableHead>
-              ))}
+                    }
+                    aria-label={m.common_select_visible_rows()}
+                    className="border-[var(--waitlist-icon)] shadow-none"
+                  />
+                  <span className="text-[13px]">{m.admin_person()}</span>
+                </div>
+              </TableHead>
+              <TableHead className="h-9 px-4 font-normal text-[var(--waitlist-subtle)]">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={toggleSort}
+                  className="-ml-3 h-8 gap-1.5 px-3 text-[13px] font-normal text-[var(--waitlist-subtle)] hover:bg-transparent hover:text-[var(--waitlist-text)]"
+                >
+                  {m.admin_joined()}
+                  {!sort ? (
+                    <ChevronsUpDown className="size-3" />
+                  ) : sort.direction === "asc" ? (
+                    <ArrowUp className="size-3" />
+                  ) : (
+                    <ArrowDown className="size-3" />
+                  )}
+                </Button>
+              </TableHead>
+              <TableHead className="h-9 px-4 text-[13px] font-normal text-[var(--waitlist-subtle)]">
+                {m.common_status()}
+              </TableHead>
+              <TableHead className="h-9 rounded-tr-[9px] px-3 text-center text-[13px] font-normal text-[var(--waitlist-subtle)]">
+                {m.common_actions()}
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -122,44 +124,62 @@ export function AdminWaitlistTable({
               <TableRow
                 key={row.id}
                 data-state={selectedIds.includes(row.id) ? "selected" : undefined}
+                className="waitlist-row h-14 border-0 bg-transparent hover:bg-transparent data-[state=selected]:bg-transparent"
               >
-                <TableCell className="px-4">
-                  <Checkbox
-                    checked={selectedIds.includes(row.id)}
-                    onCheckedChange={(checked) =>
-                      setSelectedIds((current) =>
-                        checked === true
-                          ? [...new Set([...current, row.id])]
-                          : current.filter((id) => id !== row.id),
-                      )
-                    }
-                    aria-label={`Select row ${index + 1}`}
-                  />
+                <TableCell className="px-4 py-0">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Checkbox
+                      checked={selectedIds.includes(row.id)}
+                      onCheckedChange={(checked) =>
+                        setSelectedIds((current) =>
+                          checked === true
+                            ? [...new Set([...current, row.id])]
+                            : current.filter((id) => id !== row.id),
+                        )
+                      }
+                      aria-label={m.admin_select_row({ row: index + 1 })}
+                      className="border-[var(--waitlist-icon)] shadow-none data-[state=checked]:border-[var(--waitlist-invited)] data-[state=checked]:bg-[var(--waitlist-invited)]"
+                    />
+                    <span className="truncate text-sm text-[var(--waitlist-text)]">
+                      {row.email}
+                    </span>
+                  </div>
                 </TableCell>
-                {columns.map((column) => (
-                  <TableCell key={column.key} className="px-4 py-3 whitespace-normal">
-                    {column.cell(row)}
-                  </TableCell>
-                ))}
+                <TableCell className="px-4 py-0">
+                  <span className="inline-flex items-center gap-2.5 text-sm text-[var(--waitlist-date-text)]">
+                    <CalendarDays className="size-[17px] text-[var(--waitlist-icon)]" />
+                    {new Date(row.createdAt).toLocaleDateString(intlLocale(), {
+                      year: "numeric",
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </span>
+                </TableCell>
+                <TableCell className="px-4 py-0">
+                  <AdminWaitlistStatus row={row} />
+                </TableCell>
+                <TableCell className="px-3 py-0 text-center">
+                  <AdminWaitlistRowActions row={row} busy={busyIds.has(row.id)} action={action} />
+                </TableCell>
               </TableRow>
             ))}
             {!loading && sortedRows.length === 0 ? (
-              <TableRow>
+              <TableRow className="border-0 bg-transparent hover:bg-transparent">
                 <TableCell
-                  colSpan={columns.length + 1}
-                  className="p-12 text-center text-muted-foreground"
+                  colSpan={4}
+                  className="rounded-b-[9px] border-b border-[var(--waitlist-row-border)] bg-background p-12 text-center text-muted-foreground"
                 >
                   {m.admin_no_entries()}
                 </TableCell>
               </TableRow>
             ) : null}
             {loading ? (
-              <TableRow>
+              <TableRow className="border-0 bg-transparent hover:bg-transparent">
                 <TableCell
-                  colSpan={columns.length + 1}
-                  className="p-8 text-center font-mono text-[10px] tracking-[0.1em] text-muted-foreground"
+                  colSpan={4}
+                  className="rounded-b-[9px] border-b border-[var(--waitlist-row-border)] bg-background p-8 text-center text-muted-foreground"
                 >
-                  {m.common_loading().toUpperCase()}
+                  {m.common_loading()}
                 </TableCell>
               </TableRow>
             ) : null}
@@ -170,14 +190,10 @@ export function AdminWaitlistTable({
   );
 }
 
-function sortRows(rows: WaitlistRow[], columns: AdminColumn[], sort: SortState | null) {
+function sortRows(rows: WaitlistRow[], sort: SortState | null) {
   if (!sort) return rows;
-  const column = columns.find(({ key }) => key === sort.key);
-  if (!column) return rows;
   return [...rows].sort((left, right) => {
-    const a = column.sortValue?.(left) ?? left[column.key as keyof WaitlistRow];
-    const b = column.sortValue?.(right) ?? right[column.key as keyof WaitlistRow];
-    const result = String(a ?? "").localeCompare(String(b ?? ""), undefined, { numeric: true });
+    const result = new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime();
     return sort.direction === "asc" ? result : -result;
   });
 }

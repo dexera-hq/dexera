@@ -13,7 +13,7 @@ import { getOAuthError } from "@/lib/oauth-errors";
 type Invitation = {
   valid: boolean;
   email?: string;
-  role?: "member" | "tester";
+  role?: "member";
   locale?: "en" | "fr";
   expiresAt?: string;
 };

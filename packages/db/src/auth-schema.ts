@@ -2,7 +2,7 @@ import type { Locale } from "@dexera/localization";
 import { relations, sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-export const accessRoles = ["admin", "tester", "member"] as const;
+export const accessRoles = ["admin", "member"] as const;
 export type AccessRole = (typeof accessRoles)[number];
 
 export const accessStatuses = ["active", "revoked"] as const;

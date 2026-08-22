@@ -82,7 +82,7 @@ export function createAuth(
     },
     user: {
       additionalFields: {
-        role: { type: ["admin", "tester", "member"], input: false, defaultValue: "member" },
+        role: { type: ["admin", "member"], input: false, defaultValue: "member" },
         accessStatus: { type: ["active", "revoked"], input: false, defaultValue: "active" },
         locale: { type: ["en", "fr"], input: true, defaultValue: "en" },
       },
