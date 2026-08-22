@@ -114,6 +114,9 @@ describe("workspace sidebar", () => {
   it("animates the Markets category when collapsing and expanding", async () => {
     renderApp();
 
+    expect(document.querySelector("[data-slot='scroll-area']")).toHaveClass(
+      "[&_[data-slot=scroll-area-scrollbar]]:w-2",
+    );
     expect(
       screen.getByRole("region", { name: "Complete your market setup" }).previousElementSibling,
     ).toHaveClass("min-h-6");

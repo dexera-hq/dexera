@@ -1,3 +1,4 @@
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sidebar,
   SidebarContent,
@@ -31,10 +32,14 @@ export function WorkspaceSidebar() {
           <SidebarSeparator className="mx-0 w-full bg-[#e3e6ea]" />
           <MarketSearch />
         </SidebarHeader>
-        <SidebarContent className="gap-0 overflow-y-auto pt-2">
-          <MarketNavigation />
-          <div aria-hidden="true" className="min-h-6 flex-1" />
-          <SetupProgressCard />
+        <SidebarContent className="gap-0 overflow-hidden">
+          <ScrollArea className="h-full min-h-0 flex-1 [&_[data-slot=scroll-area-scrollbar]]:w-2 [&_[data-slot=scroll-area-thumb]]:bg-[#c7ccd4]">
+            <div className="flex min-h-full flex-col pt-2">
+              <MarketNavigation />
+              <div aria-hidden="true" className="min-h-6 flex-1" />
+              <SetupProgressCard />
+            </div>
+          </ScrollArea>
         </SidebarContent>
         <SidebarSeparator className="mx-0 w-full bg-[#e3e6ea]" />
         <SidebarFooter className={cn("gap-0 px-2 pb-2.5 pt-2", !expanded && "items-center px-5")}>
