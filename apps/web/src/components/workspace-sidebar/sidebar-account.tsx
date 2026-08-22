@@ -22,7 +22,7 @@ export function SidebarAccount() {
             variant="ghost"
             aria-label={m.sidebar_expand()}
             onClick={() => setOpen(true)}
-            className="h-12 w-14 p-0 hover:bg-transparent"
+            className="mx-auto h-12 w-14 p-0 hover:bg-transparent"
           >
             <img
               src="/media/dexera-logo-blue.png"

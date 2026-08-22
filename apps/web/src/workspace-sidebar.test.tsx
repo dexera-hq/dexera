@@ -85,6 +85,7 @@ describe("workspace sidebar", () => {
 
     expect(sidebarState).toHaveAttribute("data-state", "collapsed");
     expect(window.localStorage.getItem("dexera.sidebar.collapsed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveClass("mx-auto");
     fireEvent.focus(screen.getByRole("button", { name: "Market Pulse" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Market Pulse");
 
@@ -104,14 +105,16 @@ describe("workspace sidebar", () => {
     );
   });
 
-  it("collapses and expands the Markets category", () => {
+  it("animates the Markets category when collapsing and expanding", async () => {
     renderApp();
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse Markets" }));
 
-    expect(screen.queryByRole("button", { name: "Stocks" })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Stocks" })).not.toBeInTheDocument(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Expand Markets" }));
-    expect(screen.getByRole("button", { name: "Stocks" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Stocks" })).toBeInTheDocument();
   });
 
   it("centers the search control in the collapsed sidebar", () => {

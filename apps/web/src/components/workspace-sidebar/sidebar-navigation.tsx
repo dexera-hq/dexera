@@ -12,6 +12,7 @@ import {
   Star,
   type LucideIcon,
 } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 
@@ -117,7 +118,9 @@ function NavigationDivider() {
 export function MarketNavigation() {
   const location = useLocation();
   const expanded = useSidebarExpanded();
+  const reduceMotion = useReducedMotion();
   const [marketsOpen, setMarketsOpen] = useState(true);
+  const marketsVisible = expanded ? marketsOpen : true;
   const groups: Array<{
     heading: string;
     destinations: SidebarDestination[];
@@ -173,13 +176,33 @@ export function MarketNavigation() {
           return (
             <Collapsible
               key={group.heading}
-              open={expanded ? marketsOpen : true}
+              open={marketsVisible}
               onOpenChange={setMarketsOpen}
               className="contents"
             >
               <NavigationDivider />
               {expanded ? <MarketsHeading open={marketsOpen} /> : null}
-              <CollapsibleContent className="contents">{destinations}</CollapsibleContent>
+              <CollapsibleContent
+                forceMount
+                aria-hidden={!marketsVisible}
+                inert={!marketsVisible}
+                className="contents"
+              >
+                <AnimatePresence initial={false}>
+                  {marketsVisible ? (
+                    <motion.div
+                      key="market-destinations"
+                      className="overflow-hidden"
+                      initial={reduceMotion ? false : { height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                      transition={{ duration: reduceMotion ? 0 : 0.18, ease: "easeOut" }}
+                    >
+                      {destinations}
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+              </CollapsibleContent>
             </Collapsible>
           );
         }
