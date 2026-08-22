@@ -23,9 +23,10 @@ vi.mock("@/lib/access-context", () => ({ useAccess: () => ({ refresh: refreshMoc
 vi.mock("@/lib/api", () => ({ apiFetch: apiFetchMock }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    signIn: { email: signInMock, social: signInSocialMock },
+    signIn: { social: signInSocialMock },
     signUp: { email: signUpMock },
   },
+  authClientWithoutRedirect: { signIn: { email: signInMock } },
 }));
 
 describe("useRegistration", () => {
@@ -68,6 +69,7 @@ describe("useRegistration", () => {
     expect(signInMock).toHaveBeenCalledWith({
       email: "invited@example.com",
       password: "a-secure-password",
+      callbackURL: `${window.location.origin}/en/verify-email`,
     });
     expect(refreshMock).toHaveBeenCalledOnce();
     expect(navigateMock).toHaveBeenCalledWith("/", { replace: true });

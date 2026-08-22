@@ -21,9 +21,10 @@ vi.mock("@/components/turnstile", () => ({
 }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    signIn: { email: vi.fn(), social: signInSocialMock },
+    signIn: { social: signInSocialMock },
     signUp: { email: vi.fn() },
   },
+  authClientWithoutRedirect: { signIn: { email: vi.fn() } },
 }));
 
 function renderRoute(path: string) {
@@ -144,24 +145,42 @@ describe("App", () => {
     expect(screen.getByText("Enter a valid email address.")).toHaveAttribute("role", "alert");
   });
 
-  it("renders the protected app without a sidebar or replacement shell", () => {
+  it("renders the protected app inside the workspace sidebar", () => {
     mockActiveUser();
-    const { container } = renderRoute("/app");
+    renderRoute("/app");
 
-    expect(container).toBeEmptyDOMElement();
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Workspace navigation" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Market Pulse" })).toHaveAttribute(
+      "data-active",
+      "true",
+    );
+    expect(screen.getByText("Complete your market setup")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Access admin" })).not.toBeInTheDocument();
   });
 
-  it("renders the admin waitlist directly for administrators", async () => {
+  it("renders the admin waitlist inside the workspace for administrators", async () => {
     mockActiveUser("admin");
-    renderRoute("/admin/waitlist");
+    renderRoute("/app/admin");
 
     expect(await screen.findByRole("heading", { name: "Waitlist access" })).toBeVisible();
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Workspace navigation" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Access admin" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("keeps members out of the admin waitlist", async () => {
     mockActiveUser();
+    renderRoute("/app/admin");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Waitlist access" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("removes the previous admin waitlist route", async () => {
+    mockActiveUser("admin");
     renderRoute("/admin/waitlist");
 
     await waitFor(() =>
