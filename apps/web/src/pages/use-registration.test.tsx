@@ -68,6 +68,7 @@ describe("useRegistration", () => {
     expect(signInMock).toHaveBeenCalledWith({
       email: "invited@example.com",
       password: "a-secure-password",
+      callbackURL: `${window.location.origin}/en/verify-email`,
     });
     expect(refreshMock).toHaveBeenCalledOnce();
     expect(navigateMock).toHaveBeenCalledWith("/", { replace: true });

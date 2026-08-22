@@ -139,7 +139,11 @@ export function useRegistration() {
     }
 
     if (invitation?.valid) {
-      const signInResult = await authClient.signIn.email({ email, password });
+      const signInResult = await authClient.signIn.email({
+        email,
+        password,
+        callbackURL: new URL(localizeHref("/verify-email"), window.location.origin).href,
+      });
       if (signInResult.error) {
         setState("error");
         setMessage(humanizeAuthError(signInResult.error, m.register_sign_in_message));

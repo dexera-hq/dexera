@@ -68,7 +68,12 @@ export function SignInPage() {
     }
     setState("loading");
     setErrors({ email: "", password: "" });
-    const result = await authClient.signIn.email({ email, password, rememberMe });
+    const result = await authClient.signIn.email({
+      email,
+      password,
+      rememberMe,
+      callbackURL: new URL(localizeHref("/verify-email"), window.location.origin).href,
+    });
     if (result.error) {
       setState("error");
       setErrors({ email: "", password: humanizeAuthError(result.error) });
