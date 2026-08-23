@@ -29,6 +29,8 @@ pnpm dev
 
 The examples use Cloudflare's public Turnstile test keys. Replace the Resend placeholder only when testing email delivery. `.dev.vars` stays untracked and is copied into newly created Conductor workspaces through `.worktreeinclude`.
 
+In local browser development, open the TanStack Query Devtools with the TanStack logo in the lower-right corner. The panel starts closed and shows active queries, mutations, freshness, retries, invalidations, and garbage-collection timing. Query cache data remains in memory: Devtools stores only panel preferences such as its open state, dimensions, filters, and theme in local storage, not session or admin response payloads.
+
 Generate schema migrations with a descriptive lowercase `snake_case` name:
 
 ```sh
