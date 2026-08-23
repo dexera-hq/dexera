@@ -9,7 +9,12 @@ import { secureHeaders } from "hono/secure-headers";
 import { adminRoutes } from "./admin-routes";
 import { createAuth } from "./auth";
 import type { AppEnv } from "./env";
-import { clientIp, isAllowedOrigin, jsonValidationErrorCode } from "./http";
+import {
+  clientIp,
+  isAllowedOrigin,
+  isAuthenticCustomRequest,
+  jsonValidationErrorCode,
+} from "./http";
 import { logFailure, observeBackgroundTask, providerFromError } from "./observability";
 import { publicRoutes } from "./public-routes";
 import { verifyTurnstile } from "./turnstile";
@@ -53,6 +58,12 @@ const app = new Hono<AppEnv>()
       exposeHeaders: [REQUEST_ID_HEADER],
     }),
   )
+  .use(async (context, next) => {
+    if (!isAuthenticCustomRequest(context.req.raw, context.env.WEB_ORIGIN)) {
+      return context.json({ error: "forbidden" } as const, 403);
+    }
+    await next();
+  })
   .use(async (context, next) => {
     const db = createDatabase(context.env.DB);
     const path = new URL(context.req.url).pathname;

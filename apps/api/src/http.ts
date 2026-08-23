@@ -6,8 +6,45 @@ import type { Auth } from "./auth";
 
 type Session = Auth["$Infer"]["Session"];
 
+const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const ALLOWED_FETCH_SITES = new Set(["same-origin", "same-site"]);
+const LOOPBACK_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/u;
+
+function isLoopbackOriginPair(origin: string, configuredOrigin: string) {
+  return LOOPBACK_ORIGIN.test(configuredOrigin) && LOOPBACK_ORIGIN.test(origin);
+}
+
 export function isAllowedOrigin(origin: string, configuredOrigin: string) {
-  return origin === configuredOrigin || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/u.test(origin);
+  return origin === configuredOrigin || isLoopbackOriginPair(origin, configuredOrigin);
+}
+
+export function isAuthenticCustomRequest(request: Request, configuredOrigin: string) {
+  if (!UNSAFE_METHODS.has(request.method.toUpperCase())) return true;
+  if (new URL(request.url).pathname.startsWith("/api/auth/")) return true;
+
+  let provenanceOrigin = request.headers.get("origin");
+  const referer = request.headers.get("referer");
+  if (provenanceOrigin === null && referer !== null) {
+    try {
+      provenanceOrigin = new URL(referer).origin;
+    } catch {
+      return false;
+    }
+  }
+
+  const fetchSite = request.headers.get("sec-fetch-site");
+  const allowedLoopbackRequest =
+    fetchSite === "cross-site" &&
+    provenanceOrigin !== null &&
+    isLoopbackOriginPair(provenanceOrigin, configuredOrigin);
+  if (fetchSite !== null && !ALLOWED_FETCH_SITES.has(fetchSite) && !allowedLoopbackRequest) {
+    return false;
+  }
+  if (provenanceOrigin !== null) return isAllowedOrigin(provenanceOrigin, configuredOrigin);
+
+  // Fetch Metadata identifies browser traffic. Requests without any browser provenance
+  // headers are reserved for intentional server-to-server and service-binding clients.
+  return fetchSite === null;
 }
 
 export function clientIp(request: Request) {

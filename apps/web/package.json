@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build && pnpm build:functions",
+    "build": "tsc --noEmit && vite build && node scripts/render-security-headers.mjs && pnpm build:functions",
     "build:functions": "wrangler pages functions build functions --outdir .wrangler/functions --compatibility-date=2026-08-14 --compatibility-flag=nodejs_compat",
     "dev": "vite --host 0.0.0.0 --port ${WEB_PORT:-5173}",
     "i18n:compile": "node scripts/compile-localization.mjs",

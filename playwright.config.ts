@@ -71,6 +71,7 @@ export default defineConfig({
         `--port ${webPort}`,
         `--inspector-port ${webPort + 1000}`,
         `--persist-to ${stateDirectory}`,
+        `--binding API_ORIGIN=${apiOrigin}`,
         "--service API=dexera-api",
         "--log-level warn",
         "--show-interactive-dev-session=false",
