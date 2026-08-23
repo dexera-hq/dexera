@@ -45,9 +45,9 @@ await writeFile(
   [
     "BETTER_AUTH_SECRET=e2e-secret-that-is-at-least-thirty-two-characters",
     "BOOTSTRAP_ADMIN_EMAILS=",
-    "GOOGLE_CLIENT_ID=e2e-google-client-id",
+    "GOOGLE_CLIENT_ID=e2e.apps.googleusercontent.com",
     "GOOGLE_CLIENT_SECRET=e2e-google-client-secret",
-    "RESEND_API_KEY=e2e-resend-key",
+    "RESEND_API_KEY=re_e2e_key",
     "TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA",
     "",
   ].join("\n"),

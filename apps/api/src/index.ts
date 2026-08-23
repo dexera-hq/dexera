@@ -8,8 +8,9 @@ import { secureHeaders } from "hono/secure-headers";
 
 import { adminRoutes } from "./admin-routes";
 import { createAuth } from "./auth";
+import { hasValidWorkerConfiguration } from "./configuration";
 import { consumeEmailBatch } from "./email";
-import type { AppEnv } from "./env";
+import type { AppEnv, Bindings } from "./env";
 import {
   clientIp,
   isAllowedOrigin,
@@ -42,6 +43,20 @@ const app = new Hono<AppEnv>()
     } finally {
       context.header(REQUEST_ID_HEADER, requestId);
     }
+  })
+  .use(async (context, next) => {
+    if (!hasValidWorkerConfiguration(context.env)) {
+      logFailure({
+        event: "request.failed",
+        requestId: context.get("requestId"),
+        method: context.req.method,
+        route: routePath(context, -1),
+        status: 503,
+        errorClass: "ConfigurationError",
+      });
+      return context.json({ error: "service_unavailable" } as const, 503);
+    }
+    await next();
   })
   .use(secureHeaders())
   .use(
@@ -142,4 +157,11 @@ routes.onError((error, context) => {
 
 export type AppType = typeof routes;
 
-export default Object.assign(routes, { queue: consumeEmailBatch });
+async function consumeValidatedEmailBatch(batch: MessageBatch<unknown>, bindings: Bindings) {
+  if (!hasValidWorkerConfiguration(bindings)) {
+    throw new Error("Worker configuration is invalid");
+  }
+  await consumeEmailBatch(batch, bindings);
+}
+
+export default Object.assign(routes, { queue: consumeValidatedEmailBatch });

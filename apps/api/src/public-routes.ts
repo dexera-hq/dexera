@@ -20,6 +20,28 @@ import { verifyTurnstile } from "./turnstile";
 
 export const publicRoutes = new Hono<AppEnv>()
   .get("/health", (context) => context.json({ status: "ok", service: "api" } as const))
+  .get("/ready", async (context) => {
+    try {
+      const result = await context.env.DB.prepare("SELECT 1 AS ready").first();
+      if (!result || result.ready !== 1) throw new Error("Unexpected readiness result");
+      return context.json({
+        status: "ready",
+        service: "api",
+        dependencies: { d1: "ok" },
+      } as const);
+    } catch (error) {
+      logFailure({
+        event: "provider.failed",
+        requestId: context.get("requestId"),
+        method: context.req.method,
+        route: "/ready",
+        status: 503,
+        provider: "cloudflare-d1",
+        error,
+      });
+      return context.json({ error: "service_unavailable" } as const, 503);
+    }
+  })
   .get("/access/config", (context) =>
     context.json({ waitlistEnabled: isWaitlistEnabled(context.env.WAITLIST_ENABLED) } as const),
   )

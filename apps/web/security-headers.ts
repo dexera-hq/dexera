@@ -1,6 +1,7 @@
+import { PRODUCTION_API_ORIGIN, PRODUCTION_WEB_ORIGIN } from "@dexera/contracts";
+
 export const API_ORIGIN_PLACEHOLDER = "__DEXERA_API_ORIGIN__";
-export const PRODUCTION_API_ORIGIN = "https://api.usedexera.com";
-export const PRODUCTION_WEB_ORIGIN = "https://usedexera.com";
+export { PRODUCTION_API_ORIGIN, PRODUCTION_WEB_ORIGIN };
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
 

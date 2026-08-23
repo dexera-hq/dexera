@@ -11,7 +11,7 @@ import { WaitlistPage } from "../src/pages/waitlist-page";
 import * as m from "../src/paraglide/messages.js";
 import { paraglideMiddleware } from "../src/paraglide/server.js";
 import { fetchAccessConfig } from "./access-config";
-import type { PagesEnv } from "./env";
+import { invalidPagesConfigurationResponse, type PagesEnv } from "./env";
 import { logPagesFailure, requestIdFor, withRequestId } from "./observability";
 
 interface PagesContext {
@@ -21,6 +21,10 @@ interface PagesContext {
 }
 
 export async function onRequest(context: PagesContext) {
+  const requestId = requestIdFor(context.request);
+  const configurationError = invalidPagesConfigurationResponse(context.env, requestId);
+  if (configurationError) return configurationError;
+
   const locale = context.params.locale;
   if (locale !== "en" && locale !== "fr") {
     return withBrowserSecurityHeaders(
@@ -28,7 +32,6 @@ export async function onRequest(context: PagesContext) {
       context.env.API_ORIGIN,
     );
   }
-  const requestId = requestIdFor(context.request);
 
   try {
     const response = await paraglideMiddleware(context.request, async () => {

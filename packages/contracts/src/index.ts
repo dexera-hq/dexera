@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export * from "./configuration.ts";
+export * from "./production-responses.ts";
+
 export const supportedLocales = ["en", "fr"] as const;
 export const accessRoles = ["admin", "member"] as const;
 export const invitationRoles = ["member"] as const;
@@ -141,9 +144,6 @@ export const invitationInspectionResponseSchema = z.discriminatedUnion("valid", 
   }),
 ]);
 export type InvitationInspectionResponse = z.infer<typeof invitationInspectionResponseSchema>;
-
-export const accessConfigResponseSchema = z.object({ waitlistEnabled: z.boolean() });
-export type AccessConfigResponse = z.infer<typeof accessConfigResponseSchema>;
 
 export const accessUserSchema = z.object({
   id: z.string(),

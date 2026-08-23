@@ -17,8 +17,9 @@ export function normalizeEmail(email: string) {
 }
 
 export function isWaitlistEnabled(value: string | undefined) {
+  if (value === "true") return true;
   if (value === "false") return false;
-  return true;
+  throw new Error("Invalid waitlist configuration");
 }
 
 export function parseBootstrapAdmins(value: string | undefined) {

@@ -12,6 +12,30 @@ afterEach(() => {
 });
 
 describe("localized Pages function", () => {
+  it("rejects malformed runtime configuration without exposing it", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const invalidOrigin = "https://customer@example.com/secret-token";
+    const requestId = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
+
+    const response = await onRequest({
+      env: {
+        API: { fetch: vi.fn() } as unknown as Fetcher,
+        API_ORIGIN: invalidOrigin,
+        ASSETS: { fetch: vi.fn() } as unknown as Fetcher,
+      },
+      params: { locale: "en" },
+      request: new Request("https://usedexera.com/en", {
+        headers: { "x-request-id": requestId },
+      }),
+    });
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("x-request-id")).toBe(requestId);
+    expect(response.headers.get("content-security-policy")).toContain("https://api.usedexera.com");
+    expect(fetchAccessConfigMock).not.toHaveBeenCalled();
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain(invalidOrigin);
+  });
+
   it("returns and logs the request ID when SSR throws", async () => {
     const requestId = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);

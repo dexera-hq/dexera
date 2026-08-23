@@ -87,6 +87,9 @@ jobs:
       PRODUCTION_WEB_ORIGIN: ${{ vars.PRODUCTION_WEB_ORIGIN }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+      VALIDATED_SHA: ${{ needs.authorize.outputs.validated-sha }}
+      DEPLOYMENT_STATE_PATH: ${{ runner.temp }}/dexera-production-recovery.json
+      WRANGLER_LOG_SANITIZE: "true"
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -118,26 +121,21 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Validate deployment configuration
-        run: |
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
-          test -n "$CLOUDFLARE_API_TOKEN"
-          test -n "$PRODUCTION_API_URL"
-          test -n "$PRODUCTION_RESEND_FROM"
-          test -n "$PRODUCTION_TURNSTILE_SITE_KEY"
-          test "$PRODUCTION_WAITLIST_ENABLED" = "true" -o "$PRODUCTION_WAITLIST_ENABLED" = "false"
-          test -n "$PRODUCTION_WEB_ORIGIN"
-          test -n "$BETTER_AUTH_SECRET"
-          test -n "$BOOTSTRAP_ADMIN_EMAILS"
-          test -n "$GOOGLE_CLIENT_ID"
-          test -n "$GOOGLE_CLIENT_SECRET"
-          test -n "$RESEND_API_KEY"
-          test -n "$TURNSTILE_SECRET_KEY"
-          node apps/web/scripts/validate-production-origins.mjs
+        run: node scripts/production-deployment.mjs validate-config
       - name: Provision Cloudflare resources
         run: pnpm cloudflare:provision
+      - name: Capture application rollback targets
+        id: capture-targets
+        run: node scripts/production-deployment.mjs capture-targets
+      - name: Capture pre-migration D1 bookmark
+        run: node scripts/production-deployment.mjs capture-bookmark
       - name: Apply D1 migrations
         run: pnpm --filter @dexera/api db:migrate:remote
       - name: Deploy Worker
+        id: deploy-worker
+        continue-on-error: true
+        env:
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/worker-deployment-output.jsonl
         run: |
           umask 077
           worker_secrets_file="$RUNNER_TEMP/dexera-worker-secrets.json"
@@ -153,10 +151,99 @@ jobs:
             --var "WAITLIST_ENABLED:$PRODUCTION_WAITLIST_ENABLED" \
             --var "WEB_ORIGIN:$PRODUCTION_WEB_ORIGIN" \
             --secrets-file "$worker_secrets_file"
+      - name: Record Worker deployment
+        id: record-worker
+        if: steps.deploy-worker.outcome == 'success'
+        continue-on-error: true
+        run: >-
+          node scripts/production-deployment.mjs record-deployment worker
+          "$RUNNER_TEMP/worker-deployment-output.jsonl"
+      - name: Smoke-check Worker
+        id: smoke-worker
+        if: steps.deploy-worker.outcome == 'success' && steps.record-worker.outcome == 'success'
+        continue-on-error: true
+        run: node scripts/production-smoke.mjs worker
+      - name: Roll back Worker after failure
+        id: rollback-worker
+        if: >-
+          steps.deploy-worker.outcome == 'failure' ||
+          steps.record-worker.outcome == 'failure' ||
+          steps.smoke-worker.outcome == 'failure'
+        continue-on-error: true
+        run: node scripts/production-deployment.mjs rollback worker
+      - name: Verify Worker recovery
+        if: steps.rollback-worker.outcome == 'success'
+        continue-on-error: true
+        run: node scripts/production-smoke.mjs recovery
+      - name: Fail unhealthy Worker deployment
+        if: >-
+          steps.deploy-worker.outcome == 'failure' ||
+          steps.record-worker.outcome == 'failure' ||
+          steps.smoke-worker.outcome == 'failure'
+        run: |
+          echo "Worker deployment failed and cannot be marked healthy." >&2
+          exit 1
       - name: Build Pages app
+        id: build-pages
+        continue-on-error: true
         run: pnpm exec turbo run build --filter=@dexera/web --framework-inference=false --no-cache
         env:
           VITE_API_URL: ${{ vars.PRODUCTION_API_URL }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.PRODUCTION_TURNSTILE_SITE_KEY }}
       - name: Deploy Pages app
-        run: pnpm --filter @dexera/web exec wrangler pages deploy dist --project-name dexera-web --branch main
+        id: deploy-pages
+        if: steps.build-pages.outcome == 'success'
+        continue-on-error: true
+        env:
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/pages-deployment-output.jsonl
+        run: >-
+          pnpm --filter @dexera/web exec wrangler pages deploy dist
+          --project-name dexera-web
+          --branch main
+          --commit-hash "$VALIDATED_SHA"
+          --commit-dirty=false
+      - name: Record Pages deployment
+        id: record-pages
+        if: steps.deploy-pages.outcome == 'success'
+        continue-on-error: true
+        run: >-
+          node scripts/production-deployment.mjs record-deployment pages
+          "$RUNNER_TEMP/pages-deployment-output.jsonl"
+      - name: Smoke-check Pages production
+        id: smoke-pages
+        if: steps.deploy-pages.outcome == 'success' && steps.record-pages.outcome == 'success'
+        continue-on-error: true
+        run: node scripts/production-smoke.mjs pages
+      - name: Roll back application release after Pages failure
+        id: rollback-release
+        if: >-
+          steps.build-pages.outcome == 'failure' ||
+          steps.deploy-pages.outcome == 'failure' ||
+          steps.record-pages.outcome == 'failure' ||
+          steps.smoke-pages.outcome == 'failure'
+        continue-on-error: true
+        run: node scripts/production-deployment.mjs rollback release
+      - name: Verify application recovery
+        if: steps.rollback-release.outcome == 'success'
+        continue-on-error: true
+        run: node scripts/production-smoke.mjs recovery
+      - name: Fail unhealthy Pages deployment
+        if: >-
+          steps.build-pages.outcome == 'failure' ||
+          steps.deploy-pages.outcome == 'failure' ||
+          steps.record-pages.outcome == 'failure' ||
+          steps.smoke-pages.outcome == 'failure'
+        run: |
+          echo "Pages deployment failed and cannot be marked healthy." >&2
+          exit 1
+      - name: Summarize deployment state
+        if: always() && steps.capture-targets.outcome == 'success'
+        run: node scripts/production-deployment.mjs summarize
+      - name: Upload production recovery state
+        if: always() && steps.capture-targets.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dexera-production-recovery-${{ needs.authorize.outputs.validated-sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dexera-production-recovery.json
+          if-no-files-found: error
+          retention-days: 7

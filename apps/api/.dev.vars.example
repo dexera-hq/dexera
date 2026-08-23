@@ -1,6 +1,6 @@
 BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters
 BOOTSTRAP_ADMIN_EMAILS=admin@example.com
-GOOGLE_CLIENT_ID=replace-with-google-oauth-client-id
+GOOGLE_CLIENT_ID=replace-me.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=replace-with-google-oauth-client-secret
 RESEND_API_KEY=re_replace_me
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA

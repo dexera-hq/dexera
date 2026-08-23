@@ -19,6 +19,7 @@ export const logProviders = [
   "google",
   "dexera-api",
   "cloudflare-queues",
+  "cloudflare-d1",
 ] as const;
 export type LogProvider = (typeof logProviders)[number];
 
