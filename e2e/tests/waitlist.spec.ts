@@ -1,6 +1,7 @@
-import { apiOrigin, expect, test, waitForTurnstile } from "../fixtures";
+import { apiOrigin, expect, providerOrigin, test, waitForTurnstile } from "../fixtures";
 
 test("joins the waitlist through the live Worker", async ({ page, records }) => {
+  await page.request.post(`${providerOrigin}/__test/reset`);
   const email = records.email("join");
   const response = await page.goto("/en");
   expect(response?.headers()["content-security-policy"]).toContain(
@@ -19,6 +20,12 @@ test("joins the waitlist through the live Worker", async ({ page, records }) => 
       locale: "en",
       status: "waiting",
     });
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(`${providerOrigin}/__test/stats`);
+      return response.json();
+    })
+    .toMatchObject({ requestCount: 1, uniqueDeliveries: 1 });
 });
 
 test("shows a visible error when a waitlist request fails", async ({ page, records }) => {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { adminWaitlistQueryOptions } from "../pages/admin-waitlist-query";
 import { accessSessionQueryOptions } from "./access-queries";
-import { ApiError, applicationApi, unwrapResponse } from "./api";
+import { ApiError, applicationApi, isCommittedEmailError, unwrapResponse } from "./api";
 import { createQueryClient } from "./query-client";
 import { queryKeys } from "./query-keys";
 
@@ -23,6 +23,25 @@ describe("application API", () => {
       accessConfigResponseSchema,
     );
     await expect(rejection).rejects.toEqual(new ApiError("forbidden", 403));
+  });
+
+  it("preserves validated committed email publication failures", async () => {
+    const failure = {
+      error: "email_not_queued" as const,
+      committed: true as const,
+      resource: { kind: "invitation" as const, id: "invitation-id" },
+    };
+    const rejection = unwrapResponse(
+      Promise.resolve(Response.json(failure, { status: 409 })),
+      accessConfigResponseSchema,
+    );
+
+    await expect(rejection).rejects.toMatchObject({
+      code: "email_not_queued",
+      status: 409,
+      committedEmailFailure: failure,
+    });
+    await rejection.catch((error: unknown) => expect(isCommittedEmailError(error)).toBe(true));
   });
 
   it("normalizes malformed error and successful payloads", async () => {

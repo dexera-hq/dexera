@@ -8,7 +8,7 @@ import { StatefulButton, type ButtonState } from "@/components/stateful-button";
 import { Turnstile } from "@/components/turnstile";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { applicationApi } from "@/lib/api";
+import { applicationApi, isCommittedEmailError } from "@/lib/api";
 import { validateEmail } from "@/lib/contract-validation";
 import { humanizeError } from "@/lib/errors";
 import { getLocale, m } from "@/lib/i18n";
@@ -55,6 +55,12 @@ export function WaitlistForm() {
       setMessage(m.waitlist_success());
       await resetAdminWaitlist(queryClient);
     } catch (error) {
+      if (isCommittedEmailError(error)) {
+        setState("success");
+        setMessage(m.waitlist_email_delayed());
+        await resetAdminWaitlist(queryClient);
+        return;
+      }
       setState("error");
       setMessage(humanizeError(error));
     }

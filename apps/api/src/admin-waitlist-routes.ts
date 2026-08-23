@@ -17,7 +17,7 @@ import {
 import { sValidator } from "@hono/standard-validator";
 import { Hono, type Context } from "hono";
 
-import { accessInvitationEmail } from "./email";
+import { accessInvitationEmail, EmailQueuePublicationError } from "./email";
 import type { AppEnv } from "./env";
 import { getSession, jsonValidationError, safeLimit } from "./http";
 import { issueInvitation } from "./invitation-service";
@@ -48,13 +48,26 @@ export const adminWaitlistRoutes = new Hono<AppEnv>()
       locale: entry.locale,
       entryId: entry.id,
     });
-    await accessInvitationEmail(
-      context.env,
-      invitation.email,
-      invitation.token,
-      invitation.id,
-      invitation.locale,
-    );
+    try {
+      await accessInvitationEmail(
+        context.env,
+        invitation.email,
+        invitation.token,
+        invitation.id,
+        invitation.locale,
+        context.get("requestId"),
+      );
+    } catch (error) {
+      if (!(error instanceof EmailQueuePublicationError)) throw error;
+      return context.json(
+        {
+          error: "email_not_queued",
+          committed: true,
+          resource: { kind: "invitation", id: invitation.id },
+        } as const,
+        409,
+      );
+    }
     return context.json({ success: true, invitation: { ...invitation, token: undefined } });
   })
   .post("/waitlist/:id/reject", async (context) => {

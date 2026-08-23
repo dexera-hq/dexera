@@ -34,6 +34,24 @@
       "simple": { "limit": 10, "period": 60 },
     },
   ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "EMAIL_QUEUE",
+        "queue": "dexera-email",
+      },
+    ],
+    "consumers": [
+      {
+        "queue": "dexera-email",
+        "max_batch_size": 10,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "dead_letter_queue": "dexera-email-dlq",
+        "max_concurrency": 1,
+      },
+    ],
+  },
   "d1_databases": [
     {
       "binding": "DB",

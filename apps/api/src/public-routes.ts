@@ -12,7 +12,7 @@ import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
 
 import { findValidInvitation, hashToken, isWaitlistEnabled, normalizeEmail } from "./access";
-import { waitlistAcknowledgment } from "./email";
+import { EmailQueuePublicationError, waitlistAcknowledgment } from "./email";
 import type { AppEnv } from "./env";
 import { clientIp, getSession, jsonValidationError } from "./http";
 import { logFailure } from "./observability";
@@ -86,9 +86,25 @@ export const publicRoutes = new Hono<AppEnv>()
         .onConflictDoNothing({ target: waitlistEntry.email })
         .returning({ id: waitlistEntry.id });
       if (created) {
-        context.get("defer")(waitlistAcknowledgment(context.env, email, created.id, locale), {
-          provider: "resend",
-        });
+        try {
+          await waitlistAcknowledgment(
+            context.env,
+            email,
+            created.id,
+            locale,
+            context.get("requestId"),
+          );
+        } catch (error) {
+          if (!(error instanceof EmailQueuePublicationError)) throw error;
+          return context.json(
+            {
+              error: "email_not_queued",
+              committed: true,
+              resource: { kind: "waitlist_entry", id: created.id },
+            } as const,
+            409,
+          );
+        }
       } else {
         await context
           .get("db")

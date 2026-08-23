@@ -1,3 +1,5 @@
+import { isCommittedEmailError } from "@/lib/api";
+
 import {
   type AdminActionKind,
   type AdminActionRequest,
@@ -9,6 +11,7 @@ export type AdminBulkResult = {
   success: number;
   skipped: number;
   failed: number;
+  warning: number;
   targetIds: string[];
 };
 
@@ -23,11 +26,15 @@ export async function executeAdminBulkAction(
   });
   const results = await Promise.allSettled(targets.map(({ request }) => execute(request)));
   const failed = results.filter((result) => result.status === "rejected").length;
+  const warning = results.filter(
+    (result) => result.status === "rejected" && isCommittedEmailError(result.reason),
+  ).length;
 
   return {
     success: results.length - failed,
     skipped: rows.length - targets.length,
-    failed,
+    failed: failed - warning,
+    warning,
     targetIds: targets.map(({ row }) => row.id),
   };
 }

@@ -74,6 +74,20 @@ function ensureR2Bucket() {
   }
 }
 
+function ensureQueue(name) {
+  const queue = runWrangler(["queues", "info", name], { allowFailure: true });
+  if (queue.status !== 0) {
+    runWrangler(["queues", "create", name, "--message-retention-period-secs", "86400"], {
+      printOutput: true,
+    });
+    return;
+  }
+
+  runWrangler(["queues", "update", name, "--message-retention-period-secs", "86400"], {
+    printOutput: true,
+  });
+}
+
 function ensurePagesProject() {
   const projects = getJson(["pages", "project", "list", "--json"]);
   const exists = projects.some((project) => project["Project Name"] === "dexera-web");
@@ -87,6 +101,8 @@ function ensurePagesProject() {
 
 ensureD1Database();
 ensureR2Bucket();
+ensureQueue("dexera-email");
+ensureQueue("dexera-email-dlq");
 ensurePagesProject();
 
 console.log("Cloudflare resources are ready.");

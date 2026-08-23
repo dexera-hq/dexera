@@ -1,6 +1,6 @@
 import { expect, test as base, type Page } from "@playwright/test";
 
-import { apiOrigin, apiPort, webOrigin, webPort } from "./support/environment";
+import { apiOrigin, apiPort, providerOrigin, webOrigin, webPort } from "./support/environment";
 import { Records, testPassword } from "./support/records";
 
 type Fixtures = { records: Records };
@@ -16,7 +16,7 @@ export const test = base.extend<Fixtures>({
   },
 });
 
-export { apiOrigin, apiPort, expect, testPassword, webOrigin, webPort };
+export { apiOrigin, apiPort, expect, providerOrigin, testPassword, webOrigin, webPort };
 
 export async function waitForTurnstile(page: Page) {
   const response = page.locator('input[name="cf-turnstile-response"]');

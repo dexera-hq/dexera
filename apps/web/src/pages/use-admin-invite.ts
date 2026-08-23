@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import type { ButtonState } from "@/components/stateful-button";
-import { applicationApi } from "@/lib/api";
+import { applicationApi, isCommittedEmailError } from "@/lib/api";
 import { validateEmail } from "@/lib/contract-validation";
 import { humanizeError } from "@/lib/errors";
 import { getLocale, m } from "@/lib/i18n";
@@ -44,6 +44,13 @@ export function useAdminInvite() {
       toast.success(m.admin_invitation_sent());
       await resetAdminWaitlist(queryClient);
     } catch (requestError) {
+      if (isCommittedEmailError(requestError)) {
+        setState("idle");
+        setEmailState("");
+        toast.warning(m.admin_email_delayed());
+        await resetAdminWaitlist(queryClient);
+        return;
+      }
       const description = humanizeError(requestError);
       setState("error");
       setError(description);

@@ -13,6 +13,7 @@ const { createInvitationMock, getAdminWaitlistMock, inviteWaitlistEntryMock } = 
 }));
 
 vi.mock("@/lib/api", () => ({
+  isCommittedEmailError: () => false,
   applicationApi: {
     createInvitation: createInvitationMock,
     getAdminWaitlist: getAdminWaitlistMock,
@@ -116,7 +117,9 @@ describe("AdminPage", () => {
     });
     fireEvent.click(screen.getByRole("menuitem", { name: /Send invitation/ }));
 
-    expect(await screen.findByText("1 completed, 0 skipped, 1 failed.")).toBeVisible();
+    expect(
+      await screen.findByText("1 completed, 0 saved without email, 0 skipped, 1 failed."),
+    ).toBeVisible();
     expect(getAdminWaitlistMock).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("checkbox", { name: "Select all visible rows" })).toHaveAttribute(
       "data-state",

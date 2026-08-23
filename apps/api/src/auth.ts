@@ -13,9 +13,8 @@ import { createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 
 import { createRegistrationAccess } from "./auth-registration";
-import { sendEmail } from "./email";
+import { passwordResetEmail, verificationEmail } from "./email";
 import type { DeferTask } from "./observability";
-import * as m from "./paraglide/messages.js";
 
 export type AuthBindings = {
   DB: D1Database;
@@ -29,6 +28,7 @@ export type AuthBindings = {
   RESEND_FROM: string;
   WAITLIST_ENABLED: string;
   WEB_ORIGIN: string;
+  EMAIL_QUEUE: Queue<import("@dexera/contracts").EmailJob>;
 };
 
 export type AuthFailureReporter = (errorClass: string) => void;
@@ -44,12 +44,14 @@ export function createAuth(
   db: Database,
   defer: DeferTask,
   reportFailure: AuthFailureReporter,
+  requestId: string,
 ) {
   const registration = createRegistrationAccess(bindings, db);
   const emailBindings = {
     RESEND_API_KEY: bindings.RESEND_API_KEY,
     RESEND_FROM: bindings.RESEND_FROM,
     WEB_ORIGIN: bindings.WEB_ORIGIN,
+    EMAIL_QUEUE: bindings.EMAIL_QUEUE,
     ...(bindings.RESEND_API_URL ? { RESEND_API_URL: bindings.RESEND_API_URL } : {}),
   };
 
@@ -121,18 +123,9 @@ export function createAuth(
       async sendVerificationEmail({ user, url, token }) {
         if (user.emailVerified) return;
         const locale = normalizeLocale((user as typeof user & { locale?: unknown }).locale);
-        defer(
-          sendEmail(emailBindings, {
-            to: user.email,
-            locale,
-            subject: m.email_verify_subject({}, { locale }),
-            heading: m.email_verify_heading({}, { locale }),
-            body: m.email_verify_body({}, { locale }),
-            action: { label: m.email_verify_action({}, { locale }), url },
-            idempotencyKey: `verify-${token}`,
-          }),
-          { provider: "resend" },
-        );
+        defer(verificationEmail(emailBindings, user.email, url, token, locale, requestId), {
+          provider: "cloudflare-queues",
+        });
       },
     },
     emailAndPassword: {
@@ -143,18 +136,9 @@ export function createAuth(
       revokeSessionsOnPasswordReset: true,
       async sendResetPassword({ user, url, token }) {
         const locale = normalizeLocale((user as typeof user & { locale?: unknown }).locale);
-        defer(
-          sendEmail(emailBindings, {
-            to: user.email,
-            locale,
-            subject: m.email_reset_subject({}, { locale }),
-            heading: m.email_reset_heading({}, { locale }),
-            body: m.email_reset_body({}, { locale }),
-            action: { label: m.email_reset_action({}, { locale }), url },
-            idempotencyKey: `password-reset-${token}`,
-          }),
-          { provider: "resend" },
-        );
+        defer(passwordResetEmail(emailBindings, user.email, url, token, locale, requestId), {
+          provider: "cloudflare-queues",
+        });
       },
     },
     databaseHooks: {
@@ -174,7 +158,8 @@ export function createAuthForBindings(
   bindings: AuthBindings,
   defer: DeferTask,
   reportFailure: AuthFailureReporter,
+  requestId = crypto.randomUUID(),
 ) {
   const db = createDatabase(bindings.DB);
-  return { auth: createAuth(bindings, db, defer, reportFailure), db };
+  return { auth: createAuth(bindings, db, defer, reportFailure, requestId), db };
 }

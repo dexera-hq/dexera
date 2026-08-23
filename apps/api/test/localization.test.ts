@@ -1,15 +1,14 @@
 import { accessInvitation, createDatabase, eq, user, waitlistEntry } from "@dexera/db";
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { accessInvitationEmail } from "../src/email";
 import { issueInvitation } from "../src/invitation-service";
 import { mockExternalServices } from "./helpers";
 
 describe("localized invitations", () => {
   beforeEach(() => mockExternalServices());
 
-  it("persists the selected locale and renders a localized invitation", async () => {
+  it("persists the selected invitation locale", async () => {
     const db = createDatabase(env.DB);
     const adminId = `locale-admin-${crypto.randomUUID()}`;
     await db.insert(user).values({
@@ -32,24 +31,5 @@ describe("localized invitations", () => {
     await expect(
       db.query.waitlistEntry.findFirst({ where: eq(waitlistEntry.email, invitation.email) }),
     ).resolves.toMatchObject({ locale: "fr", status: "invited" });
-    await accessInvitationEmail(
-      env,
-      invitation.email,
-      invitation.token,
-      invitation.id,
-      invitation.locale,
-    );
-
-    const resendCall = vi.mocked(fetch).mock.calls.find(([input]) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      return url.startsWith("https://api.resend.com/");
-    });
-    const payload = JSON.parse(String(resendCall?.[1]?.body)) as {
-      subject: string;
-      html: string;
-    };
-    expect(payload.subject).toBe("Votre accès Dexera est prêt");
-    expect(payload.html).toContain('<html lang="fr">');
-    expect(payload.html).toContain("/fr/register?invite=");
   });
 });
