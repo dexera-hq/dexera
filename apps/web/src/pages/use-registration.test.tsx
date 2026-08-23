@@ -77,7 +77,7 @@ describe("useRegistration", () => {
     expect(signUpMock).toHaveBeenCalledWith(
       expect.objectContaining({ email: "invited@example.com" }),
       expect.objectContaining({
-        headers: expect.objectContaining({ "x-dexera-invite": "valid-invitation" }),
+        headers: expect.objectContaining({ "x-dexera-invite-token": "valid-invitation" }),
       }),
     );
     expect(signInMock).toHaveBeenCalledWith({

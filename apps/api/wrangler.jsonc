@@ -6,6 +6,16 @@
   "preview_urls": false,
   "compatibility_date": "2026-08-14",
   "send_metrics": false,
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true,
+      "persist": true,
+    },
+    "traces": { "enabled": false },
+  },
   "vars": {
     "BETTER_AUTH_URL": "http://localhost:8787",
     "RESEND_FROM": "Dexera <noreply@send.usedexera.com>",

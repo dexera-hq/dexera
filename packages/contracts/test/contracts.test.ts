@@ -5,9 +5,12 @@ import {
   accessRoles,
   accessSessionResponseSchema,
   accessStatuses,
+  adminWaitlistInputSchema,
   adminWaitlistResponseSchema,
   EMAIL_MAX_LENGTH,
   emailSchema,
+  INVITATION_TOKEN_HEADER,
+  invitationInspectionInputSchema,
   invitationInspectionResponseSchema,
   invitationRoles,
   INVITATION_TOKEN_MAX_LENGTH,
@@ -15,6 +18,9 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   passwordSchema,
+  REQUEST_ID_HEADER,
+  requestIdSchema,
+  resendEmailResponseSchema,
   supportedLocales,
   turnstileResponseSchema,
   waitlistStatuses,
@@ -46,15 +52,31 @@ describe("shared contracts", () => {
     ).toBe(false);
   });
 
+  it("defines and validates the correlation header", () => {
+    expect(REQUEST_ID_HEADER).toBe("x-request-id");
+    expect(INVITATION_TOKEN_HEADER).toBe("x-dexera-invite-token");
+    expect(requestIdSchema.safeParse("f81d4fae-7dec-11d0-a765-00a0c91e6bf6").success).toBe(true);
+    expect(requestIdSchema.safeParse("customer@example.com").success).toBe(false);
+  });
+
   it("rejects malformed access and external responses", () => {
     expect(accessConfigResponseSchema.safeParse({ waitlistEnabled: true }).success).toBe(true);
     expect(accessConfigResponseSchema.safeParse({ waitlistEnabled: "true" }).success).toBe(false);
     expect(accessSessionResponseSchema.safeParse({ session: null }).success).toBe(true);
     expect(turnstileResponseSchema.safeParse({ success: true }).success).toBe(true);
     expect(turnstileResponseSchema.safeParse({ success: "true" }).success).toBe(false);
+    expect(resendEmailResponseSchema.safeParse({ id: "email-id" }).success).toBe(true);
+    expect(resendEmailResponseSchema.safeParse({ id: "" }).success).toBe(false);
   });
 
   it("validates invitation and serialized admin payload variants", () => {
+    expect(invitationInspectionInputSchema.safeParse({ token: "invitation-token" }).success).toBe(
+      true,
+    );
+    expect(
+      adminWaitlistInputSchema.safeParse({ status: "waiting", search: "member@example.com" })
+        .success,
+    ).toBe(true);
     expect(invitationInspectionResponseSchema.safeParse({ valid: false }).success).toBe(true);
     expect(
       invitationInspectionResponseSchema.safeParse({

@@ -39,7 +39,7 @@ describe("email registration", () => {
         "content-type": "application/json",
         "cf-connecting-ip": "203.0.113.20",
         origin: "http://localhost:5173",
-        "x-dexera-invite": token,
+        "x-dexera-invite-token": token,
         "x-turnstile-token": "valid-token",
       },
       body: JSON.stringify({

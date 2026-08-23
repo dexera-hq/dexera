@@ -27,6 +27,8 @@ export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 export const INVITATION_TOKEN_MAX_LENGTH = 256;
 export const TURNSTILE_TOKEN_MAX_LENGTH = 2048;
+export const REQUEST_ID_HEADER = "x-request-id";
+export const INVITATION_TOKEN_HEADER = "x-dexera-invite-token";
 
 export const localeSchema = z.enum(supportedLocales);
 export const accessRoleSchema = z.enum(accessRoles);
@@ -51,6 +53,7 @@ export const turnstileTokenSchema = z
   .string()
   .min(1, { error: validationCodes.invalidTurnstileToken })
   .max(TURNSTILE_TOKEN_MAX_LENGTH, { error: validationCodes.invalidTurnstileToken });
+export const requestIdSchema = z.uuid();
 
 export const apiErrorSchema = z.object({ error: z.string() });
 export const successResponseSchema = z.object({ success: z.literal(true) });
@@ -75,7 +78,7 @@ export const directInvitationInputSchema = z.object({
 });
 export type DirectInvitationInput = z.infer<typeof directInvitationInputSchema>;
 
-export const invitationInspectionQuerySchema = z.object({ token: invitationTokenSchema });
+export const invitationInspectionInputSchema = z.object({ token: invitationTokenSchema });
 export const invitationInspectionResponseSchema = z.discriminatedUnion("valid", [
   z.object({ valid: z.literal(false) }),
   z.object({
@@ -108,13 +111,13 @@ export type AccessSessionResponse = z.infer<typeof accessSessionResponseSchema>;
 export const accessUpdateInputSchema = z.object({ status: accessStatusSchema });
 export type AccessUpdateInput = z.infer<typeof accessUpdateInputSchema>;
 
-export const adminWaitlistQuerySchema = z.object({
+export const adminWaitlistInputSchema = z.object({
   status: waitlistStatusSchema.optional().catch(undefined),
   search: z.string().optional(),
   cursor: z.string().optional(),
   limit: z.string().optional(),
 });
-export type AdminWaitlistQuery = z.input<typeof adminWaitlistQuerySchema>;
+export type AdminWaitlistInput = z.input<typeof adminWaitlistInputSchema>;
 
 export const adminWaitlistRowSchema = z.object({
   id: z.string(),
@@ -168,3 +171,4 @@ export const invitationCreatedResponseSchema = successResponseSchema.extend({
 });
 
 export const turnstileResponseSchema = z.object({ success: z.boolean() });
+export const resendEmailResponseSchema = z.object({ id: z.string().min(1) });

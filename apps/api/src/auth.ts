@@ -1,6 +1,7 @@
 import {
   accessRoles,
   accessStatuses,
+  INVITATION_TOKEN_HEADER,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   supportedLocales,
@@ -13,6 +14,7 @@ import { betterAuth } from "better-auth/minimal";
 
 import { createRegistrationAccess } from "./auth-registration";
 import { sendEmail } from "./email";
+import type { DeferTask } from "./observability";
 import * as m from "./paraglide/messages.js";
 
 export type AuthBindings = {
@@ -28,10 +30,19 @@ export type AuthBindings = {
   WEB_ORIGIN: string;
 };
 
+export type AuthFailureReporter = (errorClass: string) => void;
+
+function betterAuthProviderErrorClass(message: string) {
+  if (message === "") return "ProviderRequestError";
+  if (message === "Unable to get user info") return "ProviderResponseError";
+  return null;
+}
+
 export function createAuth(
   bindings: AuthBindings,
   db: Database,
-  waitUntil: (promise: Promise<unknown>) => void,
+  defer: DeferTask,
+  reportFailure: AuthFailureReporter,
 ) {
   const registration = createRegistrationAccess(bindings, db);
   const emailBindings = {
@@ -46,10 +57,17 @@ export function createAuth(
     basePath: "/api/auth",
     secret: bindings.BETTER_AUTH_SECRET,
     trustedOrigins: [bindings.WEB_ORIGIN],
+    logger: {
+      level: "error",
+      log(level, message) {
+        const errorClass = level === "error" ? betterAuthProviderErrorClass(message) : null;
+        if (errorClass) reportFailure(errorClass);
+      },
+    },
     database: drizzleAdapter(db, { provider: "sqlite" }),
     advanced: {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
-      backgroundTasks: { handler: waitUntil },
+      backgroundTasks: { handler: (promise) => defer(promise) },
       cookiePrefix: "dexera",
       defaultCookieAttributes: {
         httpOnly: true,
@@ -78,8 +96,8 @@ export function createAuth(
       before: createAuthMiddleware(async (context) => {
         if (context.path !== "/sign-up/email") return;
         const invitationToken =
-          context.request?.headers.get("x-dexera-invite") ??
-          context.headers?.get("x-dexera-invite") ??
+          context.request?.headers.get(INVITATION_TOKEN_HEADER) ??
+          context.headers?.get(INVITATION_TOKEN_HEADER) ??
           null;
         context.body.email = await registration.authorizeEmailSignUp(
           context.body.email,
@@ -101,7 +119,7 @@ export function createAuth(
       async sendVerificationEmail({ user, url, token }) {
         if (user.emailVerified) return;
         const locale = normalizeLocale((user as typeof user & { locale?: unknown }).locale);
-        waitUntil(
+        defer(
           sendEmail(emailBindings, {
             to: user.email,
             locale,
@@ -111,6 +129,7 @@ export function createAuth(
             action: { label: m.email_verify_action({}, { locale }), url },
             idempotencyKey: `verify-${token}`,
           }),
+          { provider: "resend" },
         );
       },
     },
@@ -122,7 +141,7 @@ export function createAuth(
       revokeSessionsOnPasswordReset: true,
       async sendResetPassword({ user, url, token }) {
         const locale = normalizeLocale((user as typeof user & { locale?: unknown }).locale);
-        waitUntil(
+        defer(
           sendEmail(emailBindings, {
             to: user.email,
             locale,
@@ -132,6 +151,7 @@ export function createAuth(
             action: { label: m.email_reset_action({}, { locale }), url },
             idempotencyKey: `password-reset-${token}`,
           }),
+          { provider: "resend" },
         );
       },
     },
@@ -150,8 +170,9 @@ export type Auth = ReturnType<typeof createAuth>;
 
 export function createAuthForBindings(
   bindings: AuthBindings,
-  waitUntil: (promise: Promise<unknown>) => void,
+  defer: DeferTask,
+  reportFailure: AuthFailureReporter,
 ) {
   const db = createDatabase(bindings.DB);
-  return { auth: createAuth(bindings, db, waitUntil), db };
+  return { auth: createAuth(bindings, db, defer, reportFailure), db };
 }

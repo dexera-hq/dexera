@@ -1,3 +1,4 @@
+import { INVITATION_TOKEN_HEADER } from "@dexera/contracts";
 import { type FormEvent, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
@@ -71,7 +72,7 @@ export function useRegistration() {
       },
       options: {
         headers: {
-          "x-dexera-invite": invitationToken,
+          [INVITATION_TOKEN_HEADER]: invitationToken,
           "x-turnstile-token": form.turnstileToken,
         },
       },

@@ -1,4 +1,4 @@
-import { adminWaitlistQuerySchema, waitlistStatusSchema } from "@dexera/contracts";
+import { adminWaitlistInputSchema, waitlistStatusSchema } from "@dexera/contracts";
 import {
   accessAuditEvent,
   accessInvitation,
@@ -19,12 +19,12 @@ import { Hono, type Context } from "hono";
 
 import { accessInvitationEmail } from "./email";
 import type { AppEnv } from "./env";
-import { getSession, safeLimit } from "./http";
+import { getSession, jsonValidationError, safeLimit } from "./http";
 import { issueInvitation } from "./invitation-service";
 
 export const adminWaitlistRoutes = new Hono<AppEnv>()
-  .get("/waitlist", sValidator("query", adminWaitlistQuerySchema), async (context) => {
-    const query = context.req.valid("query");
+  .post("/waitlist", sValidator("json", adminWaitlistInputSchema), async (context) => {
+    const query = context.req.valid("json");
     return context.json(
       await loadWaitlistPage({
         db: context.get("db"),
@@ -63,6 +63,8 @@ export const adminWaitlistRoutes = new Hono<AppEnv>()
   .post("/waitlist/:id/reopen", async (context) => {
     return transitionWaitlist(context, "waiting");
   });
+
+adminWaitlistRoutes.onError(jsonValidationError("invalid_query"));
 
 async function transitionWaitlist(
   context: Context<AppEnv, "/waitlist/:id/:action">,
