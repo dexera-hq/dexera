@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "turbo run build",
-    "check": "pnpm i18n:compile && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "build": "turbo run build --framework-inference=false",
+    "check": "turbo run build format:check lint test typecheck typecheck:e2e --continue=dependencies-successful --framework-inference=false --output-logs=new-only --summarize",
     "cloudflare:provision": "node scripts/provision-cloudflare.mjs",
     "db:generate": "pnpm --filter @dexera/db db:generate",
     "db:migrate:local": "pnpm --filter @dexera/api db:migrate:local",
@@ -13,12 +13,13 @@
     "dev": "turbo run dev",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
-    "i18n:compile": "pnpm --filter @dexera/api i18n:compile && pnpm --filter @dexera/web i18n:compile",
+    "i18n:compile": "turbo run i18n:compile --framework-inference=false",
     "lint": "oxlint --deny-warnings .",
-    "test": "turbo run test",
+    "test": "turbo run test --framework-inference=false",
     "test:e2e": "node e2e/run.mjs --project=chromium-smoke",
     "test:e2e:all": "node e2e/run.mjs",
-    "typecheck": "turbo run typecheck && tsc -p e2e/tsconfig.json"
+    "typecheck": "turbo run typecheck typecheck:e2e --framework-inference=false",
+    "typecheck:e2e": "tsc -p e2e/tsconfig.json"
   },
   "devDependencies": {
     "@dexera/contracts": "workspace:*",

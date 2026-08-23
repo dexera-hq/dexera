@@ -5,23 +5,25 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({
+export default defineConfig(({ command, mode }) => ({
   plugins: [
-    paraglideVitePlugin({
-      project: "../../packages/localization/project.inlang",
-      outdir: "./src/paraglide",
-      strategy: ["url", "localStorage", "preferredLanguage", "baseLocale"],
-      urlPatterns: [
-        {
-          pattern: "/:path(.*)?",
-          localized: [
-            ["en", "/en/:path(.*)?"],
-            ["fr", "/fr/:path(.*)?"],
-          ],
-        },
-      ],
-      emitTsDeclarations: true,
-    }),
+    command === "serve" &&
+      mode !== "test" &&
+      paraglideVitePlugin({
+        project: "../../packages/localization/project.inlang",
+        outdir: "./src/paraglide",
+        strategy: ["url", "localStorage", "preferredLanguage", "baseLocale"],
+        urlPatterns: [
+          {
+            pattern: "/:path(.*)?",
+            localized: [
+              ["en", "/en/:path(.*)?"],
+              ["fr", "/fr/:path(.*)?"],
+            ],
+          },
+        ],
+        emitTsDeclarations: true,
+      }),
     react(),
     tailwindcss(),
   ],
@@ -42,4 +44,4 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: "./src/test/setup.ts",
   },
-});
+}));

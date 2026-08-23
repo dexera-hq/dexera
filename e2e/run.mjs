@@ -70,13 +70,24 @@ await run(
   ],
   { env: { CI: "true" } },
 );
-await run("pnpm", ["--filter", "@dexera/api", "i18n:compile"]);
-await run("pnpm", ["--filter", "@dexera/web", "build"], {
-  env: {
-    VITE_API_URL: `http://127.0.0.1:${apiPort}`,
-    VITE_TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
+await run("pnpm", [
+  "exec",
+  "turbo",
+  "run",
+  "i18n:compile",
+  "--filter=@dexera/api",
+  "--framework-inference=false",
+]);
+await run(
+  "pnpm",
+  ["exec", "turbo", "run", "build", "--filter=@dexera/web", "--framework-inference=false"],
+  {
+    env: {
+      VITE_API_URL: `http://127.0.0.1:${apiPort}`,
+      VITE_TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
+    },
   },
-});
+);
 await run("pnpm", ["exec", "playwright", "test", ...process.argv.slice(2)], {
   env: {
     E2E_API_PORT: String(apiPort),

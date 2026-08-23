@@ -27,10 +27,38 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Restore Turbo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-v1-${{ runner.os }}-node24-pnpm11.21.0-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            turbo-v1-${{ runner.os }}-node24-pnpm11.21.0-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-
+            turbo-v1-${{ runner.os }}-node24-pnpm11.21.0-${{ github.job }}-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Validate repository
         run: pnpm check
+      - name: Summarize validation
+        if: always()
+        run: node scripts/summarize-turbo-run.mjs
+      - name: Prepare validated Worker artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir worker-artifact
+          cp apps/api/dist/index.js apps/api/dist/index.js.map worker-artifact/
+          printf '%s\n' "$GITHUB_SHA" > worker-artifact/commit-sha
+          cd worker-artifact
+          sha256sum index.js index.js.map > SHA256SUMS
+      - name: Upload validated Worker artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dexera-worker-${{ github.sha }}
+          path: worker-artifact/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
   e2e:
     runs-on: ubuntu-latest
@@ -46,6 +74,14 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Restore Turbo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-v1-${{ runner.os }}-node24-pnpm11.21.0-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            turbo-v1-${{ runner.os }}-node24-pnpm11.21.0-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-${{ github.job }}-
+            turbo-v1-${{ runner.os }}-node24-pnpm11.21.0-${{ github.job }}-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Install Chromium

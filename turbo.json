@@ -1,21 +1,69 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalEnv": ["API_PORT", "VITE_API_URL", "VITE_TURNSTILE_SITE_KEY", "WEB_PORT"],
   "tasks": {
-    "build": {
-      "dependsOn": ["^build"],
+    "//#format:check": {
+      "outputs": []
+    },
+    "//#lint": {
+      "outputs": []
+    },
+    "//#typecheck:e2e": {
+      "outputs": []
+    },
+    "i18n:compile": {
+      "inputs": [
+        "package.json",
+        "scripts/compile-localization.mjs",
+        "$TURBO_ROOT$/packages/localization/messages/**",
+        "$TURBO_ROOT$/packages/localization/project.inlang/settings.json"
+      ],
+      "outputs": ["src/paraglide/**"]
+    },
+    "cf-typegen": {
+      "inputs": ["package.json", "wrangler.jsonc"],
+      "outputs": ["src/worker-configuration.d.ts"]
+    },
+    "@dexera/api#build": {
+      "dependsOn": ["i18n:compile"],
       "outputs": ["dist/**"]
+    },
+    "@dexera/web#build": {
+      "dependsOn": ["i18n:compile"],
+      "env": ["VITE_API_URL", "VITE_TURNSTILE_SITE_KEY"],
+      "outputs": ["dist/**", ".wrangler/functions/**"]
     },
     "dev": {
       "cache": false,
+      "env": [
+        "API_PORT",
+        "VITE_API_URL",
+        "VITE_TURNSTILE_SITE_KEY",
+        "WAITLIST_ENABLED",
+        "WEB_PORT"
+      ],
       "persistent": true
     },
     "test": {
-      "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "@dexera/api#test": {
+      "dependsOn": ["i18n:compile"],
+      "outputs": []
+    },
+    "@dexera/web#test": {
+      "dependsOn": ["i18n:compile"],
       "outputs": []
     },
     "typecheck": {
       "dependsOn": ["^typecheck"],
+      "outputs": []
+    },
+    "@dexera/api#typecheck": {
+      "dependsOn": ["^typecheck", "cf-typegen", "i18n:compile"],
+      "outputs": []
+    },
+    "@dexera/web#typecheck": {
+      "dependsOn": ["^typecheck", "i18n:compile"],
       "outputs": []
     }
   }
