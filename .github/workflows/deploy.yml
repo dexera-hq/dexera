@@ -1,11 +1,14 @@
 name: Deploy
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -13,8 +16,68 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  authorize:
+    if: >-
+      vars.CLOUDFLARE_DEPLOY_ENABLED == 'true' &&
+      (
+        (
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_branch == 'main'
+        ) ||
+        (
+          github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/main'
+        )
+      )
+    runs-on: ubuntu-latest
+    outputs:
+      ci-run-attempt: ${{ steps.validation.outputs.ci-run-attempt }}
+      ci-run-id: ${{ steps.validation.outputs.ci-run-id }}
+      validated-sha: ${{ steps.validation.outputs.validated-sha }}
+    steps:
+      - name: Resolve successful CI run
+        id: validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if test "$GITHUB_EVENT_NAME" = "workflow_run"; then
+            validated_sha="$WORKFLOW_RUN_SHA"
+            ci_run_id="$WORKFLOW_RUN_ID"
+            ci_run_attempt="$WORKFLOW_RUN_ATTEMPT"
+          else
+            validated_sha="$GITHUB_SHA"
+            response=$(curl --fail --silent --show-error \
+              --header "Accept: application/vnd.github+json" \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header "X-GitHub-Api-Version: 2022-11-28" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&head_sha=$validated_sha&per_page=100")
+            read -r ci_run_id ci_run_attempt < <(jq --raw-output --arg sha "$validated_sha" \
+              '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push" and .conclusion == "success")] | sort_by(.run_number) | last | [.id, .run_attempt] | @tsv' \
+              <<< "$response")
+          fi
+
+          if [[ ! "$validated_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Validated SHA is not a full commit SHA" >&2
+            exit 1
+          fi
+          case "$ci_run_id" in
+            (''|*[!0-9]*) echo "No successful CI run exists for $validated_sha" >&2; exit 1 ;;
+          esac
+          case "$ci_run_attempt" in
+            (''|*[!0-9]*) echo "CI run attempt is invalid for $validated_sha" >&2; exit 1 ;;
+          esac
+
+          echo "validated-sha=$validated_sha" >> "$GITHUB_OUTPUT"
+          echo "ci-run-id=$ci_run_id" >> "$GITHUB_OUTPUT"
+          echo "ci-run-attempt=$ci_run_attempt" >> "$GITHUB_OUTPUT"
+
   deploy:
-    if: github.ref == 'refs/heads/main' && vars.CLOUDFLARE_DEPLOY_ENABLED == 'true'
+    needs: authorize
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -35,7 +98,23 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
+          ref: ${{ needs.authorize.outputs.validated-sha }}
           persist-credentials: false
+      - name: Download validated Worker artifact
+        uses: actions/download-artifact@v5
+        with:
+          name: dexera-worker-${{ needs.authorize.outputs.validated-sha }}-${{ needs.authorize.outputs.ci-run-attempt }}
+          path: worker-artifact
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ needs.authorize.outputs.ci-run-id }}
+      - name: Verify validated Worker artifact
+        env:
+          VALIDATED_SHA: ${{ needs.authorize.outputs.validated-sha }}
+        run: |
+          test "$(cat worker-artifact/commit-sha)" = "$VALIDATED_SHA"
+          cd worker-artifact
+          sha256sum --check --strict SHA256SUMS
       - name: Install pnpm
         uses: pnpm/action-setup@v4
       - name: Set up Node.js
@@ -45,8 +124,6 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Validate repository
-        run: pnpm check
       - name: Validate deployment configuration
         run: |
           test -n "$CLOUDFLARE_ACCOUNT_ID"
@@ -74,14 +151,16 @@ jobs:
           jq -n \
             '{BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET, BOOTSTRAP_ADMIN_EMAILS: env.BOOTSTRAP_ADMIN_EMAILS, GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET, RESEND_API_KEY: env.RESEND_API_KEY, TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY}' \
             > "$worker_secrets_file"
-          pnpm --filter @dexera/api exec wrangler deploy \
+          pnpm --filter @dexera/api exec wrangler deploy "$GITHUB_WORKSPACE/worker-artifact/index.js" \
+            --config "$GITHUB_WORKSPACE/apps/api/wrangler.jsonc" \
+            --no-bundle \
             --var "BETTER_AUTH_URL:$PRODUCTION_API_URL" \
             --var "RESEND_FROM:$PRODUCTION_RESEND_FROM" \
             --var "WAITLIST_ENABLED:$PRODUCTION_WAITLIST_ENABLED" \
             --var "WEB_ORIGIN:$PRODUCTION_WEB_ORIGIN" \
             --secrets-file "$worker_secrets_file"
       - name: Build Pages app
-        run: pnpm --filter @dexera/web build
+        run: pnpm exec turbo run build --filter=@dexera/web --framework-inference=false --no-cache
         env:
           VITE_API_URL: ${{ vars.PRODUCTION_API_URL }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.PRODUCTION_TURNSTILE_SITE_KEY }}

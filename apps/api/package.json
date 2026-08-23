@@ -10,14 +10,14 @@
     }
   },
   "scripts": {
-    "build": "pnpm i18n:compile && wrangler deploy --dry-run --outdir dist",
+    "build": "wrangler deploy --dry-run --outdir dist",
     "cf-typegen": "wrangler types --env-interface Env src/worker-configuration.d.ts",
     "db:migrate:local": "wrangler d1 migrations apply DB --local --persist-to ../../.wrangler/state",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "dev": "pnpm i18n:compile && wrangler dev --port ${API_PORT:-8787} --var \"BETTER_AUTH_URL:http://localhost:${API_PORT:-8787}\" --var \"WEB_ORIGIN:http://localhost:${WEB_PORT:-5173}\" --var \"WAITLIST_ENABLED:${WAITLIST_ENABLED:-true}\" --persist-to ../../.wrangler/state",
     "i18n:compile": "node scripts/compile-localization.mjs",
-    "test": "pnpm i18n:compile && vitest run",
-    "typecheck": "pnpm i18n:compile && pnpm cf-typegen && tsc --noEmit"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@dexera/contracts": "workspace:*",

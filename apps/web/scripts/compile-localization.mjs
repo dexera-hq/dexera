@@ -3,7 +3,7 @@ import { compile } from "@inlang/paraglide-js";
 await compile({
   project: "../../packages/localization/project.inlang",
   outdir: "./src/paraglide",
-  cleanOutdir: false,
+  cleanOutdir: true,
   strategy: ["url", "localStorage", "preferredLanguage", "baseLocale"],
   urlPatterns: [
     {
