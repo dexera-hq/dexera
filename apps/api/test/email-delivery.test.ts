@@ -9,29 +9,69 @@ describe("email provider delivery", () => {
     vi.unstubAllGlobals();
   });
 
-  it.each([408, 409, 429, 500, 503])(
-    "retries HTTP %s responses with bounded delay",
-    async (status) => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async () => Response.json({}, { status })),
-      );
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  it.each([408, 429, 500, 503])("retries HTTP %s responses with bounded delay", async (status) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({}, { status })),
+    );
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-      const result = await consumeEmailJob(emailJob(), 2);
+    const result = await consumeEmailJob(emailJob(), 2);
 
-      expect(result.retryMessages).toEqual([{ msgId: "queue-message-id" }]);
-      expect(result.retryOptions).toEqual([{ delaySeconds: 300 }]);
-      expect(consoleError).toHaveBeenCalledWith(
-        expect.objectContaining({
-          event: "email.retrying",
-          jobId: "3765fe11-4819-4de0-a887-9f0e327a62ce",
-          attempt: 2,
-          errorClass: "RetryableProviderResponseError",
-        }),
-      );
-    },
-  );
+    expect(result.retryMessages).toEqual([{ msgId: "queue-message-id" }]);
+    expect(result.retryOptions).toEqual([{ delaySeconds: 300 }]);
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "email.retrying",
+        jobId: "3765fe11-4819-4de0-a887-9f0e327a62ce",
+        attempt: 2,
+        errorClass: "RetryableProviderResponseError",
+      }),
+    );
+  });
+
+  it("retries concurrent idempotent requests", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ name: "concurrent_idempotent_requests" }, { status: 409 })),
+    );
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const result = await consumeEmailJob(emailJob());
+
+    expect(result.retryOptions).toEqual([{ delaySeconds: 60 }]);
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.objectContaining({ errorClass: "RetryableProviderResponseError" }),
+    );
+  });
+
+  it("acknowledges invalid idempotent requests as permanent failures", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ name: "invalid_idempotent_request" }, { status: 409 })),
+    );
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const result = await consumeEmailJob(emailJob());
+
+    expect(result.explicitAcks).toEqual(["queue-message-id"]);
+    expect(result.retryMessages).toEqual([]);
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.objectContaining({ errorClass: "PermanentProviderResponseError" }),
+    );
+  });
+
+  it("fails closed by retrying malformed conflict responses", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ unexpected: true }, { status: 409 })),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const result = await consumeEmailJob(emailJob());
+
+    expect(result.retryOptions).toEqual([{ delaySeconds: 60 }]);
+  });
 
   it.each([
     ["network failures", () => Promise.reject(new Error("private network detail")), "NetworkError"],

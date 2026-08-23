@@ -14,7 +14,7 @@ pnpm email:dlq replay --job-id <validated-job-uuid>
 pnpm email:dlq discard --job-id <validated-job-uuid>
 ```
 
-`inspect` prints only Queue/job identifiers, version, kind, and attempts. It does not acknowledge messages. `replay` validates the envelope, publishes the unchanged job to the primary queue, and only then acknowledges the DLQ copy. `discard` acknowledges one validated job explicitly. Malformed jobs cannot be replayed or explicitly discarded and expire with the 24-hour retention policy.
+`inspect` non-destructively peeks at the DLQ and prints only Queue/job identifiers, version, kind, and attempts. `replay` validates the envelope, publishes the unchanged job to the primary queue, and only then purges the peeked DLQ copy. `discard` purges one validated job explicitly. Purge errors and warnings fail closed instead of reporting success. The tool uses the Queue peek/purge API directly, so the DLQ does not need an HTTP pull consumer. Malformed jobs cannot be replayed or explicitly discarded and expire with the 24-hour retention policy.
 
 ## Sending-domain authentication
 

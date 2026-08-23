@@ -1,71 +1,30 @@
+import { pathToFileURL } from "node:url";
+
 import { emailJobSchema } from "@dexera/contracts";
 
-const API_ROOT = "https://api.cloudflare.com/client/v4";
+const DEFAULT_API_ROOT = "https://api.cloudflare.com/client/v4";
 const PRIMARY_QUEUE = "dexera-email";
 const DLQ = "dexera-email-dlq";
-const VISIBILITY_TIMEOUT_MS = 30_000;
+const BATCH_SIZE = 50;
 
-const [command, ...arguments_] = process.argv.slice(2);
-const jobIdIndex = arguments_.indexOf("--job-id");
-const requestedJobId = jobIdIndex >= 0 ? arguments_[jobIdIndex + 1] : undefined;
-const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-const apiToken = process.env.CLOUDFLARE_QUEUES_TOKEN;
-
-if (!accountId || !apiToken) {
-  throw new Error("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_QUEUES_TOKEN are required");
-}
-if (!["inspect", "replay", "discard"].includes(command ?? "")) {
-  throw new Error("Usage: pnpm email:dlq <inspect|replay|discard> [--job-id UUID]");
-}
-if (command !== "inspect" && !requestedJobId) {
-  throw new Error(`${command} requires --job-id`);
-}
-
-const headers = {
-  authorization: `Bearer ${apiToken}`,
-  "content-type": "application/json",
-};
-
-async function cloudflare(path, init = {}) {
-  const response = await fetch(`${API_ROOT}/accounts/${accountId}${path}`, {
-    ...init,
-    headers,
-  });
-  if (!response.ok) throw new Error(`Cloudflare API request failed with HTTP ${response.status}`);
-  const payload = await response.json();
-  if (!payload || typeof payload !== "object" || payload.success !== true) {
-    throw new Error("Cloudflare API returned an invalid response");
-  }
-  return payload;
-}
-
-async function queueId(name) {
-  const payload = await cloudflare("/queues");
-  if (!Array.isArray(payload.result)) throw new Error("Cloudflare Queue list was malformed");
-  const queue = payload.result.find(
-    (candidate) =>
-      candidate &&
-      typeof candidate === "object" &&
-      candidate.queue_name === name &&
-      typeof candidate.queue_id === "string",
-  );
-  if (!queue) throw new Error(`Queue ${name} was not found`);
-  return queue.queue_id;
+function isRecord(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
 function decodeMessage(message) {
   if (
-    !message ||
-    typeof message !== "object" ||
+    !isRecord(message) ||
     typeof message.id !== "string" ||
-    typeof message.lease_id !== "string" ||
+    typeof message.ref !== "string" ||
     typeof message.body !== "string" ||
     !Number.isInteger(message.attempts)
   ) {
     return { valid: false, queueMessageId: "unknown" };
   }
   try {
-    const contentType = message.metadata?.["CF-Content-Type"];
+    const contentType = isRecord(message.metadata)
+      ? message.metadata["CF-Content-Type"]
+      : undefined;
     const encodedBody =
       contentType === "json" ? Buffer.from(message.body, "base64").toString() : message.body;
     const parsed = emailJobSchema.safeParse(JSON.parse(encodedBody));
@@ -73,7 +32,7 @@ function decodeMessage(message) {
     return {
       valid: true,
       queueMessageId: message.id,
-      leaseId: message.lease_id,
+      ref: message.ref,
       attempts: message.attempts,
       job: parsed.data,
     };
@@ -82,52 +41,132 @@ function decodeMessage(message) {
   }
 }
 
-const dlqId = await queueId(DLQ);
-const pulled = await cloudflare(`/queues/${dlqId}/messages/pull`, {
-  method: "POST",
-  body: JSON.stringify({ batch_size: 50, visibility_timeout_ms: VISIBILITY_TIMEOUT_MS }),
-});
-if (!Array.isArray(pulled.result?.messages)) {
-  throw new Error("Cloudflare Queue pull response was malformed");
-}
-const messages = pulled.result.messages.map(decodeMessage);
-
-if (command === "inspect") {
-  console.log(
-    JSON.stringify(
-      messages.map((message) =>
-        message.valid
-          ? {
-              valid: true,
-              queueMessageId: message.queueMessageId,
-              version: message.job.version,
-              jobId: message.job.jobId,
-              correlationId: message.job.correlationId,
-              kind: message.job.kind,
-              attempts: message.attempts,
-            }
-          : { valid: false, queueMessageId: message.queueMessageId },
-      ),
-      null,
-      2,
-    ),
-  );
-  process.exit(0);
+function assertPurgeSucceeded(payload) {
+  if (!isRecord(payload.result)) throw new Error("Cloudflare Queue purge response was malformed");
+  const { errors, warnings } = payload.result;
+  if (errors !== undefined && (!Array.isArray(errors) || errors.length > 0)) {
+    throw new Error("Cloudflare Queue purge did not delete the requested message");
+  }
+  if (warnings !== undefined && (!isRecord(warnings) || Object.keys(warnings).length > 0)) {
+    throw new Error("Cloudflare Queue purge did not delete the requested message");
+  }
 }
 
-const target = messages.find((message) => message.valid && message.job.jobId === requestedJobId);
-if (!target) throw new Error("The requested validated job was not present in the pulled batch");
+export async function runEmailDlq({
+  args = process.argv.slice(2),
+  environment = process.env,
+  fetchImpl = globalThis.fetch,
+  output = console.log,
+  apiRoot = DEFAULT_API_ROOT,
+} = {}) {
+  const [command, ...arguments_] = args;
+  const jobIdIndex = arguments_.indexOf("--job-id");
+  const requestedJobId = jobIdIndex >= 0 ? arguments_[jobIdIndex + 1] : undefined;
+  const accountId = environment.CLOUDFLARE_ACCOUNT_ID;
+  const apiToken = environment.CLOUDFLARE_QUEUES_TOKEN;
 
-if (command === "replay") {
-  const primaryId = await queueId(PRIMARY_QUEUE);
-  await cloudflare(`/queues/${primaryId}/messages`, {
+  if (!accountId || !apiToken) {
+    throw new Error("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_QUEUES_TOKEN are required");
+  }
+  if (!["inspect", "replay", "discard"].includes(command ?? "")) {
+    throw new Error("Usage: pnpm email:dlq <inspect|replay|discard> [--job-id UUID]");
+  }
+  if (command !== "inspect" && !requestedJobId) {
+    throw new Error(`${command} requires --job-id`);
+  }
+
+  const headers = {
+    authorization: `Bearer ${apiToken}`,
+    "content-type": "application/json",
+  };
+
+  async function cloudflare(path, init = {}) {
+    const response = await fetchImpl(`${apiRoot}/accounts/${accountId}${path}`, {
+      ...init,
+      headers,
+    });
+    if (!response.ok) {
+      throw new Error(`Cloudflare API request failed with HTTP ${response.status}`);
+    }
+    let payload;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new Error("Cloudflare API returned an invalid response");
+    }
+    if (!isRecord(payload) || payload.success !== true) {
+      throw new Error("Cloudflare API returned an invalid response");
+    }
+    return payload;
+  }
+
+  async function queueId(name) {
+    const payload = await cloudflare("/queues");
+    if (!Array.isArray(payload.result)) throw new Error("Cloudflare Queue list was malformed");
+    const queue = payload.result.find(
+      (candidate) =>
+        isRecord(candidate) &&
+        candidate.queue_name === name &&
+        typeof candidate.queue_id === "string",
+    );
+    if (!queue) throw new Error(`Queue ${name} was not found`);
+    return queue.queue_id;
+  }
+
+  const dlqId = await queueId(DLQ);
+  const peeked = await cloudflare(`/queues/${dlqId}/messages/peek`, {
     method: "POST",
-    body: JSON.stringify({ body: target.job, content_type: "json" }),
+    body: JSON.stringify({ batch_size: BATCH_SIZE }),
   });
+  if (!Array.isArray(peeked.result?.messages)) {
+    throw new Error("Cloudflare Queue peek response was malformed");
+  }
+  const messages = peeked.result.messages.map(decodeMessage);
+
+  if (command === "inspect") {
+    output(
+      JSON.stringify(
+        messages.map((message) =>
+          message.valid
+            ? {
+                valid: true,
+                queueMessageId: message.queueMessageId,
+                version: message.job.version,
+                jobId: message.job.jobId,
+                correlationId: message.job.correlationId,
+                kind: message.job.kind,
+                attempts: message.attempts,
+              }
+            : { valid: false, queueMessageId: message.queueMessageId },
+        ),
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  const target = messages.find((message) => message.valid && message.job.jobId === requestedJobId);
+  if (!target) throw new Error("The requested validated job was not present in the peeked batch");
+
+  if (command === "replay") {
+    const primaryId = await queueId(PRIMARY_QUEUE);
+    const published = await cloudflare(`/queues/${primaryId}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ body: target.job, content_type: "json" }),
+    });
+    if (!isRecord(published.result)) {
+      throw new Error("Cloudflare Queue publication response was malformed");
+    }
+  }
+
+  const purged = await cloudflare(`/queues/${dlqId}/messages/purge`, {
+    method: "POST",
+    body: JSON.stringify({ refs: [{ ref: target.ref }] }),
+  });
+  assertPurgeSucceeded(purged);
+  output(JSON.stringify({ action: command, jobId: target.job.jobId, purged: true }));
 }
 
-await cloudflare(`/queues/${dlqId}/messages/ack`, {
-  method: "POST",
-  body: JSON.stringify({ acks: [{ lease_id: target.leaseId }], retries: [] }),
-});
-console.log(JSON.stringify({ action: command, jobId: target.job.jobId, acknowledged: true }));
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) await runEmailDlq();

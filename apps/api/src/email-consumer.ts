@@ -1,4 +1,8 @@
-import { emailJobSchema, resendEmailResponseSchema } from "@dexera/contracts";
+import {
+  emailJobSchema,
+  resendConflictResponseSchema,
+  resendEmailResponseSchema,
+} from "@dexera/contracts";
 
 import { EMAIL_MAX_RETRIES, type EmailBindings, type EmailDeliveryBindings } from "./email-config";
 import { renderEmail, renderResendPayload, type EmailMessage } from "./email-rendering";
@@ -45,9 +49,21 @@ export async function sendEmail(bindings: EmailDeliveryBindings, message: EmailM
   }
 
   if (!response.ok) {
+    let retryableConflict = true;
+    if (response.status === 409) {
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+      const conflict = resendConflictResponseSchema.safeParse(payload);
+      retryableConflict =
+        !conflict.success || conflict.data.name === "concurrent_idempotent_requests";
+    }
     const retryable =
       response.status === 408 ||
-      response.status === 409 ||
+      (response.status === 409 && retryableConflict) ||
       response.status === 429 ||
       response.status >= 500;
     throw new EmailDeliveryError(

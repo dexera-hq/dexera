@@ -12,6 +12,10 @@ export const emailJobKinds = [
   "auth.password-reset",
 ] as const;
 export const emailCommittedResourceKinds = ["invitation", "waitlist_entry"] as const;
+export const resendConflictNames = [
+  "concurrent_idempotent_requests",
+  "invalid_idempotent_request",
+] as const;
 
 export type Locale = (typeof supportedLocales)[number];
 export type AccessRole = (typeof accessRoles)[number];
@@ -20,6 +24,7 @@ export type AccessStatus = (typeof accessStatuses)[number];
 export type WaitlistStatus = (typeof waitlistStatuses)[number];
 export type EmailJobKind = (typeof emailJobKinds)[number];
 export type EmailCommittedResourceKind = (typeof emailCommittedResourceKinds)[number];
+export type ResendConflictName = (typeof resendConflictNames)[number];
 
 export const validationCodes = {
   invalidEmail: "invalid_email",
@@ -65,6 +70,7 @@ export const turnstileTokenSchema = z
 export const requestIdSchema = z.uuid();
 export const emailJobKindSchema = z.enum(emailJobKinds);
 export const emailCommittedResourceKindSchema = z.enum(emailCommittedResourceKinds);
+export const resendConflictResponseSchema = z.object({ name: z.enum(resendConflictNames) });
 
 const emailJobBaseSchema = z
   .object({

@@ -23,6 +23,8 @@ import {
   passwordSchema,
   REQUEST_ID_HEADER,
   requestIdSchema,
+  resendConflictNames,
+  resendConflictResponseSchema,
   resendEmailResponseSchema,
   supportedLocales,
   turnstileResponseSchema,
@@ -41,6 +43,10 @@ describe("shared contracts", () => {
       "access.invitation",
       "auth.email-verification",
       "auth.password-reset",
+    ]);
+    expect(resendConflictNames).toEqual([
+      "concurrent_idempotent_requests",
+      "invalid_idempotent_request",
     ]);
   });
 
@@ -159,6 +165,12 @@ describe("shared contracts", () => {
     expect(turnstileResponseSchema.safeParse({ success: "true" }).success).toBe(false);
     expect(resendEmailResponseSchema.safeParse({ id: "email-id" }).success).toBe(true);
     expect(resendEmailResponseSchema.safeParse({ id: "" }).success).toBe(false);
+    expect(
+      resendConflictResponseSchema.safeParse({ name: "concurrent_idempotent_requests" }).success,
+    ).toBe(true);
+    expect(resendConflictResponseSchema.safeParse({ name: "unknown_conflict" }).success).toBe(
+      false,
+    );
   });
 
   it("validates invitation and serialized admin payload variants", () => {
