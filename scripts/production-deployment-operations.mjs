@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import {
-  PAGES_PROJECT,
+  currentPagesDeployment,
   rollbackPages,
   rollbackWorker,
   runWrangler,
@@ -12,7 +12,6 @@ import {
   appendDeploymentSummary,
   assertValidatedSha,
   parseBookmarkPayload,
-  parsePagesTarget,
   parseWorkerTarget,
   parseWranglerOutput,
   readDeploymentState,
@@ -20,26 +19,15 @@ import {
   writeDeploymentState,
 } from "./production-deployment-state.mjs";
 
-function currentPagesDeployment() {
-  return parsePagesTarget(
-    runWrangler([
-      "pages",
-      "deployment",
-      "list",
-      "--project-name",
-      PAGES_PROJECT,
-      "--environment",
-      "production",
-      "--json",
-    ]),
-  );
-}
-
 export async function captureTargets(environment) {
   const validatedSha = assertValidatedSha(environment.VALIDATED_SHA ?? "");
   const workerStatus = runWrangler(
     ["deployments", "status", "--name", WORKER_NAME, "--config", WORKER_CONFIG, "--json"],
     { allowNoDeployment: true },
+  );
+  const pagesDeploymentId = await currentPagesDeployment(
+    environment.CLOUDFLARE_ACCOUNT_ID,
+    environment.CLOUDFLARE_API_TOKEN,
   );
   const state = {
     version: 1,
@@ -47,7 +35,7 @@ export async function captureTargets(environment) {
     capturedAt: new Date().toISOString(),
     rollbackTargets: {
       workerVersionId: workerStatus ? parseWorkerTarget(workerStatus) : null,
-      pagesDeploymentId: currentPagesDeployment(),
+      pagesDeploymentId,
     },
     preMigrationBookmark: null,
     deployments: { workerVersionId: null, pagesDeploymentId: null },
@@ -90,7 +78,12 @@ export async function recordDeployment(kind, outputPath, environment) {
 export async function rollback(scope, environment) {
   const state = await readDeploymentState(environment.DEPLOYMENT_STATE_PATH);
   const currentPagesDeploymentId =
-    scope === "release" ? currentPagesDeployment() : state.rollbackTargets.pagesDeploymentId;
+    scope === "release"
+      ? await currentPagesDeployment(
+          environment.CLOUDFLARE_ACCOUNT_ID,
+          environment.CLOUDFLARE_API_TOKEN,
+        )
+      : state.rollbackTargets.pagesDeploymentId;
   const actions = rollbackActions(state, currentPagesDeploymentId, scope);
   if (actions.length === 0) {
     state.recovery = { attempted: true, status: "rollback-failed" };

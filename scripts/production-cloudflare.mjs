@@ -1,10 +1,14 @@
 import { spawnSync } from "node:child_process";
 
-import { isRecord } from "./production-deployment-state.mjs";
+import { isRecord, parsePagesTarget } from "./production-deployment-state.mjs";
 
 export const WORKER_CONFIG = "apps/api/wrangler.jsonc";
 export const WORKER_NAME = "dexera-api";
 export const PAGES_PROJECT = "dexera-web";
+
+function pagesProjectUrl(accountId) {
+  return `https://api.cloudflare.com/client/v4/accounts/${accountId}/pages/projects/${PAGES_PROJECT}`;
+}
 
 export function runWrangler(arguments_, { allowNoDeployment = false, inheritOutput = false } = {}) {
   const result = spawnSync("pnpm", ["exec", "wrangler", ...arguments_], {
@@ -29,9 +33,17 @@ export function runWrangler(arguments_, { allowNoDeployment = false, inheritOutp
   }
 }
 
+export async function currentPagesDeployment(accountId, token, fetchImpl = globalThis.fetch) {
+  const response = await fetchImpl(pagesProjectUrl(accountId), {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw new Error("Pages project lookup failed");
+  return parsePagesTarget(await response.json());
+}
+
 export async function rollbackPages(accountId, token, deploymentId, fetchImpl = globalThis.fetch) {
   const response = await fetchImpl(
-    `https://api.cloudflare.com/client/v4/accounts/${accountId}/pages/projects/${PAGES_PROJECT}/deployments/${deploymentId}/rollback`,
+    `${pagesProjectUrl(accountId)}/deployments/${deploymentId}/rollback`,
     {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },

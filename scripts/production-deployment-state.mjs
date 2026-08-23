@@ -84,10 +84,15 @@ function isSuccessfulProductionDeployment(value) {
 }
 
 export function parsePagesTarget(payload) {
-  if (!Array.isArray(payload)) {
+  if (!isRecord(payload) || payload.success !== true || !isRecord(payload.result)) {
     throw new Error("Cloudflare returned a malformed Pages deployments response");
   }
-  return payload.find(isSuccessfulProductionDeployment)?.id ?? null;
+  const deployment = payload.result.canonical_deployment;
+  if (deployment === null) return null;
+  if (!isSuccessfulProductionDeployment(deployment)) {
+    throw new Error("Cloudflare returned a malformed Pages deployments response");
+  }
+  return deployment.id;
 }
 
 export function parseWranglerOutput(contents, expectedType) {

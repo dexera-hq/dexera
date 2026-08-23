@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 
+import { currentPagesDeployment } from "./production-cloudflare.mjs";
 import {
   parseBookmarkPayload,
   parsePagesTarget,
@@ -46,7 +47,7 @@ describe("production deployment state", () => {
     );
   });
 
-  it("strictly parses bookmarks and rollback targets", () => {
+  it("strictly parses bookmarks and rollback targets", async () => {
     const bookmark = "00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683";
     assert.equal(parseBookmarkPayload({ bookmark }), bookmark);
     assert.throws(() => parseBookmarkPayload({ bookmark: "unexpected" }), /malformed/u);
@@ -58,17 +59,36 @@ describe("production deployment state", () => {
       () => parseWorkerTarget({ versions: [{ version_id: "a" }, { version_id: "b" }] }),
       /single-version/u,
     );
-    assert.equal(
-      parsePagesTarget([
-        {
+    const pagesProject = {
+      success: true,
+      result: {
+        canonical_deployment: {
           id: "pages-deployment-id",
           environment: "production",
           latest_stage: { status: "success" },
         },
-      ]),
-      "pages-deployment-id",
+      },
+    };
+    assert.equal(parsePagesTarget(pagesProject), "pages-deployment-id");
+    assert.equal(parsePagesTarget({ success: true, result: { canonical_deployment: null } }), null);
+    assert.throws(
+      () =>
+        parsePagesTarget({
+          success: true,
+          result: { canonical_deployment: { Id: "wrangler-display-id" } },
+        }),
+      /malformed/u,
     );
-    assert.equal(parsePagesTarget([]), null);
+
+    const deploymentId = await currentPagesDeployment("account-id", "api-token", (url, init) => {
+      assert.equal(
+        url,
+        "https://api.cloudflare.com/client/v4/accounts/account-id/pages/projects/dexera-web",
+      );
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer api-token");
+      return Promise.resolve(Response.json(pagesProject));
+    });
+    assert.equal(deploymentId, "pages-deployment-id");
   });
 
   it("parses Wrangler output and restores Pages before Worker", () => {
