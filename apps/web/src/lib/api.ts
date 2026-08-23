@@ -4,6 +4,7 @@ import {
   accessSessionResponseSchema,
   adminWaitlistResponseSchema,
   apiErrorSchema,
+  emailNotQueuedResponseSchema,
   invitationCreatedResponseSchema,
   invitationInspectionResponseSchema,
   successResponseSchema,
@@ -14,6 +15,7 @@ import {
   type AdminWaitlistInput,
   type AdminWaitlistResponse,
   type DirectInvitationInput,
+  type EmailNotQueuedResponse,
   type InvitationInspectionResponse,
   type WaitlistInput,
   type WaitlistResponse,
@@ -32,6 +34,7 @@ export class ApiError extends Error {
   constructor(
     readonly code: string,
     readonly status: number,
+    readonly committedEmailFailure?: EmailNotQueuedResponse,
   ) {
     super(code);
     this.name = "ApiError";
@@ -60,12 +63,26 @@ export async function unwrapResponse<T>(
     throw new ApiError("request_failed", response.ok ? 502 : response.status);
   }
   if (!response.ok) {
+    const committedEmailFailure = emailNotQueuedResponseSchema.safeParse(payload);
+    if (committedEmailFailure.success) {
+      throw new ApiError(
+        committedEmailFailure.data.error,
+        response.status,
+        committedEmailFailure.data,
+      );
+    }
     const error = apiErrorSchema.safeParse(payload);
     throw new ApiError(error.success ? error.data.error : "request_failed", response.status);
   }
   const result = schema.safeParse(payload);
   if (!result.success) throw new ApiError("request_failed", 502);
   return result.data;
+}
+
+export function isCommittedEmailError(error: unknown): error is ApiError & {
+  committedEmailFailure: EmailNotQueuedResponse;
+} {
+  return error instanceof ApiError && Boolean(error.committedEmailFailure);
 }
 
 export const applicationApi = {

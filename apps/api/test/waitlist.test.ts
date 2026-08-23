@@ -41,7 +41,34 @@ describe("waitlist", () => {
     expect(stored).toEqual({ email: "person@example.com", locale: "fr", total: 1 });
   });
 
-  it("uses Accept-Language and sends a localized acknowledgment", async () => {
+  it("reports a committed state without inviting an automatic retry when publication fails", async () => {
+    const email = `queue-failure-${crypto.randomUUID()}@example.com`;
+    const queueSend = vi.spyOn(env.EMAIL_QUEUE, "send").mockRejectedValueOnce(new Error("offline"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await workerFetch("/waitlist", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.89" },
+      body: JSON.stringify({ email, turnstileToken: "valid-token", locale: "en" }),
+    });
+
+    expect(response.status).toBe(409);
+    const payload = await response.json();
+    expect(payload).toEqual({
+      error: "email_not_queued",
+      committed: true,
+      resource: { kind: "waitlist_entry", id: expect.any(String) },
+    });
+    await expect(
+      env.DB.prepare("SELECT email FROM waitlist_entry WHERE email = ?").bind(email).first(),
+    ).resolves.toEqual({ email });
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain(email);
+    queueSend.mockRestore();
+    consoleError.mockRestore();
+  });
+
+  it("uses Accept-Language for the queued acknowledgment", async () => {
+    const email = `french-${crypto.randomUUID()}@example.com`;
     const response = await workerFetch("/waitlist", {
       method: "POST",
       headers: {
@@ -50,74 +77,15 @@ describe("waitlist", () => {
         "cf-connecting-ip": "203.0.113.90",
       },
       body: JSON.stringify({
-        email: `french-${crypto.randomUUID()}@example.com`,
+        email,
         turnstileToken: "valid-token",
       }),
     });
 
     expect(response.status).toBe(200);
-    const resendCall = vi.mocked(fetch).mock.calls.find(([input]) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      return url.startsWith("https://api.resend.com/");
-    });
-    expect(resendCall).toBeDefined();
-    const payload = JSON.parse(String(resendCall?.[1]?.body)) as {
-      subject: string;
-      html: string;
-    };
-    expect(payload.subject).toBe("Vous êtes sur la liste d’attente Dexera");
-    expect(payload.html).toContain('<html lang="fr">');
-  });
-
-  it("keeps background email failures off the response path and logs them safely", async () => {
-    const requestId = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.mocked(fetch).mockImplementation(async (input) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url.startsWith("https://challenges.cloudflare.com/turnstile/")) {
-        return Response.json({ success: true });
-      }
-      if (url.startsWith("https://api.resend.com/")) {
-        return Response.json(
-          {
-            name: "validation_error",
-            message: "customer@example.com secret-token",
-            statusCode: 422,
-          },
-          { status: 422 },
-        );
-      }
-      throw new Error(`Unexpected external request: ${url}`);
-    });
-
-    const response = await workerFetch("/waitlist", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "cf-connecting-ip": "203.0.113.91",
-        "x-request-id": requestId,
-      },
-      body: JSON.stringify({
-        email: `background-${crypto.randomUUID()}@example.com`,
-        turnstileToken: "valid-token",
-      }),
-    });
-
-    expect(response.status).toBe(200);
-    await vi.waitFor(() =>
-      expect(consoleError).toHaveBeenCalledWith({
-        event: "background.failed",
-        service: "api",
-        requestId,
-        method: "POST",
-        route: "/waitlist",
-        provider: "resend",
-        errorClass: "ProviderResponseError",
-      }),
-    );
-    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("customer@example.com");
-    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("secret-token");
-    consoleError.mockRestore();
+    await expect(
+      env.DB.prepare("SELECT locale FROM waitlist_entry WHERE email = ?").bind(email).first(),
+    ).resolves.toEqual({ locale: "fr" });
   });
 
   it("rejects failed Turnstile and malformed submissions", async () => {

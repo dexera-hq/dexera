@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/lib/api";
+
 import { executeAdminBulkAction } from "./admin-bulk-actions";
 import { getAvailableAdminActions, type WaitlistRow } from "./admin-types";
 
@@ -32,6 +34,24 @@ describe("admin bulk actions", () => {
     ).toEqual(["pause-access"]);
   });
 
+  it("separates committed email warnings from failed actions", async () => {
+    const execute = vi.fn().mockRejectedValue(
+      new ApiError("email_not_queued", 409, {
+        error: "email_not_queued",
+        committed: true,
+        resource: { kind: "invitation", id: "invitation-id" },
+      }),
+    );
+
+    await expect(executeAdminBulkAction([baseRow], "invite", execute)).resolves.toEqual({
+      success: 0,
+      warning: 1,
+      skipped: 0,
+      failed: 0,
+      targetIds: ["waiting"],
+    });
+  });
+
   it("reports successful, skipped, and failed rows without short-circuiting", async () => {
     const rows: WaitlistRow[] = [
       baseRow,
@@ -47,6 +67,7 @@ describe("admin bulk actions", () => {
       success: 1,
       skipped: 1,
       failed: 1,
+      warning: 0,
       targetIds: ["waiting", "rejected"],
     });
     expect(execute).toHaveBeenCalledTimes(2);

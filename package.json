@@ -10,6 +10,7 @@
     "db:generate": "pnpm --filter @dexera/db db:generate",
     "db:migrate:local": "pnpm --filter @dexera/api db:migrate:local",
     "db:migrate:remote": "pnpm --filter @dexera/api db:migrate:remote",
+    "email:dlq": "node scripts/email-dlq.mjs",
     "dev": "turbo run dev",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",

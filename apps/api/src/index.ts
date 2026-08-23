@@ -8,6 +8,7 @@ import { secureHeaders } from "hono/secure-headers";
 
 import { adminRoutes } from "./admin-routes";
 import { createAuth } from "./auth";
+import { consumeEmailBatch } from "./email";
 import type { AppEnv } from "./env";
 import {
   clientIp,
@@ -68,15 +69,20 @@ const app = new Hono<AppEnv>()
     const db = createDatabase(context.env.DB);
     const path = new URL(context.req.url).pathname;
     const provider = path === "/api/auth/callback/google" ? "google" : undefined;
-    const auth = createAuth(context.env, db, context.get("defer"), (errorClass) =>
-      logFailure({
-        event: provider ? "provider.failed" : "request.failed",
-        requestId: context.get("requestId"),
-        method: context.req.method,
-        route: routePath(context, -1),
-        provider,
-        errorClass,
-      }),
+    const auth = createAuth(
+      context.env,
+      db,
+      context.get("defer"),
+      (errorClass) =>
+        logFailure({
+          event: provider ? "provider.failed" : "request.failed",
+          requestId: context.get("requestId"),
+          method: context.req.method,
+          route: routePath(context, -1),
+          provider,
+          errorClass,
+        }),
+      context.get("requestId"),
     );
     context.set("db", db);
     context.set("auth", auth);
@@ -136,4 +142,4 @@ routes.onError((error, context) => {
 
 export type AppType = typeof routes;
 
-export default routes;
+export default Object.assign(routes, { queue: consumeEmailBatch });

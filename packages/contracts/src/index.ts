@@ -5,12 +5,21 @@ export const accessRoles = ["admin", "member"] as const;
 export const invitationRoles = ["member"] as const;
 export const accessStatuses = ["active", "revoked"] as const;
 export const waitlistStatuses = ["waiting", "invited", "accepted", "rejected"] as const;
+export const emailJobKinds = [
+  "waitlist.acknowledgment",
+  "access.invitation",
+  "auth.email-verification",
+  "auth.password-reset",
+] as const;
+export const emailCommittedResourceKinds = ["invitation", "waitlist_entry"] as const;
 
 export type Locale = (typeof supportedLocales)[number];
 export type AccessRole = (typeof accessRoles)[number];
 export type InvitationRole = (typeof invitationRoles)[number];
 export type AccessStatus = (typeof accessStatuses)[number];
 export type WaitlistStatus = (typeof waitlistStatuses)[number];
+export type EmailJobKind = (typeof emailJobKinds)[number];
+export type EmailCommittedResourceKind = (typeof emailCommittedResourceKinds)[number];
 
 export const validationCodes = {
   invalidEmail: "invalid_email",
@@ -54,8 +63,44 @@ export const turnstileTokenSchema = z
   .min(1, { error: validationCodes.invalidTurnstileToken })
   .max(TURNSTILE_TOKEN_MAX_LENGTH, { error: validationCodes.invalidTurnstileToken });
 export const requestIdSchema = z.uuid();
+export const emailJobKindSchema = z.enum(emailJobKinds);
+export const emailCommittedResourceKindSchema = z.enum(emailCommittedResourceKinds);
+
+const emailJobBaseSchema = z
+  .object({
+    version: z.literal(1),
+    jobId: z.uuid(),
+    correlationId: requestIdSchema,
+    recipient: emailSchema,
+    locale: localeSchema,
+    idempotencyKey: z.string().min(1).max(256),
+  })
+  .strict();
+const emailActionUrlSchema = z.url({ protocol: /^https?$/ });
+
+export const emailJobSchema = z.discriminatedUnion("kind", [
+  emailJobBaseSchema.extend({ kind: z.literal("waitlist.acknowledgment") }).strict(),
+  emailJobBaseSchema
+    .extend({ kind: z.literal("access.invitation"), actionUrl: emailActionUrlSchema })
+    .strict(),
+  emailJobBaseSchema
+    .extend({ kind: z.literal("auth.email-verification"), actionUrl: emailActionUrlSchema })
+    .strict(),
+  emailJobBaseSchema
+    .extend({ kind: z.literal("auth.password-reset"), actionUrl: emailActionUrlSchema })
+    .strict(),
+]);
+export type EmailJob = z.infer<typeof emailJobSchema>;
 
 export const apiErrorSchema = z.object({ error: z.string() });
+export const emailNotQueuedResponseSchema = z
+  .object({
+    error: z.literal("email_not_queued"),
+    committed: z.literal(true),
+    resource: z.object({ kind: emailCommittedResourceKindSchema, id: z.string().min(1) }).strict(),
+  })
+  .strict();
+export type EmailNotQueuedResponse = z.infer<typeof emailNotQueuedResponseSchema>;
 export const successResponseSchema = z.object({ success: z.literal(true) });
 export const serializedDateSchema = z.iso.datetime();
 export const nullableSerializedDateSchema = serializedDateSchema.nullable();

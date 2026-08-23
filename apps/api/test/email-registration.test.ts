@@ -74,4 +74,55 @@ describe("email registration", () => {
     });
     await expect(findValidInvitation(db, token)).resolves.toBeFalsy();
   });
+
+  it("keeps verification and password-reset responses neutral when Queue publication fails", async () => {
+    const db = createDatabase(env.DB);
+    const email = `neutral-${crypto.randomUUID()}@example.com`;
+    await db.insert(user).values({
+      id: crypto.randomUUID(),
+      name: "Neutral Email User",
+      email,
+      emailVerified: false,
+      role: "member",
+    });
+    const queueSend = vi.spyOn(env.EMAIL_QUEUE, "send").mockRejectedValue(new Error("offline"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const headers = {
+      "content-type": "application/json",
+      "cf-connecting-ip": "203.0.113.21",
+      origin: "http://localhost:5173",
+    };
+
+    const verification = await workerFetch("/api/auth/send-verification-email", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ email }),
+    });
+    const unknownVerification = await workerFetch("/api/auth/send-verification-email", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ email: `missing-${crypto.randomUUID()}@example.com` }),
+    });
+    const reset = await workerFetch("/api/auth/request-password-reset", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ email }),
+    });
+    const unknownReset = await workerFetch("/api/auth/request-password-reset", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ email: `missing-${crypto.randomUUID()}@example.com` }),
+    });
+
+    expect(verification.status).toBe(200);
+    expect(unknownVerification.status).toBe(200);
+    expect(await verification.json()).toEqual(await unknownVerification.json());
+    expect(reset.status).toBe(200);
+    expect(unknownReset.status).toBe(200);
+    expect(await reset.json()).toEqual(await unknownReset.json());
+    expect(queueSend).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain(email);
+    queueSend.mockRestore();
+    consoleError.mockRestore();
+  });
 });

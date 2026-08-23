@@ -92,7 +92,7 @@ Use same-site HTTPS custom subdomains for `PRODUCTION_API_URL` and `PRODUCTION_W
 
 Register `${PRODUCTION_API_URL}/api/auth/callback/google` as the production Google OAuth callback URL. Google requires an exact match, including the scheme, host, and path.
 
-On `main`, CI runs the full repository check and Chromium smoke suite in parallel. Deployment starts only after both succeed, reuses the exact validated Worker artifact, creates or reuses `dexera-db`, `dexera-storage`, and `dexera-web`, applies D1 migrations, deploys the Worker and its secrets atomically, then builds and deploys the Pages app. Pull requests only run checks. To change the waitlist state, update `PRODUCTION_WAITLIST_ENABLED` and dispatch the deployment workflow; the dispatch fails closed unless the current main commit has a successful CI run and retained Worker artifact. The frontend never overrides this Worker flag.
+On `main`, CI runs the full repository check and Chromium smoke suite in parallel. Deployment starts only after both succeed, reuses the exact validated Worker artifact, creates or reuses `dexera-db`, `dexera-storage`, `dexera-email`, `dexera-email-dlq`, and `dexera-web`, applies D1 migrations, deploys the Worker and its secrets atomically, then builds and deploys the Pages app. Pull requests only run checks. To change the waitlist state, update `PRODUCTION_WAITLIST_ENABLED` and dispatch the deployment workflow; the dispatch fails closed unless the current main commit has a successful CI run and retained Worker artifact. The frontend never overrides this Worker flag.
 
 ## Production observability
 
@@ -115,3 +115,7 @@ To investigate a production failure:
    ```
 
 5. If a stored API record is absent, confirm that the request reached `dexera-api`, occurred within retention, and that the daily Free-plan log allowance was not exhausted.
+
+## Transactional email
+
+Transactional delivery uses Cloudflare Queues with Resend idempotency and a dedicated DLQ. See the [transactional email operations runbook](docs/transactional-email.md) for failure handling, replay commands, and sending-domain authentication.

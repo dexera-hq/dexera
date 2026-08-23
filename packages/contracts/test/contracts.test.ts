@@ -8,6 +8,9 @@ import {
   adminWaitlistInputSchema,
   adminWaitlistResponseSchema,
   EMAIL_MAX_LENGTH,
+  emailJobKinds,
+  emailJobSchema,
+  emailNotQueuedResponseSchema,
   emailSchema,
   INVITATION_TOKEN_HEADER,
   invitationInspectionInputSchema,
@@ -33,6 +36,95 @@ describe("shared contracts", () => {
     expect(invitationRoles).toEqual(["member"]);
     expect(accessStatuses).toEqual(["active", "revoked"]);
     expect(waitlistStatuses).toEqual(["waiting", "invited", "accepted", "rejected"]);
+    expect(emailJobKinds).toEqual([
+      "waitlist.acknowledgment",
+      "access.invitation",
+      "auth.email-verification",
+      "auth.password-reset",
+    ]);
+  });
+
+  it("strictly validates every email job envelope variant", () => {
+    const base = {
+      version: 1,
+      jobId: "f81d4fae-7dec-11d0-a765-00a0c91e6bf6",
+      correlationId: "3765fe11-4819-4de0-a887-9f0e327a62ce",
+      recipient: "member@example.com",
+      locale: "fr",
+      idempotencyKey: "logical-event-id",
+    };
+
+    for (const kind of emailJobKinds) {
+      const job = {
+        ...base,
+        kind,
+        ...(kind === "waitlist.acknowledgment"
+          ? {}
+          : { actionUrl: "https://example.com/action?token=secret" }),
+      };
+      expect(emailJobSchema.safeParse(job).success).toBe(true);
+    }
+
+    expect(emailJobSchema.safeParse({ ...base, kind: "unknown" }).success).toBe(false);
+    expect(
+      emailJobSchema.safeParse({ ...base, version: 2, kind: "waitlist.acknowledgment" }).success,
+    ).toBe(false);
+    expect(
+      emailJobSchema.safeParse({
+        ...base,
+        kind: "access.invitation",
+        actionUrl: "not-a-url",
+      }).success,
+    ).toBe(false);
+    expect(
+      emailJobSchema.safeParse({
+        ...base,
+        kind: "access.invitation",
+        actionUrl: "javascript:alert(1)",
+      }).success,
+    ).toBe(false);
+    expect(
+      emailJobSchema.safeParse({
+        ...base,
+        recipient: "not-an-email",
+        kind: "waitlist.acknowledgment",
+      }).success,
+    ).toBe(false);
+    expect(
+      emailJobSchema.safeParse({ ...base, locale: "es", kind: "waitlist.acknowledgment" }).success,
+    ).toBe(false);
+    expect(emailJobSchema.safeParse({ ...base, kind: "access.invitation" }).success).toBe(false);
+    expect(
+      emailJobSchema.safeParse({
+        ...base,
+        kind: "waitlist.acknowledgment",
+        actionUrl: "https://example.com/unexpected",
+      }).success,
+    ).toBe(false);
+    expect(
+      emailJobSchema.safeParse({
+        ...base,
+        kind: "waitlist.acknowledgment",
+        unexpected: true,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("validates committed email publication failures", () => {
+    expect(
+      emailNotQueuedResponseSchema.safeParse({
+        error: "email_not_queued",
+        committed: true,
+        resource: { kind: "invitation", id: "invitation-id" },
+      }).success,
+    ).toBe(true);
+    expect(
+      emailNotQueuedResponseSchema.safeParse({
+        error: "email_not_queued",
+        committed: false,
+        resource: { kind: "invitation", id: "invitation-id" },
+      }).success,
+    ).toBe(false);
   });
 
   it("enforces reusable email, password, and token limits", () => {

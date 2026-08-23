@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { isCommittedEmailError } from "@/lib/api";
 import { humanizeError } from "@/lib/errors";
 import { m } from "@/lib/i18n";
 import { resetAdminWaitlist } from "@/lib/query-client";
@@ -63,7 +64,8 @@ export function useAdminWaitlist() {
         setSelectedIds((current) => current.filter((id) => id !== row.id));
         toast.success(m.admin_action_completed());
       } catch (error) {
-        toast.error(m.admin_action_failed(), { description: humanizeError(error) });
+        if (isCommittedEmailError(error)) toast.warning(m.admin_email_delayed());
+        else toast.error(m.admin_action_failed(), { description: humanizeError(error) });
       } finally {
         await resetAdminWaitlist(queryClient);
         updateBusyIds(setBusyIds, [row.id], false);
@@ -88,8 +90,9 @@ export function useAdminWaitlist() {
       updateBusyIds(setBusyIds, result.targetIds, false);
 
       const message = m.admin_bulk_result(result);
-      if (result.failed === 0) toast.success(message);
-      else if (result.success === 0) toast.error(message);
+      if (result.failed === 0 && result.warning === 0) toast.success(message);
+      else if (result.failed === 0) toast.warning(message);
+      else if (result.success === 0 && result.warning === 0) toast.error(message);
       else toast.warning(message);
     },
     [queryClient, requestMutation],

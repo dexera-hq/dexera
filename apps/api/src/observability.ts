@@ -1,7 +1,25 @@
-export const logEvents = ["request.failed", "background.failed", "provider.failed"] as const;
+import type { EmailJobKind } from "@dexera/contracts";
+
+export const logEvents = [
+  "request.failed",
+  "background.failed",
+  "provider.failed",
+  "email.queued",
+  "email.delivered",
+  "email.retrying",
+  "email.exhausted",
+  "email.rejected",
+  "email.failed",
+] as const;
 export type LogEvent = (typeof logEvents)[number];
 
-export const logProviders = ["resend", "turnstile", "google", "dexera-api"] as const;
+export const logProviders = [
+  "resend",
+  "turnstile",
+  "google",
+  "dexera-api",
+  "cloudflare-queues",
+] as const;
 export type LogProvider = (typeof logProviders)[number];
 
 type FailureLog = {
@@ -10,6 +28,17 @@ type FailureLog = {
   method?: string | undefined;
   route?: string | undefined;
   status?: number | undefined;
+  provider?: LogProvider | undefined;
+  error?: unknown | undefined;
+  errorClass?: string | undefined;
+};
+
+type EmailLog = {
+  event: Extract<LogEvent, `email.${string}`>;
+  requestId: string;
+  jobId: string;
+  kind?: EmailJobKind | undefined;
+  attempt?: number | undefined;
   provider?: LogProvider | undefined;
   error?: unknown | undefined;
   errorClass?: string | undefined;
@@ -62,6 +91,27 @@ export function logFailure(input: FailureLog) {
     ...(input.provider ? { provider: input.provider } : {}),
     errorClass,
   });
+}
+
+export function logEmailEvent(input: EmailLog) {
+  const attempt =
+    Number.isInteger(input.attempt) && input.attempt! > 0 && input.attempt! <= 100
+      ? input.attempt
+      : undefined;
+  const record = {
+    event: input.event,
+    service: "api",
+    requestId: input.requestId,
+    jobId: input.jobId,
+    ...(input.kind ? { kind: input.kind } : {}),
+    ...(attempt ? { attempt } : {}),
+    ...(input.provider ? { provider: input.provider } : {}),
+    ...(input.error || input.errorClass
+      ? { errorClass: normalizeErrorClass(input.errorClass ?? input.error) }
+      : {}),
+  };
+  if (input.event === "email.queued" || input.event === "email.delivered") console.info(record);
+  else console.error(record);
 }
 
 export function observeBackgroundTask(
