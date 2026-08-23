@@ -2,6 +2,7 @@ import type { Database } from "@dexera/db";
 
 import type { Auth, AuthBindings } from "./auth";
 import type { EmailBindings } from "./email";
+import type { DeferTask } from "./observability";
 
 type RateLimitBinding = {
   limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -20,5 +21,7 @@ export type AppEnv = {
   Variables: {
     db: Database;
     auth: Auth;
+    defer: DeferTask;
+    requestId: string;
   };
 };

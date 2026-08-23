@@ -8,11 +8,13 @@ import { eq, waitlistEntry } from "@dexera/db";
 import { preferredLocale } from "@dexera/localization";
 import { sValidator } from "@hono/standard-validator";
 import { Hono } from "hono";
+import { routePath } from "hono/route";
 
 import { findValidInvitation, hashToken, isWaitlistEnabled, normalizeEmail } from "./access";
 import { waitlistAcknowledgment } from "./email";
 import type { AppEnv } from "./env";
 import { clientIp, getSession, jsonValidationError } from "./http";
+import { logFailure } from "./observability";
 import { verifyTurnstile } from "./turnstile";
 
 export const publicRoutes = new Hono<AppEnv>()
@@ -61,6 +63,16 @@ export const publicRoutes = new Hono<AppEnv>()
         secret: context.env.TURNSTILE_SECRET_KEY,
         token: input.turnstileToken,
         remoteIp: context.req.header("cf-connecting-ip"),
+        onProviderFailure: ({ errorClass, status }) =>
+          logFailure({
+            event: "provider.failed",
+            requestId: context.get("requestId"),
+            method: context.req.method,
+            route: routePath(context, -1),
+            status,
+            provider: "turnstile",
+            errorClass,
+          }),
       });
       if (!verified) return context.json({ error: "turnstile_failed" } as const, 400);
 
@@ -73,9 +85,9 @@ export const publicRoutes = new Hono<AppEnv>()
         .onConflictDoNothing({ target: waitlistEntry.email })
         .returning({ id: waitlistEntry.id });
       if (created) {
-        context.executionCtx.waitUntil(
-          waitlistAcknowledgment(context.env, email, created.id, locale),
-        );
+        context.get("defer")(waitlistAcknowledgment(context.env, email, created.id, locale), {
+          provider: "resend",
+        });
       } else {
         await context
           .get("db")

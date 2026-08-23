@@ -1,32 +1,56 @@
+import { REQUEST_ID_HEADER, requestIdSchema } from "@dexera/contracts";
 import { createDatabase } from "@dexera/db";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import { secureHeaders } from "hono/secure-headers";
 
 import { adminRoutes } from "./admin-routes";
 import { createAuth } from "./auth";
 import type { AppEnv } from "./env";
 import { clientIp, isAllowedOrigin, jsonValidationErrorCode } from "./http";
+import { logFailure, observeBackgroundTask, providerFromError } from "./observability";
 import { publicRoutes } from "./public-routes";
 import { verifyTurnstile } from "./turnstile";
 
 export type { Bindings } from "./env";
 
 const app = new Hono<AppEnv>()
+  .use(async (context, next) => {
+    const parsedRequestId = requestIdSchema.safeParse(context.req.header(REQUEST_ID_HEADER));
+    const requestId = parsedRequestId.success ? parsedRequestId.data : crypto.randomUUID();
+    context.set("requestId", requestId);
+    context.set("defer", (promise, details = {}) => {
+      context.executionCtx.waitUntil(
+        observeBackgroundTask(promise, {
+          requestId,
+          method: context.req.method,
+          route: routePath(context, -1),
+          provider: details.provider,
+        }),
+      );
+    });
+    try {
+      await next();
+    } finally {
+      context.header(REQUEST_ID_HEADER, requestId);
+    }
+  })
   .use(secureHeaders())
   .use(
     cors({
       origin: (origin, context) =>
         isAllowedOrigin(origin, context.env.WEB_ORIGIN) ? origin : context.env.WEB_ORIGIN,
       credentials: true,
-      allowHeaders: ["Content-Type", "x-dexera-invite", "x-turnstile-token"],
+      allowHeaders: ["Content-Type", REQUEST_ID_HEADER, "x-dexera-invite", "x-turnstile-token"],
       allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+      exposeHeaders: [REQUEST_ID_HEADER],
     }),
   )
   .use(async (context, next) => {
     const db = createDatabase(context.env.DB);
-    const auth = createAuth(context.env, db, (promise) => context.executionCtx.waitUntil(promise));
+    const auth = createAuth(context.env, db, context.get("defer"));
     context.set("db", db);
     context.set("auth", auth);
     await next();
@@ -45,6 +69,16 @@ app.use("/api/auth/*", async (context, next) => {
       secret: context.env.TURNSTILE_SECRET_KEY,
       token: context.req.header("x-turnstile-token"),
       remoteIp: context.req.header("cf-connecting-ip"),
+      onProviderFailure: ({ errorClass, status }) =>
+        logFailure({
+          event: "provider.failed",
+          requestId: context.get("requestId"),
+          method: context.req.method,
+          route: routePath(context, -1),
+          status,
+          provider: "turnstile",
+          errorClass,
+        }),
     });
     if (!verified) return context.json({ error: "turnstile_failed" }, 400);
   }
@@ -61,7 +95,15 @@ routes.onError((error, context) => {
   if (validationCode && error instanceof HTTPException && error.status === 400) {
     return context.json({ error: validationCode }, 400);
   }
-  console.error(error);
+  logFailure({
+    event: "request.failed",
+    requestId: context.get("requestId"),
+    method: context.req.method,
+    route: routePath(context, -1),
+    status: 500,
+    provider: providerFromError(error),
+    error,
+  });
   return context.json({ error: "request_failed" }, 500);
 });
 

@@ -69,6 +69,57 @@ describe("waitlist", () => {
     expect(payload.html).toContain('<html lang="fr">');
   });
 
+  it("keeps background email failures off the response path and logs them safely", async () => {
+    const requestId = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.startsWith("https://challenges.cloudflare.com/turnstile/")) {
+        return Response.json({ success: true });
+      }
+      if (url.startsWith("https://api.resend.com/")) {
+        return Response.json(
+          {
+            name: "validation_error",
+            message: "customer@example.com secret-token",
+            statusCode: 422,
+          },
+          { status: 422 },
+        );
+      }
+      throw new Error(`Unexpected external request: ${url}`);
+    });
+
+    const response = await workerFetch("/waitlist", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "cf-connecting-ip": "203.0.113.91",
+        "x-request-id": requestId,
+      },
+      body: JSON.stringify({
+        email: `background-${crypto.randomUUID()}@example.com`,
+        turnstileToken: "valid-token",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    await vi.waitFor(() =>
+      expect(consoleError).toHaveBeenCalledWith({
+        event: "background.failed",
+        service: "api",
+        requestId,
+        method: "POST",
+        route: "/waitlist",
+        provider: "resend",
+        errorClass: "ProviderResponseError",
+      }),
+    );
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("customer@example.com");
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("secret-token");
+    consoleError.mockRestore();
+  });
+
   it("rejects failed Turnstile and malformed submissions", async () => {
     mockExternalServices({ turnstileSuccess: false });
     const blocked = await workerFetch("/waitlist", {

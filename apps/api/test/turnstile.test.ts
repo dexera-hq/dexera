@@ -30,4 +30,26 @@ describe("Turnstile verification", () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }));
     await expect(verify()).resolves.toBe(false);
   });
+
+  it("reports provider failures without exposing response payloads", async () => {
+    mockExternalServices();
+    const onProviderFailure = vi.fn();
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response("customer@example.com secret-token", { status: 503 }),
+    );
+
+    await expect(
+      verifyTurnstile({
+        secret: "secret",
+        token: "token",
+        remoteIp: "203.0.113.1",
+        onProviderFailure,
+      }),
+    ).resolves.toBe(false);
+    expect(onProviderFailure).toHaveBeenCalledWith({
+      errorClass: "ProviderResponseError",
+      status: 503,
+    });
+    expect(JSON.stringify(onProviderFailure.mock.calls)).not.toContain("customer@example.com");
+  });
 });

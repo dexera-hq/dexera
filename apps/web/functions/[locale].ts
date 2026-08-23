@@ -10,6 +10,7 @@ import { WaitlistPage } from "../src/pages/waitlist-page";
 import * as m from "../src/paraglide/messages.js";
 import { paraglideMiddleware } from "../src/paraglide/server.js";
 import { fetchAccessConfig } from "./access-config";
+import { requestIdFor, withRequestId } from "./observability";
 
 interface PagesEnv {
   API: Fetcher;
@@ -25,10 +26,11 @@ interface PagesContext {
 export async function onRequest(context: PagesContext) {
   const locale = context.params.locale;
   if (locale !== "en" && locale !== "fr") return context.env.ASSETS.fetch(context.request);
+  const requestId = requestIdFor(context.request);
 
-  return paraglideMiddleware(context.request, async () => {
+  const response = await paraglideMiddleware(context.request, async () => {
     const queryClient = createQueryClient();
-    const config = await fetchAccessConfig(context.env.API);
+    const config = await fetchAccessConfig(context.env.API, requestId);
     if (!config) {
       return new Response(m.error_request_failed({}, { locale }), { status: 502 });
     }
@@ -88,4 +90,5 @@ export async function onRequest(context: PagesContext) {
       })
       .transform(template);
   });
+  return withRequestId(response, requestId);
 }

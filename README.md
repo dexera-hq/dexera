@@ -69,3 +69,25 @@ Use same-site HTTPS custom subdomains for `PRODUCTION_API_URL` and `PRODUCTION_W
 Register `${PRODUCTION_API_URL}/api/auth/callback/google` as the production Google OAuth callback URL. Google requires an exact match, including the scheme, host, and path.
 
 On `main`, CI validates the repo, creates or reuses `dexera-db`, `dexera-storage`, and `dexera-web`, applies D1 migrations, deploys the Worker and its secrets atomically, then deploys the Pages app. Pull requests only run checks. To change the waitlist state, update `PRODUCTION_WAITLIST_ENABLED` and dispatch the deployment workflow; the frontend never overrides this Worker flag.
+
+## Production observability
+
+The `dexera-api` Worker persists invocation logs and structured failure records in Cloudflare Workers Logs with 100% head sampling. Traces and external log exports are disabled. The logging helper emits only these searchable fields when applicable: `event`, `service`, `requestId`, `method`, `route`, `status`, `provider`, and `errorClass`. Better Auth's unstructured logger is disabled so provider/library errors cannot bypass this allowlist. Do not add error messages, stack traces, request URLs, headers, bodies, email addresses, cookies, authorization values, invitation/reset tokens, or Turnstile tokens to custom records.
+
+To investigate a production failure:
+
+1. Copy `x-request-id` from the API or localized SSR response.
+2. Open **Workers & Pages > dexera-api > Observability** and filter the last three days by `requestId`. Filters for `event`, `provider`, `status`, and `errorClass` help narrow the failure without exposing payload data.
+3. For a Pages SSR failure, start a live stream before reproducing it:
+
+   ```sh
+   pnpm --filter @dexera/web exec wrangler pages deployment tail --project-name dexera-web --environment production --format json
+   ```
+
+4. For an immediate API reproduction, use the Worker live stream:
+
+   ```sh
+   pnpm --filter @dexera/api exec wrangler tail dexera-api --format json
+   ```
+
+5. If a stored API record is absent, confirm that the request reached `dexera-api`, occurred within retention, and that the daily Free-plan log allowance was not exhausted.

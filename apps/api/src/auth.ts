@@ -13,6 +13,7 @@ import { betterAuth } from "better-auth/minimal";
 
 import { createRegistrationAccess } from "./auth-registration";
 import { sendEmail } from "./email";
+import type { DeferTask } from "./observability";
 import * as m from "./paraglide/messages.js";
 
 export type AuthBindings = {
@@ -28,11 +29,7 @@ export type AuthBindings = {
   WEB_ORIGIN: string;
 };
 
-export function createAuth(
-  bindings: AuthBindings,
-  db: Database,
-  waitUntil: (promise: Promise<unknown>) => void,
-) {
+export function createAuth(bindings: AuthBindings, db: Database, defer: DeferTask) {
   const registration = createRegistrationAccess(bindings, db);
   const emailBindings = {
     RESEND_API_KEY: bindings.RESEND_API_KEY,
@@ -46,10 +43,11 @@ export function createAuth(
     basePath: "/api/auth",
     secret: bindings.BETTER_AUTH_SECRET,
     trustedOrigins: [bindings.WEB_ORIGIN],
+    logger: { disabled: true },
     database: drizzleAdapter(db, { provider: "sqlite" }),
     advanced: {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
-      backgroundTasks: { handler: waitUntil },
+      backgroundTasks: { handler: (promise) => defer(promise) },
       cookiePrefix: "dexera",
       defaultCookieAttributes: {
         httpOnly: true,
@@ -101,7 +99,7 @@ export function createAuth(
       async sendVerificationEmail({ user, url, token }) {
         if (user.emailVerified) return;
         const locale = normalizeLocale((user as typeof user & { locale?: unknown }).locale);
-        waitUntil(
+        defer(
           sendEmail(emailBindings, {
             to: user.email,
             locale,
@@ -111,6 +109,7 @@ export function createAuth(
             action: { label: m.email_verify_action({}, { locale }), url },
             idempotencyKey: `verify-${token}`,
           }),
+          { provider: "resend" },
         );
       },
     },
@@ -122,7 +121,7 @@ export function createAuth(
       revokeSessionsOnPasswordReset: true,
       async sendResetPassword({ user, url, token }) {
         const locale = normalizeLocale((user as typeof user & { locale?: unknown }).locale);
-        waitUntil(
+        defer(
           sendEmail(emailBindings, {
             to: user.email,
             locale,
@@ -132,6 +131,7 @@ export function createAuth(
             action: { label: m.email_reset_action({}, { locale }), url },
             idempotencyKey: `password-reset-${token}`,
           }),
+          { provider: "resend" },
         );
       },
     },
@@ -148,10 +148,7 @@ export function createAuth(
 
 export type Auth = ReturnType<typeof createAuth>;
 
-export function createAuthForBindings(
-  bindings: AuthBindings,
-  waitUntil: (promise: Promise<unknown>) => void,
-) {
+export function createAuthForBindings(bindings: AuthBindings, defer: DeferTask) {
   const db = createDatabase(bindings.DB);
-  return { auth: createAuth(bindings, db, waitUntil), db };
+  return { auth: createAuth(bindings, db, defer), db };
 }

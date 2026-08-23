@@ -27,6 +27,7 @@ export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 export const INVITATION_TOKEN_MAX_LENGTH = 256;
 export const TURNSTILE_TOKEN_MAX_LENGTH = 2048;
+export const REQUEST_ID_HEADER = "x-request-id";
 
 export const localeSchema = z.enum(supportedLocales);
 export const accessRoleSchema = z.enum(accessRoles);
@@ -51,6 +52,7 @@ export const turnstileTokenSchema = z
   .string()
   .min(1, { error: validationCodes.invalidTurnstileToken })
   .max(TURNSTILE_TOKEN_MAX_LENGTH, { error: validationCodes.invalidTurnstileToken });
+export const requestIdSchema = z.uuid();
 
 export const apiErrorSchema = z.object({ error: z.string() });
 export const successResponseSchema = z.object({ success: z.literal(true) });
@@ -168,3 +170,4 @@ export const invitationCreatedResponseSchema = successResponseSchema.extend({
 });
 
 export const turnstileResponseSchema = z.object({ success: z.boolean() });
+export const resendEmailResponseSchema = z.object({ id: z.string().min(1) });

@@ -10,7 +10,37 @@ describe("API worker", () => {
     const response = await workerFetch("/health");
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/u);
     await expect(response.json()).resolves.toEqual({ status: "ok", service: "api" });
+  });
+
+  it("propagates valid request IDs and replaces malformed values", async () => {
+    const requestId = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
+    const correlated = await workerFetch("/health", {
+      headers: { "x-request-id": requestId },
+    });
+    const replaced = await workerFetch("/health", {
+      headers: { "x-request-id": "customer@example.com" },
+    });
+
+    expect(correlated.headers.get("x-request-id")).toBe(requestId);
+    expect(replaced.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(replaced.headers.get("x-request-id")).not.toBe("customer@example.com");
+  });
+
+  it("allows and exposes the correlation header through CORS", async () => {
+    const response = await workerFetch("/health", {
+      method: "OPTIONS",
+      headers: {
+        origin: "http://localhost:5173",
+        "access-control-request-method": "GET",
+        "access-control-request-headers": "x-request-id",
+      },
+    });
+
+    expect(response.headers.get("access-control-allow-headers")).toContain("x-request-id");
+    expect(response.headers.get("access-control-expose-headers")).toContain("x-request-id");
+    expect(response.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
   it("fails closed when the waitlist flag is malformed", async () => {
