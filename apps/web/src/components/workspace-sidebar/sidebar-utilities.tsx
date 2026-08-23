@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CircleHelp, LogOut, Settings, ShieldCheck, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -11,6 +12,7 @@ import {
 import { useAccess } from "@/lib/access-context";
 import { authClient } from "@/lib/auth-client";
 import { m } from "@/lib/i18n";
+import { clearPrivateQueries } from "@/lib/query-client";
 
 import { AnimatedLabel } from "./sidebar-motion";
 
@@ -34,17 +36,19 @@ function UtilityButton({ icon: Icon, label }: { icon: LucideIcon; label: string 
 }
 
 export function SidebarUtilities() {
-  const { user, refresh } = useAccess();
+  const queryClient = useQueryClient();
+  const { user } = useAccess();
   const { setOpenMobile } = useSidebar();
   const location = useLocation();
   const [signingOut, setSigningOut] = useState(false);
+  const signOutMutation = useMutation({ mutationFn: () => authClient.signOut() });
 
   async function signOut() {
     if (signingOut) return;
     setSigningOut(true);
     try {
-      const result = await authClient.signOut();
-      if (!result.error) await refresh();
+      const result = await signOutMutation.mutateAsync();
+      if (!result.error) await clearPrivateQueries(queryClient);
     } finally {
       setSigningOut(false);
     }

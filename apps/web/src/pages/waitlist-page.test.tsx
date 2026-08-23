@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { MotionProvider } from "@/components/motion-provider";
 import { overwriteGetLocale } from "@/paraglide/runtime.js";
+import { TestQueryProvider } from "@/test/query";
 
 import { WaitlistPage } from "./waitlist-page";
 
@@ -14,11 +15,13 @@ describe("WaitlistPage server rendering", () => {
     overwriteGetLocale(() => "en");
 
     const markup = renderToString(
-      <StaticRouter location="/en" basename="/en">
-        <MotionProvider>
-          <WaitlistPage />
-        </MotionProvider>
-      </StaticRouter>,
+      <TestQueryProvider>
+        <StaticRouter location="/en" basename="/en">
+          <MotionProvider>
+            <WaitlistPage />
+          </MotionProvider>
+        </StaticRouter>
+      </TestQueryProvider>,
     );
 
     expect(markup).toContain("Know what moves");

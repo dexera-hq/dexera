@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { apiFetch } from "@/lib/api";
 import { humanizeError } from "@/lib/errors";
 import { m } from "@/lib/i18n";
+import { resetAdminWaitlist } from "@/lib/query-client";
 
 import { executeAdminBulkAction } from "./admin-bulk-actions";
 import { executeAdminRequest, updateBusyIds } from "./admin-requests";
@@ -11,72 +12,46 @@ import {
   type AdminAction,
   type AdminBulkAction,
   getAdminActionRequest,
-  type Status,
   type StatusFilter,
-  type WaitlistResponse,
-  type WaitlistRow,
 } from "./admin-types";
+import { adminWaitlistQueryOptions, type AdminWaitlistFilters } from "./admin-waitlist-query";
 
 export function useAdminWaitlist() {
-  const [rows, setRows] = useState<WaitlistRow[]>([]);
-  const [counts, setCounts] = useState<Partial<Record<Status, number>>>({});
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<AdminWaitlistFilters>({ status: "all", search: "" });
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const requestController = useRef<AbortController | null>(null);
-  const loadingMore = useRef(false);
+  const waitlist = useInfiniteQuery(adminWaitlistQueryOptions(filters));
+  const requestMutation = useMutation({ mutationFn: executeAdminRequest });
+  const rows = useMemo(
+    () => waitlist.data?.pages.flatMap((page) => page.items) ?? [],
+    [waitlist.data?.pages],
+  );
+  const counts = waitlist.data?.pages[0]?.counts ?? {};
+  const nextCursor = waitlist.isPlaceholderData
+    ? null
+    : (waitlist.data?.pages.at(-1)?.nextCursor ?? null);
 
   const selectedRows = useMemo(
     () => rows.filter((row) => selectedIds.includes(row.id)),
     [rows, selectedIds],
   );
 
-  const load = useCallback(
-    async (cursor?: string, append = false) => {
-      if (append && loadingMore.current) return;
-      requestController.current?.abort();
-      const controller = new AbortController();
-      requestController.current = controller;
-      loadingMore.current = append;
-      setLoading(true);
-
-      const parameters = new URLSearchParams({ limit: "25" });
-      if (status !== "all") parameters.set("status", status);
-      if (search.trim()) parameters.set("search", search.trim());
-      if (cursor) parameters.set("cursor", cursor);
-
-      try {
-        const result = await apiFetch<WaitlistResponse>(`/admin/waitlist?${parameters}`, {
-          signal: controller.signal,
-        });
-        setRows((current) => (append ? [...current, ...result.items] : result.items));
-        setCounts(result.counts);
-        setNextCursor(result.nextCursor);
-      } catch (error) {
-        if (!(error instanceof Error && error.name === "AbortError")) {
-          toast.error(m.admin_load_failed(), { description: humanizeError(error) });
-        }
-      } finally {
-        if (requestController.current === controller) {
-          requestController.current = null;
-          setLoading(false);
-        }
-        if (append) loadingMore.current = false;
-      }
-    },
-    [search, status],
-  );
+  useEffect(() => {
+    const timer = window.setTimeout(() => setFilters({ status, search }), 220);
+    return () => window.clearTimeout(timer);
+  }, [search, status]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 220);
-    return () => {
-      window.clearTimeout(timer);
-      requestController.current?.abort();
-    };
-  }, [load]);
+    if (
+      waitlist.error &&
+      !(waitlist.error instanceof Error && waitlist.error.name === "AbortError")
+    ) {
+      toast.error(m.admin_load_failed(), { description: humanizeError(waitlist.error) });
+    }
+  }, [waitlist.error, waitlist.errorUpdatedAt]);
 
   const action = useCallback<AdminAction>(
     async (row, kind) => {
@@ -84,17 +59,17 @@ export function useAdminWaitlist() {
       if (!request) return;
       updateBusyIds(setBusyIds, [row.id], true);
       try {
-        await executeAdminRequest(request);
+        await requestMutation.mutateAsync(request);
         setSelectedIds((current) => current.filter((id) => id !== row.id));
         toast.success(m.admin_action_completed());
-        await load();
       } catch (error) {
         toast.error(m.admin_action_failed(), { description: humanizeError(error) });
       } finally {
+        await resetAdminWaitlist(queryClient);
         updateBusyIds(setBusyIds, [row.id], false);
       }
     },
-    [load],
+    [queryClient, requestMutation],
   );
 
   const bulkAction = useCallback<AdminBulkAction>(
@@ -105,9 +80,11 @@ export function useAdminWaitlist() {
       if (!eligibleIds.length) return;
 
       updateBusyIds(setBusyIds, eligibleIds, true);
-      const result = await executeAdminBulkAction(selected, kind, executeAdminRequest);
+      const result = await executeAdminBulkAction(selected, kind, (request) =>
+        requestMutation.mutateAsync(request),
+      );
       setSelectedIds([]);
-      await load();
+      await resetAdminWaitlist(queryClient);
       updateBusyIds(setBusyIds, result.targetIds, false);
 
       const message = m.admin_bulk_result(result);
@@ -115,11 +92,19 @@ export function useAdminWaitlist() {
       else if (result.success === 0) toast.error(message);
       else toast.warning(message);
     },
-    [load],
+    [queryClient, requestMutation],
   );
 
-  const loadMore = useCallback((cursor: string) => load(cursor, true), [load]);
-  const reload = useCallback(() => load(), [load]);
+  const loadMore = useCallback(
+    async (_cursor: string) => {
+      if (waitlist.isFetchingNextPage || waitlist.isPlaceholderData) return;
+      await waitlist.fetchNextPage();
+    },
+    [waitlist],
+  );
+  const reload = useCallback(async () => {
+    await resetAdminWaitlist(queryClient);
+  }, [queryClient]);
 
   function changeStatus(nextStatus: StatusFilter) {
     setSelectedIds([]);
@@ -135,7 +120,7 @@ export function useAdminWaitlist() {
     rows,
     counts,
     nextCursor,
-    loading,
+    loading: waitlist.isFetching,
     status,
     search,
     busyIds,

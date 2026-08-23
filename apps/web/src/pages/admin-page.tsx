@@ -8,7 +8,7 @@ import { useAdminWaitlist } from "./use-admin-waitlist";
 
 export function AdminPage() {
   const waitlist = useAdminWaitlist();
-  const invitation = useAdminInvite(waitlist.reload);
+  const invitation = useAdminInvite();
 
   return (
     <div className="flex min-h-full flex-col gap-4 overflow-visible bg-background px-4 py-6 text-foreground sm:px-6 lg:h-full lg:min-h-0 lg:overflow-hidden lg:px-8">

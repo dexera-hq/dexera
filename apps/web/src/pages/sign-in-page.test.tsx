@@ -3,12 +3,13 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { overwriteGetLocale } from "../paraglide/runtime.js";
+import { TestQueryProvider } from "../test/query";
 import { SignInPage } from "./sign-in-page";
 
-const refreshMock = vi.hoisted(() => vi.fn());
 const signInEmailMock = vi.hoisted(() => vi.fn());
+const apiFetchMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/access-context", () => ({ useAccess: () => ({ refresh: refreshMock }) }));
+vi.mock("@/lib/api", () => ({ apiFetch: apiFetchMock }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: { signIn: { social: vi.fn() } },
   authClientWithoutRedirect: { signIn: { email: signInEmailMock } },
@@ -23,14 +24,27 @@ describe("SignInPage", () => {
     vi.clearAllMocks();
     overwriteGetLocale(() => "en");
     signInEmailMock.mockResolvedValue({ data: { token: "session-token" }, error: null });
-    refreshMock.mockResolvedValue(undefined);
+    apiFetchMock.mockResolvedValue({
+      session: {
+        user: {
+          id: "member-1",
+          name: "Member",
+          email: "member@example.com",
+          role: "member",
+          accessStatus: "active",
+          locale: "en",
+        },
+      },
+    });
   });
 
   it("returns email verification to the localized frontend page", async () => {
     render(
-      <MemoryRouter>
-        <SignInPage />
-      </MemoryRouter>,
+      <TestQueryProvider>
+        <MemoryRouter>
+          <SignInPage />
+        </MemoryRouter>
+      </TestQueryProvider>,
     );
 
     fireEvent.change(screen.getByRole("textbox", { name: "Email address" }), {
@@ -49,5 +63,6 @@ describe("SignInPage", () => {
         callbackURL: `${window.location.origin}/en/verify-email`,
       }),
     );
+    await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/access/me", expect.anything()));
   });
 });

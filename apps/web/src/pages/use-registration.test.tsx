@@ -2,24 +2,23 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { FormEvent } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TestQueryProvider } from "@/test/query";
+
 import { useRegistration } from "./use-registration";
 
-const { apiFetchMock, navigateMock, refreshMock, signInMock, signInSocialMock, signUpMock } =
-  vi.hoisted(() => ({
-    apiFetchMock: vi.fn(),
-    navigateMock: vi.fn(),
-    refreshMock: vi.fn(),
-    signInMock: vi.fn(),
-    signInSocialMock: vi.fn(),
-    signUpMock: vi.fn(),
-  }));
+const { apiFetchMock, navigateMock, signInMock, signInSocialMock, signUpMock } = vi.hoisted(() => ({
+  apiFetchMock: vi.fn(),
+  navigateMock: vi.fn(),
+  signInMock: vi.fn(),
+  signInSocialMock: vi.fn(),
+  signUpMock: vi.fn(),
+}));
 
 vi.mock("react-router-dom", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-router-dom")>()),
   useNavigate: () => navigateMock,
   useSearchParams: () => [new URLSearchParams("invite=valid-invitation")],
 }));
-vi.mock("@/lib/access-context", () => ({ useAccess: () => ({ refresh: refreshMock }) }));
 vi.mock("@/lib/api", () => ({ apiFetch: apiFetchMock }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
@@ -43,11 +42,10 @@ describe("useRegistration", () => {
       data: { url: "https://accounts.google.com" },
       error: null,
     });
-    refreshMock.mockResolvedValue(undefined);
   });
 
   it("signs an invited user in before entering the workspace", async () => {
-    const { result } = renderHook(() => useRegistration());
+    const { result } = renderHook(() => useRegistration(), { wrapper: TestQueryProvider });
     await waitFor(() => expect(result.current.invitation?.valid).toBe(true));
 
     act(() => {
@@ -71,12 +69,12 @@ describe("useRegistration", () => {
       password: "a-secure-password",
       callbackURL: `${window.location.origin}/en/verify-email`,
     });
-    expect(refreshMock).toHaveBeenCalledOnce();
+    expect(apiFetchMock.mock.calls.some(([path]) => path === "/access/me")).toBe(true);
     expect(navigateMock).toHaveBeenCalledWith("/", { replace: true });
   });
 
   it("requires terms and forwards the invitation for Google registration", async () => {
-    const { result } = renderHook(() => useRegistration());
+    const { result } = renderHook(() => useRegistration(), { wrapper: TestQueryProvider });
     await waitFor(() => expect(result.current.invitation?.valid).toBe(true));
 
     await act(async () => {

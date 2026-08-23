@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
@@ -11,15 +12,28 @@ import { apiFetch } from "@/lib/api";
 import { humanizeError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
 import { getLocale, m } from "@/lib/i18n";
+import { resetAdminWaitlist } from "@/lib/query-client";
 
 import { WAITLIST_SECTION_GRID, WaitlistEyebrow } from "./waitlist-content";
 
 export function WaitlistForm() {
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
   const [state, setState] = useState<ButtonState>("idle");
   const [message, setMessage] = useState("");
   const [emailError, setEmailError] = useState("");
+  const waitlistMutation = useMutation({
+    mutationFn: (input: {
+      email: string;
+      turnstileToken: string;
+      locale: ReturnType<typeof getLocale>;
+    }) =>
+      apiFetch<{ message: string }>("/waitlist", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+  });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -39,12 +53,10 @@ export function WaitlistForm() {
     setState("loading");
     setMessage("");
     try {
-      await apiFetch<{ message: string }>("/waitlist", {
-        method: "POST",
-        body: JSON.stringify({ email, turnstileToken, locale: getLocale() }),
-      });
+      await waitlistMutation.mutateAsync({ email, turnstileToken, locale: getLocale() });
       setState("success");
       setMessage(m.waitlist_success());
+      await resetAdminWaitlist(queryClient);
     } catch (error) {
       setState("error");
       setMessage(humanizeError(error));
