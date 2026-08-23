@@ -52,9 +52,22 @@ describe("custom request authenticity", () => {
     ).toBe(false);
   });
 
-  it("allows alternate loopback ports only for loopback configurations", () => {
+  it("allows alternate loopback origins only for loopback configurations", () => {
     expect(isAllowedOrigin("http://127.0.0.1:4173", "http://localhost:5173")).toBe(true);
     expect(isAllowedOrigin("http://localhost:5173", WEB_ORIGIN)).toBe(false);
     expect(isAllowedOrigin("https://localhost:5173", "http://localhost:5173")).toBe(false);
+
+    expect(
+      isAuthenticCustomRequest(
+        request({ origin: "http://127.0.0.1:4173", "sec-fetch-site": "cross-site" }),
+        "http://localhost:5173",
+      ),
+    ).toBe(true);
+    expect(
+      isAuthenticCustomRequest(
+        request({ referer: "http://127.0.0.1:4173/en", "sec-fetch-site": "cross-site" }),
+        "http://localhost:5173",
+      ),
+    ).toBe(true);
   });
 });
