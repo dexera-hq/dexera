@@ -56,6 +56,51 @@ describe("API worker", () => {
     expect(response.status).toBe(401);
   });
 
+  it("rejects untrusted custom unsafe requests before route handling", async () => {
+    const response = await workerFetch("/waitlist", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "https://attacker.example",
+        "sec-fetch-site": "cross-site",
+      },
+      body: JSON.stringify({
+        email: "blocked@example.com",
+        locale: "en",
+        turnstileToken: "valid-token",
+      }),
+    });
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("access-control-allow-origin")).not.toBe(
+      "https://attacker.example",
+    );
+    await expect(response.json()).resolves.toEqual({ error: "forbidden" });
+    await expect(
+      env.DB.prepare("SELECT id FROM waitlist_entry WHERE email = ?")
+        .bind("blocked@example.com")
+        .first(),
+    ).resolves.toBeNull();
+  });
+
+  it("allows trusted custom unsafe requests", async () => {
+    const email = `trusted-${crypto.randomUUID()}@example.com`;
+    const response = await workerFetch("/waitlist", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:5173",
+        "sec-fetch-site": "same-site",
+      },
+      body: JSON.stringify({ email, locale: "en", turnstileToken: "valid-token" }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(
+      env.DB.prepare("SELECT email FROM waitlist_entry WHERE email = ?").bind(email).first(),
+    ).resolves.toEqual({ email });
+  });
+
   it("enforces the configured rate limits", async () => {
     const waitlistResults = [];
     const waitlistKey = `test-waitlist-${crypto.randomUUID()}`;

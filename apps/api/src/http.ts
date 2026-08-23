@@ -6,8 +6,39 @@ import type { Auth } from "./auth";
 
 type Session = Auth["$Infer"]["Session"];
 
+const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const ALLOWED_FETCH_SITES = new Set(["same-origin", "same-site"]);
+const LOOPBACK_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/u;
+
 export function isAllowedOrigin(origin: string, configuredOrigin: string) {
-  return origin === configuredOrigin || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/u.test(origin);
+  return (
+    origin === configuredOrigin ||
+    (LOOPBACK_ORIGIN.test(configuredOrigin) && LOOPBACK_ORIGIN.test(origin))
+  );
+}
+
+export function isAuthenticCustomRequest(request: Request, configuredOrigin: string) {
+  if (!UNSAFE_METHODS.has(request.method.toUpperCase())) return true;
+  if (new URL(request.url).pathname.startsWith("/api/auth/")) return true;
+
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite !== null && !ALLOWED_FETCH_SITES.has(fetchSite)) return false;
+
+  const origin = request.headers.get("origin");
+  if (origin !== null) return isAllowedOrigin(origin, configuredOrigin);
+
+  const referer = request.headers.get("referer");
+  if (referer !== null) {
+    try {
+      return isAllowedOrigin(new URL(referer).origin, configuredOrigin);
+    } catch {
+      return false;
+    }
+  }
+
+  // Fetch Metadata identifies browser traffic. Requests without any browser provenance
+  // headers are reserved for intentional server-to-server and service-binding clients.
+  return fetchSite === null;
 }
 
 export function clientIp(request: Request) {

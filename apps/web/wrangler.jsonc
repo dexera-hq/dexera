@@ -5,6 +5,7 @@
   "compatibility_date": "2026-08-14",
   "compatibility_flags": ["nodejs_compat"],
   "upload_source_maps": true,
+  "vars": { "API_ORIGIN": "https://api.usedexera.com" },
   "services": [{ "binding": "API", "service": "dexera-api" }],
   "send_metrics": false,
 }

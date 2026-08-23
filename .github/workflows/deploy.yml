@@ -132,6 +132,7 @@ jobs:
           test -n "$GOOGLE_CLIENT_SECRET"
           test -n "$RESEND_API_KEY"
           test -n "$TURNSTILE_SECRET_KEY"
+          node apps/web/scripts/validate-production-origins.mjs
       - name: Provision Cloudflare resources
         run: pnpm cloudflare:provision
       - name: Apply D1 migrations

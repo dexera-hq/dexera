@@ -3,6 +3,7 @@ import { createElement, StrictMode } from "react";
 import { renderToReadableStream } from "react-dom/server.edge";
 import { StaticRouter } from "react-router-dom";
 
+import { withBrowserSecurityHeaders } from "../security-headers";
 import { MotionProvider } from "../src/components/motion-provider";
 import { localizedLandingMetadata, localizedSignInUrl } from "../src/lib/landing";
 import { createQueryClient } from "../src/lib/query-client";
@@ -10,12 +11,8 @@ import { WaitlistPage } from "../src/pages/waitlist-page";
 import * as m from "../src/paraglide/messages.js";
 import { paraglideMiddleware } from "../src/paraglide/server.js";
 import { fetchAccessConfig } from "./access-config";
+import type { PagesEnv } from "./env";
 import { logPagesFailure, requestIdFor, withRequestId } from "./observability";
-
-interface PagesEnv {
-  API: Fetcher;
-  ASSETS: Fetcher;
-}
 
 interface PagesContext {
   env: PagesEnv;
@@ -25,7 +22,12 @@ interface PagesContext {
 
 export async function onRequest(context: PagesContext) {
   const locale = context.params.locale;
-  if (locale !== "en" && locale !== "fr") return context.env.ASSETS.fetch(context.request);
+  if (locale !== "en" && locale !== "fr") {
+    return withBrowserSecurityHeaders(
+      await context.env.ASSETS.fetch(context.request),
+      context.env.API_ORIGIN,
+    );
+  }
   const requestId = requestIdFor(context.request);
 
   try {
@@ -91,7 +93,7 @@ export async function onRequest(context: PagesContext) {
         })
         .transform(template);
     });
-    return withRequestId(response, requestId);
+    return withBrowserSecurityHeaders(withRequestId(response, requestId), context.env.API_ORIGIN);
   } catch (error) {
     logPagesFailure({
       event: "request.failed",
@@ -101,9 +103,12 @@ export async function onRequest(context: PagesContext) {
       status: 500,
       error,
     });
-    return withRequestId(
-      new Response(m.error_request_failed({}, { locale }), { status: 500 }),
-      requestId,
+    return withBrowserSecurityHeaders(
+      withRequestId(
+        new Response(m.error_request_failed({}, { locale }), { status: 500 }),
+        requestId,
+      ),
+      context.env.API_ORIGIN,
     );
   }
 }

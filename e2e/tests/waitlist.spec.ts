@@ -2,7 +2,11 @@ import { apiOrigin, expect, test, waitForTurnstile } from "../fixtures";
 
 test("joins the waitlist through the live Worker", async ({ page, records }) => {
   const email = records.email("join");
-  await page.goto("/en");
+  const response = await page.goto("/en");
+  expect(response?.headers()["content-security-policy"]).toContain(
+    `connect-src 'self' ${apiOrigin} https://challenges.cloudflare.com`,
+  );
+  expect(response?.headers()["x-frame-options"]).toBe("DENY");
   await page.getByLabel("Work email").fill(email);
   await waitForTurnstile(page);
   await page.getByRole("button", { name: "JOIN WAITLIST" }).click();

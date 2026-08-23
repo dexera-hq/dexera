@@ -1,4 +1,4 @@
-import { expect, test, webOrigin } from "../fixtures";
+import { apiOrigin, expect, test, webOrigin } from "../fixtures";
 
 test("an administrator mutates and refreshes the waitlist", async ({ browser, records }) => {
   const admin = await records.users.create({ name: "E2E Admin", role: "admin" });
@@ -14,6 +14,16 @@ test("an administrator mutates and refreshes the waitlist", async ({ browser, re
   });
 
   try {
+    const rejected = await context.request.post(`${apiOrigin}/admin/waitlist/${target.id}/reject`, {
+      headers: {
+        origin: "https://attacker.example",
+        "sec-fetch-site": "cross-site",
+      },
+    });
+    expect(rejected.status()).toBe(403);
+    await expect(rejected.json()).resolves.toEqual({ error: "forbidden" });
+    await expect.poll(() => records.waitlist.status(target.id)).toBe("waiting");
+
     await page.goto("/en/app/admin");
     const row = page.getByRole("row").filter({ hasText: target.email });
     await expect(row).toBeVisible();
