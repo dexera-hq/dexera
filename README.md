@@ -72,7 +72,7 @@ On `main`, CI validates the repo, creates or reuses `dexera-db`, `dexera-storage
 
 ## Production observability
 
-The `dexera-api` Worker persists invocation logs and structured failure records in Cloudflare Workers Logs with 100% head sampling. Traces and external log exports are disabled. The logging helper emits only these searchable fields when applicable: `event`, `service`, `requestId`, `method`, `route`, `status`, `provider`, and `errorClass`. Better Auth's unstructured logger is disabled so provider/library errors cannot bypass this allowlist. Do not add error messages, stack traces, request URLs, headers, bodies, email addresses, cookies, authorization values, invitation/reset tokens, or Turnstile tokens to custom records.
+The `dexera-api` Worker persists invocation logs and structured failure records in Cloudflare Workers Logs with 100% head sampling. Traces and external log exports are disabled. The logging helper emits only these searchable fields when applicable: `event`, `service`, `requestId`, `method`, `route`, `status`, `provider`, and `errorClass`. Better Auth provider failures pass through an allowlisted fixed-class adapter so library details cannot bypass this convention or turn expected access-policy redirects into failure records. Do not add error messages, stack traces, request URLs, headers, bodies, email addresses, cookies, authorization values, invitation/reset tokens, or Turnstile tokens to custom records. Because invocation logs include request metadata, keep personal data and secrets out of URLs; use validated request bodies, and name token-bearing headers with a `token` suffix so Cloudflare redacts their values.
 
 To investigate a production failure:
 

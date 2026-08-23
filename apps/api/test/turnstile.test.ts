@@ -52,4 +52,29 @@ describe("Turnstile verification", () => {
     });
     expect(JSON.stringify(onProviderFailure.mock.calls)).not.toContain("customer@example.com");
   });
+
+  it("reports missing provider configuration but not a missing client token", async () => {
+    const onProviderFailure = vi.fn();
+
+    await expect(
+      verifyTurnstile({
+        secret: "",
+        token: "token",
+        remoteIp: undefined,
+        onProviderFailure,
+      }),
+    ).resolves.toBe(false);
+    expect(onProviderFailure).toHaveBeenCalledWith({ errorClass: "ConfigurationError" });
+
+    onProviderFailure.mockClear();
+    await expect(
+      verifyTurnstile({
+        secret: "secret",
+        token: undefined,
+        remoteIp: undefined,
+        onProviderFailure,
+      }),
+    ).resolves.toBe(false);
+    expect(onProviderFailure).not.toHaveBeenCalled();
+  });
 });

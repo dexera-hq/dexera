@@ -11,7 +11,7 @@ import {
   type AccessConfigResponse,
   type AccessSessionResponse,
   type AccessUpdateInput,
-  type AdminWaitlistQuery,
+  type AdminWaitlistInput,
   type AdminWaitlistResponse,
   type DirectInvitationInput,
   type InvitationInspectionResponse,
@@ -86,16 +86,16 @@ export const applicationApi = {
   },
   inspectInvitation(token: string, signal?: AbortSignal): Promise<InvitationInspectionResponse> {
     return unwrapResponse(
-      client.invitations.inspect.$get({ query: { token } }, signalOptions(signal)),
+      client.invitations.inspect.$post({ json: { token } }, signalOptions(signal)),
       invitationInspectionResponseSchema,
     );
   },
   getAdminWaitlist(
-    query: AdminWaitlistQuery,
+    query: AdminWaitlistInput,
     signal?: AbortSignal,
   ): Promise<AdminWaitlistResponse> {
     return unwrapResponse(
-      client.admin.waitlist.$get({ query }, signalOptions(signal)),
+      client.admin.waitlist.$post({ json: query }, signalOptions(signal)),
       adminWaitlistResponseSchema,
     );
   },

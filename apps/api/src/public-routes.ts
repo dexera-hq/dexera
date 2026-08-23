@@ -1,5 +1,5 @@
 import {
-  invitationInspectionQuerySchema,
+  invitationInspectionInputSchema,
   waitlistInputSchema,
   type AccessRole,
   type AccessStatus,
@@ -8,6 +8,7 @@ import { eq, waitlistEntry } from "@dexera/db";
 import { preferredLocale } from "@dexera/localization";
 import { sValidator } from "@hono/standard-validator";
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
 
 import { findValidInvitation, hashToken, isWaitlistEnabled, normalizeEmail } from "./access";
@@ -101,13 +102,13 @@ export const publicRoutes = new Hono<AppEnv>()
       } as const);
     },
   )
-  .get(
+  .post(
     "/invitations/inspect",
-    sValidator("query", invitationInspectionQuerySchema, (result, context) => {
+    sValidator("json", invitationInspectionInputSchema, (result, context) => {
       if (!result.success) return context.json({ valid: false } as const);
     }),
     async (context) => {
-      const { token } = context.req.valid("query");
+      const { token } = context.req.valid("json");
       const invitation = await findValidInvitation(context.get("db"), token);
       if (!invitation) return context.json({ valid: false } as const);
       return context.json({
@@ -120,4 +121,13 @@ export const publicRoutes = new Hono<AppEnv>()
     },
   );
 
-publicRoutes.onError(jsonValidationError("invalid_email"));
+publicRoutes.onError((error, context) => {
+  if (
+    error instanceof HTTPException &&
+    error.status === 400 &&
+    context.req.path === "/invitations/inspect"
+  ) {
+    return context.json({ valid: false } as const);
+  }
+  return jsonValidationError("invalid_email")(error, context);
+});

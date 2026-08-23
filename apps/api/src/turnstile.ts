@@ -15,7 +15,11 @@ export async function verifyTurnstile({
   remoteIp: string | undefined;
   onProviderFailure?: ProviderFailure;
 }) {
-  if (!secret || !token) return false;
+  if (!secret) {
+    onProviderFailure?.({ errorClass: "ConfigurationError" });
+    return false;
+  }
+  if (!token) return false;
   try {
     const response = await fetch(SITEVERIFY_URL, {
       method: "POST",

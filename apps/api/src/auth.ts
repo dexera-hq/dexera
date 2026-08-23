@@ -1,6 +1,7 @@
 import {
   accessRoles,
   accessStatuses,
+  INVITATION_TOKEN_HEADER,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   supportedLocales,
@@ -29,7 +30,20 @@ export type AuthBindings = {
   WEB_ORIGIN: string;
 };
 
-export function createAuth(bindings: AuthBindings, db: Database, defer: DeferTask) {
+export type AuthFailureReporter = (errorClass: string) => void;
+
+function betterAuthProviderErrorClass(message: string) {
+  if (message === "") return "ProviderRequestError";
+  if (message === "Unable to get user info") return "ProviderResponseError";
+  return null;
+}
+
+export function createAuth(
+  bindings: AuthBindings,
+  db: Database,
+  defer: DeferTask,
+  reportFailure: AuthFailureReporter,
+) {
   const registration = createRegistrationAccess(bindings, db);
   const emailBindings = {
     RESEND_API_KEY: bindings.RESEND_API_KEY,
@@ -43,7 +57,13 @@ export function createAuth(bindings: AuthBindings, db: Database, defer: DeferTas
     basePath: "/api/auth",
     secret: bindings.BETTER_AUTH_SECRET,
     trustedOrigins: [bindings.WEB_ORIGIN],
-    logger: { disabled: true },
+    logger: {
+      level: "error",
+      log(level, message) {
+        const errorClass = level === "error" ? betterAuthProviderErrorClass(message) : null;
+        if (errorClass) reportFailure(errorClass);
+      },
+    },
     database: drizzleAdapter(db, { provider: "sqlite" }),
     advanced: {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
@@ -76,8 +96,8 @@ export function createAuth(bindings: AuthBindings, db: Database, defer: DeferTas
       before: createAuthMiddleware(async (context) => {
         if (context.path !== "/sign-up/email") return;
         const invitationToken =
-          context.request?.headers.get("x-dexera-invite") ??
-          context.headers?.get("x-dexera-invite") ??
+          context.request?.headers.get(INVITATION_TOKEN_HEADER) ??
+          context.headers?.get(INVITATION_TOKEN_HEADER) ??
           null;
         context.body.email = await registration.authorizeEmailSignUp(
           context.body.email,
@@ -148,7 +168,11 @@ export function createAuth(bindings: AuthBindings, db: Database, defer: DeferTas
 
 export type Auth = ReturnType<typeof createAuth>;
 
-export function createAuthForBindings(bindings: AuthBindings, defer: DeferTask) {
+export function createAuthForBindings(
+  bindings: AuthBindings,
+  defer: DeferTask,
+  reportFailure: AuthFailureReporter,
+) {
   const db = createDatabase(bindings.DB);
-  return { auth: createAuth(bindings, db, defer), db };
+  return { auth: createAuth(bindings, db, defer, reportFailure), db };
 }

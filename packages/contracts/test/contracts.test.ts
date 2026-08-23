@@ -5,9 +5,12 @@ import {
   accessRoles,
   accessSessionResponseSchema,
   accessStatuses,
+  adminWaitlistInputSchema,
   adminWaitlistResponseSchema,
   EMAIL_MAX_LENGTH,
   emailSchema,
+  INVITATION_TOKEN_HEADER,
+  invitationInspectionInputSchema,
   invitationInspectionResponseSchema,
   invitationRoles,
   INVITATION_TOKEN_MAX_LENGTH,
@@ -51,6 +54,7 @@ describe("shared contracts", () => {
 
   it("defines and validates the correlation header", () => {
     expect(REQUEST_ID_HEADER).toBe("x-request-id");
+    expect(INVITATION_TOKEN_HEADER).toBe("x-dexera-invite-token");
     expect(requestIdSchema.safeParse("f81d4fae-7dec-11d0-a765-00a0c91e6bf6").success).toBe(true);
     expect(requestIdSchema.safeParse("customer@example.com").success).toBe(false);
   });
@@ -66,6 +70,13 @@ describe("shared contracts", () => {
   });
 
   it("validates invitation and serialized admin payload variants", () => {
+    expect(invitationInspectionInputSchema.safeParse({ token: "invitation-token" }).success).toBe(
+      true,
+    );
+    expect(
+      adminWaitlistInputSchema.safeParse({ status: "waiting", search: "member@example.com" })
+        .success,
+    ).toBe(true);
     expect(invitationInspectionResponseSchema.safeParse({ valid: false }).success).toBe(true);
     expect(
       invitationInspectionResponseSchema.safeParse({

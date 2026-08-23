@@ -1,4 +1,4 @@
-import { REQUEST_ID_HEADER, requestIdSchema } from "@dexera/contracts";
+import { INVITATION_TOKEN_HEADER, REQUEST_ID_HEADER, requestIdSchema } from "@dexera/contracts";
 import { createDatabase } from "@dexera/db";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -43,14 +43,30 @@ const app = new Hono<AppEnv>()
       origin: (origin, context) =>
         isAllowedOrigin(origin, context.env.WEB_ORIGIN) ? origin : context.env.WEB_ORIGIN,
       credentials: true,
-      allowHeaders: ["Content-Type", REQUEST_ID_HEADER, "x-dexera-invite", "x-turnstile-token"],
+      allowHeaders: [
+        "Content-Type",
+        REQUEST_ID_HEADER,
+        INVITATION_TOKEN_HEADER,
+        "x-turnstile-token",
+      ],
       allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
       exposeHeaders: [REQUEST_ID_HEADER],
     }),
   )
   .use(async (context, next) => {
     const db = createDatabase(context.env.DB);
-    const auth = createAuth(context.env, db, context.get("defer"));
+    const path = new URL(context.req.url).pathname;
+    const provider = path === "/api/auth/callback/google" ? "google" : undefined;
+    const auth = createAuth(context.env, db, context.get("defer"), (errorClass) =>
+      logFailure({
+        event: provider ? "provider.failed" : "request.failed",
+        requestId: context.get("requestId"),
+        method: context.req.method,
+        route: routePath(context, -1),
+        provider,
+        errorClass,
+      }),
+    );
     context.set("db", db);
     context.set("auth", auth);
     await next();

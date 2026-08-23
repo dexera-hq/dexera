@@ -1,7 +1,7 @@
 export const logEvents = ["request.failed", "background.failed", "provider.failed"] as const;
 export type LogEvent = (typeof logEvents)[number];
 
-export const logProviders = ["resend", "turnstile", "dexera-api"] as const;
+export const logProviders = ["resend", "turnstile", "google", "dexera-api"] as const;
 export type LogProvider = (typeof logProviders)[number];
 
 type FailureLog = {

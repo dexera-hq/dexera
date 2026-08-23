@@ -60,6 +60,32 @@ describe("application API", () => {
     );
   });
 
+  it("keeps invitation tokens and email filters out of request URLs", async () => {
+    const invitationToken = "sensitive-invitation-token";
+    const email = "private@example.com";
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ valid: false }))
+      .mockResolvedValueOnce(Response.json({ items: [], counts: {}, nextCursor: null }));
+
+    await applicationApi.inspectInvitation(invitationToken);
+    await applicationApi.getAdminWaitlist({ search: email, limit: "25" });
+
+    const [inspectionUrl, inspectionInit] = fetchMock.mock.calls[0]!;
+    const [waitlistUrl, waitlistInit] = fetchMock.mock.calls[1]!;
+    expect(String(inspectionUrl)).not.toContain(invitationToken);
+    expect(inspectionInit).toEqual(
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ token: invitationToken }) }),
+    );
+    expect(String(waitlistUrl)).not.toContain(email);
+    expect(waitlistInit).toEqual(
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ search: email, limit: "25" }),
+      }),
+    );
+  });
+
   it("rejects malformed session data before it reaches the query cache", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({ session: { user: { id: "incomplete" } } }),

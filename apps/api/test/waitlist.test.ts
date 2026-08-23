@@ -169,14 +169,22 @@ describe("waitlist", () => {
   });
 
   it("does not reveal invalid invitation details", async () => {
-    const response = await workerFetch("/invitations/inspect?token=unknown");
+    const response = await workerFetch("/invitations/inspect", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: "unknown" }),
+    });
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ valid: false });
   });
 
   it.each(["", "x".repeat(257)])("treats invalid invitation tokens as invalid", async (token) => {
-    const response = await workerFetch(`/invitations/inspect?token=${token}`);
+    const response = await workerFetch("/invitations/inspect", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ valid: false });
