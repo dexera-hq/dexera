@@ -68,7 +68,7 @@ export function useRegistration() {
         password: form.password,
         callbackURL: new URL(localizeHref("/verify-email"), window.location.origin).href,
         locale: getLocale(),
-      } as never,
+      },
       options: {
         headers: {
           "x-dexera-invite": invitationToken,

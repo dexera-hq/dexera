@@ -60,11 +60,8 @@ export function createRegistrationAccess(bindings: RegistrationBindings, db: Dat
       if (!grant) {
         const oauthState = await getOAuthState();
         if (oauthState?.requestSignUp) requestedLocale = oauthState.locale ?? requestedLocale;
-        const invitationToken =
-          typeof oauthState?.invitationToken === "string" &&
-          oauthState.invitationToken.length <= 256
-            ? oauthState.invitationToken
-            : null;
+        const invitationTokenResult = invitationTokenSchema.safeParse(oauthState?.invitationToken);
+        const invitationToken = invitationTokenResult.success ? invitationTokenResult.data : null;
         if (oauthState?.requestSignUp) {
           isOAuthSignUp = true;
           grant = (await resolveGrant(email, invitationToken)) ?? undefined;
@@ -106,3 +103,4 @@ export function createRegistrationAccess(bindings: RegistrationBindings, db: Dat
     },
   };
 }
+import { invitationTokenSchema } from "@dexera/contracts";

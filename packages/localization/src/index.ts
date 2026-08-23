@@ -1,6 +1,6 @@
-export const supportedLocales = ["en", "fr"] as const;
+import { supportedLocales, type Locale } from "@dexera/contracts";
 
-export type Locale = (typeof supportedLocales)[number];
+export { supportedLocales, type Locale } from "@dexera/contracts";
 
 export const defaultLocale: Locale = "en";
 

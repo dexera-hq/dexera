@@ -1,33 +1,14 @@
-import type { Locale } from "@dexera/localization";
+import type { AccessStatus, AdminWaitlistRow, WaitlistStatus } from "@dexera/contracts";
 import type { Dispatch, SetStateAction } from "react";
 
-export type Status = "waiting" | "invited" | "accepted" | "rejected";
+export type Status = WaitlistStatus;
 export type StatusFilter = "all" | Status;
 export type SortState = { key: "createdAt"; direction: "asc" | "desc" };
 
-export type WaitlistRow = {
-  id: string;
-  email: string;
-  status: Status;
-  locale: Locale;
-  createdAt: string;
-  invitation: null | {
-    id: string;
-    role: "member";
-    expiresAt: string;
-    usedAt: string | null;
-    revokedAt: string | null;
-    locale: Locale;
-  };
-  user: null | {
-    id: string;
-    email: string;
-    role: "admin" | "member";
-    accessStatus: "active" | "revoked";
-    locale: Locale;
-  };
-};
-
+export type WaitlistRow = Pick<
+  AdminWaitlistRow,
+  "id" | "email" | "status" | "locale" | "createdAt" | "invitation" | "user"
+>;
 export type WaitlistResponse = {
   items: WaitlistRow[];
   counts: Partial<Record<Status, number>>;
@@ -46,11 +27,10 @@ export const adminActionKinds = [
 
 export type AdminActionKind = (typeof adminActionKinds)[number];
 
-export type AdminActionRequest = {
-  path: string;
-  method?: "POST" | "PATCH";
-  body?: unknown;
-};
+export type AdminActionRequest =
+  | { operation: "invite" | "reject" | "reopen"; id: string }
+  | { operation: "resend" | "revoke-invitation"; id: string }
+  | { operation: "update-access"; id: string; status: AccessStatus };
 
 export type AdminAction = (row: WaitlistRow, kind: AdminActionKind) => Promise<void>;
 export type AdminBulkAction = (rows: WaitlistRow[], kind: AdminActionKind) => Promise<void>;
@@ -64,19 +44,19 @@ export function getAdminActionRequest(
   kind: AdminActionKind,
 ): AdminActionRequest | null {
   if (kind === "invite" && (row.status === "waiting" || row.status === "rejected")) {
-    return { path: `/admin/waitlist/${row.id}/invite` };
+    return { operation: "invite", id: row.id };
   }
   if (kind === "reject" && row.status === "waiting") {
-    return { path: `/admin/waitlist/${row.id}/reject` };
+    return { operation: "reject", id: row.id };
   }
   if (kind === "reopen" && row.status === "rejected") {
-    return { path: `/admin/waitlist/${row.id}/reopen` };
+    return { operation: "reopen", id: row.id };
   }
   if (kind === "resend" && row.status === "invited" && row.invitation?.id) {
-    return { path: `/admin/invitations/${row.invitation.id}/resend` };
+    return { operation: "resend", id: row.invitation.id };
   }
   if (kind === "revoke-invitation" && row.status === "invited" && row.invitation?.id) {
-    return { path: `/admin/invitations/${row.invitation.id}/revoke` };
+    return { operation: "revoke-invitation", id: row.invitation.id };
   }
   if (
     kind === "pause-access" &&
@@ -84,11 +64,7 @@ export function getAdminActionRequest(
     row.user?.role !== "admin" &&
     row.user?.accessStatus === "active"
   ) {
-    return {
-      path: `/admin/users/${row.user.id}/access`,
-      method: "PATCH",
-      body: { status: "revoked" },
-    };
+    return { operation: "update-access", id: row.user.id, status: "revoked" };
   }
   if (
     kind === "restore-access" &&
@@ -96,11 +72,7 @@ export function getAdminActionRequest(
     row.user?.role !== "admin" &&
     row.user?.accessStatus === "revoked"
   ) {
-    return {
-      path: `/admin/users/${row.user.id}/access`,
-      method: "PATCH",
-      body: { status: "active" },
-    };
+    return { operation: "update-access", id: row.user.id, status: "active" };
   }
   return null;
 }

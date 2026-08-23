@@ -1,14 +1,30 @@
 import type { Dispatch, SetStateAction } from "react";
 
-import { apiFetch } from "@/lib/api";
+import { applicationApi } from "@/lib/api";
 
 import type { AdminActionRequest } from "./admin-types";
 
 export async function executeAdminRequest(request: AdminActionRequest) {
-  await apiFetch(request.path, {
-    method: request.method ?? "POST",
-    ...(request.body ? { body: JSON.stringify(request.body) } : {}),
-  });
+  switch (request.operation) {
+    case "invite":
+      await applicationApi.inviteWaitlistEntry(request.id);
+      break;
+    case "reject":
+      await applicationApi.rejectWaitlistEntry(request.id);
+      break;
+    case "reopen":
+      await applicationApi.reopenWaitlistEntry(request.id);
+      break;
+    case "resend":
+      await applicationApi.resendInvitation(request.id);
+      break;
+    case "revoke-invitation":
+      await applicationApi.revokeInvitation(request.id);
+      break;
+    case "update-access":
+      await applicationApi.updateUserAccess(request.id, { status: request.status });
+      break;
+  }
 }
 
 export function updateBusyIds(

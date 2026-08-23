@@ -8,9 +8,9 @@ import { StatefulButton, type ButtonState } from "@/components/stateful-button";
 import { Turnstile } from "@/components/turnstile";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { apiFetch } from "@/lib/api";
+import { applicationApi } from "@/lib/api";
+import { validateEmail } from "@/lib/contract-validation";
 import { humanizeError } from "@/lib/errors";
-import { isValidEmail } from "@/lib/forms";
 import { getLocale, m } from "@/lib/i18n";
 import { resetAdminWaitlist } from "@/lib/query-client";
 
@@ -28,20 +28,17 @@ export function WaitlistForm() {
       email: string;
       turnstileToken: string;
       locale: ReturnType<typeof getLocale>;
-    }) =>
-      apiFetch<{ message: string }>("/waitlist", {
-        method: "POST",
-        body: JSON.stringify(input),
-      }),
+    }) => applicationApi.joinWaitlist(input),
   });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setEmailError("");
     setMessage("");
-    if (!isValidEmail(email)) {
+    const validationError = validateEmail(email);
+    if (validationError) {
       setState("error");
-      setEmailError(m.error_invalid_email());
+      setEmailError(validationError);
       if (!turnstileToken) setMessage(m.error_security_required());
       return;
     }

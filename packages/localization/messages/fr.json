@@ -99,6 +99,7 @@
   "auth_terms": "J’accepte les Conditions d’utilisation et la Politique de confidentialité.",
   "auth_invalid_name": "Saisissez votre nom complet.",
   "auth_invalid_password": "Utilisez au moins huit caractères.",
+  "auth_password_too_long": "Utilisez au maximum 128 caractères.",
   "auth_accept_terms": "Acceptez les conditions pour créer votre compte.",
   "sign_in_statement": "Les marchés évoluent vite. Votre intelligence doit aller plus vite encore.",
   "sign_in_caption": "Retrouvez votre espace Dexera et reprenez là où vous vous étiez arrêté.",

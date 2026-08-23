@@ -1,3 +1,10 @@
+import {
+  accessRoles,
+  accessStatuses,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  supportedLocales,
+} from "@dexera/contracts";
 import { createDatabase, type Database } from "@dexera/db";
 import { normalizeLocale } from "@dexera/localization";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -82,9 +89,9 @@ export function createAuth(
     },
     user: {
       additionalFields: {
-        role: { type: ["admin", "member"], input: false, defaultValue: "member" },
-        accessStatus: { type: ["active", "revoked"], input: false, defaultValue: "active" },
-        locale: { type: ["en", "fr"], input: true, defaultValue: "en" },
+        role: { type: [...accessRoles], input: false, defaultValue: "member" },
+        accessStatus: { type: [...accessStatuses], input: false, defaultValue: "active" },
+        locale: { type: [...supportedLocales], input: true, defaultValue: "en" },
       },
     },
     emailVerification: {
@@ -110,8 +117,8 @@ export function createAuth(
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: true,
-      minPasswordLength: 8,
-      maxPasswordLength: 128,
+      minPasswordLength: PASSWORD_MIN_LENGTH,
+      maxPasswordLength: PASSWORD_MAX_LENGTH,
       revokeSessionsOnPasswordReset: true,
       async sendResetPassword({ user, url, token }) {
         const locale = normalizeLocale((user as typeof user & { locale?: unknown }).locale);

@@ -7,9 +7,9 @@ import { TestQueryProvider } from "../test/query";
 import { SignInPage } from "./sign-in-page";
 
 const signInEmailMock = vi.hoisted(() => vi.fn());
-const apiFetchMock = vi.hoisted(() => vi.fn());
+const getAccessSessionMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/api", () => ({ apiFetch: apiFetchMock }));
+vi.mock("@/lib/api", () => ({ applicationApi: { getAccessSession: getAccessSessionMock } }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: { signIn: { social: vi.fn() } },
   authClientWithoutRedirect: { signIn: { email: signInEmailMock } },
@@ -24,7 +24,7 @@ describe("SignInPage", () => {
     vi.clearAllMocks();
     overwriteGetLocale(() => "en");
     signInEmailMock.mockResolvedValue({ data: { token: "session-token" }, error: null });
-    apiFetchMock.mockResolvedValue({
+    getAccessSessionMock.mockResolvedValue({
       session: {
         user: {
           id: "member-1",
@@ -63,6 +63,6 @@ describe("SignInPage", () => {
         callbackURL: `${window.location.origin}/en/verify-email`,
       }),
     );
-    await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/access/me", expect.anything()));
+    await waitFor(() => expect(getAccessSessionMock).toHaveBeenCalledWith(expect.any(AbortSignal)));
   });
 });

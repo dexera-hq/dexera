@@ -22,9 +22,10 @@ export async function verifyTurnstile({
       }),
     });
     if (!response.ok) return false;
-    const result = await response.json<{ success?: boolean }>();
-    return result.success === true;
+    const result = turnstileResponseSchema.safeParse(await response.json());
+    return result.success && result.data.success;
   } catch {
     return false;
   }
 }
+import { turnstileResponseSchema } from "@dexera/contracts";

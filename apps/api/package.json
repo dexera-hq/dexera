@@ -20,8 +20,10 @@
     "typecheck": "pnpm i18n:compile && pnpm cf-typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@dexera/contracts": "workspace:*",
     "@dexera/db": "workspace:*",
     "@dexera/localization": "workspace:*",
+    "@hono/standard-validator": "^0.4.0",
     "better-auth": "^1.6.28",
     "hono": "4.13.2",
     "resend": "^6.20.0",

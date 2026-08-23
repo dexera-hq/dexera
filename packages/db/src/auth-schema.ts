@@ -1,12 +1,12 @@
-import { supportedLocales } from "@dexera/localization";
+import { accessRoles, accessStatuses, supportedLocales } from "@dexera/contracts";
 import { relations, sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-export const accessRoles = ["admin", "member"] as const;
-export type AccessRole = (typeof accessRoles)[number];
+export { accessRoles, accessStatuses, type AccessRole, type AccessStatus } from "@dexera/contracts";
 
-export const accessStatuses = ["active", "revoked"] as const;
-export type AccessStatus = (typeof accessStatuses)[number];
+function enumValues(values: readonly string[]) {
+  return sql.raw(`(${values.map((value) => `'${value.replaceAll("'", "''")}'`).join(", ")})`);
+}
 
 export const user = sqliteTable(
   "user",
@@ -30,9 +30,9 @@ export const user = sqliteTable(
   (table) => [
     uniqueIndex("user_email_unique").on(table.email),
     index("user_role_idx").on(table.role),
-    check("user_role_check", sql`${table.role} in ('admin', 'member')`),
-    check("user_access_status_check", sql`${table.accessStatus} in ('active', 'revoked')`),
-    check("user_locale_check", sql`${table.locale} in ('en', 'fr')`),
+    check("user_role_check", sql`${table.role} in ${enumValues(accessRoles)}`),
+    check("user_access_status_check", sql`${table.accessStatus} in ${enumValues(accessStatuses)}`),
+    check("user_locale_check", sql`${table.locale} in ${enumValues(supportedLocales)}`),
   ],
 );
 

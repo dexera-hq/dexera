@@ -12,8 +12,8 @@ import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { authClient, authClientWithoutRedirect } from "@/lib/auth-client";
+import { validateEmail } from "@/lib/contract-validation";
 import { humanizeAuthError } from "@/lib/errors";
-import { isValidEmail } from "@/lib/forms";
 import { localizeHref, m } from "@/lib/i18n";
 import { getOAuthError } from "@/lib/oauth-errors";
 import { refreshAccessSession } from "@/lib/query-client";
@@ -68,7 +68,7 @@ export function SignInPage() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     const nextErrors: SignInErrors = { email: "", password: "" };
-    if (!isValidEmail(email)) nextErrors.email = m.error_invalid_email();
+    nextErrors.email = validateEmail(email);
     if (!password) nextErrors.password = m.sign_in_password_required();
     if (Object.values(nextErrors).some(Boolean)) {
       setErrors(nextErrors);

@@ -9,6 +9,7 @@ import { createQueryClient } from "../src/lib/query-client";
 import { WaitlistPage } from "../src/pages/waitlist-page";
 import * as m from "../src/paraglide/messages.js";
 import { paraglideMiddleware } from "../src/paraglide/server.js";
+import { fetchAccessConfig } from "./access-config";
 
 interface PagesEnv {
   API: Fetcher;
@@ -27,11 +28,10 @@ export async function onRequest(context: PagesContext) {
 
   return paraglideMiddleware(context.request, async () => {
     const queryClient = createQueryClient();
-    const configResponse = await context.env.API.fetch("https://dexera-api/access/config");
-    if (!configResponse.ok) {
+    const config = await fetchAccessConfig(context.env.API);
+    if (!config) {
       return new Response(m.error_request_failed({}, { locale }), { status: 502 });
     }
-    const config = (await configResponse.json()) as { waitlistEnabled: boolean };
     if (!config.waitlistEnabled) {
       return Response.redirect(localizedSignInUrl(locale, context.request.url), 302);
     }

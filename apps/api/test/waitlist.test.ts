@@ -83,11 +83,49 @@ describe("waitlist", () => {
     });
 
     expect(blocked.status).toBe(400);
+    await expect(blocked.json()).resolves.toEqual({ error: "turnstile_failed" });
     expect(malformed.status).toBe(400);
+    await expect(malformed.json()).resolves.toEqual({ error: "invalid_email" });
+  });
+
+  it.each([
+    ["invalid JSON", "not-json"],
+    ["missing fields", "{}"],
+    [
+      "invalid locale",
+      JSON.stringify({
+        email: "locale@example.com",
+        turnstileToken: "token",
+        locale: "es",
+      }),
+    ],
+    [
+      "oversized Turnstile token",
+      JSON.stringify({
+        email: "token@example.com",
+        turnstileToken: "x".repeat(2049),
+      }),
+    ],
+  ])("returns the stable validation error for %s", async (_case, body) => {
+    const response = await workerFetch("/waitlist", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "invalid_email" });
   });
 
   it("does not reveal invalid invitation details", async () => {
     const response = await workerFetch("/invitations/inspect?token=unknown");
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ valid: false });
+  });
+
+  it.each(["", "x".repeat(257)])("treats invalid invitation tokens as invalid", async (token) => {
+    const response = await workerFetch(`/invitations/inspect?token=${token}`);
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ valid: false });

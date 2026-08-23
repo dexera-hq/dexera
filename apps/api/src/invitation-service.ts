@@ -1,3 +1,4 @@
+import type { Locale } from "@dexera/contracts";
 import {
   accessAuditEvent,
   accessInvitation,
@@ -21,7 +22,7 @@ export async function issueInvitation({
   db: Database;
   actorUserId: string;
   email: string;
-  locale: "en" | "fr";
+  locale: Locale;
   entryId?: string | null;
 }) {
   const normalizedEmail = normalizeEmail(email);
@@ -94,7 +95,7 @@ export async function issueInvitation({
 async function ensureWaitlistEntry(
   db: Database,
   email: string,
-  locale: "en" | "fr",
+  locale: Locale,
   actorUserId: string,
 ) {
   await db
