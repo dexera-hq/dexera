@@ -5,17 +5,17 @@ import { ApiError } from "./api";
 import { clearPrivateQueries, createQueryClient, refreshAccessSession } from "./query-client";
 import { queryKeys } from "./query-keys";
 
-const apiFetchMock = vi.hoisted(() => vi.fn());
+const getAccessSessionMock = vi.hoisted(() => vi.fn());
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
-  apiFetch: apiFetchMock,
+  applicationApi: { getAccessSession: getAccessSessionMock },
 }));
 
 describe("query client", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    apiFetchMock.mockResolvedValue({ session: null });
+    getAccessSessionMock.mockResolvedValue({ session: null });
   });
 
   it("uses the agreed cache and retry defaults", () => {
@@ -41,10 +41,10 @@ describe("query client", () => {
 
     await queryClient.fetchQuery(accessSessionQueryOptions());
     await queryClient.fetchQuery(accessSessionQueryOptions());
-    expect(apiFetchMock).toHaveBeenCalledOnce();
+    expect(getAccessSessionMock).toHaveBeenCalledOnce();
 
     await refreshAccessSession(queryClient);
-    expect(apiFetchMock).toHaveBeenCalledTimes(2);
+    expect(getAccessSessionMock).toHaveBeenCalledTimes(2);
   });
 
   it("purges private data without removing public configuration", async () => {

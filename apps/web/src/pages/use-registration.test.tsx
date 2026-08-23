@@ -6,8 +6,16 @@ import { TestQueryProvider } from "@/test/query";
 
 import { useRegistration } from "./use-registration";
 
-const { apiFetchMock, navigateMock, signInMock, signInSocialMock, signUpMock } = vi.hoisted(() => ({
-  apiFetchMock: vi.fn(),
+const {
+  getAccessSessionMock,
+  inspectInvitationMock,
+  navigateMock,
+  signInMock,
+  signInSocialMock,
+  signUpMock,
+} = vi.hoisted(() => ({
+  getAccessSessionMock: vi.fn(),
+  inspectInvitationMock: vi.fn(),
   navigateMock: vi.fn(),
   signInMock: vi.fn(),
   signInSocialMock: vi.fn(),
@@ -19,7 +27,12 @@ vi.mock("react-router-dom", async (importOriginal) => ({
   useNavigate: () => navigateMock,
   useSearchParams: () => [new URLSearchParams("invite=valid-invitation")],
 }));
-vi.mock("@/lib/api", () => ({ apiFetch: apiFetchMock }));
+vi.mock("@/lib/api", () => ({
+  applicationApi: {
+    getAccessSession: getAccessSessionMock,
+    inspectInvitation: inspectInvitationMock,
+  },
+}));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     signIn: { social: signInSocialMock },
@@ -31,11 +44,14 @@ vi.mock("@/lib/auth-client", () => ({
 describe("useRegistration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    apiFetchMock.mockResolvedValue({
+    inspectInvitationMock.mockResolvedValue({
       valid: true,
       email: "invited@example.com",
       role: "member",
+      locale: "en",
+      expiresAt: "2026-08-30T12:00:00.000Z",
     });
+    getAccessSessionMock.mockResolvedValue({ session: null });
     signUpMock.mockResolvedValue({ data: { token: null }, error: null });
     signInMock.mockResolvedValue({ data: { token: "session-token" }, error: null });
     signInSocialMock.mockResolvedValue({
@@ -69,7 +85,7 @@ describe("useRegistration", () => {
       password: "a-secure-password",
       callbackURL: `${window.location.origin}/en/verify-email`,
     });
-    expect(apiFetchMock.mock.calls.some(([path]) => path === "/access/me")).toBe(true);
+    expect(getAccessSessionMock).toHaveBeenCalled();
     expect(navigateMock).toHaveBeenCalledWith("/", { replace: true });
   });
 

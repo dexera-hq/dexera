@@ -1,9 +1,9 @@
 import { infiniteQueryOptions, keepPreviousData } from "@tanstack/react-query";
 
-import { apiFetch } from "@/lib/api";
+import { applicationApi } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
-import type { StatusFilter, WaitlistResponse } from "./admin-types";
+import type { StatusFilter } from "./admin-types";
 
 export type AdminWaitlistFilters = {
   status: StatusFilter;
@@ -21,11 +21,15 @@ export function adminWaitlistQueryOptions(filters: AdminWaitlistFilters) {
     queryKey: queryKeys.admin.waitlist.filtered(normalized.status, normalized.search),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => {
-      const parameters = new URLSearchParams({ limit: "25" });
-      if (normalized.status !== "all") parameters.set("status", normalized.status);
-      if (normalized.search) parameters.set("search", normalized.search);
-      if (pageParam) parameters.set("cursor", pageParam);
-      return apiFetch<WaitlistResponse>(`/admin/waitlist?${parameters}`, { signal });
+      return applicationApi.getAdminWaitlist(
+        {
+          limit: "25",
+          ...(normalized.status === "all" ? {} : { status: normalized.status }),
+          ...(normalized.search ? { search: normalized.search } : {}),
+          ...(pageParam ? { cursor: pageParam } : {}),
+        },
+        signal,
+      );
     },
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     placeholderData: keepPreviousData,

@@ -9,6 +9,7 @@ import { FormField } from "@/components/form-field";
 import { StatefulButton, type ButtonState } from "@/components/stateful-button";
 import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { authClient } from "@/lib/auth-client";
+import { validatePassword } from "@/lib/contract-validation";
 import { humanizeAuthError } from "@/lib/errors";
 import { m } from "@/lib/i18n";
 import { clearPrivateQueries } from "@/lib/query-client";
@@ -30,9 +31,10 @@ export function ResetPasswordPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (password.length < 8) {
+    const validationError = validatePassword(password);
+    if (validationError) {
       setState("error");
-      setPasswordError(m.auth_invalid_password());
+      setPasswordError(validationError);
       setMessage(token ? "" : m.reset_invalid());
       return;
     }

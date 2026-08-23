@@ -1,25 +1,21 @@
-import type { Locale } from "@dexera/localization";
+import type {
+  AccessConfigResponse,
+  AccessSessionResponse,
+  AccessUser as ContractAccessUser,
+} from "@dexera/contracts";
 import { queryOptions } from "@tanstack/react-query";
 
-import { apiFetch } from "./api";
+import { applicationApi } from "./api";
 import { queryKeys } from "./query-keys";
 
-export type AccessUser = {
-  id: string;
-  name: string;
-  email: string;
-  role: "admin" | "member";
-  accessStatus: "active" | "revoked";
-  locale: Locale;
-};
-
-export type AccessConfig = { waitlistEnabled: boolean };
-export type AccessSession = { session: { user: AccessUser } | null };
+export type AccessUser = ContractAccessUser;
+export type AccessConfig = AccessConfigResponse;
+export type AccessSession = AccessSessionResponse;
 
 export function accessConfigQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.access.config,
-    queryFn: ({ signal }) => apiFetch<AccessConfig>("/access/config", { signal }),
+    queryFn: ({ signal }) => applicationApi.getAccessConfig(signal),
     staleTime: 5 * 60_000,
   });
 }
@@ -27,6 +23,6 @@ export function accessConfigQueryOptions() {
 export function accessSessionQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.access.session,
-    queryFn: ({ signal }) => apiFetch<AccessSession>("/access/me", { signal }),
+    queryFn: ({ signal }) => applicationApi.getAccessSession(signal),
   });
 }

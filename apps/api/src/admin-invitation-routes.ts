@@ -1,37 +1,38 @@
+import { directInvitationInputSchema } from "@dexera/contracts";
 import { accessAuditEvent, accessInvitation, eq, waitlistEntry } from "@dexera/db";
+import { sValidator } from "@hono/standard-validator";
 import { Hono } from "hono";
-import { z } from "zod";
 
 import { accessInvitationEmail } from "./email";
 import type { AppEnv } from "./env";
-import { getSession, readJson } from "./http";
+import { getSession, jsonValidationError } from "./http";
 import { issueInvitation } from "./invitation-service";
 
-const directInviteInput = z.object({
-  email: z.string().trim().email().max(320),
-  locale: z.enum(["en", "fr"]).default("en"),
-});
-
 export const adminInvitationRoutes = new Hono<AppEnv>()
-  .post("/invitations", async (context) => {
-    const input = await readJson(context.req.raw, directInviteInput);
-    if (!input) return context.json({ error: "invalid_email" }, 400);
-    const session = (await getSession(context.get("auth"), context.req.raw))!;
-    const invitation = await issueInvitation({
-      db: context.get("db"),
-      actorUserId: session.user.id,
-      email: input.email,
-      locale: input.locale,
-    });
-    await accessInvitationEmail(
-      context.env,
-      invitation.email,
-      invitation.token,
-      invitation.id,
-      invitation.locale,
-    );
-    return context.json({ success: true, invitation: { ...invitation, token: undefined } });
-  })
+  .post(
+    "/invitations",
+    sValidator("json", directInvitationInputSchema, (result, context) => {
+      if (!result.success) return context.json({ error: "invalid_email" } as const, 400);
+    }),
+    async (context) => {
+      const input = context.req.valid("json");
+      const session = (await getSession(context.get("auth"), context.req.raw))!;
+      const invitation = await issueInvitation({
+        db: context.get("db"),
+        actorUserId: session.user.id,
+        email: input.email,
+        locale: input.locale,
+      });
+      await accessInvitationEmail(
+        context.env,
+        invitation.email,
+        invitation.token,
+        invitation.id,
+        invitation.locale,
+      );
+      return context.json({ success: true, invitation: { ...invitation, token: undefined } });
+    },
+  )
   .post("/invitations/:id/resend", async (context) => {
     const session = (await getSession(context.get("auth"), context.req.raw))!;
     const previous = await context.get("db").query.accessInvitation.findFirst({
@@ -84,3 +85,5 @@ export const adminInvitationRoutes = new Hono<AppEnv>()
     ]);
     return context.json({ success: true });
   });
+
+adminInvitationRoutes.onError(jsonValidationError("invalid_email"));

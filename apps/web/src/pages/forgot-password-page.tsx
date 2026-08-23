@@ -8,7 +8,7 @@ import { FormField } from "@/components/form-field";
 import { StatefulButton, type ButtonState } from "@/components/stateful-button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
-import { isValidEmail } from "@/lib/forms";
+import { validateEmail } from "@/lib/contract-validation";
 import { localizeHref, m } from "@/lib/i18n";
 
 export function ForgotPasswordPage() {
@@ -23,8 +23,9 @@ export function ForgotPasswordPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!isValidEmail(email)) {
-      setEmailError(m.error_invalid_email());
+    const validationError = validateEmail(email);
+    if (validationError) {
+      setEmailError(validationError);
       setMessage("");
       setState("error");
       return;

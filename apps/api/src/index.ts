@@ -1,12 +1,13 @@
 import { createDatabase } from "@dexera/db";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 
 import { adminRoutes } from "./admin-routes";
 import { createAuth } from "./auth";
 import type { AppEnv } from "./env";
-import { clientIp, isAllowedOrigin } from "./http";
+import { clientIp, isAllowedOrigin, jsonValidationErrorCode } from "./http";
 import { publicRoutes } from "./public-routes";
 import { verifyTurnstile } from "./turnstile";
 
@@ -56,6 +57,10 @@ const routes = app.route("/", publicRoutes).route("/admin", adminRoutes);
 
 routes.notFound((context) => context.json({ error: "not_found" }, 404));
 routes.onError((error, context) => {
+  const validationCode = jsonValidationErrorCode(context.req.raw);
+  if (validationCode && error instanceof HTTPException && error.status === 400) {
+    return context.json({ error: validationCode }, 400);
+  }
   console.error(error);
   return context.json({ error: "request_failed" }, 500);
 });

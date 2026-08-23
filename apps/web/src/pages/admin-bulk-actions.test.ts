@@ -50,8 +50,6 @@ describe("admin bulk actions", () => {
       targetIds: ["waiting", "rejected"],
     });
     expect(execute).toHaveBeenCalledTimes(2);
-    expect(execute).toHaveBeenNthCalledWith(1, {
-      path: "/admin/waitlist/waiting/invite",
-    });
+    expect(execute).toHaveBeenNthCalledWith(1, { operation: "invite", id: "waiting" });
   });
 });

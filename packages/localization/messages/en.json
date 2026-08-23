@@ -99,6 +99,7 @@
   "auth_terms": "I agree to the Terms of Service and Privacy Policy.",
   "auth_invalid_name": "Enter your full name.",
   "auth_invalid_password": "Use at least eight characters.",
+  "auth_password_too_long": "Use no more than 128 characters.",
   "auth_accept_terms": "Accept the terms to create your account.",
   "sign_in_statement": "The market moves fast. Your intelligence should move faster.",
   "sign_in_caption": "Return to your Dexera workspace and pick up where the signal left off.",

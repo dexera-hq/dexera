@@ -1,26 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { apiFetch } from "@/lib/api";
+import { applicationApi } from "@/lib/api";
 import { authClient, authClientWithoutRedirect } from "@/lib/auth-client";
 import { refreshAccessSession, resetAdminWaitlist } from "@/lib/query-client";
 import { queryKeys } from "@/lib/query-keys";
-
-export type Invitation = {
-  valid: boolean;
-  email?: string;
-  role?: "member";
-  locale?: "en" | "fr";
-  expiresAt?: string;
-};
 
 export function useRegistrationRequests(invitationToken: string) {
   const queryClient = useQueryClient();
   const invitationQuery = useQuery({
     queryKey: queryKeys.invitations.inspect(invitationToken),
-    queryFn: ({ signal }) =>
-      apiFetch<Invitation>(`/invitations/inspect?token=${encodeURIComponent(invitationToken)}`, {
-        signal,
-      }),
+    queryFn: ({ signal }) => applicationApi.inspectInvitation(invitationToken, signal),
     enabled: Boolean(invitationToken),
   });
   const googleMutation = useMutation({
@@ -49,7 +38,7 @@ export function useRegistrationRequests(invitationToken: string) {
 
   return {
     invitation,
-    invitationEmail: invitationQuery.data?.email,
+    invitationEmail: invitationQuery.data?.valid ? invitationQuery.data.email : undefined,
     startGoogle: googleMutation.mutateAsync,
     signUp: signUpMutation.mutateAsync,
     signIn: signInMutation.mutateAsync,

@@ -1,13 +1,15 @@
-import { supportedLocales } from "@dexera/localization";
+import { invitationRoles, supportedLocales, waitlistStatuses } from "@dexera/contracts";
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import { accessRoles, user } from "./auth-schema";
 
-export const waitlistStatuses = ["waiting", "invited", "accepted", "rejected"] as const;
-export type WaitlistStatus = (typeof waitlistStatuses)[number];
-
-export const invitationRoles = ["member"] as const;
+export {
+  invitationRoles,
+  waitlistStatuses,
+  type InvitationRole,
+  type WaitlistStatus,
+} from "@dexera/contracts";
 
 export const accessAuditActions = [
   "access.active",
@@ -21,6 +23,10 @@ export const accessAuditActions = [
   "waitlist.reopened",
 ] as const;
 export type AccessAuditAction = (typeof accessAuditActions)[number];
+
+function enumValues(values: readonly string[]) {
+  return sql.raw(`(${values.map((value) => `'${value.replaceAll("'", "''")}'`).join(", ")})`);
+}
 
 export const waitlistEntry = sqliteTable(
   "waitlist_entry",
@@ -44,11 +50,8 @@ export const waitlistEntry = sqliteTable(
   (table) => [
     uniqueIndex("waitlist_entry_email_unique").on(table.email),
     index("waitlist_entry_status_created_idx").on(table.status, table.createdAt),
-    check(
-      "waitlist_entry_status_check",
-      sql`${table.status} in ('waiting', 'invited', 'accepted', 'rejected')`,
-    ),
-    check("waitlist_entry_locale_check", sql`${table.locale} in ('en', 'fr')`),
+    check("waitlist_entry_status_check", sql`${table.status} in ${enumValues(waitlistStatuses)}`),
+    check("waitlist_entry_locale_check", sql`${table.locale} in ${enumValues(supportedLocales)}`),
   ],
 );
 
@@ -74,8 +77,11 @@ export const accessInvitation = sqliteTable(
   (table) => [
     uniqueIndex("access_invitation_token_hash_unique").on(table.tokenHash),
     index("access_invitation_email_idx").on(table.email),
-    check("access_invitation_role_check", sql`${table.role} in ('member')`),
-    check("access_invitation_locale_check", sql`${table.locale} in ('en', 'fr')`),
+    check("access_invitation_role_check", sql`${table.role} in ${enumValues(invitationRoles)}`),
+    check(
+      "access_invitation_locale_check",
+      sql`${table.locale} in ${enumValues(supportedLocales)}`,
+    ),
   ],
 );
 
@@ -97,8 +103,8 @@ export const accessAuditEvent = sqliteTable(
     index("access_audit_target_idx").on(table.targetEmail, table.createdAt),
     check(
       "access_audit_event_action_check",
-      sql`${table.action} in ('access.active', 'access.revoked', 'invitation.created', 'invitation.redeemed', 'invitation.revoked', 'user.registered', 'waitlist.invited', 'waitlist.rejected', 'waitlist.reopened')`,
+      sql`${table.action} in ${enumValues(accessAuditActions)}`,
     ),
-    check("access_audit_event_role_check", sql`${table.role} in ('admin', 'member')`),
+    check("access_audit_event_role_check", sql`${table.role} in ${enumValues(accessRoles)}`),
   ],
 );

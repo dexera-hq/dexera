@@ -1,3 +1,4 @@
+import { adminWaitlistQuerySchema, waitlistStatusSchema } from "@dexera/contracts";
 import {
   accessAuditEvent,
   accessInvitation,
@@ -12,8 +13,8 @@ import {
   or,
   user,
   waitlistEntry,
-  type WaitlistStatus,
 } from "@dexera/db";
+import { sValidator } from "@hono/standard-validator";
 import { Hono, type Context } from "hono";
 
 import { accessInvitationEmail } from "./email";
@@ -22,14 +23,15 @@ import { getSession, safeLimit } from "./http";
 import { issueInvitation } from "./invitation-service";
 
 export const adminWaitlistRoutes = new Hono<AppEnv>()
-  .get("/waitlist", async (context) => {
+  .get("/waitlist", sValidator("query", adminWaitlistQuerySchema), async (context) => {
+    const query = context.req.valid("query");
     return context.json(
       await loadWaitlistPage({
         db: context.get("db"),
-        status: context.req.query("status"),
-        search: context.req.query("search"),
-        cursor: context.req.query("cursor"),
-        limit: safeLimit(context.req.query("limit")),
+        status: query.status,
+        search: query.search,
+        cursor: query.cursor,
+        limit: safeLimit(query.limit),
       }),
     );
   })
@@ -104,9 +106,8 @@ export async function loadWaitlistPage({
   limit: number;
 }) {
   const conditions = [];
-  if (status && ["waiting", "invited", "accepted", "rejected"].includes(status)) {
-    conditions.push(eq(waitlistEntry.status, status as WaitlistStatus));
-  }
+  const parsedStatus = waitlistStatusSchema.safeParse(status);
+  if (parsedStatus.success) conditions.push(eq(waitlistEntry.status, parsedStatus.data));
   const normalizedSearch = search?.trim().toLowerCase();
   if (normalizedSearch) conditions.push(like(waitlistEntry.email, `%${normalizedSearch}%`));
   const parsedCursor = parseWaitlistCursor(cursor);

@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  accessConfigResponseSchema,
+  accessRoles,
+  accessSessionResponseSchema,
+  accessStatuses,
+  adminWaitlistResponseSchema,
+  EMAIL_MAX_LENGTH,
+  emailSchema,
+  invitationInspectionResponseSchema,
+  invitationRoles,
+  INVITATION_TOKEN_MAX_LENGTH,
+  invitationTokenSchema,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  passwordSchema,
+  supportedLocales,
+  turnstileResponseSchema,
+  waitlistStatuses,
+} from "../src";
+
+describe("shared contracts", () => {
+  it("defines the finite application domains", () => {
+    expect(supportedLocales).toEqual(["en", "fr"]);
+    expect(accessRoles).toEqual(["admin", "member"]);
+    expect(invitationRoles).toEqual(["member"]);
+    expect(accessStatuses).toEqual(["active", "revoked"]);
+    expect(waitlistStatuses).toEqual(["waiting", "invited", "accepted", "rejected"]);
+  });
+
+  it("enforces reusable email, password, and token limits", () => {
+    expect(emailSchema.parse(" person@example.com ")).toBe("person@example.com");
+    expect(emailSchema.safeParse(`${"a".repeat(EMAIL_MAX_LENGTH)}@example.com`).success).toBe(
+      false,
+    );
+    expect(passwordSchema.safeParse("x".repeat(PASSWORD_MIN_LENGTH - 1)).success).toBe(false);
+    expect(passwordSchema.safeParse("x".repeat(PASSWORD_MIN_LENGTH)).success).toBe(true);
+    expect(passwordSchema.safeParse("x".repeat(PASSWORD_MAX_LENGTH)).success).toBe(true);
+    expect(passwordSchema.safeParse("x".repeat(PASSWORD_MAX_LENGTH + 1)).success).toBe(false);
+    expect(invitationTokenSchema.safeParse("x".repeat(INVITATION_TOKEN_MAX_LENGTH)).success).toBe(
+      true,
+    );
+    expect(
+      invitationTokenSchema.safeParse("x".repeat(INVITATION_TOKEN_MAX_LENGTH + 1)).success,
+    ).toBe(false);
+  });
+
+  it("rejects malformed access and external responses", () => {
+    expect(accessConfigResponseSchema.safeParse({ waitlistEnabled: true }).success).toBe(true);
+    expect(accessConfigResponseSchema.safeParse({ waitlistEnabled: "true" }).success).toBe(false);
+    expect(accessSessionResponseSchema.safeParse({ session: null }).success).toBe(true);
+    expect(turnstileResponseSchema.safeParse({ success: true }).success).toBe(true);
+    expect(turnstileResponseSchema.safeParse({ success: "true" }).success).toBe(false);
+  });
+
+  it("validates invitation and serialized admin payload variants", () => {
+    expect(invitationInspectionResponseSchema.safeParse({ valid: false }).success).toBe(true);
+    expect(
+      invitationInspectionResponseSchema.safeParse({
+        valid: true,
+        email: "member@example.com",
+        role: "member",
+        locale: "fr",
+        expiresAt: "2026-08-30T12:00:00.000Z",
+      }).success,
+    ).toBe(true);
+    expect(
+      adminWaitlistResponseSchema.safeParse({
+        items: [],
+        counts: { waiting: 1 },
+        nextCursor: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      adminWaitlistResponseSchema.safeParse({
+        items: [],
+        counts: { unknown: 1 },
+        nextCursor: null,
+      }).success,
+    ).toBe(false);
+  });
+});

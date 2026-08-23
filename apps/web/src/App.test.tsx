@@ -9,10 +9,10 @@ import { TestQueryProvider } from "./test/query";
 const useAccessMock = vi.hoisted(() => vi.fn());
 const useReducedMotionMock = vi.hoisted(() => vi.fn(() => false));
 const signInSocialMock = vi.hoisted(() => vi.fn());
-const apiFetchMock = vi.hoisted(() => vi.fn());
+const getAdminWaitlistMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/access-context", () => ({ useAccess: useAccessMock }));
-vi.mock("@/lib/api", () => ({ apiFetch: apiFetchMock }));
+vi.mock("@/lib/api", () => ({ applicationApi: { getAdminWaitlist: getAdminWaitlistMock } }));
 vi.mock("motion/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("motion/react")>()),
   useReducedMotion: useReducedMotionMock,
@@ -79,7 +79,7 @@ describe("App", () => {
       data: { url: "https://accounts.google.com" },
       error: null,
     });
-    apiFetchMock.mockResolvedValue({ items: [], counts: {}, nextCursor: null });
+    getAdminWaitlistMock.mockResolvedValue({ items: [], counts: {}, nextCursor: null });
     overwriteGetLocale(() => "en");
     useAccessMock.mockReturnValue({
       loading: false,

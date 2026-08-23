@@ -6,24 +6,31 @@ import { TestQueryProvider } from "@/test/query";
 
 import { AdminPage } from "./admin-page";
 
-const { apiFetchMock } = vi.hoisted(() => ({ apiFetchMock: vi.fn() }));
+const { createInvitationMock, getAdminWaitlistMock, inviteWaitlistEntryMock } = vi.hoisted(() => ({
+  createInvitationMock: vi.fn(),
+  getAdminWaitlistMock: vi.fn(),
+  inviteWaitlistEntryMock: vi.fn(),
+}));
 
-vi.mock("@/lib/api", () => ({ apiFetch: apiFetchMock }));
+vi.mock("@/lib/api", () => ({
+  applicationApi: {
+    createInvitation: createInvitationMock,
+    getAdminWaitlist: getAdminWaitlistMock,
+    inviteWaitlistEntry: inviteWaitlistEntryMock,
+  },
+}));
 
 describe("AdminPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     overwriteGetLocale(() => "en");
-    apiFetchMock.mockImplementation((path: string) => {
-      if (path.startsWith("/admin/waitlist?")) {
-        return Promise.resolve({
-          items: [],
-          counts: { waiting: 2, invited: 1, accepted: 1, rejected: 0 },
-          nextCursor: null,
-        });
-      }
-      return Promise.resolve({ success: true });
+    getAdminWaitlistMock.mockResolvedValue({
+      items: [],
+      counts: { waiting: 2, invited: 1, accepted: 1, rejected: 0 },
+      nextCursor: null,
     });
+    createInvitationMock.mockResolvedValue({ success: true });
+    inviteWaitlistEntryMock.mockResolvedValue({ success: true });
   });
 
   it("loads the Pencil summary and sends member-only direct invitations", async () => {
@@ -40,19 +47,13 @@ describe("AdminPage", () => {
     fireEvent.submit(screen.getByRole("textbox", { name: "Invite someone" }).closest("form")!);
 
     await waitFor(() => {
-      const invitationCall = apiFetchMock.mock.calls.find(
-        ([path]) => path === "/admin/invitations",
-      );
-      expect(invitationCall).toBeDefined();
-      expect(JSON.parse(invitationCall![1].body)).toEqual({
+      expect(createInvitationMock).toHaveBeenCalledWith({
         email: "member@example.com",
         locale: "en",
       });
     });
     await waitFor(() => {
-      expect(
-        apiFetchMock.mock.calls.filter(([path]) => String(path).startsWith("/admin/waitlist?")),
-      ).toHaveLength(2);
+      expect(getAdminWaitlistMock).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -93,15 +94,14 @@ describe("AdminPage", () => {
         user: null,
       },
     ];
-    apiFetchMock.mockImplementation((path: string) => {
-      if (path.startsWith("/admin/waitlist?")) {
-        return Promise.resolve({ items, counts: { waiting: 1, rejected: 1 }, nextCursor: null });
-      }
-      if (path === "/admin/waitlist/rejected/invite") {
-        return Promise.reject(new Error("failed"));
-      }
-      return Promise.resolve({ success: true });
+    getAdminWaitlistMock.mockResolvedValue({
+      items,
+      counts: { waiting: 1, rejected: 1 },
+      nextCursor: null,
     });
+    inviteWaitlistEntryMock.mockImplementation((id: string) =>
+      id === "rejected" ? Promise.reject(new Error("failed")) : Promise.resolve({ success: true }),
+    );
     render(
       <TestQueryProvider>
         <AdminPage />
@@ -117,9 +117,7 @@ describe("AdminPage", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Send invitation/ }));
 
     expect(await screen.findByText("1 completed, 0 skipped, 1 failed.")).toBeVisible();
-    expect(
-      apiFetchMock.mock.calls.filter(([path]) => String(path).startsWith("/admin/waitlist?")),
-    ).toHaveLength(2);
+    expect(getAdminWaitlistMock).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("checkbox", { name: "Select all visible rows" })).toHaveAttribute(
       "data-state",
       "unchecked",

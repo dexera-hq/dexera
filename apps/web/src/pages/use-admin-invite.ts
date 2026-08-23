@@ -4,9 +4,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import type { ButtonState } from "@/components/stateful-button";
-import { apiFetch } from "@/lib/api";
+import { applicationApi } from "@/lib/api";
+import { validateEmail } from "@/lib/contract-validation";
 import { humanizeError } from "@/lib/errors";
-import { isValidEmail } from "@/lib/forms";
 import { getLocale, m } from "@/lib/i18n";
 import { resetAdminWaitlist } from "@/lib/query-client";
 
@@ -17,10 +17,7 @@ export function useAdminInvite() {
   const [error, setError] = useState("");
   const invitationMutation = useMutation({
     mutationFn: (input: { email: string; locale: ReturnType<typeof getLocale> }) =>
-      apiFetch("/admin/invitations", {
-        method: "POST",
-        body: JSON.stringify(input),
-      }),
+      applicationApi.createInvitation(input),
   });
 
   function setEmail(nextEmail: string) {
@@ -31,8 +28,9 @@ export function useAdminInvite() {
 
   async function sendInvite(event: FormEvent) {
     event.preventDefault();
-    if (!isValidEmail(email)) {
-      setError(m.error_invalid_email());
+    const validationError = validateEmail(email);
+    if (validationError) {
+      setError(validationError);
       setState("error");
       return;
     }

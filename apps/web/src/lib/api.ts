@@ -1,9 +1,32 @@
 import type { AppType } from "@dexera/api";
+import {
+  accessConfigResponseSchema,
+  accessSessionResponseSchema,
+  adminWaitlistResponseSchema,
+  apiErrorSchema,
+  invitationCreatedResponseSchema,
+  invitationInspectionResponseSchema,
+  successResponseSchema,
+  waitlistResponseSchema,
+  type AccessConfigResponse,
+  type AccessSessionResponse,
+  type AccessUpdateInput,
+  type AdminWaitlistQuery,
+  type AdminWaitlistResponse,
+  type DirectInvitationInput,
+  type InvitationInspectionResponse,
+  type WaitlistInput,
+  type WaitlistResponse,
+} from "@dexera/contracts";
 import { hc } from "hono/client";
 
 export const apiUrl = import.meta.env?.VITE_API_URL ?? "http://localhost:8787";
 
-export const api = hc<AppType>(apiUrl, { init: { credentials: "include" } });
+const client = hc<AppType>(apiUrl, { init: { credentials: "include" } });
+
+function signalOptions(signal: AbortSignal | undefined) {
+  return signal ? { init: { signal } } : undefined;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -15,16 +38,107 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${apiUrl}${path}`, {
-    ...init,
-    credentials: "include",
-    headers: {
-      "content-type": "application/json",
-      ...init?.headers,
-    },
-  });
-  const payload = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new ApiError(payload.error ?? "request_failed", response.status);
-  return payload;
+type JsonResponse = {
+  readonly ok: boolean;
+  readonly status: number;
+  json(): Promise<unknown>;
+};
+
+type RuntimeSchema<T> = {
+  safeParse(value: unknown): { success: true; data: T } | { success: false };
+};
+
+export async function unwrapResponse<T>(
+  responsePromise: Promise<JsonResponse>,
+  schema: RuntimeSchema<T>,
+): Promise<T> {
+  const response = await responsePromise;
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new ApiError("request_failed", response.ok ? 502 : response.status);
+  }
+  if (!response.ok) {
+    const error = apiErrorSchema.safeParse(payload);
+    throw new ApiError(error.success ? error.data.error : "request_failed", response.status);
+  }
+  const result = schema.safeParse(payload);
+  if (!result.success) throw new ApiError("request_failed", 502);
+  return result.data;
 }
+
+export const applicationApi = {
+  getAccessConfig(signal?: AbortSignal): Promise<AccessConfigResponse> {
+    return unwrapResponse(
+      client.access.config.$get(undefined, signalOptions(signal)),
+      accessConfigResponseSchema,
+    );
+  },
+  getAccessSession(signal?: AbortSignal): Promise<AccessSessionResponse> {
+    return unwrapResponse(
+      client.access.me.$get(undefined, signalOptions(signal)),
+      accessSessionResponseSchema,
+    );
+  },
+  joinWaitlist(input: WaitlistInput): Promise<WaitlistResponse> {
+    return unwrapResponse(client.waitlist.$post({ json: input }), waitlistResponseSchema);
+  },
+  inspectInvitation(token: string, signal?: AbortSignal): Promise<InvitationInspectionResponse> {
+    return unwrapResponse(
+      client.invitations.inspect.$get({ query: { token } }, signalOptions(signal)),
+      invitationInspectionResponseSchema,
+    );
+  },
+  getAdminWaitlist(
+    query: AdminWaitlistQuery,
+    signal?: AbortSignal,
+  ): Promise<AdminWaitlistResponse> {
+    return unwrapResponse(
+      client.admin.waitlist.$get({ query }, signalOptions(signal)),
+      adminWaitlistResponseSchema,
+    );
+  },
+  createInvitation(input: DirectInvitationInput) {
+    return unwrapResponse(
+      client.admin.invitations.$post({ json: input }),
+      invitationCreatedResponseSchema,
+    );
+  },
+  inviteWaitlistEntry(id: string) {
+    return unwrapResponse(
+      client.admin.waitlist[":id"].invite.$post({ param: { id } }),
+      invitationCreatedResponseSchema,
+    );
+  },
+  rejectWaitlistEntry(id: string) {
+    return unwrapResponse(
+      client.admin.waitlist[":id"].reject.$post({ param: { id } }),
+      successResponseSchema,
+    );
+  },
+  reopenWaitlistEntry(id: string) {
+    return unwrapResponse(
+      client.admin.waitlist[":id"].reopen.$post({ param: { id } }),
+      successResponseSchema,
+    );
+  },
+  resendInvitation(id: string) {
+    return unwrapResponse(
+      client.admin.invitations[":id"].resend.$post({ param: { id } }),
+      successResponseSchema,
+    );
+  },
+  revokeInvitation(id: string) {
+    return unwrapResponse(
+      client.admin.invitations[":id"].revoke.$post({ param: { id } }),
+      successResponseSchema,
+    );
+  },
+  updateUserAccess(id: string, input: AccessUpdateInput) {
+    return unwrapResponse(
+      client.admin.users[":id"].access.$patch({ param: { id }, json: input }),
+      successResponseSchema,
+    );
+  },
+};

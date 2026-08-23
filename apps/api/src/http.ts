@@ -1,5 +1,6 @@
 import type { AccessRole, AccessStatus } from "@dexera/db";
-import type { z } from "zod";
+import type { ErrorHandler } from "hono";
+import { HTTPException } from "hono/http-exception";
 
 import type { Auth } from "./auth";
 
@@ -18,15 +19,27 @@ export function safeLimit(value: string | undefined) {
   return Math.min(Math.max(Number.isFinite(parsed) ? parsed : 25, 1), 50);
 }
 
-export async function readJson<T extends z.ZodTypeAny>(
-  request: Request,
-  schema: T,
-): Promise<z.infer<T> | null> {
-  try {
-    return schema.parse(await request.json());
-  } catch {
-    return null;
+export function jsonValidationError(code: string): ErrorHandler {
+  return (error, context) => {
+    if (error instanceof HTTPException && error.status === 400) {
+      return context.json({ error: code }, 400);
+    }
+    throw error;
+  };
+}
+
+export function jsonValidationErrorCode(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (request.method === "PATCH" && /^\/admin\/users\/[^/]+\/access$/u.test(pathname)) {
+    return "invalid_access_status";
   }
+  if (
+    request.method === "POST" &&
+    (pathname === "/waitlist" || pathname === "/admin/invitations")
+  ) {
+    return "invalid_email";
+  }
+  return null;
 }
 
 export function getSession(auth: Auth, request: Request) {

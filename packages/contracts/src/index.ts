@@ -1,0 +1,170 @@
+import { z } from "zod";
+
+export const supportedLocales = ["en", "fr"] as const;
+export const accessRoles = ["admin", "member"] as const;
+export const invitationRoles = ["member"] as const;
+export const accessStatuses = ["active", "revoked"] as const;
+export const waitlistStatuses = ["waiting", "invited", "accepted", "rejected"] as const;
+
+export type Locale = (typeof supportedLocales)[number];
+export type AccessRole = (typeof accessRoles)[number];
+export type InvitationRole = (typeof invitationRoles)[number];
+export type AccessStatus = (typeof accessStatuses)[number];
+export type WaitlistStatus = (typeof waitlistStatuses)[number];
+
+export const validationCodes = {
+  invalidEmail: "invalid_email",
+  passwordTooShort: "password_too_short",
+  passwordTooLong: "password_too_long",
+  invalidInvitationToken: "invalid_invitation_token",
+  invalidTurnstileToken: "invalid_turnstile_token",
+} as const;
+
+export type ValidationCode = (typeof validationCodes)[keyof typeof validationCodes];
+
+export const EMAIL_MAX_LENGTH = 320;
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 128;
+export const INVITATION_TOKEN_MAX_LENGTH = 256;
+export const TURNSTILE_TOKEN_MAX_LENGTH = 2048;
+
+export const localeSchema = z.enum(supportedLocales);
+export const accessRoleSchema = z.enum(accessRoles);
+export const invitationRoleSchema = z.enum(invitationRoles);
+export const accessStatusSchema = z.enum(accessStatuses);
+export const waitlistStatusSchema = z.enum(waitlistStatuses);
+
+export const emailSchema = z
+  .string()
+  .trim()
+  .email({ error: validationCodes.invalidEmail })
+  .max(EMAIL_MAX_LENGTH, { error: validationCodes.invalidEmail });
+export const passwordSchema = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, { error: validationCodes.passwordTooShort })
+  .max(PASSWORD_MAX_LENGTH, { error: validationCodes.passwordTooLong });
+export const invitationTokenSchema = z
+  .string()
+  .min(1, { error: validationCodes.invalidInvitationToken })
+  .max(INVITATION_TOKEN_MAX_LENGTH, { error: validationCodes.invalidInvitationToken });
+export const turnstileTokenSchema = z
+  .string()
+  .min(1, { error: validationCodes.invalidTurnstileToken })
+  .max(TURNSTILE_TOKEN_MAX_LENGTH, { error: validationCodes.invalidTurnstileToken });
+
+export const apiErrorSchema = z.object({ error: z.string() });
+export const successResponseSchema = z.object({ success: z.literal(true) });
+export const serializedDateSchema = z.iso.datetime();
+export const nullableSerializedDateSchema = serializedDateSchema.nullable();
+
+export const waitlistInputSchema = z.object({
+  email: emailSchema,
+  turnstileToken: turnstileTokenSchema,
+  locale: localeSchema.optional(),
+});
+export type WaitlistInput = z.infer<typeof waitlistInputSchema>;
+
+export const waitlistResponseSchema = successResponseSchema.extend({
+  message: z.literal("waitlist_joined"),
+});
+export type WaitlistResponse = z.infer<typeof waitlistResponseSchema>;
+
+export const directInvitationInputSchema = z.object({
+  email: emailSchema,
+  locale: localeSchema.default("en"),
+});
+export type DirectInvitationInput = z.infer<typeof directInvitationInputSchema>;
+
+export const invitationInspectionQuerySchema = z.object({ token: invitationTokenSchema });
+export const invitationInspectionResponseSchema = z.discriminatedUnion("valid", [
+  z.object({ valid: z.literal(false) }),
+  z.object({
+    valid: z.literal(true),
+    email: emailSchema,
+    role: invitationRoleSchema,
+    locale: localeSchema,
+    expiresAt: serializedDateSchema,
+  }),
+]);
+export type InvitationInspectionResponse = z.infer<typeof invitationInspectionResponseSchema>;
+
+export const accessConfigResponseSchema = z.object({ waitlistEnabled: z.boolean() });
+export type AccessConfigResponse = z.infer<typeof accessConfigResponseSchema>;
+
+export const accessUserSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: emailSchema,
+  role: accessRoleSchema,
+  accessStatus: accessStatusSchema,
+  locale: localeSchema,
+});
+export const accessSessionResponseSchema = z.object({
+  session: z.object({ user: accessUserSchema }).nullable(),
+});
+export type AccessUser = z.infer<typeof accessUserSchema>;
+export type AccessSessionResponse = z.infer<typeof accessSessionResponseSchema>;
+
+export const accessUpdateInputSchema = z.object({ status: accessStatusSchema });
+export type AccessUpdateInput = z.infer<typeof accessUpdateInputSchema>;
+
+export const adminWaitlistQuerySchema = z.object({
+  status: waitlistStatusSchema.optional().catch(undefined),
+  search: z.string().optional(),
+  cursor: z.string().optional(),
+  limit: z.string().optional(),
+});
+export type AdminWaitlistQuery = z.input<typeof adminWaitlistQuerySchema>;
+
+export const adminWaitlistRowSchema = z.object({
+  id: z.string(),
+  email: emailSchema,
+  status: waitlistStatusSchema,
+  locale: localeSchema,
+  createdAt: serializedDateSchema,
+  updatedAt: serializedDateSchema,
+  invitedAt: nullableSerializedDateSchema,
+  acceptedAt: nullableSerializedDateSchema,
+  rejectedAt: nullableSerializedDateSchema,
+  actedByUserId: z.string().nullable(),
+  invitation: z
+    .object({
+      id: z.string(),
+      role: invitationRoleSchema,
+      expiresAt: serializedDateSchema,
+      usedAt: nullableSerializedDateSchema,
+      revokedAt: nullableSerializedDateSchema,
+      locale: localeSchema,
+    })
+    .nullable(),
+  user: z
+    .object({
+      id: z.string(),
+      email: emailSchema,
+      role: accessRoleSchema,
+      accessStatus: accessStatusSchema,
+      locale: localeSchema,
+    })
+    .nullable(),
+});
+export type AdminWaitlistRow = z.infer<typeof adminWaitlistRowSchema>;
+
+export const adminWaitlistResponseSchema = z.object({
+  items: z.array(adminWaitlistRowSchema),
+  counts: z.partialRecord(waitlistStatusSchema, z.number().int().nonnegative()),
+  nextCursor: z.string().nullable(),
+});
+export type AdminWaitlistResponse = z.infer<typeof adminWaitlistResponseSchema>;
+
+export const invitationSummarySchema = z.object({
+  id: z.string(),
+  email: emailSchema,
+  role: invitationRoleSchema,
+  locale: localeSchema,
+  expiresAt: serializedDateSchema,
+});
+export const invitationCreatedResponseSchema = successResponseSchema.extend({
+  invitation: invitationSummarySchema,
+});
+
+export const turnstileResponseSchema = z.object({ success: z.boolean() });

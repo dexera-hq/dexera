@@ -1,4 +1,4 @@
-import { isValidEmail } from "@/lib/forms";
+import { validateEmail, validatePassword } from "@/lib/contract-validation";
 import { m } from "@/lib/i18n";
 
 export type RegistrationErrors = {
@@ -28,8 +28,8 @@ export function validateRegistration({
 }) {
   const errors = { ...EMPTY_REGISTRATION_ERRORS };
   if (!name.trim()) errors.name = m.auth_invalid_name();
-  if (!isValidEmail(email)) errors.email = m.error_invalid_email();
-  if (password.length < 8) errors.password = m.auth_invalid_password();
+  errors.email = validateEmail(email);
+  errors.password = validatePassword(password);
   if (!terms) errors.terms = m.auth_accept_terms();
   return errors;
 }

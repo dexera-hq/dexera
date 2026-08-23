@@ -7,11 +7,17 @@ import { createTestQueryClient } from "@/test/query";
 import { AccessProvider, useAccess } from "./access-context";
 import { accessSessionQueryOptions } from "./access-queries";
 
-const apiFetchMock = vi.hoisted(() => vi.fn());
+const { getAccessConfigMock, getAccessSessionMock } = vi.hoisted(() => ({
+  getAccessConfigMock: vi.fn(),
+  getAccessSessionMock: vi.fn(),
+}));
 
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
-  apiFetch: apiFetchMock,
+  applicationApi: {
+    getAccessConfig: getAccessConfigMock,
+    getAccessSession: getAccessSessionMock,
+  },
 }));
 
 function AccessProbe() {
@@ -29,20 +35,18 @@ describe("AccessProvider", () => {
 
   it("reuses a session fetched before React mounts", async () => {
     const queryClient = createTestQueryClient();
-    apiFetchMock.mockImplementation((path: string) => {
-      if (path === "/access/config") return Promise.resolve({ waitlistEnabled: false });
-      return Promise.resolve({
-        session: {
-          user: {
-            id: "member-1",
-            name: "Member",
-            email: "member@example.com",
-            role: "member",
-            accessStatus: "active",
-            locale: "en",
-          },
+    getAccessConfigMock.mockResolvedValue({ waitlistEnabled: false });
+    getAccessSessionMock.mockResolvedValue({
+      session: {
+        user: {
+          id: "member-1",
+          name: "Member",
+          email: "member@example.com",
+          role: "member",
+          accessStatus: "active",
+          locale: "en",
         },
-      });
+      },
     });
     await queryClient.fetchQuery(accessSessionQueryOptions());
 
@@ -55,7 +59,7 @@ describe("AccessProvider", () => {
     );
 
     await waitFor(() => expect(screen.getByText("ready:member@example.com:false")).toBeVisible());
-    expect(apiFetchMock.mock.calls.filter(([path]) => path === "/access/me")).toHaveLength(1);
-    expect(apiFetchMock.mock.calls.filter(([path]) => path === "/access/config")).toHaveLength(1);
+    expect(getAccessSessionMock).toHaveBeenCalledOnce();
+    expect(getAccessConfigMock).toHaveBeenCalledOnce();
   });
 });
