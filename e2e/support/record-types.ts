@@ -1,9 +1,8 @@
-export const testPassword = "e2e-secure-password";
+import type { AccessRole, AccessStatus, Locale, WaitlistStatus } from "@dexera/contracts";
 
-export type Locale = "en" | "fr";
-export type AccessRole = "admin" | "member";
-export type AccessStatus = "active" | "revoked";
-export type WaitlistStatus = "waiting" | "invited" | "accepted" | "rejected";
+export type { AccessRole, AccessStatus, Locale, WaitlistStatus };
+
+export const testPassword = "e2e-secure-password";
 
 export type WaitlistFixture = {
   id: string;

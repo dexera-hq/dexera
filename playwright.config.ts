@@ -3,16 +3,17 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig, devices } from "@playwright/test";
 
-function port(name: string, fallback: number) {
+function port(name: string, fallback: number, maximum = 65_535) {
   const value = Number(process.env[name] ?? fallback);
-  if (!Number.isInteger(value) || value < 1 || value > 65_535) {
-    throw new Error(`${name} must be an integer between 1 and 65535`);
+  if (!Number.isInteger(value) || value < 1 || value > maximum) {
+    throw new Error(`${name} must be an integer between 1 and ${maximum}`);
   }
   return value;
 }
 
-const apiPort = port("E2E_API_PORT", 8788);
-const webPort = port("E2E_WEB_PORT", 4173);
+const maximumServerPort = 65_535 - 1_000;
+const apiPort = port("E2E_API_PORT", 8788, maximumServerPort);
+const webPort = port("E2E_WEB_PORT", 4173, maximumServerPort);
 const providerPort = port("E2E_PROVIDER_PORT", 8790);
 const apiOrigin = `http://127.0.0.1:${apiPort}`;
 const webOrigin = `http://127.0.0.1:${webPort}`;

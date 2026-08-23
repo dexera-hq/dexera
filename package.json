@@ -21,6 +21,7 @@
     "typecheck": "turbo run typecheck && tsc -p e2e/tsconfig.json"
   },
   "devDependencies": {
+    "@dexera/contracts": "workspace:*",
     "@playwright/test": "1.62.1",
     "@types/node": "26.2.0",
     "oxfmt": "0.63.0",

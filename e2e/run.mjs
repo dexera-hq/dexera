@@ -6,13 +6,14 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stateDirectory = path.join(root, ".wrangler", "e2e");
 const apiEnvironment = path.join(stateDirectory, "api.env");
-const apiPort = port("E2E_API_PORT", 8788);
-const webPort = port("E2E_WEB_PORT", 4173);
+const maximumServerPort = 65_535 - 1_000;
+const apiPort = port("E2E_API_PORT", 8788, maximumServerPort);
+const webPort = port("E2E_WEB_PORT", 4173, maximumServerPort);
 
-function port(name, fallback) {
+function port(name, fallback, maximum = 65_535) {
   const value = Number(process.env[name] ?? fallback);
-  if (!Number.isInteger(value) || value < 1 || value > 65_535) {
-    throw new Error(`${name} must be an integer between 1 and 65535`);
+  if (!Number.isInteger(value) || value < 1 || value > maximum) {
+    throw new Error(`${name} must be an integer between 1 and ${maximum}`);
   }
   return value;
 }
@@ -69,6 +70,7 @@ await run(
   ],
   { env: { CI: "true" } },
 );
+await run("pnpm", ["--filter", "@dexera/api", "i18n:compile"]);
 await run("pnpm", ["--filter", "@dexera/web", "build"], {
   env: {
     VITE_API_URL: `http://127.0.0.1:${apiPort}`,
