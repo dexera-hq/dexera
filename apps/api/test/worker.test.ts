@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import worker, { type Bindings } from "../src";
 import { mockExternalServices, workerFetch } from "./helpers";
 
 describe("API worker", () => {
@@ -12,6 +13,63 @@ describe("API worker", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/u);
     await expect(response.json()).resolves.toEqual({ status: "ok", service: "api" });
+  });
+
+  it("reports D1 readiness", async () => {
+    const response = await workerFetch("/ready");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/u);
+    await expect(response.json()).resolves.toEqual({
+      status: "ready",
+      service: "api",
+      dependencies: { d1: "ok" },
+    });
+  });
+
+  it("fails readiness closed without leaking database errors", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const requestId = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
+    const response = await worker.request(
+      "/ready",
+      { headers: { "x-request-id": requestId } },
+      {
+        ...env,
+        DB: {
+          prepare() {
+            throw new Error("customer@example.com database-secret");
+          },
+        } as unknown as D1Database,
+      },
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("x-request-id")).toBe(requestId);
+    await expect(response.json()).resolves.toEqual({ error: "service_unavailable" });
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("database-secret");
+  });
+
+  it("rejects malformed runtime configuration before route initialization", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const secret = "customer@example.com-secret";
+    const response = await worker.request("/health", {}, {
+      ...env,
+      BETTER_AUTH_SECRET: secret,
+      WAITLIST_ENABLED: "sometimes",
+    } as Bindings);
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/u);
+    await expect(response.json()).resolves.toEqual({ error: "service_unavailable" });
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "request.failed",
+        service: "api",
+        status: 503,
+        errorClass: "ConfigurationError",
+      }),
+    );
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain(secret);
   });
 
   it("propagates valid request IDs and replaces malformed values", async () => {

@@ -85,14 +85,14 @@ Google registration follows the same Dexera access rules as password registratio
 
 The repository needs `CLOUDFLARE_DEPLOY_ENABLED=true` as a repository variable. The `production` GitHub environment needs:
 
-- Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BETTER_AUTH_SECRET` (at least 32 random characters), `BOOTSTRAP_ADMIN_EMAILS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`, and `TURNSTILE_SECRET_KEY`.
-- Variables: `PRODUCTION_API_URL`, `PRODUCTION_WEB_ORIGIN`, `PRODUCTION_RESEND_FROM`, `PRODUCTION_TURNSTILE_SITE_KEY`, and `PRODUCTION_WAITLIST_ENABLED` (`true` or `false`).
+- Secrets: `CLOUDFLARE_ACCOUNT_ID` (32 lowercase hexadecimal characters), `CLOUDFLARE_API_TOKEN` (at least 20 characters), `BETTER_AUTH_SECRET` (at least 32 random characters), a comma-separated list of valid `BOOTSTRAP_ADMIN_EMAILS`, a provider-formatted `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (at least 16 characters), an `re_`-prefixed `RESEND_API_KEY` (at least 8 characters), and `TURNSTILE_SECRET_KEY` (at least 20 characters).
+- Variables: the exact reviewed `PRODUCTION_API_URL` and `PRODUCTION_WEB_ORIGIN`, a valid bare or named `PRODUCTION_RESEND_FROM`, `PRODUCTION_TURNSTILE_SITE_KEY` (at least 20 URL-safe characters), and `PRODUCTION_WAITLIST_ENABLED` (`true` or `false`).
 
 Use same-site HTTPS custom subdomains for `PRODUCTION_API_URL` and `PRODUCTION_WEB_ORIGIN` so credentialed secure cookies work as intended. The Resend sender must be on a verified domain.
 
 Register `${PRODUCTION_API_URL}/api/auth/callback/google` as the production Google OAuth callback URL. Google requires an exact match, including the scheme, host, and path.
 
-On `main`, CI runs the full repository check and Chromium smoke suite in parallel. Deployment starts only after both succeed, reuses the exact validated Worker artifact, creates or reuses `dexera-db`, `dexera-storage`, `dexera-email`, `dexera-email-dlq`, and `dexera-web`, applies D1 migrations, deploys the Worker and its secrets atomically, then builds and deploys the Pages app. Pull requests only run checks. To change the waitlist state, update `PRODUCTION_WAITLIST_ENABLED` and dispatch the deployment workflow; the dispatch fails closed unless the current main commit has a successful CI run and retained Worker artifact. The frontend never overrides this Worker flag.
+On `main`, CI runs the full repository check and Chromium smoke suite in parallel. Deployment starts only after both succeed, reuses the exact validated Worker artifact, validates production configuration, creates or reuses `dexera-db`, `dexera-storage`, `dexera-email`, `dexera-email-dlq`, and `dexera-web`, records a pre-migration D1 bookmark, applies migrations, and deploys the Worker and Pages app. Bounded production smoke checks must pass after each application deployment. Failed application releases automatically restore the prior Pages and Worker versions but never restore D1. Pull requests only run checks and cannot access the production environment or apply remote migrations. To change the waitlist state, update `PRODUCTION_WAITLIST_ENABLED` and dispatch the deployment workflow; the dispatch fails closed unless the current main commit has a successful CI run and retained Worker artifact. The frontend never overrides this Worker flag. See the [production recovery runbook](docs/production-recovery.md) for rollback, expand/contract migrations, and deliberate D1 Time Travel.
 
 ## Production observability
 
