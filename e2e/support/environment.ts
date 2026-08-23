@@ -1,0 +1,17 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+function port(name: string, fallback: number) {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isInteger(value) || value < 1 || value > 65_535) {
+    throw new Error(`${name} must be an integer between 1 and 65535`);
+  }
+  return value;
+}
+
+export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+export const stateDirectory = path.join(root, ".wrangler", "e2e");
+export const apiPort = port("E2E_API_PORT", 8788);
+export const webPort = port("E2E_WEB_PORT", 4173);
+export const apiOrigin = `http://127.0.0.1:${apiPort}`;
+export const webOrigin = `http://127.0.0.1:${webPort}`;

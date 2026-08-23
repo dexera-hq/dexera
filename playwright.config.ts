@@ -1,0 +1,87 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { defineConfig, devices } from "@playwright/test";
+
+function port(name: string, fallback: number) {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isInteger(value) || value < 1 || value > 65_535) {
+    throw new Error(`${name} must be an integer between 1 and 65535`);
+  }
+  return value;
+}
+
+const apiPort = port("E2E_API_PORT", 8788);
+const webPort = port("E2E_WEB_PORT", 4173);
+const providerPort = port("E2E_PROVIDER_PORT", 8790);
+const apiOrigin = `http://127.0.0.1:${apiPort}`;
+const webOrigin = `http://127.0.0.1:${webPort}`;
+const root = path.dirname(fileURLToPath(import.meta.url));
+const stateDirectory = path.join(root, ".wrangler", "e2e");
+const apiEnvironment = path.join(stateDirectory, "api.env");
+
+export default defineConfig({
+  testDir: "./e2e/tests",
+  outputDir: "test-results",
+  fullyParallel: true,
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 1 : 0,
+  workers: 1,
+  reporter: process.env.CI ? [["line"], ["html", { open: "never" }]] : "list",
+  use: {
+    baseURL: webOrigin,
+    screenshot: "only-on-failure",
+    trace: "retain-on-failure",
+  },
+  webServer: [
+    {
+      name: "Provider stub",
+      command: "node e2e/support/provider-stub.mjs",
+      env: { E2E_PROVIDER_PORT: String(providerPort) },
+      url: `http://127.0.0.1:${providerPort}/health`,
+      reuseExistingServer: false,
+    },
+    {
+      name: "API Worker",
+      command: [
+        "pnpm --filter @dexera/api exec wrangler dev",
+        "--local",
+        `--port ${apiPort}`,
+        `--inspector-port ${apiPort + 1000}`,
+        `--persist-to ${stateDirectory}`,
+        `--env-file ${apiEnvironment}`,
+        `--var BETTER_AUTH_URL:${apiOrigin}`,
+        `--var WEB_ORIGIN:${webOrigin}`,
+        "--var WAITLIST_ENABLED:true",
+        '--var "RESEND_FROM:E2E <e2e@example.invalid>"',
+        `--var RESEND_API_URL:http://127.0.0.1:${providerPort}`,
+        "--log-level warn",
+        "--show-interactive-dev-session=false",
+      ].join(" "),
+      url: `${apiOrigin}/health`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
+      name: "Pages application",
+      command: [
+        "pnpm --filter @dexera/web exec wrangler pages dev dist",
+        "--ip 127.0.0.1",
+        `--port ${webPort}`,
+        `--inspector-port ${webPort + 1000}`,
+        `--persist-to ${stateDirectory}`,
+        "--service API=dexera-api",
+        "--log-level warn",
+        "--show-interactive-dev-session=false",
+      ].join(" "),
+      url: `${webOrigin}/robots.txt`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  ],
+  projects: [
+    { name: "chromium-smoke", use: { ...devices["Desktop Chrome"] } },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+  ],
+});

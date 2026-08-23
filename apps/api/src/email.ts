@@ -6,9 +6,12 @@ import * as m from "./paraglide/messages.js";
 
 export type EmailBindings = {
   RESEND_API_KEY: string;
+  RESEND_API_URL?: string;
   RESEND_FROM: string;
   WEB_ORIGIN: string;
 };
+
+const DEFAULT_RESEND_API_URL = "https://api.resend.com";
 
 type EmailMessage = {
   to: string;
@@ -39,7 +42,8 @@ export async function sendEmail(bindings: EmailBindings, message: EmailMessage) 
   const actionText = message.action ? `\n\n${message.action.label}: ${message.action.url}` : "";
 
   try {
-    const response = await fetch("https://api.resend.com/emails", {
+    const resendApiUrl = bindings.RESEND_API_URL?.trim() || DEFAULT_RESEND_API_URL;
+    const response = await fetch(new URL("emails", `${resendApiUrl.replace(/\/+$/u, "")}/`), {
       method: "POST",
       headers: {
         authorization: `Bearer ${bindings.RESEND_API_KEY}`,
