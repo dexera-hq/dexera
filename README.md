@@ -31,6 +31,30 @@ The examples use Cloudflare's public Turnstile test keys. Replace the Resend pla
 
 In local browser development, open the TanStack Query Devtools with the TanStack logo in the lower-right corner. The panel starts closed and shows active queries, mutations, freshness, retries, invalidations, and garbage-collection timing. Query cache data remains in memory: Devtools stores only panel preferences such as its open state, dimensions, filters, and theme in local storage, not session or admin response payloads.
 
+### End-to-end tests
+
+Install Chromium once, then run the browser smoke suite:
+
+```sh
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+The command builds the Pages application, resets `.wrangler/e2e`, applies the committed D1 migrations to that local state, and starts a local Resend stub, API Worker, and Pages server. It always uses local D1 and R2 simulations and never applies remote migrations. Cloudflare's public always-pass Turnstile keys are supplied automatically, so no personal provider credentials or real email accounts are contacted.
+
+To run the same journeys in Chromium, Firefox, and WebKit, install all browsers and use the broader local command:
+
+```sh
+pnpm exec playwright install
+pnpm test:e2e:all
+```
+
+The isolated defaults are API port `8788`, Pages port `4173`, and provider-stub port `8790`. Override them when another workspace is using those ports:
+
+```sh
+E2E_API_PORT=9788 E2E_WEB_PORT=5174 E2E_PROVIDER_PORT=9790 pnpm test:e2e
+```
+
 Generate schema migrations with a descriptive lowercase `snake_case` name:
 
 ```sh

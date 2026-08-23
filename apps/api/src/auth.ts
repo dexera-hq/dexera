@@ -25,6 +25,7 @@ export type AuthBindings = {
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
   RESEND_API_KEY: string;
+  RESEND_API_URL?: string;
   RESEND_FROM: string;
   WAITLIST_ENABLED: string;
   WEB_ORIGIN: string;
@@ -49,6 +50,7 @@ export function createAuth(
     RESEND_API_KEY: bindings.RESEND_API_KEY,
     RESEND_FROM: bindings.RESEND_FROM,
     WEB_ORIGIN: bindings.WEB_ORIGIN,
+    ...(bindings.RESEND_API_URL ? { RESEND_API_URL: bindings.RESEND_API_URL } : {}),
   };
 
   return betterAuth({
