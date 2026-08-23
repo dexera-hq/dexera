@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -7,11 +8,20 @@ import { apiFetch } from "@/lib/api";
 import { humanizeError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
 import { getLocale, m } from "@/lib/i18n";
+import { resetAdminWaitlist } from "@/lib/query-client";
 
-export function useAdminInvite(onSuccess?: () => void | Promise<void>) {
+export function useAdminInvite() {
+  const queryClient = useQueryClient();
   const [email, setEmailState] = useState("");
   const [state, setState] = useState<ButtonState>("idle");
   const [error, setError] = useState("");
+  const invitationMutation = useMutation({
+    mutationFn: (input: { email: string; locale: ReturnType<typeof getLocale> }) =>
+      apiFetch("/admin/invitations", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+  });
 
   function setEmail(nextEmail: string) {
     setEmailState(nextEmail);
@@ -30,14 +40,11 @@ export function useAdminInvite(onSuccess?: () => void | Promise<void>) {
     setState("loading");
     setError("");
     try {
-      await apiFetch("/admin/invitations", {
-        method: "POST",
-        body: JSON.stringify({ email, locale: getLocale() }),
-      });
+      await invitationMutation.mutateAsync({ email, locale: getLocale() });
       setState("success");
       setEmailState("");
       toast.success(m.admin_invitation_sent());
-      await onSuccess?.();
+      await resetAdminWaitlist(queryClient);
     } catch (requestError) {
       const description = humanizeError(requestError);
       setState("error");

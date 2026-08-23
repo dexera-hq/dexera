@@ -1,10 +1,11 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createElement, StrictMode } from "react";
 import { renderToReadableStream } from "react-dom/server.edge";
 import { StaticRouter } from "react-router-dom";
 
 import { MotionProvider } from "../src/components/motion-provider";
-import { AccessProvider } from "../src/lib/access-context";
 import { localizedLandingMetadata, localizedSignInUrl } from "../src/lib/landing";
+import { createQueryClient } from "../src/lib/query-client";
 import { WaitlistPage } from "../src/pages/waitlist-page";
 import * as m from "../src/paraglide/messages.js";
 import { paraglideMiddleware } from "../src/paraglide/server.js";
@@ -25,6 +26,7 @@ export async function onRequest(context: PagesContext) {
   if (locale !== "en" && locale !== "fr") return context.env.ASSETS.fetch(context.request);
 
   return paraglideMiddleware(context.request, async () => {
+    const queryClient = createQueryClient();
     const configResponse = await context.env.API.fetch("https://dexera-api/access/config");
     if (!configResponse.ok) {
       return new Response(m.error_request_failed({}, { locale }), { status: 502 });
@@ -41,11 +43,11 @@ export async function onRequest(context: PagesContext) {
           StrictMode,
           null,
           createElement(
-            StaticRouter,
-            { basename: `/${locale}`, location: `/${locale}` },
+            QueryClientProvider,
+            { client: queryClient },
             createElement(
-              AccessProvider,
-              null,
+              StaticRouter,
+              { basename: `/${locale}`, location: `/${locale}` },
               createElement(MotionProvider, null, createElement(WaitlistPage)),
             ),
           ),

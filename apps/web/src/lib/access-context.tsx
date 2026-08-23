@@ -1,16 +1,14 @@
-import type { Locale } from "@dexera/localization";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { createContext, type ReactNode, useCallback, useContext } from "react";
 
-import { apiFetch } from "./api";
+import {
+  accessConfigQueryOptions,
+  accessSessionQueryOptions,
+  type AccessUser,
+} from "./access-queries";
+import { refreshAccess } from "./query-client";
 
-export type AccessUser = {
-  id: string;
-  name: string;
-  email: string;
-  role: "admin" | "member";
-  accessStatus: "active" | "revoked";
-  locale: Locale;
-};
+export type { AccessUser } from "./access-queries";
 
 type AccessState = {
   loading: boolean;
@@ -22,27 +20,18 @@ type AccessState = {
 const AccessContext = createContext<AccessState | null>(null);
 
 export function AccessProvider({ children }: { children: ReactNode }) {
-  const [loading, setLoading] = useState(true);
-  const [waitlistEnabled, setWaitlistEnabled] = useState(true);
-  const [user, setUser] = useState<AccessUser | null>(null);
+  const queryClient = useQueryClient();
+  const [config, access] = useQueries({
+    queries: [accessConfigQueryOptions(), accessSessionQueryOptions()],
+  });
 
   const refresh = useCallback(async () => {
-    const [config, access] = await Promise.all([
-      apiFetch<{ waitlistEnabled: boolean }>("/access/config"),
-      apiFetch<{ session: { user: AccessUser } | null }>("/access/me"),
-    ]);
-    setWaitlistEnabled(config.waitlistEnabled);
-    setUser(access.session?.user ?? null);
-  }, []);
+    await refreshAccess(queryClient);
+  }, [queryClient]);
 
-  useEffect(() => {
-    void refresh()
-      .catch(() => {
-        setWaitlistEnabled(true);
-        setUser(null);
-      })
-      .finally(() => setLoading(false));
-  }, [refresh]);
+  const loading = config.isPending || access.isPending;
+  const waitlistEnabled = config.data?.waitlistEnabled ?? true;
+  const user = access.data?.session?.user ?? null;
 
   return (
     <AccessContext.Provider value={{ loading, waitlistEnabled, user, refresh }}>

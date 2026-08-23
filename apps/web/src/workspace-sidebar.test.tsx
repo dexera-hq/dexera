@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
 import { overwriteGetLocale } from "./paraglide/runtime.js";
+import { TestQueryProvider } from "./test/query";
 
 const useAccessMock = vi.hoisted(() => vi.fn());
 const useReducedMotionMock = vi.hoisted(() => vi.fn(() => false));
@@ -26,9 +27,11 @@ vi.mock("@/lib/auth-client", () => ({
 
 function renderApp(path = "/app") {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>
+    </TestQueryProvider>,
   );
 }
 
@@ -149,13 +152,13 @@ describe("workspace sidebar", () => {
     );
   });
 
-  it("signs out and refreshes access state", async () => {
+  it("signs out without using the legacy access refresh", async () => {
     renderApp();
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
     await waitFor(() => expect(signOutMock).toHaveBeenCalledOnce());
-    expect(refreshMock).toHaveBeenCalledOnce();
+    expect(refreshMock).not.toHaveBeenCalled();
   });
 
   it("opens and closes the shadcn mobile sheet", async () => {

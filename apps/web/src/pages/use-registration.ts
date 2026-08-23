@@ -1,87 +1,39 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import type { ButtonState } from "@/components/stateful-button";
-import { useAccess } from "@/lib/access-context";
-import { apiFetch } from "@/lib/api";
-import { authClient, authClientWithoutRedirect } from "@/lib/auth-client";
 import { humanizeAuthError } from "@/lib/errors";
-import { isValidEmail } from "@/lib/forms";
 import { getLocale, localizeHref, m } from "@/lib/i18n";
-import { getOAuthError } from "@/lib/oauth-errors";
 
-type Invitation = {
-  valid: boolean;
-  email?: string;
-  role?: "member";
-  locale?: "en" | "fr";
-  expiresAt?: string;
-};
-
-type RegistrationErrors = {
-  name: string;
-  email: string;
-  password: string;
-  terms: string;
-};
-
-const EMPTY_ERRORS: RegistrationErrors = { name: "", email: "", password: "", terms: "" };
+import { EMPTY_REGISTRATION_ERRORS, validateRegistration } from "./registration-validation";
+import { useRegistrationRequests } from "./use-registration-requests";
+import { useRegistrationState } from "./use-registration-state";
 
 export function useRegistration() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const invitationToken = searchParams.get("invite") ?? "";
-  const { refresh } = useAccess();
-  const [invitation, setInvitation] = useState<Invitation | null>(
-    invitationToken ? null : { valid: false },
-  );
-  const [name, setNameValue] = useState("");
-  const [email, setEmailValue] = useState("");
-  const [password, setPasswordValue] = useState("");
-  const [terms, setTermsValue] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState("");
-  const [state, setState] = useState<ButtonState>("idle");
-  const [googleState, setGoogleState] = useState<ButtonState>(() =>
-    getOAuthError(searchParams, "register") ? "error" : "idle",
-  );
-  const [message, setMessage] = useState(() => getOAuthError(searchParams, "register"));
-  const [errors, setErrors] = useState<RegistrationErrors>(EMPTY_ERRORS);
+  const requests = useRegistrationRequests(invitationToken);
+  const form = useRegistrationState(searchParams);
+  const { setEmailFromInvitation } = form;
 
   useEffect(() => {
-    if (!invitationToken) return;
-    void apiFetch<Invitation>(`/invitations/inspect?token=${encodeURIComponent(invitationToken)}`)
-      .then((result) => {
-        setInvitation(result);
-        if (result.email) setEmailValue(result.email);
-      })
-      .catch(() => setInvitation({ valid: false }));
-  }, [invitationToken]);
-
-  function clearError(field: keyof RegistrationErrors) {
-    setErrors((current) => ({ ...current, [field]: "" }));
-    setMessage("");
-    if (state === "error") setState("idle");
-    if (googleState === "error") setGoogleState("idle");
-  }
+    if (requests.invitationEmail) setEmailFromInvitation(requests.invitationEmail);
+  }, [requests.invitationEmail, setEmailFromInvitation]);
 
   async function startGoogleRegistration() {
-    if (!terms) {
-      setErrors((current) => ({
-        ...current,
-        terms: m.auth_accept_terms(),
-      }));
-      setGoogleState("error");
+    if (!form.terms) {
+      form.setErrors((current) => ({ ...current, terms: m.auth_accept_terms() }));
+      form.setGoogleState("error");
       return;
     }
 
-    setGoogleState("loading");
-    setMessage("");
+    form.setGoogleState("loading");
+    form.setMessage("");
     const origin = window.location.origin;
     const errorURL = new URL(localizeHref("/register"), origin);
     if (invitationToken) errorURL.searchParams.set("invite", invitationToken);
     try {
-      const result = await authClient.signIn.social({
+      const result = await requests.startGoogle({
         provider: "google",
         requestSignUp: true,
         callbackURL: new URL(localizeHref("/"), origin).href,
@@ -89,113 +41,81 @@ export function useRegistration() {
         additionalData: { locale: getLocale(), ...(invitationToken ? { invitationToken } : {}) },
       });
       if (!result.error) return;
-      setGoogleState("error");
-      setMessage(result.error.message ?? m.error_google_continue());
+      form.setGoogleState("error");
+      form.setMessage(result.error.message ?? m.error_google_continue());
     } catch {
-      setGoogleState("error");
-      setMessage(m.error_google_continue());
+      form.setGoogleState("error");
+      form.setMessage(m.error_google_continue());
     }
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const nextErrors: RegistrationErrors = { ...EMPTY_ERRORS };
-    if (!name.trim()) nextErrors.name = m.auth_invalid_name();
-    if (!isValidEmail(email)) nextErrors.email = m.error_invalid_email();
-    if (password.length < 8) nextErrors.password = m.auth_invalid_password();
-    if (!terms) nextErrors.terms = m.auth_accept_terms();
-    setErrors(nextErrors);
-    setMessage(turnstileToken ? "" : m.error_security_required());
-    if (Object.values(nextErrors).some(Boolean) || !turnstileToken) {
-      setState("error");
+    const nextErrors = validateRegistration(form);
+    form.setErrors(nextErrors);
+    form.setMessage(form.turnstileToken ? "" : m.error_security_required());
+    if (Object.values(nextErrors).some(Boolean) || !form.turnstileToken) {
+      form.setState("error");
       return;
     }
 
-    setState("loading");
-    setMessage("");
-    const result = await authClient.signUp.email(
-      {
-        name: name.trim(),
-        email,
-        password,
+    form.setState("loading");
+    form.setMessage("");
+    const result = await requests.signUp({
+      input: {
+        name: form.name.trim(),
+        email: form.email,
+        password: form.password,
         callbackURL: new URL(localizeHref("/verify-email"), window.location.origin).href,
         locale: getLocale(),
       } as never,
-      {
+      options: {
         headers: {
           "x-dexera-invite": invitationToken,
-          "x-turnstile-token": turnstileToken,
+          "x-turnstile-token": form.turnstileToken,
         },
       },
-    );
+    });
     if (result.error) {
-      setState("error");
+      form.setState("error");
       const error = humanizeAuthError(result.error);
-      if (/password/i.test(error)) setErrors({ ...EMPTY_ERRORS, password: error });
+      if (/password/i.test(error))
+        form.setErrors({ ...EMPTY_REGISTRATION_ERRORS, password: error });
       else if (/email|user already exists/i.test(error))
-        setErrors({ ...EMPTY_ERRORS, email: error });
-      else setMessage(error);
+        form.setErrors({ ...EMPTY_REGISTRATION_ERRORS, email: error });
+      else form.setMessage(error);
       return;
     }
 
-    if (invitation?.valid) {
-      const signInResult = await authClientWithoutRedirect.signIn.email({
-        email,
-        password,
+    if (requests.invitation?.valid) {
+      const signInResult = await requests.signIn({
+        email: form.email,
+        password: form.password,
         callbackURL: new URL(localizeHref("/verify-email"), window.location.origin).href,
       });
       if (signInResult.error) {
-        setState("error");
-        setMessage(humanizeAuthError(signInResult.error, m.register_sign_in_message));
+        form.setState("error");
+        form.setMessage(humanizeAuthError(signInResult.error, m.register_sign_in_message));
         return;
       }
-      await refresh();
-      setState("success");
+      await requests.completeRegistration(true);
+      form.setState("success");
       navigate("/", { replace: true });
     } else {
-      setState("success");
-      setMessage(m.register_verify_message());
+      await requests.completeRegistration(false);
+      form.setState("success");
+      form.setMessage(m.register_verify_message());
     }
   }
 
   return {
-    completeTurnstile(token: string) {
-      setTurnstileToken(token);
-      setMessage("");
-      if (state === "error") setState("idle");
-    },
-    email,
-    errors,
-    googleState,
-    invitation,
-    invalidInvitation: Boolean(invitationToken && invitation && !invitation.valid),
-    message,
-    name,
-    password,
-    setEmail(value: string) {
-      setEmailValue(value);
-      clearError("email");
-    },
-    setName(value: string) {
-      setNameValue(value);
-      clearError("name");
-    },
-    setPassword(value: string) {
-      setPasswordValue(value);
-      clearError("password");
-    },
-    setTerms(value: boolean) {
-      setTermsValue(value);
-      clearError("terms");
-    },
-    showPassword,
-    state,
+    ...form.controller,
+    invitation: requests.invitation,
+    invalidInvitation: Boolean(
+      invitationToken && requests.invitation && !requests.invitation.valid,
+    ),
     startGoogleRegistration,
     submit,
-    terms,
-    togglePassword() {
-      setShowPassword((current) => !current);
-    },
   };
 }
 

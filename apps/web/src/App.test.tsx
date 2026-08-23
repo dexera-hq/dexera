@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
 import { overwriteGetLocale } from "./paraglide/runtime.js";
+import { TestQueryProvider } from "./test/query";
 
 const useAccessMock = vi.hoisted(() => vi.fn());
 const useReducedMotionMock = vi.hoisted(() => vi.fn(() => false));
@@ -29,9 +30,11 @@ vi.mock("@/lib/auth-client", () => ({
 
 function renderRoute(path: string) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>
+    </TestQueryProvider>,
   );
 }
 

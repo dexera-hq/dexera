@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { overwriteGetLocale } from "@/paraglide/runtime.js";
+import { TestQueryProvider } from "@/test/query";
 
 import { AdminPage } from "./admin-page";
 
@@ -26,7 +27,11 @@ describe("AdminPage", () => {
   });
 
   it("loads the Pencil summary and sends member-only direct invitations", async () => {
-    render(<AdminPage />);
+    render(
+      <TestQueryProvider>
+        <AdminPage />
+      </TestQueryProvider>,
+    );
 
     expect(await screen.findByRole("button", { name: "4 Total" })).toBeVisible();
     fireEvent.change(screen.getByRole("textbox", { name: "Invite someone" }), {
@@ -52,7 +57,11 @@ describe("AdminPage", () => {
   });
 
   it("shows compact inline validation for an invalid invitation email", () => {
-    render(<AdminPage />);
+    render(
+      <TestQueryProvider>
+        <AdminPage />
+      </TestQueryProvider>,
+    );
 
     fireEvent.submit(screen.getByRole("textbox", { name: "Invite someone" }).closest("form")!);
 
@@ -93,7 +102,11 @@ describe("AdminPage", () => {
       }
       return Promise.resolve({ success: true });
     });
-    render(<AdminPage />);
+    render(
+      <TestQueryProvider>
+        <AdminPage />
+      </TestQueryProvider>,
+    );
 
     await screen.findByText("waiting@example.com");
     fireEvent.click(screen.getByRole("checkbox", { name: "Select all visible rows" }));

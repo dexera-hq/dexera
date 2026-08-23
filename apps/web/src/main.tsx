@@ -1,3 +1,4 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
@@ -7,6 +8,7 @@ import { MotionProvider } from "./components/motion-provider";
 import { AccessProvider } from "./lib/access-context";
 import { getLocale } from "./lib/i18n";
 import { redirectToPreferredLocale } from "./lib/locale-bootstrap";
+import { createQueryClient } from "./lib/query-client";
 
 import "@fontsource/barlow-condensed/700.css";
 import "@fontsource/barlow-condensed/800.css";
@@ -23,16 +25,20 @@ if (!root) {
   throw new Error("Root element not found");
 }
 
-if (!(await redirectToPreferredLocale())) {
+const queryClient = createQueryClient();
+
+if (!(await redirectToPreferredLocale(queryClient))) {
   createRoot(root).render(
     <StrictMode>
-      <BrowserRouter basename={`/${getLocale()}`}>
-        <AccessProvider>
-          <MotionProvider>
-            <App />
-          </MotionProvider>
-        </AccessProvider>
-      </BrowserRouter>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter basename={`/${getLocale()}`}>
+          <AccessProvider>
+            <MotionProvider>
+              <App />
+            </MotionProvider>
+          </AccessProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
     </StrictMode>,
   );
 }

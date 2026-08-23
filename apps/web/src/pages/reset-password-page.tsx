@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -10,9 +11,11 @@ import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/i
 import { authClient } from "@/lib/auth-client";
 import { humanizeAuthError } from "@/lib/errors";
 import { m } from "@/lib/i18n";
+import { clearPrivateQueries } from "@/lib/query-client";
 
 export function ResetPasswordPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token") ?? "";
   const [password, setPassword] = useState("");
@@ -20,6 +23,10 @@ export function ResetPasswordPage() {
   const [state, setState] = useState<ButtonState>("idle");
   const [message, setMessage] = useState("");
   const [passwordError, setPasswordError] = useState("");
+  const resetMutation = useMutation({
+    mutationFn: (input: Parameters<typeof authClient.resetPassword>[0]) =>
+      authClient.resetPassword(input),
+  });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -38,12 +45,13 @@ export function ResetPasswordPage() {
     setState("loading");
     setPasswordError("");
     setMessage("");
-    const result = await authClient.resetPassword({ newPassword: password, token });
+    const result = await resetMutation.mutateAsync({ newPassword: password, token });
     if (result.error) {
       setState("error");
       setMessage(humanizeAuthError(result.error, m.reset_expired));
       return;
     }
+    await clearPrivateQueries(queryClient);
     setState("success");
     window.setTimeout(() => navigate("/sign-in", { replace: true }), 900);
   }

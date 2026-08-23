@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -10,12 +11,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { useAccess } from "@/lib/access-context";
 import { authClient, authClientWithoutRedirect } from "@/lib/auth-client";
 import { humanizeAuthError } from "@/lib/errors";
 import { isValidEmail } from "@/lib/forms";
 import { localizeHref, m } from "@/lib/i18n";
 import { getOAuthError } from "@/lib/oauth-errors";
+import { refreshAccessSession } from "@/lib/query-client";
 
 type SignInErrors = {
   email: string;
@@ -24,8 +25,8 @@ type SignInErrors = {
 
 export function SignInPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
-  const { refresh } = useAccess();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
@@ -36,13 +37,21 @@ export function SignInPage() {
   );
   const [message, setMessage] = useState(() => getOAuthError(searchParams, "sign-in"));
   const [errors, setErrors] = useState<SignInErrors>({ email: "", password: "" });
+  const googleMutation = useMutation({
+    mutationFn: (input: Parameters<typeof authClient.signIn.social>[0]) =>
+      authClient.signIn.social(input),
+  });
+  const signInMutation = useMutation({
+    mutationFn: (input: Parameters<typeof authClientWithoutRedirect.signIn.email>[0]) =>
+      authClientWithoutRedirect.signIn.email(input),
+  });
 
   async function continueWithGoogle() {
     setGoogleState("loading");
     setMessage("");
     const origin = window.location.origin;
     try {
-      const result = await authClient.signIn.social({
+      const result = await googleMutation.mutateAsync({
         provider: "google",
         callbackURL: new URL(localizeHref("/"), origin).href,
         errorCallbackURL: new URL(localizeHref("/sign-in"), origin).href,
@@ -68,7 +77,7 @@ export function SignInPage() {
     }
     setState("loading");
     setErrors({ email: "", password: "" });
-    const result = await authClientWithoutRedirect.signIn.email({
+    const result = await signInMutation.mutateAsync({
       email,
       password,
       rememberMe,
@@ -80,7 +89,7 @@ export function SignInPage() {
       return;
     }
     setState("success");
-    await refresh();
+    await refreshAccessSession(queryClient);
     navigate("/", { replace: true });
   }
 

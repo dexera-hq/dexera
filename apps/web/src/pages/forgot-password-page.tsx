@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
@@ -15,6 +16,10 @@ export function ForgotPasswordPage() {
   const [state, setState] = useState<ButtonState>("idle");
   const [message, setMessage] = useState("");
   const [emailError, setEmailError] = useState("");
+  const resetRequestMutation = useMutation({
+    mutationFn: (input: Parameters<typeof authClient.requestPasswordReset>[0]) =>
+      authClient.requestPasswordReset(input),
+  });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -26,7 +31,7 @@ export function ForgotPasswordPage() {
     }
     setState("loading");
     setEmailError("");
-    const result = await authClient.requestPasswordReset({
+    const result = await resetRequestMutation.mutateAsync({
       email,
       redirectTo: new URL(localizeHref("/reset-password"), window.location.origin).href,
     });
