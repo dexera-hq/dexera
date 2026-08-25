@@ -1,0 +1,38 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        // Playwright starts this support process by convention rather than importing it.
+        "e2e/support/provider-stub.mjs",
+        "scripts/*.mjs",
+        // The optional vendored Effect plugin is intentionally retained for future opt-in use.
+        "tools/oxlint/anti-slop/effect/index.ts",
+      ],
+    },
+    "apps/api": {
+      "entry": ["scripts/*.mjs"],
+      // `cloudflare:workers` is provided by the Workers Vitest runtime, not npm.
+      "ignoreDependencies": ["cloudflare"],
+    },
+    "apps/web": {
+      "entry": [
+        // Vite loads this module from landing.html rather than a TypeScript import.
+        "src/landing.tsx",
+        // Cloudflare Pages discovers Functions from their filenames.
+        "functions/**/*.ts",
+        "scripts/*.mjs",
+        "security-headers.ts",
+        // shadcn primitives intentionally expose a reusable API broader than current consumers.
+        "src/components/ui/*.{ts,tsx}",
+      ],
+      // These packages are consumed from CSS url() declarations, which Knip does not parse.
+      "ignoreDependencies": [
+        "@fontsource-variable/geist",
+        "@fontsource-variable/inter",
+        "@fontsource/barlow-condensed",
+        "@fontsource/ibm-plex-mono",
+      ],
+    },
+  },
+}

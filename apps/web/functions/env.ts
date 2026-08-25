@@ -9,7 +9,7 @@ export interface PagesEnv {
   ASSETS: Pick<Fetcher, "fetch">;
 }
 
-export function pagesConfigurationFrom(env: Partial<PagesEnv>) {
+function pagesConfigurationFrom(env: Partial<PagesEnv>) {
   return { API_ORIGIN: env.API_ORIGIN };
 }
 

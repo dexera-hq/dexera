@@ -155,8 +155,6 @@ routes.onError((error, context) => {
   return context.json({ error: "request_failed" }, 500);
 });
 
-export type AppType = typeof routes;
-
 async function consumeValidatedEmailBatch(batch: MessageBatch<unknown>, bindings: Bindings) {
   if (!hasValidWorkerConfiguration(bindings)) {
     throw new Error("Worker configuration is invalid");

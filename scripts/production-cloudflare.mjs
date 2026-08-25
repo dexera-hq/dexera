@@ -4,7 +4,7 @@ import { isRecord, parsePagesTarget } from "./production-deployment-state.mjs";
 
 export const WORKER_CONFIG = "apps/api/wrangler.jsonc";
 export const WORKER_NAME = "dexera-api";
-export const PAGES_PROJECT = "dexera-web";
+const PAGES_PROJECT = "dexera-web";
 
 function pagesProjectUrl(accountId) {
   return `https://api.cloudflare.com/client/v4/accounts/${accountId}/pages/projects/${PAGES_PROJECT}`;

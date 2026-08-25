@@ -1,7 +1,7 @@
 import type { EmailJobKind } from "@dexera/contracts";
 import { z } from "zod";
 
-export const logEvents = [
+const logEvents = [
   "request.failed",
   "background.failed",
   "provider.failed",
@@ -12,9 +12,9 @@ export const logEvents = [
   "email.rejected",
   "email.failed",
 ] as const;
-export type LogEvent = (typeof logEvents)[number];
+type LogEvent = (typeof logEvents)[number];
 
-export const logProviders = [
+const logProviders = [
   "resend",
   "turnstile",
   "google",
@@ -68,7 +68,7 @@ type EmailLogRecord = {
   errorClass?: string;
 };
 
-export type BackgroundTaskDetails = {
+type BackgroundTaskDetails = {
   provider?: LogProvider | undefined;
 };
 

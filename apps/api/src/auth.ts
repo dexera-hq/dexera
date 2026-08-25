@@ -7,7 +7,7 @@ import {
   PASSWORD_MIN_LENGTH,
   supportedLocales,
 } from "@dexera/contracts";
-import { createDatabase, type Database } from "@dexera/db";
+import type { Database } from "@dexera/db";
 import { normalizeLocale } from "@dexera/localization";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthMiddleware } from "better-auth/api";
@@ -164,13 +164,3 @@ export function createAuth(
 }
 
 export type Auth = ReturnType<typeof createAuth>;
-
-export function createAuthForBindings(
-  bindings: AuthBindings,
-  defer: DeferTask,
-  reportFailure: AuthFailureReporter,
-  requestId = crypto.randomUUID(),
-) {
-  const db = createDatabase(bindings.DB);
-  return { auth: createAuth(bindings, db, defer, reportFailure, requestId), db };
-}

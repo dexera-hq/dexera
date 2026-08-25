@@ -60,10 +60,4 @@
       "migrations_dir": "../../packages/db/drizzle",
     },
   ],
-  "r2_buckets": [
-    {
-      "binding": "STORAGE",
-      "bucket_name": "dexera-storage",
-    },
-  ],
 }

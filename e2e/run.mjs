@@ -80,7 +80,7 @@ await run("pnpm", [
 ]);
 await run(
   "pnpm",
-  ["exec", "turbo", "run", "build", "--filter=@dexera/web", "--framework-inference=false"],
+  ["exec", "turbo", "run", "build:direct", "--filter=@dexera/web", "--framework-inference=false"],
   {
     env: {
       VITE_API_URL: `http://127.0.0.1:${apiPort}`,

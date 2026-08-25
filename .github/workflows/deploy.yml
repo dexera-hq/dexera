@@ -190,7 +190,7 @@ jobs:
       - name: Build Pages app
         id: build-pages
         continue-on-error: true
-        run: pnpm exec turbo run build --filter=@dexera/web --framework-inference=false --no-cache
+        run: pnpm exec turbo run build:direct --filter=@dexera/web --framework-inference=false --no-cache
         env:
           VITE_API_URL: ${{ vars.PRODUCTION_API_URL }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.PRODUCTION_TURNSTILE_SITE_KEY }}

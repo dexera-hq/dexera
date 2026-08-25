@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 
 import { z } from "zod";
 
-export const ROUTE_ROOTS = {
+const ROUTE_ROOTS = {
   landing: ["landing.html"],
   public: ["index.html", "src/pages/waitlist-page.tsx"],
   auth: ["index.html", "src/pages/register-page.tsx"],

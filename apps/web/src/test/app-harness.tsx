@@ -58,7 +58,7 @@ export function mockViewport(width: number) {
   });
 }
 
-export function mockAnonymousUser() {
+function mockAnonymousUser() {
   accessState = {
     loading: false,
     waitlistEnabled: true,

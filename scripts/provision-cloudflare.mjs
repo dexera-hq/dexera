@@ -64,16 +64,6 @@ function ensureD1Database() {
   }
 }
 
-function ensureR2Bucket() {
-  const bucket = runWrangler(["r2", "bucket", "info", "dexera-storage", "--json"], {
-    allowFailure: true,
-  });
-
-  if (bucket.status !== 0) {
-    runWrangler(["r2", "bucket", "create", "dexera-storage"], { printOutput: true });
-  }
-}
-
 function ensureQueue(name) {
   const queue = runWrangler(["queues", "info", name], { allowFailure: true });
   if (queue.status !== 0) {
@@ -100,7 +90,6 @@ function ensurePagesProject() {
 }
 
 ensureD1Database();
-ensureR2Bucket();
 ensureQueue("dexera-email");
 ensureQueue("dexera-email-dlq");
 ensurePagesProject();

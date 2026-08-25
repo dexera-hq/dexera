@@ -1,4 +1,3 @@
-import type { AppType } from "@dexera/api";
 import {
   accessConfigResponseSchema,
   accessSessionResponseSchema,
@@ -20,15 +19,28 @@ import {
   type WaitlistInput,
   type WaitlistResponse,
 } from "@dexera/contracts";
-import { hc } from "hono/client";
 import type { ZodType } from "zod";
 
 export const apiUrl = import.meta.env?.VITE_API_URL ?? "http://localhost:8787";
 
-const client = hc<AppType>(apiUrl, { init: { credentials: "include" } });
+function requestUrl(path: string) {
+  return new URL(path, apiUrl);
+}
 
-function signalOptions(signal: AbortSignal | undefined) {
-  return signal ? { init: { signal } } : undefined;
+function get(path: string, signal?: AbortSignal) {
+  const init: RequestInit = { credentials: "include", method: "GET" };
+  if (signal) init.signal = signal;
+  return fetch(requestUrl(path), init);
+}
+
+function send<TBody>(path: string, method: "PATCH" | "POST", body?: TBody, signal?: AbortSignal) {
+  const init: RequestInit = { credentials: "include", method };
+  if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    init.headers = { "content-type": "application/json" };
+  }
+  if (signal) init.signal = signal;
+  return fetch(requestUrl(path), init);
 }
 
 export class ApiError extends Error {
@@ -80,23 +92,17 @@ export function isCommittedEmailError(cause: unknown): cause is ApiError & {
 
 export const applicationApi = {
   getAccessConfig(signal?: AbortSignal): Promise<AccessConfigResponse> {
-    return unwrapResponse(
-      client.access.config.$get(undefined, signalOptions(signal)),
-      accessConfigResponseSchema,
-    );
+    return unwrapResponse(get("/access/config", signal), accessConfigResponseSchema);
   },
   getAccessSession(signal?: AbortSignal): Promise<AccessSessionResponse> {
-    return unwrapResponse(
-      client.access.me.$get(undefined, signalOptions(signal)),
-      accessSessionResponseSchema,
-    );
+    return unwrapResponse(get("/access/me", signal), accessSessionResponseSchema);
   },
   joinWaitlist(input: WaitlistInput): Promise<WaitlistResponse> {
-    return unwrapResponse(client.waitlist.$post({ json: input }), waitlistResponseSchema);
+    return unwrapResponse(send("/waitlist", "POST", input), waitlistResponseSchema);
   },
   inspectInvitation(token: string, signal?: AbortSignal): Promise<InvitationInspectionResponse> {
     return unwrapResponse(
-      client.invitations.inspect.$post({ json: { token } }, signalOptions(signal)),
+      send("/invitations/inspect", "POST", { token }, signal),
       invitationInspectionResponseSchema,
     );
   },
@@ -105,49 +111,49 @@ export const applicationApi = {
     signal?: AbortSignal,
   ): Promise<AdminWaitlistResponse> {
     return unwrapResponse(
-      client.admin.waitlist.$post({ json: query }, signalOptions(signal)),
+      send("/admin/waitlist", "POST", query, signal),
       adminWaitlistResponseSchema,
     );
   },
   createInvitation(input: DirectInvitationInput) {
     return unwrapResponse(
-      client.admin.invitations.$post({ json: input }),
+      send("/admin/invitations", "POST", input),
       invitationCreatedResponseSchema,
     );
   },
   inviteWaitlistEntry(id: string) {
     return unwrapResponse(
-      client.admin.waitlist[":id"].invite.$post({ param: { id } }),
+      send(`/admin/waitlist/${encodeURIComponent(id)}/invite`, "POST"),
       invitationCreatedResponseSchema,
     );
   },
   rejectWaitlistEntry(id: string) {
     return unwrapResponse(
-      client.admin.waitlist[":id"].reject.$post({ param: { id } }),
+      send(`/admin/waitlist/${encodeURIComponent(id)}/reject`, "POST"),
       successResponseSchema,
     );
   },
   reopenWaitlistEntry(id: string) {
     return unwrapResponse(
-      client.admin.waitlist[":id"].reopen.$post({ param: { id } }),
+      send(`/admin/waitlist/${encodeURIComponent(id)}/reopen`, "POST"),
       successResponseSchema,
     );
   },
   resendInvitation(id: string) {
     return unwrapResponse(
-      client.admin.invitations[":id"].resend.$post({ param: { id } }),
+      send(`/admin/invitations/${encodeURIComponent(id)}/resend`, "POST"),
       successResponseSchema,
     );
   },
   revokeInvitation(id: string) {
     return unwrapResponse(
-      client.admin.invitations[":id"].revoke.$post({ param: { id } }),
+      send(`/admin/invitations/${encodeURIComponent(id)}/revoke`, "POST"),
       successResponseSchema,
     );
   },
   updateUserAccess(id: string, input: AccessUpdateInput) {
     return unwrapResponse(
-      client.admin.users[":id"].access.$patch({ param: { id }, json: input }),
+      send(`/admin/users/${encodeURIComponent(id)}/access`, "PATCH", input),
       successResponseSchema,
     );
   },

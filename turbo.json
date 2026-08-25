@@ -23,11 +23,11 @@
       "inputs": ["package.json", "wrangler.jsonc"],
       "outputs": ["src/worker-configuration.d.ts"]
     },
-    "@dexera/api#build": {
+    "@dexera/api#build:direct": {
       "dependsOn": ["i18n:compile"],
       "outputs": ["dist/**"]
     },
-    "@dexera/web#build": {
+    "@dexera/web#build:direct": {
       "dependsOn": ["i18n:compile"],
       "env": ["VITE_API_URL", "VITE_TURNSTILE_SITE_KEY"],
       "outputs": ["dist/**", ".wrangler/functions/**"]
@@ -43,7 +43,7 @@
       ],
       "persistent": true
     },
-    "test": {
+    "test:direct": {
       "outputs": []
     },
     "coverage": {
@@ -55,24 +55,28 @@
     "@dexera/web#coverage": {
       "dependsOn": ["i18n:compile"]
     },
-    "@dexera/api#test": {
+    "@dexera/api#test:direct": {
       "dependsOn": ["i18n:compile"],
       "outputs": []
     },
-    "@dexera/web#test": {
+    "@dexera/web#test:direct": {
       "dependsOn": ["i18n:compile"],
       "outputs": []
     },
-    "typecheck": {
-      "dependsOn": ["^typecheck"],
+    "typecheck:direct": {
+      "dependsOn": ["^typecheck:direct"],
       "outputs": []
     },
-    "@dexera/api#typecheck": {
-      "dependsOn": ["^typecheck", "cf-typegen", "i18n:compile"],
+    "@dexera/api#typecheck:direct": {
+      "dependsOn": ["^typecheck:direct", "cf-typegen", "i18n:compile"],
       "outputs": []
     },
-    "@dexera/web#typecheck": {
-      "dependsOn": ["^typecheck", "i18n:compile"],
+    "@dexera/web#typecheck:direct": {
+      "dependsOn": ["^typecheck:direct", "i18n:compile"],
+      "outputs": []
+    },
+    "//#unused:direct": {
+      "dependsOn": ["@dexera/api#i18n:compile", "@dexera/web#i18n:compile"],
       "outputs": []
     }
   }

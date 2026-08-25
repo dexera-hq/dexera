@@ -11,8 +11,10 @@
   },
   "scripts": {
     "coverage": "vitest run --coverage",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "test": "pnpm exec turbo run test:direct --filter=@dexera/contracts --framework-inference=false",
+    "test:direct": "vitest run",
+    "typecheck": "pnpm exec turbo run typecheck:direct --filter=@dexera/contracts --framework-inference=false",
+    "typecheck:direct": "tsc --noEmit"
   },
   "dependencies": {
     "zod": "^4.4.3"

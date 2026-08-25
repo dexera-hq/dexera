@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "audit:dependencies": "node scripts/dependency-audit.mjs",
-    "build": "turbo run build --framework-inference=false",
-    "check": "pnpm test:scripts && turbo run build coverage format:check lint typecheck typecheck:e2e --continue=dependencies-successful --framework-inference=false --output-logs=new-only --summarize",
+    "build": "turbo run build:direct --framework-inference=false",
+    "check": "pnpm test:scripts && turbo run build:direct coverage format:check lint typecheck:direct typecheck:e2e unused:direct --continue=dependencies-successful --framework-inference=false --output-logs=new-only --summarize",
     "cloudflare:provision": "node scripts/provision-cloudflare.mjs",
     "coverage": "turbo run coverage --framework-inference=false && node scripts/summarize-coverage.mjs",
     "db:generate": "pnpm --filter @dexera/db db:generate",
@@ -19,13 +19,15 @@
     "i18n:compile": "turbo run i18n:compile --framework-inference=false",
     "lint": "oxlint --deny-warnings .",
     "production:smoke": "node scripts/production-smoke.mjs",
-    "test": "pnpm test:scripts && turbo run test --framework-inference=false",
+    "test": "pnpm test:scripts && turbo run test:direct --framework-inference=false",
     "test:email-dlq": "node --test scripts/email-dlq.test.mjs",
     "test:scripts": "node --test scripts/*.test.mjs",
     "test:e2e": "node e2e/run.mjs --project=chromium-smoke",
     "test:e2e:all": "node e2e/run.mjs",
-    "typecheck": "turbo run typecheck typecheck:e2e --framework-inference=false",
-    "typecheck:e2e": "tsc -p e2e/tsconfig.json"
+    "typecheck": "turbo run typecheck:direct typecheck:e2e --framework-inference=false",
+    "typecheck:e2e": "tsc -p e2e/tsconfig.json",
+    "unused": "turbo run unused:direct --framework-inference=false",
+    "unused:direct": "knip --treat-config-hints-as-errors"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
@@ -35,6 +37,7 @@
     "@types/node": "26.2.0",
     "@vitest/coverage-istanbul": "4.1.10",
     "@vitest/coverage-v8": "4.1.10",
+    "knip": "6.32.2",
     "oxfmt": "0.63.0",
     "oxlint": "1.80.0",
     "turbo": "2.10.10",

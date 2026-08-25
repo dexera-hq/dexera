@@ -12,5 +12,4 @@ export type EmailBindings = EmailDeliveryBindings & {
 };
 
 export const EMAIL_QUEUE_NAME = "dexera-email";
-export const EMAIL_DLQ_NAME = "dexera-email-dlq";
 export const EMAIL_MAX_RETRIES = 3;

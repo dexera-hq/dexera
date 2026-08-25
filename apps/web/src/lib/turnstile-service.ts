@@ -4,7 +4,7 @@ import { Turnstile, type TurnstileProps } from "@/components/turnstile";
 
 import { ApplicationServicesContext } from "./application-services";
 
-export const ProductionTurnstile = Turnstile;
+const ProductionTurnstile = Turnstile;
 
 export function ApplicationTurnstile(props: TurnstileProps) {
   const TurnstileComponent =

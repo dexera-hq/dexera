@@ -9,8 +9,6 @@ import {
 import { useApplicationApi } from "./application-api-service";
 import { refreshAccess } from "./query-client";
 
-export type { AccessUser } from "./access-queries";
-
 export type AccessState = {
   loading: boolean;
   waitlistEnabled: boolean;

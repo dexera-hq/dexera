@@ -15,7 +15,8 @@
   },
   "scripts": {
     "db:generate": "node scripts/generate-migration.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "pnpm exec turbo run typecheck:direct --filter=@dexera/db --framework-inference=false",
+    "typecheck:direct": "tsc --noEmit"
   },
   "dependencies": {
     "@dexera/contracts": "workspace:*",

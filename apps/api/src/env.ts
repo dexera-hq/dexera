@@ -10,7 +10,6 @@ type RateLimitBinding = {
 
 export type Bindings = AuthBindings &
   EmailBindings & {
-    STORAGE: R2Bucket;
     TURNSTILE_SECRET_KEY: string;
     WAITLIST_RATE_LIMIT: RateLimitBinding;
     AUTH_RATE_LIMIT: RateLimitBinding;

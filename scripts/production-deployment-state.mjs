@@ -24,7 +24,7 @@ const productionKeys = [
   "TURNSTILE_SECRET_KEY",
 ];
 
-export function productionConfigurationFrom(environment) {
+function productionConfigurationFrom(environment) {
   return Object.fromEntries(productionKeys.map((key) => [key, environment[key]]));
 }
 

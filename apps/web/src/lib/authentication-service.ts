@@ -3,7 +3,7 @@ import { useContext } from "react";
 import { ApplicationServicesContext, type AuthenticationServices } from "./application-services";
 import { authClient, authClientWithoutRedirect } from "./auth-client";
 
-export const productionAuthenticationServices: AuthenticationServices = {
+const productionAuthenticationServices: AuthenticationServices = {
   requestPasswordReset: authClient.requestPasswordReset,
   resetPassword: authClient.resetPassword,
   signInEmail: authClientWithoutRedirect.signIn.email,

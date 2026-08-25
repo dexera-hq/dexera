@@ -4,13 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build && node scripts/check-assets.mjs && node scripts/render-security-headers.mjs && pnpm build:functions",
+    "build": "pnpm exec turbo run build:direct --filter=@dexera/web --framework-inference=false",
+    "build:direct": "tsc --noEmit && vite build && node scripts/check-assets.mjs && node scripts/render-security-headers.mjs && pnpm build:functions",
     "build:functions": "wrangler pages functions build functions --outdir .wrangler/functions --compatibility-date=2026-08-14 --compatibility-flag=nodejs_compat",
     "coverage": "vitest run --coverage",
     "dev": "vite --host 0.0.0.0 --port ${WEB_PORT:-5173}",
     "i18n:compile": "node scripts/compile-localization.mjs",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "test": "pnpm exec turbo run test:direct --filter=@dexera/web --framework-inference=false",
+    "test:direct": "vitest run",
+    "typecheck": "pnpm exec turbo run typecheck:direct --filter=@dexera/web --framework-inference=false",
+    "typecheck:direct": "tsc --noEmit"
   },
   "dependencies": {
     "@dexera/contracts": "workspace:*",
@@ -25,7 +28,6 @@
     "better-auth": "^1.6.28",
     "class-variance-authority": "^0.7.1",
     "clsx": "2.1.1",
-    "hono": "4.13.2",
     "lucide-react": "^1.31.0",
     "motion": "^13.1.0",
     "radix-ui": "^1.6.7",
@@ -38,7 +40,6 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20260815.1",
-    "@dexera/api": "workspace:*",
     "@inlang/paraglide-js": "2.24.1",
     "@tailwindcss/vite": "4.3.3",
     "@testing-library/jest-dom": "7.0.1",

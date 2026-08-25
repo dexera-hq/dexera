@@ -3,7 +3,7 @@
 Cloudflare-native pnpm/Turborepo with:
 
 - `apps/web`: React and Vite on Cloudflare Pages.
-- `apps/api`: Hono on Cloudflare Workers, with D1 and R2 bindings.
+- `apps/api`: Hono on Cloudflare Workers, with D1 and Queues bindings.
 - `packages/db`: Drizzle schema and migrations.
 
 ## Development
@@ -17,6 +17,18 @@ pnpm check
 ```
 
 Conductor automatically installs dependencies and assigns isolated ports. The interface uses shadcn components from the configured registry and Motion for animations and transitions.
+
+Package commands generate their own ignored prerequisites through Turbo, so they also work directly
+after a clean checkout:
+
+```sh
+pnpm --filter @dexera/api build
+pnpm --filter @dexera/api test
+pnpm --filter @dexera/api typecheck
+pnpm --filter @dexera/web build
+pnpm --filter @dexera/web test
+pnpm --filter @dexera/web typecheck
+```
 
 Copy the local examples before starting the apps:
 
@@ -40,7 +52,7 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-The command builds the Pages application, resets `.wrangler/e2e`, applies the committed D1 migrations to that local state, and starts a local Resend stub, API Worker, and Pages server. It always uses local D1 and R2 simulations and never applies remote migrations. Cloudflare's public always-pass Turnstile keys are supplied automatically, so no personal provider credentials or real email accounts are contacted.
+The command builds the Pages application, resets `.wrangler/e2e`, applies the committed D1 migrations to that local state, and starts a local Resend stub, API Worker, and Pages server. It always uses a local D1 simulation and never applies remote migrations. Cloudflare's public always-pass Turnstile keys are supplied automatically, so no personal provider credentials or real email accounts are contacted.
 
 To run the same journeys in Chromium, Firefox, and WebKit, install all browsers and use the broader local command:
 
@@ -96,7 +108,7 @@ Use same-site HTTPS custom subdomains for `PRODUCTION_API_URL` and `PRODUCTION_W
 
 Register `${PRODUCTION_API_URL}/api/auth/callback/google` as the production Google OAuth callback URL. Google requires an exact match, including the scheme, host, and path.
 
-On `main`, CI runs the dependency vulnerability gate, full repository check, and Chromium smoke suite in parallel. Deployment starts only after all three succeed, reuses the exact validated Worker artifact, validates production configuration, creates or reuses `dexera-db`, `dexera-storage`, `dexera-email`, `dexera-email-dlq`, and `dexera-web`, records a pre-migration D1 bookmark, applies migrations, and deploys the Worker and Pages app. Bounded production smoke checks must pass after each application deployment. Failed application releases automatically restore the prior Pages and Worker versions but never restore D1. Pull requests only run checks and cannot access the production environment or apply remote migrations. To change the waitlist state, update `PRODUCTION_WAITLIST_ENABLED` and dispatch the deployment workflow; the dispatch fails closed unless the current main commit has a successful CI run and retained Worker artifact. The frontend never overrides this Worker flag. See the [dependency security policy](docs/dependency-security.md) for automated updates, audit exceptions, and merge governance, and the [production recovery runbook](docs/production-recovery.md) for rollback, expand/contract migrations, and deliberate D1 Time Travel.
+On `main`, CI runs the dependency vulnerability gate, filtered workspace command matrix, full repository check, and Chromium smoke suite in parallel. Deployment starts only after they succeed, reuses the exact validated Worker artifact, validates production configuration, creates or reuses `dexera-db`, `dexera-email`, `dexera-email-dlq`, and `dexera-web`, records a pre-migration D1 bookmark, applies migrations, and deploys the Worker and Pages app. Bounded production smoke checks must pass after each application deployment. Failed application releases automatically restore the prior Pages and Worker versions but never restore D1. Pull requests only run checks and cannot access the production environment or apply remote migrations. To change the waitlist state, update `PRODUCTION_WAITLIST_ENABLED` and dispatch the deployment workflow; the dispatch fails closed unless the current main commit has a successful CI run and retained Worker artifact. The frontend never overrides this Worker flag. See the [dependency security policy](docs/dependency-security.md) for automated updates, audit exceptions, and merge governance, and the [production recovery runbook](docs/production-recovery.md) for rollback, expand/contract migrations, and deliberate D1 Time Travel.
 
 ## Production observability
 

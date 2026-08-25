@@ -65,7 +65,7 @@ describe("application API", () => {
     ).rejects.toEqual(new ApiError("request_failed", 502));
   });
 
-  it("keeps credentials and propagates AbortSignal through Hono RPC", async () => {
+  it("keeps credentials and propagates AbortSignal through the API client", async () => {
     const controller = new AbortController();
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
@@ -73,10 +73,13 @@ describe("application API", () => {
 
     await applicationApi.getAccessConfig(controller.signal);
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:8787/access/config",
-      expect.objectContaining({ credentials: "include", signal: controller.signal }),
-    );
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("http://localhost:8787/access/config");
+    expect(init).toEqual({
+      credentials: "include",
+      method: "GET",
+      signal: controller.signal,
+    });
   });
 
   it("keeps invitation tokens and email filters out of request URLs", async () => {
@@ -94,7 +97,11 @@ describe("application API", () => {
     const [waitlistUrl, waitlistInit] = fetchMock.mock.calls[1]!;
     expect(String(inspectionUrl)).not.toContain(invitationToken);
     expect(inspectionInit).toEqual(
-      expect.objectContaining({ method: "POST", body: JSON.stringify({ token: invitationToken }) }),
+      expect.objectContaining({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: invitationToken }),
+      }),
     );
     expect(String(waitlistUrl)).not.toContain(email);
     expect(waitlistInit).toEqual(
@@ -103,6 +110,23 @@ describe("application API", () => {
         body: JSON.stringify({ search: email, limit: "25" }),
       }),
     );
+  });
+
+  it("encodes path parameters and sends typed JSON mutations", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json({ success: true }));
+
+    await applicationApi.updateUserAccess("member/with space", { status: "revoked" });
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("http://localhost:8787/admin/users/member%2Fwith%20space/access");
+    expect(init).toEqual({
+      body: JSON.stringify({ status: "revoked" }),
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      method: "PATCH",
+    });
   });
 
   it("runtime-validates every application API operation", async () => {

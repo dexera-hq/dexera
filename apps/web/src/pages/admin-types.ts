@@ -9,12 +9,6 @@ export type WaitlistRow = Pick<
   AdminWaitlistRow,
   "id" | "email" | "status" | "locale" | "createdAt" | "invitation" | "user"
 >;
-export type WaitlistResponse = {
-  items: WaitlistRow[];
-  counts: Partial<Record<Status, number>>;
-  nextCursor: string | null;
-};
-
 export const adminActionKinds = [
   "invite",
   "reject",

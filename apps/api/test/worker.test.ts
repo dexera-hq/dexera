@@ -181,12 +181,7 @@ describe("API worker", () => {
     expect(authResults[10]?.success).toBe(false);
   });
 
-  it("has isolated D1 and R2 bindings", async () => {
+  it("has an isolated D1 binding", async () => {
     await expect(env.DB.prepare("SELECT 1 AS ok").first()).resolves.toEqual({ ok: 1 });
-    const key = "tests/storage.txt";
-    await env.STORAGE.put(key, "ready");
-    await expect(env.STORAGE.get(key).then((object) => object?.text())).resolves.toBe("ready");
-    await env.STORAGE.delete(key);
-    expect(await env.STORAGE.get(key)).toBeNull();
   });
 });
