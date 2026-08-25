@@ -54,8 +54,7 @@ describe("email registration", () => {
     expect(response.status).toBe(200);
     expect(
       vi.mocked(fetch).mock.calls.some(([input]) => {
-        const url =
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const url = new Request(input).url;
         return url.startsWith("https://api.resend.com/");
       }),
     ).toBe(false);

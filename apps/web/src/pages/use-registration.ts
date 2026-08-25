@@ -1,5 +1,5 @@
 import { INVITATION_TOKEN_HEADER } from "@dexera/contracts";
-import { type FormEvent, useEffect } from "react";
+import { useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { humanizeAuthError } from "@/lib/errors";
@@ -34,12 +34,14 @@ export function useRegistration() {
     const errorURL = new URL(localizeHref("/register"), origin);
     if (invitationToken) errorURL.searchParams.set("invite", invitationToken);
     try {
+      const locale = getLocale();
+      const additionalData = invitationToken ? { locale, invitationToken } : { locale };
       const result = await requests.startGoogle({
         provider: "google",
         requestSignUp: true,
         callbackURL: new URL(localizeHref("/"), origin).href,
         errorCallbackURL: errorURL.href,
-        additionalData: { locale: getLocale(), ...(invitationToken ? { invitationToken } : {}) },
+        additionalData,
       });
       if (!result.error) return;
       form.setGoogleState("error");
@@ -50,8 +52,7 @@ export function useRegistration() {
     }
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit() {
     const nextErrors = validateRegistration(form);
     form.setErrors(nextErrors);
     form.setMessage(form.turnstileToken ? "" : m.error_security_required());

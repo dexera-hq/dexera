@@ -1,0 +1,16 @@
+{
+  "budgets": {
+    "css": { "gzipBytes": 15360, "rawBytes": 84992 },
+    "fonts": { "rawBytes": 160768 },
+    "images": { "rawBytes": 966656 },
+    "javascript.entry": { "gzipBytes": 4096, "rawBytes": 11264 },
+    "javascript.shared": { "gzipBytes": 121856, "rawBytes": 388096 },
+    "route.admin": { "gzipBytes": 276480, "rawBytes": 860160 },
+    "route.auth": { "gzipBytes": 219136, "rawBytes": 664576 },
+    "route.landing": { "gzipBytes": 189440, "rawBytes": 589824 },
+    "route.member": { "gzipBytes": 240640, "rawBytes": 741376 },
+    "route.public": { "gzipBytes": 198656, "rawBytes": 612352 },
+    "video.landscape": { "rawBytes": 4948992 },
+    "video.portrait": { "rawBytes": 1433600 }
+  }
+}

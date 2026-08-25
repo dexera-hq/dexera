@@ -2,6 +2,7 @@ import {
   accessRoles,
   accessStatuses,
   INVITATION_TOKEN_HEADER,
+  localeSchema,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   supportedLocales,
@@ -11,9 +12,11 @@ import { normalizeLocale } from "@dexera/localization";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
+import { z } from "zod";
 
 import { createRegistrationAccess } from "./auth-registration";
 import { passwordResetEmail, verificationEmail } from "./email";
+import type { EmailBindings } from "./email-config";
 import type { DeferTask } from "./observability";
 
 export type AuthBindings = {
@@ -33,6 +36,14 @@ export type AuthBindings = {
 
 export type AuthFailureReporter = (errorClass: string) => void;
 
+const authUserLocaleSchema = z.object({ locale: localeSchema.optional() });
+type AuthUserInput = { email: string };
+
+function localeFromAuthUser(user: AuthUserInput) {
+  const result = authUserLocaleSchema.safeParse(user);
+  return normalizeLocale(result.success ? result.data.locale : undefined);
+}
+
 function betterAuthProviderErrorClass(message: string) {
   if (message === "") return "ProviderRequestError";
   if (message === "Unable to get user info") return "ProviderResponseError";
@@ -47,13 +58,13 @@ export function createAuth(
   requestId: string,
 ) {
   const registration = createRegistrationAccess(bindings, db);
-  const emailBindings = {
+  const emailBindings: EmailBindings = {
     RESEND_API_KEY: bindings.RESEND_API_KEY,
     RESEND_FROM: bindings.RESEND_FROM,
     WEB_ORIGIN: bindings.WEB_ORIGIN,
     EMAIL_QUEUE: bindings.EMAIL_QUEUE,
-    ...(bindings.RESEND_API_URL ? { RESEND_API_URL: bindings.RESEND_API_URL } : {}),
   };
+  if (bindings.RESEND_API_URL) emailBindings.RESEND_API_URL = bindings.RESEND_API_URL;
 
   return betterAuth({
     appName: "Dexera",
@@ -122,7 +133,7 @@ export function createAuth(
       autoSignInAfterVerification: true,
       async sendVerificationEmail({ user, url, token }) {
         if (user.emailVerified) return;
-        const locale = normalizeLocale((user as typeof user & { locale?: unknown }).locale);
+        const locale = localeFromAuthUser(user);
         defer(verificationEmail(emailBindings, user.email, url, token, locale, requestId), {
           provider: "cloudflare-queues",
         });
@@ -135,7 +146,7 @@ export function createAuth(
       maxPasswordLength: PASSWORD_MAX_LENGTH,
       revokeSessionsOnPasswordReset: true,
       async sendResetPassword({ user, url, token }) {
-        const locale = normalizeLocale((user as typeof user & { locale?: unknown }).locale);
+        const locale = localeFromAuthUser(user);
         defer(passwordResetEmail(emailBindings, user.email, url, token, locale, requestId), {
           provider: "cloudflare-queues",
         });

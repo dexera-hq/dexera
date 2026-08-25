@@ -3,18 +3,14 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WorkspaceLayout } from "./components/workspace-layout";
+import { AccessStateProvider, type AccessState } from "./lib/access-context";
 import { overwriteGetLocale } from "./paraglide/runtime.js";
+import { TestQueryProvider } from "./test/query";
 
-const useAccessMock = vi.hoisted(() => vi.fn());
-
-vi.mock("@/lib/access-context", () => ({ useAccess: useAccessMock }));
-vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
-vi.mock("@/components/workspace-sidebar", () => ({
-  WorkspaceSidebar: () => <aside aria-label="Workspace navigation" />,
-}));
+let accessState: AccessState;
 
 function mockUser(name: string, email = "member@example.com") {
-  useAccessMock.mockReturnValue({
+  accessState = {
     loading: false,
     waitlistEnabled: true,
     user: {
@@ -26,25 +22,42 @@ function mockUser(name: string, email = "member@example.com") {
       locale: "en",
     },
     refresh: vi.fn(),
-  });
+  };
 }
 
 function renderWorkspace(path = "/app") {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route element={<WorkspaceLayout />}>
-          <Route path="/app" element={<h1>Workspace home</h1>} />
-          <Route path="/app/admin" element={<h1>Workspace admin</h1>} />
-        </Route>
-      </Routes>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <AccessStateProvider value={accessState}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route element={<WorkspaceLayout />}>
+              <Route path="/app" element={<h1>Workspace home</h1>} />
+              <Route path="/app/admin" element={<h1>Workspace admin</h1>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </AccessStateProvider>
+    </TestQueryProvider>,
   );
 }
 
 describe("workspace topbar", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
     overwriteGetLocale(() => "en");
     mockUser("Marcel Kargul");
   });

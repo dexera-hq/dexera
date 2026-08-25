@@ -1,7 +1,9 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
+
+import { useMotionPreference } from "./motion-provider";
 
 export function AnimatedMessage({
   children,
@@ -14,7 +16,7 @@ export function AnimatedMessage({
   role: "alert" | "status";
   className?: string | undefined;
 }) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useMotionPreference();
 
   return (
     <AnimatePresence initial={false}>

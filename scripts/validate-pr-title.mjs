@@ -1,10 +1,13 @@
 import { pathToFileURL } from "node:url";
 
+import { z } from "zod";
+
 export const pullRequestTitlePattern =
   /^(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(?:\([a-z0-9][a-z0-9._/-]*\))?!?: [^\s](?:.*[^\s])?$/u;
 
 export function validatePullRequestTitle(title) {
-  if (typeof title !== "string" || !pullRequestTitlePattern.test(title)) {
+  const parsedTitle = z.string().safeParse(title);
+  if (!parsedTitle.success || !pullRequestTitlePattern.test(parsedTitle.data)) {
     throw new Error(
       "Pull request title must use Conventional Commit syntax, for example: feat(web): add export controls",
     );

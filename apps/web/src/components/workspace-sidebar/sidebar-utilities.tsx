@@ -10,7 +10,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useAccess } from "@/lib/access-context";
-import { authClient } from "@/lib/auth-client";
+import { useAuthenticationServices } from "@/lib/authentication-service";
 import { m } from "@/lib/i18n";
 import { clearPrivateQueries } from "@/lib/query-client";
 
@@ -24,7 +24,7 @@ function UtilityButton({ icon: Icon, label }: { icon: LucideIcon; label: string 
     <SidebarMenuItem>
       <SidebarMenuButton
         type="button"
-        tooltip={label}
+        tooltip={{ children: label }}
         aria-label={label}
         className={utilityButtonClass}
       >
@@ -36,12 +36,13 @@ function UtilityButton({ icon: Icon, label }: { icon: LucideIcon; label: string 
 }
 
 export function SidebarUtilities() {
+  const authentication = useAuthenticationServices();
   const queryClient = useQueryClient();
   const { user } = useAccess();
   const { setOpenMobile } = useSidebar();
   const location = useLocation();
   const [signingOut, setSigningOut] = useState(false);
-  const signOutMutation = useMutation({ mutationFn: () => authClient.signOut() });
+  const signOutMutation = useMutation({ mutationFn: () => authentication.signOut() });
 
   async function signOut() {
     if (signingOut) return;
@@ -61,7 +62,7 @@ export function SidebarUtilities() {
           <SidebarMenuButton
             asChild
             isActive={location.pathname === "/app/admin"}
-            tooltip={m.sidebar_access_admin()}
+            tooltip={{ children: m.sidebar_access_admin() }}
             aria-label={m.sidebar_access_admin()}
             className={`${utilityButtonClass} data-[active=true]:bg-white data-[active=true]:font-medium data-[active=true]:text-[#252c39]`}
           >
@@ -81,7 +82,7 @@ export function SidebarUtilities() {
       <SidebarMenuItem>
         <SidebarMenuButton
           type="button"
-          tooltip={m.common_sign_out()}
+          tooltip={{ children: m.common_sign_out() }}
           aria-label={m.common_sign_out()}
           disabled={signingOut}
           aria-busy={signingOut || undefined}

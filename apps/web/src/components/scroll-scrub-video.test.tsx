@@ -2,14 +2,8 @@ import { fireEvent, render, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MotionProvider } from "./motion-provider";
 import { ScrollScrubVideo } from "./scroll-scrub-video";
-
-const useReducedMotionMock = vi.hoisted(() => vi.fn(() => false));
-
-vi.mock("motion/react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("motion/react")>()),
-  useReducedMotion: useReducedMotionMock,
-}));
 
 const videoProps = {
   src: "/media/dexera-seedance.mp4",
@@ -56,7 +50,6 @@ function scrollPageTo(progress: number) {
 describe("ScrollScrubVideo", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    useReducedMotionMock.mockReturnValue(false);
     mockViewportWidth(true);
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
@@ -80,12 +73,12 @@ describe("ScrollScrubVideo", () => {
     expect(video).not.toHaveAttribute("controls");
     expect(video).not.toHaveAttribute("autoplay");
     expect(video).not.toHaveAttribute("loop");
+    expect(video).toHaveAttribute("preload", "metadata");
     expect(video.muted).toBe(true);
-    expect(container.querySelector("video source")).toHaveAttribute(
-      "src",
-      "/media/dexera-seedance.mp4",
-    );
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    expect(video).toHaveAttribute("src", "/media/dexera-seedance.mp4");
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    fireEvent.scroll(window);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
     await waitFor(() => expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled());
   });
 
@@ -125,16 +118,15 @@ describe("ScrollScrubVideo", () => {
     expect(video).not.toHaveAttribute("loop");
     expect(video).toHaveAttribute("playsinline");
     expect(video.muted).toBe(true);
-    expect(container.querySelector("video source")).toHaveAttribute(
-      "src",
-      "/media/dexera-seedance-portrait.mp4",
-    );
+    expect(video).toHaveAttribute("src", "/media/dexera-seedance-portrait.mp4");
     expect(video).toHaveAttribute("poster", "/media/dexera-seedance-portrait.jpg");
   });
 
   it("warms the decoder before pausing again", async () => {
     render(<ScrollScrubVideo {...videoProps} />);
 
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    fireEvent.touchStart(window);
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
     await waitFor(() =>
       expect(
@@ -144,8 +136,11 @@ describe("ScrollScrubVideo", () => {
   });
 
   it("shows a responsive still and no video for reduced motion", () => {
-    useReducedMotionMock.mockReturnValue(true);
-    const { container } = render(<ScrollScrubVideo {...videoProps} />);
+    const { container } = render(
+      <MotionProvider reducedMotion="always">
+        <ScrollScrubVideo {...videoProps} />
+      </MotionProvider>,
+    );
 
     expect(container.querySelector("video")).toBeNull();
     expect(

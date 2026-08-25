@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { consumeEmailJob, emailJob } from "./email-test-fixtures";
 
@@ -26,10 +27,9 @@ describe("email queue consumer", () => {
     );
 
     expect(result).toMatchObject({ ackAll: false, retryBatch: { retry: false } });
-    const payload = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
-      subject: string;
-      html: string;
-    };
+    const payload = z
+      .object({ subject: z.string(), html: z.string() })
+      .parse(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)));
     expect(payload.subject).toBe("Votre accès Dexera est prêt");
     expect(payload.html).toContain('<html lang="fr">');
     expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({

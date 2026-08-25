@@ -1,25 +1,38 @@
+import type { AdminWaitlistRow } from "@dexera/contracts";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApplicationServicesProvider } from "@/lib/application-services";
 import { overwriteGetLocale } from "@/paraglide/runtime.js";
+import { createTestApplicationServices } from "@/test/application-services";
 import { TestQueryProvider } from "@/test/query";
 
 import { AdminPage } from "./admin-page";
 
-const { createInvitationMock, getAdminWaitlistMock, inviteWaitlistEntryMock } = vi.hoisted(() => ({
-  createInvitationMock: vi.fn(),
-  getAdminWaitlistMock: vi.fn(),
-  inviteWaitlistEntryMock: vi.fn(),
-}));
-
-vi.mock("@/lib/api", () => ({
-  isCommittedEmailError: () => false,
-  applicationApi: {
-    createInvitation: createInvitationMock,
-    getAdminWaitlist: getAdminWaitlistMock,
-    inviteWaitlistEntry: inviteWaitlistEntryMock,
+const testServices = createTestApplicationServices();
+const createInvitationMock = testServices.api.createInvitation;
+const getAdminWaitlistMock = testServices.api.getAdminWaitlist;
+const inviteWaitlistEntryMock = testServices.api.inviteWaitlistEntry;
+const invitationResponse = {
+  success: true as const,
+  invitation: {
+    id: "invitation-id",
+    email: "member@example.com",
+    role: "member" as const,
+    locale: "en" as const,
+    expiresAt: "2026-08-30T12:00:00.000Z",
   },
-}));
+};
+
+function renderAdmin() {
+  return render(
+    <ApplicationServicesProvider services={testServices.services}>
+      <TestQueryProvider>
+        <AdminPage />
+      </TestQueryProvider>
+    </ApplicationServicesProvider>,
+  );
+}
 
 describe("AdminPage", () => {
   beforeEach(() => {
@@ -30,16 +43,12 @@ describe("AdminPage", () => {
       counts: { waiting: 2, invited: 1, accepted: 1, rejected: 0 },
       nextCursor: null,
     });
-    createInvitationMock.mockResolvedValue({ success: true });
-    inviteWaitlistEntryMock.mockResolvedValue({ success: true });
+    createInvitationMock.mockResolvedValue(invitationResponse);
+    inviteWaitlistEntryMock.mockResolvedValue(invitationResponse);
   });
 
   it("loads the Pencil summary and sends member-only direct invitations", async () => {
-    render(
-      <TestQueryProvider>
-        <AdminPage />
-      </TestQueryProvider>,
-    );
+    renderAdmin();
 
     expect(await screen.findByRole("button", { name: "4 Total" })).toBeVisible();
     fireEvent.change(screen.getByRole("textbox", { name: "Invite someone" }), {
@@ -59,11 +68,7 @@ describe("AdminPage", () => {
   });
 
   it("shows compact inline validation for an invalid invitation email", () => {
-    render(
-      <TestQueryProvider>
-        <AdminPage />
-      </TestQueryProvider>,
-    );
+    renderAdmin();
 
     fireEvent.submit(screen.getByRole("textbox", { name: "Invite someone" }).closest("form")!);
 
@@ -82,6 +87,11 @@ describe("AdminPage", () => {
         status: "waiting",
         locale: "en",
         createdAt: "2026-08-20T10:00:00.000Z",
+        updatedAt: "2026-08-20T10:00:00.000Z",
+        invitedAt: null,
+        acceptedAt: null,
+        rejectedAt: null,
+        actedByUserId: null,
         invitation: null,
         user: null,
       },
@@ -91,23 +101,24 @@ describe("AdminPage", () => {
         status: "rejected",
         locale: "en",
         createdAt: "2026-08-19T10:00:00.000Z",
+        updatedAt: "2026-08-19T10:00:00.000Z",
+        invitedAt: null,
+        acceptedAt: null,
+        rejectedAt: "2026-08-19T11:00:00.000Z",
+        actedByUserId: "admin-1",
         invitation: null,
         user: null,
       },
-    ];
+    ] satisfies AdminWaitlistRow[];
     getAdminWaitlistMock.mockResolvedValue({
       items,
       counts: { waiting: 1, rejected: 1 },
       nextCursor: null,
     });
     inviteWaitlistEntryMock.mockImplementation((id: string) =>
-      id === "rejected" ? Promise.reject(new Error("failed")) : Promise.resolve({ success: true }),
+      id === "rejected" ? Promise.reject(new Error("failed")) : Promise.resolve(invitationResponse),
     );
-    render(
-      <TestQueryProvider>
-        <AdminPage />
-      </TestQueryProvider>,
-    );
+    renderAdmin();
 
     await screen.findByText("waiting@example.com");
     fireEvent.click(screen.getByRole("checkbox", { name: "Select all visible rows" }));

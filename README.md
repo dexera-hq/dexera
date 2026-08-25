@@ -55,6 +55,10 @@ The isolated defaults are API port `8788`, Pages port `4173`, and provider-stub 
 E2E_API_PORT=9788 E2E_WEB_PORT=5174 E2E_PROVIDER_PORT=9790 pnpm test:e2e
 ```
 
+Coverage, automated accessibility, production asset budgets, manual accessibility review, and
+Cloudflare Core Web Vitals operations are documented in
+[the frontend quality runbook](docs/frontend-quality.md).
+
 Generate schema migrations with a descriptive lowercase `snake_case` name:
 
 ```sh

@@ -1,8 +1,7 @@
 import {
   invitationInspectionInputSchema,
+  accessUserSchema,
   waitlistInputSchema,
-  type AccessRole,
-  type AccessStatus,
 } from "@dexera/contracts";
 import { eq, waitlistEntry } from "@dexera/db";
 import { preferredLocale } from "@dexera/localization";
@@ -48,20 +47,27 @@ export const publicRoutes = new Hono<AppEnv>()
   .get("/access/me", async (context) => {
     const session = await getSession(context.get("auth"), context.req.raw);
     if (!session) return context.json({ session: null } as const);
-    const currentUser = session.user as typeof session.user & {
-      role: AccessRole;
-      accessStatus: AccessStatus;
-      locale: "en" | "fr";
-    };
+    const currentUser = accessUserSchema.safeParse(session.user);
+    if (!currentUser.success) {
+      logFailure({
+        event: "request.failed",
+        requestId: context.get("requestId"),
+        method: context.req.method,
+        route: "/access/me",
+        status: 503,
+        errorClass: "SessionValidationError",
+      });
+      return context.json({ error: "service_unavailable" } as const, 503);
+    }
     return context.json({
       session: {
         user: {
-          id: currentUser.id,
-          name: currentUser.name,
-          email: currentUser.email,
-          role: currentUser.role,
-          accessStatus: currentUser.accessStatus,
-          locale: currentUser.locale,
+          id: currentUser.data.id,
+          name: currentUser.data.name,
+          email: currentUser.data.email,
+          role: currentUser.data.role,
+          accessStatus: currentUser.data.accessStatus,
+          locale: currentUser.data.locale,
         },
       },
     });
