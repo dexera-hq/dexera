@@ -30,6 +30,16 @@ describe("coverage gate configuration", () => {
     assert.match(web, /src\/paraglide\/\*\*/u);
   });
 
+  it("assigns each cached coverage task its own report directory", async () => {
+    const turbo = JSON.parse(await source("turbo.json"));
+
+    for (const suite of ["api", "contracts", "localization", "web"]) {
+      assert.deepEqual(turbo.tasks[`@dexera/${suite}#coverage`].outputs, [
+        `../../coverage/${suite}/**`,
+      ]);
+    }
+  });
+
   it("keeps critical security, validation, and contract floors meaningful", async () => {
     const [api, web, contracts] = await Promise.all([
       source("apps/api/vitest.config.ts"),
