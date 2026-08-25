@@ -21,6 +21,10 @@ export class UserRecords {
     private readonly waitlist: WaitlistRecords,
   ) {}
 
+  private clientIp() {
+    return `2001:db8:${this.registry.namespace.slice(0, 4)}:${this.registry.namespace.slice(4)}::`;
+  }
+
   async create({
     email = this.registry.email("user"),
     locale = "en",
@@ -37,6 +41,7 @@ export class UserRecords {
     const invitation = await this.waitlist.createInvitation({ email, locale });
     const response = await this.request.post(`${apiOrigin}/api/auth/sign-up/email`, {
       headers: {
+        "cf-connecting-ip": this.clientIp(),
         origin: webOrigin,
         "x-dexera-invite-token": invitation.token,
         "x-turnstile-token": "e2e-turnstile-token",
@@ -68,7 +73,7 @@ export class UserRecords {
   async signIn(user: Pick<UserFixture, "email" | "password">): Promise<StorageState> {
     const context = await playwrightRequest.newContext({
       baseURL: apiOrigin,
-      extraHTTPHeaders: { origin: webOrigin },
+      extraHTTPHeaders: { "cf-connecting-ip": this.clientIp(), origin: webOrigin },
     });
     try {
       const response = await context.post("/api/auth/sign-in/email", {

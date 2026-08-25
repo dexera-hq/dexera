@@ -81,6 +81,7 @@ function assertSecurityHeaders(check, response, requestId) {
     response.headers.get("x-content-type-options") !== "nosniff" ||
     response.headers.get("x-frame-options") !== "DENY" ||
     !policy.includes(`connect-src 'self' ${PRODUCTION_API_ORIGIN}`) ||
+    !policy.includes("https://static.cloudflareinsights.com/beacon.min.js") ||
     !policy.includes("frame-ancestors 'none'")
   ) {
     failure(check, response, requestId);
@@ -171,7 +172,11 @@ async function checkStaticShell(fetchImpl) {
   }
   assertSecurityHeaders(check, response, requestId);
   const body = await responseText(check, response, requestId, 2_097_152);
-  if (!body.includes('<div id="root"></div>') || !body.includes('<script type="module"')) {
+  if (
+    !body.includes('<div id="root"></div>') ||
+    !body.includes('<script type="module"') ||
+    !body.includes('src="https://static.cloudflareinsights.com/beacon.min.js"')
+  ) {
     failure(check, response, requestId);
   }
 }

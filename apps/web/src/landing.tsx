@@ -1,22 +1,16 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { StrictMode } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import { MotionProvider } from "./components/motion-provider";
+import { QueryDevtools } from "./components/query-devtools";
 import { accessSessionQueryOptions } from "./lib/access-queries";
 import { getLocale, localizeHref } from "./lib/i18n";
 import { createQueryClient } from "./lib/query-client";
 import { WaitlistPage } from "./pages/waitlist-page";
 
-import "@fontsource/barlow-condensed/700.css";
-import "@fontsource/barlow-condensed/800.css";
-import "@fontsource-variable/geist";
-import "@fontsource-variable/inter";
-
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/ibm-plex-mono/600.css";
+import "./fonts.css";
 import "./styles.css";
 
 const root = document.querySelector<HTMLDivElement>("#root");
@@ -47,7 +41,7 @@ if (destination) {
             <WaitlistPage />
           </MotionProvider>
         </BrowserRouter>
-        <ReactQueryDevtools initialIsOpen={false} />
+        <QueryDevtools />
       </QueryClientProvider>
     </StrictMode>,
   );

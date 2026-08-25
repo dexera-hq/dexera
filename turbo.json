@@ -46,6 +46,15 @@
     "test": {
       "outputs": []
     },
+    "coverage": {
+      "outputs": ["$TURBO_ROOT$/coverage/**"]
+    },
+    "@dexera/api#coverage": {
+      "dependsOn": ["i18n:compile"]
+    },
+    "@dexera/web#coverage": {
+      "dependsOn": ["i18n:compile"]
+    },
     "@dexera/api#test": {
       "dependsOn": ["i18n:compile"],
       "outputs": []

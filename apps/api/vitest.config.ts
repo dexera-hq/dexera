@@ -10,7 +10,28 @@ const migrationsPath = resolve(
 );
 
 export default defineConfig({
-  test: { setupFiles: ["./test/setup.ts"] },
+  test: {
+    setupFiles: ["./test/setup.ts"],
+    coverage: {
+      provider: "istanbul",
+      include: ["src/**/*.ts", "../../packages/db/src/**/*.ts"],
+      exclude: ["src/paraglide/**", "src/env.ts", "src/email.ts"],
+      reportsDirectory: "../../coverage/api",
+      reporter: ["text-summary", "json-summary"],
+      thresholds: {
+        lines: 80.69,
+        functions: 83.16,
+        branches: 74.33,
+        statements: 78.05,
+        "src/{access,http,turnstile}.ts": {
+          lines: 90,
+          functions: 90,
+          branches: 85,
+          statements: 90,
+        },
+      },
+    },
+  },
   plugins: [
     cloudflareTest(async () => ({
       wrangler: { configPath: "./wrangler.jsonc" },
