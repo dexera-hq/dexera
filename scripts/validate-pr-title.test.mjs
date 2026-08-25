@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 
 import { validatePullRequestTitle } from "./validate-pr-title.mjs";
@@ -20,6 +21,8 @@ describe("pull request title policy", () => {
   it("rejects missing, unsupported, or malformed titles", () => {
     for (const title of [
       undefined,
+      null,
+      42,
       "Add export controls",
       "feature(web): add export controls",
       "feat(): add export controls",
@@ -31,5 +34,16 @@ describe("pull request title policy", () => {
     ]) {
       assert.throws(() => validatePullRequestTitle(title), /Conventional Commit/u);
     }
+  });
+
+  it("uses only Node.js built-ins so the trusted workflow needs no install step", async () => {
+    const source = await readFile(new URL("./validate-pr-title.mjs", import.meta.url), "utf8");
+    const imports = [...source.matchAll(/from "([^"]+)"/gu)].map((match) => match[1]);
+
+    assert.ok(imports.length > 0);
+    assert.equal(
+      imports.every((specifier) => specifier.startsWith("node:")),
+      true,
+    );
   });
 });

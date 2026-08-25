@@ -47,13 +47,21 @@
       "outputs": []
     },
     "coverage": {
-      "outputs": ["$TURBO_ROOT$/coverage/**"]
+      "outputs": []
     },
     "@dexera/api#coverage": {
-      "dependsOn": ["i18n:compile"]
+      "dependsOn": ["i18n:compile"],
+      "outputs": ["../../coverage/api/**"]
+    },
+    "@dexera/contracts#coverage": {
+      "outputs": ["../../coverage/contracts/**"]
+    },
+    "@dexera/localization#coverage": {
+      "outputs": ["../../coverage/localization/**"]
     },
     "@dexera/web#coverage": {
-      "dependsOn": ["i18n:compile"]
+      "dependsOn": ["i18n:compile"],
+      "outputs": ["../../coverage/web/**"]
     },
     "@dexera/api#test": {
       "dependsOn": ["i18n:compile"],
