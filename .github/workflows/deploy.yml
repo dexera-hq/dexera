@@ -92,9 +92,10 @@ jobs:
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
       VALIDATED_SHA: ${{ needs.authorize.outputs.validated-sha }}
-      DEPLOYMENT_STATE_PATH: ${{ runner.temp }}/dexera-production-recovery.json
       WRANGLER_LOG_SANITIZE: "true"
     steps:
+      - name: Configure deployment state path
+        run: echo "DEPLOYMENT_STATE_PATH=$RUNNER_TEMP/dexera-production-recovery.json" >> "$GITHUB_ENV"
       - name: Check out repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
