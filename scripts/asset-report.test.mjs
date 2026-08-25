@@ -4,12 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 
-import {
-  collectManifestGraph,
-  createAssetReport,
-  enforceBudgets,
-  recommendedBudget,
-} from "../apps/web/scripts/check-assets.mjs";
+import { enforceBudgets, recommendedBudget } from "../apps/web/scripts/asset-budgets.mjs";
+import { collectManifestGraph, createAssetReport } from "../apps/web/scripts/asset-report.mjs";
 
 const temporaryDirectories = [];
 
