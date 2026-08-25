@@ -106,12 +106,14 @@ describe("HTTP boundary helpers", () => {
   it("normalizes only validation HTTP exceptions", () => {
     const json = vi.fn((body, status) => Response.json(body, { status }));
     const handler = jsonValidationError("invalid_email");
-    const response = handler(new HTTPException(400), { json } as never);
+    // SAFETY: The handler only uses Hono's `json` method, which this focused test double provides.
+    const context = { json } as never;
+    const response = handler(new HTTPException(400), context);
 
     expect(json).toHaveBeenCalledWith({ error: "invalid_email" }, 400);
     expect(response).toBeInstanceOf(Response);
-    expect(() => handler(new TypeError("failure"), { json } as never)).toThrow(TypeError);
-    expect(() => handler(new HTTPException(401), { json } as never)).toThrow(HTTPException);
+    expect(() => handler(new TypeError("failure"), context)).toThrow(TypeError);
+    expect(() => handler(new HTTPException(401), context)).toThrow(HTTPException);
   });
 
   it("delegates session loading and recognizes active administrators", async () => {
@@ -119,15 +121,22 @@ describe("HTTP boundary helpers", () => {
     const auth = { api: { getSession: getSessionMock } };
     const incoming = request({ authorization: "Bearer test" });
 
-    await expect(getSession(auth as never, incoming)).resolves.toBeNull();
+    await expect(getSession(auth, incoming)).resolves.toBeNull();
     expect(getSessionMock).toHaveBeenCalledWith({ headers: incoming.headers });
     expect(isAdminSession(null)).toBe(false);
-    expect(isAdminSession({ user: { role: "member", accessStatus: "active" } } as never)).toBe(
+    expect(isAdminSession({ user: { role: "admin", accessStatus: "active" } })).toBe(false);
+    const user = {
+      id: "member-1",
+      name: "Member",
+      email: "member@example.com",
+      locale: "en" as const,
+    };
+    expect(isAdminSession({ user: { ...user, role: "member", accessStatus: "active" } })).toBe(
       false,
     );
-    expect(isAdminSession({ user: { role: "admin", accessStatus: "revoked" } } as never)).toBe(
+    expect(isAdminSession({ user: { ...user, role: "admin", accessStatus: "revoked" } })).toBe(
       false,
     );
-    expect(isAdminSession({ user: { role: "admin", accessStatus: "active" } } as never)).toBe(true);
+    expect(isAdminSession({ user: { ...user, role: "admin", accessStatus: "active" } })).toBe(true);
   });
 });

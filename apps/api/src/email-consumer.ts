@@ -51,7 +51,7 @@ export async function sendEmail(bindings: EmailDeliveryBindings, message: EmailM
   if (!response.ok) {
     let retryableConflict = true;
     if (response.status === 409) {
-      let payload: unknown;
+      let payload;
       try {
         payload = await response.json();
       } catch {
@@ -72,7 +72,7 @@ export async function sendEmail(bindings: EmailDeliveryBindings, message: EmailM
     );
   }
 
-  let payload: unknown;
+  let payload;
   try {
     payload = await response.json();
   } catch {

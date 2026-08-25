@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { fetchAccessConfigMock } = vi.hoisted(() => ({ fetchAccessConfigMock: vi.fn() }));
+import { createLocalizedPagesHandler } from "./[locale]";
 
-vi.mock("./access-config", () => ({ fetchAccessConfig: fetchAccessConfigMock }));
+const fetchAccessConfigMock = vi.fn();
+const onRequest = createLocalizedPagesHandler({ fetchAccessConfig: fetchAccessConfigMock });
 
-import { onRequest } from "./[locale]";
+function binding(response = new Response()) {
+  return { fetch: vi.fn().mockResolvedValue(response) } satisfies Pick<Fetcher, "fetch">;
+}
 
 afterEach(() => {
   fetchAccessConfigMock.mockReset();
@@ -19,9 +22,9 @@ describe("localized Pages function", () => {
 
     const response = await onRequest({
       env: {
-        API: { fetch: vi.fn() } as unknown as Fetcher,
+        API: binding(),
         API_ORIGIN: invalidOrigin,
-        ASSETS: { fetch: vi.fn() } as unknown as Fetcher,
+        ASSETS: binding(),
       },
       params: { locale: "en" },
       request: new Request("https://usedexera.com/en", {
@@ -43,9 +46,9 @@ describe("localized Pages function", () => {
 
     const response = await onRequest({
       env: {
-        API: { fetch: vi.fn() } as unknown as Fetcher,
+        API: binding(),
         API_ORIGIN: "https://api.usedexera.com",
-        ASSETS: { fetch: vi.fn() } as unknown as Fetcher,
+        ASSETS: binding(),
       },
       params: { locale: "en" },
       request: new Request("https://example.com/en", {
@@ -76,9 +79,9 @@ describe("localized Pages function", () => {
 
     const response = await onRequest({
       env: {
-        API: { fetch: vi.fn() } as unknown as Fetcher,
+        API: binding(),
         API_ORIGIN: "https://api.usedexera.com",
-        ASSETS: { fetch: vi.fn() } as unknown as Fetcher,
+        ASSETS: binding(),
       },
       params: { locale: "fr" },
       request: new Request("https://usedexera.com/fr"),
@@ -94,9 +97,9 @@ describe("localized Pages function", () => {
 
     const response = await onRequest({
       env: {
-        API: { fetch: vi.fn() } as unknown as Fetcher,
+        API: binding(),
         API_ORIGIN: "https://api.usedexera.com",
-        ASSETS: { fetch: vi.fn() } as unknown as Fetcher,
+        ASSETS: binding(),
       },
       params: { locale: "en" },
       request: new Request("https://usedexera.com/en"),
@@ -110,9 +113,9 @@ describe("localized Pages function", () => {
     const assets = { fetch: vi.fn().mockResolvedValue(new Response("asset")) };
     const response = await onRequest({
       env: {
-        API: { fetch: vi.fn() } as unknown as Fetcher,
+        API: binding(),
         API_ORIGIN: "https://api.usedexera.com",
-        ASSETS: assets as unknown as Fetcher,
+        ASSETS: assets,
       },
       params: { locale: "media" },
       request: new Request("https://usedexera.com/media"),

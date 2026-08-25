@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import worker, { type Bindings } from "../src";
+import { workerConfigurationFrom } from "../src/configuration";
 import { mockExternalServices, workerFetch } from "./helpers";
 
 describe("API worker", () => {
@@ -30,18 +31,15 @@ describe("API worker", () => {
   it("fails readiness closed without leaking database errors", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const requestId = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
+    const prepare = vi.spyOn(env.DB, "prepare").mockImplementation(() => {
+      throw new Error("customer@example.com database-secret");
+    });
     const response = await worker.request(
       "/ready",
       { headers: { "x-request-id": requestId } },
-      {
-        ...env,
-        DB: {
-          prepare() {
-            throw new Error("customer@example.com database-secret");
-          },
-        } as unknown as D1Database,
-      },
+      env,
     );
+    prepare.mockRestore();
 
     expect(response.status).toBe(503);
     expect(response.headers.get("x-request-id")).toBe(requestId);
@@ -56,7 +54,7 @@ describe("API worker", () => {
       ...env,
       BETTER_AUTH_SECRET: secret,
       WAITLIST_ENABLED: "sometimes",
-    } as Bindings);
+    } satisfies Bindings);
 
     expect(response.status).toBe(503);
     expect(response.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/u);
@@ -70,6 +68,12 @@ describe("API worker", () => {
       }),
     );
     expect(JSON.stringify(consoleError.mock.calls)).not.toContain(secret);
+  });
+
+  it("retains an explicit Resend API override in runtime configuration", () => {
+    expect(workerConfigurationFrom({ RESEND_API_URL: "http://127.0.0.1:8790" })).toMatchObject({
+      RESEND_API_URL: "http://127.0.0.1:8790",
+    });
   });
 
   it("propagates valid request IDs and replaces malformed values", async () => {

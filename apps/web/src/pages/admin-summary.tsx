@@ -28,8 +28,10 @@ export function AdminSummary({
       className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
     >
       {summaryStatuses.map((item) => {
-        const count = item.status === "all" ? total : (counts[item.status as Status] ?? 0);
-        const label = item.status === "all" ? m.admin_total() : statusFilterLabel(item.status);
+        const selectedStatus = item.status;
+        const count = selectedStatus === "all" ? total : (counts[selectedStatus] ?? 0);
+        const label =
+          selectedStatus === "all" ? m.admin_total() : statusFilterLabel(selectedStatus);
 
         return (
           <Button

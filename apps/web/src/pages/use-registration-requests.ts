@@ -1,33 +1,35 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { applicationApi } from "@/lib/api";
-import { authClient, authClientWithoutRedirect } from "@/lib/auth-client";
+import { useApplicationApi } from "@/lib/application-api-service";
+import { useAuthenticationServices } from "@/lib/authentication-service";
 import { refreshAccessSession, resetAdminWaitlist } from "@/lib/query-client";
 import { queryKeys } from "@/lib/query-keys";
 
 export function useRegistrationRequests(invitationToken: string) {
+  const api = useApplicationApi();
+  const authentication = useAuthenticationServices();
   const queryClient = useQueryClient();
   const invitationQuery = useQuery({
     queryKey: queryKeys.invitations.inspect(invitationToken),
-    queryFn: ({ signal }) => applicationApi.inspectInvitation(invitationToken, signal),
+    queryFn: ({ signal }) => api.inspectInvitation(invitationToken, signal),
     enabled: Boolean(invitationToken),
   });
   const googleMutation = useMutation({
-    mutationFn: (input: Parameters<typeof authClient.signIn.social>[0]) =>
-      authClient.signIn.social(input),
+    mutationFn: (input: Parameters<typeof authentication.signInSocial>[0]) =>
+      authentication.signInSocial(input),
   });
   const signUpMutation = useMutation({
     mutationFn: ({
       input,
       options,
     }: {
-      input: Parameters<typeof authClient.signUp.email>[0];
-      options: Parameters<typeof authClient.signUp.email>[1];
-    }) => authClient.signUp.email(input, options),
+      input: Parameters<typeof authentication.signUpEmail>[0];
+      options: Parameters<typeof authentication.signUpEmail>[1];
+    }) => authentication.signUpEmail(input, options),
   });
   const signInMutation = useMutation({
-    mutationFn: (input: Parameters<typeof authClientWithoutRedirect.signIn.email>[0]) =>
-      authClientWithoutRedirect.signIn.email(input),
+    mutationFn: (input: Parameters<typeof authentication.signInEmail>[0]) =>
+      authentication.signInEmail(input),
   });
 
   const invitation = invitationToken
@@ -43,7 +45,7 @@ export function useRegistrationRequests(invitationToken: string) {
     signUp: signUpMutation.mutateAsync,
     signIn: signInMutation.mutateAsync,
     async completeRegistration(authenticated: boolean) {
-      if (authenticated) await refreshAccessSession(queryClient);
+      if (authenticated) await refreshAccessSession(queryClient, api);
       await resetAdminWaitlist(queryClient);
     },
   };

@@ -2,23 +2,16 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createTestApplicationServices } from "@/test/application-services";
 import { createTestQueryClient } from "@/test/query";
 
 import { AccessProvider, useAccess } from "./access-context";
 import { accessSessionQueryOptions } from "./access-queries";
+import { ApplicationServicesProvider } from "./application-services";
 
-const { getAccessConfigMock, getAccessSessionMock } = vi.hoisted(() => ({
-  getAccessConfigMock: vi.fn(),
-  getAccessSessionMock: vi.fn(),
-}));
-
-vi.mock("./api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./api")>()),
-  applicationApi: {
-    getAccessConfig: getAccessConfigMock,
-    getAccessSession: getAccessSessionMock,
-  },
-}));
+const testServices = createTestApplicationServices();
+const getAccessConfigMock = testServices.api.getAccessConfig;
+const getAccessSessionMock = testServices.api.getAccessSession;
 
 function AccessProbe() {
   const access = useAccess();
@@ -48,14 +41,16 @@ describe("AccessProvider", () => {
         },
       },
     });
-    await queryClient.fetchQuery(accessSessionQueryOptions());
+    await queryClient.fetchQuery(accessSessionQueryOptions(testServices.api));
 
     render(
-      <QueryClientProvider client={queryClient}>
-        <AccessProvider>
-          <AccessProbe />
-        </AccessProvider>
-      </QueryClientProvider>,
+      <ApplicationServicesProvider services={testServices.services}>
+        <QueryClientProvider client={queryClient}>
+          <AccessProvider>
+            <AccessProbe />
+          </AccessProvider>
+        </QueryClientProvider>
+      </ApplicationServicesProvider>,
     );
 
     await waitFor(() => expect(screen.getByText("ready:member@example.com:false")).toBeVisible());

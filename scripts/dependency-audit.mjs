@@ -2,6 +2,8 @@ import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
+import { z } from "zod";
+
 const exceptionFile = new URL("../.github/dependency-audit-exceptions.json", import.meta.url);
 const maximumExceptionDays = 30;
 const severityRanks = new Map([
@@ -11,9 +13,11 @@ const severityRanks = new Map([
   ["high", 3],
   ["critical", 4],
 ]);
+const recordSchema = z.record(z.string(), z.unknown());
+const nonemptyStringSchema = z.string().trim().min(1);
 
 function isObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  return recordSchema.safeParse(value).success;
 }
 
 function calendarDay(value, field) {
@@ -35,7 +39,7 @@ function validateException(exception, todayDay) {
   const fields = ["ghsaId", "package", "owner", "rationale", "approvedOn", "expiresOn"];
   if (
     Object.keys(exception).length !== fields.length ||
-    !fields.every((field) => typeof exception[field] === "string" && exception[field].trim())
+    !fields.every((field) => nonemptyStringSchema.safeParse(exception[field]).success)
   ) {
     throw new Error(
       `Audit exceptions require exactly these non-empty fields: ${fields.join(", ")}`,
@@ -104,10 +108,9 @@ export function evaluateAuditReport(report, exceptions, today = new Date()) {
   for (const advisory of Object.values(report.advisories)) {
     if (
       !isObject(advisory) ||
-      typeof advisory.module_name !== "string" ||
-      !advisory.module_name ||
-      typeof advisory.severity !== "string" ||
-      typeof advisory.github_advisory_id !== "string" ||
+      !nonemptyStringSchema.safeParse(advisory.module_name).success ||
+      !z.string().safeParse(advisory.severity).success ||
+      !z.string().safeParse(advisory.github_advisory_id).success ||
       !/^GHSA-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}$/u.test(
         advisory.github_advisory_id,
       ) ||

@@ -18,28 +18,24 @@ import { CollapsibleMarketsSection } from "./collapsible-markets-section";
 import type { SidebarDestination } from "./sidebar-destination-menu";
 import { SidebarNavigationSection } from "./sidebar-navigation-section";
 
-function navigationGroups(): {
-  discover: SidebarDestination[];
-  track: SidebarDestination[];
-  markets: SidebarDestination[];
-} {
+function navigationGroups() {
   return {
     discover: [
       { icon: Activity, label: m.sidebar_market_pulse() },
       { icon: Flame, label: m.sidebar_trending_now(), badge: "24" },
       { icon: Newspaper, label: m.sidebar_market_news() },
-    ],
+    ] satisfies SidebarDestination[],
     track: [
       { icon: Star, label: m.sidebar_watchlists(), badge: "12" },
       { icon: Bell, label: m.sidebar_price_alerts(), badge: "4" },
       { icon: MailOpen, label: m.sidebar_daily_briefing() },
-    ],
+    ] satisfies SidebarDestination[],
     markets: [
       { icon: ChartCandlestick, label: m.sidebar_stocks() },
       { icon: Bitcoin, label: m.sidebar_crypto() },
       { icon: Landmark, label: m.sidebar_forex() },
       { icon: Gem, label: m.sidebar_commodities() },
-    ],
+    ] satisfies SidebarDestination[],
   };
 }
 

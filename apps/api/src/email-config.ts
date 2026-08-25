@@ -7,7 +7,9 @@ export type EmailDeliveryBindings = {
   WEB_ORIGIN: string;
 };
 
-export type EmailBindings = EmailDeliveryBindings & { EMAIL_QUEUE: Queue<EmailJob> };
+export type EmailBindings = EmailDeliveryBindings & {
+  EMAIL_QUEUE: Pick<Queue<EmailJob>, "send">;
+};
 
 export const EMAIL_QUEUE_NAME = "dexera-email";
 export const EMAIL_DLQ_NAME = "dexera-email-dlq";

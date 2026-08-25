@@ -17,6 +17,7 @@ import { AdminStatusTabs } from "./admin-status-tabs";
 import {
   type AdminBulkAction,
   allStatuses,
+  parseStatusFilter,
   type StatusFilter,
   type WaitlistRow,
 } from "./admin-types";
@@ -89,7 +90,10 @@ function StatusMenu({
       <DropdownMenuContent align="end" className="min-w-44">
         <DropdownMenuRadioGroup
           value={status}
-          onValueChange={(value) => setStatus(value as StatusFilter)}
+          onValueChange={(value) => {
+            const nextStatus = parseStatusFilter(value);
+            if (nextStatus) setStatus(nextStatus);
+          }}
         >
           {allStatuses.map((item) => (
             <DropdownMenuRadioItem key={item} value={item}>

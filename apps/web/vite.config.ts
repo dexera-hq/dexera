@@ -3,12 +3,13 @@ import { fileURLToPath, URL } from "node:url";
 import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
-function productionDependencyGate(command: string) {
+function productionDependencyGate(command: string): Plugin {
   return {
     name: "dexera-production-dependency-gate",
-    generateBundle(_options: unknown, bundle: Record<string, { type: string; modules?: object }>) {
+    generateBundle(_options, bundle) {
       if (command !== "build") return;
       for (const output of Object.values(bundle)) {
         if (

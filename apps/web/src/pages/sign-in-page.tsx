@@ -11,7 +11,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { authClient, authClientWithoutRedirect } from "@/lib/auth-client";
+import { useApplicationApi } from "@/lib/application-api-service";
+import { useAuthenticationServices } from "@/lib/authentication-service";
 import { validateEmail } from "@/lib/contract-validation";
 import { humanizeAuthError } from "@/lib/errors";
 import { localizeHref, m } from "@/lib/i18n";
@@ -25,6 +26,8 @@ type SignInErrors = {
 
 export function SignInPage() {
   const navigate = useNavigate();
+  const api = useApplicationApi();
+  const authentication = useAuthenticationServices();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const [email, setEmail] = useState("");
@@ -38,12 +41,12 @@ export function SignInPage() {
   const [message, setMessage] = useState(() => getOAuthError(searchParams, "sign-in"));
   const [errors, setErrors] = useState<SignInErrors>({ email: "", password: "" });
   const googleMutation = useMutation({
-    mutationFn: (input: Parameters<typeof authClient.signIn.social>[0]) =>
-      authClient.signIn.social(input),
+    mutationFn: (input: Parameters<typeof authentication.signInSocial>[0]) =>
+      authentication.signInSocial(input),
   });
   const signInMutation = useMutation({
-    mutationFn: (input: Parameters<typeof authClientWithoutRedirect.signIn.email>[0]) =>
-      authClientWithoutRedirect.signIn.email(input),
+    mutationFn: (input: Parameters<typeof authentication.signInEmail>[0]) =>
+      authentication.signInEmail(input),
   });
 
   async function continueWithGoogle() {
@@ -89,7 +92,7 @@ export function SignInPage() {
       return;
     }
     setState("success");
-    await refreshAccessSession(queryClient);
+    await refreshAccessSession(queryClient, api);
     navigate("/", { replace: true });
   }
 

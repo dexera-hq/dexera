@@ -8,13 +8,14 @@ import { AuthHeading, AuthShell } from "@/components/auth-shell";
 import { FormField } from "@/components/form-field";
 import { StatefulButton, type ButtonState } from "@/components/stateful-button";
 import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { authClient } from "@/lib/auth-client";
+import { useAuthenticationServices } from "@/lib/authentication-service";
 import { validatePassword } from "@/lib/contract-validation";
 import { humanizeAuthError } from "@/lib/errors";
 import { m } from "@/lib/i18n";
 import { clearPrivateQueries } from "@/lib/query-client";
 
 export function ResetPasswordPage() {
+  const authentication = useAuthenticationServices();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
@@ -25,8 +26,8 @@ export function ResetPasswordPage() {
   const [message, setMessage] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const resetMutation = useMutation({
-    mutationFn: (input: Parameters<typeof authClient.resetPassword>[0]) =>
-      authClient.resetPassword(input),
+    mutationFn: (input: Parameters<typeof authentication.resetPassword>[0]) =>
+      authentication.resetPassword(input),
   });
 
   async function submit(event: FormEvent) {

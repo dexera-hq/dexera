@@ -23,6 +23,7 @@ import { m } from "@/lib/i18n";
 import { adminActionLabel } from "./admin-action-labels";
 import { AdminConfirmDialog } from "./admin-confirm-dialog";
 import {
+  adminActionKinds,
   type AdminActionKind,
   type AdminBulkAction,
   getAdminActionRequest,
@@ -118,7 +119,7 @@ export function AdminBulkActionsMenu({
 
 function bulkActionCounts(rows: WaitlistRow[]) {
   const actions = new Map<AdminActionKind, number>();
-  for (const kind of Object.keys(bulkActionIcons) as AdminActionKind[]) {
+  for (const kind of adminActionKinds) {
     const count = rows.filter((row) => getAdminActionRequest(row, kind)).length;
     if (count) actions.set(kind, count);
   }

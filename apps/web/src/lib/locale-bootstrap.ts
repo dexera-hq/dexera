@@ -19,7 +19,7 @@ export async function redirectToPreferredLocale(
 ) {
   const explicitLocale = extractLocaleFromUrl(url);
   const locale: Locale | undefined = explicitLocale ? undefined : await accountLocale(queryClient);
-  const decision = await shouldRedirect({ url, ...(locale ? { locale } : {}) });
+  const decision = await shouldRedirect(locale ? { url, locale } : { url });
   if (!decision.shouldRedirect || !decision.redirectUrl) return false;
   window.location.replace(decision.redirectUrl.href);
   return true;

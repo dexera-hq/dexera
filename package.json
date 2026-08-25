@@ -30,15 +30,17 @@
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
     "@dexera/contracts": "workspace:*",
+    "@oxlint/plugins": "1.80.0",
     "@playwright/test": "1.62.1",
     "@types/node": "26.2.0",
     "@vitest/coverage-istanbul": "4.1.10",
     "@vitest/coverage-v8": "4.1.10",
     "oxfmt": "0.63.0",
-    "oxlint": "1.78.0",
+    "oxlint": "1.80.0",
     "turbo": "2.10.10",
     "typescript": "7.0.2",
-    "wrangler": "4.123.0"
+    "wrangler": "4.123.0",
+    "zod": "^4.4.3"
   },
   "engines": {
     "node": ">=24.0.0",

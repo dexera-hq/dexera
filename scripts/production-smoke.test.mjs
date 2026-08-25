@@ -17,15 +17,16 @@ function json(payload, init, status = 200) {
 }
 
 function browserHeaders(init, includeRequestId = true) {
-  return {
+  const headers = {
     "content-security-policy":
       "default-src 'self'; frame-ancestors 'none'; script-src 'self' https://static.cloudflareinsights.com/beacon.min.js; connect-src 'self' https://api.usedexera.com",
     "content-type": "text/html; charset=utf-8",
     "strict-transport-security": "max-age=31536000; includeSubDomains",
     "x-content-type-options": "nosniff",
     "x-frame-options": "DENY",
-    ...(includeRequestId ? { "x-request-id": requestId(init) } : {}),
   };
+  if (includeRequestId) headers["x-request-id"] = requestId(init);
+  return headers;
 }
 
 function successfulFetch(url, init) {

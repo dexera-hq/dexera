@@ -1,10 +1,16 @@
-import type { AccessRole, AccessStatus } from "@dexera/db";
+import { accessUserSchema, type AccessUser } from "@dexera/contracts";
 import type { ErrorHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 import type { Auth } from "./auth";
 
 type Session = Auth["$Infer"]["Session"];
+type SessionLoader = {
+  api: {
+    getSession(input: { headers: Headers }): Promise<Session | null>;
+  };
+};
+type SessionCandidate = { user: Partial<AccessUser> };
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const ALLOWED_FETCH_SITES = new Set(["same-origin", "same-site"]);
@@ -79,15 +85,14 @@ export function jsonValidationErrorCode(request: Request) {
   return null;
 }
 
-export function getSession(auth: Auth, request: Request) {
+export function getSession(auth: SessionLoader, request: Request) {
   return auth.api.getSession({ headers: request.headers });
 }
 
-export function isAdminSession(session: Session | null): session is Session {
-  return Boolean(
-    session &&
-    (session.user as Session["user"] & { role?: AccessRole; accessStatus?: AccessStatus }).role ===
-      "admin" &&
-    (session.user as Session["user"] & { accessStatus?: AccessStatus }).accessStatus === "active",
-  );
+export function isAdminSession(
+  session: SessionCandidate | null,
+): session is SessionCandidate & { user: AccessUser } {
+  if (!session) return false;
+  const user = accessUserSchema.safeParse(session.user);
+  return user.success && user.data.role === "admin" && user.data.accessStatus === "active";
 }

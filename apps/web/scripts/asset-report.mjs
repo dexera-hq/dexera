@@ -2,6 +2,8 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 
+import { z } from "zod";
+
 export const ROUTE_ROOTS = {
   landing: ["landing.html"],
   public: ["index.html", "src/pages/waitlist-page.tsx"],
@@ -20,14 +22,20 @@ const METADATA_FILES = new Set([
 ]);
 const IMAGE_EXTENSIONS = new Set([".avif", ".gif", ".jpeg", ".jpg", ".png", ".svg", ".webp"]);
 const FONT_EXTENSIONS = new Set([".woff2"]);
+const jsonRecordSchema = z.record(z.string(), z.json());
+const manifestEntrySchema = z.object({
+  file: z.string(),
+  imports: z.array(z.string()).optional(),
+});
 
 function ordered(value) {
   if (Array.isArray(value)) return value.map(ordered);
-  if (!value || typeof value !== "object") return value;
+  const record = jsonRecordSchema.safeParse(value);
+  if (!record.success) return value;
   return Object.fromEntries(
-    Object.keys(value)
+    Object.keys(record.data)
       .sort()
-      .map((key) => [key, ordered(value[key])]),
+      .map((key) => [key, ordered(record.data[key])]),
   );
 }
 
@@ -36,13 +44,13 @@ export function collectManifestGraph(manifest, roots) {
   const visited = new Set();
   const visit = (key) => {
     if (visited.has(key)) return;
-    const entry = manifest[key];
-    if (!entry || typeof entry.file !== "string") {
+    const entry = manifestEntrySchema.safeParse(manifest[key]);
+    if (!entry.success) {
       throw new Error(`Asset report route references an unknown manifest entry: ${key}`);
     }
     visited.add(key);
-    files.add(entry.file);
-    for (const imported of entry.imports ?? []) visit(imported);
+    files.add(entry.data.file);
+    for (const imported of entry.data.imports ?? []) visit(imported);
   };
   for (const root of roots) visit(root);
   return files;
@@ -68,7 +76,7 @@ async function emittedFiles(distDirectory) {
 
 export async function createAssetReport({ distDirectory, manifest, routeRoots = ROUTE_ROOTS }) {
   const { buffers, relativeFiles } = await emittedFiles(distDirectory);
-  const metric = (gzip = false) => ({ rawBytes: 0, ...(gzip ? { gzipBytes: 0 } : {}) });
+  const metric = (gzip = false) => (gzip ? { rawBytes: 0, gzipBytes: 0 } : { rawBytes: 0 });
   const metrics = {
     "javascript.entry": metric(true),
     "javascript.shared": metric(true),
