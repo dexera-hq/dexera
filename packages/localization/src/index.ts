@@ -1,16 +1,21 @@
-import { supportedLocales, type Locale } from "@dexera/contracts";
+import { localeSchema, type Locale } from "@dexera/contracts";
 
 export { supportedLocales, type Locale } from "@dexera/contracts";
 
 export const defaultLocale: Locale = "en";
 
-export function isLocale(value: unknown): value is Locale {
-  return supportedLocales.includes(value as Locale);
+function baseLanguage(value: string) {
+  // SAFETY: String.prototype.split always returns at least one element, including for empty input.
+  return value.trim().toLowerCase().split(/[-_]/u, 1)[0]!;
 }
 
-export function normalizeLocale(value: unknown): Locale {
-  if (typeof value !== "string") return defaultLocale;
-  const language = value.trim().toLowerCase().split(/[-_]/u, 1)[0];
+export function isLocale(value: string): value is Locale {
+  return localeSchema.safeParse(value).success;
+}
+
+export function normalizeLocale(value: string | null | undefined): Locale {
+  if (!value) return defaultLocale;
+  const language = baseLanguage(value);
   return isLocale(language) ? language : defaultLocale;
 }
 
@@ -36,6 +41,6 @@ export function preferredLocale(header: string | null | undefined): Locale {
 }
 
 function normalizeSupportedLocale(value: string): Locale | null {
-  const language = value.trim().toLowerCase().split(/[-_]/u, 1)[0];
+  const language = baseLanguage(value);
   return isLocale(language) ? language : null;
 }

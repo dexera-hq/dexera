@@ -1,9 +1,11 @@
 import { Check, Loader2, X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { m } from "@/lib/i18n";
+
+import { useMotionPreference } from "./motion-provider";
 
 export type ButtonState = "idle" | "loading" | "success" | "error";
 
@@ -27,7 +29,7 @@ export function StatefulButton({
   type = "button",
   ...props
 }: StatefulButtonProps) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useMotionPreference();
   const busy = state === "loading";
   const content = {
     idle: children,

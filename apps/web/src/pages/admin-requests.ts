@@ -1,28 +1,32 @@
 import type { Dispatch, SetStateAction } from "react";
 
 import { applicationApi } from "@/lib/api";
+import type { ApplicationApi } from "@/lib/application-services";
 
 import type { AdminActionRequest } from "./admin-types";
 
-export async function executeAdminRequest(request: AdminActionRequest) {
+export async function executeAdminRequest(
+  request: AdminActionRequest,
+  api: ApplicationApi = applicationApi,
+) {
   switch (request.operation) {
     case "invite":
-      await applicationApi.inviteWaitlistEntry(request.id);
+      await api.inviteWaitlistEntry(request.id);
       break;
     case "reject":
-      await applicationApi.rejectWaitlistEntry(request.id);
+      await api.rejectWaitlistEntry(request.id);
       break;
     case "reopen":
-      await applicationApi.reopenWaitlistEntry(request.id);
+      await api.reopenWaitlistEntry(request.id);
       break;
     case "resend":
-      await applicationApi.resendInvitation(request.id);
+      await api.resendInvitation(request.id);
       break;
     case "revoke-invitation":
-      await applicationApi.revokeInvitation(request.id);
+      await api.revokeInvitation(request.id);
       break;
     case "update-access":
-      await applicationApi.updateUserAccess(request.id, { status: request.status });
+      await api.updateUserAccess(request.id, { status: request.status });
       break;
   }
 }

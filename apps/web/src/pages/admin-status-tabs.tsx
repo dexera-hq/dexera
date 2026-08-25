@@ -4,7 +4,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { m } from "@/lib/i18n";
 
 import { statusFilterLabel } from "./admin-action-labels";
-import { primaryStatuses, type StatusFilter } from "./admin-types";
+import { parseStatusFilter, primaryStatuses, type StatusFilter } from "./admin-types";
 
 export function AdminStatusTabs({
   status,
@@ -19,7 +19,8 @@ export function AdminStatusTabs({
         type="single"
         value={primaryStatuses.includes(status) ? status : ""}
         onValueChange={(value) => {
-          if (primaryStatuses.includes(value as StatusFilter)) setStatus(value as StatusFilter);
+          const nextStatus = parseStatusFilter(value);
+          if (nextStatus && primaryStatuses.includes(nextStatus)) setStatus(nextStatus);
         }}
         aria-label={m.common_status()}
         className="h-[38px] gap-0.5 rounded-[9px] bg-[var(--waitlist-muted)] p-[3px]"

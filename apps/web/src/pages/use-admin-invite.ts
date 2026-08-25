@@ -4,20 +4,22 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import type { ButtonState } from "@/components/stateful-button";
-import { applicationApi, isCommittedEmailError } from "@/lib/api";
+import { isCommittedEmailError } from "@/lib/api";
+import { useApplicationApi } from "@/lib/application-api-service";
 import { validateEmail } from "@/lib/contract-validation";
 import { humanizeError } from "@/lib/errors";
 import { getLocale, m } from "@/lib/i18n";
 import { resetAdminWaitlist } from "@/lib/query-client";
 
 export function useAdminInvite() {
+  const api = useApplicationApi();
   const queryClient = useQueryClient();
   const [email, setEmailState] = useState("");
   const [state, setState] = useState<ButtonState>("idle");
   const [error, setError] = useState("");
   const invitationMutation = useMutation({
     mutationFn: (input: { email: string; locale: ReturnType<typeof getLocale> }) =>
-      applicationApi.createInvitation(input),
+      api.createInvitation(input),
   });
 
   function setEmail(nextEmail: string) {

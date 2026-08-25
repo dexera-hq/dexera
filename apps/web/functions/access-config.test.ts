@@ -7,7 +7,7 @@ const REQUEST_ID = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
 afterEach(() => vi.restoreAllMocks());
 
 function binding(response: Response) {
-  return { fetch: vi.fn().mockResolvedValue(response) } as unknown as Pick<Fetcher, "fetch">;
+  return { fetch: vi.fn().mockResolvedValue(response) } satisfies Pick<Fetcher, "fetch">;
 }
 
 describe("Pages access configuration", () => {

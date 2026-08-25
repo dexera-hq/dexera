@@ -1,3 +1,4 @@
+import { emailSchema, invitationTokenSchema, localeSchema } from "@dexera/contracts";
 import { accessAuditEvent, type Database } from "@dexera/db";
 import { normalizeLocale } from "@dexera/localization";
 import { APIError, getOAuthState } from "better-auth/api";
@@ -22,7 +23,6 @@ type UserCandidate = {
   email: string;
   emailVerified: boolean;
   locale?: unknown;
-  [key: string]: unknown;
 };
 
 export function createRegistrationAccess(bindings: RegistrationBindings, db: Database) {
@@ -39,11 +39,12 @@ export function createRegistrationAccess(bindings: RegistrationBindings, db: Dat
   }
 
   return {
-    async authorizeEmailSignUp(candidateEmail: unknown, invitationToken: string | null) {
-      if (typeof candidateEmail !== "string") {
+    async authorizeEmailSignUp(candidateEmail: string, invitationToken: string | null) {
+      const candidateEmailResult = emailSchema.safeParse(candidateEmail);
+      if (!candidateEmailResult.success) {
         throw new APIError("BAD_REQUEST", { message: "invalid_email" });
       }
-      const email = normalizeEmail(candidateEmail);
+      const email = normalizeEmail(candidateEmailResult.data);
       const grant = await resolveGrant(email, invitationToken);
       if (!grant) {
         throw new APIError("FORBIDDEN", { message: REGISTRATION_REQUIRED_MESSAGE });
@@ -54,12 +55,14 @@ export function createRegistrationAccess(bindings: RegistrationBindings, db: Dat
 
     async prepareUser(candidate: UserCandidate) {
       const email = normalizeEmail(candidate.email);
-      let requestedLocale = candidate.locale;
+      const candidateLocale = localeSchema.safeParse(candidate.locale);
+      let requestedLocale = candidateLocale.success ? candidateLocale.data : undefined;
       let isOAuthSignUp = false;
       let grant = pendingRegistration?.email === email ? pendingRegistration.grant : undefined;
       if (!grant) {
         const oauthState = await getOAuthState();
-        if (oauthState?.requestSignUp) requestedLocale = oauthState.locale ?? requestedLocale;
+        const oauthLocale = localeSchema.safeParse(oauthState?.locale);
+        if (oauthState?.requestSignUp && oauthLocale.success) requestedLocale = oauthLocale.data;
         const invitationTokenResult = invitationTokenSchema.safeParse(oauthState?.invitationToken);
         const invitationToken = invitationTokenResult.success ? invitationTokenResult.data : null;
         if (oauthState?.requestSignUp) {
@@ -103,4 +106,3 @@ export function createRegistrationAccess(bindings: RegistrationBindings, db: Dat
     },
   };
 }
-import { invitationTokenSchema } from "@dexera/contracts";

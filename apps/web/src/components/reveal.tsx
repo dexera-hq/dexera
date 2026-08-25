@@ -1,7 +1,9 @@
-import { motion, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { motion } from "motion/react";
+import { type ReactNode, useSyncExternalStore } from "react";
 
 import { EASE_OUT } from "@/lib/ease";
+
+import { useMotionPreference } from "./motion-provider";
 
 type RevealProps = {
   children: ReactNode;
@@ -11,10 +13,15 @@ type RevealProps = {
 
 type RevealSectionProps = RevealProps & { id?: string | undefined };
 
+const subscribeToHydration = () => () => undefined;
+
 function useCanAnimate() {
-  const [hydrated, setHydrated] = useState(false);
-  const reduceMotion = useReducedMotion();
-  useEffect(() => setHydrated(true), []);
+  const hydrated = useSyncExternalStore(
+    subscribeToHydration,
+    () => true,
+    () => false,
+  );
+  const reduceMotion = useMotionPreference();
   return hydrated && !reduceMotion;
 }
 

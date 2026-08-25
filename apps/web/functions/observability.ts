@@ -1,4 +1,5 @@
 import { REQUEST_ID_HEADER, requestIdSchema } from "@dexera/contracts";
+import { z } from "zod";
 
 type PagesFailureLog = {
   event: "request.failed" | "provider.failed";
@@ -11,12 +12,27 @@ type PagesFailureLog = {
   errorClass?: string | undefined;
 };
 
+type PagesFailureLogRecord = {
+  event: PagesFailureLog["event"];
+  service: "web";
+  requestId: string;
+  errorClass: string;
+  method?: string;
+  route?: string;
+  status?: number;
+  provider?: "dexera-api";
+};
+
 const ERROR_CLASS_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/u;
 const METHOD_PATTERN = /^[A-Z]{1,16}$/u;
 
-function normalizeErrorClass(error: unknown) {
-  const candidate =
-    typeof error === "string" ? error : error instanceof Error ? error.name : "UnknownError";
+function normalizeErrorClass(cause: unknown) {
+  const stringCause = z.string().safeParse(cause);
+  const candidate = stringCause.success
+    ? stringCause.data
+    : cause instanceof Error
+      ? cause.name
+      : "UnknownError";
   return ERROR_CLASS_PATTERN.test(candidate) ? candidate : "UnknownError";
 }
 
@@ -42,14 +58,15 @@ export function logPagesFailure(input: PagesFailureLog) {
       ? input.status
       : undefined;
 
-  console.error({
+  const record: PagesFailureLogRecord = {
     event: input.event,
     service: "web",
     requestId: input.requestId,
-    ...(method && METHOD_PATTERN.test(method) ? { method } : {}),
-    ...(input.route ? { route: input.route } : {}),
-    ...(status ? { status } : {}),
-    ...(input.provider ? { provider: input.provider } : {}),
     errorClass: normalizeErrorClass(input.errorClass ?? input.error),
-  });
+  };
+  if (method && METHOD_PATTERN.test(method)) record.method = method;
+  if (input.route) record.route = input.route;
+  if (status) record.status = status;
+  if (input.provider) record.provider = input.provider;
+  console.error(record);
 }

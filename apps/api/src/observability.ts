@@ -1,4 +1,5 @@
 import type { EmailJobKind } from "@dexera/contracts";
+import { z } from "zod";
 
 export const logEvents = [
   "request.failed",
@@ -45,6 +46,28 @@ type EmailLog = {
   errorClass?: string | undefined;
 };
 
+type FailureLogRecord = {
+  event: LogEvent;
+  service: "api";
+  requestId: string;
+  errorClass: string;
+  method?: string;
+  route?: string;
+  status?: number;
+  provider?: LogProvider;
+};
+
+type EmailLogRecord = {
+  event: EmailLog["event"];
+  service: "api";
+  requestId: string;
+  jobId: string;
+  kind?: EmailJobKind;
+  attempt?: number;
+  provider?: LogProvider;
+  errorClass?: string;
+};
+
 export type BackgroundTaskDetails = {
   provider?: LogProvider | undefined;
 };
@@ -64,14 +87,18 @@ export class ProviderError extends Error {
   }
 }
 
-export function normalizeErrorClass(error: unknown) {
-  const candidate =
-    typeof error === "string" ? error : error instanceof Error ? error.name : "UnknownError";
+export function normalizeErrorClass(cause: unknown) {
+  const stringCause = z.string().safeParse(cause);
+  const candidate = stringCause.success
+    ? stringCause.data
+    : cause instanceof Error
+      ? cause.name
+      : "UnknownError";
   return ERROR_CLASS_PATTERN.test(candidate) ? candidate : "UnknownError";
 }
 
-export function providerFromError(error: unknown) {
-  return error instanceof ProviderError ? error.provider : undefined;
+export function providerFromError(cause: unknown) {
+  return cause instanceof ProviderError ? cause.provider : undefined;
 }
 
 export function logFailure(input: FailureLog) {
@@ -82,16 +109,17 @@ export function logFailure(input: FailureLog) {
       : undefined;
   const errorClass = normalizeErrorClass(input.errorClass ?? input.error);
 
-  console.error({
+  const record: FailureLogRecord = {
     event: input.event,
     service: "api",
     requestId: input.requestId,
-    ...(method && METHOD_PATTERN.test(method) ? { method } : {}),
-    ...(input.route ? { route: input.route } : {}),
-    ...(status ? { status } : {}),
-    ...(input.provider ? { provider: input.provider } : {}),
     errorClass,
-  });
+  };
+  if (method && METHOD_PATTERN.test(method)) record.method = method;
+  if (input.route) record.route = input.route;
+  if (status) record.status = status;
+  if (input.provider) record.provider = input.provider;
+  console.error(record);
 }
 
 export function logEmailEvent(input: EmailLog) {
@@ -99,18 +127,18 @@ export function logEmailEvent(input: EmailLog) {
     Number.isInteger(input.attempt) && input.attempt! > 0 && input.attempt! <= 100
       ? input.attempt
       : undefined;
-  const record = {
+  const record: EmailLogRecord = {
     event: input.event,
     service: "api",
     requestId: input.requestId,
     jobId: input.jobId,
-    ...(input.kind ? { kind: input.kind } : {}),
-    ...(attempt ? { attempt } : {}),
-    ...(input.provider ? { provider: input.provider } : {}),
-    ...(input.error || input.errorClass
-      ? { errorClass: normalizeErrorClass(input.errorClass ?? input.error) }
-      : {}),
   };
+  if (input.kind) record.kind = input.kind;
+  if (attempt) record.attempt = attempt;
+  if (input.provider) record.provider = input.provider;
+  if (input.error || input.errorClass) {
+    record.errorClass = normalizeErrorClass(input.errorClass ?? input.error);
+  }
   if (input.event === "email.queued" || input.event === "email.delivered") console.info(record);
   else console.error(record);
 }
@@ -119,12 +147,12 @@ export function observeBackgroundTask(
   promise: Promise<unknown>,
   input: Omit<FailureLog, "event" | "error">,
 ) {
-  return promise.catch((error: unknown) => {
+  return promise.catch((cause) => {
     logFailure({
       ...input,
       event: "background.failed",
-      provider: input.provider ?? providerFromError(error),
-      error,
+      provider: input.provider ?? providerFromError(cause),
+      error: cause,
     });
   });
 }

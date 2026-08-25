@@ -1,22 +1,25 @@
 import { pathToFileURL } from "node:url";
 
 import { emailJobSchema } from "@dexera/contracts";
+import { z } from "zod";
 
 const DEFAULT_API_ROOT = "https://api.cloudflare.com/client/v4";
 const PRIMARY_QUEUE = "dexera-email";
 const DLQ = "dexera-email-dlq";
 const BATCH_SIZE = 50;
+const recordSchema = z.record(z.string(), z.unknown());
+const stringSchema = z.string();
 
 function isRecord(value) {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+  return recordSchema.safeParse(value).success;
 }
 
 function decodeMessage(message) {
   if (
     !isRecord(message) ||
-    typeof message.id !== "string" ||
-    typeof message.ref !== "string" ||
-    typeof message.body !== "string" ||
+    !stringSchema.safeParse(message.id).success ||
+    !stringSchema.safeParse(message.ref).success ||
+    !stringSchema.safeParse(message.body).success ||
     !Number.isInteger(message.attempts)
   ) {
     return { valid: false, queueMessageId: "unknown" };
@@ -107,7 +110,7 @@ export async function runEmailDlq({
       (candidate) =>
         isRecord(candidate) &&
         candidate.queue_name === name &&
-        typeof candidate.queue_id === "string",
+        stringSchema.safeParse(candidate.queue_id).success,
     );
     if (!queue) throw new Error(`Queue ${name} was not found`);
     return queue.queue_id;

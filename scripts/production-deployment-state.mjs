@@ -1,9 +1,12 @@
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 
 import { configurationIssueKeys, productionDeploymentConfigurationSchema } from "@dexera/contracts";
+import { z } from "zod";
 
 const BOOKMARK_PATTERN = /^[0-9a-f]{8,}(?:-[0-9a-f]{8,})+$/u;
 const SHA_PATTERN = /^[0-9a-f]{40}$/u;
+const recordSchema = z.record(z.string(), z.unknown());
+const stringSchema = z.string();
 
 const productionKeys = [
   "BETTER_AUTH_SECRET",
@@ -38,13 +41,13 @@ export function validateProductionConfiguration(environment) {
 }
 
 export function isRecord(value) {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+  return recordSchema.safeParse(value).success;
 }
 
 export function parseBookmarkPayload(payload) {
   if (
     !isRecord(payload) ||
-    typeof payload.bookmark !== "string" ||
+    !stringSchema.safeParse(payload.bookmark).success ||
     !BOOKMARK_PATTERN.test(payload.bookmark)
   ) {
     throw new Error("Cloudflare returned a malformed D1 bookmark response");
@@ -63,7 +66,7 @@ export function parseWorkerTarget(payload) {
   const [version] = payload.versions;
   if (
     !isRecord(version) ||
-    typeof version.version_id !== "string" ||
+    !stringSchema.safeParse(version.version_id).success ||
     version.version_id.length < 8 ||
     version.percentage !== 100
   ) {
@@ -75,7 +78,7 @@ export function parseWorkerTarget(payload) {
 function isSuccessfulProductionDeployment(value) {
   return (
     isRecord(value) &&
-    typeof value.id === "string" &&
+    stringSchema.safeParse(value.id).success &&
     value.id.length >= 8 &&
     value.environment === "production" &&
     isRecord(value.latest_stage) &&
@@ -103,7 +106,7 @@ export function parseWranglerOutput(contents, expectedType) {
     .filter((entry) => isRecord(entry) && entry.type === expectedType && entry.version === 1);
   const entry = entries.at(-1);
   const identifier = expectedType === "deploy" ? entry?.version_id : entry?.deployment_id;
-  if (typeof identifier !== "string" || identifier.length < 8) {
+  if (!stringSchema.safeParse(identifier).success || identifier.length < 8) {
     throw new Error(`Wrangler did not record a valid ${expectedType} identifier`);
   }
   return identifier;
