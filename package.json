@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "audit:dependencies": "node scripts/dependency-audit.mjs",
     "build": "turbo run build --framework-inference=false",
     "check": "pnpm test:scripts && turbo run build format:check lint test typecheck typecheck:e2e --continue=dependencies-successful --framework-inference=false --output-logs=new-only --summarize",
     "cloudflare:provision": "node scripts/provision-cloudflare.mjs",
