@@ -2,7 +2,13 @@ import { withBrowserSecurityHeaders } from "../security-headers";
 import { invalidPagesConfigurationResponse, type PagesEnv } from "./env";
 import { requestIdFor, withRequestId } from "./observability";
 
-export function onRequest({ env, request }: { env: PagesEnv; request: Request }) {
+export function onRequest({
+  env,
+  request,
+}: {
+  env: Pick<PagesEnv, "API_ORIGIN">;
+  request: Request;
+}) {
   const requestId = requestIdFor(request);
   const configurationError = invalidPagesConfigurationResponse(env, requestId);
   if (configurationError) return configurationError;

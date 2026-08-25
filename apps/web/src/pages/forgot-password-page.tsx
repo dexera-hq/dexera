@@ -7,18 +7,19 @@ import { AuthHeading, AuthShell } from "@/components/auth-shell";
 import { FormField } from "@/components/form-field";
 import { StatefulButton, type ButtonState } from "@/components/stateful-button";
 import { Input } from "@/components/ui/input";
-import { authClient } from "@/lib/auth-client";
+import { useAuthenticationServices } from "@/lib/authentication-service";
 import { validateEmail } from "@/lib/contract-validation";
 import { localizeHref, m } from "@/lib/i18n";
 
 export function ForgotPasswordPage() {
+  const authentication = useAuthenticationServices();
   const [email, setEmail] = useState("");
   const [state, setState] = useState<ButtonState>("idle");
   const [message, setMessage] = useState("");
   const [emailError, setEmailError] = useState("");
   const resetRequestMutation = useMutation({
-    mutationFn: (input: Parameters<typeof authClient.requestPasswordReset>[0]) =>
-      authClient.requestPasswordReset(input),
+    mutationFn: (input: Parameters<typeof authentication.requestPasswordReset>[0]) =>
+      authentication.requestPasswordReset(input),
   });
 
   async function submit(event: FormEvent) {

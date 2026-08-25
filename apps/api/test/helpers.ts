@@ -11,7 +11,7 @@ type GoogleProfile = {
   sub: string;
 };
 
-function base64Url(value: unknown) {
+function base64Url(value: GoogleProfile | { alg: string; typ: string }) {
   return btoa(JSON.stringify(value)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
@@ -25,7 +25,7 @@ export function mockExternalServices({
 }: { googleProfile?: GoogleProfile; turnstileSuccess?: boolean } = {}) {
   fetchSpy.mockReset();
   fetchSpy.mockImplementation(async (input) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const url = new Request(input).url;
     if (url.startsWith("https://challenges.cloudflare.com/turnstile/")) {
       return Response.json({ success: turnstileSuccess });
     }

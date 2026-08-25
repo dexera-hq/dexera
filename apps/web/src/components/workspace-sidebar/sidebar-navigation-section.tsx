@@ -3,7 +3,7 @@ import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from "@/componen
 import { SidebarDestinationMenu, type SidebarDestination } from "./sidebar-destination-menu";
 
 export const sectionHeadingClass =
-  "h-[25px] rounded-none px-2 text-[11px] font-semibold tracking-[0.4px] text-[#8a92a0] group-data-[collapsible=icon]:-mt-[25px]";
+  "h-[25px] rounded-none px-2 text-[11px] font-semibold tracking-[0.4px] text-[#5e6673] group-data-[collapsible=icon]:-mt-[25px]";
 
 export function NavigationDivider() {
   return (

@@ -1,17 +1,47 @@
-import { type ReactNode, useEffect } from "react";
+import { lazy, Suspense, type ReactNode, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
-import { WorkspaceLayout } from "@/components/workspace-layout";
 import { useAccess } from "@/lib/access-context";
 import { getLocale, m } from "@/lib/i18n";
-import { AdminPage } from "@/pages/admin-page";
-import { AccessDeniedPage, AppPage } from "@/pages/app-page";
-import { ForgotPasswordPage } from "@/pages/forgot-password-page";
-import { RegisterPage } from "@/pages/register-page";
-import { ResetPasswordPage } from "@/pages/reset-password-page";
-import { SignInPage } from "@/pages/sign-in-page";
-import { VerifyEmailPage } from "@/pages/verify-email-page";
-import { WaitlistPage } from "@/pages/waitlist-page";
+
+const WorkspaceLayout = lazy(() =>
+  import("@/components/workspace-layout").then(({ WorkspaceLayout }) => ({
+    default: WorkspaceLayout,
+  })),
+);
+const AdminPage = lazy(() =>
+  import("@/pages/admin-page").then(({ AdminPage }) => ({ default: AdminPage })),
+);
+const AppPage = lazy(() =>
+  import("@/pages/app-page").then(({ AppPage }) => ({ default: AppPage })),
+);
+const AccessDeniedPage = lazy(() =>
+  import("@/pages/app-page").then(({ AccessDeniedPage }) => ({ default: AccessDeniedPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import("@/pages/forgot-password-page").then(({ ForgotPasswordPage }) => ({
+    default: ForgotPasswordPage,
+  })),
+);
+const RegisterPage = lazy(() =>
+  import("@/pages/register-page").then(({ RegisterPage }) => ({ default: RegisterPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import("@/pages/reset-password-page").then(({ ResetPasswordPage }) => ({
+    default: ResetPasswordPage,
+  })),
+);
+const SignInPage = lazy(() =>
+  import("@/pages/sign-in-page").then(({ SignInPage }) => ({ default: SignInPage })),
+);
+const VerifyEmailPage = lazy(() =>
+  import("@/pages/verify-email-page").then(({ VerifyEmailPage }) => ({
+    default: VerifyEmailPage,
+  })),
+);
+const WaitlistPage = lazy(() =>
+  import("@/pages/waitlist-page").then(({ WaitlistPage }) => ({ default: WaitlistPage })),
+);
 
 function LoadingScreen() {
   return (
@@ -25,24 +55,28 @@ function RouteMetadata() {
   const location = useLocation();
 
   useEffect(() => {
-    const metadata: Record<string, { title: string; description: string }> = {
-      "/": { title: m.meta_waitlist_title(), description: m.meta_waitlist_description() },
-      "/sign-in": { title: m.meta_sign_in_title(), description: m.meta_waitlist_description() },
-      "/register": { title: m.meta_register_title(), description: m.register_description() },
-      "/forgot-password": { title: m.meta_forgot_title(), description: m.forgot_description() },
-      "/reset-password": { title: m.meta_reset_title(), description: m.reset_description() },
-      "/verify-email": {
-        title: m.meta_verify_title(),
-        description: m.verify_success_description(),
-      },
-      "/app": { title: m.meta_app_title(), description: m.meta_waitlist_description() },
-      "/app/admin": { title: m.meta_admin_title(), description: m.admin_title() },
-      "/access-denied": {
-        title: m.meta_access_denied_title(),
-        description: m.access_denied_description(),
-      },
+    const fallbackMetadata = {
+      title: m.meta_waitlist_title(),
+      description: m.meta_waitlist_description(),
     };
-    const current = metadata[location.pathname] ?? metadata["/"]!;
+    const metadata = new Map<string, { title: string; description: string }>([
+      ["/", fallbackMetadata],
+      ["/sign-in", { title: m.meta_sign_in_title(), description: m.meta_waitlist_description() }],
+      ["/register", { title: m.meta_register_title(), description: m.register_description() }],
+      ["/forgot-password", { title: m.meta_forgot_title(), description: m.forgot_description() }],
+      ["/reset-password", { title: m.meta_reset_title(), description: m.reset_description() }],
+      [
+        "/verify-email",
+        { title: m.meta_verify_title(), description: m.verify_success_description() },
+      ],
+      ["/app", { title: m.meta_app_title(), description: m.meta_waitlist_description() }],
+      ["/app/admin", { title: m.meta_admin_title(), description: m.admin_title() }],
+      [
+        "/access-denied",
+        { title: m.meta_access_denied_title(), description: m.access_denied_description() },
+      ],
+    ]);
+    const current = metadata.get(location.pathname) ?? fallbackMetadata;
     document.documentElement.lang = getLocale();
     document.title = `${current.title} · Dexera`;
     document
@@ -84,62 +118,64 @@ export function App() {
   return (
     <>
       <RouteMetadata />
-      <Routes>
-        <Route path="/" element={<RootRoute />} />
-        <Route path="/waitlist" element={<WaitlistPage />} />
-        <Route
-          path="/sign-in"
-          element={
-            <PublicAuthRoute>
-              <SignInPage />
-            </PublicAuthRoute>
-          }
-        />
-        <Route
-          path="/register"
-          element={
-            <PublicAuthRoute>
-              <RegisterPage />
-            </PublicAuthRoute>
-          }
-        />
-        <Route
-          path="/forgot-password"
-          element={
-            <PublicAuthRoute>
-              <ForgotPasswordPage />
-            </PublicAuthRoute>
-          }
-        />
-        <Route
-          path="/reset-password"
-          element={
-            <PublicAuthRoute>
-              <ResetPasswordPage />
-            </PublicAuthRoute>
-          }
-        />
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
-        <Route path="/access-denied" element={<AccessDeniedPage />} />
-        <Route
-          element={
-            <ProtectedRoute>
-              <WorkspaceLayout />
-            </ProtectedRoute>
-          }
-        >
-          <Route path="/app" element={<AppPage />} />
+      <Suspense fallback={<LoadingScreen />}>
+        <Routes>
+          <Route path="/" element={<RootRoute />} />
+          <Route path="/waitlist" element={<WaitlistPage />} />
           <Route
-            path="/app/admin"
+            path="/sign-in"
             element={
-              <ProtectedRoute admin>
-                <AdminPage />
-              </ProtectedRoute>
+              <PublicAuthRoute>
+                <SignInPage />
+              </PublicAuthRoute>
             }
           />
-        </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          <Route
+            path="/register"
+            element={
+              <PublicAuthRoute>
+                <RegisterPage />
+              </PublicAuthRoute>
+            }
+          />
+          <Route
+            path="/forgot-password"
+            element={
+              <PublicAuthRoute>
+                <ForgotPasswordPage />
+              </PublicAuthRoute>
+            }
+          />
+          <Route
+            path="/reset-password"
+            element={
+              <PublicAuthRoute>
+                <ResetPasswordPage />
+              </PublicAuthRoute>
+            }
+          />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/access-denied" element={<AccessDeniedPage />} />
+          <Route
+            element={
+              <ProtectedRoute>
+                <WorkspaceLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route path="/app" element={<AppPage />} />
+            <Route
+              path="/app/admin"
+              element={
+                <ProtectedRoute admin>
+                  <AdminPage />
+                </ProtectedRoute>
+              }
+            />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </>
   );
 }

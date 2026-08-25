@@ -1,6 +1,7 @@
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect } from "vitest";
+import { z } from "zod";
 
 import worker, { type Bindings } from "../src/index";
 import { workerFetch } from "./helpers";
@@ -22,6 +23,7 @@ export async function startGoogleFlow({
   const clientIp = `198.18.${ipBytes[0]}.${ipBytes[1]}`;
   const errorURL = new URL("http://localhost:5173/register");
   if (invitationToken) errorURL.searchParams.set("invite", invitationToken);
+  const additionalData = invitationToken ? { locale, invitationToken } : { locale };
   const response = await fetcher("/api/auth/sign-in/social", {
     method: "POST",
     headers: {
@@ -34,17 +36,18 @@ export async function startGoogleFlow({
       callbackURL: "http://localhost:5173/",
       errorCallbackURL: errorURL.href,
       requestSignUp,
-      additionalData: { locale, ...(invitationToken ? { invitationToken } : {}) },
+      additionalData,
     }),
   });
 
   expect(response.status).toBe(200);
-  const body = (await response.json()) as { url: string };
+  const body = z.object({ url: z.url() }).parse(await response.json());
   const state = new URL(body.url).searchParams.get("state");
   const cookie = response.headers.get("set-cookie")?.split(";", 1)[0];
   expect(state).toBeTruthy();
   expect(cookie).toBeTruthy();
-  return { clientIp, cookie: cookie!, state: state! };
+  if (!state || !cookie) throw new Error("Google flow did not return state and cookie values");
+  return { clientIp, cookie, state };
 }
 
 export function finishGoogleFlow(
@@ -64,7 +67,7 @@ export async function openRegistrationFetch(path: string, init?: RequestInit) {
   return worker.request(
     `http://example.com${path}`,
     init,
-    { ...env, WAITLIST_ENABLED: "false" } as Bindings,
+    { ...env, WAITLIST_ENABLED: "false" } satisfies Bindings,
     createExecutionContext(),
   );
 }

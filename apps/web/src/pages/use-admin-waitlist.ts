@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { isCommittedEmailError } from "@/lib/api";
+import { useApplicationApi } from "@/lib/application-api-service";
 import { humanizeError } from "@/lib/errors";
 import { m } from "@/lib/i18n";
 import { resetAdminWaitlist } from "@/lib/query-client";
@@ -11,6 +12,7 @@ import { executeAdminBulkAction } from "./admin-bulk-actions";
 import { executeAdminRequest, updateBusyIds } from "./admin-requests";
 import {
   type AdminAction,
+  type AdminActionRequest,
   type AdminBulkAction,
   getAdminActionRequest,
   type StatusFilter,
@@ -18,14 +20,17 @@ import {
 import { adminWaitlistQueryOptions, type AdminWaitlistFilters } from "./admin-waitlist-query";
 
 export function useAdminWaitlist() {
+  const api = useApplicationApi();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<AdminWaitlistFilters>({ status: "all", search: "" });
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const waitlist = useInfiniteQuery(adminWaitlistQueryOptions(filters));
-  const requestMutation = useMutation({ mutationFn: executeAdminRequest });
+  const waitlist = useInfiniteQuery(adminWaitlistQueryOptions(filters, api));
+  const requestMutation = useMutation({
+    mutationFn: (request: AdminActionRequest) => executeAdminRequest(request, api),
+  });
   const rows = useMemo(
     () => waitlist.data?.pages.flatMap((page) => page.items) ?? [],
     [waitlist.data?.pages],

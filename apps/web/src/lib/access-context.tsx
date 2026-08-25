@@ -6,11 +6,12 @@ import {
   accessSessionQueryOptions,
   type AccessUser,
 } from "./access-queries";
+import { useApplicationApi } from "./application-api-service";
 import { refreshAccess } from "./query-client";
 
 export type { AccessUser } from "./access-queries";
 
-type AccessState = {
+export type AccessState = {
   loading: boolean;
   waitlistEnabled: boolean;
   user: AccessUser | null;
@@ -20,24 +21,35 @@ type AccessState = {
 const AccessContext = createContext<AccessState | null>(null);
 
 export function AccessProvider({ children }: { children: ReactNode }) {
+  const api = useApplicationApi();
   const queryClient = useQueryClient();
   const [config, access] = useQueries({
-    queries: [accessConfigQueryOptions(), accessSessionQueryOptions()],
+    queries: [accessConfigQueryOptions(api), accessSessionQueryOptions(api)],
   });
 
   const refresh = useCallback(async () => {
-    await refreshAccess(queryClient);
-  }, [queryClient]);
+    await refreshAccess(queryClient, api);
+  }, [api, queryClient]);
 
   const loading = config.isPending || access.isPending;
   const waitlistEnabled = config.data?.waitlistEnabled ?? true;
   const user = access.data?.session?.user ?? null;
 
   return (
-    <AccessContext.Provider value={{ loading, waitlistEnabled, user, refresh }}>
+    <AccessStateProvider value={{ loading, waitlistEnabled, user, refresh }}>
       {children}
-    </AccessContext.Provider>
+    </AccessStateProvider>
   );
+}
+
+export function AccessStateProvider({
+  children,
+  value,
+}: {
+  children: ReactNode;
+  value: AccessState;
+}) {
+  return <AccessContext.Provider value={value}>{children}</AccessContext.Provider>;
 }
 
 export function useAccess() {

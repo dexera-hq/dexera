@@ -1,5 +1,6 @@
-import { useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+
+import { useMotionPreference } from "./motion-provider";
 
 type ScrollScrubVideoProps = {
   className?: string;
@@ -15,6 +16,18 @@ const SMOOTHING = 20;
 const MAX_FRAME_SECONDS = 1 / 15;
 const UNTIMED = 0;
 const SETTLED_SECONDS = 0.001;
+const SCRUB_MEDIA_QUERY = `(min-width: ${SCRUB_MIN_WIDTH}px)`;
+
+function scrubMediaSnapshot() {
+  return window.matchMedia?.(SCRUB_MEDIA_QUERY).matches ?? null;
+}
+
+function subscribeToScrubMedia(onStoreChange: () => void) {
+  const query = window.matchMedia?.(SCRUB_MEDIA_QUERY);
+  if (!query) return () => undefined;
+  query.addEventListener("change", onStoreChange);
+  return () => query.removeEventListener("change", onStoreChange);
+}
 
 function pageProgress() {
   const scrollable = document.documentElement.scrollHeight - window.innerHeight;
@@ -47,18 +60,9 @@ export function ScrollScrubVideo({
   poster,
   still,
 }: ScrollScrubVideoProps) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useMotionPreference();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [wideEnough, setWideEnough] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return undefined;
-    const query = window.matchMedia(`(min-width: ${SCRUB_MIN_WIDTH}px)`);
-    const sync = () => setWideEnough(query.matches);
-    sync();
-    query.addEventListener("change", sync);
-    return () => query.removeEventListener("change", sync);
-  }, []);
+  const wideEnough = useSyncExternalStore(subscribeToScrubMedia, scrubMediaSnapshot, () => null);
 
   const scrubbable = !reduceMotion && wideEnough !== null;
   const shared = `${className ?? ""} object-cover`;
@@ -79,7 +83,6 @@ export function ScrollScrubVideo({
         });
       else settle();
     };
-    unlock();
     window.addEventListener("touchstart", unlock, { passive: true, once: true });
 
     let current = 0;
@@ -106,6 +109,7 @@ export function ScrollScrubVideo({
     };
 
     const sync = () => {
+      unlock();
       const { duration } = video;
       if (!Number.isFinite(duration) || duration <= 0) return;
       target = pageProgress() * duration;
@@ -151,12 +155,11 @@ export function ScrollScrubVideo({
       aria-hidden="true"
       muted
       playsInline
-      preload="auto"
+      preload="metadata"
+      src={wideEnough ? src : compactSrc}
       poster={wideEnough ? poster : compactPoster}
       disablePictureInPicture
       className={shared}
-    >
-      <source src={wideEnough ? src : compactSrc} type="video/mp4" />
-    </video>
+    />
   );
 }

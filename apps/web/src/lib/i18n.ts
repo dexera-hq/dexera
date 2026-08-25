@@ -1,4 +1,4 @@
-import type { Locale } from "@dexera/localization";
+import { normalizeLocale, type Locale } from "@dexera/localization";
 
 export * as m from "../paraglide/messages.js";
 export {
@@ -14,6 +14,6 @@ export {
 
 import { getLocale } from "../paraglide/runtime.js";
 
-export function intlLocale(locale: Locale = getLocale() as Locale) {
+export function intlLocale(locale: Locale = normalizeLocale(getLocale())) {
   return locale === "fr" ? "fr-FR" : "en-US";
 }

@@ -138,7 +138,7 @@ export function GoogleAuthButton({
       </StatefulButton>
       <div className="flex items-center gap-3" aria-hidden="true">
         <Separator className="flex-1" />
-        <span className="font-mono text-[9px] tracking-[0.1em] text-muted-foreground">
+        <span className="font-mono text-[9px] tracking-[0.1em] text-[#5e5e59]">
           {m.common_or()}
         </span>
         <Separator className="flex-1" />

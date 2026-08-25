@@ -1,7 +1,8 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { Checkbox as CheckboxPrimitive } from "radix-ui";
 import * as React from "react";
 
+import { useMotionPreference } from "@/components/motion-provider";
 import { cn } from "@/lib/utils";
 
 type CheckedState = boolean | "indeterminate";
@@ -13,7 +14,7 @@ function Checkbox({
   onCheckedChange,
   ...props
 }: React.ComponentProps<typeof CheckboxPrimitive.Root>) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useMotionPreference();
   const [internalChecked, setInternalChecked] = React.useState<CheckedState>(
     defaultChecked ?? false,
   );

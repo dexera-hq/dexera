@@ -1,4 +1,3 @@
-import type { EmailJob } from "@dexera/contracts";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -17,7 +16,7 @@ describe("email queue producer", () => {
     const send = vi.fn(async () => ({
       metadata: { metrics: { backlogCount: 1, backlogBytes: 1 } },
     }));
-    const bindings = { ...env, EMAIL_QUEUE: { send } as unknown as Queue<EmailJob> };
+    const bindings = { ...env, EMAIL_QUEUE: { send } };
     vi.spyOn(console, "info").mockImplementation(() => undefined);
 
     await waitlistAcknowledgment(bindings, "member@example.com", "entry-id", "fr", correlationId);

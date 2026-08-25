@@ -1,5 +1,7 @@
 import { createServer } from "node:http";
 
+import { z } from "zod";
+
 const hostname = "127.0.0.1";
 const port = Number(process.env.E2E_PROVIDER_PORT ?? 8790);
 
@@ -68,7 +70,7 @@ const server = createServer(async (request, response) => {
     const body = await requestBody(request);
     const idempotencyKey = request.headers["idempotency-key"];
     requestCount += 1;
-    if (typeof idempotencyKey !== "string" || !idempotencyKey) {
+    if (!z.string().min(1).safeParse(idempotencyKey).success) {
       json(response, 400, { name: "invalid_idempotency_key" });
       return;
     }

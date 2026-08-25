@@ -7,6 +7,8 @@ import { consumeEmailBatch, EMAIL_QUEUE_NAME } from "../src/email";
 
 export const correlationId = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
 
+type QueueTestBody = EmailJob | { version: number; recipient: string };
+
 export function emailJob(input: Partial<EmailJob> = {}): EmailJob {
   return emailJobSchema.parse({
     version: 1,
@@ -20,7 +22,7 @@ export function emailJob(input: Partial<EmailJob> = {}): EmailJob {
   });
 }
 
-export async function consumeEmailJob(body: unknown, attempts = 1) {
+export async function consumeEmailJob(body: QueueTestBody, attempts = 1) {
   const batch = createMessageBatch(EMAIL_QUEUE_NAME, [
     { id: "queue-message-id", timestamp: new Date(), body, attempts },
   ]);

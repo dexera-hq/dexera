@@ -27,6 +27,10 @@ describe("Pages browser security headers", () => {
     const policy = contentSecurityPolicy(API_ORIGIN);
 
     expect(policy).toContain(`connect-src 'self' ${API_ORIGIN} https://challenges.cloudflare.com`);
+    expect(policy).toContain(
+      "script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com/beacon.min.js",
+    );
+    expect(policy).not.toContain("cloudflareinsights.com/cdn-cgi/rum");
     expect(policy).toContain("frame-src https://challenges.cloudflare.com");
     expect(policy).toContain("frame-ancestors 'none'");
     expect(policy).toContain("style-src-attr 'unsafe-inline'");
@@ -74,7 +78,7 @@ describe("Pages browser security headers", () => {
     ["sitemap", sitemap, "application/xml"],
   ] as const)("adds headers to the %s Function response", async (_name, handler, contentType) => {
     const response = handler({
-      env: { API_ORIGIN } as never,
+      env: { API_ORIGIN },
       request: new Request("https://usedexera.com/robots.txt"),
     });
 

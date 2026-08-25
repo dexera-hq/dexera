@@ -6,23 +6,24 @@ import type {
 import { queryOptions } from "@tanstack/react-query";
 
 import { applicationApi } from "./api";
+import type { ApplicationApi } from "./application-services";
 import { queryKeys } from "./query-keys";
 
 export type AccessUser = ContractAccessUser;
 export type AccessConfig = AccessConfigResponse;
 export type AccessSession = AccessSessionResponse;
 
-export function accessConfigQueryOptions() {
+export function accessConfigQueryOptions(api: ApplicationApi = applicationApi) {
   return queryOptions({
     queryKey: queryKeys.access.config,
-    queryFn: ({ signal }) => applicationApi.getAccessConfig(signal),
+    queryFn: ({ signal }) => api.getAccessConfig(signal),
     staleTime: 5 * 60_000,
   });
 }
 
-export function accessSessionQueryOptions() {
+export function accessSessionQueryOptions(api: ApplicationApi = applicationApi) {
   return queryOptions({
     queryKey: queryKeys.access.session,
-    queryFn: ({ signal }) => applicationApi.getAccessSession(signal),
+    queryFn: ({ signal }) => api.getAccessSession(signal),
   });
 }

@@ -2,6 +2,8 @@ import { QueryClient } from "@tanstack/react-query";
 
 import { accessConfigQueryOptions, accessSessionQueryOptions } from "./access-queries";
 import { ApiError } from "./api";
+import { applicationApi } from "./api";
+import type { ApplicationApi } from "./application-services";
 import { queryKeys } from "./query-keys";
 
 export function createQueryClient() {
@@ -24,15 +26,21 @@ export function createQueryClient() {
   });
 }
 
-export async function refreshAccess(queryClient: QueryClient) {
+export async function refreshAccess(
+  queryClient: QueryClient,
+  api: ApplicationApi = applicationApi,
+) {
   await Promise.all([
-    queryClient.fetchQuery({ ...accessConfigQueryOptions(), staleTime: 0 }),
-    queryClient.fetchQuery({ ...accessSessionQueryOptions(), staleTime: 0 }),
+    queryClient.fetchQuery({ ...accessConfigQueryOptions(api), staleTime: 0 }),
+    queryClient.fetchQuery({ ...accessSessionQueryOptions(api), staleTime: 0 }),
   ]);
 }
 
-export async function refreshAccessSession(queryClient: QueryClient) {
-  await queryClient.fetchQuery({ ...accessSessionQueryOptions(), staleTime: 0 });
+export async function refreshAccessSession(
+  queryClient: QueryClient,
+  api: ApplicationApi = applicationApi,
+) {
+  await queryClient.fetchQuery({ ...accessSessionQueryOptions(api), staleTime: 0 });
 }
 
 export async function resetAdminWaitlist(queryClient: QueryClient) {

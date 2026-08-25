@@ -1,6 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { HTTPException } from "hono/http-exception";
+import { describe, expect, it, vi } from "vitest";
 
-import { isAllowedOrigin, isAuthenticCustomRequest } from "../src/http";
+import {
+  clientIp,
+  getSession,
+  isAdminSession,
+  isAllowedOrigin,
+  isAuthenticCustomRequest,
+  jsonValidationError,
+  jsonValidationErrorCode,
+  safeLimit,
+} from "../src/http";
 
 const WEB_ORIGIN = "https://usedexera.com";
 
@@ -69,5 +79,64 @@ describe("custom request authenticity", () => {
         "http://localhost:5173",
       ),
     ).toBe(true);
+  });
+});
+
+describe("HTTP boundary helpers", () => {
+  it("bounds request limits and keeps missing client addresses anonymous", () => {
+    expect(safeLimit(undefined)).toBe(25);
+    expect(safeLimit("not-a-number")).toBe(25);
+    expect(safeLimit("0")).toBe(1);
+    expect(safeLimit("500")).toBe(50);
+    expect(safeLimit("12")).toBe(12);
+    expect(clientIp(request())).toBe("unknown");
+    expect(clientIp(request({ "cf-connecting-ip": "192.0.2.1" }))).toBe("192.0.2.1");
+  });
+
+  it.each([
+    ["PATCH", "/admin/users/member/access", "invalid_access_status"],
+    ["POST", "/waitlist", "invalid_email"],
+    ["POST", "/admin/invitations", "invalid_email"],
+    ["GET", "/waitlist", null],
+    ["POST", "/other", null],
+  ] as const)("maps %s %s validation failures", (method, path, code) => {
+    expect(jsonValidationErrorCode(request({}, method, path))).toBe(code);
+  });
+
+  it("normalizes only validation HTTP exceptions", () => {
+    const json = vi.fn((body, status) => Response.json(body, { status }));
+    const handler = jsonValidationError("invalid_email");
+    // SAFETY: The handler only uses Hono's `json` method, which this focused test double provides.
+    const context = { json } as never;
+    const response = handler(new HTTPException(400), context);
+
+    expect(json).toHaveBeenCalledWith({ error: "invalid_email" }, 400);
+    expect(response).toBeInstanceOf(Response);
+    expect(() => handler(new TypeError("failure"), context)).toThrow(TypeError);
+    expect(() => handler(new HTTPException(401), context)).toThrow(HTTPException);
+  });
+
+  it("delegates session loading and recognizes active administrators", async () => {
+    const getSessionMock = vi.fn().mockResolvedValue(null);
+    const auth = { api: { getSession: getSessionMock } };
+    const incoming = request({ authorization: "Bearer test" });
+
+    await expect(getSession(auth, incoming)).resolves.toBeNull();
+    expect(getSessionMock).toHaveBeenCalledWith({ headers: incoming.headers });
+    expect(isAdminSession(null)).toBe(false);
+    expect(isAdminSession({ user: { role: "admin", accessStatus: "active" } })).toBe(false);
+    const user = {
+      id: "member-1",
+      name: "Member",
+      email: "member@example.com",
+      locale: "en" as const,
+    };
+    expect(isAdminSession({ user: { ...user, role: "member", accessStatus: "active" } })).toBe(
+      false,
+    );
+    expect(isAdminSession({ user: { ...user, role: "admin", accessStatus: "revoked" } })).toBe(
+      false,
+    );
+    expect(isAdminSession({ user: { ...user, role: "admin", accessStatus: "active" } })).toBe(true);
   });
 });

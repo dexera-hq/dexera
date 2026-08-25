@@ -1,11 +1,12 @@
 import { ChevronDown } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel } from "@/components/ui/sidebar";
 import { m } from "@/lib/i18n";
 
+import { useMotionPreference } from "../motion-provider";
 import { SidebarDestinationMenu, type SidebarDestination } from "./sidebar-destination-menu";
 import { useSidebarExpanded } from "./sidebar-motion";
 import { NavigationDivider, sectionHeadingClass } from "./sidebar-navigation-section";
@@ -16,7 +17,7 @@ export function CollapsibleMarketsSection({
   destinations: SidebarDestination[];
 }) {
   const expanded = useSidebarExpanded();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useMotionPreference();
   const [open, setOpen] = useState(true);
   const visible = expanded ? open : true;
 

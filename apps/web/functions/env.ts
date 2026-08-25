@@ -4,9 +4,9 @@ import { withBrowserSecurityHeaders } from "../security-headers";
 import { logPagesFailure, withRequestId } from "./observability";
 
 export interface PagesEnv {
-  API: Fetcher;
+  API: Pick<Fetcher, "fetch">;
   API_ORIGIN: string;
-  ASSETS: Fetcher;
+  ASSETS: Pick<Fetcher, "fetch">;
 }
 
 export function pagesConfigurationFrom(env: Partial<PagesEnv>) {

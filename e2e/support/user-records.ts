@@ -1,4 +1,5 @@
 import { type APIRequestContext, request as playwrightRequest } from "@playwright/test";
+import { z } from "zod";
 
 import { executeD1, sql } from "./d1";
 import { apiOrigin, webOrigin } from "./environment";
@@ -21,6 +22,10 @@ export class UserRecords {
     private readonly waitlist: WaitlistRecords,
   ) {}
 
+  private clientIp() {
+    return `2001:db8:${this.registry.namespace.slice(0, 4)}:${this.registry.namespace.slice(4)}::`;
+  }
+
   async create({
     email = this.registry.email("user"),
     locale = "en",
@@ -37,6 +42,7 @@ export class UserRecords {
     const invitation = await this.waitlist.createInvitation({ email, locale });
     const response = await this.request.post(`${apiOrigin}/api/auth/sign-up/email`, {
       headers: {
+        "cf-connecting-ip": this.clientIp(),
         origin: webOrigin,
         "x-dexera-invite-token": invitation.token,
         "x-turnstile-token": "e2e-turnstile-token",
@@ -54,21 +60,22 @@ export class UserRecords {
     }
     const rows = await executeD1(`SELECT id FROM user WHERE email = ${sql(email)}`);
     const id = rows[0]?.id;
-    if (typeof id !== "string") throw new Error("Created E2E user was not persisted");
+    const parsedId = z.string().safeParse(id);
+    if (!parsedId.success) throw new Error("Created E2E user was not persisted");
     this.registry.trackEmail(email);
-    this.registry.trackUser(id);
+    this.registry.trackUser(parsedId.data);
     if (role !== "member" || status !== "active") {
       await executeD1(
-        `UPDATE user SET role = ${sql(role)}, accessStatus = ${sql(status)} WHERE id = ${sql(id)}`,
+        `UPDATE user SET role = ${sql(role)}, accessStatus = ${sql(status)} WHERE id = ${sql(parsedId.data)}`,
       );
     }
-    return { id, email, name, password: testPassword, role, status };
+    return { id: parsedId.data, email, name, password: testPassword, role, status };
   }
 
   async signIn(user: Pick<UserFixture, "email" | "password">): Promise<StorageState> {
     const context = await playwrightRequest.newContext({
       baseURL: apiOrigin,
-      extraHTTPHeaders: { origin: webOrigin },
+      extraHTTPHeaders: { "cf-connecting-ip": this.clientIp(), origin: webOrigin },
     });
     try {
       const response = await context.post("/api/auth/sign-in/email", {
