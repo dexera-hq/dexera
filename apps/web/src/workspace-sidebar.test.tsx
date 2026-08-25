@@ -82,7 +82,7 @@ describe("workspace sidebar", () => {
 
   it("collapses, persists the preference, exposes tooltips, and expands from the logo", async () => {
     renderApp();
-    const sidebar = screen.getByRole("complementary", { name: "Workspace navigation" });
+    const sidebar = await screen.findByRole("complementary", { name: "Workspace navigation" });
     const sidebarState = sidebar.closest("[data-slot='sidebar']");
     const marketPulseIcon = screen
       .getByRole("button", { name: "Market Pulse" })
@@ -106,7 +106,7 @@ describe("workspace sidebar", () => {
 
   it("expands and focuses market search with the command shortcut", async () => {
     renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Collapse sidebar" }));
 
     fireEvent.keyDown(window, { key: "k", metaKey: true });
 
@@ -118,6 +118,7 @@ describe("workspace sidebar", () => {
   it("animates the Markets category when collapsing and expanding", async () => {
     renderApp();
 
+    await screen.findByRole("complementary", { name: "Workspace navigation" });
     expect(document.querySelector("[data-slot='scroll-area']")).toHaveClass(
       "[&_[data-slot=scroll-area-scrollbar]]:w-2",
     );
@@ -134,16 +135,17 @@ describe("workspace sidebar", () => {
     expect(await screen.findByRole("button", { name: "Stocks" })).toBeInTheDocument();
   });
 
-  it("centers the search control in the collapsed sidebar", () => {
+  it("centers the search control in the collapsed sidebar", async () => {
     renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Collapse sidebar" }));
 
     expect(screen.getByRole("button", { name: "Search markets" })).toHaveClass("mx-auto");
   });
 
-  it("aligns the desktop sidebar separator with the workspace topbar", () => {
+  it("aligns the desktop sidebar separator with the workspace topbar", async () => {
     renderApp();
 
+    await screen.findByRole("complementary", { name: "Workspace navigation" });
     expect(document.querySelector("[data-slot='workspace-sidebar-topbar']")).toHaveClass(
       "h-(--workspace-topbar-height)",
     );
@@ -155,7 +157,7 @@ describe("workspace sidebar", () => {
   it("signs out without using the legacy access refresh", async () => {
     renderApp();
 
-    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
 
     await waitFor(() => expect(signOutMock).toHaveBeenCalledOnce());
     expect(refreshMock).not.toHaveBeenCalled();
@@ -165,7 +167,7 @@ describe("workspace sidebar", () => {
     mockViewport(640);
     renderApp();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open workspace navigation" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open workspace navigation" }));
     expect(await screen.findByRole("dialog", { name: "Workspace navigation" })).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -181,7 +183,7 @@ describe("workspace sidebar", () => {
     mockUser("admin");
     renderApp();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open workspace navigation" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open workspace navigation" }));
     fireEvent.click(await screen.findByRole("link", { name: "Access admin" }));
 
     await waitFor(() =>
@@ -191,11 +193,11 @@ describe("workspace sidebar", () => {
     );
   });
 
-  it("renders expanded content immediately when reduced motion is requested", () => {
+  it("renders expanded content immediately when reduced motion is requested", async () => {
     useReducedMotionMock.mockReturnValue(true);
     renderApp();
 
-    expect(screen.getByText("Complete your market setup").closest("[style]")).toHaveStyle({
+    expect((await screen.findByText("Complete your market setup")).closest("[style]")).toHaveStyle({
       opacity: "1",
     });
   });

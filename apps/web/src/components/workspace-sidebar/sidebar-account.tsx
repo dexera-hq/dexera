@@ -43,7 +43,7 @@ export function SidebarAccount() {
       />
       <div className="min-w-0 flex-1">
         <div className="text-sm font-semibold text-[#1d2433]">Dexera</div>
-        <div className="truncate text-[11px] text-[#7a8291]">{m.sidebar_product_tagline()}</div>
+        <div className="truncate text-[11px] text-[#596170]">{m.sidebar_product_tagline()}</div>
       </div>
       {!isMobile ? (
         <Button

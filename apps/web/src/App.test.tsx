@@ -91,19 +91,25 @@ describe("App", () => {
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
   });
 
-  it("renders the waitlist route for an anonymous visitor", () => {
+  it("shows a stable fallback while a route module loads", () => {
     renderRoute("/");
 
-    expect(screen.getByRole("heading", { name: /Know what moves/i })).toBeInTheDocument();
+    expect(screen.getByText("DEXERA")).toBeInTheDocument();
+  });
+
+  it("renders the waitlist route for an anonymous visitor", async () => {
+    renderRoute("/");
+
+    expect(await screen.findByRole("heading", { name: /Know what moves/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /member sign in/i })).toHaveAttribute(
       "href",
       "/en/sign-in",
     );
   });
 
-  it("contains overscroll while the scrub track is mounted and restores it after", () => {
+  it("contains overscroll while the scrub track is mounted and restores it after", async () => {
     const { unmount } = renderRoute("/");
-    expect(document.documentElement.style.overscrollBehaviorY).toBe("none");
+    await waitFor(() => expect(document.documentElement.style.overscrollBehaviorY).toBe("none"));
 
     unmount();
     expect(document.documentElement.style.overscrollBehaviorY).toBe("");
@@ -112,7 +118,7 @@ describe("App", () => {
   it("starts Google sign-in without allowing implicit registration", async () => {
     renderRoute("/sign-in");
 
-    const googleButton = screen.getByRole("button", { name: /Continue with Google/i });
+    const googleButton = await screen.findByRole("button", { name: /Continue with Google/i });
     expect(googleButton).toBeEnabled();
     fireEvent.click(googleButton);
 
@@ -125,22 +131,26 @@ describe("App", () => {
     );
   });
 
-  it("shows Google callback errors on the originating page", () => {
+  it("shows Google callback errors on the originating page", async () => {
     renderRoute("/sign-in?error=access_denied");
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Google authentication was canceled.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Google authentication was canceled.",
+    );
   });
 
-  it("shows invitation failures returned from Google registration", () => {
+  it("shows invitation failures returned from Google registration", async () => {
     renderRoute("/register?error=REGISTRATION_REQUIRES_INVITATION");
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Registration requires an invitation.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Registration requires an invitation.",
+    );
   });
 
-  it("shows form errors inline on their invalid inputs", () => {
+  it("shows form errors inline on their invalid inputs", async () => {
     renderRoute("/sign-in");
 
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
 
     const email = screen.getByRole("textbox", { name: "Email address" });
     expect(email).toHaveAttribute("aria-invalid", "true");
@@ -148,11 +158,13 @@ describe("App", () => {
     expect(screen.getByText("Enter a valid email address.")).toHaveAttribute("role", "alert");
   });
 
-  it("renders the protected app inside the workspace sidebar", () => {
+  it("renders the protected app inside the workspace sidebar", async () => {
     mockActiveUser();
     renderRoute("/app");
 
-    expect(screen.getByRole("complementary", { name: "Workspace navigation" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("complementary", { name: "Workspace navigation" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Market Pulse" })).toHaveAttribute(
       "data-active",
       "true",
@@ -191,11 +203,13 @@ describe("App", () => {
     );
   });
 
-  it("renders the waitlist and validation in French", () => {
+  it("renders the waitlist and validation in French", async () => {
     overwriteGetLocale(() => "fr");
     renderRoute("/");
 
-    expect(screen.getByRole("heading", { name: /Anticipez les mouvements/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /Anticipez les mouvements/i }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "REJOINDRE LA LISTE" }));
     expect(screen.getByText("Saisissez une adresse e-mail valide.")).toHaveAttribute(
       "role",

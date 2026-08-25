@@ -62,7 +62,7 @@ export function MarketSearch() {
         placeholder={m.sidebar_search_markets()}
         className="h-full border-0 bg-transparent pl-[34px] pr-12 text-[13px] text-[#252c39] shadow-none placeholder:text-[#9299a5] focus-visible:ring-0"
       />
-      <span className="pointer-events-none absolute right-2 rounded-[5px] bg-[#f1f3f6] px-[5px] py-0.5 text-[10px] font-medium text-[#707987]">
+      <span className="pointer-events-none absolute right-2 rounded-[5px] bg-[#f1f3f6] px-[5px] py-0.5 text-[10px] font-medium text-[#596170]">
         ⌘K
       </span>
     </div>

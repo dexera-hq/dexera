@@ -105,6 +105,69 @@ describe("application API", () => {
     );
   });
 
+  it("runtime-validates every application API operation", async () => {
+    const invitation = {
+      id: "invitation-id",
+      email: "member@example.com",
+      role: "member",
+      locale: "en",
+      expiresAt: "2026-09-01T00:00:00.000Z",
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const pathname = new URL(String(input)).pathname;
+      if (pathname === "/access/config") return Response.json({ waitlistEnabled: true });
+      if (pathname === "/access/me") return Response.json({ session: null });
+      if (pathname === "/waitlist") {
+        return Response.json({ success: true, message: "waitlist_joined" });
+      }
+      if (pathname === "/invitations/inspect") return Response.json({ valid: false });
+      if (pathname === "/admin/waitlist") {
+        return Response.json({ items: [], counts: {}, nextCursor: null });
+      }
+      if (pathname === "/admin/invitations" || pathname.endsWith("/invite")) {
+        return Response.json({ success: true, invitation });
+      }
+      return Response.json({ success: true });
+    });
+
+    await expect(applicationApi.getAccessConfig()).resolves.toEqual({ waitlistEnabled: true });
+    await expect(applicationApi.getAccessSession()).resolves.toEqual({ session: null });
+    await expect(
+      applicationApi.joinWaitlist({
+        email: "member@example.com",
+        turnstileToken: "token",
+        locale: "en",
+      }),
+    ).resolves.toMatchObject({ message: "waitlist_joined" });
+    await expect(applicationApi.inspectInvitation("token")).resolves.toEqual({ valid: false });
+    await expect(applicationApi.getAdminWaitlist({ limit: "25" })).resolves.toMatchObject({
+      items: [],
+    });
+    await expect(
+      applicationApi.createInvitation({ email: "member@example.com", locale: "en" }),
+    ).resolves.toMatchObject({ invitation });
+    await expect(applicationApi.inviteWaitlistEntry("waitlist-id")).resolves.toMatchObject({
+      invitation,
+    });
+    await expect(applicationApi.rejectWaitlistEntry("waitlist-id")).resolves.toEqual({
+      success: true,
+    });
+    await expect(applicationApi.reopenWaitlistEntry("waitlist-id")).resolves.toEqual({
+      success: true,
+    });
+    await expect(applicationApi.resendInvitation("invitation-id")).resolves.toEqual({
+      success: true,
+    });
+    await expect(applicationApi.revokeInvitation("invitation-id")).resolves.toEqual({
+      success: true,
+    });
+    await expect(
+      applicationApi.updateUserAccess("member-id", { status: "active" }),
+    ).resolves.toEqual({ success: true });
+    expect(fetchMock).toHaveBeenCalledTimes(12);
+    expect(isCommittedEmailError(new Error("failure"))).toBe(false);
+  });
+
   it("rejects malformed session data before it reaches the query cache", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json({ session: { user: { id: "incomplete" } } }),

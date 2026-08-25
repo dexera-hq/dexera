@@ -1,23 +1,17 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import { App } from "./App";
 import { MotionProvider } from "./components/motion-provider";
+import { QueryDevtools } from "./components/query-devtools";
 import { AccessProvider } from "./lib/access-context";
 import { getLocale } from "./lib/i18n";
 import { redirectToPreferredLocale } from "./lib/locale-bootstrap";
 import { createQueryClient } from "./lib/query-client";
 
-import "@fontsource/barlow-condensed/700.css";
-import "@fontsource/barlow-condensed/800.css";
-import "@fontsource-variable/geist";
-import "@fontsource-variable/inter";
-
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/ibm-plex-mono/600.css";
+import "./fonts.css";
 import "./styles.css";
 
 const root = document.querySelector<HTMLDivElement>("#root");
@@ -39,7 +33,7 @@ if (!(await redirectToPreferredLocale(queryClient))) {
             </MotionProvider>
           </AccessProvider>
         </BrowserRouter>
-        <ReactQueryDevtools initialIsOpen={false} />
+        <QueryDevtools />
       </QueryClientProvider>
     </StrictMode>,
   );

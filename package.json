@@ -6,8 +6,9 @@
   "scripts": {
     "audit:dependencies": "node scripts/dependency-audit.mjs",
     "build": "turbo run build --framework-inference=false",
-    "check": "pnpm test:scripts && turbo run build format:check lint test typecheck typecheck:e2e --continue=dependencies-successful --framework-inference=false --output-logs=new-only --summarize",
+    "check": "pnpm test:scripts && turbo run build coverage format:check lint typecheck typecheck:e2e --continue=dependencies-successful --framework-inference=false --output-logs=new-only --summarize",
     "cloudflare:provision": "node scripts/provision-cloudflare.mjs",
+    "coverage": "turbo run coverage --framework-inference=false && node scripts/summarize-coverage.mjs",
     "db:generate": "pnpm --filter @dexera/db db:generate",
     "db:migrate:local": "pnpm --filter @dexera/api db:migrate:local",
     "db:migrate:remote": "pnpm --filter @dexera/api db:migrate:remote",
@@ -27,9 +28,12 @@
     "typecheck:e2e": "tsc -p e2e/tsconfig.json"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.13.0",
     "@dexera/contracts": "workspace:*",
     "@playwright/test": "1.62.1",
     "@types/node": "26.2.0",
+    "@vitest/coverage-istanbul": "4.1.10",
+    "@vitest/coverage-v8": "4.1.10",
     "oxfmt": "0.63.0",
     "oxlint": "1.78.0",
     "turbo": "2.10.10",

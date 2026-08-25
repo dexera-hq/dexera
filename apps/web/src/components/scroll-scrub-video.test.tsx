@@ -80,12 +80,12 @@ describe("ScrollScrubVideo", () => {
     expect(video).not.toHaveAttribute("controls");
     expect(video).not.toHaveAttribute("autoplay");
     expect(video).not.toHaveAttribute("loop");
+    expect(video).toHaveAttribute("preload", "metadata");
     expect(video.muted).toBe(true);
-    expect(container.querySelector("video source")).toHaveAttribute(
-      "src",
-      "/media/dexera-seedance.mp4",
-    );
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    expect(video).toHaveAttribute("src", "/media/dexera-seedance.mp4");
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    fireEvent.scroll(window);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
     await waitFor(() => expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled());
   });
 
@@ -125,16 +125,15 @@ describe("ScrollScrubVideo", () => {
     expect(video).not.toHaveAttribute("loop");
     expect(video).toHaveAttribute("playsinline");
     expect(video.muted).toBe(true);
-    expect(container.querySelector("video source")).toHaveAttribute(
-      "src",
-      "/media/dexera-seedance-portrait.mp4",
-    );
+    expect(video).toHaveAttribute("src", "/media/dexera-seedance-portrait.mp4");
     expect(video).toHaveAttribute("poster", "/media/dexera-seedance-portrait.jpg");
   });
 
   it("warms the decoder before pausing again", async () => {
     render(<ScrollScrubVideo {...videoProps} />);
 
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    fireEvent.touchStart(window);
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
     await waitFor(() =>
       expect(

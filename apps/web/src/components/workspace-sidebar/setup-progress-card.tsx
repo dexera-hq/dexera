@@ -35,7 +35,7 @@ export function SetupProgressCard() {
               <h2 id="sidebar-setup-title" className="text-sm font-semibold text-[#252c39]">
                 {m.sidebar_setup_title()}
               </h2>
-              <p className="text-[11px] leading-[1.35] text-[#7a8290]">
+              <p className="text-[11px] leading-[1.35] text-[#596170]">
                 {m.sidebar_setup_description()}
               </p>
             </div>
@@ -68,7 +68,7 @@ export function SetupProgressCard() {
                   </svg>
                   <span className="relative text-[8px] font-semibold text-[#4b5563]">2/3</span>
                 </div>
-                <span className="text-[10px] font-medium text-[#6f7784]">
+                <span className="text-[10px] font-medium text-[#5e6673]">
                   {m.sidebar_setup_step({ step: 2, total: 3 })}
                 </span>
               </div>
@@ -78,7 +78,7 @@ export function SetupProgressCard() {
                   variant="ghost"
                   size="xs"
                   aria-disabled="true"
-                  className="h-[27px] px-1 text-[10px] font-medium text-[#6f7784] hover:bg-transparent"
+                  className="h-[27px] px-1 text-[10px] font-medium text-[#5e6673] hover:bg-transparent"
                 >
                   {m.sidebar_setup_skip()}
                 </Button>

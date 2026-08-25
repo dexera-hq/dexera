@@ -79,7 +79,6 @@ export function ScrollScrubVideo({
         });
       else settle();
     };
-    unlock();
     window.addEventListener("touchstart", unlock, { passive: true, once: true });
 
     let current = 0;
@@ -106,6 +105,7 @@ export function ScrollScrubVideo({
     };
 
     const sync = () => {
+      unlock();
       const { duration } = video;
       if (!Number.isFinite(duration) || duration <= 0) return;
       target = pageProgress() * duration;
@@ -151,12 +151,11 @@ export function ScrollScrubVideo({
       aria-hidden="true"
       muted
       playsInline
-      preload="auto"
+      preload="metadata"
+      src={wideEnough ? src : compactSrc}
       poster={wideEnough ? poster : compactPoster}
       disablePictureInPicture
       className={shared}
-    >
-      <source src={wideEnough ? src : compactSrc} type="video/mp4" />
-    </video>
+    />
   );
 }

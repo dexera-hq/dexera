@@ -58,6 +58,9 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Validate repository
         run: pnpm check
+      - name: Summarize coverage
+        if: always()
+        run: node scripts/summarize-coverage.mjs
       - name: Summarize validation
         if: always()
         run: node scripts/summarize-turbo-run.mjs
