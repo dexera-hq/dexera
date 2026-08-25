@@ -39,6 +39,10 @@ export type SelectionSetter = Dispatch<SetStateAction<string[]>>;
 export const primaryStatuses: Array<StatusFilter> = ["all", "waiting", "invited", "accepted"];
 export const allStatuses: Array<StatusFilter> = [...primaryStatuses, "rejected"];
 
+export function parseStatusFilter(value: string) {
+  return allStatuses.find((status) => status === value) ?? null;
+}
+
 export function getAdminActionRequest(
   row: WaitlistRow,
   kind: AdminActionKind,

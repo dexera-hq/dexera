@@ -41,7 +41,7 @@ describe("application API", () => {
       status: 409,
       committedEmailFailure: failure,
     });
-    await rejection.catch((error: unknown) => expect(isCommittedEmailError(error)).toBe(true));
+    await rejection.catch((cause) => expect(isCommittedEmailError(cause)).toBe(true));
   });
 
   it("normalizes malformed error and successful payloads", async () => {

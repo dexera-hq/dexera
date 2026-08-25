@@ -2,22 +2,20 @@ import { appendFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { z } from "zod";
+
 export const COVERAGE_SUITES = ["api", "contracts", "localization", "web"];
 const METRICS = ["lines", "functions", "branches", "statements"];
+const coverageMetricSchema = z
+  .object({
+    total: z.number().int().nonnegative(),
+    covered: z.number().int().nonnegative(),
+    pct: z.number().min(0).max(100),
+  })
+  .refine((metric) => metric.covered <= metric.total);
 
 function validMetric(value) {
-  return (
-    value &&
-    Number.isInteger(value.total) &&
-    Number.isInteger(value.covered) &&
-    value.total >= 0 &&
-    value.covered >= 0 &&
-    value.covered <= value.total &&
-    typeof value.pct === "number" &&
-    Number.isFinite(value.pct) &&
-    value.pct >= 0 &&
-    value.pct <= 100
-  );
+  return coverageMetricSchema.safeParse(value).success;
 }
 
 export async function coverageSummary(root = process.cwd()) {

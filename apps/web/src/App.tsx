@@ -55,24 +55,28 @@ function RouteMetadata() {
   const location = useLocation();
 
   useEffect(() => {
-    const metadata: Record<string, { title: string; description: string }> = {
-      "/": { title: m.meta_waitlist_title(), description: m.meta_waitlist_description() },
-      "/sign-in": { title: m.meta_sign_in_title(), description: m.meta_waitlist_description() },
-      "/register": { title: m.meta_register_title(), description: m.register_description() },
-      "/forgot-password": { title: m.meta_forgot_title(), description: m.forgot_description() },
-      "/reset-password": { title: m.meta_reset_title(), description: m.reset_description() },
-      "/verify-email": {
-        title: m.meta_verify_title(),
-        description: m.verify_success_description(),
-      },
-      "/app": { title: m.meta_app_title(), description: m.meta_waitlist_description() },
-      "/app/admin": { title: m.meta_admin_title(), description: m.admin_title() },
-      "/access-denied": {
-        title: m.meta_access_denied_title(),
-        description: m.access_denied_description(),
-      },
+    const fallbackMetadata = {
+      title: m.meta_waitlist_title(),
+      description: m.meta_waitlist_description(),
     };
-    const current = metadata[location.pathname] ?? metadata["/"]!;
+    const metadata = new Map<string, { title: string; description: string }>([
+      ["/", fallbackMetadata],
+      ["/sign-in", { title: m.meta_sign_in_title(), description: m.meta_waitlist_description() }],
+      ["/register", { title: m.meta_register_title(), description: m.register_description() }],
+      ["/forgot-password", { title: m.meta_forgot_title(), description: m.forgot_description() }],
+      ["/reset-password", { title: m.meta_reset_title(), description: m.reset_description() }],
+      [
+        "/verify-email",
+        { title: m.meta_verify_title(), description: m.verify_success_description() },
+      ],
+      ["/app", { title: m.meta_app_title(), description: m.meta_waitlist_description() }],
+      ["/app/admin", { title: m.meta_admin_title(), description: m.admin_title() }],
+      [
+        "/access-denied",
+        { title: m.meta_access_denied_title(), description: m.access_denied_description() },
+      ],
+    ]);
+    const current = metadata.get(location.pathname) ?? fallbackMetadata;
     document.documentElement.lang = getLocale();
     document.title = `${current.title} · Dexera`;
     document

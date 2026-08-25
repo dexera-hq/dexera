@@ -21,6 +21,7 @@ import {
   type WaitlistResponse,
 } from "@dexera/contracts";
 import { hc } from "hono/client";
+import type { ZodType } from "zod";
 
 export const apiUrl = import.meta.env?.VITE_API_URL ?? "http://localhost:8787";
 
@@ -41,22 +42,14 @@ export class ApiError extends Error {
   }
 }
 
-type JsonResponse = {
-  readonly ok: boolean;
-  readonly status: number;
-  json(): Promise<unknown>;
-};
-
-type RuntimeSchema<T> = {
-  safeParse(value: unknown): { success: true; data: T } | { success: false };
-};
+type JsonResponse = Pick<Response, "json" | "ok" | "status">;
 
 export async function unwrapResponse<T>(
   responsePromise: Promise<JsonResponse>,
-  schema: RuntimeSchema<T>,
+  schema: ZodType<T>,
 ): Promise<T> {
   const response = await responsePromise;
-  let payload: unknown;
+  let payload;
   try {
     payload = await response.json();
   } catch {
@@ -79,10 +72,10 @@ export async function unwrapResponse<T>(
   return result.data;
 }
 
-export function isCommittedEmailError(error: unknown): error is ApiError & {
+export function isCommittedEmailError(cause: unknown): cause is ApiError & {
   committedEmailFailure: EmailNotQueuedResponse;
 } {
-  return error instanceof ApiError && Boolean(error.committedEmailFailure);
+  return cause instanceof ApiError && Boolean(cause.committedEmailFailure);
 }
 
 export const applicationApi = {

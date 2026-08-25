@@ -1,15 +1,16 @@
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import type { FormEvent } from "react";
 
 import { AnimatedMessage } from "@/components/animated-message";
 import { AuthHeading, GoogleAuthButton } from "@/components/auth-shell";
 import { FormField } from "@/components/form-field";
 import { StatefulButton } from "@/components/stateful-button";
-import { Turnstile } from "@/components/turnstile";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { m } from "@/lib/i18n";
+import { ApplicationTurnstile } from "@/lib/turnstile-service";
 
 import type { RegistrationController } from "./use-registration";
 
@@ -37,8 +38,13 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
   } = registration;
   const hasError = state === "error" || googleState === "error";
 
+  function submitForm(event: FormEvent) {
+    event.preventDefault();
+    void submit();
+  }
+
   return (
-    <form onSubmit={submit} className="flex w-full max-w-[420px] flex-col gap-4" noValidate>
+    <form onSubmit={submitForm} className="flex w-full max-w-[420px] flex-col gap-4" noValidate>
       <AuthHeading
         eyebrow={m.register_eyebrow()}
         title={m.register_title()}
@@ -119,7 +125,7 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
           {errors.terms}
         </AnimatedMessage>
       </div>
-      <Turnstile onSuccess={completeTurnstile} />
+      <ApplicationTurnstile onSuccess={completeTurnstile} />
       <AnimatedMessage
         role={hasError ? "alert" : "status"}
         className={hasError ? "text-destructive" : undefined}

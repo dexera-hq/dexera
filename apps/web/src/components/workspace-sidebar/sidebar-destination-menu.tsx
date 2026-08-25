@@ -31,7 +31,7 @@ function DestinationButton({
       <SidebarMenuButton
         type="button"
         isActive={active}
-        tooltip={destination.label}
+        tooltip={{ children: destination.label }}
         aria-label={destination.label}
         className={cn(
           "rounded-md text-[13px] font-normal text-[#5e6775] hover:bg-white hover:text-[#252c39]",

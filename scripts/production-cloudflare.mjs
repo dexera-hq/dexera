@@ -15,7 +15,7 @@ export function runWrangler(arguments_, { allowNoDeployment = false, inheritOutp
     cwd: process.cwd(),
     encoding: "utf8",
     env: process.env,
-    ...(inheritOutput ? { stdio: "inherit" } : {}),
+    stdio: inheritOutput ? "inherit" : "pipe",
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {

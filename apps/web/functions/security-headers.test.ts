@@ -78,7 +78,7 @@ describe("Pages browser security headers", () => {
     ["sitemap", sitemap, "application/xml"],
   ] as const)("adds headers to the %s Function response", async (_name, handler, contentType) => {
     const response = handler({
-      env: { API_ORIGIN } as never,
+      env: { API_ORIGIN },
       request: new Request("https://usedexera.com/robots.txt"),
     });
 

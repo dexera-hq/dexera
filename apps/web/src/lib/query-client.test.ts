@@ -1,16 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createTestApplicationServices } from "@/test/application-services";
+
 import { accessSessionQueryOptions } from "./access-queries";
 import { ApiError } from "./api";
 import { clearPrivateQueries, createQueryClient, refreshAccessSession } from "./query-client";
 import { queryKeys } from "./query-keys";
 
-const getAccessSessionMock = vi.hoisted(() => vi.fn());
-
-vi.mock("./api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./api")>()),
-  applicationApi: { getAccessSession: getAccessSessionMock },
-}));
+const testServices = createTestApplicationServices();
+const getAccessSessionMock = testServices.api.getAccessSession;
 
 describe("query client", () => {
   beforeEach(() => {
@@ -29,7 +27,8 @@ describe("query client", () => {
     });
     expect(defaults.mutations?.retry).toBe(false);
 
-    const retry = defaults.queries?.retry as (failureCount: number, error: Error) => boolean;
+    const retry = defaults.queries?.retry;
+    if (!(retry instanceof Function)) throw new Error("Expected a query retry function");
     expect(retry(0, new Error("offline"))).toBe(true);
     expect(retry(1, new Error("offline"))).toBe(false);
     expect(retry(0, new ApiError("forbidden", 403))).toBe(false);
@@ -39,11 +38,11 @@ describe("query client", () => {
   it("reuses fresh access data and explicitly refreshes it", async () => {
     const queryClient = createQueryClient();
 
-    await queryClient.fetchQuery(accessSessionQueryOptions());
-    await queryClient.fetchQuery(accessSessionQueryOptions());
+    await queryClient.fetchQuery(accessSessionQueryOptions(testServices.api));
+    await queryClient.fetchQuery(accessSessionQueryOptions(testServices.api));
     expect(getAccessSessionMock).toHaveBeenCalledOnce();
 
-    await refreshAccessSession(queryClient);
+    await refreshAccessSession(queryClient, testServices.api);
     expect(getAccessSessionMock).toHaveBeenCalledTimes(2);
   });
 

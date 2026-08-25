@@ -3,45 +3,39 @@ import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 
 import { App } from "../App";
+import { MotionProvider } from "../components/motion-provider";
+import { AccessStateProvider, type AccessState } from "../lib/access-context";
+import { ApplicationServicesProvider } from "../lib/application-services";
 import { overwriteGetLocale } from "../paraglide/runtime.js";
+import { createTestApplicationServices } from "./application-services";
 import { TestQueryProvider } from "./query";
 
-const mocks = vi.hoisted(() => ({
-  getAdminWaitlist: vi.fn(),
+const testServices = createTestApplicationServices();
+const mocks = {
+  getAdminWaitlist: testServices.api.getAdminWaitlist,
   refresh: vi.fn(),
-  signInSocial: vi.fn(),
-  signOut: vi.fn(),
-  useAccess: vi.fn(),
+  signInSocial: testServices.authentication.signInSocial,
+  signOut: testServices.authentication.signOut,
   useReducedMotion: vi.fn(() => false),
-}));
+};
+
+let accessState: AccessState;
 
 export const appMocks = mocks;
 
-vi.mock("@/lib/access-context", () => ({ useAccess: mocks.useAccess }));
-vi.mock("@/lib/api", () => ({ applicationApi: { getAdminWaitlist: mocks.getAdminWaitlist } }));
-vi.mock("motion/react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("motion/react")>()),
-  useReducedMotion: mocks.useReducedMotion,
-}));
-vi.mock("@/components/turnstile", () => ({
-  Turnstile: () => <div data-testid="turnstile" />,
-}));
-vi.mock("@/lib/auth-client", () => ({
-  authClient: {
-    signIn: { social: mocks.signInSocial },
-    signUp: { email: vi.fn() },
-    signOut: mocks.signOut,
-  },
-  authClientWithoutRedirect: { signIn: { email: vi.fn() } },
-}));
-
 export function renderApp(path = "/app") {
   return render(
-    <TestQueryProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-      </MemoryRouter>
-    </TestQueryProvider>,
+    <ApplicationServicesProvider services={testServices.services}>
+      <TestQueryProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <AccessStateProvider value={accessState}>
+            <MotionProvider reducedMotion={mocks.useReducedMotion() ? "always" : "never"}>
+              <App />
+            </MotionProvider>
+          </AccessStateProvider>
+        </MemoryRouter>
+      </TestQueryProvider>
+    </ApplicationServicesProvider>,
   );
 }
 
@@ -65,16 +59,16 @@ export function mockViewport(width: number) {
 }
 
 export function mockAnonymousUser() {
-  mocks.useAccess.mockReturnValue({
+  accessState = {
     loading: false,
     waitlistEnabled: true,
     user: null,
     refresh: mocks.refresh,
-  });
+  };
 }
 
 export function mockActiveUser(role: "admin" | "member" = "member") {
-  mocks.useAccess.mockReturnValue({
+  accessState = {
     loading: false,
     waitlistEnabled: true,
     user: {
@@ -86,7 +80,7 @@ export function mockActiveUser(role: "admin" | "member" = "member") {
       locale: "en",
     },
     refresh: mocks.refresh,
-  });
+  };
 }
 
 export function setupAppTest() {

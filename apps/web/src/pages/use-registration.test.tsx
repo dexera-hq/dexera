@@ -1,49 +1,47 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { FormEvent } from "react";
+import { type ReactNode, useEffect } from "react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApplicationServicesProvider } from "@/lib/application-services";
+import { createTestApplicationServices } from "@/test/application-services";
 import { TestQueryProvider } from "@/test/query";
 
 import { useRegistration } from "./use-registration";
 
-const {
-  getAccessSessionMock,
-  inspectInvitationMock,
-  navigateMock,
-  signInMock,
-  signInSocialMock,
-  signUpMock,
-} = vi.hoisted(() => ({
-  getAccessSessionMock: vi.fn(),
-  inspectInvitationMock: vi.fn(),
-  navigateMock: vi.fn(),
-  signInMock: vi.fn(),
-  signInSocialMock: vi.fn(),
-  signUpMock: vi.fn(),
-}));
+const testServices = createTestApplicationServices();
+const getAccessSessionMock = testServices.api.getAccessSession;
+const inspectInvitationMock = testServices.api.inspectInvitation;
+const signInMock = testServices.authentication.signInEmail;
+const signInSocialMock = testServices.authentication.signInSocial;
+const signUpMock = testServices.authentication.signUpEmail;
+let currentPath = "";
 
-vi.mock("react-router-dom", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react-router-dom")>()),
-  useNavigate: () => navigateMock,
-  useSearchParams: () => [new URLSearchParams("invite=valid-invitation")],
-}));
-vi.mock("@/lib/api", () => ({
-  applicationApi: {
-    getAccessSession: getAccessSessionMock,
-    inspectInvitation: inspectInvitationMock,
-  },
-}));
-vi.mock("@/lib/auth-client", () => ({
-  authClient: {
-    signIn: { social: signInSocialMock },
-    signUp: { email: signUpMock },
-  },
-  authClientWithoutRedirect: { signIn: { email: signInMock } },
-}));
+function LocationObserver() {
+  const location = useLocation();
+  useEffect(() => {
+    currentPath = location.pathname;
+  }, [location.pathname]);
+  return null;
+}
+
+function RegistrationTestProvider({ children }: { children: ReactNode }) {
+  return (
+    <ApplicationServicesProvider services={testServices.services}>
+      <TestQueryProvider>
+        <MemoryRouter initialEntries={["/register?invite=valid-invitation"]}>
+          <LocationObserver />
+          {children}
+        </MemoryRouter>
+      </TestQueryProvider>
+    </ApplicationServicesProvider>
+  );
+}
 
 describe("useRegistration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    currentPath = "/register";
     inspectInvitationMock.mockResolvedValue({
       valid: true,
       email: "invited@example.com",
@@ -61,7 +59,7 @@ describe("useRegistration", () => {
   });
 
   it("signs an invited user in before entering the workspace", async () => {
-    const { result } = renderHook(() => useRegistration(), { wrapper: TestQueryProvider });
+    const { result } = renderHook(() => useRegistration(), { wrapper: RegistrationTestProvider });
     await waitFor(() => expect(result.current.invitation?.valid).toBe(true));
 
     act(() => {
@@ -71,7 +69,7 @@ describe("useRegistration", () => {
       result.current.completeTurnstile("turnstile-token");
     });
     await act(async () => {
-      await result.current.submit({ preventDefault: vi.fn() } as unknown as FormEvent);
+      await result.current.submit();
     });
 
     expect(signUpMock).toHaveBeenCalledWith(
@@ -86,11 +84,11 @@ describe("useRegistration", () => {
       callbackURL: `${window.location.origin}/en/verify-email`,
     });
     expect(getAccessSessionMock).toHaveBeenCalled();
-    expect(navigateMock).toHaveBeenCalledWith("/", { replace: true });
+    expect(currentPath).toBe("/");
   });
 
   it("requires terms and forwards the invitation for Google registration", async () => {
-    const { result } = renderHook(() => useRegistration(), { wrapper: TestQueryProvider });
+    const { result } = renderHook(() => useRegistration(), { wrapper: RegistrationTestProvider });
     await waitFor(() => expect(result.current.invitation?.valid).toBe(true));
 
     await act(async () => {

@@ -5,18 +5,20 @@ import { type FormEvent, useState } from "react";
 import { AnimatedMessage } from "@/components/animated-message";
 import { RevealSection } from "@/components/reveal";
 import { StatefulButton, type ButtonState } from "@/components/stateful-button";
-import { Turnstile } from "@/components/turnstile";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { applicationApi, isCommittedEmailError } from "@/lib/api";
+import { isCommittedEmailError } from "@/lib/api";
+import { useApplicationApi } from "@/lib/application-api-service";
 import { validateEmail } from "@/lib/contract-validation";
 import { humanizeError } from "@/lib/errors";
 import { getLocale, m } from "@/lib/i18n";
 import { resetAdminWaitlist } from "@/lib/query-client";
+import { ApplicationTurnstile } from "@/lib/turnstile-service";
 
 import { WAITLIST_SECTION_GRID, WaitlistEyebrow } from "./waitlist-content";
 
 export function WaitlistForm() {
+  const api = useApplicationApi();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -28,7 +30,7 @@ export function WaitlistForm() {
       email: string;
       turnstileToken: string;
       locale: ReturnType<typeof getLocale>;
-    }) => applicationApi.joinWaitlist(input),
+    }) => api.joinWaitlist(input),
   });
 
   async function submit(event: FormEvent) {
@@ -117,7 +119,7 @@ export function WaitlistForm() {
               {m.waitlist_join()}
             </StatefulButton>
           </div>
-          <Turnstile
+          <ApplicationTurnstile
             onSuccess={(token) => {
               setTurnstileToken(token);
               setMessage("");

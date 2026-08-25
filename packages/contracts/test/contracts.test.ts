@@ -61,13 +61,10 @@ describe("shared contracts", () => {
     };
 
     for (const kind of emailJobKinds) {
-      const job = {
-        ...base,
-        kind,
-        ...(kind === "waitlist.acknowledgment"
-          ? {}
-          : { actionUrl: "https://example.com/action?token=secret" }),
-      };
+      const job =
+        kind === "waitlist.acknowledgment"
+          ? { ...base, kind }
+          : { ...base, kind, actionUrl: "https://example.com/action?token=secret" };
       expect(emailJobSchema.safeParse(job).success).toBe(true);
     }
 

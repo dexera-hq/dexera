@@ -70,6 +70,7 @@ describe("structured observability", () => {
     const error = new Error("safe message");
     error.name = "customer@example.com";
 
+    expect(normalizeErrorClass("ProviderError")).toBe("ProviderError");
     expect(normalizeErrorClass(error)).toBe("UnknownError");
   });
 

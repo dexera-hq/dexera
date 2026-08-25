@@ -1,13 +1,14 @@
 import { Sparkles } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 
 import { Button } from "@/components/ui/button";
 import { m } from "@/lib/i18n";
 
+import { useMotionPreference } from "../motion-provider";
 import { useSidebarExpanded } from "./sidebar-motion";
 
 export function SetupProgressCard() {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useMotionPreference();
   const expanded = useSidebarExpanded();
 
   return (
