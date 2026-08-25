@@ -7,9 +7,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  actions: read
-  contents: read
+permissions: {}
 
 concurrency:
   group: production
@@ -24,13 +22,16 @@ jobs:
           github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.event == 'push' &&
-          github.event.workflow_run.head_branch == 'main'
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_repository.full_name == github.repository
         ) ||
         (
           github.event_name == 'workflow_dispatch' &&
           github.ref == 'refs/heads/main'
         )
       )
+    permissions:
+      actions: read
     runs-on: ubuntu-latest
     outputs:
       ci-run-id: ${{ steps.validation.outputs.ci-run-id }}
@@ -71,6 +72,9 @@ jobs:
 
   deploy:
     needs: authorize
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -92,12 +96,12 @@ jobs:
       WRANGLER_LOG_SANITIZE: "true"
     steps:
       - name: Check out repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ needs.authorize.outputs.validated-sha }}
           persist-credentials: false
       - name: Download validated Worker artifact
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: dexera-worker-${{ needs.authorize.outputs.validated-sha }}
           path: worker-artifact
@@ -112,9 +116,9 @@ jobs:
           cd worker-artifact
           sha256sum --check --strict SHA256SUMS
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: pnpm
@@ -241,7 +245,7 @@ jobs:
         run: node scripts/production-deployment.mjs summarize
       - name: Upload production recovery state
         if: always() && steps.capture-targets.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dexera-production-recovery-${{ needs.authorize.outputs.validated-sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/dexera-production-recovery.json
