@@ -71,10 +71,12 @@ export function createRegistrationAccess(bindings: RegistrationBindings, db: Dat
         }
       }
       if (!grant) {
+        const message = isOAuthSignUp
+          ? "REGISTRATION_REQUIRES_INVITATION"
+          : REGISTRATION_REQUIRED_MESSAGE;
         throw new APIError("FORBIDDEN", {
-          message: isOAuthSignUp
-            ? "REGISTRATION_REQUIRES_INVITATION"
-            : REGISTRATION_REQUIRED_MESSAGE,
+          code: message,
+          message,
         });
       }
       pendingRegistration = { email, grant };

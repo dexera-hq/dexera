@@ -51,7 +51,10 @@ describe("Google registration", () => {
     const googleAccount = await db.query.account.findFirst({
       where: eq(account.providerId, "google"),
     });
-    expect(googleAccount).toMatchObject({ accountId: "google-google-signup@example.com" });
+    expect(googleAccount).toMatchObject({
+      issuer: "https://accounts.google.com",
+      accountId: "google-google-signup@example.com",
+    });
     expect(googleAccount?.accessToken).not.toBe("google-access-token");
     await expect(findValidInvitation(db, token)).resolves.toBeFalsy();
   });

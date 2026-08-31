@@ -66,7 +66,11 @@ describe("Google sign-in", () => {
       db.query.account.findFirst({
         where: eq(account.accountId, "google-verified-local@example.com"),
       }),
-    ).resolves.toMatchObject({ userId: "verified-local-user", providerId: "google" });
+    ).resolves.toMatchObject({
+      userId: "verified-local-user",
+      providerId: "google",
+      issuer: "https://accounts.google.com",
+    });
 
     mockExternalServices({ googleProfile: googleUser("unverified-local@example.com") });
     const blockedResponse = await finishGoogleFlow(await startGoogleFlow());
