@@ -1,4 +1,11 @@
-import { RefreshCw, RotateCcw, Send, ShieldBan, ShieldCheck, Undo2, X } from "lucide-react";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
+import RotateCcwIcon from "@hugeicons/core-free-icons/RotateCcwIcon";
+import SendIcon from "@hugeicons/core-free-icons/SendIcon";
+import ShieldBanIcon from "@hugeicons/core-free-icons/ShieldBanIcon";
+import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
+import Undo02Icon from "@hugeicons/core-free-icons/Undo02Icon";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useState } from "react";
 
 import { Button } from "@/components/beui/button";
@@ -17,14 +24,14 @@ import {
 } from "./admin-types";
 
 const bulkActionIcons = {
-  invite: Send,
-  reject: X,
-  reopen: RotateCcw,
-  resend: RefreshCw,
-  "revoke-invitation": Undo2,
-  "pause-access": ShieldBan,
-  "restore-access": ShieldCheck,
-} satisfies Record<AdminActionKind, typeof Send>;
+  invite: SendIcon,
+  reject: Cancel01Icon,
+  reopen: RotateCcwIcon,
+  resend: RefreshIcon,
+  "revoke-invitation": Undo02Icon,
+  "pause-access": ShieldBanIcon,
+  "restore-access": ShieldCheckIcon,
+} satisfies Record<AdminActionKind, IconSvgElement>;
 
 export function AdminBulkActionsMenu({
   selectedRows,
@@ -46,7 +53,7 @@ export function AdminBulkActionsMenu({
   }
 
   const actions: OverflowActionItem[] = [...bulkActions.entries()].map(([kind, count]) => {
-    const Icon = bulkActionIcons[kind];
+    const icon = bulkActionIcons[kind];
     return {
       id: kind,
       label: (
@@ -55,7 +62,7 @@ export function AdminBulkActionsMenu({
           <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{count}</span>
         </>
       ),
-      icon: <Icon />,
+      icon: <HugeiconsIcon icon={icon} />,
       disabled: selectedAreBusy,
       ariaLabel: adminActionLabel(kind),
       onClick: () => chooseBulkAction(kind),

@@ -1,16 +1,14 @@
 "use client";
 // beui.dev/components/motion/animated-toast-stack
 
-import {
-  AlertCircle,
-  Bell,
-  Check,
-  Info,
-  LoaderCircle,
-  TriangleAlert,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import CheckIcon from "@hugeicons/core-free-icons/CheckIcon";
+import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
+import LoaderCircleIcon from "@hugeicons/core-free-icons/LoaderCircleIcon";
+import Notification01Icon from "@hugeicons/core-free-icons/Notification01Icon";
+import TriangleAlertIcon from "@hugeicons/core-free-icons/TriangleAlertIcon";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "motion/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -95,13 +93,13 @@ const CONTENT_TRANSITION = {
   ease: EASE_OUT,
 } as const;
 
-const STATUS_ICON: Record<ToastStatus, LucideIcon> = {
-  neutral: Bell,
-  info: Info,
-  loading: LoaderCircle,
-  success: Check,
-  warning: TriangleAlert,
-  error: AlertCircle,
+const STATUS_ICON: Record<ToastStatus, IconSvgElement> = {
+  neutral: Notification01Icon,
+  info: InformationCircleIcon,
+  loading: LoaderCircleIcon,
+  success: CheckIcon,
+  warning: TriangleAlertIcon,
+  error: AlertCircleIcon,
 };
 
 const STATUS_CLASS: Record<ToastStatus, string> = {
@@ -334,8 +332,10 @@ const ToastItem = memo(function ToastItem({
 }) {
   const reduce = useReducedMotion();
   const status = toast.status ?? "neutral";
-  const Icon = STATUS_ICON[status];
-  const iconNode = icons?.[status] ?? toast.icon ?? <Icon className="h-3.5 w-3.5" />;
+  const statusIcon = STATUS_ICON[status];
+  const iconNode = icons?.[status] ?? toast.icon ?? (
+    <HugeiconsIcon icon={statusIcon} className="h-3.5 w-3.5" />
+  );
   const canDismiss = toast.dismissible !== false && Boolean(onDismiss);
 
   return (
@@ -388,6 +388,7 @@ const ToastItem = memo(function ToastItem({
               <AnimatePresence mode="popLayout" initial={false}>
                 <motion.span
                   key={status}
+                  data-toast-status-icon={status}
                   initial={
                     reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.8, filter: "blur(6px)" }
                   }
@@ -463,7 +464,7 @@ const ToastItem = memo(function ToastItem({
                   classNames?.close,
                 )}
               >
-                <X className="h-3.5 w-3.5" />
+                <HugeiconsIcon icon={Cancel01Icon} className="h-3.5 w-3.5" />
               </button>
             ) : null}
           </div>

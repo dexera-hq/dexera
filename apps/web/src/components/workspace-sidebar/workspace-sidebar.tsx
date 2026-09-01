@@ -1,23 +1,21 @@
+import Activity01Icon from "@hugeicons/core-free-icons/Activity01Icon";
+import BitcoinIcon from "@hugeicons/core-free-icons/BitcoinIcon";
+import ChartCandlestickIcon from "@hugeicons/core-free-icons/ChartCandlestickIcon";
+import FireIcon from "@hugeicons/core-free-icons/FireIcon";
+import GemIcon from "@hugeicons/core-free-icons/GemIcon";
+import HelpCircleIcon from "@hugeicons/core-free-icons/HelpCircleIcon";
+import LandmarkIcon from "@hugeicons/core-free-icons/LandmarkIcon";
+import Logout03Icon from "@hugeicons/core-free-icons/Logout03Icon";
+import MailOpenIcon from "@hugeicons/core-free-icons/MailOpenIcon";
+import NewspaperIcon from "@hugeicons/core-free-icons/NewspaperIcon";
+import Notification01Icon from "@hugeicons/core-free-icons/Notification01Icon";
+import PanelLeftCloseIcon from "@hugeicons/core-free-icons/PanelLeftCloseIcon";
+import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
+import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
+import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
+import StarIcon from "@hugeicons/core-free-icons/StarIcon";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Activity,
-  Bell,
-  Bitcoin,
-  ChartCandlestick,
-  CircleHelp,
-  Flame,
-  Gem,
-  Landmark,
-  LogOut,
-  MailOpen,
-  Newspaper,
-  PanelLeftClose,
-  Settings,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  type LucideIcon,
-} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 
@@ -48,27 +46,27 @@ import { cn } from "@/lib/utils";
 
 type Destination = {
   badge?: string;
-  icon: LucideIcon;
+  icon: IconSvgElement;
   label: string;
 };
 
 function navigationGroups() {
   return {
     discover: [
-      { icon: Activity, label: m.sidebar_market_pulse() },
-      { icon: Flame, label: m.sidebar_trending_now(), badge: "24" },
-      { icon: Newspaper, label: m.sidebar_market_news() },
+      { icon: Activity01Icon, label: m.sidebar_market_pulse() },
+      { icon: FireIcon, label: m.sidebar_trending_now(), badge: "24" },
+      { icon: NewspaperIcon, label: m.sidebar_market_news() },
     ] satisfies Destination[],
     track: [
-      { icon: Star, label: m.sidebar_watchlists(), badge: "12" },
-      { icon: Bell, label: m.sidebar_price_alerts(), badge: "4" },
-      { icon: MailOpen, label: m.sidebar_daily_briefing() },
+      { icon: StarIcon, label: m.sidebar_watchlists(), badge: "12" },
+      { icon: Notification01Icon, label: m.sidebar_price_alerts(), badge: "4" },
+      { icon: MailOpenIcon, label: m.sidebar_daily_briefing() },
     ] satisfies Destination[],
     markets: [
-      { icon: ChartCandlestick, label: m.sidebar_stocks() },
-      { icon: Bitcoin, label: m.sidebar_crypto() },
-      { icon: Landmark, label: m.sidebar_forex() },
-      { icon: Gem, label: m.sidebar_commodities() },
+      { icon: ChartCandlestickIcon, label: m.sidebar_stocks() },
+      { icon: BitcoinIcon, label: m.sidebar_crypto() },
+      { icon: LandmarkIcon, label: m.sidebar_forex() },
+      { icon: GemIcon, label: m.sidebar_commodities() },
     ] satisfies Destination[],
   };
 }
@@ -83,11 +81,10 @@ function DestinationMenu({
   return (
     <AnimatedSidebarMenu>
       {destinations.map((destination, index) => {
-        const Icon = destination.icon;
         return (
           <AnimatedSidebarMenuItem key={destination.label}>
             <AnimatedSidebarMenuButton
-              icon={<Icon className="size-4" />}
+              icon={<HugeiconsIcon icon={destination.icon} className="size-4" />}
               badge={destination.badge}
               isActive={index === activeIndex}
             >
@@ -161,7 +158,11 @@ function SetupProgressCard() {
       <div className="relative h-24 overflow-hidden">
         <img src="/media/dexera-sidebar-setup.jpg" alt="" className="size-full object-cover" />
         <div className="absolute inset-0 bg-black/20" />
-        <Sparkles className="absolute left-4 top-4 size-5 text-white" aria-hidden="true" />
+        <HugeiconsIcon
+          icon={SparklesIcon}
+          className="absolute left-4 top-4 size-5 text-white"
+          aria-hidden="true"
+        />
       </div>
       <div className="space-y-3 p-4">
         <div>
@@ -208,7 +209,7 @@ function SidebarUtilities() {
         <AnimatedSidebarMenuItem>
           <AnimatedSidebarMenuButton
             href={localizeHref("/app/admin")}
-            icon={<ShieldCheck className="size-4" />}
+            icon={<HugeiconsIcon icon={ShieldCheckIcon} className="size-4" />}
             isActive={location.pathname === "/app/admin"}
           >
             {m.sidebar_access_admin()}
@@ -216,18 +217,22 @@ function SidebarUtilities() {
         </AnimatedSidebarMenuItem>
       ) : null}
       <AnimatedSidebarMenuItem>
-        <AnimatedSidebarMenuButton icon={<CircleHelp className="size-4" />}>
+        <AnimatedSidebarMenuButton
+          icon={<HugeiconsIcon icon={HelpCircleIcon} className="size-4" />}
+        >
           {m.sidebar_help_center()}
         </AnimatedSidebarMenuButton>
       </AnimatedSidebarMenuItem>
       <AnimatedSidebarMenuItem>
-        <AnimatedSidebarMenuButton icon={<Settings className="size-4" />}>
+        <AnimatedSidebarMenuButton
+          icon={<HugeiconsIcon icon={Settings01Icon} className="size-4" />}
+        >
           {m.sidebar_settings()}
         </AnimatedSidebarMenuButton>
       </AnimatedSidebarMenuItem>
       <AnimatedSidebarMenuItem>
         <AnimatedSidebarMenuButton
-          icon={<LogOut className="size-4" />}
+          icon={<HugeiconsIcon icon={Logout03Icon} className="size-4" />}
           disabled={signingOut}
           onSelect={() => void signOut()}
         >
@@ -281,7 +286,7 @@ export function WorkspaceSidebar() {
               aria-label={m.sidebar_collapse()}
               onClick={() => sidebar.setOpen(false)}
             >
-              <PanelLeftClose className="size-4" />
+              <HugeiconsIcon icon={PanelLeftCloseIcon} className="size-4" />
             </Button>
           ) : null}
           {!sidebar.isMobile && sidebar.state === "collapsed" ? (
@@ -323,10 +328,11 @@ export function WorkspaceSidebar() {
             <AnimatedSidebarGroupContent>
               <AnimatedSidebarMenuSub open={marketsOpen}>
                 {groups.markets.map((destination) => {
-                  const Icon = destination.icon;
                   return (
                     <AnimatedSidebarMenuSubItem key={destination.label}>
-                      <AnimatedSidebarMenuSubButton icon={<Icon className="size-4" />}>
+                      <AnimatedSidebarMenuSubButton
+                        icon={<HugeiconsIcon icon={destination.icon} className="size-4" />}
+                      >
                         {destination.label}
                       </AnimatedSidebarMenuSubButton>
                     </AnimatedSidebarMenuSubItem>

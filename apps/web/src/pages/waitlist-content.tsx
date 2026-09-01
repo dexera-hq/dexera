@@ -1,4 +1,5 @@
-import { ArrowDown } from "lucide-react";
+import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
+import { HugeiconsIcon } from "@hugeicons/react";
 
 import { TextReveal } from "@/components/beui/text-reveal";
 import { m } from "@/lib/i18n";
@@ -101,7 +102,7 @@ export function WaitlistContent() {
             aria-hidden="true"
             className="mt-14 flex items-center gap-3 font-mono text-[10px] tracking-[0.14em] text-white/60"
           >
-            <ArrowDown className="size-4" />
+            <HugeiconsIcon icon={ArrowDown01Icon} className="size-4" />
             {m.waitlist_scroll_cue()}
           </div>
         </div>

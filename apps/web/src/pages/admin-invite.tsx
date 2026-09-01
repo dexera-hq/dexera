@@ -1,4 +1,6 @@
-import { MailPlus, Send } from "lucide-react";
+import MailPlusIcon from "@hugeicons/core-free-icons/MailPlusIcon";
+import SendIcon from "@hugeicons/core-free-icons/SendIcon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { FormEvent } from "react";
 
 import type { ButtonState } from "@/components/beui/button";
@@ -30,7 +32,7 @@ export function AdminInvite({
           htmlFor="admin-invite-email"
           className="inline-flex w-full shrink-0 items-center gap-2 text-sm font-medium text-[var(--waitlist-prompt)] md:w-[174px]"
         >
-          <MailPlus className="size-[17px] text-[var(--waitlist-total)]" />
+          <HugeiconsIcon icon={MailPlusIcon} className="size-[17px] text-[var(--waitlist-total)]" />
           {m.admin_invite_label()}
         </label>
         <div className="min-w-0 flex-1">
@@ -56,7 +58,7 @@ export function AdminInvite({
           loadingText={m.common_sending()}
           successText={m.common_sent()}
           errorText={m.common_retry()}
-          icon={<Send className="size-4" />}
+          icon={<HugeiconsIcon icon={SendIcon} className="size-4" />}
           className="h-[38px] rounded-[6px] px-3.5"
         >
           {m.admin_send_invite()}

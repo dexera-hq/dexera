@@ -1,6 +1,10 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpToLine, MoreVertical, Trash2 } from "lucide-react";
+import ArrowDownToLineIcon from "@hugeicons/core-free-icons/ArrowDownToLineIcon";
+import ArrowUpToLineIcon from "@hugeicons/core-free-icons/ArrowUpToLineIcon";
+import MoreVerticalIcon from "@hugeicons/core-free-icons/MoreVerticalIcon";
+import TrashIcon from "@hugeicons/core-free-icons/TrashIcon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 
@@ -48,18 +52,18 @@ export function RowHandle({
       <TableMenu
         ariaLabel={`Row ${index + 1} options`}
         triggerClassName="flex h-6 w-2 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
-        trigger={<MoreVertical className="h-3 w-3" />}
+        trigger={<HugeiconsIcon icon={MoreVerticalIcon} className="h-3 w-3" />}
         items={[
           ...(onInsertRow
             ? [
                 {
                   label: "Insert before",
-                  icon: <ArrowUpToLine />,
+                  icon: <HugeiconsIcon icon={ArrowUpToLineIcon} />,
                   onSelect: () => onInsertRow(index, "before"),
                 },
                 {
                   label: "Insert after",
-                  icon: <ArrowDownToLine />,
+                  icon: <HugeiconsIcon icon={ArrowDownToLineIcon} />,
                   onSelect: () => onInsertRow(index, "after"),
                 },
               ]
@@ -68,7 +72,7 @@ export function RowHandle({
             ? [
                 {
                   label: "Delete row",
-                  icon: <Trash2 />,
+                  icon: <HugeiconsIcon icon={TrashIcon} />,
                   destructive: true,
                   onSelect: () => onDeleteRow(id, index),
                 },

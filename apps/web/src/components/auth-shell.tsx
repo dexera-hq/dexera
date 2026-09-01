@@ -1,3 +1,5 @@
+import GoogleIcon from "@hugeicons/core-free-icons/GoogleIcon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -89,29 +91,6 @@ export function AuthHeading({
   );
 }
 
-function GoogleIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4">
-      <path
-        fill="#4285f4"
-        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.31v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.09Z"
-      />
-      <path
-        fill="#34a853"
-        d="M12 23c2.97 0 5.46-.98 7.29-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.72 1.06a6.36 6.36 0 0 1-5.97-4.4H2.34V17A11 11 0 0 0 12 23Z"
-      />
-      <path
-        fill="#fbbc05"
-        d="M6.03 14.23A6.6 6.6 0 0 1 5.69 12c0-.77.13-1.52.34-2.23V7H2.34A11 11 0 0 0 1 12c0 1.78.43 3.46 1.34 5l3.69-2.77Z"
-      />
-      <path
-        fill="#ea4335"
-        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15A10.55 10.55 0 0 0 12 1a11 11 0 0 0-9.66 6l3.69 2.77A6.36 6.36 0 0 1 12 5.38Z"
-      />
-    </svg>
-  );
-}
-
 export function GoogleAuthButton({
   disabled,
   onClick,
@@ -131,7 +110,7 @@ export function GoogleAuthButton({
         loadingText={m.auth_google_connecting()}
         successText={m.common_done()}
         errorText={m.auth_google_retry()}
-        icon={<GoogleIcon />}
+        icon={<HugeiconsIcon icon={GoogleIcon} aria-hidden="true" className="size-4" />}
         variant="outline"
         size="lg"
         className="w-full"

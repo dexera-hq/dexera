@@ -1,5 +1,6 @@
+import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { StatefulButton, type ButtonState } from "@/components/beui/button";
@@ -111,7 +112,7 @@ export function WaitlistForm() {
               loadingText={m.waitlist_joining()}
               successText={m.waitlist_joined()}
               errorText={m.waitlist_try_again()}
-              icon={<ArrowUpRight className="size-4" />}
+              icon={<HugeiconsIcon icon={ArrowUpRight01Icon} className="size-4" />}
               size="lg"
               className="shrink-0 font-mono text-[11px] tracking-[0.08em] sm:min-w-[190px]"
             >

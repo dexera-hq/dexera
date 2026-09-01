@@ -1,5 +1,8 @@
+import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import EyeIcon from "@hugeicons/core-free-icons/EyeIcon";
+import EyeOffIcon from "@hugeicons/core-free-icons/EyeOffIcon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -150,7 +153,7 @@ export function SignInPage() {
                 onClick={() => setShowPassword((current) => !current)}
                 aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
               >
-                {showPassword ? <EyeOff /> : <Eye />}
+                <HugeiconsIcon icon={showPassword ? EyeOffIcon : EyeIcon} />
               </button>
             }
           />
@@ -176,7 +179,7 @@ export function SignInPage() {
           loadingText={m.sign_in_loading()}
           successText={m.sign_in_success()}
           errorText={m.common_retry()}
-          icon={<ArrowRight className="size-4" />}
+          icon={<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />}
           size="lg"
           className="w-full"
         >

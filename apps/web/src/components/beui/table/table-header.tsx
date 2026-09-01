@@ -1,13 +1,12 @@
 "use client";
 
-import {
-  ArrowLeftToLine,
-  ArrowRightToLine,
-  ChevronUp,
-  GripVertical,
-  MoreHorizontal,
-  Trash2,
-} from "lucide-react";
+import ArrowLeftToLineIcon from "@hugeicons/core-free-icons/ArrowLeftToLineIcon";
+import ArrowRightToLineIcon from "@hugeicons/core-free-icons/ArrowRightToLineIcon";
+import ChevronUpIcon from "@hugeicons/core-free-icons/ChevronUpIcon";
+import GripVerticalIcon from "@hugeicons/core-free-icons/GripVerticalIcon";
+import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
+import TrashIcon from "@hugeicons/core-free-icons/TrashIcon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { motion } from "motion/react";
 import { type PointerEvent as ReactPointerEvent, useEffect } from "react";
 import { createPortal } from "react-dom";
@@ -63,12 +62,12 @@ function columnMenuItems<T>(
       ? [
           {
             label: "Insert before",
-            icon: <ArrowLeftToLine />,
+            icon: <HugeiconsIcon icon={ArrowLeftToLineIcon} />,
             onSelect: () => onInsertColumn(index, "before"),
           },
           {
             label: "Insert after",
-            icon: <ArrowRightToLine />,
+            icon: <HugeiconsIcon icon={ArrowRightToLineIcon} />,
             onSelect: () => onInsertColumn(index, "after"),
           },
         ]
@@ -77,7 +76,7 @@ function columnMenuItems<T>(
       ? [
           {
             label: "Delete column",
-            icon: <Trash2 />,
+            icon: <HugeiconsIcon icon={TrashIcon} />,
             destructive: true,
             onSelect: () => onDeleteColumn(column.key, index),
           },
@@ -129,7 +128,7 @@ function ColumnHandle<T>({
       <TableMenu
         ariaLabel={`${column.key} column options`}
         triggerClassName="flex h-2 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
-        trigger={<MoreHorizontal className="h-3 w-3" />}
+        trigger={<HugeiconsIcon icon={MoreHorizontalIcon} className="h-3 w-3" />}
         items={columnMenuItems(column, index, onInsertColumn, onDeleteColumn)}
       />
     </div>,
@@ -249,7 +248,7 @@ export function TableHeader<T>({
                         TOUCH_GESTURE_CLASS,
                       )}
                     >
-                      <GripVertical className="h-3.5 w-3.5" />
+                      <HugeiconsIcon icon={GripVerticalIcon} className="h-3.5 w-3.5" />
                     </button>
                   ) : null}
                   {column.sortable ? (
@@ -272,7 +271,7 @@ export function TableHeader<T>({
                         }}
                         transition={reduce ? { duration: 0 } : { duration: 0.18, ease: EASE_OUT }}
                       >
-                        <ChevronUp className="h-3.5 w-3.5" />
+                        <HugeiconsIcon icon={ChevronUpIcon} className="h-3.5 w-3.5" />
                       </motion.span>
                     </button>
                   ) : onColumnRename ? (
