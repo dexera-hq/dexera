@@ -80,7 +80,7 @@ export function AdminWaitlistRowActions({
                   type="button"
                   role="menuitem"
                   onClick={() => selectAction(kind)}
-                  className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted ${isDestructiveAdminAction(kind) ? "text-destructive" : ""}`}
+                  className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted ${isDestructiveAdminAction(kind) ? "text-destructive" : ""}`}
                 >
                   <HugeiconsIcon icon={icon} className="size-4" />
                   {adminActionLabel(kind)}

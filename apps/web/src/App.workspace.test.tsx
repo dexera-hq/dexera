@@ -33,7 +33,7 @@ describe("workspace application routes", () => {
     );
     expect(document.querySelector("[data-slot='workspace-route-content']")).toHaveClass(
       "bg-background",
-      "md:rounded-tl-2xl",
+      "md:rounded-tl-xl",
     );
   });
 

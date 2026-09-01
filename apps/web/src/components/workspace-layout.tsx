@@ -42,7 +42,7 @@ export function WorkspaceLayout() {
         <WorkspaceTopbar />
         <div
           data-slot="workspace-route-content"
-          className="min-h-0 flex-1 overflow-auto bg-background md:rounded-tl-2xl lg:overflow-hidden"
+          className="min-h-0 flex-1 overflow-auto bg-background md:rounded-tl-xl lg:overflow-hidden"
         >
           <Outlet />
         </div>

@@ -59,7 +59,7 @@ export function AdminBulkActionsMenu({
       label: (
         <>
           {adminActionLabel(kind)}
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{count}</span>
+          <span className="rounded-md bg-muted px-2 py-0.5 text-xs">{count}</span>
         </>
       ),
       icon: <HugeiconsIcon icon={icon} />,

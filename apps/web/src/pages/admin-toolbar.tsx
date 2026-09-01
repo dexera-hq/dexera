@@ -92,7 +92,7 @@ function StatusMenu({
                 setOpen(false);
               }}
               className={cn(
-                "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:bg-muted",
+                "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:bg-muted",
                 status === item && "font-semibold text-foreground",
               )}
             >

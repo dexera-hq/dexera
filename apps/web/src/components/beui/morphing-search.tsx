@@ -587,7 +587,7 @@ export function MorphingSearch({
               ? { style: { boxShadow: "inset 0 0 0 1px var(--search-trigger-stroke)" } }
               : {})}
             className={cn(
-              "flex size-full items-center rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex size-full items-center rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
               iconOnly
                 ? "cursor-pointer justify-center bg-transparent hover:bg-muted/60"
                 : "cursor-text bg-background/60 px-3.5 backdrop-blur-md [--search-trigger-stroke:var(--color-border)] hover:[--search-trigger-stroke:var(--color-border)]",
