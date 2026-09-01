@@ -66,7 +66,7 @@ describe("admin controls", () => {
     fireEvent.click(searchButton);
     const searchInput = screen.getByRole("textbox", { name: "Search waitlist" });
     expect(searchInput).toBeVisible();
-    expect(searchInput.closest("[role='dialog']")).toHaveClass("border-[var(--waitlist-invited)]");
+    expect(searchInput.closest("[role='dialog']")).toHaveClass("rounded-2xl", "border-border");
 
     fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
     expect(exportCsv).toHaveBeenCalledOnce();
