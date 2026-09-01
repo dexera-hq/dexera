@@ -12,6 +12,7 @@ import {
   type AccessConfigResponse,
   type AccessSessionResponse,
   type AccessUpdateInput,
+  type AdminWaitlistExportInput,
   type AdminWaitlistInput,
   type AdminWaitlistResponse,
   type DirectInvitationInput,
@@ -72,6 +73,26 @@ export async function unwrapResponse<T>(
   return result.data;
 }
 
+type CsvResponse = Pick<Response, "blob" | "headers" | "json" | "ok" | "status">;
+
+async function unwrapCsv(responsePromise: Promise<CsvResponse>) {
+  const response = await responsePromise;
+  if (!response.ok) {
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new ApiError("request_failed", response.status);
+    }
+    const error = apiErrorSchema.safeParse(payload);
+    throw new ApiError(error.success ? error.data.error : "request_failed", response.status);
+  }
+  if (!response.headers.get("content-type")?.startsWith("text/csv")) {
+    throw new ApiError("request_failed", 502);
+  }
+  return response.blob();
+}
+
 export function isCommittedEmailError(cause: unknown): cause is ApiError & {
   committedEmailFailure: EmailNotQueuedResponse;
 } {
@@ -108,6 +129,9 @@ export const applicationApi = {
       client.admin.waitlist.$post({ json: query }, signalOptions(signal)),
       adminWaitlistResponseSchema,
     );
+  },
+  exportAdminWaitlist(query: AdminWaitlistExportInput, signal?: AbortSignal): Promise<Blob> {
+    return unwrapCsv(client.admin.waitlist.export.$post({ json: query }, signalOptions(signal)));
   },
   createInvitation(input: DirectInvitationInput) {
     return unwrapResponse(

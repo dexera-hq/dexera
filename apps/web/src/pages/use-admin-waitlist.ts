@@ -1,4 +1,5 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { AdminWaitlistExportInput } from "@dexera/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useToast } from "@/components/toast-provider";
@@ -15,9 +16,14 @@ import {
   type AdminActionRequest,
   type AdminBulkAction,
   getAdminActionRequest,
+  type SortState,
   type StatusFilter,
+  type WaitlistRow,
 } from "./admin-types";
-import { adminWaitlistQueryOptions, type AdminWaitlistFilters } from "./admin-waitlist-query";
+import { adminWaitlistQueryOptions } from "./admin-waitlist-query";
+
+const DEFAULT_SORT: SortState = { key: "createdAt", direction: "desc" };
+const EMPTY_ROWS: WaitlistRow[] = [];
 
 export function useAdminWaitlist() {
   const api = useApplicationApi();
@@ -25,21 +31,23 @@ export function useAdminWaitlist() {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<AdminWaitlistFilters>({ status: "all", search: "" });
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [requestedPage, setPageState] = useState(1);
+  const [sort, setSortState] = useState<SortState>(DEFAULT_SORT);
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const waitlist = useInfiniteQuery(adminWaitlistQueryOptions(filters, api));
+  const [exporting, setExporting] = useState(false);
+  const waitlist = useQuery(
+    adminWaitlistQueryOptions({ status, search: debouncedSearch, page: requestedPage, sort }, api),
+  );
   const requestMutation = useMutation({
     mutationFn: (request: AdminActionRequest) => executeAdminRequest(request, api),
   });
-  const rows = useMemo(
-    () => waitlist.data?.pages.flatMap((page) => page.items) ?? [],
-    [waitlist.data?.pages],
-  );
-  const counts = waitlist.data?.pages[0]?.counts ?? {};
-  const nextCursor = waitlist.isPlaceholderData
-    ? null
-    : (waitlist.data?.pages.at(-1)?.nextCursor ?? null);
+  const rows = waitlist.data?.items ?? EMPTY_ROWS;
+  const counts = waitlist.data?.counts ?? {};
+  const total = waitlist.data?.total ?? 0;
+  const pageCount = waitlist.data?.pageCount ?? 0;
+  const page = waitlist.data?.page ?? requestedPage;
 
   const selectedRows = useMemo(
     () => rows.filter((row) => selectedIds.includes(row.id)),
@@ -47,9 +55,9 @@ export function useAdminWaitlist() {
   );
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setFilters({ status, search }), 220);
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 220);
     return () => window.clearTimeout(timer);
-  }, [search, status]);
+  }, [search]);
 
   useEffect(() => {
     if (
@@ -104,43 +112,85 @@ export function useAdminWaitlist() {
     [queryClient, requestMutation, toast],
   );
 
-  const loadMore = useCallback(
-    async (_cursor: string) => {
-      if (waitlist.isFetchingNextPage || waitlist.isPlaceholderData) return;
-      await waitlist.fetchNextPage();
-    },
-    [waitlist],
-  );
   const reload = useCallback(async () => {
     await resetAdminWaitlist(queryClient);
   }, [queryClient]);
 
-  function changeStatus(nextStatus: StatusFilter) {
+  const exportCsv = useCallback(async () => {
+    setExporting(true);
+    try {
+      const input: AdminWaitlistExportInput = {
+        sortBy: sort.key,
+        sortDirection: sort.direction,
+      };
+      if (status !== "all") input.status = status;
+      if (debouncedSearch) input.search = debouncedSearch;
+      const blob = await api.exportAdminWaitlist(input);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "dexera-waitlist.csv";
+      anchor.click();
+      URL.revokeObjectURL(url);
+      toast.success(m.admin_export_ready());
+    } catch (error) {
+      toast.error(m.admin_export_failed(), { description: humanizeError(error) });
+    } finally {
+      setExporting(false);
+    }
+  }, [api, debouncedSearch, sort.direction, sort.key, status, toast]);
+
+  function clearSelection() {
     setSelectedIds([]);
+  }
+
+  function changeStatus(nextStatus: StatusFilter) {
+    clearSelection();
+    setPageState(1);
     setStatus(nextStatus);
   }
 
   function changeSearch(nextSearch: string) {
-    setSelectedIds([]);
+    clearSelection();
+    setPageState(1);
     setSearch(nextSearch);
+  }
+
+  function changeSort(nextSort: SortState) {
+    clearSelection();
+    setPageState(1);
+    setSortState(nextSort);
+  }
+
+  function changePage(nextPage: number) {
+    clearSelection();
+    setPageState(Math.max(1, Math.min(nextPage, Math.max(1, pageCount))));
   }
 
   return {
     rows,
     counts,
-    nextCursor,
+    total,
+    page,
+    pageSize: waitlist.data?.pageSize ?? 25,
+    pageCount,
     loading: waitlist.isFetching,
     status,
     search,
+    sort,
     busyIds,
     selectedIds,
     selectedRows,
+    exporting,
     setSelectedIds,
+    clearSelection,
     action,
     bulkAction,
-    loadMore,
     reload,
+    exportCsv,
     changeStatus,
     changeSearch,
+    changeSort,
+    changePage,
   };
 }

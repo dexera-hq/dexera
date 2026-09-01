@@ -9,11 +9,13 @@ export function SkeletonRows<T>({
   count,
   columns,
   selectable,
+  leadingGutter,
   rowHeight,
 }: {
   count: number;
   columns: TableColumn<T>[];
   selectable: boolean;
+  leadingGutter: boolean;
   rowHeight: number;
 }) {
   return (
@@ -21,6 +23,7 @@ export function SkeletonRows<T>({
       {Array.from({ length: count }, (_, r) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder rows
         <tr key={r} style={{ height: rowHeight }} className="border-border/60 border-b">
+          {leadingGutter ? <td aria-hidden data-slot="table-leading-gutter" /> : null}
           {selectable ? <td /> : null}
           {columns.map((column) => (
             <td key={column.key} className={cn("px-4", alignText(column.align))}>

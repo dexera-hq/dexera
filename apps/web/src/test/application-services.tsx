@@ -27,6 +27,9 @@ export function createTestApplicationServices() {
     getAdminWaitlist: vi
       .fn<ApplicationApi["getAdminWaitlist"]>()
       .mockRejectedValue(unexpectedCall("getAdminWaitlist")),
+    exportAdminWaitlist: vi
+      .fn<ApplicationApi["exportAdminWaitlist"]>()
+      .mockRejectedValue(unexpectedCall("exportAdminWaitlist")),
     createInvitation: vi
       .fn<ApplicationApi["createInvitation"]>()
       .mockRejectedValue(unexpectedCall("createInvitation")),

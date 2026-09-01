@@ -12,8 +12,13 @@ export const queryKeys = {
     all: ["admin"] as const,
     waitlist: {
       all: ["admin", "waitlist"] as const,
-      filtered: (status: string, search: string) =>
-        ["admin", "waitlist", { status, search }] as const,
+      filtered: (
+        status: string,
+        search: string,
+        page: number,
+        sortBy: string,
+        sortDirection: string,
+      ) => ["admin", "waitlist", { status, search, page, sortBy, sortDirection }] as const,
     },
   },
 };

@@ -83,7 +83,19 @@
   background-clip: content-box;
 }
 
-.waitlist-row > td {
+.waitlist-table thead th {
+  border-bottom-color: var(--waitlist-row-border);
+  background: #fafafa;
+  color: var(--waitlist-label);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.waitlist-table tbody > tr[data-state] > td {
   border-bottom: 1px solid var(--waitlist-row-border);
   background: var(--background);
   transition:
@@ -91,70 +103,64 @@
     border-color 150ms ease;
 }
 
-.waitlist-table thead th {
-  transition:
-    background-color 150ms ease,
-    border-color 150ms ease;
-}
-
-.waitlist-row:last-child > td:first-child {
+.waitlist-table tbody > tr[data-state]:last-child > td:first-child {
   border-radius: 0 0 0 var(--radius);
 }
 
-.waitlist-row:last-child > td:last-child {
+.waitlist-table tbody > tr[data-state]:last-child > td:last-child {
   border-radius: 0 0 var(--radius) 0;
 }
 
-.waitlist-row:hover > td,
-.waitlist-row:focus-within > td {
+.waitlist-table tbody > tr[data-state]:hover > td,
+.waitlist-table tbody > tr[data-state]:focus-within > td {
   border-top: 1px solid var(--waitlist-muted);
   border-bottom-color: var(--waitlist-muted);
   background: var(--waitlist-muted);
 }
 
-.waitlist-row:hover > td:first-child,
-.waitlist-row:focus-within > td:first-child {
+.waitlist-table tbody > tr[data-state]:hover > td:first-child,
+.waitlist-table tbody > tr[data-state]:focus-within > td:first-child {
   border-left: 1px solid var(--waitlist-muted);
 }
 
-.waitlist-row:hover > td:last-child,
-.waitlist-row:focus-within > td:last-child {
+.waitlist-table tbody > tr[data-state]:hover > td:last-child,
+.waitlist-table tbody > tr[data-state]:focus-within > td:last-child {
   border-right: 1px solid var(--waitlist-muted);
 }
 
-.waitlist-row:first-child:hover > td,
-.waitlist-row:first-child:focus-within > td {
+.waitlist-table tbody > tr[data-state]:first-child:hover > td,
+.waitlist-table tbody > tr[data-state]:first-child:focus-within > td {
   border-top-color: transparent;
 }
 
-.waitlist-row[data-state="selected"] > td {
+.waitlist-table tbody > tr[data-state="selected"] > td {
   border-top: 1px solid var(--waitlist-selected-border);
   border-bottom-color: var(--waitlist-selected-border);
   background: var(--waitlist-selected);
 }
 
-.waitlist-row[data-state="selected"] > td:first-child {
+.waitlist-table tbody > tr[data-state="selected"] > td:first-child {
   border-left: 1px solid var(--waitlist-selected-border);
 }
 
-.waitlist-row[data-state="selected"] > td:last-child {
+.waitlist-table tbody > tr[data-state="selected"] > td:last-child {
   border-right: 1px solid var(--waitlist-selected-border);
 }
 
-.waitlist-table:has(tbody > .waitlist-row:first-child[data-state="selected"]) thead th {
+.waitlist-table:has(tbody > tr:first-child[data-state="selected"]) thead th {
   border-top: 1px solid var(--waitlist-selected-border);
   background: var(--waitlist-selected);
 }
 
-.waitlist-table:has(tbody > .waitlist-row:first-child[data-state="selected"]) thead th:first-child {
+.waitlist-table:has(tbody > tr:first-child[data-state="selected"]) thead th:first-child {
   border-left: 1px solid var(--waitlist-selected-border);
 }
 
-.waitlist-table:has(tbody > .waitlist-row:first-child[data-state="selected"]) thead th:last-child {
+.waitlist-table:has(tbody > tr:first-child[data-state="selected"]) thead th:last-child {
   border-right: 1px solid var(--waitlist-selected-border);
 }
 
-.waitlist-row:first-child[data-state="selected"] > td {
+.waitlist-table tbody > tr:first-child[data-state="selected"] > td {
   border-top-color: transparent;
 }
 

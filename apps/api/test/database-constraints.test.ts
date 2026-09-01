@@ -62,6 +62,14 @@ describe("database domain constraints", () => {
       },
     },
     {
+      name: "waitlist_entry_source_check",
+      statement: "INSERT INTO waitlist_entry (id, email, source) VALUES (?, ?, 'referral')",
+      bindings: () => {
+        const id = crypto.randomUUID();
+        return [id, `${id}@example.com`];
+      },
+    },
+    {
       name: "access_invitation_role_check",
       statement:
         "INSERT INTO access_invitation (id, email, tokenHash, role, invitedByUserId, expiresAt) VALUES (?, ?, ?, 'tester', ?, ?)",

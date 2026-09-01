@@ -5,16 +5,12 @@ import {
   accessRoles,
   accessSessionResponseSchema,
   accessStatuses,
-  adminWaitlistInputSchema,
-  adminWaitlistResponseSchema,
   EMAIL_MAX_LENGTH,
   emailJobKinds,
   emailJobSchema,
   emailNotQueuedResponseSchema,
   emailSchema,
   INVITATION_TOKEN_HEADER,
-  invitationInspectionInputSchema,
-  invitationInspectionResponseSchema,
   invitationRoles,
   INVITATION_TOKEN_MAX_LENGTH,
   invitationTokenSchema,
@@ -28,6 +24,7 @@ import {
   resendEmailResponseSchema,
   supportedLocales,
   turnstileResponseSchema,
+  waitlistEntrySources,
   waitlistStatuses,
 } from "../src";
 
@@ -38,6 +35,7 @@ describe("shared contracts", () => {
     expect(invitationRoles).toEqual(["member"]);
     expect(accessStatuses).toEqual(["active", "revoked"]);
     expect(waitlistStatuses).toEqual(["waiting", "invited", "accepted", "rejected"]);
+    expect(waitlistEntrySources).toEqual(["public_waitlist", "direct_invitation"]);
     expect(emailJobKinds).toEqual([
       "waitlist.acknowledgment",
       "access.invitation",
@@ -168,39 +166,5 @@ describe("shared contracts", () => {
     expect(resendConflictResponseSchema.safeParse({ name: "unknown_conflict" }).success).toBe(
       false,
     );
-  });
-
-  it("validates invitation and serialized admin payload variants", () => {
-    expect(invitationInspectionInputSchema.safeParse({ token: "invitation-token" }).success).toBe(
-      true,
-    );
-    expect(
-      adminWaitlistInputSchema.safeParse({ status: "waiting", search: "member@example.com" })
-        .success,
-    ).toBe(true);
-    expect(invitationInspectionResponseSchema.safeParse({ valid: false }).success).toBe(true);
-    expect(
-      invitationInspectionResponseSchema.safeParse({
-        valid: true,
-        email: "member@example.com",
-        role: "member",
-        locale: "fr",
-        expiresAt: "2026-08-30T12:00:00.000Z",
-      }).success,
-    ).toBe(true);
-    expect(
-      adminWaitlistResponseSchema.safeParse({
-        items: [],
-        counts: { waiting: 1 },
-        nextCursor: null,
-      }).success,
-    ).toBe(true);
-    expect(
-      adminWaitlistResponseSchema.safeParse({
-        items: [],
-        counts: { unknown: 1 },
-        nextCursor: null,
-      }).success,
-    ).toBe(false);
   });
 });

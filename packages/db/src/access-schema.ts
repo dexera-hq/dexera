@@ -1,4 +1,9 @@
-import { invitationRoles, supportedLocales, waitlistStatuses } from "@dexera/contracts";
+import {
+  invitationRoles,
+  supportedLocales,
+  waitlistEntrySources,
+  waitlistStatuses,
+} from "@dexera/contracts";
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -6,8 +11,10 @@ import { accessRoles, user } from "./auth-schema";
 
 export {
   invitationRoles,
+  waitlistEntrySources,
   waitlistStatuses,
   type InvitationRole,
+  type WaitlistEntrySource,
   type WaitlistStatus,
 } from "@dexera/contracts";
 
@@ -34,6 +41,7 @@ export const waitlistEntry = sqliteTable(
     id: text().primaryKey(),
     email: text().notNull(),
     status: text({ enum: waitlistStatuses }).notNull().default("waiting"),
+    source: text({ enum: waitlistEntrySources }).notNull().default("public_waitlist"),
     locale: text({ enum: supportedLocales }).notNull().default("en"),
     createdAt: integer({ mode: "timestamp_ms" })
       .notNull()
@@ -51,6 +59,10 @@ export const waitlistEntry = sqliteTable(
     uniqueIndex("waitlist_entry_email_unique").on(table.email),
     index("waitlist_entry_status_created_idx").on(table.status, table.createdAt),
     check("waitlist_entry_status_check", sql`${table.status} in ${enumValues(waitlistStatuses)}`),
+    check(
+      "waitlist_entry_source_check",
+      sql`${table.source} in ${enumValues(waitlistEntrySources)}`,
+    ),
     check("waitlist_entry_locale_check", sql`${table.locale} in ${enumValues(supportedLocales)}`),
   ],
 );

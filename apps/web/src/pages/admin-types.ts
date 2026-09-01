@@ -1,18 +1,35 @@
-import type { AccessStatus, AdminWaitlistRow, WaitlistStatus } from "@dexera/contracts";
+import type {
+  AccessStatus,
+  AdminWaitlistRow,
+  AdminWaitlistSortField,
+  SortDirection,
+  WaitlistStatus,
+} from "@dexera/contracts";
 import type { Dispatch, SetStateAction } from "react";
 
 export type Status = WaitlistStatus;
 export type StatusFilter = "all" | Status;
-export type SortState = { key: "createdAt"; direction: "asc" | "desc" };
+export type SortState = { key: AdminWaitlistSortField; direction: SortDirection };
 
 export type WaitlistRow = Pick<
   AdminWaitlistRow,
-  "id" | "email" | "status" | "locale" | "createdAt" | "invitation" | "user"
+  | "id"
+  | "email"
+  | "status"
+  | "source"
+  | "accessState"
+  | "locale"
+  | "createdAt"
+  | "invitation"
+  | "user"
 >;
 export type WaitlistResponse = {
   items: WaitlistRow[];
   counts: Partial<Record<Status, number>>;
-  nextCursor: string | null;
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
 };
 
 export const adminActionKinds = [
@@ -36,8 +53,14 @@ export type AdminAction = (row: WaitlistRow, kind: AdminActionKind) => Promise<v
 export type AdminBulkAction = (rows: WaitlistRow[], kind: AdminActionKind) => Promise<void>;
 export type SelectionSetter = Dispatch<SetStateAction<string[]>>;
 
-export const primaryStatuses: Array<StatusFilter> = ["all", "waiting", "invited", "accepted"];
-export const allStatuses: Array<StatusFilter> = [...primaryStatuses, "rejected"];
+export const primaryStatuses: Array<StatusFilter> = [
+  "all",
+  "waiting",
+  "invited",
+  "accepted",
+  "rejected",
+];
+export const allStatuses: Array<StatusFilter> = primaryStatuses;
 
 export function parseStatusFilter(value: string) {
   return allStatuses.find((status) => status === value) ?? null;

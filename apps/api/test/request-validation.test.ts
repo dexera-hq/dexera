@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { adminInvitationRoutes } from "../src/admin-invitation-routes";
 import { adminUserRoutes } from "../src/admin-user-routes";
+import { adminWaitlistRoutes } from "../src/admin-waitlist-routes";
 
 function jsonRequest(path: string, body: string) {
   return new Request(`http://example.com${path}`, {
@@ -31,4 +32,17 @@ describe("request validation", () => {
       await expect(response.json()).resolves.toEqual({ error: "invalid_access_status" });
     },
   );
+
+  it.each([
+    "not-json",
+    JSON.stringify({ status: "unknown" }),
+    JSON.stringify({ page: 0 }),
+    JSON.stringify({ pageSize: 101 }),
+    JSON.stringify({ sortBy: "name" }),
+  ])("rejects invalid waitlist queries for %s", async (body) => {
+    const response = await adminWaitlistRoutes.request(jsonRequest("/waitlist", body));
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "invalid_query" });
+  });
 });

@@ -1,27 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { overwriteGetLocale } from "@/paraglide/runtime.js";
 
 import { AdminInvite, AdminSummary, AdminToolbar } from "./admin-controls";
-import type { WaitlistRow } from "./admin-types";
-
-const waitingRow: WaitlistRow = {
-  id: "waiting",
-  email: "waiting@example.com",
-  status: "waiting",
-  locale: "en",
-  createdAt: "2026-08-20T10:00:00.000Z",
-  invitation: null,
-  user: null,
-};
-
-const rejectedRow: WaitlistRow = {
-  ...waitingRow,
-  id: "rejected",
-  email: "rejected@example.com",
-  status: "rejected",
-};
 
 describe("admin controls", () => {
   beforeEach(() => overwriteGetLocale(() => "en"));
@@ -44,8 +26,8 @@ describe("admin controls", () => {
     expect(setStatus).toHaveBeenCalledWith("waiting");
   });
 
-  it("submits the compact member invitation form", () => {
-    const sendInvite = vi.fn().mockResolvedValue(undefined);
+  it("submits the member invitation form", () => {
+    const sendInvite = vi.fn().mockResolvedValue(true);
     render(
       <AdminInvite
         email="member@example.com"
@@ -56,37 +38,40 @@ describe("admin controls", () => {
       />,
     );
 
-    fireEvent.submit(screen.getByRole("textbox", { name: "Invite someone" }).closest("form")!);
+    fireEvent.submit(screen.getByRole("textbox", { name: "Email" }).closest("form")!);
     expect(sendInvite).toHaveBeenCalledOnce();
   });
 
-  it("offers rejected filtering and confirms destructive bulk actions", () => {
-    const setStatus = vi.fn();
-    const bulkAction = vi.fn().mockResolvedValue(undefined);
+  it("opens search and invitation controls and exports the active view", async () => {
+    const exportCsv = vi.fn().mockResolvedValue(undefined);
+    const setSearch = vi.fn();
     render(
       <AdminToolbar
-        status="all"
-        setStatus={setStatus}
         search=""
-        setSearch={vi.fn()}
-        selectedRows={[waitingRow, rejectedRow]}
-        bulkAction={bulkAction}
-        busyIds={new Set()}
+        setSearch={setSearch}
+        exporting={false}
+        exportCsv={exportCsv}
+        invitation={{
+          email: "",
+          error: "",
+          state: "idle",
+          setEmail: vi.fn(),
+          sendInvite: vi.fn().mockResolvedValue(false),
+          reset: vi.fn(),
+        }}
       />,
     );
 
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Status" }), {
-      button: 0,
-      ctrlKey: false,
-    });
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "Rejected" }));
-    expect(setStatus).toHaveBeenCalledWith("rejected");
+    const searchButton = screen.getByRole("button", { name: "Search" });
+    fireEvent.click(searchButton);
+    const searchInput = screen.getByRole("textbox", { name: "Search waitlist" });
+    expect(searchInput).toBeVisible();
+    expect(searchInput.closest("[role='dialog']")).toHaveClass("rounded-2xl", "border-border");
 
-    fireEvent.click(screen.getByRole("button", { name: /Bulk actions/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
-    const confirmation = screen.getByRole("alertdialog");
-    expect(confirmation).toHaveTextContent("Reject for 1 eligible selected entries?");
-    fireEvent.click(within(confirmation).getByRole("button", { name: "Reject" }));
-    expect(bulkAction).toHaveBeenCalledWith([waitingRow, rejectedRow], "reject");
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    expect(exportCsv).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+    expect(await screen.findByRole("dialog", { name: "Invite someone" })).toBeVisible();
   });
 });

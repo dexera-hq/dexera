@@ -112,8 +112,12 @@ describe("API worker", () => {
     await expect(response.json()).resolves.toEqual({ waitlistEnabled: true });
   });
 
-  it("protects admin endpoints", async () => {
-    const response = await workerFetch("/admin/waitlist");
+  it.each(["/admin/waitlist", "/admin/waitlist/export"])("protects %s", async (path) => {
+    const response = await workerFetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
 
     expect(response.status).toBe(401);
   });

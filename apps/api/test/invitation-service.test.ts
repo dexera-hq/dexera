@@ -1,4 +1,11 @@
-import { accessInvitation, createDatabase, eq, user, waitlistEntry } from "@dexera/db";
+import {
+  accessAuditEvent,
+  accessInvitation,
+  createDatabase,
+  eq,
+  user,
+  waitlistEntry,
+} from "@dexera/db";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -19,6 +26,61 @@ beforeAll(async () => {
 });
 
 describe("invitation service", () => {
+  it("records direct invitation as the original entry source", async () => {
+    const db = createDatabase(env.DB);
+    const email = `direct-source-${crypto.randomUUID()}@example.com`;
+
+    await issueInvitation({ db, actorUserId: adminId, email, locale: "en" });
+
+    await expect(
+      db.query.waitlistEntry.findFirst({ where: eq(waitlistEntry.email, email) }),
+    ).resolves.toMatchObject({ source: "direct_invitation" });
+  });
+
+  it("backfills only audit events created by direct invitations", async () => {
+    const db = createDatabase(env.DB);
+    const suffix = crypto.randomUUID();
+    const directEmail = `migration-direct-${suffix}@example.com`;
+    const publicEmail = `migration-public-${suffix}@example.com`;
+    await db.insert(waitlistEntry).values([
+      { id: `migration-direct-${suffix}`, email: directEmail },
+      { id: `migration-public-${suffix}`, email: publicEmail },
+    ]);
+    await db.insert(accessAuditEvent).values([
+      {
+        id: `migration-direct-audit-${suffix}`,
+        actorUserId: adminId,
+        targetEmail: directEmail,
+        action: "invitation.created",
+      },
+      {
+        id: `migration-public-audit-${suffix}`,
+        actorUserId: adminId,
+        targetEmail: publicEmail,
+        action: "waitlist.invited",
+      },
+    ]);
+
+    const migration = env.TEST_MIGRATIONS.find(({ name }) =>
+      name.includes("20260901131627_add_waitlist_entry_source"),
+    );
+    if (!migration) throw new Error("Waitlist source migration is missing");
+    await env.DB.batch(migration.queries.map((query) => env.DB.prepare(query)));
+
+    await expect(
+      db
+        .select({ email: waitlistEntry.email, source: waitlistEntry.source })
+        .from(waitlistEntry)
+        .where(eq(waitlistEntry.email, directEmail)),
+    ).resolves.toEqual([{ email: directEmail, source: "direct_invitation" }]);
+    await expect(
+      db
+        .select({ email: waitlistEntry.email, source: waitlistEntry.source })
+        .from(waitlistEntry)
+        .where(eq(waitlistEntry.email, publicEmail)),
+    ).resolves.toEqual([{ email: publicEmail, source: "public_waitlist" }]);
+  });
+
   it("does not downgrade an accepted member when issuing a direct invitation", async () => {
     const db = createDatabase(env.DB);
     const entryId = `accepted-entry-${crypto.randomUUID()}`;

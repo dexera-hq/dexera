@@ -41,15 +41,15 @@ export function AdminSummary({
             aria-label={`${count} ${label}`}
             aria-pressed={status === item.status}
             onClick={() => setStatus(item.status)}
-            className="h-[92px] flex-col items-start justify-center gap-2.5 rounded-xl border-[var(--waitlist-border)] bg-background px-5 py-[18px] text-left shadow-none hover:bg-[var(--waitlist-muted)]"
+            className="h-[104px] flex-col items-start justify-center gap-3 rounded-lg border-[var(--waitlist-border)] bg-[#fbfbfc] px-5 py-4 text-left shadow-none hover:bg-[var(--waitlist-muted)] aria-pressed:border-primary/30 aria-pressed:bg-primary/[0.035]"
           >
-            <strong className="text-2xl font-semibold leading-none text-[var(--waitlist-strong)]">
-              {count}
-            </strong>
             <span className="inline-flex items-center gap-2 text-sm font-normal text-[var(--waitlist-label)]">
               <span aria-hidden="true" className={`size-2 rounded-full ${item.dot}`} />
               {label}
             </span>
+            <strong className="text-[1.65rem] font-semibold leading-none tracking-tight text-[var(--waitlist-strong)]">
+              {count.toLocaleString()}
+            </strong>
           </Button>
         );
       })}

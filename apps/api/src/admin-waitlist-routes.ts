@@ -1,40 +1,50 @@
-import { adminWaitlistInputSchema, waitlistStatusSchema } from "@dexera/contracts";
-import {
-  accessAuditEvent,
-  accessInvitation,
-  and,
-  count,
-  type Database,
-  desc,
-  eq,
-  inArray,
-  like,
-  lt,
-  or,
-  user,
-  waitlistEntry,
-} from "@dexera/db";
+import { adminWaitlistExportInputSchema, adminWaitlistInputSchema } from "@dexera/contracts";
+import { accessAuditEvent, eq, waitlistEntry } from "@dexera/db";
 import { sValidator } from "@hono/standard-validator";
 import { Hono, type Context } from "hono";
 
+import { exportWaitlistCsv } from "./admin-waitlist-export";
+import { loadWaitlistPage } from "./admin-waitlist-service";
 import { accessInvitationEmail, EmailQueuePublicationError } from "./email";
 import type { AppEnv } from "./env";
-import { getSession, jsonValidationError, safeLimit } from "./http";
+import { getSession, jsonValidationError } from "./http";
 import { issueInvitation } from "./invitation-service";
 
 export const adminWaitlistRoutes = new Hono<AppEnv>()
-  .post("/waitlist", sValidator("json", adminWaitlistInputSchema), async (context) => {
-    const query = context.req.valid("json");
-    return context.json(
-      await loadWaitlistPage({
-        db: context.get("db"),
-        status: query.status,
-        search: query.search,
-        cursor: query.cursor,
-        limit: safeLimit(query.limit),
-      }),
-    );
-  })
+  .post(
+    "/waitlist",
+    sValidator("json", adminWaitlistInputSchema, (result, context) => {
+      if (!result.success) return context.json({ error: "invalid_query" } as const, 400);
+    }),
+    async (context) => {
+      const query = context.req.valid("json");
+      return context.json(
+        await loadWaitlistPage({
+          db: context.get("db"),
+          status: query.status,
+          search: query.search,
+          page: query.page,
+          pageSize: query.pageSize,
+          sortBy: query.sortBy,
+          sortDirection: query.sortDirection,
+        }),
+      );
+    },
+  )
+  .post(
+    "/waitlist/export",
+    sValidator("json", adminWaitlistExportInputSchema, (result, context) => {
+      if (!result.success) return context.json({ error: "invalid_query" } as const, 400);
+    }),
+    async (context) => {
+      const query = context.req.valid("json");
+      const csv = await exportWaitlistCsv({ db: context.get("db"), ...query });
+      return context.body(csv, 200, {
+        "Content-Disposition": 'attachment; filename="dexera-waitlist.csv"',
+        "Content-Type": "text/csv; charset=utf-8",
+      });
+    },
+  )
   .post("/waitlist/:id/invite", async (context) => {
     const session = (await getSession(context.get("auth"), context.req.raw))!;
     const entry = await context.get("db").query.waitlistEntry.findFirst({
@@ -105,100 +115,4 @@ async function transitionWaitlist(
     }),
   ]);
   return context.json({ success: true });
-}
-
-export async function loadWaitlistPage({
-  db,
-  status,
-  search,
-  cursor,
-  limit,
-}: {
-  db: Database;
-  status?: string | undefined;
-  search?: string | undefined;
-  cursor?: string | undefined;
-  limit: number;
-}) {
-  const conditions = [];
-  const parsedStatus = waitlistStatusSchema.safeParse(status);
-  if (parsedStatus.success) conditions.push(eq(waitlistEntry.status, parsedStatus.data));
-  const normalizedSearch = search?.trim().toLowerCase();
-  if (normalizedSearch) conditions.push(like(waitlistEntry.email, `%${normalizedSearch}%`));
-  const parsedCursor = parseWaitlistCursor(cursor);
-  if (parsedCursor) {
-    conditions.push(
-      or(
-        lt(waitlistEntry.createdAt, parsedCursor.createdAt),
-        and(
-          eq(waitlistEntry.createdAt, parsedCursor.createdAt),
-          lt(waitlistEntry.id, parsedCursor.id),
-        ),
-      )!,
-    );
-  }
-
-  const rows = await db
-    .select()
-    .from(waitlistEntry)
-    .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(waitlistEntry.createdAt), desc(waitlistEntry.id))
-    .limit(limit + 1);
-  const page = rows.slice(0, limit);
-  const emails = page.map((entry) => entry.email);
-  const entryIds = page.map((entry) => entry.id);
-  const invitations = entryIds.length
-    ? await db
-        .select()
-        .from(accessInvitation)
-        .where(inArray(accessInvitation.waitlistEntryId, entryIds))
-        .orderBy(desc(accessInvitation.createdAt))
-    : [];
-  const users = emails.length
-    ? await db
-        .select({
-          id: user.id,
-          email: user.email,
-          role: user.role,
-          accessStatus: user.accessStatus,
-          locale: user.locale,
-        })
-        .from(user)
-        .where(inArray(user.email, emails))
-    : [];
-  const latestInvitation = new Map<string, (typeof invitations)[number]>();
-  for (const invitation of invitations) {
-    if (invitation.waitlistEntryId && !latestInvitation.has(invitation.waitlistEntryId)) {
-      latestInvitation.set(invitation.waitlistEntryId, invitation);
-    }
-  }
-  const usersByEmail = new Map(users.map((item) => [item.email, item]));
-  const groupedCounts = await db
-    .select({ status: waitlistEntry.status, count: count() })
-    .from(waitlistEntry)
-    .groupBy(waitlistEntry.status);
-  const lastEntry = page.at(-1);
-
-  return {
-    items: page.map((entry) => ({
-      ...entry,
-      invitation: latestInvitation.get(entry.id) ?? null,
-      user: usersByEmail.get(entry.email) ?? null,
-    })),
-    counts: Object.fromEntries(groupedCounts.map((item) => [item.status, item.count])),
-    nextCursor:
-      rows.length > limit && lastEntry ? `${lastEntry.createdAt.getTime()}:${lastEntry.id}` : null,
-  };
-}
-
-function parseWaitlistCursor(value: string | undefined) {
-  if (!value) return null;
-  const separator = value.indexOf(":");
-  if (separator < 1) return null;
-  const timestamp = Number(value.slice(0, separator));
-  const id = value.slice(separator + 1);
-  if (!Number.isFinite(timestamp) || !id) return null;
-  const createdAt = new Date(timestamp);
-  if (Number.isNaN(createdAt.getTime())) return null;
-  return { createdAt, id };
 }

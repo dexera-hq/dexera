@@ -100,7 +100,13 @@ async function ensureWaitlistEntry(
 ) {
   await db
     .insert(waitlistEntry)
-    .values({ id: crypto.randomUUID(), email, locale, actedByUserId: actorUserId })
+    .values({
+      id: crypto.randomUUID(),
+      email,
+      locale,
+      source: "direct_invitation",
+      actedByUserId: actorUserId,
+    })
     .onConflictDoNothing({ target: waitlistEntry.email });
 
   const entry = await db.query.waitlistEntry.findFirst({

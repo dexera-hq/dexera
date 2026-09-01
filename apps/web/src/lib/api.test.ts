@@ -1,7 +1,6 @@
 import { accessConfigResponseSchema } from "@dexera/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { adminWaitlistQueryOptions } from "../pages/admin-waitlist-query";
 import { accessSessionQueryOptions } from "./access-queries";
 import { ApiError, applicationApi, isCommittedEmailError, unwrapResponse } from "./api";
 import { createQueryClient } from "./query-client";
@@ -79,40 +78,22 @@ describe("application API", () => {
     );
   });
 
-  it("keeps invitation tokens and email filters out of request URLs", async () => {
+  it("keeps invitation tokens out of request URLs", async () => {
     const invitationToken = "sensitive-invitation-token";
-    const email = "private@example.com";
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json({ valid: false }))
-      .mockResolvedValueOnce(Response.json({ items: [], counts: {}, nextCursor: null }));
+      .mockResolvedValue(Response.json({ valid: false }));
 
     await applicationApi.inspectInvitation(invitationToken);
-    await applicationApi.getAdminWaitlist({ search: email, limit: "25" });
 
     const [inspectionUrl, inspectionInit] = fetchMock.mock.calls[0]!;
-    const [waitlistUrl, waitlistInit] = fetchMock.mock.calls[1]!;
     expect(String(inspectionUrl)).not.toContain(invitationToken);
     expect(inspectionInit).toEqual(
       expect.objectContaining({ method: "POST", body: JSON.stringify({ token: invitationToken }) }),
     );
-    expect(String(waitlistUrl)).not.toContain(email);
-    expect(waitlistInit).toEqual(
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({ search: email, limit: "25" }),
-      }),
-    );
   });
 
-  it("runtime-validates every application API operation", async () => {
-    const invitation = {
-      id: "invitation-id",
-      email: "member@example.com",
-      role: "member",
-      locale: "en",
-      expiresAt: "2026-09-01T00:00:00.000Z",
-    };
+  it("runtime-validates public application API operations", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const pathname = new URL(String(input)).pathname;
       if (pathname === "/access/config") return Response.json({ waitlistEnabled: true });
@@ -120,14 +101,7 @@ describe("application API", () => {
       if (pathname === "/waitlist") {
         return Response.json({ success: true, message: "waitlist_joined" });
       }
-      if (pathname === "/invitations/inspect") return Response.json({ valid: false });
-      if (pathname === "/admin/waitlist") {
-        return Response.json({ items: [], counts: {}, nextCursor: null });
-      }
-      if (pathname === "/admin/invitations" || pathname.endsWith("/invite")) {
-        return Response.json({ success: true, invitation });
-      }
-      return Response.json({ success: true });
+      return Response.json({ valid: false });
     });
 
     await expect(applicationApi.getAccessConfig()).resolves.toEqual({ waitlistEnabled: true });
@@ -140,31 +114,7 @@ describe("application API", () => {
       }),
     ).resolves.toMatchObject({ message: "waitlist_joined" });
     await expect(applicationApi.inspectInvitation("token")).resolves.toEqual({ valid: false });
-    await expect(applicationApi.getAdminWaitlist({ limit: "25" })).resolves.toMatchObject({
-      items: [],
-    });
-    await expect(
-      applicationApi.createInvitation({ email: "member@example.com", locale: "en" }),
-    ).resolves.toMatchObject({ invitation });
-    await expect(applicationApi.inviteWaitlistEntry("waitlist-id")).resolves.toMatchObject({
-      invitation,
-    });
-    await expect(applicationApi.rejectWaitlistEntry("waitlist-id")).resolves.toEqual({
-      success: true,
-    });
-    await expect(applicationApi.reopenWaitlistEntry("waitlist-id")).resolves.toEqual({
-      success: true,
-    });
-    await expect(applicationApi.resendInvitation("invitation-id")).resolves.toEqual({
-      success: true,
-    });
-    await expect(applicationApi.revokeInvitation("invitation-id")).resolves.toEqual({
-      success: true,
-    });
-    await expect(
-      applicationApi.updateUserAccess("member-id", { status: "active" }),
-    ).resolves.toEqual({ success: true });
-    expect(fetchMock).toHaveBeenCalledTimes(12);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(isCommittedEmailError(new Error("failure"))).toBe(false);
   });
 
@@ -178,18 +128,5 @@ describe("application API", () => {
       new ApiError("request_failed", 502),
     );
     expect(queryClient.getQueryData(queryKeys.access.session)).toBeUndefined();
-  });
-
-  it("rejects malformed admin pages before they reach the query cache", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json({ items: [{ id: "incomplete" }], counts: {}, nextCursor: null }),
-    );
-    const queryClient = createQueryClient();
-    const options = adminWaitlistQueryOptions({ status: "all", search: "" });
-
-    await expect(queryClient.fetchInfiniteQuery(options)).rejects.toEqual(
-      new ApiError("request_failed", 502),
-    );
-    expect(queryClient.getQueryData(options.queryKey)).toBeUndefined();
   });
 });

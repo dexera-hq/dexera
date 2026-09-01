@@ -41,7 +41,8 @@ describe("workspace application routes", () => {
     mockActiveUser("admin");
     renderApp("/app/admin");
 
-    expect(await screen.findByRole("heading", { name: "Waitlist access" })).toBeInTheDocument();
+    const pageTitle = await screen.findByRole("heading", { name: "Waitlist access", level: 1 });
+    expect(pageTitle.closest("header")).toHaveAccessibleName("Workspace toolbar");
     expect(screen.getByRole("complementary", { name: "Workspace navigation" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Access admin" })).toHaveAttribute(
       "aria-current",

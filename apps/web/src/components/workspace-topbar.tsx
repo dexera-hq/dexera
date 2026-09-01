@@ -2,11 +2,12 @@ import ChevronDownIcon from "@hugeicons/core-free-icons/ChevronDownIcon";
 import Notification01Icon from "@hugeicons/core-free-icons/Notification01Icon";
 import PanelLeftIcon from "@hugeicons/core-free-icons/PanelLeftIcon";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useLocation } from "react-router-dom";
 
 import { AnimatedSidebarTrigger } from "@/components/beui/animated-sidebar";
 import { Tooltip } from "@/components/beui/tooltip";
 import { useAccess } from "@/lib/access-context";
-import { m } from "@/lib/i18n";
+import { deLocalizeHref, m } from "@/lib/i18n";
 
 function userInitials(name: string, email: string) {
   const emailName = email.split("@", 1)[0] ?? "";
@@ -20,8 +21,11 @@ function userInitials(name: string, email: string) {
 
 export function WorkspaceTopbar() {
   const { user } = useAccess();
+  const location = useLocation();
   const name = user?.name.trim() || user?.email || "Dexera";
   const initials = userInitials(user?.name ?? "", user?.email ?? "");
+  const pageTitle =
+    deLocalizeHref(location.pathname) === "/app/admin" ? m.admin_title() : m.sidebar_market_pulse();
 
   return (
     <header
@@ -35,6 +39,9 @@ export function WorkspaceTopbar() {
         >
           <HugeiconsIcon icon={PanelLeftIcon} aria-hidden="true" className="size-5" />
         </AnimatedSidebarTrigger>
+        <h1 className="ml-3 truncate text-lg font-semibold tracking-tight text-foreground md:ml-0">
+          {pageTitle}
+        </h1>
         <div className="ml-auto flex h-10 items-center gap-2">
           <Tooltip content={m.topbar_notifications()} side="bottom">
             <output

@@ -1,4 +1,3 @@
-import MailPlusIcon from "@hugeicons/core-free-icons/MailPlusIcon";
 import SendIcon from "@hugeicons/core-free-icons/SendIcon";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { FormEvent } from "react";
@@ -14,28 +13,36 @@ export function AdminInvite({
   state,
   setEmail,
   sendInvite,
+  onSent,
 }: {
   email: string;
   error: string;
   state: ButtonState;
   setEmail: (email: string) => void;
-  sendInvite: (event: FormEvent) => Promise<void>;
+  sendInvite: (event: FormEvent) => Promise<boolean>;
+  onSent?: () => void;
 }) {
   return (
-    <section className="rounded-lg border border-[var(--waitlist-border)] bg-[var(--waitlist-panel)] px-5 py-2">
+    <div className="p-6 sm:p-7">
+      <div className="mb-6 pr-10">
+        <h2 className="text-xl font-semibold tracking-tight">{m.admin_invite_label()}</h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+          {m.admin_invite_description()}
+        </p>
+      </div>
       <form
-        onSubmit={sendInvite}
-        className="flex min-h-[38px] flex-col gap-3 md:flex-row md:items-center"
+        onSubmit={(event) => {
+          void sendInvite(event).then((sent) => {
+            if (sent) onSent?.();
+          });
+        }}
+        className="space-y-4"
         noValidate
       >
-        <label
-          htmlFor="admin-invite-email"
-          className="inline-flex w-full shrink-0 items-center gap-2 text-sm font-medium text-[var(--waitlist-prompt)] md:w-[174px]"
-        >
-          <HugeiconsIcon icon={MailPlusIcon} className="size-[17px] text-[var(--waitlist-total)]" />
-          {m.admin_invite_label()}
+        <label htmlFor="admin-invite-email" className="block text-sm font-medium text-foreground">
+          {m.common_email()}
         </label>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           <Input
             id="admin-invite-email"
             type="email"
@@ -44,7 +51,7 @@ export function AdminInvite({
             onChange={setEmail}
             aria-invalid={Boolean(error) || undefined}
             aria-describedby={error ? "admin-invite-email-error" : undefined}
-            className="h-[38px] rounded-md border-[var(--waitlist-input-border)] bg-background text-sm shadow-none placeholder:text-[var(--waitlist-subtle)]"
+            className="h-10 rounded-md border-[var(--waitlist-input-border)] bg-background text-sm shadow-none placeholder:text-[var(--waitlist-subtle)]"
           />
           {error ? (
             <p id="admin-invite-email-error" role="alert" className="mt-1 text-xs text-destructive">
@@ -52,18 +59,20 @@ export function AdminInvite({
             </p>
           ) : null}
         </div>
-        <StatefulButton
-          type="submit"
-          state={state}
-          loadingText={m.common_sending()}
-          successText={m.common_sent()}
-          errorText={m.common_retry()}
-          icon={<HugeiconsIcon icon={SendIcon} className="size-4" />}
-          className="h-[38px] rounded-md px-3.5"
-        >
-          {m.admin_send_invite()}
-        </StatefulButton>
+        <div className="flex justify-end pt-1">
+          <StatefulButton
+            type="submit"
+            state={state}
+            loadingText={m.common_sending()}
+            successText={m.common_sent()}
+            errorText={m.common_retry()}
+            icon={<HugeiconsIcon icon={SendIcon} className="size-4" />}
+            className="h-10 rounded-md px-4"
+          >
+            {m.admin_send_invite()}
+          </StatefulButton>
+        </div>
       </form>
-    </section>
+    </div>
   );
 }
