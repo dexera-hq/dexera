@@ -78,10 +78,7 @@ export function WaitlistForm() {
         </p>
         <form onSubmit={submit} className="mt-6 max-w-[650px]" noValidate>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-            <div
-              data-invalid={Boolean(emailError)}
-              className="min-w-0 flex-1 space-y-2 rounded-3xl bg-card/10 p-1 backdrop-blur"
-            >
+            <div data-invalid={Boolean(emailError)} className="min-w-0 flex-1 space-y-2">
               <Input
                 id="waitlist-email"
                 aria-label={m.waitlist_email_label()}
@@ -98,6 +95,7 @@ export function WaitlistForm() {
                 }}
                 disabled={state === "loading" || state === "success"}
                 className="font-mono"
+                classNames={{ field: "h-12 bg-card/10 backdrop-blur-sm" }}
               />
               <LiveMessage
                 id="waitlist-email-error"
