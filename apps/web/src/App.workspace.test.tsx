@@ -14,8 +14,8 @@ describe("workspace application routes", () => {
       await screen.findByRole("complementary", { name: "Workspace navigation" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Market Pulse" })).toHaveAttribute(
-      "data-active",
-      "true",
+      "aria-current",
+      "page",
     );
     expect(screen.getByText("Complete your market setup")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Access admin" })).not.toBeInTheDocument();

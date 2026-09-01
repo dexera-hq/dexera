@@ -4,8 +4,8 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import { App } from "./App";
-import { MotionProvider } from "./components/motion-provider";
 import { QueryDevtools } from "./components/query-devtools";
+import { ToastProvider } from "./components/toast-provider";
 import { AccessProvider } from "./lib/access-context";
 import { getLocale } from "./lib/i18n";
 import { redirectToPreferredLocale } from "./lib/locale-bootstrap";
@@ -28,9 +28,9 @@ if (!(await redirectToPreferredLocale(queryClient))) {
       <QueryClientProvider client={queryClient}>
         <BrowserRouter basename={`/${getLocale()}`}>
           <AccessProvider>
-            <MotionProvider>
+            <ToastProvider>
               <App />
-            </MotionProvider>
+            </ToastProvider>
           </AccessProvider>
         </BrowserRouter>
         <QueryDevtools />

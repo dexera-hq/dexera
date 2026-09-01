@@ -3,14 +3,12 @@ import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
-import { AnimatedMessage } from "@/components/animated-message";
 import { AuthHeading, AuthShell, GoogleAuthButton } from "@/components/auth-shell";
+import { StatefulButton, type ButtonState } from "@/components/beui/button";
+import { Checkbox } from "@/components/beui/checkbox";
+import { Input } from "@/components/beui/input";
 import { FormField } from "@/components/form-field";
-import { StatefulButton, type ButtonState } from "@/components/stateful-button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { Label } from "@/components/ui/label";
+import { LiveMessage } from "@/components/live-message";
 import { useApplicationApi } from "@/lib/application-api-service";
 import { useAuthenticationServices } from "@/lib/authentication-service";
 import { validateEmail } from "@/lib/contract-validation";
@@ -111,9 +109,9 @@ export function SignInPage() {
           description={m.sign_in_description()}
         />
         <GoogleAuthButton state={googleState} onClick={() => void continueWithGoogle()} />
-        <AnimatedMessage role="alert" className="text-destructive">
+        <LiveMessage role="alert" className="text-destructive">
           {message}
-        </AnimatedMessage>
+        </LiveMessage>
         <FormField id="sign-in-email" label={m.auth_email()} error={errors.email}>
           <Input
             id="sign-in-email"
@@ -121,8 +119,8 @@ export function SignInPage() {
             autoComplete="email"
             placeholder={m.auth_email_placeholder()}
             value={email}
-            onChange={(event) => {
-              setEmail(event.target.value);
+            onChange={(value) => {
+              setEmail(value);
               setErrors((current) => ({ ...current, email: "" }));
               if (state === "error") setState("idle");
             }}
@@ -132,30 +130,30 @@ export function SignInPage() {
           />
         </FormField>
         <FormField id="sign-in-password" label={m.auth_password()} error={errors.password}>
-          <InputGroup>
-            <InputGroupInput
-              id="sign-in-password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              placeholder={m.auth_password_placeholder()}
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                setErrors((current) => ({ ...current, password: "" }));
-                if (state === "error") setState("idle");
-              }}
-              aria-invalid={Boolean(errors.password) || undefined}
-              aria-describedby={errors.password ? "sign-in-password-error" : undefined}
-              required
-            />
-            <InputGroupButton
-              onClick={() => setShowPassword((current) => !current)}
-              aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
-              size="icon-sm"
-            >
-              {showPassword ? <EyeOff /> : <Eye />}
-            </InputGroupButton>
-          </InputGroup>
+          <Input
+            id="sign-in-password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            placeholder={m.auth_password_placeholder()}
+            value={password}
+            onChange={(value) => {
+              setPassword(value);
+              setErrors((current) => ({ ...current, password: "" }));
+              if (state === "error") setState("idle");
+            }}
+            aria-invalid={Boolean(errors.password) || undefined}
+            aria-describedby={errors.password ? "sign-in-password-error" : undefined}
+            required
+            rightIcon={
+              <button
+                type="button"
+                onClick={() => setShowPassword((current) => !current)}
+                aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
+              >
+                {showPassword ? <EyeOff /> : <Eye />}
+              </button>
+            }
+          />
         </FormField>
         <div className="flex items-center justify-between text-[13px]">
           <div className="flex items-center gap-2">
@@ -164,7 +162,9 @@ export function SignInPage() {
               checked={rememberMe}
               onCheckedChange={(checked) => setRememberMe(checked === true)}
             />
-            <Label htmlFor="remember-me">{m.sign_in_remember()}</Label>
+            <label htmlFor="remember-me" className="text-sm">
+              {m.sign_in_remember()}
+            </label>
           </div>
           <Link to="/forgot-password" className="font-semibold hover:underline">
             {m.sign_in_forgot()}

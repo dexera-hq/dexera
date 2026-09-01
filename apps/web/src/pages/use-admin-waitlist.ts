@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
 
+import { useToast } from "@/components/toast-provider";
 import { isCommittedEmailError } from "@/lib/api";
 import { useApplicationApi } from "@/lib/application-api-service";
 import { humanizeError } from "@/lib/errors";
@@ -21,6 +21,7 @@ import { adminWaitlistQueryOptions, type AdminWaitlistFilters } from "./admin-wa
 
 export function useAdminWaitlist() {
   const api = useApplicationApi();
+  const toast = useToast();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
@@ -57,7 +58,7 @@ export function useAdminWaitlist() {
     ) {
       toast.error(m.admin_load_failed(), { description: humanizeError(waitlist.error) });
     }
-  }, [waitlist.error, waitlist.errorUpdatedAt]);
+  }, [toast, waitlist.error, waitlist.errorUpdatedAt]);
 
   const action = useCallback<AdminAction>(
     async (row, kind) => {
@@ -76,7 +77,7 @@ export function useAdminWaitlist() {
         updateBusyIds(setBusyIds, [row.id], false);
       }
     },
-    [queryClient, requestMutation],
+    [queryClient, requestMutation, toast],
   );
 
   const bulkAction = useCallback<AdminBulkAction>(
@@ -100,7 +101,7 @@ export function useAdminWaitlist() {
       else if (result.success === 0 && result.warning === 0) toast.error(message);
       else toast.warning(message);
     },
-    [queryClient, requestMutation],
+    [queryClient, requestMutation, toast],
   );
 
   const loadMore = useCallback(

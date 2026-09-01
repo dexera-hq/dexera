@@ -1,6 +1,7 @@
 import { Bell, ChevronDown } from "lucide-react";
 
-import { SidebarTrigger } from "@/components/ui/sidebar";
+import { AnimatedSidebarTrigger } from "@/components/beui/animated-sidebar";
+import { Tooltip } from "@/components/beui/tooltip";
 import { useAccess } from "@/lib/access-context";
 import { m } from "@/lib/i18n";
 
@@ -25,21 +26,23 @@ export function WorkspaceTopbar() {
       className="flex h-(--workspace-topbar-height) shrink-0 items-center border-b border-[#e7e9ed] bg-white px-4 sm:px-6 lg:px-8"
     >
       <div data-slot="workspace-topbar-controls" className="flex h-10 w-full items-center">
-        <SidebarTrigger
+        <AnimatedSidebarTrigger
           aria-label={m.sidebar_mobile_open()}
-          className="size-10 border border-[#e1e4e9] bg-white text-[#606977] shadow-sm md:hidden"
+          className="size-10 border border-border bg-background text-muted-foreground shadow-sm md:hidden"
         />
         <div className="ml-auto flex h-10 items-center gap-2">
-          <output
-            aria-label={m.topbar_notifications()}
-            className="relative flex size-10 items-center justify-center rounded-lg"
-          >
-            <Bell aria-hidden="true" className="size-5 text-[#5f636b]" strokeWidth={2} />
-            <span
-              aria-hidden="true"
-              className="absolute right-2 top-[7px] size-[7px] rounded-full border-2 border-white bg-[#ef4444]"
-            />
-          </output>
+          <Tooltip content={m.topbar_notifications()} side="bottom">
+            <output
+              aria-label={m.topbar_notifications()}
+              className="relative flex size-10 items-center justify-center rounded-lg"
+            >
+              <Bell aria-hidden="true" className="size-5 text-[#5f636b]" strokeWidth={2} />
+              <span
+                aria-hidden="true"
+                className="absolute right-2 top-[7px] size-[7px] rounded-full border-2 border-white bg-[#ef4444]"
+              />
+            </output>
+          </Tooltip>
           <span aria-hidden="true" className="h-5 w-px bg-[#e7e9ed]" />
           <div
             aria-label={m.topbar_user_profile({ name })}

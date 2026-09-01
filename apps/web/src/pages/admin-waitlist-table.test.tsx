@@ -101,7 +101,7 @@ describe("AdminWaitlistTable", () => {
   it("loads the next cursor when scrolling near the end", () => {
     const loadMore = vi.fn().mockResolvedValue(undefined);
     const { container } = renderTable({ nextCursor: "next-page", loadMore });
-    const viewport = container.querySelector<HTMLElement>("section > .overflow-auto");
+    const viewport = container.querySelector<HTMLElement>("[data-slot='table-viewport']");
     expect(viewport).not.toBeNull();
     Object.defineProperties(viewport!, {
       clientHeight: { configurable: true, value: 400 },
@@ -116,11 +116,9 @@ describe("AdminWaitlistTable", () => {
 
   it("renders loading and empty states", () => {
     const { rerender } = render(<TableHarness {...defaultProps({ rows: [], loading: true })} />);
-    expect(screen.getByText("Loading").closest("td")).toHaveClass("rounded-b-[9px]");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading");
 
     rerender(<TableHarness {...defaultProps({ rows: [], loading: false })} />);
-    expect(screen.getByText("No waitlist entries match this view.").closest("td")).toHaveClass(
-      "rounded-b-[9px]",
-    );
+    expect(screen.getByText("No waitlist entries match this view.").closest("td")).toBeVisible();
   });
 });

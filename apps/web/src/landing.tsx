@@ -3,7 +3,6 @@ import { StrictMode } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
-import { MotionProvider } from "./components/motion-provider";
 import { QueryDevtools } from "./components/query-devtools";
 import { accessSessionQueryOptions } from "./lib/access-queries";
 import { getLocale, localizeHref } from "./lib/i18n";
@@ -37,9 +36,7 @@ if (destination) {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter basename={`/${getLocale()}`}>
-          <MotionProvider>
-            <WaitlistPage />
-          </MotionProvider>
+          <WaitlistPage />
         </BrowserRouter>
         <QueryDevtools />
       </QueryClientProvider>

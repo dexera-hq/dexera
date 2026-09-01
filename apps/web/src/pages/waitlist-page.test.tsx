@@ -2,7 +2,6 @@ import { renderToString } from "react-dom/server";
 import { StaticRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
-import { MotionProvider } from "@/components/motion-provider";
 import { ApplicationServicesProvider } from "@/lib/application-services";
 import { overwriteGetLocale } from "@/paraglide/runtime.js";
 import { createTestApplicationServices } from "@/test/application-services";
@@ -20,15 +19,14 @@ describe("WaitlistPage server rendering", () => {
       <ApplicationServicesProvider services={testServices.services}>
         <TestQueryProvider>
           <StaticRouter location="/en" basename="/en">
-            <MotionProvider>
-              <WaitlistPage />
-            </MotionProvider>
+            <WaitlistPage />
           </StaticRouter>
         </TestQueryProvider>
       </ApplicationServicesProvider>,
     );
 
-    expect(markup).toContain("Know what moves");
+    expect(markup).toContain("Know ");
+    expect(markup).toContain("what ");
     expect(markup).toContain("JOIN WAITLIST");
     expect(markup).not.toContain("opacity:0");
   });

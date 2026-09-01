@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
-import { StatefulButton, type ButtonState } from "@/components/stateful-button";
-import { Separator } from "@/components/ui/separator";
+import { StatefulButton, type ButtonState } from "@/components/beui/button";
+import { TextReveal } from "@/components/beui/text-reveal";
 import { m } from "@/lib/i18n";
 
 type AuthShellProps = {
@@ -23,43 +23,43 @@ export function AuthShell({
   children,
 }: AuthShellProps) {
   return (
-    <main className="min-h-dvh bg-[#f5f5f2] text-[#050505] lg:grid lg:grid-cols-[minmax(390px,42.36vw)_1fr]">
-      <aside className="relative min-h-[300px] overflow-hidden bg-black text-[#f5f5f2] lg:min-h-dvh">
-        <img
-          src="/media/dexera-market-floor.png"
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 size-full object-cover"
-        />
-        <div className="absolute inset-0 bg-black/60" />
-        <Link
-          to="/"
-          className="absolute left-7 top-7 z-10 font-display text-[17px] font-semibold tracking-[0.16em] lg:left-16 lg:top-13 lg:text-[22px]"
-        >
-          DEXERA
-        </Link>
-        <div className="absolute bottom-8 left-7 right-7 z-10 lg:bottom-[9.5vh] lg:left-16 lg:right-16">
-          <h2 className="max-w-[470px] font-display text-[clamp(2rem,3vw,2.75rem)] leading-[1.04] tracking-[-0.04em]">
-            {statement}
-          </h2>
-          <p className="mt-5 hidden max-w-[420px] text-[14px] leading-relaxed text-white/75 sm:block lg:mt-24 lg:text-[15px]">
-            {caption}
-          </p>
-        </div>
-      </aside>
-
-      <section className="flex min-h-[calc(100dvh-300px)] flex-col px-6 py-7 sm:px-12 lg:min-h-dvh lg:px-[6.7vw] lg:py-10">
-        <div className="flex justify-end gap-2 text-[13px]">
-          <span className="text-[#6d6d67]">{prompt}</span>
-          <Link to={promptHref} className="font-semibold hover:underline">
-            {promptLink}
+    <main className="relative grid min-h-dvh place-items-center overflow-hidden bg-background px-5 py-10 text-foreground">
+      <img
+        src="/media/dexera-market-floor.png"
+        alt=""
+        aria-hidden="true"
+        className="absolute inset-0 size-full object-cover"
+      />
+      <div className="absolute inset-0 bg-background/80 backdrop-blur-md" />
+      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-border bg-card/95 shadow-2xl backdrop-blur-xl lg:grid-cols-[0.9fr_1.1fr]">
+        <aside className="relative hidden min-h-[680px] overflow-hidden bg-foreground p-10 text-background lg:flex lg:flex-col lg:justify-between">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,color-mix(in_oklab,var(--color-primary)_45%,transparent),transparent_55%)]" />
+          <Link to="/" className="relative font-display text-xl font-semibold tracking-[0.16em]">
+            DEXERA
           </Link>
-        </div>
-        <div className="flex flex-1 items-center justify-center py-12">{children}</div>
-        <p className="text-center font-mono text-[9px] tracking-[0.06em] text-[#6d6d67]">
-          {m.auth_secure_footer()}
-        </p>
-      </section>
+          <div className="relative">
+            <TextReveal
+              as="h2"
+              text={statement}
+              className="max-w-md text-4xl font-semibold leading-tight tracking-[-0.04em]"
+            />
+            <p className="mt-6 max-w-sm text-sm leading-relaxed text-background/70">{caption}</p>
+          </div>
+        </aside>
+
+        <section className="flex min-h-[640px] flex-col p-6 sm:p-10 lg:p-12">
+          <div className="flex justify-end gap-2 text-sm">
+            <span className="text-muted-foreground">{prompt}</span>
+            <Link to={promptHref} className="font-semibold hover:underline">
+              {promptLink}
+            </Link>
+          </div>
+          <div className="flex flex-1 items-center justify-center py-10">{children}</div>
+          <p className="text-center font-mono text-[10px] tracking-[0.08em] text-muted-foreground">
+            {m.auth_secure_footer()}
+          </p>
+        </section>
+      </div>
     </main>
   );
 }
@@ -74,16 +74,17 @@ export function AuthHeading({
   description: string;
 }) {
   return (
-    <header>
-      <p className="font-mono text-[10px] font-semibold tracking-[0.14em] text-[#6d6d67]">
+    <header className="space-y-3">
+      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
         {eyebrow}
       </p>
-      <h1 className="mt-4 font-display text-[clamp(2.1rem,3vw,2.4rem)] font-semibold leading-none tracking-[-0.035em]">
-        {title}
-      </h1>
-      <p className="mt-3 text-[14px] leading-relaxed text-[#6d6d67] sm:text-[15px]">
-        {description}
-      </p>
+      <TextReveal
+        as="h1"
+        text={title}
+        split="word"
+        className="text-4xl font-semibold leading-none tracking-[-0.04em]"
+      />
+      <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
     </header>
   );
 }
@@ -128,6 +129,7 @@ export function GoogleAuthButton({
         disabled={disabled}
         onClick={onClick}
         loadingText={m.auth_google_connecting()}
+        successText={m.common_done()}
         errorText={m.auth_google_retry()}
         icon={<GoogleIcon />}
         variant="outline"
@@ -137,11 +139,11 @@ export function GoogleAuthButton({
         {m.auth_google_continue()}
       </StatefulButton>
       <div className="flex items-center gap-3" aria-hidden="true">
-        <Separator className="flex-1" />
-        <span className="font-mono text-[9px] tracking-[0.1em] text-[#5e5e59]">
+        <hr className="flex-1 border-border" />
+        <span className="font-mono text-[9px] tracking-[0.1em] text-muted-foreground">
           {m.common_or()}
         </span>
-        <Separator className="flex-1" />
+        <hr className="flex-1 border-border" />
       </div>
     </>
   );

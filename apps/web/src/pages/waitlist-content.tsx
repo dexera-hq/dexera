@@ -1,6 +1,6 @@
 import { ArrowDown } from "lucide-react";
 
-import { Reveal, RevealSection } from "@/components/reveal";
+import { TextReveal } from "@/components/beui/text-reveal";
 import { m } from "@/lib/i18n";
 
 const SECTIONS = [
@@ -59,9 +59,12 @@ function WaitlistPanel({
       <>
         <div className="lg:col-span-7">
           <WaitlistEyebrow label={label} />
-          <h2 className="font-condensed text-[clamp(2.6rem,5.4vw,5rem)] font-extrabold uppercase leading-[0.88] tracking-[-0.015em]">
-            {heading}
-          </h2>
+          <TextReveal
+            as="h2"
+            text={heading}
+            whileInView
+            className="font-condensed text-[clamp(2.6rem,5.4vw,5rem)] font-extrabold uppercase leading-[0.88] tracking-[-0.015em]"
+          />
         </div>
         <div className="max-w-[520px] lg:col-span-4 lg:col-start-9 lg:pt-[9vh]">{copy}</div>
       </>
@@ -72,9 +75,12 @@ function WaitlistPanel({
   return (
     <div className={alignRight ? "lg:col-span-7 lg:col-start-6 lg:text-right" : "lg:col-span-7"}>
       <WaitlistEyebrow label={label} alignRight={alignRight} />
-      <h2 className="font-condensed text-[clamp(2.6rem,5.4vw,5rem)] font-extrabold uppercase leading-[0.88] tracking-[-0.015em]">
-        {heading}
-      </h2>
+      <TextReveal
+        as="h2"
+        text={heading}
+        whileInView
+        className="font-condensed text-[clamp(2.6rem,5.4vw,5rem)] font-extrabold uppercase leading-[0.88] tracking-[-0.015em]"
+      />
       <div className={`mt-6 max-w-[560px] ${alignRight ? "lg:ml-auto" : ""}`}>{copy}</div>
     </div>
   );
@@ -84,13 +90,13 @@ export function WaitlistContent() {
   return (
     <>
       <section className={`${WAITLIST_SECTION_GRID} min-h-[calc(100dvh-6rem)]`}>
-        <Reveal className="lg:col-span-7">
+        <div className="lg:col-span-7">
           <WaitlistEyebrow label={m.waitlist_eyebrow()} />
-          <h1 className="font-condensed text-[clamp(2.9rem,6.1vw,6rem)] font-extrabold uppercase leading-[0.86] tracking-[-0.015em]">
-            {m.waitlist_title_line_one()}
-            <br />
-            {m.waitlist_title_line_two()}
-          </h1>
+          <TextReveal
+            as="h1"
+            text={[m.waitlist_title_line_one(), m.waitlist_title_line_two()]}
+            className="font-condensed text-[clamp(2.9rem,6.1vw,6rem)] font-extrabold uppercase leading-[0.86] tracking-[-0.015em]"
+          />
           <div
             aria-hidden="true"
             className="mt-14 flex items-center gap-3 font-mono text-[10px] tracking-[0.14em] text-white/60"
@@ -98,23 +104,23 @@ export function WaitlistContent() {
             <ArrowDown className="size-4" />
             {m.waitlist_scroll_cue()}
           </div>
-        </Reveal>
-        <Reveal className="max-w-[520px] lg:col-span-4 lg:col-start-9 lg:pt-[9vh]" delay={0.12}>
+        </div>
+        <div className="max-w-[520px] rounded-3xl border border-white/15 bg-black/20 p-6 backdrop-blur-xl lg:col-span-4 lg:col-start-9 lg:pt-6">
           <p className="text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
             {m.waitlist_description()}
           </p>
-        </Reveal>
+        </div>
       </section>
 
       {SECTIONS.map((section) => (
-        <RevealSection key={section.key} className={WAITLIST_SECTION_GRID}>
+        <section key={section.key} className={WAITLIST_SECTION_GRID}>
           <WaitlistPanel
             placement={section.placement}
             label={section.label()}
             heading={section.heading()}
             body={section.body()}
           />
-        </RevealSection>
+        </section>
       ))}
     </>
   );

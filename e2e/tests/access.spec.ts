@@ -18,6 +18,7 @@ test("registers an invited user and establishes cookie-backed access", async ({
   await expect(page.getByLabel("Work email")).toHaveValue(invitation.email);
   await page.getByLabel("Full name").fill("Browser Member");
   await page.getByLabel("Create password").fill(testPassword);
+  await page.getByLabel("Confirm password").fill(testPassword);
   await page.getByLabel(/I agree to the Terms/u).check();
   await waitForTurnstile(page);
   await page.getByRole("button", { name: "Create account" }).click();

@@ -1,4 +1,3 @@
-import { Toaster } from "@/components/ui/sonner";
 import { m } from "@/lib/i18n";
 
 import { AdminInvite, AdminSummary, AdminToolbar } from "./admin-controls";
@@ -44,7 +43,6 @@ export function AdminPage() {
         selectedIds={waitlist.selectedIds}
         setSelectedIds={waitlist.setSelectedIds}
       />
-      <Toaster position="bottom-right" visibleToasts={4} />
     </div>
   );
 }

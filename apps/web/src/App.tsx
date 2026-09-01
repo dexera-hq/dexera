@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
+import { Loader } from "@/components/beui/loader";
 import { useAccess } from "@/lib/access-context";
 import { getLocale, m } from "@/lib/i18n";
 
@@ -46,7 +47,10 @@ const WaitlistPage = lazy(() =>
 function LoadingScreen() {
   return (
     <main className="grid min-h-dvh place-items-center bg-[#050505] text-[#f5f5f2]">
-      <span className="font-mono text-[10px] tracking-[0.16em]">DEXERA</span>
+      <div className="flex flex-col items-center gap-3">
+        <Loader variant="morph" size={36} label={m.common_loading()} />
+        <span className="font-mono text-[10px] tracking-[0.16em]">DEXERA</span>
+      </div>
     </main>
   );
 }

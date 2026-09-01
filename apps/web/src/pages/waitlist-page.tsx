@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 
+import { ButtonLink } from "@/components/beui/button";
 import { ScrollScrubVideo } from "@/components/scroll-scrub-video";
-import { Button } from "@/components/ui/button";
 import { localizeHref, m } from "@/lib/i18n";
 
 import { WaitlistContent } from "./waitlist-content";
@@ -42,22 +42,22 @@ export function WaitlistPage() {
             DEXERA
           </Link>
           <div className="flex items-center gap-6">
-            <Button
-              asChild
+            <ButtonLink
+              href="#join"
               variant="ghost"
               size="sm"
               className="hidden font-mono text-[10px] tracking-[0.12em] sm:inline-flex"
             >
-              <a href="#join">{m.waitlist_join()}</a>
-            </Button>
-            <Button
-              asChild
+              {m.waitlist_join()}
+            </ButtonLink>
+            <ButtonLink
+              href={localizeHref("/sign-in")}
               variant="ghost"
               size="sm"
               className="font-mono text-[10px] tracking-[0.12em]"
             >
-              <a href={localizeHref("/sign-in")}>{m.waitlist_member_sign_in()}</a>
-            </Button>
+              {m.waitlist_member_sign_in()}
+            </ButtonLink>
           </div>
         </nav>
 

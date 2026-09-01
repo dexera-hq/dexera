@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 
-import { AnimatedMessage } from "@/components/animated-message";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { LiveMessage } from "@/components/live-message";
 import { cn } from "@/lib/utils";
 
 export function FormField({
@@ -18,12 +17,14 @@ export function FormField({
   className?: string;
 }) {
   return (
-    <Field data-invalid={Boolean(error)} className={cn("gap-2", className)}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    <div data-invalid={Boolean(error)} className={cn("flex flex-col gap-2", className)}>
+      <label htmlFor={id} className="px-1 text-sm font-medium text-foreground">
+        {label}
+      </label>
       {children}
-      <AnimatedMessage id={`${id}-error`} role="alert" className="text-destructive">
+      <LiveMessage id={`${id}-error`} role="alert" className="text-destructive">
         {error}
-      </AnimatedMessage>
-    </Field>
+      </LiveMessage>
+    </div>
   );
 }

@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MotionProvider } from "../components/motion-provider";
 import { ApplicationServicesProvider } from "../lib/application-services";
 import { overwriteGetLocale } from "../paraglide/runtime.js";
 import { createTestApplicationServices } from "../test/application-services";
@@ -37,9 +36,7 @@ describe("SignInPage", () => {
       <ApplicationServicesProvider services={testServices.services}>
         <TestQueryProvider>
           <MemoryRouter>
-            <MotionProvider reducedMotion="never">
-              <SignInPage />
-            </MotionProvider>
+            <SignInPage />
           </MemoryRouter>
         </TestQueryProvider>
       </ApplicationServicesProvider>,

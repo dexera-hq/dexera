@@ -17,13 +17,13 @@ describe("desktop workspace sidebar", () => {
       .getByRole("button", { name: "Market Pulse" })
       .querySelector("svg");
 
-    expect(marketPulseIcon).toHaveClass("size-4!");
+    expect(marketPulseIcon).toHaveClass("size-4");
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
 
     expect(sidebarState).toHaveAttribute("data-state", "collapsed");
     expect(window.localStorage.getItem("dexera.sidebar.collapsed")).toBe("true");
-    expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveClass("mx-auto");
-    expect(marketPulseIcon).toHaveClass("size-4!");
+    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+    expect(marketPulseIcon).toHaveClass("size-4");
     fireEvent.focus(screen.getByRole("button", { name: "Market Pulse" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Market Pulse");
 
@@ -38,7 +38,7 @@ describe("desktop workspace sidebar", () => {
     fireEvent.keyDown(window, { key: "k", metaKey: true });
 
     await waitFor(() =>
-      expect(screen.getByRole("searchbox", { name: "Search markets" })).toHaveFocus(),
+      expect(screen.getByRole("combobox", { name: "Search markets" })).toHaveFocus(),
     );
   });
 
@@ -46,18 +46,15 @@ describe("desktop workspace sidebar", () => {
     renderApp();
 
     await screen.findByRole("complementary", { name: "Workspace navigation" });
-    expect(document.querySelector("[data-slot='scroll-area']")).toHaveClass(
-      "[&_[data-slot=scroll-area-scrollbar]]:w-2",
-    );
-    expect(
-      screen.getByRole("region", { name: "Complete your market setup" }).previousElementSibling,
-    ).toHaveClass("min-h-6");
+    const markets = screen.getByRole("button", { name: /^markets$/i });
+    expect(markets).toHaveAttribute("aria-expanded", "true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Collapse Markets" }));
+    fireEvent.click(markets);
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Stocks" })).not.toBeInTheDocument(),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Expand Markets" }));
+    expect(markets).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(markets);
     expect(await screen.findByRole("button", { name: "Stocks" })).toBeInTheDocument();
   });
 
@@ -65,7 +62,7 @@ describe("desktop workspace sidebar", () => {
     renderApp();
     fireEvent.click(await screen.findByRole("button", { name: "Collapse sidebar" }));
 
-    expect(screen.getByRole("button", { name: "Search markets" })).toHaveClass("mx-auto");
+    expect(screen.getByRole("button", { name: "Search markets" })).toHaveClass("justify-center");
   });
 
   it("aligns the desktop sidebar separator with the workspace topbar", async () => {

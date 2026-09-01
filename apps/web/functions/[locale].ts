@@ -4,7 +4,6 @@ import { renderToReadableStream } from "react-dom/server.edge";
 import { StaticRouter } from "react-router-dom";
 
 import { withBrowserSecurityHeaders } from "../security-headers";
-import { MotionProvider } from "../src/components/motion-provider";
 import { localizedLandingMetadata, localizedSignInUrl } from "../src/lib/landing";
 import { createQueryClient } from "../src/lib/query-client";
 import { WaitlistPage } from "../src/pages/waitlist-page";
@@ -61,7 +60,7 @@ export function createLocalizedPagesHandler(
                 createElement(
                   StaticRouter,
                   { basename: `/${locale}`, location: `/${locale}` },
-                  createElement(MotionProvider, null, createElement(WaitlistPage)),
+                  createElement(WaitlistPage),
                 ),
               ),
             ),

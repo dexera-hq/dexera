@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/beui/button";
 import { m } from "@/lib/i18n";
 
 import { statusFilterLabel } from "./admin-action-labels";

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { overwriteGetLocale } from "@/paraglide/runtime.js";
@@ -82,15 +82,11 @@ describe("admin controls", () => {
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Rejected" }));
     expect(setStatus).toHaveBeenCalledWith("rejected");
 
-    fireEvent.pointerDown(screen.getByRole("button", { name: /Bulk actions/ }), {
-      button: 0,
-      ctrlKey: false,
-    });
-    fireEvent.click(screen.getByRole("menuitem", { name: /Reject/ }));
-    expect(screen.getByRole("alertdialog")).toHaveTextContent(
-      "Reject for 1 eligible selected entries?",
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Bulk actions/ }));
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    const confirmation = screen.getByRole("alertdialog");
+    expect(confirmation).toHaveTextContent("Reject for 1 eligible selected entries?");
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Reject" }));
     expect(bulkAction).toHaveBeenCalledWith([waitingRow, rejectedRow], "reject");
   });
 });
