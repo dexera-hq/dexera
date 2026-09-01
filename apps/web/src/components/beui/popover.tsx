@@ -26,7 +26,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { usePopoverPortalPosition } from "@/components/beui/popover-position";
+import { type PortalLayout, usePopoverPortalPosition } from "@/components/beui/popover-position";
 import { useDismiss } from "@/lib/beui/hooks/use-dismiss";
 import { type HoverGesture, useHoverGesture } from "@/lib/beui/hooks/use-hover-gesture";
 import { useTapGesture } from "@/lib/beui/hooks/use-tap-gesture";
@@ -50,6 +50,7 @@ const GOO_CLOSE_SPRING = {
 } as const;
 const HOVER_CLOSE_DELAY = 120;
 const CIRCLE_KAPPA = 0.5523;
+const VIEWPORT_PADDING = 8;
 
 // `onPointerEnter`/`onPointerLeave` rather than the mouse pair: a tap fires
 // compatibility mouseenter/mouseleave that carry no pointerType at all, and
@@ -85,19 +86,62 @@ interface Geo {
   panel: Rect;
 }
 
-// Trigger rect and panel rect in a shared local coordinate box.
+const clamp = (value: number, minimum: number, maximum: number) =>
+  Math.min(Math.max(value, minimum), maximum);
+
+// Trigger rect and panel rect in a shared local coordinate box. Placement
+// flips to the roomier side when the preferred side cannot fit and then clamps
+// the panel to the viewport on both axes.
 function buildGeo(
-  tW: number,
-  tH: number,
-  cW: number,
-  cH: number,
-  side: Side,
+  layout: PortalLayout | null,
+  preferredSide: Side,
   align: Align,
   gap: number,
   panelRadius: number,
-): Geo {
-  const py = side === "bottom" ? tH + gap : -(gap + cH);
-  const px = align === "start" ? 0 : align === "end" ? tW - cW : (tW - cW) / 2;
+): { geo: Geo; side: Side } {
+  const tW = layout?.trigger.width ?? 0;
+  const tH = layout?.trigger.height ?? 0;
+  const cW = layout?.content.width ?? 0;
+  const cH = layout?.content.height ?? 0;
+  const triggerLeft = layout?.trigger.left ?? 0;
+  const triggerTop = layout?.trigger.top ?? 0;
+  const viewportWidth = layout?.viewport.width ?? 0;
+  const viewportHeight = layout?.viewport.height ?? 0;
+
+  const spaceAbove = triggerTop - gap - VIEWPORT_PADDING;
+  const spaceBelow = viewportHeight - (triggerTop + tH) - gap - VIEWPORT_PADDING;
+  const preferredSpace = preferredSide === "bottom" ? spaceBelow : spaceAbove;
+  const oppositeSpace = preferredSide === "bottom" ? spaceAbove : spaceBelow;
+  const side =
+    cH > preferredSpace && oppositeSpace > preferredSpace
+      ? preferredSide === "bottom"
+        ? "top"
+        : "bottom"
+      : preferredSide;
+
+  const idealPanelTop = side === "bottom" ? triggerTop + tH + gap : triggerTop - gap - cH;
+  const idealPanelLeft =
+    align === "start"
+      ? triggerLeft
+      : align === "end"
+        ? triggerLeft + tW - cW
+        : triggerLeft + (tW - cW) / 2;
+  const panelTop = layout
+    ? clamp(
+        idealPanelTop,
+        VIEWPORT_PADDING,
+        Math.max(VIEWPORT_PADDING, viewportHeight - cH - VIEWPORT_PADDING),
+      )
+    : idealPanelTop;
+  const panelLeft = layout
+    ? clamp(
+        idealPanelLeft,
+        VIEWPORT_PADDING,
+        Math.max(VIEWPORT_PADDING, viewportWidth - cW - VIEWPORT_PADDING),
+      )
+    : idealPanelLeft;
+  const py = panelTop - triggerTop;
+  const px = panelLeft - triggerLeft;
 
   const left = Math.min(0, px);
   const top = Math.min(0, py);
@@ -107,12 +151,15 @@ function buildGeo(
   const triggerRadius = Math.min(tH / 2, panelRadius);
 
   return {
-    layerW,
-    layerH,
-    left,
-    top,
-    trigger: { x: -left, y: -top, w: tW, h: tH, r: triggerRadius },
-    panel: { x: px - left, y: py - top, w: cW, h: cH, r: panelRadius },
+    side,
+    geo: {
+      layerW,
+      layerH,
+      left,
+      top,
+      trigger: { x: -left, y: -top, w: tW, h: tH, r: triggerRadius },
+      panel: { x: px - left, y: py - top, w: cW, h: cH, r: panelRadius },
+    },
   };
 }
 
@@ -480,6 +527,15 @@ const ALIGN_ORIGIN: Record<Align, string> = {
   end: "right",
 };
 
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(",");
+
 export interface PopoverContentProps {
   children: ReactNode;
   className?: string;
@@ -512,24 +568,39 @@ export function PopoverContent({ children, className }: PopoverContentProps) {
   const clipRef = useRef<HTMLDivElement>(null);
   const geoRef = useRef<Geo | null>(null);
   const supportsShapeRef = useRef(false);
+  const focusEnteredRef = useRef(false);
   const layout = usePopoverPortalPosition(triggerRef, measureRef, portalReady);
 
   useEffect(() => setPortalReady(true), []);
 
-  const geo = useMemo(
-    () =>
-      buildGeo(
-        layout?.trigger.width ?? 0,
-        layout?.trigger.height ?? 0,
-        layout?.content.width ?? 0,
-        layout?.content.height ?? 0,
-        side,
-        align,
-        gap,
-        panelRadius,
-      ),
+  const placement = useMemo(
+    () => buildGeo(layout, side, align, gap, panelRadius),
     [layout, side, align, gap, panelRadius],
   );
+  const { geo, side: resolvedSide } = placement;
+
+  useEffect(() => {
+    if (!open) {
+      if (
+        focusEnteredRef.current &&
+        document.activeElement instanceof HTMLElement &&
+        contentRef.current?.contains(document.activeElement)
+      ) {
+        triggerRef.current?.focus();
+      }
+      focusEnteredRef.current = false;
+      return;
+    }
+    if (!portalReady || triggerMode !== "click" || focusEnteredRef.current) return;
+
+    focusEnteredRef.current = true;
+    const frame = requestAnimationFrame(() => {
+      const target =
+        contentRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? contentRef.current;
+      target?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [contentRef, open, portalReady, triggerMode, triggerRef]);
 
   // Morph the same clip on the goo body and the content, so the whole popover
   // oozes as one and the text reveals with it.
@@ -641,15 +712,17 @@ export function PopoverContent({ children, className }: PopoverContentProps) {
             ref={measureRef}
             id={contentId}
             role="dialog"
+            tabIndex={-1}
+            data-side={resolvedSide}
             {...hoverHandlers}
             style={{
               position: "absolute",
               left: geo.panel.x,
               top: geo.panel.y,
-              transformOrigin: `${ALIGN_ORIGIN[align]} ${side === "bottom" ? "top" : "bottom"}`,
+              transformOrigin: `${ALIGN_ORIGIN[align]} ${resolvedSide === "bottom" ? "top" : "bottom"}`,
             }}
             className={cn(
-              "w-max max-w-[min(92vw,20rem)] p-4 text-popover-foreground outline-none",
+              "max-h-[calc(100dvh-1rem)] w-max max-w-[min(92vw,20rem)] overflow-y-auto p-4 text-popover-foreground outline-none",
               className,
             )}
           >

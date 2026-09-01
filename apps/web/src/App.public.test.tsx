@@ -47,6 +47,17 @@ describe("public application routes", () => {
     );
   });
 
+  it("explains the terms requirement before Google registration", async () => {
+    renderApp("/register");
+
+    fireEvent.click(await screen.findByRole("button", { name: /Continue with Google/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Accept the terms to create your account.",
+    );
+    expect(appMocks.signInSocial).not.toHaveBeenCalled();
+  });
+
   it("shows Google callback errors on the originating page", async () => {
     renderApp("/sign-in?error=access_denied");
 

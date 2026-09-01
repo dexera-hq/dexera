@@ -63,6 +63,8 @@ export interface SignUpFormProps {
   onSubmit?: (values: SignUpValues) => void | Promise<void>;
   /** Replace the built-in rules — return a message per invalid field. */
   validate: (values: SignUpValues) => SignUpErrors;
+  /** Controlled errors that should be shown immediately, such as server or sibling-flow errors. */
+  externalErrors?: SignUpErrors;
   copy: SignUpFormCopy;
   /** Controlled submit state. Omit to let the form track it. */
   status?: SignUpStatus;
@@ -129,6 +131,7 @@ export function SignUpForm({
   onValuesChange,
   onSubmit,
   validate,
+  externalErrors,
   copy,
   status: statusProp,
   errorMessage,
@@ -187,7 +190,8 @@ export function SignUpForm({
   }, []);
 
   /** Error to render for a field — hidden until the field has been touched. */
-  const shownError = (key: keyof SignUpValues) => (touched[key] ? errors[key] : undefined);
+  const shownError = (key: keyof SignUpValues) =>
+    externalErrors?.[key] || (touched[key] ? errors[key] : undefined);
 
   /** Success check draws only once a touched field is non-empty and valid. */
   const isValid = (key: keyof SignUpValues) =>
@@ -199,6 +203,7 @@ export function SignUpForm({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isSubmitting) return;
 
     setTouched({
       name: true,
@@ -413,6 +418,7 @@ export function SignUpForm({
         type="submit"
         size="lg"
         state={status}
+        disabled={disabled}
         loadingText={copy.loadingLabel}
         successText={copy.successLabel}
         errorText={copy.errorLabel}

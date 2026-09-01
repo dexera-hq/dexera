@@ -67,6 +67,7 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
           if (errors.terms) next.terms = errors.terms;
           return next;
         }}
+        externalErrors={errors}
         onSubmit={() => submit()}
         status={state}
         disabled={invalidInvitation}

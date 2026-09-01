@@ -85,6 +85,11 @@ describe("workspace topbar", () => {
     expect(within(topbar).getByRole("button", { name: "Open workspace navigation" })).toHaveClass(
       "md:hidden",
     );
+    expect(
+      within(topbar)
+        .getByRole("button", { name: "Open workspace navigation" })
+        .querySelector("svg"),
+    ).toBeInTheDocument();
   });
 
   it("aligns the mobile sidebar trigger and topbar icons in one control row", () => {

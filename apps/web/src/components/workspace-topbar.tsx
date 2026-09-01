@@ -1,4 +1,4 @@
-import { Bell, ChevronDown } from "lucide-react";
+import { Bell, ChevronDown, PanelLeft } from "lucide-react";
 
 import { AnimatedSidebarTrigger } from "@/components/beui/animated-sidebar";
 import { Tooltip } from "@/components/beui/tooltip";
@@ -29,7 +29,9 @@ export function WorkspaceTopbar() {
         <AnimatedSidebarTrigger
           aria-label={m.sidebar_mobile_open()}
           className="size-10 border border-border bg-background text-muted-foreground shadow-sm md:hidden"
-        />
+        >
+          <PanelLeft aria-hidden="true" className="size-5" />
+        </AnimatedSidebarTrigger>
         <div className="ml-auto flex h-10 items-center gap-2">
           <Tooltip content={m.topbar_notifications()} side="bottom">
             <output

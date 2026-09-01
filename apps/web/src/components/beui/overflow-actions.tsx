@@ -182,13 +182,13 @@ export function OverflowActions({
     <motion.div
       layout
       transition={transition}
-      className={cn("inline-flex", classNames?.root, className)}
+      className={cn("inline-flex max-w-full min-w-0", classNames?.root, className)}
     >
       <motion.div
         layout
         transition={transition}
         className={cn(
-          "relative inline-flex items-center overflow-hidden rounded-full border border-border bg-card",
+          "relative inline-flex max-w-full min-w-0 items-center overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-full border border-border bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
           TRACK_SIZE_CLASS[size],
           classNames?.track,
         )}
@@ -213,6 +213,42 @@ export function OverflowActions({
             />
           ))}
         </motion.div>
+
+        <motion.button
+          type="button"
+          layout
+          aria-expanded={isExpanded}
+          {...(isExpanded ? { "aria-controls": overflowId } : {})}
+          aria-label={isExpanded ? closeLabel : openLabel}
+          title={isExpanded ? closeLabel : openLabel}
+          onClick={() => setIsExpanded(!isExpanded)}
+          {...(!reduce ? { whileTap: { scale: 0.96 } } : {})}
+          {...(!reduce && canHover ? { whileHover: { scale: 1.03 } } : {})}
+          transition={transition}
+          className={cn(
+            "sticky left-0 z-10 inline-grid shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none disabled:pointer-events-none disabled:opacity-50",
+            "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+            TOGGLE_SIZE_CLASS[size],
+            classNames?.toggle,
+          )}
+        >
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span
+              key={isExpanded ? "close" : "open"}
+              variants={ICON_VARIANTS}
+              initial={reduce ? { opacity: 0 } : "hidden"}
+              animate={reduce ? { opacity: 1 } : "visible"}
+              exit={reduce ? { opacity: 0 } : "exit"}
+              className="inline-grid place-items-center"
+            >
+              {isExpanded ? (
+                <X className={ICON_SIZE_CLASS[size]} />
+              ) : (
+                <MoreHorizontal className={ICON_SIZE_CLASS[size]} />
+              )}
+            </motion.span>
+          </AnimatePresence>
+        </motion.button>
 
         <AnimatePresence mode="popLayout" initial={false}>
           {isExpanded ? (
@@ -245,42 +281,6 @@ export function OverflowActions({
             </motion.div>
           ) : null}
         </AnimatePresence>
-
-        <motion.button
-          type="button"
-          layout
-          aria-expanded={isExpanded}
-          {...(isExpanded ? { "aria-controls": overflowId } : {})}
-          aria-label={isExpanded ? closeLabel : openLabel}
-          title={isExpanded ? closeLabel : openLabel}
-          onClick={() => setIsExpanded(!isExpanded)}
-          {...(!reduce ? { whileTap: { scale: 0.96 } } : {})}
-          {...(!reduce && canHover ? { whileHover: { scale: 1.03 } } : {})}
-          transition={transition}
-          className={cn(
-            "relative inline-grid shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none disabled:pointer-events-none disabled:opacity-50",
-            "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-            TOGGLE_SIZE_CLASS[size],
-            classNames?.toggle,
-          )}
-        >
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.span
-              key={isExpanded ? "close" : "open"}
-              variants={ICON_VARIANTS}
-              initial={reduce ? { opacity: 0 } : "hidden"}
-              animate={reduce ? { opacity: 1 } : "visible"}
-              exit={reduce ? { opacity: 0 } : "exit"}
-              className="inline-grid place-items-center"
-            >
-              {isExpanded ? (
-                <X className={ICON_SIZE_CLASS[size]} />
-              ) : (
-                <MoreHorizontal className={ICON_SIZE_CLASS[size]} />
-              )}
-            </motion.span>
-          </AnimatePresence>
-        </motion.button>
       </motion.div>
     </motion.div>
   );

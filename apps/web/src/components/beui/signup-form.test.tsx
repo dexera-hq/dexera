@@ -80,4 +80,43 @@ describe("SignUpForm", () => {
       terms: true,
     });
   });
+
+  it("surfaces external errors without an internal blur or submit", () => {
+    render(
+      <SignUpForm
+        validate={validate}
+        externalErrors={{ terms: "Accept terms before continuing with Google" }}
+        copy={copy}
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Accept terms before continuing with Google",
+    );
+  });
+
+  it("blocks submission while the form is disabled", () => {
+    const onSubmit = vi.fn();
+    render(
+      <SignUpForm
+        validate={validate}
+        copy={copy}
+        defaultValues={{
+          name: "Ada",
+          email: "ada@example.com",
+          password: "VeryLongPassword1!",
+          confirmPassword: "VeryLongPassword1!",
+          terms: true,
+        }}
+        disabled
+        submitLabel="Create account"
+        onSubmit={onSubmit}
+      />,
+    );
+
+    const submit = screen.getByRole("button", { name: "Create account" });
+    expect(submit).toBeDisabled();
+    fireEvent.submit(submit.closest("form")!);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });
