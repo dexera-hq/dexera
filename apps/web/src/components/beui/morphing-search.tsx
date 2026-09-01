@@ -53,8 +53,12 @@ export interface MorphingSearchProps {
   items: MorphingSearchItem[];
   placeholder: string;
   shortcut?: string;
+  /** Visual shortcut hint when keyboard handling is owned by the consumer. */
+  shortcutLabel?: string;
   /** Render the closed trigger as a compact search icon. */
   iconOnly?: boolean;
+  /** Allow the results panel to grow wider than its trigger. */
+  expandPanelWidth?: boolean;
   emptyMessage: string;
   openLabel: string;
   closeLabel: string;
@@ -87,7 +91,9 @@ export function MorphingSearch({
   items,
   placeholder,
   shortcut = "f",
+  shortcutLabel,
   iconOnly = false,
+  expandPanelWidth = true,
   emptyMessage,
   openLabel,
   closeLabel,
@@ -347,9 +353,10 @@ export function MorphingSearch({
 
   const shellLayoutId = `${uid}-shell`;
   const listboxId = `${uid}-results`;
-  const panelWidth = mounted
-    ? Math.max(anchorRect.width, Math.min(448, window.innerWidth - anchorRect.left - 16))
-    : anchorRect.width;
+  const panelWidth =
+    mounted && expandPanelWidth
+      ? Math.max(anchorRect.width, Math.min(448, window.innerWidth - anchorRect.left - 16))
+      : anchorRect.width;
   const resultsHeight = mounted
     ? Math.max(96, Math.min(288, window.innerHeight - anchorRect.top - 80))
     : 288;
@@ -572,12 +579,14 @@ export function MorphingSearch({
             aria-label={placeholder}
             onClick={openSearch}
             transition={morphTransition}
-            style={{
-              boxShadow: "inset 0 0 0 1px var(--search-trigger-stroke)",
-            }}
+            {...(!iconOnly
+              ? { style: { boxShadow: "inset 0 0 0 1px var(--search-trigger-stroke)" } }
+              : {})}
             className={cn(
-              "flex size-full items-center rounded-xl bg-background/60 text-left backdrop-blur-md outline-none [--search-trigger-stroke:var(--color-border)] hover:[--search-trigger-stroke:var(--color-border-strong)] focus-visible:ring-2 focus-visible:ring-ring",
-              iconOnly ? "cursor-pointer justify-center" : "cursor-text px-3.5",
+              "flex size-full items-center rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              iconOnly
+                ? "cursor-pointer justify-center bg-transparent hover:bg-muted/60"
+                : "cursor-text bg-background/60 px-3.5 backdrop-blur-md [--search-trigger-stroke:var(--color-border)] hover:[--search-trigger-stroke:var(--color-border)]",
             )}
           ></motion.button>
         ) : null}
@@ -606,9 +615,9 @@ export function MorphingSearch({
               <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
                 {placeholder}
               </span>
-              {shortcut ? (
+              {shortcutLabel || shortcut ? (
                 <kbd className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md border border-border px-2 text-xs text-muted-foreground">
-                  {shortcut.toUpperCase()}
+                  {shortcutLabel ?? shortcut.toUpperCase()}
                 </kbd>
               ) : null}
             </>

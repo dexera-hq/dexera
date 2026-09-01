@@ -483,6 +483,11 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(
       : collapsed
         ? "var(--sidebar-width-icon)"
         : "var(--sidebar-width)";
+    const panelWidth = offcanvas
+      ? "w-[var(--sidebar-width)]"
+      : variant === "sidebar"
+        ? "w-full"
+        : "w-[calc(100%-1rem)]";
 
     if (context.isMobile) {
       return (
@@ -519,6 +524,7 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(
         )}
       >
         <motion.div
+          data-slot="sidebar-panel"
           initial={false}
           animate={{
             opacity: offcanvas ? 0 : 1,
@@ -526,8 +532,8 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(
           }}
           transition={context.reduce ? REDUCED_TRANSITION : PANEL_TRANSITION}
           className={cn(
-            "sticky top-0 flex h-svh w-full flex-col overflow-hidden bg-background",
-            collapsible === "offcanvas" && "w-[var(--sidebar-width)]",
+            "sticky top-0 flex h-svh flex-col overflow-hidden bg-background",
+            panelWidth,
             variant === "sidebar" &&
               (side === "left" ? "border-border border-r" : "border-border border-l"),
             variant === "floating" &&
@@ -678,7 +684,7 @@ export const AnimatedSidebarContent = forwardRef<HTMLDivElement, HTMLAttributes<
         ref={forwardedRef}
         data-slot="sidebar-content"
         className={cn(
-          "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-2",
+          "beui-sidebar-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-2",
           className,
         )}
       />
@@ -715,6 +721,9 @@ export const AnimatedSidebarGroup = forwardRef<HTMLDivElement, HTMLAttributes<HT
   },
 );
 
+const SIDEBAR_GROUP_LABEL_CLASS_NAME =
+  "mb-1 h-7 overflow-hidden px-2 text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground";
+
 export const AnimatedSidebarGroupLabel = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
   function AnimatedSidebarGroupLabel({ children, className, ...props }, forwardedRef) {
     const { collapsed } = useAnimatedSidebarPanel();
@@ -726,7 +735,8 @@ export const AnimatedSidebarGroupLabel = forwardRef<HTMLDivElement, HTMLAttribut
         aria-hidden={collapsed}
         data-slot="sidebar-group-label"
         className={cn(
-          "mb-1 h-7 overflow-hidden px-2 text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground transition-opacity",
+          SIDEBAR_GROUP_LABEL_CLASS_NAME,
+          "transition-opacity",
           collapsed ? "opacity-0" : "opacity-100",
           className,
         )}
@@ -736,6 +746,51 @@ export const AnimatedSidebarGroupLabel = forwardRef<HTMLDivElement, HTMLAttribut
     );
   },
 );
+
+export interface AnimatedSidebarGroupTriggerProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  open: boolean;
+}
+
+export const AnimatedSidebarGroupTrigger = forwardRef<
+  HTMLButtonElement,
+  AnimatedSidebarGroupTriggerProps
+>(function AnimatedSidebarGroupTrigger(
+  { children, className, onClick, open, type = "button", ...props },
+  forwardedRef,
+) {
+  const context = useAnimatedSidebar();
+  const panel = useAnimatedSidebarPanel();
+  if (panel.collapsed) return null;
+
+  return (
+    <button
+      {...props}
+      ref={forwardedRef}
+      type={type}
+      aria-expanded={open}
+      data-slot="sidebar-group-trigger"
+      onClick={onClick}
+      className={cn(
+        SIDEBAR_GROUP_LABEL_CLASS_NAME,
+        "flex w-full items-start justify-between text-left outline-none",
+        "hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
+    >
+      <span>{children}</span>
+      <motion.span
+        aria-hidden="true"
+        data-slot="sidebar-group-trigger-indicator"
+        initial={false}
+        animate={{ rotate: open ? 90 : 0 }}
+        transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
+        className="mt-px grid size-3.5 place-items-center"
+      >
+        <ChevronRight className="size-3" />
+      </motion.span>
+    </button>
+  );
+});
 
 export const AnimatedSidebarGroupContent = forwardRef<
   HTMLDivElement,
@@ -808,10 +863,7 @@ export const AnimatedSidebarMenuSub = forwardRef<HTMLUListElement, AnimatedSideb
             exit={context.reduce ? { opacity: 0 } : "closed"}
             {...(context.reduce ? { transition: { duration: 0.12 } } : {})}
             data-slot="sidebar-menu-sub"
-            className={cn(
-              "relative mt-1 ml-5 flex min-w-0 flex-col gap-0.5 border-border border-l pl-3",
-              className,
-            )}
+            className={cn("relative mt-1 flex min-w-0 flex-col gap-0.5", className)}
           >
             {children}
           </motion.ul>
@@ -873,7 +925,7 @@ export function AnimatedSidebarMenuSubButton({
 
   const content = (
     <>
-      <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">
+      <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
         {icon ?? <span className="size-1 rounded-full bg-current" />}
       </span>
       <span className="min-w-0 flex-1 truncate">{children}</span>
@@ -881,7 +933,7 @@ export function AnimatedSidebarMenuSubButton({
   );
 
   const interactiveClassName = cn(
-    "flex min-h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-xs outline-none",
+    "flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium outline-none",
     "text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground",
     "focus-visible:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring",
     isActive && "bg-muted/70 text-foreground",
@@ -977,6 +1029,7 @@ export function AnimatedSidebarMenuButton({
     <>
       {isActive ? (
         <motion.span
+          data-slot="sidebar-menu-active"
           layoutId={context.layoutId}
           transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
           className="absolute inset-0 rounded-xl bg-muted"
@@ -1003,7 +1056,7 @@ export function AnimatedSidebarMenuButton({
         aria-hidden={panel.collapsed}
         className={cn(
           "relative z-10 min-w-0 flex-1 truncate",
-          panel.collapsed && "pointer-events-none",
+          panel.collapsed && "pointer-events-none absolute",
         )}
       >
         {children}
@@ -1021,7 +1074,10 @@ export function AnimatedSidebarMenuButton({
             x: panel.collapsed ? 4 : 0,
           }}
           transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
-          className="relative z-10 grid size-4 shrink-0 place-items-center text-muted-foreground"
+          className={cn(
+            "relative z-10 grid size-4 shrink-0 place-items-center text-muted-foreground",
+            panel.collapsed && "pointer-events-none absolute",
+          )}
         >
           <ChevronRight className="size-3.5" />
         </motion.span>
@@ -1034,6 +1090,7 @@ export function AnimatedSidebarMenuButton({
     "text-muted-foreground transition-colors hover:text-foreground",
     "focus-visible:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring",
     isActive && "text-foreground",
+    panel.collapsed && "justify-center gap-0 px-0",
     disabled && "cursor-not-allowed opacity-40",
     className,
   );
@@ -1046,7 +1103,7 @@ export function AnimatedSidebarMenuButton({
       aria-current={isActive ? "page" : false}
       {...(ariaExpanded !== undefined ? { "aria-expanded": ariaExpanded } : {})}
       aria-disabled={disabled}
-      {...(panel.collapsed ? { "aria-label": textLabel, title: textLabel } : {})}
+      {...(panel.collapsed ? { "aria-label": textLabel } : {})}
       tabIndex={disabled ? -1 : 0}
       onClick={select}
       whileTap={{ scale: context.reduce || disabled ? 1 : 0.98 }}
@@ -1061,7 +1118,7 @@ export function AnimatedSidebarMenuButton({
       disabled={disabled}
       aria-current={isActive ? "page" : false}
       {...(ariaExpanded !== undefined ? { "aria-expanded": ariaExpanded } : {})}
-      {...(panel.collapsed ? { "aria-label": textLabel, title: textLabel } : {})}
+      {...(panel.collapsed ? { "aria-label": textLabel } : {})}
       onClick={select}
       whileTap={{ scale: context.reduce || disabled ? 1 : 0.98 }}
       transition={SPRING_PRESS}
@@ -1072,7 +1129,11 @@ export function AnimatedSidebarMenuButton({
   );
 
   return panel.collapsed && textLabel ? (
-    <Tooltip content={textLabel} side={panel.side === "left" ? "right" : "left"}>
+    <Tooltip
+      content={textLabel}
+      side={panel.side === "left" ? "right" : "left"}
+      wrapperClassName="w-full min-w-0"
+    >
       {interactive}
     </Tooltip>
   ) : (

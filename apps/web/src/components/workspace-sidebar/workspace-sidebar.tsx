@@ -28,6 +28,7 @@ import {
   AnimatedSidebarGroup,
   AnimatedSidebarGroupContent,
   AnimatedSidebarGroupLabel,
+  AnimatedSidebarGroupTrigger,
   AnimatedSidebarHeader,
   AnimatedSidebarMenu,
   AnimatedSidebarMenuButton,
@@ -43,6 +44,7 @@ import { useAccess } from "@/lib/access-context";
 import { useAuthenticationServices } from "@/lib/authentication-service";
 import { localizeHref, m } from "@/lib/i18n";
 import { clearPrivateQueries } from "@/lib/query-client";
+import { cn } from "@/lib/utils";
 
 type Destination = {
   badge?: string;
@@ -127,9 +129,16 @@ function MarketSearch({ destinations }: { destinations: Destination[] }) {
     <MorphingSearch
       items={items}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen && !sidebar.isMobile && sidebar.state === "collapsed") {
+          sidebar.setOpen(true);
+        }
+        setOpen(nextOpen);
+      }}
       shortcut=""
+      shortcutLabel="⌘K"
       iconOnly={!sidebar.isMobile && sidebar.state === "collapsed"}
+      expandPanelWidth={false}
       placeholder={m.sidebar_search_markets()}
       emptyMessage={m.admin_no_entries()}
       openLabel={m.sidebar_search_markets()}
@@ -147,7 +156,7 @@ function SetupProgressCard() {
   return (
     <section
       aria-labelledby="sidebar-setup-title"
-      className="mt-auto overflow-hidden rounded-3xl border border-border bg-card shadow-sm"
+      className="mt-auto shrink-0 overflow-hidden rounded-3xl border border-border bg-card shadow-sm"
     >
       <div className="relative h-24 overflow-hidden">
         <img src="/media/dexera-sidebar-setup.jpg" alt="" className="size-full object-cover" />
@@ -246,7 +255,10 @@ export function WorkspaceSidebar() {
       <AnimatedSidebarHeader className="border-b border-border">
         <div
           data-slot="workspace-sidebar-topbar"
-          className="relative flex h-(--workspace-topbar-height) items-center gap-3"
+          className={cn(
+            "relative flex h-(--workspace-topbar-height) items-center gap-3",
+            !sidebar.isMobile && sidebar.state === "collapsed" && "justify-center",
+          )}
         >
           <img
             src="/media/dexera-logo-blue.png"
@@ -302,30 +314,25 @@ export function WorkspaceSidebar() {
             </AnimatedSidebarGroupContent>
           </AnimatedSidebarGroup>
           <AnimatedSidebarGroup>
+            <AnimatedSidebarGroupTrigger
+              open={marketsOpen}
+              onClick={() => setMarketsOpen((current) => !current)}
+            >
+              {m.sidebar_markets()}
+            </AnimatedSidebarGroupTrigger>
             <AnimatedSidebarGroupContent>
-              <AnimatedSidebarMenu>
-                <AnimatedSidebarMenuItem>
-                  <AnimatedSidebarMenuButton
-                    icon={<ChartCandlestick className="size-4" />}
-                    ariaExpanded={marketsOpen}
-                    onSelect={() => setMarketsOpen((current) => !current)}
-                  >
-                    {m.sidebar_markets()}
-                  </AnimatedSidebarMenuButton>
-                  <AnimatedSidebarMenuSub open={marketsOpen}>
-                    {groups.markets.map((destination) => {
-                      const Icon = destination.icon;
-                      return (
-                        <AnimatedSidebarMenuSubItem key={destination.label}>
-                          <AnimatedSidebarMenuSubButton icon={<Icon className="size-4" />}>
-                            {destination.label}
-                          </AnimatedSidebarMenuSubButton>
-                        </AnimatedSidebarMenuSubItem>
-                      );
-                    })}
-                  </AnimatedSidebarMenuSub>
-                </AnimatedSidebarMenuItem>
-              </AnimatedSidebarMenu>
+              <AnimatedSidebarMenuSub open={marketsOpen}>
+                {groups.markets.map((destination) => {
+                  const Icon = destination.icon;
+                  return (
+                    <AnimatedSidebarMenuSubItem key={destination.label}>
+                      <AnimatedSidebarMenuSubButton icon={<Icon className="size-4" />}>
+                        {destination.label}
+                      </AnimatedSidebarMenuSubButton>
+                    </AnimatedSidebarMenuSubItem>
+                  );
+                })}
+              </AnimatedSidebarMenuSub>
             </AnimatedSidebarGroupContent>
           </AnimatedSidebarGroup>
         </nav>
