@@ -119,6 +119,7 @@ export function AdminWaitlistTable({
         columns={columns}
         getRowId={(row) => row.id}
         selectable
+        leadingGutter={24}
         selectAllLabel={m.common_select_visible_rows()}
         getSelectRowLabel={(index) => m.admin_select_row({ row: index + 1 })}
         selectedRowIds={selectedIds}

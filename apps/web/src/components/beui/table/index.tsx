@@ -66,6 +66,7 @@ export function Table<T>({
   columns,
   getRowId,
   selectable = false,
+  leadingGutter = 0,
   selectAllLabel = "Select all rows",
   getSelectRowLabel = (index) => `Select row ${index + 1}`,
   selectedRowIds,
@@ -191,10 +192,18 @@ export function Table<T>({
           sum + (inputOnly(column) ? Math.max(minColumnWidth, INPUT_COLUMN_WIDTH) : minColumnWidth)
         );
       },
-      selectable ? CHECKBOX_PX : 0,
+      leadingGutter + (selectable ? CHECKBOX_PX : 0),
     );
     return Math.round(total);
-  }, [minColumnWidth, onColumnRename, orderedColumns, rootFontSize, selectable, widths]);
+  }, [
+    leadingGutter,
+    minColumnWidth,
+    onColumnRename,
+    orderedColumns,
+    rootFontSize,
+    selectable,
+    widths,
+  ]);
 
   // Infinite scroll: fire onEndReached once per near-bottom dwell, paused while
   // loading; the guard resets when the load completes.
@@ -237,8 +246,9 @@ export function Table<T>({
     rowTimer.current = setTimeout(() => setActiveRow(null), 100);
   }, []);
   const activeRowEl = activeRow ? rowRefs.current[activeRow.id] : null;
-  // Real columns + checkbox; the trailing spacer adds one more in colSpans.
-  const leadColumns = columns.length + (selectable ? 1 : 0);
+  // Real columns + optional leading controls; the trailing spacer adds one more in colSpans.
+  const hasLeadingGutter = leadingGutter > 0;
+  const leadColumns = columns.length + (selectable ? 1 : 0) + (hasLeadingGutter ? 1 : 0);
 
   return (
     <div
@@ -259,6 +269,9 @@ export function Table<T>({
           }}
         >
           <colgroup>
+            {hasLeadingGutter ? (
+              <col data-slot="table-leading-gutter" style={{ width: leadingGutter }} />
+            ) : null}
             {selectable ? <col style={{ width: CHECKBOX_WIDTH }} /> : null}
             {orderedColumns.map((column) => {
               const override = widths[column.key];
@@ -275,6 +288,7 @@ export function Table<T>({
             reduce={!!reduce}
             thRefs={thRefs}
             selectable={selectable}
+            leadingGutter={hasLeadingGutter}
             selectAllLabel={selectAllLabel}
             allSelected={allSelected}
             someSelected={someSelected}
@@ -310,6 +324,7 @@ export function Table<T>({
                   count={Math.max(1, Math.ceil(height / rowHeight))}
                   columns={orderedColumns}
                   selectable={selectable}
+                  leadingGutter={hasLeadingGutter}
                   rowHeight={rowHeight}
                 />
               ) : (
@@ -349,6 +364,9 @@ export function Table<T>({
                         "hover:bg-muted/50",
                       )}
                     >
+                      {hasLeadingGutter ? (
+                        <td aria-hidden data-slot="table-leading-gutter" />
+                      ) : null}
                       {selectable ? (
                         <td className="align-middle text-center">
                           <div className="flex items-center justify-center">
@@ -393,6 +411,7 @@ export function Table<T>({
                     count={skeletonRows}
                     columns={orderedColumns}
                     selectable={selectable}
+                    leadingGutter={hasLeadingGutter}
                     rowHeight={rowHeight}
                   />
                 ) : null}

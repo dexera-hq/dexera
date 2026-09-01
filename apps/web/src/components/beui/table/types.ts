@@ -35,6 +35,8 @@ export interface TableProps<T> {
   getRowId?: (row: T, index: number) => string;
   /** Render a leading checkbox column with select-all in the header. */
   selectable?: boolean;
+  /** Empty leading column used to align the table grid with surrounding content. */
+  leadingGutter?: number;
   selectAllLabel?: string;
   getSelectRowLabel?: (index: number) => string;
   selectedRowIds?: string[];

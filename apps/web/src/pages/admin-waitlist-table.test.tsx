@@ -76,7 +76,7 @@ describe("AdminWaitlistTable", () => {
   beforeEach(() => overwriteGetLocale(() => "en"));
 
   it("exposes sortable headers and maintains accessible selection state", () => {
-    renderTable();
+    const { container } = renderTable();
 
     const joinedSort = screen.getByRole("button", { name: "Joined" });
     fireEvent.click(joinedSort);
@@ -94,6 +94,13 @@ describe("AdminWaitlistTable", () => {
       "data-state",
       "checked",
     );
+    expect(container.querySelector("col[data-slot='table-leading-gutter']")).toHaveStyle({
+      width: "24px",
+    });
+    expect(
+      screen.getByRole("checkbox", { name: "Select all visible rows" }).closest("th")
+        ?.previousElementSibling,
+    ).toHaveAttribute("data-slot", "table-leading-gutter");
   });
 
   it("renders enriched person, source, access, and compact row actions", () => {

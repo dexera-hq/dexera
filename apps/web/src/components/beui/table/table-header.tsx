@@ -26,6 +26,7 @@ export interface TableHeaderProps<T> {
   reduce: boolean;
   thRefs: HeaderCellRefs;
   selectable: boolean;
+  leadingGutter: boolean;
   selectAllLabel: string;
   allSelected: boolean;
   someSelected: boolean;
@@ -142,6 +143,7 @@ export function TableHeader<T>({
   reduce,
   thRefs,
   selectable,
+  leadingGutter,
   selectAllLabel,
   allSelected,
   someSelected,
@@ -182,6 +184,13 @@ export function TableHeader<T>({
       ) : null}
       <thead>
         <tr style={{ height: rowHeight }}>
+          {leadingGutter ? (
+            <th
+              aria-hidden
+              data-slot="table-leading-gutter"
+              className="sticky top-0 z-10 border-border border-b bg-muted"
+            />
+          ) : null}
           {selectable ? (
             <th className="sticky top-0 z-10 border-border border-b bg-muted">
               <div className="flex items-center justify-center">
