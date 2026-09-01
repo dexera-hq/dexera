@@ -1,5 +1,3 @@
-import { m } from "@/lib/i18n";
-
 import { AdminBulkActionsMenu } from "./admin-bulk-actions-menu";
 import { AdminSummary, AdminToolbar } from "./admin-controls";
 import { AdminPagination } from "./admin-pagination";
@@ -13,10 +11,7 @@ export function AdminPage() {
   const invitation = useAdminInvite();
 
   return (
-    <div className="flex min-h-full flex-col gap-5 overflow-visible bg-[#f7f8fa] px-4 py-5 text-foreground sm:px-6 lg:h-full lg:min-h-0 lg:overflow-hidden lg:px-8 lg:py-6">
-      <h1 className="text-2xl font-semibold tracking-tight text-[var(--waitlist-strong)]">
-        {m.admin_title()}
-      </h1>
+    <div className="flex min-h-full flex-col overflow-visible bg-[#f7f8fa] px-4 py-5 text-foreground sm:px-6 lg:h-full lg:min-h-0 lg:overflow-hidden lg:px-8 lg:py-6">
       <section className="flex min-h-[720px] flex-1 flex-col overflow-hidden rounded-xl border border-[var(--waitlist-border)] bg-background shadow-[0_1px_2px_rgba(16,24,40,0.03)] lg:min-h-0">
         <AdminToolbar
           search={waitlist.search}

@@ -63,12 +63,13 @@ describe("workspace topbar", () => {
   });
 
   it.each([
-    ["/app", "Workspace home"],
-    ["/app/admin", "Workspace admin"],
-  ])("renders above the protected route at %s", (path, routeHeading) => {
+    ["/app", "Workspace home", "Market Pulse"],
+    ["/app/admin", "Workspace admin", "Waitlist access"],
+  ])("renders the page title above the protected route at %s", (path, routeHeading, pageTitle) => {
     renderWorkspace(path);
 
-    expect(screen.getByRole("banner", { name: "Workspace toolbar" })).toBeInTheDocument();
+    const topbar = screen.getByRole("banner", { name: "Workspace toolbar" });
+    expect(within(topbar).getByRole("heading", { name: pageTitle, level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: routeHeading })).toBeInTheDocument();
   });
 
