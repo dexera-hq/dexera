@@ -1,5 +1,5 @@
 import ChevronDownIcon from "@hugeicons/core-free-icons/ChevronDownIcon";
-import Notification03Icon from "@hugeicons/core-free-icons/Notification03Icon";
+import Notification01Icon from "@hugeicons/core-free-icons/Notification01Icon";
 import PanelLeftIcon from "@hugeicons/core-free-icons/PanelLeftIcon";
 import { HugeiconsIcon } from "@hugeicons/react";
 
@@ -42,7 +42,7 @@ export function WorkspaceTopbar() {
               className="relative flex size-10 items-center justify-center rounded-lg"
             >
               <HugeiconsIcon
-                icon={Notification03Icon}
+                icon={Notification01Icon}
                 aria-hidden="true"
                 className="size-5 text-[#5f636b]"
               />

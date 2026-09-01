@@ -8,7 +8,7 @@ import LandmarkIcon from "@hugeicons/core-free-icons/LandmarkIcon";
 import Logout03Icon from "@hugeicons/core-free-icons/Logout03Icon";
 import MailOpenIcon from "@hugeicons/core-free-icons/MailOpenIcon";
 import NewspaperIcon from "@hugeicons/core-free-icons/NewspaperIcon";
-import Notification03Icon from "@hugeicons/core-free-icons/Notification03Icon";
+import Notification01Icon from "@hugeicons/core-free-icons/Notification01Icon";
 import PanelLeftCloseIcon from "@hugeicons/core-free-icons/PanelLeftCloseIcon";
 import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
 import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
@@ -59,7 +59,7 @@ function navigationGroups() {
     ] satisfies Destination[],
     track: [
       { icon: StarIcon, label: m.sidebar_watchlists(), badge: "12" },
-      { icon: Notification03Icon, label: m.sidebar_price_alerts(), badge: "4" },
+      { icon: Notification01Icon, label: m.sidebar_price_alerts(), badge: "4" },
       { icon: MailOpenIcon, label: m.sidebar_daily_briefing() },
     ] satisfies Destination[],
     markets: [

@@ -6,7 +6,7 @@ import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CheckIcon from "@hugeicons/core-free-icons/CheckIcon";
 import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 import LoaderCircleIcon from "@hugeicons/core-free-icons/LoaderCircleIcon";
-import Notification03Icon from "@hugeicons/core-free-icons/Notification03Icon";
+import Notification01Icon from "@hugeicons/core-free-icons/Notification01Icon";
 import TriangleAlertIcon from "@hugeicons/core-free-icons/TriangleAlertIcon";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "motion/react";
@@ -94,7 +94,7 @@ const CONTENT_TRANSITION = {
 } as const;
 
 const STATUS_ICON: Record<ToastStatus, IconSvgElement> = {
-  neutral: Notification03Icon,
+  neutral: Notification01Icon,
   info: InformationCircleIcon,
   loading: LoaderCircleIcon,
   success: CheckIcon,
