@@ -14,7 +14,10 @@ describe("mobile workspace sidebar", () => {
     renderApp();
 
     fireEvent.click(await screen.findByRole("button", { name: "Open workspace navigation" }));
-    expect(await screen.findByRole("dialog", { name: "Workspace navigation" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Workspace navigation" })).toHaveClass(
+      "dark",
+      "text-foreground",
+    );
 
     fireEvent.keyDown(screen.getByRole("dialog", { name: "Workspace navigation" }), {
       key: "Escape",

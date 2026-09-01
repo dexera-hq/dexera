@@ -31,15 +31,19 @@ export function WorkspaceLayout() {
     <AnimatedSidebarProvider
       open={open}
       onOpenChange={updateOpen}
-      style={{ "--sidebar-width": "17rem", "--sidebar-width-icon": "5.25rem" }}
+      className="bg-[var(--workspace-chrome)]"
+      style={{ "--sidebar-width": "17rem", "--sidebar-width-icon": "5.75rem" }}
     >
       <WorkspaceSidebar />
       <AnimatedSidebarInset
         id="workspace-content"
-        className="h-[calc(100dvh-1rem)] min-h-0 min-w-0 overflow-hidden bg-muted/40"
+        className="h-dvh min-h-0 bg-[var(--workspace-chrome)] md:peer-data-[variant=inset]:m-0 md:peer-data-[variant=inset]:rounded-none md:peer-data-[variant=inset]:shadow-none"
       >
         <WorkspaceTopbar />
-        <div className="min-h-0 flex-1 overflow-auto lg:overflow-hidden">
+        <div
+          data-slot="workspace-route-content"
+          className="min-h-0 flex-1 overflow-auto bg-background md:rounded-tl-2xl lg:overflow-hidden"
+        >
           <Outlet />
         </div>
       </AnimatedSidebarInset>

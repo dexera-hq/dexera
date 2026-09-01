@@ -42,16 +42,14 @@ export class FixtureRegistry {
     const userList = userIds.map(sql).join(", ") || "NULL";
     const waitlistList = waitlistIds.map(sql).join(", ") || "NULL";
     const invitationList = invitationIds.map(sql).join(", ") || "NULL";
-    await executeD1(
-      [
-        `DELETE FROM access_audit_event WHERE targetEmail IN (${emailList}) OR actorUserId IN (${userList}) OR targetUserId IN (${userList})`,
-        `DELETE FROM session WHERE userId IN (${userList})`,
-        `DELETE FROM account WHERE userId IN (${userList})`,
-        `DELETE FROM verification WHERE identifier IN (${emailList})`,
-        `DELETE FROM access_invitation WHERE id IN (${invitationList}) OR email IN (${emailList})`,
-        `DELETE FROM waitlist_entry WHERE id IN (${waitlistList}) OR email IN (${emailList})`,
-        `DELETE FROM user WHERE id IN (${userList}) OR email IN (${emailList})`,
-      ].join("; "),
-    );
+    await executeD1([
+      `DELETE FROM access_audit_event WHERE targetEmail IN (${emailList}) OR actorUserId IN (${userList}) OR targetUserId IN (${userList})`,
+      `DELETE FROM session WHERE userId IN (${userList})`,
+      `DELETE FROM account WHERE userId IN (${userList})`,
+      `DELETE FROM verification WHERE identifier IN (${emailList})`,
+      `DELETE FROM access_invitation WHERE id IN (${invitationList}) OR email IN (${emailList})`,
+      `DELETE FROM waitlist_entry WHERE id IN (${waitlistList}) OR email IN (${emailList})`,
+      `DELETE FROM user WHERE id IN (${userList}) OR email IN (${emailList})`,
+    ]);
   }
 }

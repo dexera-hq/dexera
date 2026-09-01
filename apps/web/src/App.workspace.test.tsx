@@ -19,6 +19,22 @@ describe("workspace application routes", () => {
     );
     expect(screen.getByText("Complete your market setup")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Access admin" })).not.toBeInTheDocument();
+
+    expect(document.querySelector("[data-slot='sidebar-wrapper']")).toHaveStyle({
+      "--sidebar-width-icon": "5.75rem",
+    });
+    const workspaceContent = screen.getByRole("main");
+    expect(workspaceContent).toHaveClass(
+      "h-dvh",
+      "bg-[var(--workspace-chrome)]",
+      "md:peer-data-[variant=inset]:m-0",
+      "md:peer-data-[variant=inset]:rounded-none",
+      "md:peer-data-[variant=inset]:shadow-none",
+    );
+    expect(document.querySelector("[data-slot='workspace-route-content']")).toHaveClass(
+      "bg-background",
+      "md:rounded-tl-2xl",
+    );
   });
 
   it("renders the admin waitlist inside the workspace for administrators", async () => {

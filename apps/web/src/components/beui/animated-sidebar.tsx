@@ -728,19 +728,14 @@ const SIDEBAR_GROUP_LABEL_CLASS_NAME =
 export const AnimatedSidebarGroupLabel = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
   function AnimatedSidebarGroupLabel({ children, className, ...props }, forwardedRef) {
     const { collapsed } = useAnimatedSidebarPanel();
+    if (collapsed) return null;
 
     return (
       <div
         {...props}
         ref={forwardedRef}
-        aria-hidden={collapsed}
         data-slot="sidebar-group-label"
-        className={cn(
-          SIDEBAR_GROUP_LABEL_CLASS_NAME,
-          "transition-opacity",
-          collapsed ? "opacity-0" : "opacity-100",
-          className,
-        )}
+        className={cn(SIDEBAR_GROUP_LABEL_CLASS_NAME, className)}
       >
         {children}
       </div>

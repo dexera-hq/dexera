@@ -26,7 +26,7 @@ export function WorkspaceTopbar() {
   return (
     <header
       aria-label={m.topbar_workspace()}
-      className="flex h-(--workspace-topbar-height) shrink-0 items-center border-b border-[#e7e9ed] bg-white px-4 sm:px-6 lg:px-8"
+      className="dark relative flex h-(--workspace-topbar-height) shrink-0 items-center bg-card px-4 text-foreground sm:px-6 md:mt-2 md:mr-2 md:rounded-r-2xl md:pb-2 lg:px-8"
     >
       <div data-slot="workspace-topbar-controls" className="flex h-10 w-full items-center">
         <AnimatedSidebarTrigger
@@ -44,33 +44,38 @@ export function WorkspaceTopbar() {
               <HugeiconsIcon
                 icon={Notification01Icon}
                 aria-hidden="true"
-                className="size-5 text-[#5f636b]"
+                className="size-5 text-muted-foreground"
               />
               <span
                 aria-hidden="true"
-                className="absolute right-2 top-[7px] size-[7px] rounded-full border-2 border-white bg-[#ef4444]"
+                className="absolute right-2 top-[7px] size-[7px] rounded-full border-2 border-card bg-[#ef4444]"
               />
             </output>
           </Tooltip>
-          <span aria-hidden="true" className="h-5 w-px bg-[#e7e9ed]" />
+          <span aria-hidden="true" className="h-5 w-px bg-border" />
           <div
             aria-label={m.topbar_user_profile({ name })}
             className="flex h-10 min-w-0 items-center gap-2 rounded-lg py-1 pl-1 pr-2"
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#17181a] text-[11px] font-bold text-white">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-background text-[11px] font-bold text-foreground">
               {initials}
             </span>
-            <span className="hidden max-w-48 truncate text-[13px] font-semibold text-[#24262a] sm:inline">
+            <span className="hidden max-w-48 truncate text-[13px] font-semibold text-foreground sm:inline">
               {name}
             </span>
             <HugeiconsIcon
               icon={ChevronDownIcon}
               aria-hidden="true"
-              className="size-4 shrink-0 text-[#8b9098]"
+              className="size-4 shrink-0 text-muted-foreground"
             />
           </div>
         </div>
       </div>
+      <span
+        aria-hidden="true"
+        data-slot="workspace-topbar-separator"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-border/70 md:-left-2 md:bg-[linear-gradient(to_right,var(--workspace-chrome)_0,var(--border)_2.5rem,var(--border)_100%)]"
+      />
     </header>
   );
 }
