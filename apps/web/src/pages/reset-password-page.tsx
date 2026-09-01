@@ -3,11 +3,11 @@ import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import { AnimatedMessage } from "@/components/animated-message";
 import { AuthHeading, AuthShell } from "@/components/auth-shell";
+import { StatefulButton, type ButtonState } from "@/components/beui/button";
+import { Input } from "@/components/beui/input";
 import { FormField } from "@/components/form-field";
-import { StatefulButton, type ButtonState } from "@/components/stateful-button";
-import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { LiveMessage } from "@/components/live-message";
 import { useAuthenticationServices } from "@/lib/authentication-service";
 import { validatePassword } from "@/lib/contract-validation";
 import { humanizeAuthError } from "@/lib/errors";
@@ -74,36 +74,36 @@ export function ResetPasswordPage() {
           description={m.reset_description()}
         />
         <FormField id="reset-password" label={m.reset_new_password()} error={passwordError}>
-          <InputGroup>
-            <InputGroupInput
-              id="reset-password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              placeholder={m.auth_password_minimum()}
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                setPasswordError("");
-                if (state === "error") setState("idle");
-              }}
-              aria-invalid={Boolean(passwordError) || undefined}
-              aria-describedby={passwordError ? "reset-password-error" : undefined}
-            />
-            <InputGroupButton
-              onClick={() => setShowPassword((current) => !current)}
-              aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
-              size="icon-sm"
-            >
-              {showPassword ? <EyeOff /> : <Eye />}
-            </InputGroupButton>
-          </InputGroup>
+          <Input
+            id="reset-password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="new-password"
+            placeholder={m.auth_password_minimum()}
+            value={password}
+            onChange={(value) => {
+              setPassword(value);
+              setPasswordError("");
+              if (state === "error") setState("idle");
+            }}
+            aria-invalid={Boolean(passwordError) || undefined}
+            aria-describedby={passwordError ? "reset-password-error" : undefined}
+            rightIcon={
+              <button
+                type="button"
+                onClick={() => setShowPassword((current) => !current)}
+                aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
+              >
+                {showPassword ? <EyeOff /> : <Eye />}
+              </button>
+            }
+          />
         </FormField>
-        <AnimatedMessage
+        <LiveMessage
           role={state === "error" ? "alert" : "status"}
           className={state === "error" ? "text-destructive" : undefined}
         >
           {message}
-        </AnimatedMessage>
+        </LiveMessage>
         <StatefulButton
           type="submit"
           state={state}

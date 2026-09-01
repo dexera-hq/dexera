@@ -1,23 +1,8 @@
-import {
-  ChevronDown,
-  RefreshCw,
-  RotateCcw,
-  Send,
-  ShieldBan,
-  ShieldCheck,
-  Undo2,
-  X,
-} from "lucide-react";
+import { RefreshCw, RotateCcw, Send, ShieldBan, ShieldCheck, Undo2, X } from "lucide-react";
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/beui/button";
+import { OverflowActions, type OverflowActionItem } from "@/components/beui/overflow-actions";
 import { m } from "@/lib/i18n";
 
 import { adminActionLabel } from "./admin-action-labels";
@@ -60,40 +45,39 @@ export function AdminBulkActionsMenu({
     else void bulkAction(selectedRows, kind);
   }
 
+  const actions: OverflowActionItem[] = [...bulkActions.entries()].map(([kind, count]) => {
+    const Icon = bulkActionIcons[kind];
+    return {
+      id: kind,
+      label: (
+        <>
+          {adminActionLabel(kind)}
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{count}</span>
+        </>
+      ),
+      icon: <Icon />,
+      disabled: selectedAreBusy,
+      ariaLabel: adminActionLabel(kind),
+      onClick: () => chooseBulkAction(kind),
+    };
+  });
+
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={selectedRows.length === 0 || selectedAreBusy}
-            className="h-[38px] rounded-[6px] border-[var(--waitlist-input-border)] px-[13px] text-[var(--waitlist-button-text)] shadow-xs"
-          >
-            <ChevronDown className="text-[var(--waitlist-button-icon)]" />
-            {m.admin_bulk_actions()}
-            {selectedRows.length ? (
-              <span className="sr-only">{m.common_selected({ count: selectedRows.length })}</span>
-            ) : null}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-56">
-          {[...bulkActions.entries()].map(([kind, count]) => {
-            const Icon = bulkActionIcons[kind];
-            return (
-              <DropdownMenuItem
-                key={kind}
-                variant={isDestructiveAdminAction(kind) ? "destructive" : "default"}
-                onSelect={() => chooseBulkAction(kind)}
-              >
-                <Icon />
-                {adminActionLabel(kind)}
-                <DropdownMenuShortcut>{count}</DropdownMenuShortcut>
-              </DropdownMenuItem>
-            );
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {selectedRows.length ? (
+        <OverflowActions
+          primaryActions={[]}
+          overflowActions={actions}
+          collapseOnAction
+          size="md"
+          openLabel={m.admin_bulk_actions()}
+          closeLabel={m.admin_bulk_actions()}
+        />
+      ) : (
+        <Button type="button" variant="outline" disabled>
+          {m.admin_bulk_actions()}
+        </Button>
+      )}
       {pendingAction ? (
         <AdminConfirmDialog
           open

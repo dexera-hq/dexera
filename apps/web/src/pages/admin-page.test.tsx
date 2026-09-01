@@ -2,6 +2,7 @@ import type { AdminWaitlistRow } from "@dexera/contracts";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ToastProvider } from "@/components/toast-provider";
 import { ApplicationServicesProvider } from "@/lib/application-services";
 import { overwriteGetLocale } from "@/paraglide/runtime.js";
 import { createTestApplicationServices } from "@/test/application-services";
@@ -28,7 +29,9 @@ function renderAdmin() {
   return render(
     <ApplicationServicesProvider services={testServices.services}>
       <TestQueryProvider>
-        <AdminPage />
+        <ToastProvider>
+          <AdminPage />
+        </ToastProvider>
       </TestQueryProvider>
     </ApplicationServicesProvider>,
   );
@@ -122,15 +125,12 @@ describe("AdminPage", () => {
 
     await screen.findByText("waiting@example.com");
     fireEvent.click(screen.getByRole("checkbox", { name: "Select all visible rows" }));
-    fireEvent.pointerDown(screen.getByRole("button", { name: /Bulk actions/ }), {
-      button: 0,
-      ctrlKey: false,
-    });
-    fireEvent.click(screen.getByRole("menuitem", { name: /Send invitation/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Bulk actions/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Send invitation" }).at(-1)!);
 
-    expect(
-      await screen.findByText("1 completed, 0 saved without email, 0 skipped, 1 failed."),
-    ).toBeVisible();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "1 completed, 0 saved without email, 0 skipped, 1 failed.",
+    );
     expect(getAdminWaitlistMock).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("checkbox", { name: "Select all visible rows" })).toHaveAttribute(
       "data-state",

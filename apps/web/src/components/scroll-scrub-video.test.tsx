@@ -2,7 +2,6 @@ import { fireEvent, render, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MotionProvider } from "./motion-provider";
 import { ScrollScrubVideo } from "./scroll-scrub-video";
 
 const videoProps = {
@@ -13,11 +12,13 @@ const videoProps = {
   still: "/media/dexera-seedance-still.jpg",
 };
 
-function mockViewportWidth(wide: boolean) {
+function mockViewportWidth(wide: boolean, reducedMotion = false) {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     value: vi.fn((query: string) => ({
-      matches: wide && query === "(min-width: 1024px)",
+      matches:
+        (wide && query === "(min-width: 1024px)") ||
+        (reducedMotion && query === "(prefers-reduced-motion: reduce)"),
       media: query,
       onchange: null,
       addEventListener: vi.fn(),
@@ -136,11 +137,8 @@ describe("ScrollScrubVideo", () => {
   });
 
   it("shows a responsive still and no video for reduced motion", () => {
-    const { container } = render(
-      <MotionProvider reducedMotion="always">
-        <ScrollScrubVideo {...videoProps} />
-      </MotionProvider>,
-    );
+    mockViewportWidth(true, true);
+    const { container } = render(<ScrollScrubVideo {...videoProps} />);
 
     expect(container.querySelector("video")).toBeNull();
     expect(

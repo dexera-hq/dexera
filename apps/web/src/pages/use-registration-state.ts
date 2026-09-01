@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { ButtonState } from "@/components/stateful-button";
+import type { ButtonState } from "@/components/beui/button";
 import { getOAuthError } from "@/lib/oauth-errors";
 
 import { EMPTY_REGISTRATION_ERRORS, type RegistrationErrors } from "./registration-validation";

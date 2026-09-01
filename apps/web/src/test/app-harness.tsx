@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 
 import { App } from "../App";
-import { MotionProvider } from "../components/motion-provider";
+import { ToastProvider } from "../components/toast-provider";
 import { AccessStateProvider, type AccessState } from "../lib/access-context";
 import { ApplicationServicesProvider } from "../lib/application-services";
 import { overwriteGetLocale } from "../paraglide/runtime.js";
@@ -14,6 +14,8 @@ const testServices = createTestApplicationServices();
 const mocks = {
   getAdminWaitlist: testServices.api.getAdminWaitlist,
   refresh: vi.fn(),
+  requestPasswordReset: testServices.authentication.requestPasswordReset,
+  resetPassword: testServices.authentication.resetPassword,
   signInSocial: testServices.authentication.signInSocial,
   signOut: testServices.authentication.signOut,
   useReducedMotion: vi.fn(() => false),
@@ -29,9 +31,9 @@ export function renderApp(path = "/app") {
       <TestQueryProvider>
         <MemoryRouter initialEntries={[path]}>
           <AccessStateProvider value={accessState}>
-            <MotionProvider reducedMotion={mocks.useReducedMotion() ? "always" : "never"}>
+            <ToastProvider>
               <App />
-            </MotionProvider>
+            </ToastProvider>
           </AccessStateProvider>
         </MemoryRouter>
       </TestQueryProvider>
@@ -46,7 +48,8 @@ export function mockViewport(width: number) {
     value: vi.fn((query: string) => ({
       matches:
         (query === "(min-width: 1024px)" && width >= 1024) ||
-        (query.includes("max-width: 767px") && width < 768),
+        (query.includes("max-width: 767px") && width < 768) ||
+        (query === "(prefers-reduced-motion: reduce)" && mocks.useReducedMotion()),
       media: query,
       onchange: null,
       addEventListener: vi.fn(),
@@ -97,6 +100,8 @@ export function setupAppTest() {
     data: { url: "https://accounts.google.com" },
     error: null,
   });
+  mocks.requestPasswordReset.mockResolvedValue({ data: { status: true }, error: null });
+  mocks.resetPassword.mockResolvedValue({ data: { status: true }, error: null });
   mocks.signOut.mockResolvedValue({ data: null, error: null });
   mocks.refresh.mockResolvedValue(undefined);
   mocks.getAdminWaitlist.mockResolvedValue({ items: [], counts: {}, nextCursor: null });

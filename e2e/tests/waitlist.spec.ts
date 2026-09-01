@@ -12,7 +12,7 @@ test("joins the waitlist through the live Worker", async ({ page, records }) => 
   await waitForTurnstile(page);
   await page.getByRole("button", { name: "JOIN WAITLIST" }).click();
 
-  await expect(page.getByText("You’re on the list. Check your inbox.")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("You’re on the list. Check your inbox.");
   await expect
     .poll(() => records.waitlist.find(email))
     .toMatchObject({

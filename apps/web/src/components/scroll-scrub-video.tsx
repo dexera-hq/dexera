@@ -1,6 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
-import { useMotionPreference } from "./motion-provider";
+import { usePrefersReducedMotion } from "@/lib/reduced-motion";
 
 type ScrollScrubVideoProps = {
   className?: string;
@@ -60,7 +60,7 @@ export function ScrollScrubVideo({
   poster,
   still,
 }: ScrollScrubVideoProps) {
-  const reduceMotion = useMotionPreference();
+  const reduceMotion = usePrefersReducedMotion();
   const videoRef = useRef<HTMLVideoElement>(null);
   const wideEnough = useSyncExternalStore(subscribeToScrubMedia, scrubMediaSnapshot, () => null);
 

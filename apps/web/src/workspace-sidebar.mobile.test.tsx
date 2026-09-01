@@ -10,13 +10,15 @@ describe("mobile workspace sidebar", () => {
     mockActiveUser();
   });
 
-  it("opens and closes the shadcn mobile sheet", async () => {
+  it("opens and closes the BeUI mobile sidebar", async () => {
     renderApp();
 
     fireEvent.click(await screen.findByRole("button", { name: "Open workspace navigation" }));
     expect(await screen.findByRole("dialog", { name: "Workspace navigation" })).toBeInTheDocument();
 
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Workspace navigation" }), {
+      key: "Escape",
+    });
     await waitFor(() =>
       expect(
         screen.queryByRole("dialog", { name: "Workspace navigation" }),

@@ -2,11 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
-import { AnimatedMessage } from "@/components/animated-message";
-import { RevealSection } from "@/components/reveal";
-import { StatefulButton, type ButtonState } from "@/components/stateful-button";
-import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { StatefulButton, type ButtonState } from "@/components/beui/button";
+import { Input } from "@/components/beui/input";
+import { LiveMessage } from "@/components/live-message";
 import { isCommittedEmailError } from "@/lib/api";
 import { useApplicationApi } from "@/lib/application-api-service";
 import { validateEmail } from "@/lib/contract-validation";
@@ -69,7 +67,7 @@ export function WaitlistForm() {
   }
 
   return (
-    <RevealSection id="join" className={WAITLIST_SECTION_GRID}>
+    <section id="join" className={WAITLIST_SECTION_GRID}>
       <div className="lg:col-span-7">
         <WaitlistEyebrow label={m.waitlist_early_access_label()} />
         <h2 className="font-condensed text-[clamp(2.6rem,5.4vw,5rem)] font-extrabold uppercase leading-[0.88] tracking-[-0.015em]">
@@ -80,7 +78,7 @@ export function WaitlistForm() {
         </p>
         <form onSubmit={submit} className="mt-6 max-w-[650px]" noValidate>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-            <Field data-invalid={Boolean(emailError)} className="min-w-0 flex-1 gap-2">
+            <div data-invalid={Boolean(emailError)} className="min-w-0 flex-1 space-y-2">
               <Input
                 id="waitlist-email"
                 aria-label={m.waitlist_email_label()}
@@ -90,22 +88,23 @@ export function WaitlistForm() {
                 autoComplete="email"
                 placeholder={m.waitlist_email_placeholder()}
                 value={email}
-                onChange={(event) => {
-                  setEmail(event.target.value);
+                onChange={(value) => {
+                  setEmail(value);
                   setEmailError("");
                   if (state === "error") setState("idle");
                 }}
                 disabled={state === "loading" || state === "success"}
                 className="font-mono"
+                classNames={{ field: "h-12 bg-card/10 backdrop-blur-sm" }}
               />
-              <AnimatedMessage
+              <LiveMessage
                 id="waitlist-email-error"
                 role="alert"
                 className="font-mono text-xs text-destructive"
               >
                 {emailError}
-              </AnimatedMessage>
-            </Field>
+              </LiveMessage>
+            </div>
             <StatefulButton
               type="submit"
               state={state}
@@ -127,14 +126,14 @@ export function WaitlistForm() {
             }}
             theme="dark"
           />
-          <AnimatedMessage
+          <LiveMessage
             role={state === "error" ? "alert" : "status"}
             className={`mt-3 min-h-5 font-mono text-[11px] ${state === "error" ? "text-destructive" : "text-muted-foreground"}`}
           >
             {message}
-          </AnimatedMessage>
+          </LiveMessage>
         </form>
       </div>
-    </RevealSection>
+    </section>
   );
 }

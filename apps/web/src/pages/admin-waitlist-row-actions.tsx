@@ -11,13 +11,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/beui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/beui/popover";
 import { m } from "@/lib/i18n";
 
 import { adminActionLabel } from "./admin-action-labels";
@@ -50,9 +45,11 @@ export function AdminWaitlistRowActions({
   action: AdminAction;
 }) {
   const [pendingAction, setPendingAction] = useState<AdminActionKind | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const actions = getAvailableAdminActions(row);
 
   function selectAction(kind: AdminActionKind) {
+    setMenuOpen(false);
     if (isDestructiveAdminAction(kind)) {
       setPendingAction(kind);
       return;
@@ -62,35 +59,39 @@ export function AdminWaitlistRowActions({
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+      <Popover open={menuOpen} onOpenChange={setMenuOpen} side="bottom" align="end">
+        <PopoverTrigger>
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             disabled={busy || actions.length === 0}
             aria-label={m.admin_open_actions({ email: row.email })}
             className="text-[var(--waitlist-icon)] hover:bg-[var(--waitlist-muted)]"
           >
             <Ellipsis className="size-[18px]" />
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-48">
-          {actions.map((kind) => {
-            const Icon = actionIcons[kind];
-            return (
-              <DropdownMenuItem
-                key={kind}
-                variant={isDestructiveAdminAction(kind) ? "destructive" : "default"}
-                onSelect={() => selectAction(kind)}
-              >
-                <Icon />
-                {adminActionLabel(kind)}
-              </DropdownMenuItem>
-            );
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </PopoverTrigger>
+        <PopoverContent className="min-w-52 p-2">
+          <div role="menu" aria-label={m.admin_open_actions({ email: row.email })}>
+            {actions.map((kind) => {
+              const Icon = actionIcons[kind];
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => selectAction(kind)}
+                  className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted ${isDestructiveAdminAction(kind) ? "text-destructive" : ""}`}
+                >
+                  <Icon className="size-4" />
+                  {adminActionLabel(kind)}
+                </button>
+              );
+            })}
+          </div>
+        </PopoverContent>
+      </Popover>
       {pendingAction ? (
         <AdminConfirmDialog
           open

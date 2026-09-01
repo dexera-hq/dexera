@@ -1,15 +1,11 @@
-import { ListFilter, Search } from "lucide-react";
+import { Check, ListFilter, Search } from "lucide-react";
+import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Button } from "@/components/beui/button";
+import { Input } from "@/components/beui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/beui/popover";
 import { m } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 
 import { statusFilterLabel } from "./admin-action-labels";
 import { AdminBulkActionsMenu } from "./admin-bulk-actions-menu";
@@ -17,7 +13,6 @@ import { AdminStatusTabs } from "./admin-status-tabs";
 import {
   type AdminBulkAction,
   allStatuses,
-  parseStatusFilter,
   type StatusFilter,
   type WaitlistRow,
 } from "./admin-types";
@@ -40,23 +35,19 @@ export function AdminToolbar({
   busyIds: Set<string>;
 }) {
   return (
-    <section className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-      <div className="overflow-x-auto pb-1 lg:pb-0">
+    <section className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+      <div className="overflow-x-auto pb-1 xl:pb-0">
         <AdminStatusTabs status={status} setStatus={setStatus} />
       </div>
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-        <InputGroup className="h-[38px] w-full rounded-[6px] border-[var(--waitlist-input-border)] bg-background shadow-none sm:w-[238px]">
-          <InputGroupAddon>
-            <Search className="text-[var(--waitlist-subtle)]" />
-          </InputGroupAddon>
-          <InputGroupInput
-            aria-label={m.admin_search_label()}
-            placeholder={m.admin_search_placeholder()}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            className="text-sm placeholder:text-[var(--waitlist-subtle)]"
-          />
-        </InputGroup>
+        <Input
+          aria-label={m.admin_search_label()}
+          placeholder={m.admin_search_placeholder()}
+          value={search}
+          onChange={setSearch}
+          leftIcon={<Search />}
+          className="w-full sm:w-64"
+        />
         <StatusMenu status={status} setStatus={setStatus} />
         <AdminBulkActionsMenu
           selectedRows={selectedRows}
@@ -75,33 +66,39 @@ function StatusMenu({
   status: StatusFilter;
   setStatus: (status: StatusFilter) => void;
 }) {
+  const [open, setOpen] = useState(false);
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-[38px] rounded-[6px] border-[var(--waitlist-input-border)] px-[13px] text-[var(--waitlist-button-text)] shadow-xs"
-        >
-          <ListFilter className="text-[var(--waitlist-button-icon)]" />
+    <Popover open={open} onOpenChange={setOpen} side="bottom" align="end">
+      <PopoverTrigger>
+        <Button type="button" variant="outline">
+          <ListFilter className="size-4" />
           {m.common_status()}
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-44">
-        <DropdownMenuRadioGroup
-          value={status}
-          onValueChange={(value) => {
-            const nextStatus = parseStatusFilter(value);
-            if (nextStatus) setStatus(nextStatus);
-          }}
-        >
+      </PopoverTrigger>
+      <PopoverContent className="min-w-52 p-2">
+        <div role="menu" aria-label={m.common_status()} className="space-y-1">
           {allStatuses.map((item) => (
-            <DropdownMenuRadioItem key={item} value={item}>
+            <button
+              key={item}
+              type="button"
+              role="menuitemradio"
+              aria-checked={status === item}
+              onClick={() => {
+                setStatus(item);
+                setOpen(false);
+              }}
+              className={cn(
+                "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:bg-muted",
+                status === item && "font-semibold text-foreground",
+              )}
+            >
               {statusFilterLabel(item)}
-            </DropdownMenuRadioItem>
+              <Check className={cn("size-4", status !== item && "opacity-0")} />
+            </button>
           ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

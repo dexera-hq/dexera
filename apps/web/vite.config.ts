@@ -72,6 +72,8 @@ export default defineConfig(({ command, mode }) => ({
         "src/**/*.test.{ts,tsx}",
         "src/test/**",
         "src/paraglide/**",
+        "src/components/beui/**",
+        "src/lib/beui/**",
         "src/main.tsx",
         "src/landing.tsx",
       ],

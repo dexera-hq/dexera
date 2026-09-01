@@ -1,14 +1,8 @@
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
-import type { FormEvent } from "react";
+import { useState } from "react";
 
-import { AnimatedMessage } from "@/components/animated-message";
-import { AuthHeading, GoogleAuthButton } from "@/components/auth-shell";
-import { FormField } from "@/components/form-field";
-import { StatefulButton } from "@/components/stateful-button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { InputGroup, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { Label } from "@/components/ui/label";
+import { GoogleAuthButton } from "@/components/auth-shell";
+import { SignUpForm, type SignUpErrors } from "@/components/beui/signup-form";
+import { validateEmail, validatePassword } from "@/lib/contract-validation";
 import { m } from "@/lib/i18n";
 import { ApplicationTurnstile } from "@/lib/turnstile-service";
 
@@ -29,122 +23,92 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
     setName,
     setPassword,
     setTerms,
-    showPassword,
     state,
     startGoogleRegistration,
     submit,
     terms,
-    togglePassword,
   } = registration;
-  const hasError = state === "error" || googleState === "error";
-
-  function submitForm(event: FormEvent) {
-    event.preventDefault();
-    void submit();
-  }
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   return (
-    <form onSubmit={submitForm} className="flex w-full max-w-[420px] flex-col gap-4" noValidate>
-      <AuthHeading
-        eyebrow={m.register_eyebrow()}
-        title={m.register_title()}
-        description={
-          invitation?.valid ? m.register_invited_description() : m.register_description()
-        }
-      />
+    <div className="flex w-full max-w-md flex-col gap-4">
       <GoogleAuthButton
         state={googleState}
         disabled={invalidInvitation}
         onClick={() => void startGoogleRegistration()}
       />
-      {invalidInvitation ? (
-        <p
-          role="alert"
-          className="border border-destructive/30 bg-destructive/5 p-3 text-[13px] text-destructive"
-        >
-          {m.error_invalid_invitation()}
-        </p>
-      ) : null}
-      <FormField id="register-name" label={m.auth_full_name()} error={errors.name}>
-        <Input
-          id="register-name"
-          autoComplete="name"
-          placeholder={m.auth_name_placeholder()}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          aria-invalid={Boolean(errors.name) || undefined}
-          aria-describedby={errors.name ? "register-name-error" : undefined}
-        />
-      </FormField>
-      <FormField id="register-email" label={m.auth_work_email()} error={errors.email}>
-        <Input
-          id="register-email"
-          type="email"
-          autoComplete="email"
-          placeholder={m.auth_email_placeholder()}
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          aria-invalid={Boolean(errors.email) || undefined}
-          aria-describedby={errors.email ? "register-email-error" : undefined}
-          disabled={Boolean(invitation?.valid)}
-        />
-      </FormField>
-      <FormField id="register-password" label={m.register_password()} error={errors.password}>
-        <InputGroup>
-          <InputGroupInput
-            id="register-password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="new-password"
-            placeholder={m.auth_password_minimum()}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            aria-invalid={Boolean(errors.password) || undefined}
-            aria-describedby={errors.password ? "register-password-error" : undefined}
-          />
-          <InputGroupButton
-            onClick={togglePassword}
-            aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
-            size="icon-sm"
-          >
-            {showPassword ? <EyeOff /> : <Eye />}
-          </InputGroupButton>
-        </InputGroup>
-      </FormField>
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="terms"
-            checked={terms}
-            onCheckedChange={(checked) => setTerms(checked === true)}
-            aria-describedby={errors.terms ? "terms-error" : undefined}
-            aria-invalid={Boolean(errors.terms) || undefined}
-          />
-          <Label htmlFor="terms">{m.auth_terms()}</Label>
-        </div>
-        <AnimatedMessage id="terms-error" role="alert" className="text-destructive">
-          {errors.terms}
-        </AnimatedMessage>
-      </div>
-      <ApplicationTurnstile onSuccess={completeTurnstile} />
-      <AnimatedMessage
-        role={hasError ? "alert" : "status"}
-        className={hasError ? "text-destructive" : undefined}
-      >
-        {message}
-      </AnimatedMessage>
-      <StatefulButton
-        type="submit"
-        state={state}
+      <SignUpForm
+        values={{ name, email, password, confirmPassword, terms }}
+        onValuesChange={(values) => {
+          if (values.name !== name) setName(values.name);
+          if (values.email !== email) setEmail(values.email);
+          if (values.password !== password) setPassword(values.password);
+          if (values.confirmPassword !== confirmPassword) {
+            setConfirmPassword(values.confirmPassword);
+          }
+          if (values.terms !== terms) setTerms(values.terms);
+        }}
+        validate={(values): SignUpErrors => {
+          const next: SignUpErrors = {};
+          if (!values.name.trim()) next.name = m.auth_invalid_name();
+          const emailError = validateEmail(values.email);
+          if (emailError) next.email = emailError;
+          const passwordError = validatePassword(values.password);
+          if (passwordError) next.password = passwordError;
+          if (!values.confirmPassword) {
+            next.confirmPassword = m.register_confirm_password_required();
+          } else if (values.confirmPassword !== values.password) {
+            next.confirmPassword = m.register_password_mismatch();
+          }
+          if (!values.terms) next.terms = m.auth_accept_terms();
+          if (errors.name) next.name = errors.name;
+          if (errors.email) next.email = errors.email;
+          if (errors.password) next.password = errors.password;
+          if (errors.terms) next.terms = errors.terms;
+          return next;
+        }}
+        externalErrors={errors}
+        onSubmit={() => submit()}
+        status={state}
         disabled={invalidInvitation}
-        loadingText={m.register_loading()}
-        successText={m.register_success()}
-        errorText={m.common_retry()}
-        icon={<ArrowRight className="size-4" />}
-        size="lg"
-        className="w-full"
-      >
-        {m.register_action()}
-      </StatefulButton>
-    </form>
+        emailDisabled={Boolean(invitation?.valid)}
+        title={m.register_title()}
+        description={
+          invitation?.valid ? m.register_invited_description() : m.register_description()
+        }
+        submitLabel={m.register_action()}
+        {...(invalidInvitation
+          ? { errorMessage: m.error_invalid_invitation() }
+          : message
+            ? { errorMessage: message }
+            : {})}
+        copy={{
+          nameLabel: m.auth_full_name(),
+          namePlaceholder: m.auth_name_placeholder(),
+          emailLabel: m.auth_work_email(),
+          emailPlaceholder: m.auth_email_placeholder(),
+          passwordLabel: m.register_password(),
+          passwordPlaceholder: m.auth_password_minimum(),
+          confirmPasswordLabel: m.register_confirm_password(),
+          confirmPasswordPlaceholder: m.register_confirm_password_placeholder(),
+          termsLabel: m.auth_terms(),
+          showPasswordLabel: m.auth_show_password(),
+          hidePasswordLabel: m.auth_hide_password(),
+          strengthLabel: m.register_strength_label(),
+          strengthLevels: [
+            m.register_strength_too_short(),
+            m.register_strength_weak(),
+            m.register_strength_fair(),
+            m.register_strength_good(),
+            m.register_strength_strong(),
+          ],
+          loadingLabel: m.register_loading(),
+          successLabel: m.register_success(),
+          errorLabel: m.common_retry(),
+        }}
+        beforeSubmit={<ApplicationTurnstile onSuccess={completeTurnstile} />}
+        className="max-w-none border-0 bg-transparent p-0"
+      />
+    </div>
   );
 }

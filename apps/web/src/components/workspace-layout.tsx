@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { AnimatedSidebarInset, AnimatedSidebarProvider } from "@/components/beui/animated-sidebar";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { WorkspaceTopbar } from "@/components/workspace-topbar";
 
@@ -28,17 +28,21 @@ export function WorkspaceLayout() {
   }
 
   return (
-    <SidebarProvider open={open} onOpenChange={updateOpen}>
+    <AnimatedSidebarProvider
+      open={open}
+      onOpenChange={updateOpen}
+      style={{ "--sidebar-width": "17rem", "--sidebar-width-icon": "5.25rem" }}
+    >
       <WorkspaceSidebar />
-      <SidebarInset
+      <AnimatedSidebarInset
         id="workspace-content"
-        className="h-dvh min-h-0 min-w-0 overflow-hidden bg-[#f5f5f2]"
+        className="h-[calc(100dvh-1rem)] min-h-0 min-w-0 overflow-hidden bg-muted/40"
       >
         <WorkspaceTopbar />
         <div className="min-h-0 flex-1 overflow-auto lg:overflow-hidden">
           <Outlet />
         </div>
-      </SidebarInset>
-    </SidebarProvider>
+      </AnimatedSidebarInset>
+    </AnimatedSidebarProvider>
   );
 }

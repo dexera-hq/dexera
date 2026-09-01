@@ -56,6 +56,32 @@
   --waitlist-rejected: #e7000b;
 }
 
+.beui-sidebar-scrollbar {
+  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 32%, transparent) transparent;
+  scrollbar-width: thin;
+}
+
+.beui-sidebar-scrollbar::-webkit-scrollbar {
+  width: 0.5rem;
+}
+
+.beui-sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.beui-sidebar-scrollbar::-webkit-scrollbar-thumb {
+  min-height: 2.5rem;
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--muted-foreground) 32%, transparent);
+  background-clip: content-box;
+}
+
+.beui-sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--muted-foreground) 52%, transparent);
+  background-clip: content-box;
+}
+
 .waitlist-row > td {
   border-bottom: 1px solid var(--waitlist-row-border);
   background: var(--background);

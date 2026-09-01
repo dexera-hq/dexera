@@ -1,9 +1,9 @@
 import { MailPlus, Send } from "lucide-react";
 import type { FormEvent } from "react";
 
-import type { ButtonState } from "@/components/stateful-button";
-import { StatefulButton } from "@/components/stateful-button";
-import { Input } from "@/components/ui/input";
+import type { ButtonState } from "@/components/beui/button";
+import { StatefulButton } from "@/components/beui/button";
+import { Input } from "@/components/beui/input";
 import { m } from "@/lib/i18n";
 
 export function AdminInvite({
@@ -39,7 +39,7 @@ export function AdminInvite({
             type="email"
             placeholder={m.admin_invite_placeholder()}
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={setEmail}
             aria-invalid={Boolean(error) || undefined}
             aria-describedby={error ? "admin-invite-email-error" : undefined}
             className="h-[38px] rounded-[6px] border-[var(--waitlist-input-border)] bg-background text-sm shadow-none placeholder:text-[var(--waitlist-subtle)]"

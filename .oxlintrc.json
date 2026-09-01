@@ -20,6 +20,8 @@
     ".wrangler/**",
     "coverage/**",
     "dist/**",
+    "apps/web/src/components/beui/**",
+    "apps/web/src/lib/beui/**",
     "node_modules/**",
     "tools/oxlint/anti-slop/**",
     "**/worker-configuration.d.ts"

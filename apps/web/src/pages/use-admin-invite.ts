@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 import { useState } from "react";
-import { toast } from "sonner";
 
-import type { ButtonState } from "@/components/stateful-button";
+import type { ButtonState } from "@/components/beui/button";
+import { useToast } from "@/components/toast-provider";
 import { isCommittedEmailError } from "@/lib/api";
 import { useApplicationApi } from "@/lib/application-api-service";
 import { validateEmail } from "@/lib/contract-validation";
@@ -13,6 +13,7 @@ import { resetAdminWaitlist } from "@/lib/query-client";
 
 export function useAdminInvite() {
   const api = useApplicationApi();
+  const toast = useToast();
   const queryClient = useQueryClient();
   const [email, setEmailState] = useState("");
   const [state, setState] = useState<ButtonState>("idle");

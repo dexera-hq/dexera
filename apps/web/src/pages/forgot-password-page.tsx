@@ -2,11 +2,11 @@ import { useMutation } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
-import { AnimatedMessage } from "@/components/animated-message";
 import { AuthHeading, AuthShell } from "@/components/auth-shell";
+import { StatefulButton, type ButtonState } from "@/components/beui/button";
+import { Input } from "@/components/beui/input";
 import { FormField } from "@/components/form-field";
-import { StatefulButton, type ButtonState } from "@/components/stateful-button";
-import { Input } from "@/components/ui/input";
+import { LiveMessage } from "@/components/live-message";
 import { useAuthenticationServices } from "@/lib/authentication-service";
 import { validateEmail } from "@/lib/contract-validation";
 import { localizeHref, m } from "@/lib/i18n";
@@ -62,8 +62,8 @@ export function ForgotPasswordPage() {
             autoComplete="email"
             placeholder={m.auth_email_placeholder()}
             value={email}
-            onChange={(event) => {
-              setEmail(event.target.value);
+            onChange={(value) => {
+              setEmail(value);
               setEmailError("");
               if (state === "error") setState("idle");
             }}
@@ -71,12 +71,12 @@ export function ForgotPasswordPage() {
             aria-describedby={emailError ? "forgot-email-error" : undefined}
           />
         </FormField>
-        <AnimatedMessage
+        <LiveMessage
           role={state === "error" ? "alert" : "status"}
           className={state === "error" ? "text-destructive" : undefined}
         >
           {message}
-        </AnimatedMessage>
+        </LiveMessage>
         <StatefulButton
           type="submit"
           state={state}

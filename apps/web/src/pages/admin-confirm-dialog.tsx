@@ -1,13 +1,9 @@
+import { Button } from "@/components/beui/button";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  CenterMorphModal,
+  CenterMorphModalClose,
+  CenterMorphModalContent,
+} from "@/components/beui/center-morph-modal";
 import { m } from "@/lib/i18n";
 
 export function AdminConfirmDialog({
@@ -25,20 +21,40 @@ export function AdminConfirmDialog({
   confirmLabel: string;
   onConfirm: () => void;
 }) {
+  const descriptionId = "admin-confirm-description";
+
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{m.admin_cancel()}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={onConfirm}>
-            {confirmLabel}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <CenterMorphModal open={open} onOpenChange={onOpenChange}>
+      <CenterMorphModalContent
+        role="alertdialog"
+        ariaLabel={title}
+        ariaDescribedBy={descriptionId}
+        closeButtonLabel={m.admin_cancel()}
+        className="max-w-lg rounded-3xl"
+      >
+        <div className="space-y-6 p-2">
+          <div className="space-y-2">
+            <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+            <p id={descriptionId} className="text-sm leading-relaxed text-muted-foreground">
+              {description}
+            </p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <CenterMorphModalClose>
+              <Button type="button" variant="ghost">
+                {m.admin_cancel()}
+              </Button>
+            </CenterMorphModalClose>
+            <Button
+              type="button"
+              className="bg-destructive text-white hover:bg-destructive/90"
+              onClick={onConfirm}
+            >
+              {confirmLabel}
+            </Button>
+          </div>
+        </div>
+      </CenterMorphModalContent>
+    </CenterMorphModal>
   );
 }
