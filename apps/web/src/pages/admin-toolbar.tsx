@@ -63,7 +63,7 @@ export function AdminToolbar({
               {m.common_search()}
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-[min(22rem,calc(100vw-2rem))] p-3">
+          <PopoverContent className="w-[min(22rem,calc(100vw-2rem))] border border-[var(--waitlist-invited)] p-3">
             <div className="space-y-2">
               <label
                 htmlFor="admin-waitlist-search"
