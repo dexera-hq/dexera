@@ -43,7 +43,7 @@ export function contentSecurityPolicy(apiOrigin: string) {
     "style-src 'self'",
     "style-src-attr 'unsafe-inline'",
     "font-src 'self'",
-    "img-src 'self' data:",
+    "img-src 'self' data: https://lh3.googleusercontent.com",
     "media-src 'self'",
     "frame-src https://challenges.cloudflare.com",
     `connect-src 'self' ${origin} https://challenges.cloudflare.com`,

@@ -9,6 +9,8 @@ const baseRow: WaitlistRow = {
   id: "waiting",
   email: "waiting@example.com",
   status: "waiting",
+  source: "public_waitlist",
+  accessState: "not_invited",
   locale: "en",
   createdAt: "2026-08-20T10:00:00.000Z",
   invitation: null,
@@ -25,7 +27,9 @@ describe("admin bulk actions", () => {
         status: "accepted",
         user: {
           id: "member",
+          name: "Member",
           email: "member@example.com",
+          image: null,
           role: "member",
           accessStatus: "active",
           locale: "en",

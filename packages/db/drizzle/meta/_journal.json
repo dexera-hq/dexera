@@ -43,6 +43,13 @@
       "when": 1788151629016,
       "tag": "20260831044709_better_auth_account_issuer",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1788268587840,
+      "tag": "20260901131627_add_waitlist_entry_source",
+      "breakpoints": true
     }
   ]
 }

@@ -14,16 +14,21 @@ export function AdminStatusTabs({
   return (
     <div aria-label={m.common_status()}>
       <Tabs
-        value={primaryStatuses.includes(status) ? status : ""}
+        value={status}
         onValueChange={(value) => {
           const nextStatus = parseStatusFilter(value);
           if (nextStatus && primaryStatuses.includes(nextStatus)) setStatus(nextStatus);
         }}
-        variant="pill"
+        variant="underline"
       >
-        <TabsList className="bg-muted/70">
+        <TabsList className="min-w-full gap-3 border-b-0 bg-transparent">
           {primaryStatuses.map((item) => (
-            <TabsTrigger key={item} value={item}>
+            <TabsTrigger
+              key={item}
+              value={item}
+              className="min-h-10 px-1.5 pb-3 text-xs sm:px-2.5 sm:text-sm"
+              indicatorClassName="h-0.5"
+            >
               {statusFilterLabel(item, true)}
             </TabsTrigger>
           ))}

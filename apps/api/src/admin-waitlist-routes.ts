@@ -1,16 +1,22 @@
-import { adminWaitlistInputSchema, waitlistStatusSchema } from "@dexera/contracts";
+import {
+  type AdminWaitlistAccessState,
+  type AdminWaitlistSortField,
+  adminWaitlistExportInputSchema,
+  adminWaitlistInputSchema,
+  type SortDirection,
+  waitlistStatusSchema,
+} from "@dexera/contracts";
 import {
   accessAuditEvent,
   accessInvitation,
   and,
+  asc,
   count,
   type Database,
   desc,
   eq,
   inArray,
-  like,
-  lt,
-  or,
+  sql,
   user,
   waitlistEntry,
 } from "@dexera/db";
@@ -19,22 +25,44 @@ import { Hono, type Context } from "hono";
 
 import { accessInvitationEmail, EmailQueuePublicationError } from "./email";
 import type { AppEnv } from "./env";
-import { getSession, jsonValidationError, safeLimit } from "./http";
+import { getSession, jsonValidationError } from "./http";
 import { issueInvitation } from "./invitation-service";
 
 export const adminWaitlistRoutes = new Hono<AppEnv>()
-  .post("/waitlist", sValidator("json", adminWaitlistInputSchema), async (context) => {
-    const query = context.req.valid("json");
-    return context.json(
-      await loadWaitlistPage({
-        db: context.get("db"),
-        status: query.status,
-        search: query.search,
-        cursor: query.cursor,
-        limit: safeLimit(query.limit),
-      }),
-    );
-  })
+  .post(
+    "/waitlist",
+    sValidator("json", adminWaitlistInputSchema, (result, context) => {
+      if (!result.success) return context.json({ error: "invalid_query" } as const, 400);
+    }),
+    async (context) => {
+      const query = context.req.valid("json");
+      return context.json(
+        await loadWaitlistPage({
+          db: context.get("db"),
+          status: query.status,
+          search: query.search,
+          page: query.page,
+          pageSize: query.pageSize,
+          sortBy: query.sortBy,
+          sortDirection: query.sortDirection,
+        }),
+      );
+    },
+  )
+  .post(
+    "/waitlist/export",
+    sValidator("json", adminWaitlistExportInputSchema, (result, context) => {
+      if (!result.success) return context.json({ error: "invalid_query" } as const, 400);
+    }),
+    async (context) => {
+      const query = context.req.valid("json");
+      const csv = await exportWaitlistCsv({ db: context.get("db"), ...query });
+      return context.body(csv, 200, {
+        "Content-Disposition": 'attachment; filename="dexera-waitlist.csv"',
+        "Content-Type": "text/csv; charset=utf-8",
+      });
+    },
+  )
   .post("/waitlist/:id/invite", async (context) => {
     const session = (await getSession(context.get("auth"), context.req.raw))!;
     const entry = await context.get("db").query.waitlistEntry.findFirst({
@@ -107,58 +135,99 @@ async function transitionWaitlist(
   return context.json({ success: true });
 }
 
-export async function loadWaitlistPage({
-  db,
-  status,
-  search,
-  cursor,
-  limit,
-}: {
-  db: Database;
+type WaitlistFilters = {
   status?: string | undefined;
   search?: string | undefined;
-  cursor?: string | undefined;
-  limit: number;
-}) {
+};
+
+type WaitlistSort = {
+  sortBy: AdminWaitlistSortField;
+  sortDirection: SortDirection;
+};
+
+function waitlistConditions({ status, search }: WaitlistFilters) {
   const conditions = [];
   const parsedStatus = waitlistStatusSchema.safeParse(status);
   if (parsedStatus.success) conditions.push(eq(waitlistEntry.status, parsedStatus.data));
   const normalizedSearch = search?.trim().toLowerCase();
-  if (normalizedSearch) conditions.push(like(waitlistEntry.email, `%${normalizedSearch}%`));
-  const parsedCursor = parseWaitlistCursor(cursor);
-  if (parsedCursor) {
-    conditions.push(
-      or(
-        lt(waitlistEntry.createdAt, parsedCursor.createdAt),
-        and(
-          eq(waitlistEntry.createdAt, parsedCursor.createdAt),
-          lt(waitlistEntry.id, parsedCursor.id),
-        ),
-      )!,
-    );
+  if (normalizedSearch) {
+    conditions.push(sql`instr(lower(${waitlistEntry.email}), ${normalizedSearch}) > 0`);
   }
+  return conditions;
+}
 
+function waitlistOrder({ sortBy, sortDirection }: WaitlistSort) {
+  const column = {
+    email: waitlistEntry.email,
+    createdAt: waitlistEntry.createdAt,
+    status: waitlistEntry.status,
+    source: waitlistEntry.source,
+  }[sortBy];
+  const direction = sortDirection === "asc" ? asc : desc;
+  return [
+    direction(column),
+    direction(waitlistEntry.createdAt),
+    direction(waitlistEntry.id),
+  ] as const;
+}
+
+function accessState(
+  invitation: typeof accessInvitation.$inferSelect | null,
+  matchedUser: { accessStatus: "active" | "revoked" } | null,
+  now: Date,
+): AdminWaitlistAccessState {
+  if (matchedUser) return matchedUser.accessStatus === "active" ? "active" : "paused";
+  if (!invitation) return "not_invited";
+  if (invitation.revokedAt) return "revoked";
+  if (invitation.usedAt) return "active";
+  if (invitation.expiresAt <= now) return "expired";
+  return "pending";
+}
+
+export async function loadWaitlistPage({
+  db,
+  status,
+  search,
+  page = 1,
+  pageSize = 25,
+  sortBy = "createdAt",
+  sortDirection = "desc",
+}: {
+  db: Database;
+  page?: number;
+  pageSize?: number;
+  sortBy?: AdminWaitlistSortField;
+  sortDirection?: SortDirection;
+} & WaitlistFilters) {
+  const conditions = waitlistConditions({ status, search });
+  const where = conditions.length ? and(...conditions) : undefined;
+  const [filteredCount] = await db.select({ count: count() }).from(waitlistEntry).where(where);
+  const total = filteredCount?.count ?? 0;
+  const pageCount = total === 0 ? 0 : Math.ceil(total / pageSize);
+  const effectivePage = pageCount === 0 ? 1 : Math.min(page, pageCount);
   const rows = await db
     .select()
     .from(waitlistEntry)
-    .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(waitlistEntry.createdAt), desc(waitlistEntry.id))
-    .limit(limit + 1);
-  const page = rows.slice(0, limit);
-  const emails = page.map((entry) => entry.email);
-  const entryIds = page.map((entry) => entry.id);
+    .where(where)
+    .orderBy(...waitlistOrder({ sortBy, sortDirection }))
+    .limit(pageSize)
+    .offset((effectivePage - 1) * pageSize);
+  const emails = rows.map((entry) => entry.email);
+  const entryIds = rows.map((entry) => entry.id);
   const invitations = entryIds.length
     ? await db
         .select()
         .from(accessInvitation)
         .where(inArray(accessInvitation.waitlistEntryId, entryIds))
-        .orderBy(desc(accessInvitation.createdAt))
+        .orderBy(desc(accessInvitation.createdAt), desc(accessInvitation.id))
     : [];
   const users = emails.length
     ? await db
         .select({
           id: user.id,
+          name: user.name,
           email: user.email,
+          image: user.image,
           role: user.role,
           accessStatus: user.accessStatus,
           locale: user.locale,
@@ -177,28 +246,73 @@ export async function loadWaitlistPage({
     .select({ status: waitlistEntry.status, count: count() })
     .from(waitlistEntry)
     .groupBy(waitlistEntry.status);
-  const lastEntry = page.at(-1);
+  const now = new Date();
 
   return {
-    items: page.map((entry) => ({
-      ...entry,
-      invitation: latestInvitation.get(entry.id) ?? null,
-      user: usersByEmail.get(entry.email) ?? null,
-    })),
+    items: rows.map((entry) => {
+      const invitation = latestInvitation.get(entry.id) ?? null;
+      const matchedUser = usersByEmail.get(entry.email) ?? null;
+      return {
+        ...entry,
+        invitation,
+        user: matchedUser,
+        accessState: accessState(invitation, matchedUser, now),
+      };
+    }),
     counts: Object.fromEntries(groupedCounts.map((item) => [item.status, item.count])),
-    nextCursor:
-      rows.length > limit && lastEntry ? `${lastEntry.createdAt.getTime()}:${lastEntry.id}` : null,
+    total,
+    page: effectivePage,
+    pageSize,
+    pageCount,
   };
 }
 
-function parseWaitlistCursor(value: string | undefined) {
-  if (!value) return null;
-  const separator = value.indexOf(":");
-  if (separator < 1) return null;
-  const timestamp = Number(value.slice(0, separator));
-  const id = value.slice(separator + 1);
-  if (!Number.isFinite(timestamp) || !id) return null;
-  const createdAt = new Date(timestamp);
-  if (Number.isNaN(createdAt.getTime())) return null;
-  return { createdAt, id };
+export async function exportWaitlistCsv({
+  db,
+  status,
+  search,
+  sortBy,
+  sortDirection,
+}: { db: Database } & WaitlistFilters & WaitlistSort) {
+  const first = await loadWaitlistPage({
+    db,
+    status,
+    search,
+    page: 1,
+    pageSize: 100,
+    sortBy,
+    sortDirection,
+  });
+  const rows = [...first.items];
+  for (let page = 2; page <= first.pageCount; page += 1) {
+    const next = await loadWaitlistPage({
+      db,
+      status,
+      search,
+      page,
+      pageSize: 100,
+      sortBy,
+      sortDirection,
+    });
+    rows.push(...next.items);
+  }
+
+  const output = [
+    ["name", "email", "joined_at", "status", "source", "access_state", "locale"],
+    ...rows.map((row) => [
+      row.user?.name ?? "",
+      row.email,
+      row.createdAt.toISOString(),
+      row.status,
+      row.source,
+      row.accessState,
+      row.locale,
+    ]),
+  ];
+  return `\uFEFF${output.map((row) => row.map(csvCell).join(",")).join("\r\n")}\r\n`;
+}
+
+function csvCell(value: string) {
+  const neutralized = /^[=+\-@]/u.test(value) ? `'${value}` : value;
+  return `"${neutralized.replaceAll('"', '""')}"`;
 }

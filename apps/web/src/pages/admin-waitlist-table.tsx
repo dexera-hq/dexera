@@ -1,43 +1,45 @@
-import CalendarDaysIcon from "@hugeicons/core-free-icons/CalendarDaysIcon";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { Table, type SortState, type TableColumn } from "@/components/beui/table";
+import { Table, type TableColumn } from "@/components/beui/table";
 import { intlLocale, m } from "@/lib/i18n";
 
-import type { AdminAction, SelectionSetter, WaitlistRow } from "./admin-types";
-import { AdminWaitlistStatus } from "./admin-waitlist-columns";
+import type { AdminAction, SelectionSetter, SortState, WaitlistRow } from "./admin-types";
+import {
+  AdminWaitlistAccess,
+  AdminWaitlistPerson,
+  AdminWaitlistSource,
+  AdminWaitlistStatus,
+} from "./admin-waitlist-columns";
 import { AdminWaitlistRowActions } from "./admin-waitlist-row-actions";
 
 export function AdminWaitlistTable({
   rows,
   loading,
   busyIds,
-  nextCursor,
-  loadMore,
   action,
   selectedIds,
   setSelectedIds,
+  sort,
+  setSort,
 }: {
   rows: WaitlistRow[];
   loading: boolean;
   busyIds: Set<string>;
-  nextCursor: string | null;
-  loadMore: (cursor: string) => Promise<void>;
   action: AdminAction;
   selectedIds: string[];
   setSelectedIds: SelectionSetter;
+  sort: SortState;
+  setSort: (sort: SortState) => void;
 }) {
   const viewportRef = useRef<HTMLElement>(null);
-  const [height, setHeight] = useState(520);
-  const [sort, setSort] = useState<SortState | null>(null);
+  const [height, setHeight] = useState(240);
 
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport || !("ResizeObserver" in globalThis)) return;
     const update = () => {
       const measured = Math.floor(viewport.getBoundingClientRect().height);
-      if (measured > 0) setHeight(Math.max(360, measured));
+      if (measured > 0) setHeight(Math.max(200, measured));
     };
     update();
     const observer = new globalThis.ResizeObserver(update);
@@ -50,17 +52,19 @@ export function AdminWaitlistTable({
       {
         key: "email",
         header: m.admin_person(),
-        cell: (row) => <span className="block truncate font-medium">{row.email}</span>,
+        sortable: true,
+        width: "230px",
+        sortValue: (row) => row.email,
+        cell: (row) => <AdminWaitlistPerson row={row} />,
       },
       {
         key: "createdAt",
         header: m.admin_joined(),
         sortable: true,
-        width: "190px",
+        width: "130px",
         sortValue: (row) => new Date(row.createdAt).getTime(),
         cell: (row) => (
-          <span className="inline-flex items-center gap-2 text-muted-foreground">
-            <HugeiconsIcon icon={CalendarDaysIcon} className="size-4" />
+          <span className="text-sm text-[var(--waitlist-date-text)]">
             {new Date(row.createdAt).toLocaleDateString(intlLocale(), {
               year: "numeric",
               month: "short",
@@ -72,14 +76,30 @@ export function AdminWaitlistTable({
       {
         key: "status",
         header: m.common_status(),
-        width: "190px",
+        sortable: true,
+        width: "135px",
+        sortValue: (row) => row.status,
         cell: (row) => <AdminWaitlistStatus row={row} />,
+      },
+      {
+        key: "source",
+        header: m.admin_source(),
+        sortable: true,
+        width: "155px",
+        sortValue: (row) => row.source,
+        cell: (row) => <AdminWaitlistSource row={row} />,
+      },
+      {
+        key: "access",
+        header: m.admin_access(),
+        width: "125px",
+        cell: (row) => <AdminWaitlistAccess row={row} />,
       },
       {
         key: "actions",
         header: m.common_actions(),
-        align: "center",
-        width: "96px",
+        align: "right",
+        width: "88px",
         cell: (row) => (
           <AdminWaitlistRowActions row={row} busy={busyIds.has(row.id)} action={action} />
         ),
@@ -92,7 +112,7 @@ export function AdminWaitlistTable({
     <section
       ref={viewportRef}
       aria-label={m.admin_waitlist_table()}
-      className="min-h-[360px] flex-1 overflow-hidden rounded-xl"
+      className="min-h-[200px] flex-1 overflow-hidden"
     >
       <Table
         data={rows}
@@ -104,15 +124,24 @@ export function AdminWaitlistTable({
         selectedRowIds={selectedIds}
         onSelectionChange={(ids) => setSelectedIds(ids)}
         sort={sort}
-        onSortChange={setSort}
-        rowHeight={56}
+        onSortChange={(next) =>
+          setSort(
+            next && isWaitlistSortKey(next.key)
+              ? { key: next.key, direction: next.direction }
+              : { key: sort.key, direction: "asc" },
+          )
+        }
+        rowHeight={64}
         height={height}
         loading={loading}
         loadingLabel={m.common_loading()}
         emptyState={m.admin_no_entries()}
-        {...(nextCursor && !loading ? { onEndReached: () => void loadMore(nextCursor) } : {})}
-        className="h-full rounded-xl shadow-sm"
+        className="waitlist-table h-full rounded-none border-0 shadow-none"
       />
     </section>
   );
+}
+
+function isWaitlistSortKey(value: string): value is SortState["key"] {
+  return value === "email" || value === "createdAt" || value === "status" || value === "source";
 }

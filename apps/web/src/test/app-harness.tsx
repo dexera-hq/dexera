@@ -104,7 +104,14 @@ export function setupAppTest() {
   mocks.resetPassword.mockResolvedValue({ data: { status: true }, error: null });
   mocks.signOut.mockResolvedValue({ data: null, error: null });
   mocks.refresh.mockResolvedValue(undefined);
-  mocks.getAdminWaitlist.mockResolvedValue({ items: [], counts: {}, nextCursor: null });
+  mocks.getAdminWaitlist.mockResolvedValue({
+    items: [],
+    counts: {},
+    total: 0,
+    page: 1,
+    pageSize: 25,
+    pageCount: 0,
+  });
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
 }

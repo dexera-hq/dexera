@@ -65,6 +65,29 @@ describe("application API", () => {
     ).rejects.toEqual(new ApiError("request_failed", 502));
   });
 
+  it("fails closed on invalid CSV export responses", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("not-json", { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ error: "forbidden" }, { status: 403 }))
+      .mockResolvedValueOnce(Response.json({ unexpected: true }, { status: 500 }))
+      .mockResolvedValueOnce(
+        new Response("<html></html>", { headers: { "content-type": "text/html" } }),
+      );
+
+    await expect(applicationApi.exportAdminWaitlist({})).rejects.toEqual(
+      new ApiError("request_failed", 500),
+    );
+    await expect(applicationApi.exportAdminWaitlist({})).rejects.toEqual(
+      new ApiError("forbidden", 403),
+    );
+    await expect(applicationApi.exportAdminWaitlist({})).rejects.toEqual(
+      new ApiError("request_failed", 500),
+    );
+    await expect(applicationApi.exportAdminWaitlist({})).rejects.toEqual(
+      new ApiError("request_failed", 502),
+    );
+  });
+
   it("keeps credentials and propagates AbortSignal through Hono RPC", async () => {
     const controller = new AbortController();
     const fetchMock = vi
@@ -85,10 +108,12 @@ describe("application API", () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(Response.json({ valid: false }))
-      .mockResolvedValueOnce(Response.json({ items: [], counts: {}, nextCursor: null }));
+      .mockResolvedValueOnce(
+        Response.json({ items: [], counts: {}, total: 0, page: 1, pageSize: 25, pageCount: 0 }),
+      );
 
     await applicationApi.inspectInvitation(invitationToken);
-    await applicationApi.getAdminWaitlist({ search: email, limit: "25" });
+    await applicationApi.getAdminWaitlist({ search: email, page: 1, pageSize: 25 });
 
     const [inspectionUrl, inspectionInit] = fetchMock.mock.calls[0]!;
     const [waitlistUrl, waitlistInit] = fetchMock.mock.calls[1]!;
@@ -100,7 +125,7 @@ describe("application API", () => {
     expect(waitlistInit).toEqual(
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ search: email, limit: "25" }),
+        body: JSON.stringify({ search: email, page: 1, pageSize: 25 }),
       }),
     );
   });
@@ -122,7 +147,17 @@ describe("application API", () => {
       }
       if (pathname === "/invitations/inspect") return Response.json({ valid: false });
       if (pathname === "/admin/waitlist") {
-        return Response.json({ items: [], counts: {}, nextCursor: null });
+        return Response.json({
+          items: [],
+          counts: {},
+          total: 0,
+          page: 1,
+          pageSize: 25,
+          pageCount: 0,
+        });
+      }
+      if (pathname === "/admin/waitlist/export") {
+        return new Response('"email"\r\n', { headers: { "content-type": "text/csv" } });
       }
       if (pathname === "/admin/invitations" || pathname.endsWith("/invite")) {
         return Response.json({ success: true, invitation });
@@ -140,9 +175,12 @@ describe("application API", () => {
       }),
     ).resolves.toMatchObject({ message: "waitlist_joined" });
     await expect(applicationApi.inspectInvitation("token")).resolves.toEqual({ valid: false });
-    await expect(applicationApi.getAdminWaitlist({ limit: "25" })).resolves.toMatchObject({
-      items: [],
-    });
+    await expect(applicationApi.getAdminWaitlist({ page: 1, pageSize: 25 })).resolves.toMatchObject(
+      {
+        items: [],
+      },
+    );
+    await expect(applicationApi.exportAdminWaitlist({})).resolves.toBeInstanceOf(Blob);
     await expect(
       applicationApi.createInvitation({ email: "member@example.com", locale: "en" }),
     ).resolves.toMatchObject({ invitation });
@@ -164,7 +202,7 @@ describe("application API", () => {
     await expect(
       applicationApi.updateUserAccess("member-id", { status: "active" }),
     ).resolves.toEqual({ success: true });
-    expect(fetchMock).toHaveBeenCalledTimes(12);
+    expect(fetchMock).toHaveBeenCalledTimes(13);
     expect(isCommittedEmailError(new Error("failure"))).toBe(false);
   });
 
@@ -182,12 +220,24 @@ describe("application API", () => {
 
   it("rejects malformed admin pages before they reach the query cache", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json({ items: [{ id: "incomplete" }], counts: {}, nextCursor: null }),
+      Response.json({
+        items: [{ id: "incomplete" }],
+        counts: {},
+        total: 1,
+        page: 1,
+        pageSize: 25,
+        pageCount: 1,
+      }),
     );
     const queryClient = createQueryClient();
-    const options = adminWaitlistQueryOptions({ status: "all", search: "" });
+    const options = adminWaitlistQueryOptions({
+      status: "all",
+      search: "",
+      page: 1,
+      sort: { key: "createdAt", direction: "desc" },
+    });
 
-    await expect(queryClient.fetchInfiniteQuery(options)).rejects.toEqual(
+    await expect(queryClient.fetchQuery(options)).rejects.toEqual(
       new ApiError("request_failed", 502),
     );
     expect(queryClient.getQueryData(options.queryKey)).toBeUndefined();

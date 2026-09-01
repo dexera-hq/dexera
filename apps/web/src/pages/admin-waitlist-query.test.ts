@@ -2,28 +2,44 @@ import { describe, expect, it } from "vitest";
 
 import { adminWaitlistQueryOptions, normalizeAdminWaitlistFilters } from "./admin-waitlist-query";
 
-describe("admin waitlist query", () => {
-  it("normalizes search text into stable, filter-specific cache keys", () => {
-    expect(
-      normalizeAdminWaitlistFilters({ status: "waiting", search: "  member@example.com " }),
-    ).toEqual({ status: "waiting", search: "member@example.com" });
+const base = {
+  status: "all" as const,
+  search: "",
+  page: 1,
+  sort: { key: "createdAt" as const, direction: "desc" as const },
+};
 
-    expect(adminWaitlistQueryOptions({ status: "waiting", search: " member " }).queryKey).toEqual([
+describe("admin waitlist query", () => {
+  it("normalizes search text into stable pagination and sort cache keys", () => {
+    expect(
+      normalizeAdminWaitlistFilters({
+        ...base,
+        status: "waiting",
+        search: "  member@example.com ",
+      }),
+    ).toEqual({ ...base, status: "waiting", search: "member@example.com" });
+
+    expect(
+      adminWaitlistQueryOptions({ ...base, status: "waiting", search: " member " }).queryKey,
+    ).toEqual([
       "admin",
       "waitlist",
-      { status: "waiting", search: "member" },
+      {
+        status: "waiting",
+        search: "member",
+        page: 1,
+        sortBy: "createdAt",
+        sortDirection: "desc",
+      },
     ]);
-    expect(adminWaitlistQueryOptions({ status: "invited", search: "member" }).queryKey).not.toEqual(
-      adminWaitlistQueryOptions({ status: "waiting", search: "member" }).queryKey,
+    expect(adminWaitlistQueryOptions({ ...base, page: 2 }).queryKey).not.toEqual(
+      adminWaitlistQueryOptions(base).queryKey,
     );
   });
 
-  it("uses a short stale window and the response cursor for pagination", () => {
-    const options = adminWaitlistQueryOptions({ status: "all", search: "" });
+  it("uses a short stale window for server pagination", () => {
+    const options = adminWaitlistQueryOptions(base);
     expect(options.staleTime).toBe(15_000);
-    expect(options.initialPageParam).toBeNull();
-    expect(
-      options.getNextPageParam?.({ items: [], counts: {}, nextCursor: "next" }, [], null, []),
-    ).toBe("next");
+    expect(options.queryKey).toContainEqual(expect.objectContaining({ page: 1 }));
   });
 });

@@ -52,7 +52,9 @@ describe("query client", () => {
     queryClient.setQueryData(queryKeys.access.session, {
       session: { user: { id: "admin" } },
     });
-    queryClient.setQueryData(queryKeys.admin.waitlist.filtered("all", ""), { pages: [] });
+    queryClient.setQueryData(queryKeys.admin.waitlist.filtered("all", "", 1, "createdAt", "desc"), {
+      items: [],
+    });
 
     await clearPrivateQueries(queryClient);
 

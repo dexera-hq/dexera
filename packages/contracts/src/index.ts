@@ -8,6 +8,17 @@ export const accessRoles = ["admin", "member"] as const;
 export const invitationRoles = ["member"] as const;
 export const accessStatuses = ["active", "revoked"] as const;
 export const waitlistStatuses = ["waiting", "invited", "accepted", "rejected"] as const;
+export const waitlistEntrySources = ["public_waitlist", "direct_invitation"] as const;
+export const adminWaitlistSortFields = ["email", "createdAt", "status", "source"] as const;
+export const sortDirections = ["asc", "desc"] as const;
+export const adminWaitlistAccessStates = [
+  "not_invited",
+  "pending",
+  "expired",
+  "revoked",
+  "active",
+  "paused",
+] as const;
 export const emailJobKinds = [
   "waitlist.acknowledgment",
   "access.invitation",
@@ -25,6 +36,10 @@ export type AccessRole = (typeof accessRoles)[number];
 export type InvitationRole = (typeof invitationRoles)[number];
 export type AccessStatus = (typeof accessStatuses)[number];
 export type WaitlistStatus = (typeof waitlistStatuses)[number];
+export type WaitlistEntrySource = (typeof waitlistEntrySources)[number];
+export type AdminWaitlistSortField = (typeof adminWaitlistSortFields)[number];
+export type SortDirection = (typeof sortDirections)[number];
+export type AdminWaitlistAccessState = (typeof adminWaitlistAccessStates)[number];
 export type EmailJobKind = (typeof emailJobKinds)[number];
 export type EmailCommittedResourceKind = (typeof emailCommittedResourceKinds)[number];
 export type ResendConflictName = (typeof resendConflictNames)[number];
@@ -52,6 +67,10 @@ export const accessRoleSchema = z.enum(accessRoles);
 export const invitationRoleSchema = z.enum(invitationRoles);
 export const accessStatusSchema = z.enum(accessStatuses);
 export const waitlistStatusSchema = z.enum(waitlistStatuses);
+export const waitlistEntrySourceSchema = z.enum(waitlistEntrySources);
+export const adminWaitlistSortFieldSchema = z.enum(adminWaitlistSortFields);
+export const sortDirectionSchema = z.enum(sortDirections);
+export const adminWaitlistAccessStateSchema = z.enum(adminWaitlistAccessStates);
 
 export const emailSchema = z
   .string()
@@ -163,17 +182,28 @@ export const accessUpdateInputSchema = z.object({ status: accessStatusSchema });
 export type AccessUpdateInput = z.infer<typeof accessUpdateInputSchema>;
 
 export const adminWaitlistInputSchema = z.object({
-  status: waitlistStatusSchema.optional().catch(undefined),
-  search: z.string().optional(),
-  cursor: z.string().optional(),
-  limit: z.string().optional(),
+  status: waitlistStatusSchema.optional(),
+  search: z.string().max(EMAIL_MAX_LENGTH).optional(),
+  page: z.number().int().positive().default(1),
+  pageSize: z.number().int().min(1).max(100).default(25),
+  sortBy: adminWaitlistSortFieldSchema.default("createdAt"),
+  sortDirection: sortDirectionSchema.default("desc"),
 });
 export type AdminWaitlistInput = z.input<typeof adminWaitlistInputSchema>;
+export type AdminWaitlistQuery = z.output<typeof adminWaitlistInputSchema>;
+
+export const adminWaitlistExportInputSchema = adminWaitlistInputSchema.omit({
+  page: true,
+  pageSize: true,
+});
+export type AdminWaitlistExportInput = z.input<typeof adminWaitlistExportInputSchema>;
 
 export const adminWaitlistRowSchema = z.object({
   id: z.string(),
   email: emailSchema,
   status: waitlistStatusSchema,
+  source: waitlistEntrySourceSchema,
+  accessState: adminWaitlistAccessStateSchema,
   locale: localeSchema,
   createdAt: serializedDateSchema,
   updatedAt: serializedDateSchema,
@@ -194,7 +224,9 @@ export const adminWaitlistRowSchema = z.object({
   user: z
     .object({
       id: z.string(),
+      name: z.string(),
       email: emailSchema,
+      image: z.url({ protocol: /^https:$/ }).nullable(),
       role: accessRoleSchema,
       accessStatus: accessStatusSchema,
       locale: localeSchema,
@@ -206,7 +238,10 @@ export type AdminWaitlistRow = z.infer<typeof adminWaitlistRowSchema>;
 export const adminWaitlistResponseSchema = z.object({
   items: z.array(adminWaitlistRowSchema),
   counts: z.partialRecord(waitlistStatusSchema, z.number().int().nonnegative()),
-  nextCursor: z.string().nullable(),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+  pageCount: z.number().int().nonnegative(),
 });
 export type AdminWaitlistResponse = z.infer<typeof adminWaitlistResponseSchema>;
 

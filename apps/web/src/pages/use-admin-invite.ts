@@ -35,7 +35,7 @@ export function useAdminInvite() {
     if (validationError) {
       setError(validationError);
       setState("error");
-      return;
+      return false;
     }
 
     setState("loading");
@@ -46,20 +46,28 @@ export function useAdminInvite() {
       setEmailState("");
       toast.success(m.admin_invitation_sent());
       await resetAdminWaitlist(queryClient);
+      return true;
     } catch (requestError) {
       if (isCommittedEmailError(requestError)) {
         setState("idle");
         setEmailState("");
         toast.warning(m.admin_email_delayed());
         await resetAdminWaitlist(queryClient);
-        return;
+        return true;
       }
       const description = humanizeError(requestError);
       setState("error");
       setError(description);
       toast.error(m.admin_invitation_failed(), { description });
+      return false;
     }
   }
 
-  return { email, error, state, setEmail, sendInvite };
+  function reset() {
+    setEmailState("");
+    setError("");
+    setState("idle");
+  }
+
+  return { email, error, state, setEmail, sendInvite, reset };
 }

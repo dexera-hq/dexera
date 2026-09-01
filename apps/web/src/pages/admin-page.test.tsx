@@ -1,5 +1,5 @@
 import type { AdminWaitlistRow } from "@dexera/contracts";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ToastProvider } from "@/components/toast-provider";
@@ -44,20 +44,24 @@ describe("AdminPage", () => {
     getAdminWaitlistMock.mockResolvedValue({
       items: [],
       counts: { waiting: 2, invited: 1, accepted: 1, rejected: 0 },
-      nextCursor: null,
+      total: 0,
+      page: 1,
+      pageSize: 25,
+      pageCount: 0,
     });
     createInvitationMock.mockResolvedValue(invitationResponse);
     inviteWaitlistEntryMock.mockResolvedValue(invitationResponse);
   });
 
-  it("loads the Pencil summary and sends member-only direct invitations", async () => {
+  it("loads the summary and sends member-only direct invitations", async () => {
     renderAdmin();
 
     expect(await screen.findByRole("button", { name: "4 Total" })).toBeVisible();
-    fireEvent.change(screen.getByRole("textbox", { name: "Invite someone" }), {
+    fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Email" }), {
       target: { value: "member@example.com" },
     });
-    fireEvent.submit(screen.getByRole("textbox", { name: "Invite someone" }).closest("form")!);
+    fireEvent.submit(screen.getByRole("textbox", { name: "Email" }).closest("form")!);
 
     await waitFor(() => {
       expect(createInvitationMock).toHaveBeenCalledWith({
@@ -70,16 +74,15 @@ describe("AdminPage", () => {
     });
   });
 
-  it("shows compact inline validation for an invalid invitation email", () => {
+  it("shows compact inline validation for an invalid invitation email", async () => {
     renderAdmin();
 
-    fireEvent.submit(screen.getByRole("textbox", { name: "Invite someone" }).closest("form")!);
+    fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+    const input = await screen.findByRole("textbox", { name: "Email" });
+    fireEvent.submit(input.closest("form")!);
 
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a valid email address.");
-    expect(screen.getByRole("textbox", { name: "Invite someone" })).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
+    expect(input).toHaveAttribute("aria-invalid", "true");
   });
 
   it("runs bulk requests concurrently and reloads once after partial failure", async () => {
@@ -88,6 +91,8 @@ describe("AdminPage", () => {
         id: "waiting",
         email: "waiting@example.com",
         status: "waiting",
+        source: "public_waitlist",
+        accessState: "not_invited",
         locale: "en",
         createdAt: "2026-08-20T10:00:00.000Z",
         updatedAt: "2026-08-20T10:00:00.000Z",
@@ -102,6 +107,8 @@ describe("AdminPage", () => {
         id: "rejected",
         email: "rejected@example.com",
         status: "rejected",
+        source: "public_waitlist",
+        accessState: "not_invited",
         locale: "en",
         createdAt: "2026-08-19T10:00:00.000Z",
         updatedAt: "2026-08-19T10:00:00.000Z",
@@ -116,7 +123,10 @@ describe("AdminPage", () => {
     getAdminWaitlistMock.mockResolvedValue({
       items,
       counts: { waiting: 1, rejected: 1 },
-      nextCursor: null,
+      total: 2,
+      page: 1,
+      pageSize: 25,
+      pageCount: 1,
     });
     inviteWaitlistEntryMock.mockImplementation((id: string) =>
       id === "rejected" ? Promise.reject(new Error("failed")) : Promise.resolve(invitationResponse),
@@ -125,11 +135,17 @@ describe("AdminPage", () => {
 
     await screen.findByText("waiting@example.com");
     fireEvent.click(screen.getByRole("checkbox", { name: "Select all visible rows" }));
-    fireEvent.click(screen.getByRole("button", { name: /Bulk actions/ }));
-    fireEvent.click(screen.getAllByRole("button", { name: "Send invitation" }).at(-1)!);
+    const bulkToolbar = await screen.findByRole("toolbar", { name: "Bulk actions" });
+    fireEvent.click(
+      within(bulkToolbar).getByRole("button", {
+        name: "Send invitation for 2 eligible rows",
+      }),
+    );
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "1 completed, 0 saved without email, 0 skipped, 1 failed.",
+    await waitFor(() =>
+      expect(
+        screen.getByText("1 completed, 0 saved without email, 0 skipped, 1 failed."),
+      ).toBeVisible(),
     );
     expect(getAdminWaitlistMock).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("checkbox", { name: "Select all visible rows" })).toHaveAttribute(
