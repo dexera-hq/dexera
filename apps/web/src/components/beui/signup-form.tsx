@@ -238,7 +238,7 @@ export function SignUpForm({
       noValidate
       onSubmit={handleSubmit}
       className={cn(
-        "flex w-full max-w-sm flex-col gap-5 rounded-3xl border border-border p-6",
+        "flex w-full max-w-sm flex-col gap-5 rounded-xl border border-border p-6",
         className,
         classNames?.root,
       )}
@@ -410,7 +410,7 @@ export function SignUpForm({
             animate={{ opacity: 1, y: 0 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
             transition={{ duration: 0.2 }}
-            className="rounded-2xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
           >
             {errorMessage}
           </motion.p>

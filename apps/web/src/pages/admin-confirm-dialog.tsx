@@ -30,7 +30,7 @@ export function AdminConfirmDialog({
         ariaLabel={title}
         ariaDescribedBy={descriptionId}
         closeButtonLabel={m.admin_cancel()}
-        className="max-w-lg rounded-3xl"
+        className="max-w-lg rounded-xl"
       >
         <div className="space-y-6 p-2">
           <div className="space-y-2">

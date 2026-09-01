@@ -41,7 +41,7 @@ export function AdminSummary({
             aria-label={`${count} ${label}`}
             aria-pressed={status === item.status}
             onClick={() => setStatus(item.status)}
-            className="h-[92px] flex-col items-start justify-center gap-2.5 rounded-[14px] border-[var(--waitlist-border)] bg-background px-5 py-[18px] text-left shadow-none hover:bg-[var(--waitlist-muted)]"
+            className="h-[92px] flex-col items-start justify-center gap-2.5 rounded-xl border-[var(--waitlist-border)] bg-background px-5 py-[18px] text-left shadow-none hover:bg-[var(--waitlist-muted)]"
           >
             <strong className="text-2xl font-semibold leading-none text-[var(--waitlist-strong)]">
               {count}

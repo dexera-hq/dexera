@@ -30,10 +30,10 @@ describe("desktop workspace sidebar", () => {
       "justify-center",
     );
     const collapsedMarketPulse = screen.getByRole("button", { name: "Market Pulse" });
-    expect(collapsedMarketPulse).toHaveClass("justify-center", "gap-0", "px-0", "rounded-xl");
+    expect(collapsedMarketPulse).toHaveClass("justify-center", "gap-0", "px-0", "rounded-lg");
     expect(collapsedMarketPulse.parentElement).toHaveClass("w-full", "min-w-0");
     expect(collapsedMarketPulse.querySelector("[data-slot='sidebar-menu-active']")).toHaveClass(
-      "rounded-xl",
+      "rounded-lg",
     );
     fireEvent.focus(collapsedMarketPulse);
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Market Pulse");
@@ -66,7 +66,7 @@ describe("desktop workspace sidebar", () => {
     expect(stocks).toHaveClass(
       "min-h-9",
       "gap-2.5",
-      "rounded-xl",
+      "rounded-lg",
       "px-3",
       "text-sm",
       "font-medium",

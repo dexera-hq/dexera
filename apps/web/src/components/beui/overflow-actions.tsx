@@ -190,7 +190,7 @@ export function OverflowActions({
         layout
         transition={transition}
         className={cn(
-          "relative inline-flex max-w-full min-w-0 items-center overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-full border border-border bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          "relative inline-flex max-w-full min-w-0 items-center overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-lg border border-border bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
           TRACK_SIZE_CLASS[size],
           classNames?.track,
         )}
@@ -228,7 +228,7 @@ export function OverflowActions({
           {...(!reduce && canHover ? { whileHover: { scale: 1.03 } } : {})}
           transition={transition}
           className={cn(
-            "sticky left-0 z-10 inline-grid shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none disabled:pointer-events-none disabled:opacity-50",
+            "sticky left-0 z-10 inline-grid shrink-0 place-items-center rounded-md bg-primary text-primary-foreground outline-none disabled:pointer-events-none disabled:opacity-50",
             "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
             TOGGLE_SIZE_CLASS[size],
             classNames?.toggle,
@@ -341,7 +341,7 @@ function ActionButton({
         title={label}
         onClick={() => onAction(item)}
         className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-full bg-background font-medium text-foreground outline-none",
+          "inline-flex shrink-0 items-center justify-center rounded-md bg-background font-medium text-foreground outline-none",
           "disabled:pointer-events-none disabled:opacity-45",
           "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
           ACTION_SIZE_CLASS[size],

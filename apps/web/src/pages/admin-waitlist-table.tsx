@@ -92,7 +92,7 @@ export function AdminWaitlistTable({
     <section
       ref={viewportRef}
       aria-label={m.admin_waitlist_table()}
-      className="min-h-[360px] flex-1 overflow-hidden rounded-3xl"
+      className="min-h-[360px] flex-1 overflow-hidden rounded-xl"
     >
       <Table
         data={rows}
@@ -111,7 +111,7 @@ export function AdminWaitlistTable({
         loadingLabel={m.common_loading()}
         emptyState={m.admin_no_entries()}
         {...(nextCursor && !loading ? { onEndReached: () => void loadMore(nextCursor) } : {})}
-        className="h-full rounded-3xl shadow-sm"
+        className="h-full rounded-xl shadow-sm"
       />
     </section>
   );

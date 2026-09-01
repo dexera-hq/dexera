@@ -26,7 +26,7 @@ export function WorkspaceTopbar() {
   return (
     <header
       aria-label={m.topbar_workspace()}
-      className="dark relative flex h-(--workspace-topbar-height) shrink-0 items-center bg-card px-4 text-foreground sm:px-6 md:mt-2 md:mr-2 md:rounded-r-2xl md:pb-2 lg:px-8"
+      className="dark relative flex h-(--workspace-topbar-height) shrink-0 items-center bg-card px-4 text-foreground sm:px-6 md:mt-2 md:mr-2 md:rounded-r-xl md:pb-2 lg:px-8"
     >
       <div data-slot="workspace-topbar-controls" className="flex h-10 w-full items-center">
         <AnimatedSidebarTrigger

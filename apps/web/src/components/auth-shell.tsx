@@ -33,7 +33,7 @@ export function AuthShell({
         className="absolute inset-0 size-full object-cover"
       />
       <div className="absolute inset-0 bg-background/80 backdrop-blur-md" />
-      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-border bg-card/95 shadow-2xl backdrop-blur-xl lg:grid-cols-[0.9fr_1.1fr]">
+      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-xl border border-border bg-card/95 shadow-2xl backdrop-blur-xl lg:grid-cols-[0.9fr_1.1fr]">
         <aside className="relative hidden min-h-[680px] overflow-hidden bg-foreground p-10 text-background lg:flex lg:flex-col lg:justify-between">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,color-mix(in_oklab,var(--color-primary)_45%,transparent),transparent_55%)]" />
           <Link to="/" className="relative font-display text-xl font-semibold tracking-[0.16em]">

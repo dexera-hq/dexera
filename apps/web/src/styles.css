@@ -3,7 +3,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -98,11 +98,11 @@
 }
 
 .waitlist-row:last-child > td:first-child {
-  border-radius: 0 0 0 9px;
+  border-radius: 0 0 0 var(--radius);
 }
 
 .waitlist-row:last-child > td:last-child {
-  border-radius: 0 0 9px 0;
+  border-radius: 0 0 var(--radius) 0;
 }
 
 .waitlist-row:hover > td,

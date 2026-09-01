@@ -85,7 +85,7 @@ describe("workspace topbar", () => {
       "text-foreground",
       "md:mt-2",
       "md:mr-2",
-      "md:rounded-r-2xl",
+      "md:rounded-r-xl",
       "md:pb-2",
     );
     expect(within(topbar).getByRole("status", { name: "Notifications" })).toBeInTheDocument();

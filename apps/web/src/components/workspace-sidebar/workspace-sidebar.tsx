@@ -153,7 +153,7 @@ function SetupProgressCard() {
   return (
     <section
       aria-labelledby="sidebar-setup-title"
-      className="mt-auto shrink-0 overflow-hidden rounded-3xl border border-border bg-card shadow-sm"
+      className="mt-auto shrink-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm"
     >
       <div className="relative h-24 overflow-hidden">
         <img src="/media/dexera-sidebar-setup.jpg" alt="" className="size-full object-cover" />
@@ -269,7 +269,7 @@ export function WorkspaceSidebar() {
           <img
             src="/media/dexera-logo-blue.png"
             alt=""
-            className="size-9 shrink-0 rounded-xl object-cover"
+            className="size-9 shrink-0 rounded-lg object-cover"
           />
           {(sidebar.isMobile || sidebar.state === "expanded") && (
             <div className="min-w-0 flex-1">

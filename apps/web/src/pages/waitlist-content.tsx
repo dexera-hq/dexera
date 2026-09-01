@@ -106,7 +106,7 @@ export function WaitlistContent() {
             {m.waitlist_scroll_cue()}
           </div>
         </div>
-        <div className="max-w-[520px] rounded-3xl border border-white/15 bg-black/20 p-6 backdrop-blur-xl lg:col-span-4 lg:col-start-9 lg:pt-6">
+        <div className="max-w-[520px] rounded-xl border border-white/15 bg-black/20 p-6 backdrop-blur-xl lg:col-span-4 lg:col-start-9 lg:pt-6">
           <p className="text-[17px] leading-relaxed text-white/90 sm:text-[19px]">
             {m.waitlist_description()}
           </p>

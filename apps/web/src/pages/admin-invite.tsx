@@ -22,7 +22,7 @@ export function AdminInvite({
   sendInvite: (event: FormEvent) => Promise<void>;
 }) {
   return (
-    <section className="rounded-[10px] border border-[var(--waitlist-border)] bg-[var(--waitlist-panel)] px-5 py-2">
+    <section className="rounded-lg border border-[var(--waitlist-border)] bg-[var(--waitlist-panel)] px-5 py-2">
       <form
         onSubmit={sendInvite}
         className="flex min-h-[38px] flex-col gap-3 md:flex-row md:items-center"
@@ -44,7 +44,7 @@ export function AdminInvite({
             onChange={setEmail}
             aria-invalid={Boolean(error) || undefined}
             aria-describedby={error ? "admin-invite-email-error" : undefined}
-            className="h-[38px] rounded-[6px] border-[var(--waitlist-input-border)] bg-background text-sm shadow-none placeholder:text-[var(--waitlist-subtle)]"
+            className="h-[38px] rounded-md border-[var(--waitlist-input-border)] bg-background text-sm shadow-none placeholder:text-[var(--waitlist-subtle)]"
           />
           {error ? (
             <p id="admin-invite-email-error" role="alert" className="mt-1 text-xs text-destructive">
@@ -59,7 +59,7 @@ export function AdminInvite({
           successText={m.common_sent()}
           errorText={m.common_retry()}
           icon={<HugeiconsIcon icon={SendIcon} className="size-4" />}
-          className="h-[38px] rounded-[6px] px-3.5"
+          className="h-[38px] rounded-md px-3.5"
         >
           {m.admin_send_invite()}
         </StatefulButton>
