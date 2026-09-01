@@ -1,7 +1,8 @@
 "use client";
 // beui.dev/components/motion/animated-sidebar
 
-import { ChevronRight } from "lucide-react";
+import ChevronRightIcon from "@hugeicons/core-free-icons/ChevronRightIcon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import {
   AnimatePresence,
   type HTMLMotionProps,
@@ -786,7 +787,7 @@ export const AnimatedSidebarGroupTrigger = forwardRef<
         transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
         className="mt-px grid size-3.5 place-items-center"
       >
-        <ChevronRight className="size-3" />
+        <HugeiconsIcon icon={ChevronRightIcon} className="size-3" />
       </motion.span>
     </button>
   );
@@ -1079,7 +1080,7 @@ export function AnimatedSidebarMenuButton({
             panel.collapsed && "pointer-events-none absolute",
           )}
         >
-          <ChevronRight className="size-3.5" />
+          <HugeiconsIcon icon={ChevronRightIcon} className="size-3.5" />
         </motion.span>
       ) : null}
     </>

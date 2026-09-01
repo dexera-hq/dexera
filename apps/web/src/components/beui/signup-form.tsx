@@ -1,7 +1,12 @@
 "use client";
 // beui.dev/components/blocks/signup-form
 
-import { Eye, EyeOff, Lock, Mail, User } from "lucide-react";
+import EyeIcon from "@hugeicons/core-free-icons/EyeIcon";
+import EyeOffIcon from "@hugeicons/core-free-icons/EyeOffIcon";
+import LockIcon from "@hugeicons/core-free-icons/LockIcon";
+import MailIcon from "@hugeicons/core-free-icons/Mail01Icon";
+import UserIcon from "@hugeicons/core-free-icons/UserIcon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type FormEvent, type ReactNode, useCallback, useId, useMemo, useState } from "react";
 
@@ -263,7 +268,7 @@ export function SignUpForm({
           label={copy.nameLabel}
           autoComplete="name"
           placeholder={copy.namePlaceholder}
-          leftIcon={<User />}
+          leftIcon={<HugeiconsIcon icon={UserIcon} />}
           disabled={isSubmitting}
           value={values.name}
           onChange={(next) => setValue("name", next)}
@@ -279,7 +284,7 @@ export function SignUpForm({
           inputMode="email"
           autoComplete="email"
           placeholder={copy.emailPlaceholder}
-          leftIcon={<Mail />}
+          leftIcon={<HugeiconsIcon icon={MailIcon} />}
           disabled={isSubmitting || emailDisabled}
           value={values.email}
           onChange={(next) => setValue("email", next)}
@@ -295,7 +300,7 @@ export function SignUpForm({
             type={revealPassword ? "text" : "password"}
             autoComplete="new-password"
             placeholder={copy.passwordPlaceholder}
-            leftIcon={<Lock />}
+            leftIcon={<HugeiconsIcon icon={LockIcon} />}
             rightIcon={
               <button
                 type="button"
@@ -304,7 +309,7 @@ export function SignUpForm({
                 aria-label={revealPassword ? copy.hidePasswordLabel : copy.showPasswordLabel}
                 className="text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground"
               >
-                {revealPassword ? <EyeOff /> : <Eye />}
+                <HugeiconsIcon icon={revealPassword ? EyeOffIcon : EyeIcon} />
               </button>
             }
             disabled={isSubmitting}
@@ -357,7 +362,7 @@ export function SignUpForm({
           type={revealPassword ? "text" : "password"}
           autoComplete="new-password"
           placeholder={copy.confirmPasswordPlaceholder}
-          leftIcon={<Lock />}
+          leftIcon={<HugeiconsIcon icon={LockIcon} />}
           disabled={isSubmitting}
           value={values.confirmPassword}
           onChange={(next) => setValue("confirmPassword", next)}

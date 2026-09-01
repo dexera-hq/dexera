@@ -1,14 +1,12 @@
-import {
-  Check,
-  Ellipsis,
-  RefreshCw,
-  RotateCcw,
-  Send,
-  ShieldBan,
-  ShieldCheck,
-  Undo2,
-  X,
-} from "lucide-react";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
+import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
+import RotateCcwIcon from "@hugeicons/core-free-icons/RotateCcwIcon";
+import SendIcon from "@hugeicons/core-free-icons/SendIcon";
+import ShieldBanIcon from "@hugeicons/core-free-icons/ShieldBanIcon";
+import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
+import Undo02Icon from "@hugeicons/core-free-icons/Undo02Icon";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useState } from "react";
 
 import { Button } from "@/components/beui/button";
@@ -26,14 +24,14 @@ import {
 } from "./admin-types";
 
 const actionIcons = {
-  invite: Send,
-  reject: X,
-  reopen: RotateCcw,
-  resend: RefreshCw,
-  "revoke-invitation": Undo2,
-  "pause-access": ShieldBan,
-  "restore-access": ShieldCheck,
-} satisfies Record<AdminActionKind, typeof Check>;
+  invite: SendIcon,
+  reject: Cancel01Icon,
+  reopen: RotateCcwIcon,
+  resend: RefreshIcon,
+  "revoke-invitation": Undo02Icon,
+  "pause-access": ShieldBanIcon,
+  "restore-access": ShieldCheckIcon,
+} satisfies Record<AdminActionKind, IconSvgElement>;
 
 export function AdminWaitlistRowActions({
   row,
@@ -69,13 +67,13 @@ export function AdminWaitlistRowActions({
             aria-label={m.admin_open_actions({ email: row.email })}
             className="text-[var(--waitlist-icon)] hover:bg-[var(--waitlist-muted)]"
           >
-            <Ellipsis className="size-[18px]" />
+            <HugeiconsIcon icon={MoreHorizontalIcon} className="size-[18px]" />
           </Button>
         </PopoverTrigger>
         <PopoverContent className="min-w-52 p-2">
           <div role="menu" aria-label={m.admin_open_actions({ email: row.email })}>
             {actions.map((kind) => {
-              const Icon = actionIcons[kind];
+              const icon = actionIcons[kind];
               return (
                 <button
                   key={kind}
@@ -84,7 +82,7 @@ export function AdminWaitlistRowActions({
                   onClick={() => selectAction(kind)}
                   className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted ${isDestructiveAdminAction(kind) ? "text-destructive" : ""}`}
                 >
-                  <Icon className="size-4" />
+                  <HugeiconsIcon icon={icon} className="size-4" />
                   {adminActionLabel(kind)}
                 </button>
               );

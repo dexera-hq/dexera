@@ -1,4 +1,5 @@
-import { CalendarDays } from "lucide-react";
+import CalendarDaysIcon from "@hugeicons/core-free-icons/CalendarDaysIcon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Table, type SortState, type TableColumn } from "@/components/beui/table";
@@ -59,7 +60,7 @@ export function AdminWaitlistTable({
         sortValue: (row) => new Date(row.createdAt).getTime(),
         cell: (row) => (
           <span className="inline-flex items-center gap-2 text-muted-foreground">
-            <CalendarDays className="size-4" />
+            <HugeiconsIcon icon={CalendarDaysIcon} className="size-4" />
             {new Date(row.createdAt).toLocaleDateString(intlLocale(), {
               year: "numeric",
               month: "short",

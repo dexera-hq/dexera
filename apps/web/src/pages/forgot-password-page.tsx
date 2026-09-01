@@ -1,5 +1,6 @@
+import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { AuthHeading, AuthShell } from "@/components/auth-shell";
@@ -83,7 +84,7 @@ export function ForgotPasswordPage() {
           loadingText={m.forgot_loading()}
           successText={m.forgot_success()}
           errorText={m.common_retry()}
-          icon={<ArrowRight className="size-4" />}
+          icon={<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />}
           size="lg"
           className="w-full"
         >

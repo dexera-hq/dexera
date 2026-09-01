@@ -1,7 +1,9 @@
 "use client";
 // beui.dev/components/blocks/overflow-actions
 
-import { MoreHorizontal, X } from "lucide-react";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import {
   AnimatePresence,
   motion,
@@ -242,9 +244,9 @@ export function OverflowActions({
               className="inline-grid place-items-center"
             >
               {isExpanded ? (
-                <X className={ICON_SIZE_CLASS[size]} />
+                <HugeiconsIcon icon={Cancel01Icon} className={ICON_SIZE_CLASS[size]} />
               ) : (
-                <MoreHorizontal className={ICON_SIZE_CLASS[size]} />
+                <HugeiconsIcon icon={MoreHorizontalIcon} className={ICON_SIZE_CLASS[size]} />
               )}
             </motion.span>
           </AnimatePresence>

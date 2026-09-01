@@ -36,8 +36,8 @@ describe("ToastProvider", () => {
     expect(liveRegion).toHaveTextContent("Saved");
     expect(liveRegion).toHaveTextContent("Delayed");
     expect(liveRegion).toHaveTextContent("Failed");
-    expect(liveRegion.querySelector(".lucide-check")).not.toBeNull();
-    expect(liveRegion.querySelector(".lucide-triangle-alert")).not.toBeNull();
-    expect(liveRegion.querySelector(".lucide-circle-alert")).not.toBeNull();
+    expect(liveRegion.querySelector('[data-toast-status-icon="success"]')).not.toBeNull();
+    expect(liveRegion.querySelector('[data-toast-status-icon="warning"]')).not.toBeNull();
+    expect(liveRegion.querySelector('[data-toast-status-icon="error"]')).not.toBeNull();
   });
 });

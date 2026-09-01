@@ -1,6 +1,9 @@
 "use client";
 
-import { Check, Loader2, X } from "lucide-react";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import CheckIcon from "@hugeicons/core-free-icons/CheckIcon";
+import LoaderCircleIcon from "@hugeicons/core-free-icons/LoaderCircleIcon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 import { forwardRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
@@ -190,17 +193,17 @@ export const StatefulButton = forwardRef<HTMLButtonElement, StatefulButtonProps>
           <AnimatePresence initial={false}>
             {state === "loading" ? (
               <IconSlot keyId="loading-icon">
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <HugeiconsIcon icon={LoaderCircleIcon} className="h-4 w-4 animate-spin" />
               </IconSlot>
             ) : null}
             {state === "success" ? (
               <IconSlot keyId="success-icon">
-                <Check className="h-4 w-4" />
+                <HugeiconsIcon icon={CheckIcon} className="h-4 w-4" />
               </IconSlot>
             ) : null}
             {state === "error" ? (
               <IconSlot keyId="error-icon">
-                <X className="h-4 w-4" />
+                <HugeiconsIcon icon={Cancel01Icon} className="h-4 w-4" />
               </IconSlot>
             ) : null}
           </AnimatePresence>

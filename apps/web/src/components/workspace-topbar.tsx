@@ -1,4 +1,7 @@
-import { Bell, ChevronDown, PanelLeft } from "lucide-react";
+import ChevronDownIcon from "@hugeicons/core-free-icons/ChevronDownIcon";
+import Notification03Icon from "@hugeicons/core-free-icons/Notification03Icon";
+import PanelLeftIcon from "@hugeicons/core-free-icons/PanelLeftIcon";
+import { HugeiconsIcon } from "@hugeicons/react";
 
 import { AnimatedSidebarTrigger } from "@/components/beui/animated-sidebar";
 import { Tooltip } from "@/components/beui/tooltip";
@@ -30,7 +33,7 @@ export function WorkspaceTopbar() {
           aria-label={m.sidebar_mobile_open()}
           className="size-10 border border-border bg-background text-muted-foreground shadow-sm md:hidden"
         >
-          <PanelLeft aria-hidden="true" className="size-5" />
+          <HugeiconsIcon icon={PanelLeftIcon} aria-hidden="true" className="size-5" />
         </AnimatedSidebarTrigger>
         <div className="ml-auto flex h-10 items-center gap-2">
           <Tooltip content={m.topbar_notifications()} side="bottom">
@@ -38,7 +41,11 @@ export function WorkspaceTopbar() {
               aria-label={m.topbar_notifications()}
               className="relative flex size-10 items-center justify-center rounded-lg"
             >
-              <Bell aria-hidden="true" className="size-5 text-[#5f636b]" strokeWidth={2} />
+              <HugeiconsIcon
+                icon={Notification03Icon}
+                aria-hidden="true"
+                className="size-5 text-[#5f636b]"
+              />
               <span
                 aria-hidden="true"
                 className="absolute right-2 top-[7px] size-[7px] rounded-full border-2 border-white bg-[#ef4444]"
@@ -56,7 +63,11 @@ export function WorkspaceTopbar() {
             <span className="hidden max-w-48 truncate text-[13px] font-semibold text-[#24262a] sm:inline">
               {name}
             </span>
-            <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-[#8b9098]" />
+            <HugeiconsIcon
+              icon={ChevronDownIcon}
+              aria-hidden="true"
+              className="size-4 shrink-0 text-[#8b9098]"
+            />
           </div>
         </div>
       </div>

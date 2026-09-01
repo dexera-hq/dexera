@@ -1,4 +1,5 @@
-import { ArrowRight } from "lucide-react";
+import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { AuthHeading, AuthShell } from "@/components/auth-shell";
@@ -29,7 +30,7 @@ export function VerifyEmailPage() {
           className="mt-8 flex h-14 items-center justify-center gap-2 bg-[#050505] text-[14px] font-semibold text-[#f5f5f2]"
         >
           {verificationFailed ? m.verify_return() : m.verify_continue()}{" "}
-          <ArrowRight className="size-4" />
+          <HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
         </Link>
       </div>
     </AuthShell>

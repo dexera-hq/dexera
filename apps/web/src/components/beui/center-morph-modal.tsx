@@ -1,7 +1,8 @@
 "use client";
 // beui.dev/components/motion/center-morph-modal
 
-import { X } from "lucide-react";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   cloneElement,
@@ -340,7 +341,7 @@ export function CenterMorphModalContent({
                         }}
                         className="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <X className="h-4 w-4" aria-hidden="true" />
+                        <HugeiconsIcon icon={Cancel01Icon} className="h-4 w-4" aria-hidden="true" />
                       </motion.button>
                     ) : null}
                   </motion.div>

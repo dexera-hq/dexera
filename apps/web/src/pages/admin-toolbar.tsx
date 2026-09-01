@@ -1,4 +1,7 @@
-import { Check, ListFilter, Search } from "lucide-react";
+import CheckIcon from "@hugeicons/core-free-icons/CheckIcon";
+import ListFilterIcon from "@hugeicons/core-free-icons/ListFilterIcon";
+import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useState } from "react";
 
 import { Button } from "@/components/beui/button";
@@ -45,7 +48,7 @@ export function AdminToolbar({
           placeholder={m.admin_search_placeholder()}
           value={search}
           onChange={setSearch}
-          leftIcon={<Search />}
+          leftIcon={<HugeiconsIcon icon={Search01Icon} />}
           className="w-full sm:w-64"
         />
         <StatusMenu status={status} setStatus={setStatus} />
@@ -72,7 +75,7 @@ function StatusMenu({
     <Popover open={open} onOpenChange={setOpen} side="bottom" align="end">
       <PopoverTrigger>
         <Button type="button" variant="outline">
-          <ListFilter className="size-4" />
+          <HugeiconsIcon icon={ListFilterIcon} className="size-4" />
           {m.common_status()}
         </Button>
       </PopoverTrigger>
@@ -94,7 +97,10 @@ function StatusMenu({
               )}
             >
               {statusFilterLabel(item)}
-              <Check className={cn("size-4", status !== item && "opacity-0")} />
+              <HugeiconsIcon
+                icon={CheckIcon}
+                className={cn("size-4", status !== item && "opacity-0")}
+              />
             </button>
           ))}
         </div>

@@ -1,7 +1,8 @@
 "use client";
 // beui.dev/components/blocks/morphing-search
 
-import { type LucideIcon, Search } from "lucide-react";
+import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
   AnimatePresence,
   LayoutGroup,
@@ -45,7 +46,7 @@ export type MorphingSearchItem = {
   title: string;
   description?: string;
   keywords?: string[];
-  icon?: LucideIcon;
+  icon?: IconSvgElement;
   onSelect?: () => void;
 };
 
@@ -446,7 +447,7 @@ export function MorphingSearch({
                     )}
                   >
                     <span className="shrink-0">
-                      <Search className="size-4 text-muted-foreground" />
+                      <HugeiconsIcon icon={Search01Icon} className="size-4 text-muted-foreground" />
                     </span>
                     <div className="flex h-10 min-w-0 flex-1 items-center">
                       <input
@@ -509,7 +510,7 @@ export function MorphingSearch({
                   >
                     {filteredItems.length > 0 ? (
                       filteredItems.map((item, index) => {
-                        const Icon = item.icon;
+                        const icon = item.icon;
                         const active = index === activeIndex;
                         return (
                           <button
@@ -531,8 +532,11 @@ export function MorphingSearch({
                                 transition={transition}
                               />
                             ) : null}
-                            {Icon ? (
-                              <Icon className="relative size-4 shrink-0 text-muted-foreground" />
+                            {icon ? (
+                              <HugeiconsIcon
+                                icon={icon}
+                                className="relative size-4 shrink-0 text-muted-foreground"
+                              />
                             ) : null}
                             <span className="relative min-w-0">
                               <span className="block truncate text-sm font-medium text-foreground">
@@ -609,7 +613,7 @@ export function MorphingSearch({
             iconOnly ? "justify-center" : "gap-2.5 px-3.5",
           )}
         >
-          <Search className="size-4 shrink-0 text-muted-foreground" />
+          <HugeiconsIcon icon={Search01Icon} className="size-4 shrink-0 text-muted-foreground" />
           {iconOnly ? null : (
             <>
               <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
