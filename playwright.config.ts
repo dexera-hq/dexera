@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig, devices } from "@playwright/test";
 
+import { E2E_TEST_TOKEN } from "./e2e/support/constants";
+
 function port(name: string, fallback: number, maximum = 65_535) {
   const value = Number(process.env[name] ?? fallback);
   if (!Number.isInteger(value) || value < 1 || value > maximum) {
@@ -17,6 +19,7 @@ const webPort = port("E2E_WEB_PORT", 4173, maximumServerPort);
 const providerPort = port("E2E_PROVIDER_PORT", 8790);
 const apiOrigin = `http://127.0.0.1:${apiPort}`;
 const webOrigin = `http://127.0.0.1:${webPort}`;
+const apiServiceName = `dexera-api-e2e-${apiPort}`;
 const root = path.dirname(fileURLToPath(import.meta.url));
 const stateDirectory = path.join(root, ".wrangler", "e2e");
 const apiEnvironment = path.join(stateDirectory, "api.env");
@@ -47,7 +50,9 @@ export default defineConfig({
     {
       name: "API Worker",
       command: [
-        "pnpm --filter @dexera/api exec wrangler dev",
+        "pnpm --filter @dexera/api exec wrangler dev ../../e2e/support/api-worker.mjs",
+        "--config wrangler.jsonc",
+        `--name ${apiServiceName}`,
         "--local",
         `--port ${apiPort}`,
         `--inspector-port ${apiPort + 1000}`,
@@ -58,6 +63,7 @@ export default defineConfig({
         "--var WAITLIST_ENABLED:true",
         '--var "RESEND_FROM:E2E <e2e@example.invalid>"',
         `--var RESEND_API_URL:http://127.0.0.1:${providerPort}`,
+        `--var E2E_TEST_TOKEN:${E2E_TEST_TOKEN}`,
         "--log-level warn",
         "--show-interactive-dev-session=false",
       ].join(" "),
@@ -74,7 +80,7 @@ export default defineConfig({
         `--inspector-port ${webPort + 1000}`,
         `--persist-to ${stateDirectory}`,
         `--binding API_ORIGIN=${apiOrigin}`,
-        "--service API=dexera-api",
+        `--service API=${apiServiceName}`,
         "--log-level warn",
         "--show-interactive-dev-session=false",
       ].join(" "),
