@@ -350,7 +350,7 @@ export function Table<T>({
                       )}
                     >
                       {selectable ? (
-                        <td className="text-center">
+                        <td className="align-middle text-center">
                           <div className="flex items-center justify-center">
                             <Checkbox
                               checked={isSelected}
@@ -363,7 +363,10 @@ export function Table<T>({
                       {orderedColumns.map((column) => (
                         <td
                           key={column.key}
-                          className={cn("truncate px-4 text-foreground", alignText(column.align))}
+                          className={cn(
+                            "truncate px-4 align-middle text-foreground",
+                            alignText(column.align),
+                          )}
                         >
                           {!column.cell && column.editable ? (
                             <EditableCell

@@ -102,8 +102,17 @@ describe("AdminWaitlistTable", () => {
     expect(screen.getByText("Alpha Member")).toBeVisible();
     expect(screen.getByText("Direct invitation")).toBeVisible();
     expect(screen.getByText("Active")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Send invitation: beta@example.com" })).toBeVisible();
+    const inviteAction = screen.getByRole("button", {
+      name: "Send invitation: beta@example.com",
+    });
+    expect(inviteAction).toBeVisible();
     expect(screen.getByRole("button", { name: "Reject: beta@example.com" })).toBeVisible();
+
+    const actionRow = inviteAction.closest("tr");
+    if (!actionRow) throw new Error("Waitlist action row was not rendered");
+    for (const cell of actionRow.querySelectorAll("td:not([aria-hidden])")) {
+      expect(cell).toHaveClass("align-middle");
+    }
   });
 
   it("uses deterministic initials for invalid and failed avatar images", () => {
