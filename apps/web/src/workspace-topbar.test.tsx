@@ -79,6 +79,15 @@ describe("workspace topbar", () => {
     const profile = within(topbar).getByLabelText("User profile for Marcel Kargul");
     const name = within(profile).getByText("Marcel Kargul");
 
+    expect(topbar).toHaveClass(
+      "dark",
+      "bg-card",
+      "text-foreground",
+      "md:mt-2",
+      "md:mr-2",
+      "md:rounded-r-2xl",
+      "md:pb-2",
+    );
     expect(within(topbar).getByRole("status", { name: "Notifications" })).toBeInTheDocument();
     expect(within(profile).getByText("MK")).toBeInTheDocument();
     expect(name).toHaveClass("hidden", "sm:inline");
@@ -97,11 +106,17 @@ describe("workspace topbar", () => {
 
     const topbar = screen.getByRole("banner", { name: "Workspace toolbar" });
     const controls = topbar.querySelector("[data-slot='workspace-topbar-controls']");
+    const separator = topbar.querySelector("[data-slot='workspace-topbar-separator']");
     const trigger = within(topbar).getByRole("button", { name: "Open workspace navigation" });
     const notifications = within(topbar).getByRole("status", { name: "Notifications" });
     const profile = within(topbar).getByLabelText("User profile for Marcel Kargul");
 
     expect(controls).toHaveClass("h-10", "items-center");
+    expect(separator).toHaveClass(
+      "inset-x-0",
+      "md:-left-2",
+      "md:bg-[linear-gradient(to_right,var(--workspace-chrome)_0,var(--border)_2.5rem,var(--border)_100%)]",
+    );
     expect(trigger).toHaveClass("size-10");
     expect(notifications).toHaveClass("size-10");
     expect(profile).toHaveClass("h-10");

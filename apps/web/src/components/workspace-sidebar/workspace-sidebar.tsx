@@ -255,13 +255,14 @@ export function WorkspaceSidebar() {
       mobileCloseLabel={m.sidebar_mobile_close()}
       variant="inset"
       collapsible="icon"
+      className="dark text-foreground"
       panelClassName="bg-card"
     >
-      <AnimatedSidebarHeader className="border-b border-border">
+      <AnimatedSidebarHeader className="border-b border-border pt-0">
         <div
           data-slot="workspace-sidebar-topbar"
           className={cn(
-            "relative flex h-(--workspace-topbar-height) items-center gap-3",
+            "relative flex h-(--workspace-topbar-height) items-center gap-3 md:pb-2",
             !sidebar.isMobile && sidebar.state === "collapsed" && "justify-center",
           )}
         >
@@ -345,7 +346,7 @@ export function WorkspaceSidebar() {
         <SetupProgressCard />
       </AnimatedSidebarContent>
 
-      <AnimatedSidebarFooter>
+      <AnimatedSidebarFooter className="pb-[max(1rem,env(safe-area-inset-bottom))]">
         <SidebarUtilities />
       </AnimatedSidebarFooter>
     </AnimatedSidebar>

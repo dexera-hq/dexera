@@ -16,10 +16,13 @@ describe("desktop workspace sidebar", () => {
     const marketPulse = screen.getByRole("button", { name: "Market Pulse" });
     const marketPulseIcon = marketPulse.querySelector("svg");
 
+    expect(sidebar).toHaveClass("dark", "text-foreground");
+    expect(sidebar.querySelectorAll("[data-slot='sidebar-group-label']")).toHaveLength(2);
     expect(marketPulseIcon).toHaveClass("size-4");
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
 
     expect(sidebarState).toHaveAttribute("data-state", "collapsed");
+    expect(sidebar.querySelectorAll("[data-slot='sidebar-group-label']")).toHaveLength(0);
     expect(window.localStorage.getItem("dexera.sidebar.collapsed")).toBe("true");
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
     expect(marketPulseIcon).toHaveClass("size-4");
@@ -113,8 +116,13 @@ describe("desktop workspace sidebar", () => {
     expect(sidebar.querySelector("[data-slot='sidebar-content']")).toHaveClass(
       "beui-sidebar-scrollbar",
     );
+    expect(sidebar.querySelector("[data-slot='sidebar-header']")).toHaveClass("pt-0");
+    expect(sidebar.querySelector("[data-slot='sidebar-footer']")).toHaveClass(
+      "pb-[max(1rem,env(safe-area-inset-bottom))]",
+    );
     expect(document.querySelector("[data-slot='workspace-sidebar-topbar']")).toHaveClass(
       "h-(--workspace-topbar-height)",
+      "md:pb-2",
     );
     expect(screen.getByRole("banner", { name: "Workspace toolbar" })).toHaveClass(
       "h-(--workspace-topbar-height)",
