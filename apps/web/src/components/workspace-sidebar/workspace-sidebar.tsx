@@ -1,4 +1,5 @@
 import Activity01Icon from "@hugeicons/core-free-icons/Activity01Icon";
+import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 import BitcoinIcon from "@hugeicons/core-free-icons/BitcoinIcon";
 import ChartCandlestickIcon from "@hugeicons/core-free-icons/ChartCandlestickIcon";
 import FireIcon from "@hugeicons/core-free-icons/FireIcon";
@@ -9,14 +10,13 @@ import Logout03Icon from "@hugeicons/core-free-icons/Logout03Icon";
 import MailOpenIcon from "@hugeicons/core-free-icons/MailOpenIcon";
 import NewspaperIcon from "@hugeicons/core-free-icons/NewspaperIcon";
 import Notification01Icon from "@hugeicons/core-free-icons/Notification01Icon";
-import PanelLeftCloseIcon from "@hugeicons/core-free-icons/PanelLeftCloseIcon";
+import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
 import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
-import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
 import StarIcon from "@hugeicons/core-free-icons/StarIcon";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 
 import {
@@ -26,18 +26,19 @@ import {
   AnimatedSidebarGroup,
   AnimatedSidebarGroupContent,
   AnimatedSidebarGroupLabel,
-  AnimatedSidebarGroupTrigger,
   AnimatedSidebarHeader,
   AnimatedSidebarMenu,
   AnimatedSidebarMenuButton,
   AnimatedSidebarMenuItem,
-  AnimatedSidebarMenuSub,
-  AnimatedSidebarMenuSubButton,
-  AnimatedSidebarMenuSubItem,
   useAnimatedSidebar,
 } from "@/components/beui/animated-sidebar";
-import { Button } from "@/components/beui/button";
-import { MorphingSearch, type MorphingSearchItem } from "@/components/beui/morphing-search";
+import { CommandPalette, type CommandItem } from "@/components/beui/command-palette";
+import {
+  MorphPopover,
+  MorphPopoverContent,
+  MorphPopoverTrigger,
+} from "@/components/beui/popover-morph";
+import { SharedLayoutBg } from "@/components/beui/shared-layout-bg";
 import { useAccess } from "@/lib/access-context";
 import { useAuthenticationServices } from "@/lib/authentication-service";
 import { localizeHref, m } from "@/lib/i18n";
@@ -97,103 +98,101 @@ function DestinationMenu({
   );
 }
 
-function MarketSearch({ destinations }: { destinations: Destination[] }) {
-  const sidebar = useAnimatedSidebar();
+type SearchDestination = Destination & { group: string };
+
+function MarketSearch({ destinations }: { destinations: SearchDestination[] }) {
   const [open, setOpen] = useState(false);
-  const items = useMemo<MorphingSearchItem[]>(
+  const items = useMemo<CommandItem[]>(
     () =>
       destinations.map((destination) => ({
-        id: destination.label,
-        title: destination.label,
+        id: `${destination.group}-${destination.label}`,
+        label: destination.label,
+        group: destination.group,
         icon: destination.icon,
+        badge: destination.badge,
+        onSelect: () => undefined,
       })),
     [destinations],
   );
 
-  useEffect(() => {
-    const handleShortcut = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "k" || (!event.metaKey && !event.ctrlKey)) return;
-      event.preventDefault();
-      if (!sidebar.isMobile && sidebar.state === "collapsed") sidebar.setOpen(true);
-      if (sidebar.isMobile) sidebar.setOpenMobile(true);
-      setOpen(true);
-    };
-    window.addEventListener("keydown", handleShortcut);
-    return () => window.removeEventListener("keydown", handleShortcut);
-  }, [sidebar]);
-
   return (
-    <MorphingSearch
-      items={items}
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (nextOpen && !sidebar.isMobile && sidebar.state === "collapsed") {
-          sidebar.setOpen(true);
-        }
-        setOpen(nextOpen);
-      }}
-      shortcut=""
-      shortcutLabel="⌘K"
-      iconOnly={!sidebar.isMobile && sidebar.state === "collapsed"}
-      expandPanelWidth={false}
-      placeholder={m.sidebar_search_markets()}
-      emptyMessage={m.admin_no_entries()}
-      openLabel={m.sidebar_search_markets()}
-      closeLabel={m.sidebar_close_search()}
-      resultsLabel={m.sidebar_search_results()}
-      className="w-full"
-    />
+    <>
+      <AnimatedSidebarMenu>
+        <AnimatedSidebarMenuItem>
+          <AnimatedSidebarMenuButton
+            icon={<HugeiconsIcon icon={Search01Icon} className="size-4" />}
+            onSelect={() => setOpen(true)}
+          >
+            {m.sidebar_search_markets()}
+          </AnimatedSidebarMenuButton>
+        </AnimatedSidebarMenuItem>
+        <AnimatedSidebarMenuItem>
+          <AnimatedSidebarMenuButton
+            icon={
+              <span className="relative grid size-4 place-items-center">
+                <HugeiconsIcon icon={Notification01Icon} className="size-4" />
+                <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full border border-card bg-[#ef4444]" />
+              </span>
+            }
+          >
+            {m.topbar_notifications()}
+          </AnimatedSidebarMenuButton>
+        </AnimatedSidebarMenuItem>
+      </AnimatedSidebarMenu>
+      <CommandPalette
+        items={items}
+        open={open}
+        onOpenChange={setOpen}
+        placeholder={m.sidebar_search_markets()}
+        emptyMessage={m.admin_no_entries()}
+        dialogLabel={m.sidebar_search_markets()}
+        closeLabel={m.sidebar_close_search()}
+        listLabel={m.sidebar_search_results()}
+        defaultGroupLabel={m.sidebar_search_results()}
+      />
+    </>
   );
 }
 
-function SetupProgressCard() {
-  const sidebar = useAnimatedSidebar();
-  if (!sidebar.isMobile && sidebar.state === "collapsed") return null;
+function userInitials(name: string, email: string) {
+  const emailName = email.split("@", 1)[0] ?? "";
+  const source = name.trim() || emailName;
+  const parts = source.split(/[\s._-]+/u).filter(Boolean);
+  const first = parts[0] ?? "";
+  const second = parts.length > 1 ? (parts.at(-1) ?? "") : first.slice(1);
 
-  return (
-    <section
-      aria-labelledby="sidebar-setup-title"
-      className="mt-auto shrink-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm"
-    >
-      <div className="relative h-24 overflow-hidden">
-        <img src="/media/dexera-sidebar-setup.jpg" alt="" className="size-full object-cover" />
-        <div className="absolute inset-0 bg-black/20" />
-        <HugeiconsIcon
-          icon={SparklesIcon}
-          className="absolute left-4 top-4 size-5 text-white"
-          aria-hidden="true"
-        />
-      </div>
-      <div className="space-y-3 p-4">
-        <div>
-          <h2 id="sidebar-setup-title" className="text-sm font-semibold">
-            {m.sidebar_setup_title()}
-          </h2>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            {m.sidebar_setup_description()}
-          </p>
-        </div>
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>{m.sidebar_setup_step({ step: 2, total: 3 })}</span>
-          <Button type="button" variant="secondary" size="sm" aria-disabled="true">
-            {m.sidebar_setup_continue()}
-          </Button>
-        </div>
-      </div>
-    </section>
-  );
+  return `${first[0] ?? ""}${second[0] ?? ""}`.toUpperCase() || "DX";
 }
 
-function SidebarUtilities() {
+const PROFILE_ACTION_CLASS_NAME =
+  "flex min-h-9 w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-xl px-3 text-left text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40";
+
+function SidebarProfileMenu() {
   const authentication = useAuthenticationServices();
   const queryClient = useQueryClient();
+  const sidebar = useAnimatedSidebar();
   const { user } = useAccess();
   const location = useLocation();
+  const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const signOutMutation = useMutation({ mutationFn: () => authentication.signOut() });
+  const expanded = sidebar.isMobile || sidebar.state === "expanded";
+  const name = user?.name.trim() || user?.email || "Dexera";
+  const email = user?.email ?? "";
+  const profileLabel = m.topbar_user_profile({ name });
+
+  function closeMenu() {
+    setOpen(false);
+  }
+
+  function closeAfterNavigation() {
+    closeMenu();
+    if (sidebar.isMobile) sidebar.setOpenMobile(false);
+  }
 
   async function signOut() {
     if (signingOut) return;
+    closeMenu();
     setSigningOut(true);
     try {
       const result = await signOutMutation.mutateAsync();
@@ -204,50 +203,100 @@ function SidebarUtilities() {
   }
 
   return (
-    <AnimatedSidebarMenu>
-      {user?.role === "admin" ? (
-        <AnimatedSidebarMenuItem>
-          <AnimatedSidebarMenuButton
-            href={localizeHref("/app/admin")}
-            icon={<HugeiconsIcon icon={ShieldCheckIcon} className="size-4" />}
-            isActive={location.pathname === "/app/admin"}
-          >
-            {m.sidebar_access_admin()}
-          </AnimatedSidebarMenuButton>
-        </AnimatedSidebarMenuItem>
-      ) : null}
-      <AnimatedSidebarMenuItem>
-        <AnimatedSidebarMenuButton
-          icon={<HugeiconsIcon icon={HelpCircleIcon} className="size-4" />}
+    <MorphPopover open={open} onOpenChange={setOpen} className="w-full">
+      <MorphPopoverTrigger>
+        <button
+          type="button"
+          data-slot="sidebar-profile"
+          aria-label={profileLabel}
+          title={expanded ? undefined : profileLabel}
+          className="flex min-h-11 w-full min-w-0 items-center gap-3 overflow-hidden rounded-xl p-1 text-left text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {m.sidebar_help_center()}
-        </AnimatedSidebarMenuButton>
-      </AnimatedSidebarMenuItem>
-      <AnimatedSidebarMenuItem>
-        <AnimatedSidebarMenuButton
-          icon={<HugeiconsIcon icon={Settings01Icon} className="size-4" />}
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-background text-xs font-semibold text-foreground">
+            {userInitials(user?.name ?? "", email)}
+          </span>
+          <span className="min-w-0 flex-1 group-data-[state=collapsed]/sidebar:hidden">
+            <span className="block truncate text-sm font-medium">{name}</span>
+            <span className="block truncate text-xs text-muted-foreground">{email}</span>
+          </span>
+          <HugeiconsIcon
+            icon={ArrowRight01Icon}
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground group-data-[state=collapsed]/sidebar:hidden"
+          />
+        </button>
+      </MorphPopoverTrigger>
+      <MorphPopoverContent
+        ariaLabel={profileLabel}
+        side="right"
+        align="end"
+        sideOffset={8}
+        radius={12}
+        className="dark w-[15.375rem] border-border/80 bg-card p-1.5 text-foreground"
+      >
+        <SharedLayoutBg
+          inset={0}
+          pillClassName="rounded-xl bg-muted/70"
+          pillContainerClassName="inset-y-auto top-0 h-9"
+          data-slot="profile-actions"
+          className="gap-0.5"
         >
-          {m.sidebar_settings()}
-        </AnimatedSidebarMenuButton>
-      </AnimatedSidebarMenuItem>
-      <AnimatedSidebarMenuItem>
-        <AnimatedSidebarMenuButton
-          icon={<HugeiconsIcon icon={Logout03Icon} className="size-4" />}
-          disabled={signingOut}
-          onSelect={() => void signOut()}
-        >
-          {m.common_sign_out()}
-        </AnimatedSidebarMenuButton>
-      </AnimatedSidebarMenuItem>
-    </AnimatedSidebarMenu>
+          {user?.role === "admin" ? (
+            <div key="admin" data-slot="profile-action-item">
+              <a
+                href={localizeHref("/app/admin")}
+                aria-current={location.pathname === "/app/admin" ? "page" : undefined}
+                onClick={closeAfterNavigation}
+                className={cn(
+                  PROFILE_ACTION_CLASS_NAME,
+                  location.pathname === "/app/admin" && "bg-muted text-foreground",
+                )}
+              >
+                <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
+                  <HugeiconsIcon icon={ShieldCheckIcon} className="size-4" />
+                </span>
+                <span>{m.sidebar_access_admin()}</span>
+              </a>
+            </div>
+          ) : null}
+          <div key="help" data-slot="profile-action-item">
+            <button type="button" onClick={closeMenu} className={PROFILE_ACTION_CLASS_NAME}>
+              <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
+                <HugeiconsIcon icon={HelpCircleIcon} className="size-4" />
+              </span>
+              <span>{m.sidebar_help_center()}</span>
+            </button>
+          </div>
+          <div key="settings" data-slot="profile-action-item">
+            <button type="button" onClick={closeMenu} className={PROFILE_ACTION_CLASS_NAME}>
+              <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
+                <HugeiconsIcon icon={Settings01Icon} className="size-4" />
+              </span>
+              <span>{m.sidebar_settings()}</span>
+            </button>
+          </div>
+          <div key="sign-out" data-slot="profile-action-item">
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={() => void signOut()}
+              className={PROFILE_ACTION_CLASS_NAME}
+            >
+              <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
+                <HugeiconsIcon icon={Logout03Icon} className="size-4" />
+              </span>
+              <span>{m.common_sign_out()}</span>
+            </button>
+          </div>
+        </SharedLayoutBg>
+      </MorphPopoverContent>
+    </MorphPopover>
   );
 }
 
 export function WorkspaceSidebar() {
-  const sidebar = useAnimatedSidebar();
   const location = useLocation();
   const groups = navigationGroups();
-  const [marketsOpen, setMarketsOpen] = useState(true);
 
   return (
     <AnimatedSidebar
@@ -258,53 +307,46 @@ export function WorkspaceSidebar() {
       className="dark text-foreground"
       panelClassName="bg-card"
     >
-      <AnimatedSidebarHeader className="border-b border-border pt-0">
+      <AnimatedSidebarHeader className="p-3 pb-2">
         <div
           data-slot="workspace-sidebar-topbar"
-          className={cn(
-            "relative flex h-(--workspace-topbar-height) items-center gap-3 md:pb-2",
-            !sidebar.isMobile && sidebar.state === "collapsed" && "justify-center",
-          )}
+          className="flex h-(--workspace-topbar-height) items-center gap-3 overflow-hidden px-2 md:pb-2"
         >
           <img
             src="/media/dexera-logo-blue.png"
             alt=""
-            className="size-9 shrink-0 rounded-lg object-cover"
+            className="size-9 max-w-none shrink-0 rounded-lg object-cover"
           />
-          {(sidebar.isMobile || sidebar.state === "expanded") && (
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold">Dexera</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {m.sidebar_product_tagline()}
-              </p>
-            </div>
-          )}
-          {!sidebar.isMobile && sidebar.state === "expanded" ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={m.sidebar_collapse()}
-              onClick={() => sidebar.setOpen(false)}
-            >
-              <HugeiconsIcon icon={PanelLeftCloseIcon} className="size-4" />
-            </Button>
-          ) : null}
-          {!sidebar.isMobile && sidebar.state === "collapsed" ? (
-            <button
-              type="button"
-              aria-label={m.sidebar_expand()}
-              className="absolute inset-0"
-              onClick={() => sidebar.setOpen(true)}
-            />
-          ) : null}
+          <div className="min-w-0 flex-1 group-data-[state=collapsed]/sidebar:hidden">
+            <p className="font-semibold">Dexera</p>
+            <p className="truncate text-xs text-muted-foreground">{m.sidebar_product_tagline()}</p>
+          </div>
         </div>
-        <MarketSearch destinations={[...groups.discover, ...groups.track, ...groups.markets]} />
       </AnimatedSidebarHeader>
 
-      <AnimatedSidebarContent>
-        <nav aria-label={m.sidebar_markets_navigation()} className="space-y-2">
-          <AnimatedSidebarGroup>
+      <AnimatedSidebarContent className="px-2 pt-1">
+        <nav aria-label={m.sidebar_markets_navigation()}>
+          <AnimatedSidebarGroup className="pb-2">
+            <AnimatedSidebarGroupContent>
+              <MarketSearch
+                destinations={[
+                  ...groups.discover.map((destination) => ({
+                    ...destination,
+                    group: m.sidebar_discover(),
+                  })),
+                  ...groups.track.map((destination) => ({
+                    ...destination,
+                    group: m.sidebar_track(),
+                  })),
+                  ...groups.markets.map((destination) => ({
+                    ...destination,
+                    group: m.sidebar_markets(),
+                  })),
+                ]}
+              />
+            </AnimatedSidebarGroupContent>
+          </AnimatedSidebarGroup>
+          <AnimatedSidebarGroup className="pt-1">
             <AnimatedSidebarGroupLabel>{m.sidebar_discover()}</AnimatedSidebarGroupLabel>
             <AnimatedSidebarGroupContent>
               <DestinationMenu
@@ -320,34 +362,16 @@ export function WorkspaceSidebar() {
             </AnimatedSidebarGroupContent>
           </AnimatedSidebarGroup>
           <AnimatedSidebarGroup>
-            <AnimatedSidebarGroupTrigger
-              open={marketsOpen}
-              onClick={() => setMarketsOpen((current) => !current)}
-            >
-              {m.sidebar_markets()}
-            </AnimatedSidebarGroupTrigger>
+            <AnimatedSidebarGroupLabel>{m.sidebar_markets()}</AnimatedSidebarGroupLabel>
             <AnimatedSidebarGroupContent>
-              <AnimatedSidebarMenuSub open={marketsOpen}>
-                {groups.markets.map((destination) => {
-                  return (
-                    <AnimatedSidebarMenuSubItem key={destination.label}>
-                      <AnimatedSidebarMenuSubButton
-                        icon={<HugeiconsIcon icon={destination.icon} className="size-4" />}
-                      >
-                        {destination.label}
-                      </AnimatedSidebarMenuSubButton>
-                    </AnimatedSidebarMenuSubItem>
-                  );
-                })}
-              </AnimatedSidebarMenuSub>
+              <DestinationMenu destinations={groups.markets} />
             </AnimatedSidebarGroupContent>
           </AnimatedSidebarGroup>
         </nav>
-        <SetupProgressCard />
       </AnimatedSidebarContent>
 
-      <AnimatedSidebarFooter className="pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <SidebarUtilities />
+      <AnimatedSidebarFooter className="gap-3 border-none p-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <SidebarProfileMenu />
       </AnimatedSidebarFooter>
     </AnimatedSidebar>
   );

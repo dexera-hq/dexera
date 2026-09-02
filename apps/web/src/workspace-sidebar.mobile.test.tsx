@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { mockActiveUser, mockViewport, renderApp, setupAppTest } from "./test/app-harness";
@@ -14,10 +14,12 @@ describe("mobile workspace sidebar", () => {
     renderApp();
 
     fireEvent.click(await screen.findByRole("button", { name: "Open workspace navigation" }));
-    expect(await screen.findByRole("dialog", { name: "Workspace navigation" })).toHaveClass(
-      "dark",
-      "text-foreground",
-    );
+    const dialog = await screen.findByRole("dialog", { name: "Workspace navigation" });
+    expect(dialog).toHaveClass("dark", "text-foreground");
+    expect(within(dialog).getByRole("button", { name: "Notifications" })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "User profile for member" }),
+    ).toHaveTextContent("member@example.com");
 
     fireEvent.keyDown(screen.getByRole("dialog", { name: "Workspace navigation" }), {
       key: "Escape",
@@ -34,6 +36,7 @@ describe("mobile workspace sidebar", () => {
     renderApp();
 
     fireEvent.click(await screen.findByRole("button", { name: "Open workspace navigation" }));
+    fireEvent.click(await screen.findByRole("button", { name: "User profile for admin" }));
     fireEvent.click(await screen.findByRole("link", { name: "Access admin" }));
 
     await waitFor(() =>

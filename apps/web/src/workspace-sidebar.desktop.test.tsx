@@ -9,7 +9,7 @@ describe("desktop workspace sidebar", () => {
     mockActiveUser();
   });
 
-  it("collapses, persists the preference, exposes tooltips, and expands from the logo", async () => {
+  it("collapses from the topbar, persists the preference, and exposes tooltips", async () => {
     renderApp();
     const sidebar = await screen.findByRole("complementary", { name: "Workspace navigation" });
     const sidebarState = sidebar.closest("[data-slot='sidebar']");
@@ -17,23 +17,40 @@ describe("desktop workspace sidebar", () => {
     const marketPulseIcon = marketPulse.querySelector("svg");
 
     expect(sidebar).toHaveClass("dark", "text-foreground");
-    expect(sidebar.querySelectorAll("[data-slot='sidebar-group-label']")).toHaveLength(2);
+    expect(sidebar.querySelectorAll("[data-slot='sidebar-group-label']")).toHaveLength(3);
     expect(marketPulseIcon).toHaveClass("size-4");
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
 
     expect(sidebarState).toHaveAttribute("data-state", "collapsed");
-    expect(sidebar.querySelectorAll("[data-slot='sidebar-group-label']")).toHaveLength(0);
+    const collapsedGroupLabels = sidebar.querySelectorAll("[data-slot='sidebar-group-label']");
+    expect(collapsedGroupLabels).toHaveLength(3);
+    for (const label of collapsedGroupLabels) {
+      expect(label).toHaveAttribute("aria-hidden", "true");
+      expect(label).toHaveClass("opacity-0");
+    }
     expect(window.localStorage.getItem("dexera.sidebar.collapsed")).toBe("true");
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+    expect(
+      document.querySelector("[data-slot='workspace-sidebar-topbar'] button"),
+    ).not.toBeInTheDocument();
+    expect(sidebar.querySelector("img[src='/media/dexera-logo-blue.png']")).toHaveClass(
+      "size-9",
+      "max-w-none",
+      "shrink-0",
+    );
     expect(marketPulseIcon).toHaveClass("size-4");
-    expect(document.querySelector("[data-slot='workspace-sidebar-topbar']")).toHaveClass(
+    expect(document.querySelector("[data-slot='workspace-sidebar-topbar']")).not.toHaveClass(
       "justify-center",
     );
     const collapsedMarketPulse = screen.getByRole("button", { name: "Market Pulse" });
-    expect(collapsedMarketPulse).toHaveClass("justify-center", "gap-0", "px-0", "rounded-lg");
+    expect(collapsedMarketPulse).toHaveClass("gap-2.5", "px-3", "rounded-xl");
+    expect(collapsedMarketPulse).not.toHaveClass("justify-center", "gap-0", "px-0");
+    expect(collapsedMarketPulse.querySelector("span[aria-hidden='true']")).not.toHaveClass(
+      "absolute",
+    );
     expect(collapsedMarketPulse.parentElement).toHaveClass("w-full", "min-w-0");
     expect(collapsedMarketPulse.querySelector("[data-slot='sidebar-menu-active']")).toHaveClass(
-      "rounded-lg",
+      "rounded-xl",
     );
     fireEvent.focus(collapsedMarketPulse);
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Market Pulse");
@@ -43,67 +60,133 @@ describe("desktop workspace sidebar", () => {
     expect(window.localStorage.getItem("dexera.sidebar.collapsed")).toBe("false");
   });
 
-  it("expands and focuses market search with the command shortcut", async () => {
+  it("opens and focuses the command palette without expanding the sidebar", async () => {
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "Collapse sidebar" }));
+    const sidebar = (
+      await screen.findByRole("complementary", { name: "Workspace navigation" })
+    ).closest("[data-slot='sidebar']");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     fireEvent.keyDown(window, { key: "k", metaKey: true });
 
+    expect(await screen.findByRole("dialog", { name: "Search markets" })).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Search markets" })).toHaveFocus(),
     );
+    expect(sidebar).toHaveAttribute("data-state", "collapsed");
   });
 
-  it("animates the Markets category when collapsing and expanding", async () => {
+  it("renders Markets like the other groups and keeps its icons visible when collapsed", async () => {
     renderApp();
 
-    await screen.findByRole("complementary", { name: "Workspace navigation" });
-    const markets = screen.getByRole("button", { name: /^markets$/i });
-    expect(markets).toHaveAttribute("data-slot", "sidebar-group-trigger");
-    expect(markets).toHaveClass("text-[10px]", "uppercase", "tracking-[0.14em]");
-    expect(markets.querySelectorAll("svg")).toHaveLength(1);
-    expect(markets).toHaveAttribute("aria-expanded", "true");
+    const sidebar = await screen.findByRole("complementary", { name: "Workspace navigation" });
+    const groupLabels = sidebar.querySelectorAll("[data-slot='sidebar-group-label']");
+    expect(groupLabels).toHaveLength(3);
+    expect(groupLabels.item(2)).toHaveTextContent("MARKETS");
+    expect(screen.queryByRole("button", { name: /^markets$/i })).not.toBeInTheDocument();
+
     const stocks = screen.getByRole("button", { name: "Stocks" });
     expect(stocks).toHaveClass(
       "min-h-9",
       "gap-2.5",
-      "rounded-lg",
+      "rounded-xl",
       "px-3",
       "text-sm",
       "font-medium",
     );
     expect(stocks.querySelector("span[aria-hidden='true']")).toHaveClass("size-5");
-    expect(stocks.closest("[data-slot='sidebar-menu-sub']")).not.toHaveClass("ml-5", "pl-3");
 
-    fireEvent.click(markets);
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Stocks" })).not.toBeInTheDocument(),
-    );
-    expect(markets).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(markets);
-    expect(await screen.findByRole("button", { name: "Stocks" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    for (const label of ["Stocks", "Crypto", "Forex", "Commodities"]) {
+      const marketButton = screen.getByRole("button", { name: label });
+      expect(marketButton).toBeVisible();
+      expect(marketButton.querySelector("svg")).toHaveClass("size-4");
+    }
+    expect(groupLabels.item(2)).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("styles collapsed search and expands the sidebar before opening results", async () => {
+  it("places notifications below a standard search item and opens the palette without expanding", async () => {
     renderApp();
     const sidebar = (
       await screen.findByRole("complementary", { name: "Workspace navigation" })
     ).closest("[data-slot='sidebar']");
-    expect(await screen.findByText("⌘K", { selector: "kbd" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Search markets" })).toHaveClass(
-      "[--search-trigger-stroke:var(--color-border)]",
-      "hover:[--search-trigger-stroke:var(--color-border)]",
+    const search = screen.getByRole("button", { name: "Search markets" });
+    const notifications = screen.getByRole("button", { name: "Notifications" });
+    expect(search).toHaveClass(
+      "min-h-9",
+      "rounded-xl",
+      "px-3",
+      "text-muted-foreground",
+      "hover:text-foreground",
     );
+    expect(search).not.toHaveClass(
+      "bg-background/60",
+      "shadow-[inset_0_0_0_1px_var(--color-border)]",
+    );
+    expect(search.closest("[data-slot='sidebar-menu-item']")?.nextElementSibling).toBe(
+      notifications.closest("[data-slot='sidebar-menu-item']"),
+    );
+    expect(notifications.className).toBe(search.className);
     fireEvent.click(await screen.findByRole("button", { name: "Collapse sidebar" }));
 
-    expect(screen.getByRole("button", { name: "Search markets" })).toHaveClass(
-      "justify-center",
-      "bg-transparent",
-    );
-    expect(screen.queryByText("⌘K", { selector: "kbd" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search markets" })).toHaveClass("gap-2.5", "px-3");
+    const collapsedSearchItem = screen
+      .getByRole("button", { name: "Search markets" })
+      .closest("[data-slot='sidebar-menu-item']");
+    fireEvent.mouseEnter(collapsedSearchItem!);
+    expect(collapsedSearchItem?.querySelector(".pointer-events-none.absolute")).toHaveStyle({
+      left: "0px",
+      right: "0px",
+    });
+    const collapsedNotificationsItem = screen
+      .getByRole("button", { name: "Notifications" })
+      .closest("[data-slot='sidebar-menu-item']");
+    fireEvent.mouseEnter(collapsedNotificationsItem!);
+    expect(
+      collapsedNotificationsItem?.querySelector("div.pointer-events-none.absolute"),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Search markets" }));
-    expect(sidebar).toHaveAttribute("data-state", "expanded");
+    expect(sidebar).toHaveAttribute("data-state", "collapsed");
     expect(await screen.findByRole("dialog", { name: "Search markets" })).toBeInTheDocument();
+  });
+
+  it("filters palette destinations and supports keyboard selection and escape", async () => {
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Search markets" }));
+    const input = await screen.findByRole("combobox", { name: "Search markets" });
+
+    expect(screen.getByRole("option", { name: "Market Pulse" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(screen.getByRole("option", { name: /^Trending Now/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    fireEvent.change(input, { target: { value: "cryp" } });
+    expect(screen.getByRole("option", { name: "Crypto" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Stocks" })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Search markets" })).not.toBeInTheDocument(),
+    );
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(await screen.findByRole("dialog", { name: "Search markets" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close market search" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Search markets" })).not.toBeInTheDocument(),
+    );
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(await screen.findByRole("dialog", { name: "Search markets" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Search markets" })).not.toBeInTheDocument(),
+    );
   });
 
   it("aligns the desktop sidebar separator with the workspace topbar", async () => {
@@ -116,7 +199,7 @@ describe("desktop workspace sidebar", () => {
     expect(sidebar.querySelector("[data-slot='sidebar-content']")).toHaveClass(
       "beui-sidebar-scrollbar",
     );
-    expect(sidebar.querySelector("[data-slot='sidebar-header']")).toHaveClass("pt-0");
+    expect(sidebar.querySelector("[data-slot='sidebar-header']")).toHaveClass("p-3", "pb-2");
     expect(sidebar.querySelector("[data-slot='sidebar-footer']")).toHaveClass(
       "pb-[max(1rem,env(safe-area-inset-bottom))]",
     );
@@ -127,25 +210,59 @@ describe("desktop workspace sidebar", () => {
     expect(screen.getByRole("banner", { name: "Workspace toolbar" })).toHaveClass(
       "h-(--workspace-topbar-height)",
     );
+    expect(document.querySelector("[data-slot='workspace-route-content']")).toHaveClass(
+      "md:mr-2",
+      "md:mb-2",
+      "md:rounded-xl",
+    );
   });
 
   it("signs out without using the legacy access refresh", async () => {
     renderApp();
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "User profile for member" }));
+    const profileDialog = await screen.findByRole("dialog", { name: "User profile for member" });
+    expect(profileDialog).toHaveAttribute("data-side", "right");
+    expect(profileDialog).toHaveClass(
+      "dark",
+      "w-[15.375rem]",
+      "bg-card",
+      "p-1.5",
+      "text-foreground",
+    );
+    expect(profileDialog.closest("[data-morph-popover-portal]")).toBeInTheDocument();
+    expect(document.querySelector("[data-popover-portal]")).not.toBeInTheDocument();
+    const signOut = screen.getByRole("button", { name: "Sign out" });
+    const marketPulse = screen.getByRole("button", { name: "Market Pulse" });
+    expect(signOut).toHaveClass("min-h-9", "gap-2.5", "rounded-xl", "px-3");
+    expect(marketPulse).toHaveClass("min-h-9", "gap-2.5", "rounded-xl", "px-3");
+    const helpItem = screen
+      .getByRole("button", { name: "Help Center" })
+      .closest("[data-slot='profile-action-item']");
+    const settingsItem = screen
+      .getByRole("button", { name: "Settings" })
+      .closest("[data-slot='profile-action-item']");
+    fireEvent.mouseEnter(helpItem!);
+    expect(helpItem?.querySelector(".pointer-events-none.h-full.w-full")).toBeInTheDocument();
+    fireEvent.mouseEnter(settingsItem!);
+    expect(helpItem?.querySelector(".pointer-events-none.h-full.w-full")).not.toBeInTheDocument();
+    expect(settingsItem?.querySelector(".pointer-events-none.h-full.w-full")).toBeInTheDocument();
+    fireEvent.click(signOut);
 
     await waitFor(() => expect(appMocks.signOut).toHaveBeenCalledOnce());
     expect(appMocks.refresh).not.toHaveBeenCalled();
   });
 
-  it("renders expanded content immediately when reduced motion is requested", async () => {
+  it("keeps sidebar content mounted when reduced motion is requested", async () => {
     appMocks.useReducedMotion.mockReturnValue(true);
     renderApp();
 
-    expect(await screen.findByRole("region", { name: "Complete your market setup" })).toHaveClass(
-      "shrink-0",
-    );
-    expect((await screen.findByText("Complete your market setup")).closest("[style]")).toHaveStyle({
-      opacity: "1",
-    });
+    const sidebar = await screen.findByRole("complementary", { name: "Workspace navigation" });
+    const logo = sidebar.querySelector("img[src='/media/dexera-logo-blue.png']");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+
+    expect(logo).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Market Pulse" })).toBeInTheDocument();
+    expect(sidebar.querySelectorAll("[data-slot='sidebar-group-label']")).toHaveLength(3);
+    expect(screen.queryByText("Complete your market setup")).not.toBeInTheDocument();
   });
 });

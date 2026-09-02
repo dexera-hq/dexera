@@ -577,7 +577,7 @@ export const AnimatedSidebarTrigger = forwardRef<HTMLButtonElement, AnimatedSide
           if (!event.defaultPrevented) context.toggleSidebar();
         }}
         className={cn(
-          "inline-flex size-10 shrink-0 items-center justify-center rounded-lg outline-none",
+          "inline-flex size-10 shrink-0 items-center justify-center rounded-xl outline-none",
           "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
           className,
         )}
@@ -605,7 +605,7 @@ export const AnimatedSidebarClose = forwardRef<HTMLButtonElement, AnimatedSideba
           else context.setOpen(false);
         }}
         className={cn(
-          "inline-flex size-10 shrink-0 items-center justify-center rounded-lg outline-none",
+          "inline-flex size-10 shrink-0 items-center justify-center rounded-xl outline-none",
           "focus-visible:ring-2 focus-visible:ring-ring",
           className,
         )}
@@ -723,19 +723,23 @@ export const AnimatedSidebarGroup = forwardRef<HTMLDivElement, HTMLAttributes<HT
 );
 
 const SIDEBAR_GROUP_LABEL_CLASS_NAME =
-  "mb-1 h-7 overflow-hidden px-2 text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground";
+  "mb-1 h-7 overflow-hidden px-2 text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground transition-opacity";
 
 export const AnimatedSidebarGroupLabel = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
   function AnimatedSidebarGroupLabel({ children, className, ...props }, forwardedRef) {
     const { collapsed } = useAnimatedSidebarPanel();
-    if (collapsed) return null;
 
     return (
       <div
         {...props}
         ref={forwardedRef}
+        aria-hidden={collapsed}
         data-slot="sidebar-group-label"
-        className={cn(SIDEBAR_GROUP_LABEL_CLASS_NAME, className)}
+        className={cn(
+          SIDEBAR_GROUP_LABEL_CLASS_NAME,
+          collapsed ? "opacity-0" : "opacity-100",
+          className,
+        )}
       >
         {children}
       </div>
@@ -810,7 +814,7 @@ export const AnimatedSidebarMenu = forwardRef<HTMLUListElement, HTMLAttributes<H
         ref={forwardedRef as React.Ref<HTMLElement>}
         as="ul"
         inset={0}
-        pillClassName="rounded-lg bg-muted/70"
+        pillClassName="rounded-xl bg-muted/70"
         pillContainerClassName="inset-y-auto top-0 h-9"
         data-slot="sidebar-menu"
         className={cn("flex w-full min-w-0 list-none flex-col gap-0.5", className)}
@@ -1028,7 +1032,7 @@ export function AnimatedSidebarMenuButton({
           data-slot="sidebar-menu-active"
           layoutId={context.layoutId}
           transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
-          className="absolute inset-0 rounded-lg bg-muted"
+          className="absolute inset-0 rounded-xl bg-muted"
         />
       ) : null}
       {icon ? (
@@ -1052,7 +1056,7 @@ export function AnimatedSidebarMenuButton({
         aria-hidden={panel.collapsed}
         className={cn(
           "relative z-10 min-w-0 flex-1 truncate",
-          panel.collapsed && "pointer-events-none absolute",
+          panel.collapsed && "pointer-events-none",
         )}
       >
         {children}
@@ -1070,10 +1074,7 @@ export function AnimatedSidebarMenuButton({
             x: panel.collapsed ? 4 : 0,
           }}
           transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
-          className={cn(
-            "relative z-10 grid size-4 shrink-0 place-items-center text-muted-foreground",
-            panel.collapsed && "pointer-events-none absolute",
-          )}
+          className="relative z-10 grid size-4 shrink-0 place-items-center text-muted-foreground"
         >
           <HugeiconsIcon icon={ChevronRightIcon} className="size-3.5" />
         </motion.span>
@@ -1082,11 +1083,10 @@ export function AnimatedSidebarMenuButton({
   );
 
   const interactiveClassName = cn(
-    "relative flex min-h-9 w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-lg px-3 text-left text-sm font-medium outline-none",
+    "relative flex min-h-9 w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-xl px-3 text-left text-sm font-medium outline-none",
     "text-muted-foreground transition-colors hover:text-foreground",
     "focus-visible:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring",
     isActive && "text-foreground",
-    panel.collapsed && "justify-center gap-0 px-0",
     disabled && "cursor-not-allowed opacity-40",
     className,
   );

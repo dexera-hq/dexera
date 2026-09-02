@@ -32,7 +32,7 @@ export function WorkspaceLayout() {
       open={open}
       onOpenChange={updateOpen}
       className="bg-[var(--workspace-chrome)]"
-      style={{ "--sidebar-width": "17rem", "--sidebar-width-icon": "5.75rem" }}
+      style={{ "--sidebar-width": "17rem", "--sidebar-width-icon": "5.25rem" }}
     >
       <WorkspaceSidebar />
       <AnimatedSidebarInset
@@ -42,7 +42,7 @@ export function WorkspaceLayout() {
         <WorkspaceTopbar />
         <div
           data-slot="workspace-route-content"
-          className="min-h-0 flex-1 overflow-auto bg-background md:rounded-tl-xl lg:overflow-hidden"
+          className="min-h-0 flex-1 overflow-auto bg-background md:mr-2 md:mb-2 md:rounded-xl lg:overflow-hidden"
         >
           <Outlet />
         </div>
