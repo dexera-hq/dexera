@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { GoogleAuthButton } from "@/components/auth-shell";
+import { AuthHeading, GoogleAuthButton } from "@/components/auth-shell";
 import { SignUpForm, type SignUpErrors } from "@/components/beui/signup-form";
 import { validateEmail, validatePassword } from "@/lib/contract-validation";
 import { m } from "@/lib/i18n";
@@ -31,11 +31,13 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
   const [confirmPassword, setConfirmPassword] = useState("");
 
   return (
-    <div className="flex w-full max-w-md flex-col gap-4">
-      <GoogleAuthButton
-        state={googleState}
-        disabled={invalidInvitation}
-        onClick={() => void startGoogleRegistration()}
+    <div className="flex w-full max-w-[640px] flex-col gap-3">
+      <AuthHeading
+        eyebrow={m.register_eyebrow()}
+        title={m.register_title()}
+        description={
+          invitation?.valid ? m.register_invited_description() : m.register_description()
+        }
       />
       <SignUpForm
         values={{ name, email, password, confirmPassword, terms }}
@@ -72,10 +74,8 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
         status={state}
         disabled={invalidInvitation}
         emailDisabled={Boolean(invitation?.valid)}
-        title={m.register_title()}
-        description={
-          invitation?.valid ? m.register_invited_description() : m.register_description()
-        }
+        title={null}
+        description={null}
         submitLabel={m.register_action()}
         {...(invalidInvitation
           ? { errorMessage: m.error_invalid_invitation() }
@@ -107,7 +107,15 @@ export function RegisterForm({ registration }: { registration: RegistrationContr
           errorLabel: m.common_retry(),
         }}
         beforeSubmit={<ApplicationTurnstile onSuccess={completeTurnstile} />}
-        className="max-w-none border-0 bg-transparent p-0"
+        className="max-w-none gap-3 border-0 bg-transparent p-0"
+        classNames={{
+          fields: "lg:grid lg:grid-cols-2 lg:gap-x-4 lg:gap-y-0",
+        }}
+      />
+      <GoogleAuthButton
+        state={googleState}
+        disabled={invalidInvitation}
+        onClick={() => void startGoogleRegistration()}
       />
     </div>
   );
