@@ -15,7 +15,7 @@ test("registers an invited user and establishes cookie-backed access", async ({
   expect(response?.headers()["content-security-policy"]).toContain(
     `connect-src 'self' ${apiOrigin} https://challenges.cloudflare.com`,
   );
-  await expect(page.getByLabel("Work email")).toHaveValue(invitation.email);
+  await expect(page.getByLabel("Email")).toHaveValue(invitation.email);
   await page.getByLabel("Full name").fill("Browser Member");
   await page.getByLabel("Create password").fill(testPassword);
   await page.getByLabel("Confirm password").fill(testPassword);
