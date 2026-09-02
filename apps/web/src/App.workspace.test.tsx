@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { mockActiveUser, renderApp, setupAppTest } from "./test/app-harness";
@@ -17,11 +17,11 @@ describe("workspace application routes", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByText("Complete your market setup")).toBeInTheDocument();
+    expect(screen.queryByText("Complete your market setup")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Access admin" })).not.toBeInTheDocument();
 
     expect(document.querySelector("[data-slot='sidebar-wrapper']")).toHaveStyle({
-      "--sidebar-width-icon": "5.75rem",
+      "--sidebar-width-icon": "5.25rem",
     });
     const workspaceContent = screen.getByRole("main");
     expect(workspaceContent).toHaveClass(
@@ -33,7 +33,9 @@ describe("workspace application routes", () => {
     );
     expect(document.querySelector("[data-slot='workspace-route-content']")).toHaveClass(
       "bg-background",
-      "md:rounded-tl-xl",
+      "md:mr-2",
+      "md:mb-2",
+      "md:rounded-xl",
     );
   });
 
@@ -44,6 +46,7 @@ describe("workspace application routes", () => {
     const pageTitle = await screen.findByRole("heading", { name: "Waitlist access", level: 1 });
     expect(pageTitle.closest("header")).toHaveAccessibleName("Workspace toolbar");
     expect(screen.getByRole("complementary", { name: "Workspace navigation" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "User profile for admin" }));
     expect(screen.getByRole("link", { name: "Access admin" })).toHaveAttribute(
       "aria-current",
       "page",

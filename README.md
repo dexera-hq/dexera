@@ -24,6 +24,19 @@ By default, the web app runs at `http://localhost:5173` and the API at
 `http://localhost:8787`. The example configuration uses Cloudflare's public Turnstile test keys;
 replace the Resend placeholder only when testing email delivery.
 
+For immediate local admin access, keep `pnpm dev` running and launch this command in another
+terminal:
+
+```sh
+pnpm dev:login
+```
+
+It creates or refreshes a development-only administrator, opens a real Better Auth session, and
+redirects the browser to the app. The session and local D1 database persist in `.wrangler/state`,
+so subsequent restarts do not require another login while the session remains valid. This route is
+only compiled into the local development Worker and is absent from production builds. Set
+`API_PORT` when the local API does not use port 8787.
+
 To test Google sign-in, create a Web application OAuth client, set `GOOGLE_CLIENT_ID` and
 `GOOGLE_CLIENT_SECRET` in `apps/api/.dev.vars`, and register this callback:
 

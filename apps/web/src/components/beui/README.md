@@ -1,13 +1,13 @@
 # BeUI source provenance
 
 The runtime source in this directory was retrieved from the BeUI MCP registry on
-2026-08-31. It is intentionally vendored so the application does not depend on a
+2026-09-02. It is intentionally vendored so the application does not depend on a
 component CLI or a runtime registry.
 
 Registry components: `button`, `input`, `checkbox`, `tabs`, `tooltip`, `loader`,
-`text-animation`, `popover`, `center-morph-modal`, `animated-toast-stack`,
-`signup-form`, `morphing-search`, `overflow-actions`, `animated-sidebar`, and
-`table`.
+`text-animation`, `popover`, `popover-morph`, `center-morph-modal`, `animated-toast-stack`,
+`signup-form`, `morphing-search`, `command-palette`, `overflow-actions`,
+`animated-sidebar`, and `table`.
 
 Preview/demo files were excluded. Shared easing, touch, and hook modules were
 deduplicated under `src/lib/beui`. Application adaptations are limited to typed
