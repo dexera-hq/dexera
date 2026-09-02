@@ -90,7 +90,7 @@
   "auth_show_password": "Show password",
   "auth_hide_password": "Hide password",
   "auth_email": "Email address",
-  "auth_work_email": "Work email",
+  "auth_work_email": "Email",
   "auth_email_placeholder": "name@company.com",
   "auth_password": "Password",
   "auth_password_placeholder": "Enter your password",

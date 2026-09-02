@@ -1,6 +1,8 @@
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 import EyeIcon from "@hugeicons/core-free-icons/EyeIcon";
 import EyeOffIcon from "@hugeicons/core-free-icons/EyeOffIcon";
+import LockIcon from "@hugeicons/core-free-icons/LockIcon";
+import MailIcon from "@hugeicons/core-free-icons/Mail01Icon";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
@@ -10,7 +12,6 @@ import { AuthHeading, AuthShell, GoogleAuthButton } from "@/components/auth-shel
 import { StatefulButton, type ButtonState } from "@/components/beui/button";
 import { Checkbox } from "@/components/beui/checkbox";
 import { Input } from "@/components/beui/input";
-import { FormField } from "@/components/form-field";
 import { LiveMessage } from "@/components/live-message";
 import { useApplicationApi } from "@/lib/application-api-service";
 import { useAuthenticationServices } from "@/lib/authentication-service";
@@ -105,59 +106,59 @@ export function SignInPage() {
       promptLink={m.sign_in_create()}
       promptHref="/register"
     >
-      <form onSubmit={submit} className="flex w-full max-w-[420px] flex-col gap-5" noValidate>
+      <form onSubmit={submit} className="flex w-full max-w-[440px] flex-col gap-4" noValidate>
         <AuthHeading
           eyebrow={m.sign_in_eyebrow()}
           title={m.sign_in_title()}
           description={m.sign_in_description()}
         />
-        <GoogleAuthButton state={googleState} onClick={() => void continueWithGoogle()} />
-        <LiveMessage role="alert" className="text-destructive">
-          {message}
-        </LiveMessage>
-        <FormField id="sign-in-email" label={m.auth_email()} error={errors.email}>
-          <Input
-            id="sign-in-email"
-            type="email"
-            autoComplete="email"
-            placeholder={m.auth_email_placeholder()}
-            value={email}
-            onChange={(value) => {
-              setEmail(value);
-              setErrors((current) => ({ ...current, email: "" }));
-              if (state === "error") setState("idle");
-            }}
-            aria-invalid={Boolean(errors.email) || undefined}
-            aria-describedby={errors.email ? "sign-in-email-error" : undefined}
-            required
-          />
-        </FormField>
-        <FormField id="sign-in-password" label={m.auth_password()} error={errors.password}>
-          <Input
-            id="sign-in-password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            placeholder={m.auth_password_placeholder()}
-            value={password}
-            onChange={(value) => {
-              setPassword(value);
-              setErrors((current) => ({ ...current, password: "" }));
-              if (state === "error") setState("idle");
-            }}
-            aria-invalid={Boolean(errors.password) || undefined}
-            aria-describedby={errors.password ? "sign-in-password-error" : undefined}
-            required
-            rightIcon={
-              <button
-                type="button"
-                onClick={() => setShowPassword((current) => !current)}
-                aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
-              >
-                <HugeiconsIcon icon={showPassword ? EyeOffIcon : EyeIcon} />
-              </button>
-            }
-          />
-        </FormField>
+        <Input
+          id="sign-in-email"
+          label={m.auth_email()}
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          placeholder={m.auth_email_placeholder()}
+          leftIcon={<HugeiconsIcon icon={MailIcon} />}
+          value={email}
+          onChange={(value) => {
+            setEmail(value);
+            setErrors((current) => ({ ...current, email: "" }));
+            if (state === "error") setState("idle");
+          }}
+          error={errors.email}
+          reserveErrorLine
+          success={Boolean(email) && !validateEmail(email)}
+          required
+        />
+        <Input
+          id="sign-in-password"
+          label={m.auth_password()}
+          type={showPassword ? "text" : "password"}
+          autoComplete="current-password"
+          placeholder={m.auth_password_placeholder()}
+          leftIcon={<HugeiconsIcon icon={LockIcon} />}
+          value={password}
+          onChange={(value) => {
+            setPassword(value);
+            setErrors((current) => ({ ...current, password: "" }));
+            if (state === "error") setState("idle");
+          }}
+          error={errors.password}
+          reserveErrorLine
+          success={Boolean(password) && !errors.password}
+          required
+          rightIcon={
+            <button
+              type="button"
+              onClick={() => setShowPassword((current) => !current)}
+              aria-label={showPassword ? m.auth_hide_password() : m.auth_show_password()}
+              className="text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground"
+            >
+              <HugeiconsIcon icon={showPassword ? EyeOffIcon : EyeIcon} />
+            </button>
+          }
+        />
         <div className="flex items-center justify-between text-[13px]">
           <div className="flex items-center gap-2">
             <Checkbox
@@ -185,6 +186,10 @@ export function SignInPage() {
         >
           {m.sign_in_action()}
         </StatefulButton>
+        <GoogleAuthButton state={googleState} onClick={() => void continueWithGoogle()} />
+        <LiveMessage role="alert" className="text-destructive">
+          {message}
+        </LiveMessage>
       </form>
     </AuthShell>
   );

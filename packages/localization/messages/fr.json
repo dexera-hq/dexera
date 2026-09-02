@@ -90,7 +90,7 @@
   "auth_show_password": "Afficher le mot de passe",
   "auth_hide_password": "Masquer le mot de passe",
   "auth_email": "Adresse e-mail",
-  "auth_work_email": "E-mail professionnel",
+  "auth_work_email": "E-mail",
   "auth_email_placeholder": "nom@entreprise.fr",
   "auth_password": "Mot de passe",
   "auth_password_placeholder": "Saisissez votre mot de passe",
