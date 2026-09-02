@@ -44,7 +44,7 @@ function successfulFetch(url, init) {
   }
   if (url.endsWith("/en/sign-in")) {
     return new Response(
-      '<div id="root"></div><script type="module" src="/app.js"></script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js"></script>',
+      `<div id="root"></div><script type="module" src="/app.js"></script><script defer src='https://static.cloudflareinsights.com/beacon.min.js'></script>`,
       { headers: browserHeaders(init, false) },
     );
   }
@@ -103,6 +103,24 @@ describe("production smoke checks", () => {
         output() {},
       }),
       /check=pages\.locale-en/u,
+    );
+  });
+
+  it("requires the managed beacon URL in a script source attribute", async () => {
+    await assert.rejects(
+      runSmokeSuite("pages", {
+        environment,
+        fetchImpl(url, init) {
+          if (!url.endsWith("/en/sign-in")) return successfulFetch(url, init);
+          return new Response(
+            `<div id="root"></div><script type="module" src="/app.js"></script><script data-src='https://static.cloudflareinsights.com/beacon.min.js'></script>`,
+            { headers: browserHeaders(init, false) },
+          );
+        },
+        attempts: 1,
+        output() {},
+      }),
+      /check=pages\.static-shell/u,
     );
   });
 
