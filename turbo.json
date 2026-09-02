@@ -28,7 +28,7 @@
       "outputs": ["dist/**"]
     },
     "@dexera/web#build": {
-      "dependsOn": ["i18n:compile"],
+      "dependsOn": ["i18n:compile", "@dexera/api#i18n:compile"],
       "env": ["VITE_API_URL", "VITE_TURNSTILE_SITE_KEY"],
       "outputs": ["dist/**", ".wrangler/functions/**"]
     },
