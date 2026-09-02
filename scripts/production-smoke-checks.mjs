@@ -7,6 +7,8 @@ import {
 } from "@dexera/contracts";
 
 const REQUEST_TIMEOUT_MS = 10_000;
+const CLOUDFLARE_BEACON_SOURCE = "https://static.cloudflareinsights.com/beacon.min.js";
+const SCRIPT_SOURCE_ATTRIBUTE = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/iu;
 
 export class SmokeCheckError extends Error {
   constructor(check, { status = "invalid", requestId }) {
@@ -55,6 +57,13 @@ async function responseText(check, response, requestId, maximumBytes) {
   } catch {
     failure(check, response, requestId);
   }
+}
+
+function hasScriptSource(body, source) {
+  return (body.match(/<script\b[^>]*>/giu) ?? []).some((script) => {
+    const match = SCRIPT_SOURCE_ATTRIBUTE.exec(script);
+    return match?.[1] === source || match?.[2] === source;
+  });
 }
 
 async function validatedJson(check, url, schema, requestId, fetchImpl) {
@@ -175,7 +184,7 @@ async function checkStaticShell(fetchImpl) {
   if (
     !body.includes('<div id="root"></div>') ||
     !body.includes('<script type="module"') ||
-    !body.includes('src="https://static.cloudflareinsights.com/beacon.min.js"')
+    !hasScriptSource(body, CLOUDFLARE_BEACON_SOURCE)
   ) {
     failure(check, response, requestId);
   }
