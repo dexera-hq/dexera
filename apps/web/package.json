@@ -28,12 +28,12 @@
     "better-auth": "^1.7.2",
     "clsx": "2.1.1",
     "hono": "4.13.5",
-    "motion": "^13.1.1",
+    "motion": "^13.2.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "react-router-dom": "^7.18.2",
+    "react-router-dom": "^7.18.3",
     "tailwind-merge": "3.6.0",
-    "zod": "^4.4.3"
+    "zod": "^4.5.4"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20260831.1",
