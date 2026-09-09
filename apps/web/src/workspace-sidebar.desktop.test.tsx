@@ -96,11 +96,15 @@ describe("desktop workspace sidebar", () => {
     expect(stocks.querySelector("span[aria-hidden='true']")).toHaveClass("size-5");
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    for (const label of ["Stocks", "Crypto", "Forex", "Commodities"]) {
+    for (const label of ["Stocks", "Forex", "Commodities"]) {
       const marketButton = screen.getByRole("button", { name: label });
       expect(marketButton).toBeVisible();
       expect(marketButton.querySelector("svg")).toHaveClass("size-4");
     }
+    const crypto = screen.getByRole("link", { name: "Crypto" });
+    expect(crypto).toBeVisible();
+    expect(crypto).toHaveAttribute("href", "/en/app/crypto");
+    expect(crypto.querySelector("svg")).toHaveClass("size-4");
     expect(groupLabels.item(2)).toHaveAttribute("aria-hidden", "true");
   });
 

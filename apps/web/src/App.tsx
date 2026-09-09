@@ -16,6 +16,9 @@ const AdminPage = lazy(() =>
 const AppPage = lazy(() =>
   import("@/pages/app-page").then(({ AppPage }) => ({ default: AppPage })),
 );
+const CryptoPage = lazy(() =>
+  import("@/pages/crypto-page").then(({ CryptoPage }) => ({ default: CryptoPage })),
+);
 const AccessDeniedPage = lazy(() =>
   import("@/pages/app-page").then(({ AccessDeniedPage }) => ({ default: AccessDeniedPage })),
 );
@@ -168,6 +171,7 @@ export function App() {
             }
           >
             <Route path="/app" element={<AppPage />} />
+            <Route path="/app/crypto" element={<CryptoPage />} />
             <Route
               path="/app/admin"
               element={
