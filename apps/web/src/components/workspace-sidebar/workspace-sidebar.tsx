@@ -47,6 +47,7 @@ import { cn } from "@/lib/utils";
 
 type Destination = {
   badge?: string;
+  href?: string;
   icon: IconSvgElement;
   label: string;
 };
@@ -65,7 +66,7 @@ function navigationGroups() {
     ] satisfies Destination[],
     markets: [
       { icon: ChartCandlestickIcon, label: m.sidebar_stocks() },
-      { icon: BitcoinIcon, label: m.sidebar_crypto() },
+      { icon: BitcoinIcon, label: m.sidebar_crypto(), href: localizeHref("/app/crypto") },
       { icon: LandmarkIcon, label: m.sidebar_forex() },
       { icon: GemIcon, label: m.sidebar_commodities() },
     ] satisfies Destination[],
@@ -87,6 +88,7 @@ function DestinationMenu({
             <AnimatedSidebarMenuButton
               icon={<HugeiconsIcon icon={destination.icon} className="size-4" />}
               badge={destination.badge}
+              {...(destination.href === undefined ? {} : { href: destination.href })}
               isActive={index === activeIndex}
             >
               {destination.label}
@@ -364,7 +366,10 @@ export function WorkspaceSidebar() {
           <AnimatedSidebarGroup>
             <AnimatedSidebarGroupLabel>{m.sidebar_markets()}</AnimatedSidebarGroupLabel>
             <AnimatedSidebarGroupContent>
-              <DestinationMenu destinations={groups.markets} />
+              <DestinationMenu
+                destinations={groups.markets}
+                activeIndex={location.pathname === "/app/crypto" ? 1 : undefined}
+              />
             </AnimatedSidebarGroupContent>
           </AnimatedSidebarGroup>
         </nav>
