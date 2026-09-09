@@ -1,6 +1,8 @@
 packages:
   - "apps/*"
   - "packages/*"
+overrides:
+  sharp: ">=0.35.4"
 allowBuilds:
   esbuild: true
   workerd: true
