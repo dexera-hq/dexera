@@ -25,9 +25,9 @@
     "@dexera/db": "workspace:*",
     "@dexera/localization": "workspace:*",
     "@hono/standard-validator": "^0.4.0",
-    "better-auth": "^1.7.2",
-    "hono": "4.13.5",
-    "zod": "^4.4.3"
+    "better-auth": "^1.7.4",
+    "hono": "4.13.7",
+    "zod": "^4.6.2"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "0.22.0",
