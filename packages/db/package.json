@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@dexera/contracts": "workspace:*",
-    "drizzle-orm": "0.45.2"
+    "drizzle-orm": "0.45.3"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20260831.1",
