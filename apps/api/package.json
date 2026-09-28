@@ -31,9 +31,9 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "0.22.0",
-    "@inlang/paraglide-js": "2.25.0",
+    "@inlang/paraglide-js": "2.25.4",
     "typescript": "7.0.2",
     "vitest": "4.1.11",
-    "wrangler": "4.127.0"
+    "wrangler": "4.139.0"
   }
 }
