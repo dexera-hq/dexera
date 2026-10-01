@@ -1,0 +1,99 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Dexera API",
+    "description": "Infrastructure foundation only. No trading, authentication, persistence, or provider integration is implemented.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": [
+          "infrastructure"
+        ],
+        "summary": "Confirms that this API process can answer HTTP requests.",
+        "operationId": "liveness",
+        "responses": {
+          "200": {
+            "description": "The API process is alive",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Canonical UUID for request correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": [
+          "infrastructure"
+        ],
+        "summary": "Confirms process readiness only: the foundation has no external dependencies.\nAdd explicit dependency checks when a database or provider becomes required.",
+        "operationId": "readiness",
+        "responses": {
+          "200": {
+            "description": "The API can serve requests; no external dependencies are configured",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Canonical UUID for request correlation"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "service"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "dexera-api"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "infrastructure",
+      "description": "Process health and readiness"
+    }
+  ]
+}

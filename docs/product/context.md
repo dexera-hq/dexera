@@ -1,0 +1,56 @@
+# Product context
+
+Owner: Dexera maintainers | Reviewed: 2026-10-01
+
+## Intended product
+
+Dexera combines crypto market analysis, real DEX trading, portfolio statistics, manual/code
+backtests, a strategy marketplace and contextual AI. V1 targets responsive web, including phone
+use, with spot and perpetual markets. Native mobile is later.
+
+The private beta is intended to include real market/limit/stop-loss/take-profit orders,
+wallet-linked strategies running with the app closed, and explicitly enabled autonomous AI.
+These are future product requirements, not capabilities of this repository scaffold.
+
+Charts include drawings, essential indicators and synchronized watchlists. Portfolio records
+combine connected wallets/DEXs with CSV and manual entries. Required initial statistics are
+P&L, win rate, equity evolution and drawdown; defaults for including simulations remain open.
+
+Backtests use one-minute historical candles with fees, perpetual funding and estimated
+slippage. Manual replay and coded strategies are in scope; Python is only a candidate.
+Strategy/result publication is free and immediate, with author-selected visible/copiable or
+use-only code. Paid strategy sales and creator subscriptions are later.
+
+Manual trading and charts are free in the product plan. 24/7 strategy automation and AI chat
+are subscription features. Trial credits, pricing, beta dates and cohort size are undecided.
+
+AI analysis must cite evidence and does not produce buy/sell signals in V1. User-directed order
+execution has per-order permission or explicitly enabled bounded autonomy. Amount/loss caps
+and stop controls apply to both AI modes and automated strategies. The implementation must
+keep these controls independent from model output and strategy code.
+
+## What this task decides
+
+The owner's request on 2026-10-01 selects **Rust** for backend work and **Next.js**, **Motion**
+and **beUI** for the frontend. It supersedes the older “stack open” wording in Notion for these
+choices. The repository establishes a runnable foundation and development feedback loops.
+No chart, account, wallet, market data, order, backtest or AI feature is implemented.
+
+## Sources read on 2026-10-01
+
+| Notion page                                                                                     | Use                                            |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| [Overview](https://app.notion.com/p/3ab4f197ad5d8008bbb6e0da6d376860)                           | Product vision and V1                          |
+| [Product](https://app.notion.com/p/3ab4f197ad5d8047bf52f0389c1eee68)                            | Confirmed requirements versus open ideas       |
+| [Engineering](https://app.notion.com/p/3ab4f197ad5d80c5b1eed3c1ad3c5021)                        | Constraints and domain ownership               |
+| [Architecture & Stack](https://app.notion.com/p/3ab4f197ad5d81e988a0e471ed874207)               | Small system and provider boundaries           |
+| [APIs & Domain Contracts](https://app.notion.com/p/3ab4f197ad5d810da8b1e13e242be511)            | Validation, versioning and ownership           |
+| [Market Data & Replay](https://app.notion.com/p/3ab4f197ad5d815287fbf9cf328ccc7a)               | Data provenance and reproducibility            |
+| [Testing & Quality](https://app.notion.com/p/3ab4f197ad5d81c19b94f9ddc8bce523)                  | Required future correctness/failure coverage   |
+| [Security, Reliability & Operations](https://app.notion.com/p/3ab4f197ad5d81eebe26e5e91c0e14d6) | Signing, isolation, recovery and release gates |
+| [Intelligence & AI Safety](https://app.notion.com/p/3ab4f197ad5d8139b440dc688598942a)           | Private context and execution boundaries       |
+| [Environments, CI/CD & GitHub](https://app.notion.com/p/3ab4f197ad5d81459fa2e73e92b2f9af)       | Reproducible builds and isolated environments  |
+
+Notion pages were marked unverified by Notion; their content supplies the project's requirements,
+not evidence of technical feasibility. Source pages were read without editing them.
+See [open decisions](../decisions/open.md) before adding infrastructure or product contracts.

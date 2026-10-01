@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, symlink } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  assertPortAvailable,
+  parsePort,
+  portsFor,
+  startService,
+  stopServices,
+  waitForHttp,
+} from "../../scripts/runtime.mjs";
+
+async function reservePort() {
+  const server = createServer();
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  return { server, port: server.address().port };
+}
+
+test("ports remain stable through a checkout symlink and accept explicit overrides", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "dexera-ports-"));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const alias = join(directory, "alias");
+  await symlink(process.cwd(), alias);
+  assert.deepEqual(portsFor(alias, {}), portsFor(process.cwd(), {}));
+  assert.deepEqual(portsFor(alias, { DEXERA_API_PORT: "42000", DEXERA_WEB_PORT: "42001" }), {
+    api: 42000,
+    web: 42001,
+  });
+  assert.throws(
+    () => portsFor(alias, { DEXERA_API_PORT: "42000", DEXERA_WEB_PORT: "42000" }),
+    /must differ/,
+  );
+  for (const value of ["0", "1023", "65536", "12x", "1.2", "", "-1"]) {
+    assert.throws(() => parsePort(value, "PORT"), /between 1024 and 65535/);
+  }
+});
+
+test("occupied ports fail without replacing the process that owns them", async (context) => {
+  const { server, port } = await reservePort();
+  context.after(() => new Promise((done) => server.close(done)));
+  await assert.rejects(assertPortAvailable(port), /is unavailable/);
+  assert.equal(server.listening, true);
+});
+
+test("startup fails promptly when a service exits", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "dexera-exit-"));
+  const service = startService("failing", process.execPath, ["-e", "process.exit(7)"], {
+    root: directory,
+    directory,
+    env: process.env,
+  });
+  context.after(async () => {
+    await stopServices([service]);
+    await rm(directory, { recursive: true, force: true });
+  });
+  const started = Date.now();
+  await assert.rejects(
+    waitForHttp("http://127.0.0.1:1", [service], { timeout: 5000 }),
+    /failing exited \(7\)/,
+  );
+  assert.ok(
+    Date.now() - started < 3000,
+    "Do not wait for the startup deadline after a child fails.",
+  );
+});
+
+test("cleanup stops the service and its descendant listener", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "dexera-cleanup-"));
+  const { server, port } = await reservePort();
+  await new Promise((done) => server.close(done));
+  const grandchild = `require('node:http').createServer((_, response) => response.end('ok')).listen(${port}, '127.0.0.1'); process.on('SIGTERM', () => {});`;
+  const parent = `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}], {stdio: 'inherit'}); setInterval(() => {}, 1000);`;
+  const service = startService("parent", process.execPath, ["-e", parent], {
+    root: directory,
+    directory,
+    env: process.env,
+  });
+  context.after(async () => {
+    await stopServices([service]);
+    await rm(directory, { recursive: true, force: true });
+  });
+  await waitForHttp(`http://127.0.0.1:${port}`, [service], { timeout: 5000 });
+  await stopServices([service]);
+  // A process group signal is asynchronous; wait for the socket to be released.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await assertPortAvailable(port);
+      break;
+    } catch (error) {
+      if (attempt === 20) throw error;
+      await delay(25);
+    }
+  }
+  assert.equal(service.exited, true);
+});

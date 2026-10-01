@@ -1,0 +1,5 @@
+node_modules/
+target/
+.next/
+.artifacts/
+pnpm-lock.yaml
