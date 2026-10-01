@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { checkDocs } from "../../scripts/check-docs.mjs";
+
+test("docs checker catches broken links, unreachable docs and stale review dates", () => {
+  const root = mkdtempSync(join(tmpdir(), "dexera-docs-"));
+  function put(file, content) {
+    const path = join(root, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `# Doc\nOwner: Maintainers | Reviewed: 2026-10-01\n${content}`);
+  }
+  try {
+    put(
+      "AGENTS.md",
+      "[readme](README.md) [architecture](ARCHITECTURE.md) [beui](apps/web/BEUI.md)",
+    );
+    put("README.md", "");
+    put("ARCHITECTURE.md", "");
+    put("apps/web/BEUI.md", "");
+    assert.deepEqual(checkDocs(root, new Date("2026-10-01")), []);
+    put("docs/orphan.md", "[missing](missing.md)");
+    assert(checkDocs(root, new Date("2026-10-01")).some((x) => x.includes("broken local link")));
+    assert(checkDocs(root, new Date("2026-10-01")).some((x) => x.includes("not reachable")));
+    assert(checkDocs(root, new Date("2027-02-01")).some((x) => x.includes("stale")));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,42 @@
+{
+  "name": "dexera",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.21.0",
+  "engines": {
+    "node": ">=24 <27",
+    "pnpm": "11.21.0"
+  },
+  "scripts": {
+    "setup": "pnpm install --frozen-lockfile && cargo fetch --locked && pnpm exec playwright install chromium",
+    "doctor": "node scripts/doctor.mjs",
+    "dev": "node scripts/dev.mjs",
+    "format": "biome check --write . && prettier --write '**/*.md' '.github/**/*.yml' 'pnpm-workspace.yaml' && cargo fmt --all",
+    "format:check": "biome check . && prettier --check '**/*.md' '.github/**/*.yml' 'pnpm-workspace.yaml' && cargo fmt --all -- --check",
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "contracts:generate": "node scripts/contracts.mjs --write",
+    "contracts:check": "node scripts/contracts.mjs",
+    "typecheck": "pnpm --filter @dexera/api-client typecheck && pnpm --filter @dexera/web typecheck",
+    "test:harness": "node --test tests/harness/*.test.mjs",
+    "test:client": "tsx --test packages/api-client/tests/*.test.ts",
+    "test:web": "pnpm --filter @dexera/web test",
+    "test:rust": "cargo test --workspace --locked",
+    "lint:rust": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "check": "pnpm format:check && pnpm check:architecture && pnpm check:docs && pnpm contracts:check && pnpm typecheck && pnpm test:harness && pnpm test:client && pnpm test:web && pnpm lint:rust && pnpm test:rust",
+    "build": "cargo build --workspace --locked && pnpm --filter @dexera/web build",
+    "smoke": "node scripts/smoke.mjs",
+    "verify": "pnpm check && pnpm build && pnpm smoke"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.15",
+    "@playwright/test": "1.63.0",
+    "@types/node": "24.19.0",
+    "openapi-typescript": "7.13.0",
+    "prettier": "3.9.9",
+    "shadcn": "4.21.0",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

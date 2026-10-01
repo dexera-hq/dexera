@@ -1,0 +1,125 @@
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { closeSync, mkdirSync, openSync, realpathSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+export function parsePort(value, name) {
+  if (!/^\d+$/.test(String(value)) || Number(value) < 1024 || Number(value) > 65535) {
+    throw new Error(`${name} must be an integer between 1024 and 65535.`);
+  }
+  return Number(value);
+}
+
+export function portsFor(root, env = process.env) {
+  const hash = createHash("sha256").update(realpathSync(root)).digest().readUInt32BE(0);
+  const base = 20000 + (hash % 15000) * 2;
+  const api = parsePort(env.DEXERA_API_PORT ?? base, "DEXERA_API_PORT");
+  const web = parsePort(env.DEXERA_WEB_PORT ?? base + 1, "DEXERA_WEB_PORT");
+  if (api === web) throw new Error("DEXERA_API_PORT and DEXERA_WEB_PORT must differ.");
+  return { api, web };
+}
+
+export async function assertPortAvailable(port) {
+  await new Promise((resolvePromise, reject) => {
+    const server = createServer();
+    server.once("error", (error) =>
+      reject(
+        new Error(
+          `Port ${port} is unavailable; stop its owner or set DEXERA_API_PORT/DEXERA_WEB_PORT.`,
+          { cause: error },
+        ),
+      ),
+    );
+    server.listen({ host: "127.0.0.1", port, exclusive: true }, () => server.close(resolvePromise));
+  });
+}
+
+export function artifactDirectory(root, kind, override) {
+  const directory = override
+    ? resolve(root, override)
+    : resolve(
+        root,
+        ".artifacts",
+        `${kind}-${new Date().toISOString().replaceAll(":", "-")}-${process.pid}`,
+      );
+  mkdirSync(directory, { recursive: true });
+  return directory;
+}
+
+export function writeMetadata(directory, metadata) {
+  writeFileSync(resolve(directory, "run.json"), `${JSON.stringify(metadata, null, 2)}\n`);
+}
+
+export function startService(name, command, args, { root, directory, env }) {
+  if (process.platform === "win32")
+    throw new Error("Local process management requires macOS or Linux.");
+  const log = resolve(directory, `${name}.log`);
+  const descriptor = openSync(log, "a");
+  let child;
+  try {
+    child = spawn(command, args, {
+      cwd: root,
+      env,
+      detached: true,
+      stdio: ["ignore", descriptor, descriptor],
+    });
+  } finally {
+    closeSync(descriptor);
+  }
+  const service = { name, child, log, command: [command, ...args], exited: false, failure: null };
+  service.done = new Promise((done) => {
+    child.once("error", (error) => {
+      service.failure = error;
+      service.exited = true;
+      done();
+    });
+    child.once("exit", (code, signal) => {
+      service.exited = true;
+      service.failure ??= new Error(`${name} exited (${signal ?? code}); see ${log}`);
+      done();
+    });
+  });
+  return service;
+}
+
+function signalGroup(service, signal) {
+  if (!service.child.pid) return;
+  try {
+    process.kill(-service.child.pid, signal);
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error;
+  }
+}
+
+export async function stopServices(services) {
+  for (const service of services) signalGroup(service, "SIGTERM");
+  await Promise.race([
+    Promise.all(services.map((service) => service.done)),
+    delay(2000, undefined, { ref: false }),
+  ]);
+  // Kill surviving descendants even when their direct parent already exited.
+  for (const service of services) signalGroup(service, "SIGKILL");
+  await Promise.all(services.map((service) => service.done));
+}
+
+export async function waitForHttp(url, services, { timeout = 180000, signal, validate } = {}) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    signal?.throwIfAborted();
+    const failed = services.find((service) => service.exited);
+    if (failed) throw failed.failure;
+    try {
+      const response = await fetch(url, {
+        signal: AbortSignal.any([AbortSignal.timeout(1000), ...(signal ? [signal] : [])]),
+      });
+      if (response.ok && (!validate || (await validate(response)))) return;
+      await response.body?.cancel();
+    } catch (error) {
+      if (signal?.aborted) throw error;
+    }
+    await delay(150, undefined, { signal });
+  }
+  throw new Error(`Timed out after ${timeout}ms waiting for ${url}; inspect service logs.`);
+}

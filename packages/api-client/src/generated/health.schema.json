@@ -1,0 +1,26 @@
+{
+  "$ref": "#/$defs/HealthResponse",
+  "$defs": {
+    "HealthResponse": {
+      "type": "object",
+      "required": [
+        "status",
+        "service"
+      ],
+      "properties": {
+        "service": {
+          "type": "string",
+          "enum": [
+            "dexera-api"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok"
+          ]
+        }
+      }
+    }
+  }
+}
