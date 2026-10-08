@@ -1,0 +1,65 @@
+# Cloudflare hosting, waitlist landing page and sign in
+
+Owner: Dexera maintainers | Reviewed: 2026-10-08
+
+## Objective
+
+From the owner's request on 2026-10-08: adopt Arc as the main UI library (agent skill in the
+repository, black and white theme, free Hugeicons), build a non-functional waitlist landing page
+over a background video that reverses smoothly at its end, build sign in and sign up with the Arc
+`login-centered` block and Resend email from `send.usedexera.com`, and host everything on
+Cloudflare with automatic redeployment when `main` changes.
+
+Out of scope: storing waitlist sign-ups, passkeys, single sign-on, legal pages and product features.
+
+## Decisions
+
+- Workers for both apps: OpenNext for Next, `workers-rs` for the Rust API, private service
+  binding, D1, Resend ([ADR 0003](../../decisions/0003-cloudflare-hosting.md)). Pages is not used
+  because Cloudflare's Next.js support targets Workers.
+- Arc first, Hugeicons, black and white tokens ([ADR 0004](../../decisions/0004-ui-library.md)).
+- Email codes and server sessions owned by Rust ([ADR 0005](../../decisions/0005-email-code-auth.md)).
+- The background is re-encoded as a forward-then-reversed clip so a native loop reverses with no
+  seeking; seeking backward in the browser stutters on inter-frame video.
+- Passkey and SSO buttons from the block are hidden rather than simulated.
+- The waitlist form validates and states plainly that nothing was saved.
+
+## Acceptance criteria
+
+- [x] Arc skill vendored in `.claude/skills/arc/`, MCP server in `.mcp.json`, registry configured.
+- [x] Landing page at `/` with the video background looping forward and backward, still image
+      under reduced motion, and a waitlist form that sends nothing.
+- [x] `/sign-in` sends a real code, verifies it, creates the account on first use, sets an
+      HttpOnly session cookie, recognizes the session on reload and signs out.
+- [x] Failure paths: wrong code, attempt limit, resend cooldown and hourly limits, delivery
+      failure, storage outage, missing configuration, cross-site requests.
+- [x] Both Workers build for Cloudflare; the web Worker reaches the API through the binding on
+      workerd locally.
+- [x] Deploy workflow and script: D1, migrations, secrets, both Workers, live readiness check.
+- [ ] First production deployment passes its post-deploy check (needs the four GitHub
+      repository secrets listed in [deployment](../../engineering/deployment.md)).
+- [ ] A real code is delivered through Resend to an inbox.
+
+## Validation record
+
+Local, macOS, 2026-10-08:
+
+- `pnpm check`: passed (formatting, boundaries, docs, contracts, types, harness, client, web,
+  Clippy native and wasm, Rust tests).
+- `pnpm build` and `pnpm smoke`: 18 browser tests passed on desktop and reduced-motion phone.
+- The built OpenNext web Worker and the API Worker ran together under `wrangler dev`: health,
+  code request, verification, `__Host-` cookie flags, session lookup, sign out, the scheduled
+  cleanup handler and media delivery all behaved as expected.
+- `wrangler deploy --dry-run` succeeded for both Workers (web about 1.3 MB gzip, API about
+  272 KB gzip).
+- The ping-pong video was checked frame by frame at the turn and in the browser:
+  `currentTime` wraps from about 11.5 s to 0 with `loop` and no seek.
+
+No remote CI run, deployment or real email delivery has been observed yet.
+
+## Remaining work and risks
+
+- Add the repository secrets, merge, and confirm the Deploy workflow's check.
+- If `usedexera.com` already has an apex DNS record, the custom domain attach will conflict.
+- Sign-ups are open to any address; accounts have no entitlements yet.
+- Follow-ups are tracked in [technical debt](../tech-debt.md).

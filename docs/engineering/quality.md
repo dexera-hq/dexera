@@ -1,23 +1,24 @@
 # Quality status
 
-Owner: Dexera maintainers | Reviewed: 2026-10-01
+Owner: Dexera maintainers | Reviewed: 2026-10-08
 
-This document distinguishes checks provided by the foundation from future product evidence.
-See the [completed foundation plan](../plans/completed/repository-foundation.md) for the commands
-and results verified locally on 2026-10-01. The full `pnpm verify` sequence passed, including
-35 tests across the harness, client, proxy, Rust service and browsers.
+This document distinguishes current evidence from future product evidence. The commands and
+results for the Cloudflare, landing page and sign in work are recorded in
+[its plan](../plans/active/cloudflare-landing-auth.md).
 
-| Area            | Current coverage                                                    | Next evidence needed                                       |
-| --------------- | ------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Reproducibility | Runtime pins, lockfiles, frozen install, common scripts             | Remote CI and branch protection after push                 |
-| Architecture    | Resolved frontend/package import boundaries and negative tests      | Domain/crate constraints with first product modules        |
-| API             | Health HTTP tests, config validation, request IDs, JSON log privacy | Auth, semantics, persistence and provider failure tests    |
-| Contracts       | Rust -> OpenAPI -> TS/schema drift check, response validation       | Released API compatibility baseline                        |
-| UI              | Built desktop/mobile health smoke and error paths                   | Product flow, accessibility audit and measured performance |
-| Runtime         | Isolated ports, busy-port refusal, logs, process cleanup            | Real provider/background-job lifecycle                     |
-| Knowledge       | Indexed docs, links, ownership, review age, maintenance guide       | Human/agent semantic review against behavior               |
-| Product         | Requirements and open decisions recorded                            | All product behavior remains unimplemented                 |
+| Area            | Current coverage                                                               | Next evidence needed                         |
+| --------------- | ------------------------------------------------------------------------------ | -------------------------------------------- |
+| Reproducibility | Runtime pins, lockfiles, frozen install, wasm target, pinned worker-build      | Remote CI and branch protection              |
+| Architecture    | Resolved frontend/package import boundaries and negative tests                 | Domain/crate constraints as modules grow     |
+| API             | Auth flows, limits, expiry, outages and config tests; request IDs; log privacy | D1 adapter tests beyond the local smoke path |
+| Contracts       | Rust -> OpenAPI -> TS/standalone validators drift check                        | Released API compatibility baseline          |
+| UI              | Desktop and reduced-motion phone smoke for landing, sign in and status         | Accessibility audit and measured performance |
+| Runtime         | Local Workers with D1, isolated ports, logs, process cleanup                   | Remote deployment and post-deploy evidence   |
+| Delivery        | Deploy script unit tests and dry-run bundles                                   | A first successful production deploy         |
+| Knowledge       | Indexed docs, links, ownership, review age, maintenance guide                  | Human/agent semantic review against behavior |
+| Product         | Waitlist page (stores nothing) and accounts without entitlements               | Trading, portfolio, backtest and AI features |
 
+Real Resend delivery and the production D1 have not been exercised from this repository yet.
 Future tests should target financial arithmetic/state transitions, owner isolation, no duplicate
 orders, deterministic replay, no future-data leakage, sandboxing and failure recovery according
 to [the product sources](../product/context.md). Do not add passing placeholder tests for these.

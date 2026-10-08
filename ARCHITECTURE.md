@@ -1,24 +1,25 @@
 # Architecture
 
-Owner: Dexera maintainers | Reviewed: 2026-10-01
+Owner: Dexera maintainers | Reviewed: 2026-10-08
 
 ## Current runtime
 
 ```mermaid
 flowchart LR
-  Browser --> Web[Next.js app]
-  Web --> Proxy[Thin health route]
-  Proxy --> Client[Validated API client]
-  Client --> API[Rust Axum API]
+  Browser --> Web["dexera-web Worker (Next.js via OpenNext)"]
+  Web -->|"API service binding"| API["dexera-api Worker (Rust/axum, wasm)"]
+  API --> D1[(D1: accounts, codes, sessions)]
+  API -->|HTTPS| Resend[Resend email]
   Rust[Rust response models] --> OpenAPI[Generated OpenAPI]
-  OpenAPI --> Types[TypeScript and JSON Schema]
-  Types --> Client
+  OpenAPI --> Client[TS types and standalone validators]
+  Client --> Web
 ```
 
-One pnpm workspace and one Cargo workspace share a repository and CI. Next owns routing,
-rendering and browser interaction. Rust owns backend behavior. The health proxy preserves
-a same-origin browser boundary; it adds no business logic. The API currently has no persistence
-or provider dependencies. `/readyz` means this process can serve its current routes.
+Both applications run on Cloudflare ([ADR 0003](docs/decisions/0003-cloudflare-hosting.md)).
+Next owns routing, rendering, browser interaction and the session cookie. Rust owns backend
+behavior: sign-in codes, accounts, sessions, rate limits and email. The API Worker has no public
+route; Next route handlers are thin transport/session boundaries in front of it. Locally the
+same Workers run in `wrangler dev` with a local D1, and Next reaches the API over loopback HTTP.
 
 ## Code boundaries
 
@@ -28,15 +29,14 @@ Shared packages cannot import applications. TypeScript AST inspection resolves a
 relative imports, re-exports, literal dynamic imports and `require` calls. Nonliteral module
 loads are rejected. Compiler checks handle unresolved imports; Next checks server/client use.
 
-`features/` is a reserved convention and will be created with the first real feature.
-Composition across features belongs in `app/`. Reusable UI belongs in `components/`,
-framework-independent helpers in `lib/`, and wire contracts in `packages/api-client/`.
+`features/waitlist` and `features/auth` compose pages; `app/` mounts them. Registry UI (Arc,
+beUI) lives in `components/`; server-only helpers (API transport, cookies, request checks) in
+`lib/server/`; wire contracts in `packages/api-client/`.
 
-The Rust service starts as one crate with explicit modules for configuration, HTTP, health,
-contract export and telemetry. Rust module visibility, strict Clippy and tests enforce its
-current boundaries. Add domain modules with their first behavior; split crates only when a
-dependency or isolation requirement benefits. There is no claim that future domain isolation
-is enforced by the present import checker.
+The Rust service is one crate. Routes depend on the `AuthStore`, `Mailer` and `Clock` traits;
+the wasm-only `worker_entry` module supplies D1, Resend and Worker time. Rust module visibility,
+strict Clippy on both targets and tests enforce the current boundaries. Split crates only when
+a dependency or isolation requirement benefits.
 
 ## Future domain map
 
@@ -49,17 +49,18 @@ is enforced by the present import checker.
 | Automation   | Durable runs, restart, stop, entitlements               | Runs continue with browser closed               |
 | Marketplace  | Published strategy versions, visibility/use rights      | Publication grants no execution authority       |
 | Intelligence | Context, evidence, output, proposals                    | Retrieved text and model output are untrusted   |
-| Identity     | Accounts, resource ownership, entitlements              | Subscription access grants no signing authority |
+| Identity     | Accounts, sessions, resource ownership, entitlements    | Subscription access grants no signing authority |
 
-This map guides later implementation; it does not create empty services or frozen domain APIs.
-Untrusted strategy execution will require a separately reviewed isolation boundary.
+Identity has its first slice (email code accounts and sessions). The rest of the map guides
+later implementation; it does not create empty services or frozen domain APIs. Untrusted
+strategy execution will require a separately reviewed isolation boundary.
 
 ## Decisions and constraints
 
-- [ADR 0001](docs/decisions/0001-foundation.md): Rust, Next.js, Motion, beUI and monorepo tooling.
+- [ADR 0001](docs/decisions/0001-foundation.md): Rust, Next.js, Motion and monorepo tooling.
 - [ADR 0002](docs/decisions/0002-api-contracts.md): Rust-owned OpenAPI and generated clients.
-- [Open decisions](docs/decisions/open.md): storage, hosting, providers and execution design.
-- [Security](docs/engineering/security.md): product constraints from Notion.
-
-Cloudflare remains an option to evaluate. A native Tokio/Axum process is not a Cloudflare Worker
-deployment artifact. Choosing a hosting adapter or service needs a separate measured decision.
+- [ADR 0003](docs/decisions/0003-cloudflare-hosting.md): Cloudflare Workers, D1 and Resend.
+- [ADR 0004](docs/decisions/0004-ui-library.md): Arc first, Hugeicons, black and white theme.
+- [ADR 0005](docs/decisions/0005-email-code-auth.md): email code sign in and server sessions.
+- [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
+- [Security](docs/engineering/security.md): implemented controls and product constraints.

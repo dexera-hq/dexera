@@ -1,0 +1,25 @@
+# ADR 0005: Email code sign in with server sessions
+
+Owner: Dexera maintainers | Reviewed: 2026-10-08
+
+Status: accepted on 2026-10-08 for the first sign in and sign up page.
+
+## Decision
+
+People sign in or sign up with a six digit code emailed through Resend. The first verified
+code for a new address creates the account. The Rust API owns codes, accounts and sessions in
+D1; Next route handlers only validate shape, check the request origin and set the cookie.
+
+- Codes: CSPRNG, ten minute expiry, five attempts, single use, newest code only. Stored as an
+  HMAC-SHA-256 digest bound to the code id and address, keyed by `AUTH_SECRET`.
+- Limits: a 30 second resend cooldown, five codes per address and twenty per client IP per hour.
+  The client IP comes from Cloudflare's `cf-connecting-ip` and is stored only as a keyed digest.
+- Sessions: 256 bit random tokens, stored as SHA-256 digests, valid for 30 days, revocable.
+  The browser holds the token only in an `__Host-` cookie that is HttpOnly, Secure and SameSite=Lax.
+- Passkeys and single sign-on are hidden in the login block until WebAuthn and OAuth exist.
+
+## Consequences
+
+Anyone with an inbox can create an account; accounts have no entitlements yet. Errors are
+generic enough to avoid confirming whether an address has an account. Rate limits live in D1;
+Cloudflare WAF rate limiting can be added at the edge if abuse appears.

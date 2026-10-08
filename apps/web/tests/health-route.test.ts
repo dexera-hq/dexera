@@ -44,7 +44,7 @@ async function assertUnavailable(response: Response) {
   assert.deepEqual(await response.json(), { status: "unavailable" });
 }
 
-test("health route returns the validated upstream response without caching", async (context) => {
+test("health route returns the validated readiness response without caching", async (context) => {
   const payload = { status: "ok", service: "dexera-api" };
   const { requests } = await upstream(context, payload);
 
@@ -53,7 +53,7 @@ test("health route returns the validated upstream response without caching", asy
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.deepEqual(await response.json(), payload);
-  assert.deepEqual(requests, ["GET /healthz"]);
+  assert.deepEqual(requests, ["GET /readyz"]);
 });
 
 test("health route converts a malformed upstream 200 into a sanitized 503", async (context) => {

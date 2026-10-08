@@ -37,15 +37,27 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
+            ~/.cargo/bin/worker-build
+            ~/.cargo/bin/worker-codegen
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
             target
-          key: rust-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          key: rust-wasm-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
       - name: Install locked dependencies
         run: |
           pnpm install --frozen-lockfile
           cargo fetch --locked
+          cargo install --locked worker-build@0.8.7
           pnpm exec playwright install --with-deps chromium
       - name: Verify
         run: pnpm verify
+      - name: Check Cloudflare bundles
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          pnpm --filter @dexera/web build:cloudflare
+          (cd apps/web && ../../node_modules/.bin/wrangler deploy --dry-run --outdir "$RUNNER_TEMP/web-bundle")
+          (cd apps/api && ../../node_modules/.bin/wrangler deploy --dry-run --outdir "$RUNNER_TEMP/api-bundle")
       - name: Retain diagnostics
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

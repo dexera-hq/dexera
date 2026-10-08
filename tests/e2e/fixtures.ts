@@ -1,0 +1,76 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { test as base, expect, type Page } from "@playwright/test";
+
+export { expect };
+
+export const test = base.extend<{ browserDiagnostics: undefined }>({
+  browserDiagnostics: [
+    async ({ page }, use, testInfo) => {
+      const consoleEntries: string[] = [];
+      const errors: string[] = [];
+      const failedRequests: string[] = [];
+      page.on("console", (entry) => consoleEntries.push(`[${entry.type()}] ${entry.text()}`));
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("requestfailed", (request) => {
+        const failure = request.failure()?.errorText ?? "";
+        // Media downloads and link prefetches are cancelled when a test ends or navigates.
+        const cancelled =
+          failure.includes("ERR_ABORTED") &&
+          (request.resourceType() === "media" || new URL(request.url()).searchParams.has("_rsc"));
+        if (cancelled) return;
+        failedRequests.push(`${request.method()} ${request.url()}: ${failure}`);
+      });
+      await use(undefined);
+      await testInfo.attach("browser-diagnostics", {
+        body: JSON.stringify(
+          { console: consoleEntries, pageErrors: errors, failedRequests },
+          null,
+          2,
+        ),
+        contentType: "application/json",
+      });
+      expect(errors, "No uncaught browser errors").toEqual([]);
+      expect(failedRequests, "No failed network requests").toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+function loggedCodes(email: string): string[] {
+  const directory = process.env.DEXERA_ARTIFACT_DIR;
+  if (!directory) throw new Error("DEXERA_ARTIFACT_DIR is not set");
+  return readFileSync(resolve(directory, "api.log"), "utf8")
+    .split("\n")
+    .filter((line) => line.includes('"local_sign_in_code"') && line.includes(`"to":"${email}"`))
+    .map((line) => /"code":"(\d{6})"/.exec(line)?.[1])
+    .filter((code): code is string => Boolean(code));
+}
+
+/** Codes the local API logged for an address (EMAIL_DELIVERY=log). */
+export function codeCount(email: string): number {
+  return loggedCodes(email).length;
+}
+
+/** Waits for the newest code the local API logged for an address. */
+export async function latestCode(email: string, after = 0): Promise<string> {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const codes = loggedCodes(email);
+    const code = codes[codes.length - 1];
+    if (codes.length > after && code) return code;
+    await new Promise((done) => setTimeout(done, 200));
+  }
+  throw new Error(`No sign-in code was logged for ${email}`);
+}
+
+/** Controlled fields reset when React hydrates, so wait before typing. */
+export async function hydrated(page: Page) {
+  await page.waitForFunction(() =>
+    Object.keys(document.querySelector("button") ?? {}).some((key) => key.startsWith("__react")),
+  );
+}
+
+export async function fitsViewport(page: Page) {
+  return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+}

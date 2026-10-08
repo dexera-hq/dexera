@@ -9,7 +9,7 @@
     "pnpm": "11.21.0"
   },
   "scripts": {
-    "setup": "pnpm install --frozen-lockfile && cargo fetch --locked && pnpm exec playwright install chromium",
+    "setup": "pnpm install --frozen-lockfile && cargo fetch --locked && cargo install --locked worker-build@0.8.7 && pnpm exec playwright install chromium",
     "doctor": "node scripts/doctor.mjs",
     "dev": "node scripts/dev.mjs",
     "format": "biome check --write . && prettier --write '**/*.md' '.github/**/*.yml' 'pnpm-workspace.yaml' && cargo fmt --all",
@@ -23,9 +23,10 @@
     "test:client": "tsx --test packages/api-client/tests/*.test.ts",
     "test:web": "pnpm --filter @dexera/web test",
     "test:rust": "cargo test --workspace --locked",
-    "lint:rust": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "lint:rust": "cargo clippy --workspace --all-targets --locked -- -D warnings && cargo clippy -p dexera-api --lib --target wasm32-unknown-unknown --locked -- -D warnings",
     "check": "pnpm format:check && pnpm check:architecture && pnpm check:docs && pnpm contracts:check && pnpm typecheck && pnpm test:harness && pnpm test:client && pnpm test:web && pnpm lint:rust && pnpm test:rust",
-    "build": "cargo build --workspace --locked && pnpm --filter @dexera/web build",
+    "build": "cargo build --workspace --locked && pnpm build:api && pnpm --filter @dexera/web build",
+    "build:api": "cd apps/api && worker-build --release",
     "smoke": "node scripts/smoke.mjs",
     "verify": "pnpm check && pnpm build && pnpm smoke"
   },
@@ -33,10 +34,12 @@
     "@biomejs/biome": "2.5.15",
     "@playwright/test": "1.63.0",
     "@types/node": "24.19.0",
+    "ajv": "8.20.0",
     "openapi-typescript": "7.13.0",
     "prettier": "3.9.9",
     "shadcn": "4.21.0",
     "tsx": "4.23.15",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "wrangler": "4.148.0"
   }
 }

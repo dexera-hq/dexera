@@ -1,0 +1,24 @@
+/* Dexera theme on Arc tokens: pure black and white in dark mode, neutral accent.
+   Loaded after foundation.css so these values win at equal specificity. */
+:root[data-theme="dark"] {
+  --background: oklch(0% 0 0);
+  --surface: oklch(10.5% 0 0);
+  --surface-raised: oklch(13.5% 0 0);
+  --surface-muted: oklch(17% 0 0);
+  --foreground: oklch(100% 0 0);
+  --text-secondary: oklch(78% 0 0);
+  --text-muted: oklch(64% 0 0);
+  --border: oklch(23% 0 0);
+  --border-subtle: oklch(17% 0 0);
+  --border-strong: oklch(36% 0 0);
+}
+
+:root[data-theme="dark"][data-accent="neutral"] {
+  --accent: oklch(100% 0 0);
+  --accent-strong: oklch(100% 0 0);
+  --accent-subtle: oklch(100% 0 0 / 0.12);
+  --accent-foreground: oklch(0% 0 0);
+  --control-on: oklch(100% 0 0);
+  --control-glyph: oklch(0% 0 0);
+  --control-thumb-on: oklch(0% 0 0);
+}

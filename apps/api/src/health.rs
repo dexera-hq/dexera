@@ -1,6 +1,8 @@
-use axum::Json;
+use axum::{Json, extract::State, http::StatusCode};
 use serde::Serialize;
 use utoipa::ToSchema;
+
+use crate::AppState;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct HealthResponse {
@@ -14,6 +16,8 @@ pub struct HealthResponse {
 enum HealthStatus {
     #[serde(rename = "ok")]
     Ok,
+    #[serde(rename = "unavailable")]
+    Unavailable,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -22,42 +26,60 @@ enum ApiService {
     DexeraApi,
 }
 
-fn healthy() -> Json<HealthResponse> {
+fn health(status: HealthStatus) -> Json<HealthResponse> {
     Json(HealthResponse {
-        status: HealthStatus::Ok,
+        status,
         service: ApiService::DexeraApi,
     })
 }
 
-/// Confirms that this API process can answer HTTP requests.
+/// Confirms that this API can answer HTTP requests. It checks no dependencies.
 #[utoipa::path(
     get,
     path = "/healthz",
     tag = "infrastructure",
     responses((
         status = 200,
-        description = "The API process is alive",
+        description = "The API is alive",
         body = HealthResponse,
         headers(("x-request-id" = String, description = "Canonical UUID for request correlation"))
     ))
 )]
 pub async fn liveness() -> Json<HealthResponse> {
-    healthy()
+    health(HealthStatus::Ok)
 }
 
-/// Confirms process readiness only: the foundation has no external dependencies.
-/// Add explicit dependency checks when a database or provider becomes required.
+/// Confirms that auth configuration is valid and the database answers a query.
 #[utoipa::path(
     get,
     path = "/readyz",
     tag = "infrastructure",
-    responses((
-        status = 200,
-        description = "The API can serve requests; no external dependencies are configured",
-        body = HealthResponse,
-        headers(("x-request-id" = String, description = "Canonical UUID for request correlation"))
-    ))
+    responses(
+        (
+            status = 200,
+            description = "Configuration is valid and the database is reachable",
+            body = HealthResponse,
+            headers(("x-request-id" = String, description = "Canonical UUID for request correlation"))
+        ),
+        (
+            status = 503,
+            description = "Configuration is missing or the database is unreachable",
+            body = HealthResponse
+        )
+    )
 )]
-pub async fn readiness() -> Json<HealthResponse> {
-    healthy()
+pub async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<HealthResponse>) {
+    let ready = match state.services() {
+        Ok(services) => services.store.ping().await.is_ok(),
+        Err(_) => false,
+    };
+    if ready {
+        (StatusCode::OK, health(HealthStatus::Ok))
+    } else {
+        tracing::warn!("api_not_ready");
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            health(HealthStatus::Unavailable),
+        )
+    }
 }

@@ -1,0 +1,19 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Next.js on Cloudflare Workers through OpenNext. Built by `pnpm --filter @dexera/web build:cloudflare`.
+  "name": "dexera-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "usedexera.com", "custom_domain": true }],
+  "services": [
+    // OpenNext uses a self reference for internal revalidation requests.
+    { "binding": "WORKER_SELF_REFERENCE", "service": "dexera-web" },
+    // Private Rust API; it has no public route.
+    { "binding": "API", "service": "dexera-api" }
+  ]
+}

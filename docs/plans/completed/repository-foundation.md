@@ -29,7 +29,7 @@ Notion requirements into versioned context. Keep all business functionality for 
 Use one Rust crate until real domains justify more structure. Keep native Axum portable without
 claiming Cloudflare compatibility. Use a real health path for end-to-end infrastructure evidence.
 The beUI CLI hit a public shadcn endpoint 403; exact official registry source was imported and
-recorded in [the provenance file](../../../apps/web/BEUI.md).
+recorded in the beUI provenance file, now [UI sources](../../../apps/web/UI-SOURCES.md).
 
 ## Validation record
 

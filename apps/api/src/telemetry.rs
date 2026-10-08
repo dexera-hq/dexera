@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use axum::{
     extract::{MatchedPath, Request},
     http::{HeaderMap, HeaderValue},
@@ -8,6 +6,7 @@ use axum::{
 };
 use tracing::Instrument;
 use uuid::Uuid;
+use web_time::Instant;
 
 pub const REQUEST_ID_HEADER: &str = "x-request-id";
 
@@ -15,15 +14,50 @@ pub const REQUEST_ID_HEADER: &str = "x-request-id";
 #[derive(Debug, Clone, Copy)]
 pub struct RequestId(pub Uuid);
 
-pub fn init() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    tracing_subscriber::fmt()
-        .json()
-        .with_max_level(tracing::Level::INFO)
-        .with_target(false)
-        .with_current_span(true)
-        .with_span_list(false)
-        .with_writer(std::io::stderr)
-        .try_init()
+/// Installs JSON logging once per Worker isolate. Cloudflare adds timestamps, and
+/// `SystemTime` is unavailable in wasm, so events carry no time field.
+#[cfg(target_arch = "wasm32")]
+pub fn init_worker() {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        let _ = tracing_subscriber::fmt()
+            .json()
+            .without_time()
+            .with_max_level(tracing::Level::INFO)
+            .with_target(false)
+            .with_current_span(true)
+            .with_span_list(false)
+            .with_writer(ConsoleWriter::default)
+            .try_init();
+    });
+}
+
+/// Buffers one formatted event and hands it to `console.log` when dropped.
+#[cfg(target_arch = "wasm32")]
+#[derive(Default)]
+struct ConsoleWriter(Vec<u8>);
+
+#[cfg(target_arch = "wasm32")]
+impl std::io::Write for ConsoleWriter {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for ConsoleWriter {
+    fn drop(&mut self) {
+        let line = String::from_utf8_lossy(&self.0);
+        let line = line.trim_end();
+        if !line.is_empty() {
+            worker::console_log!("{line}");
+        }
+    }
 }
 
 pub async fn request_context(mut request: Request, next: Next) -> Response {

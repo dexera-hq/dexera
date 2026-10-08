@@ -1,43 +1,89 @@
-use std::{env, error::Error, fmt, net::IpAddr, net::SocketAddr};
+use std::{error::Error, fmt};
 
-/// Bind configuration only. External service configuration belongs to its future adapter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ApiConfig {
-    pub host: IpAddr,
-    pub port: u16,
-}
+/// Key for code, client and other keyed digests. Never logged or serialized.
+#[derive(Clone)]
+pub struct AuthSecret(Vec<u8>);
 
-impl ApiConfig {
-    pub fn from_env() -> Result<Self, ConfigError> {
-        let host = read_variable("DEXERA_API_HOST")?;
-        let port = read_variable("DEXERA_API_PORT")?;
-        Self::from_values(host.as_deref(), port.as_deref())
+impl AuthSecret {
+    const MIN_BYTES: usize = 32;
+
+    pub fn parse(value: Option<&str>) -> Result<Self, ConfigError> {
+        let value = value.ok_or(ConfigError("AUTH_SECRET is not configured"))?;
+        if value.len() < Self::MIN_BYTES {
+            return Err(ConfigError("AUTH_SECRET must contain at least 32 bytes"));
+        }
+        Ok(Self(value.as_bytes().to_vec()))
     }
 
-    /// Parse explicit inputs without changing the process environment.
-    pub fn from_values(host: Option<&str>, port: Option<&str>) -> Result<Self, ConfigError> {
-        let host = host
-            .unwrap_or("127.0.0.1")
-            .parse()
-            .map_err(|_| ConfigError("DEXERA_API_HOST must be an IPv4 or IPv6 address"))?;
-        let port = port
-            .unwrap_or("4000")
-            .parse::<u16>()
-            .ok()
-            .filter(|port| *port != 0)
-            .ok_or(ConfigError(
-                "DEXERA_API_PORT must be an integer from 1 to 65535",
-            ))?;
-        Ok(Self { host, port })
-    }
-
-    pub fn socket_addr(self) -> SocketAddr {
-        SocketAddr::new(self.host, self.port)
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        &self.0
     }
 }
 
+impl fmt::Debug for AuthSecret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("AuthSecret(<redacted>)")
+    }
+}
+
+/// How sign-in codes leave the API.
+#[derive(Clone, PartialEq, Eq)]
+pub enum EmailDelivery {
+    /// Resend's HTTP API. `from` must use the verified sending domain.
+    Resend { api_key: String, from: String },
+    /// Writes codes to the local log. Accepted only when the environment is `local`.
+    Log,
+}
+
+impl fmt::Debug for EmailDelivery {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Resend { from, .. } => formatter
+                .debug_struct("Resend")
+                .field("from", from)
+                .finish_non_exhaustive(),
+            Self::Log => formatter.write_str("Log"),
+        }
+    }
+}
+
+/// Raw configuration values as read from Worker variables and secrets.
+#[derive(Default)]
+pub struct DeliveryValues<'a> {
+    pub mode: Option<&'a str>,
+    pub environment: Option<&'a str>,
+    pub resend_api_key: Option<&'a str>,
+    pub from: Option<&'a str>,
+}
+
+impl EmailDelivery {
+    pub fn parse(values: DeliveryValues<'_>) -> Result<Self, ConfigError> {
+        match values.mode {
+            Some("resend") => {
+                let api_key = values
+                    .resend_api_key
+                    .filter(|key| key.starts_with("re_"))
+                    .ok_or(ConfigError("RESEND_API_KEY is not configured"))?;
+                let from = values
+                    .from
+                    .filter(|from| from.contains('@') && !from.contains(['\r', '\n']))
+                    .ok_or(ConfigError("EMAIL_FROM must be a sender address"))?;
+                Ok(Self::Resend {
+                    api_key: api_key.to_owned(),
+                    from: from.to_owned(),
+                })
+            }
+            Some("log") if values.environment == Some("local") => Ok(Self::Log),
+            Some("log") => Err(ConfigError(
+                "EMAIL_DELIVERY=log is only allowed when DEXERA_ENVIRONMENT=local",
+            )),
+            _ => Err(ConfigError("EMAIL_DELIVERY must be resend or log")),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ConfigError(&'static str);
+pub struct ConfigError(pub &'static str);
 
 impl fmt::Display for ConfigError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -46,13 +92,3 @@ impl fmt::Display for ConfigError {
 }
 
 impl Error for ConfigError {}
-
-fn read_variable(name: &'static str) -> Result<Option<String>, ConfigError> {
-    match env::var(name) {
-        Ok(value) => Ok(Some(value)),
-        Err(env::VarError::NotPresent) => Ok(None),
-        Err(env::VarError::NotUnicode(_)) => Err(ConfigError(
-            "API environment variables must contain valid Unicode",
-        )),
-    }
-}

@@ -12,3 +12,11 @@ test-results/
 !.env.example
 .DS_Store
 coverage/
+
+# Cloudflare build output and local state
+.open-next/
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+apps/api/build/
+apps/api/.wrangler-deploy.json

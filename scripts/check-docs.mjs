@@ -11,7 +11,7 @@ function markdownFiles(directory) {
 }
 
 export function checkDocs(root, now = new Date()) {
-  const files = ["README.md", "AGENTS.md", "ARCHITECTURE.md", "apps/web/BEUI.md"]
+  const files = ["README.md", "AGENTS.md", "ARCHITECTURE.md", "apps/web/UI-SOURCES.md"]
     .map((file) => resolve(root, file))
     .concat(markdownFiles(resolve(root, "docs")));
   const errors = [];

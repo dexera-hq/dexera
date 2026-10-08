@@ -1,5 +1,6 @@
 import { getHealth } from "@dexera/api-client";
 import { NextResponse } from "next/server";
+import { apiTransport } from "@/lib/server/api";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -8,10 +9,12 @@ const headers = { "Cache-Control": "no-store" };
 
 export async function GET() {
   try {
-    const baseUrl = process.env.DEXERA_API_ORIGIN;
-    if (!baseUrl) throw new Error("API origin is not configured");
-
-    const health = await getHealth({ baseUrl, signal: AbortSignal.timeout(3000) });
+    // Readiness covers auth configuration and D1, so deploy checks prove more than liveness.
+    const health = await getHealth({
+      ...(await apiTransport()),
+      path: "/readyz",
+      signal: AbortSignal.timeout(3000),
+    });
     return NextResponse.json(health, { headers });
   } catch {
     console.error(

@@ -1,8 +1,10 @@
 # ADR 0001: Repository foundation
 
-Owner: Dexera maintainers | Reviewed: 2026-10-01
+Owner: Dexera maintainers | Reviewed: 2026-10-08
 
-Status: accepted for this scaffold by the repository setup request.
+Status: accepted for this scaffold by the repository setup request. The native Axum/Tokio
+process is superseded by [ADR 0003](0003-cloudflare-hosting.md) and the beUI default by
+[ADR 0004](0004-ui-library.md).
 
 ## Decision
 

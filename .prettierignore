@@ -3,3 +3,7 @@ target/
 .next/
 .artifacts/
 pnpm-lock.yaml
+.open-next/
+.wrangler/
+apps/api/build/
+.claude/skills/

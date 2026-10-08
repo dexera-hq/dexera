@@ -5,7 +5,7 @@ use std::{
 };
 
 use axum::{body::Body, http::Request};
-use dexera_api::{router, telemetry::REQUEST_ID_HEADER};
+use dexera_api::{AppState, router, telemetry::REQUEST_ID_HEADER};
 use serde_json::Value;
 use tower::ServiceExt;
 use tracing::instrument::WithSubscriber;
@@ -34,7 +34,7 @@ async fn request_logs_exclude_paths_queries_headers_and_payloads() {
         .with_span_list(false)
         .with_writer(move || writer.clone())
         .finish();
-    let response = router()
+    let response = router(AppState::unconfigured())
         .oneshot(
             Request::post("/private-path?token=private-query")
                 .header("authorization", "Bearer private-header")

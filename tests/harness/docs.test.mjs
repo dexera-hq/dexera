@@ -15,11 +15,11 @@ test("docs checker catches broken links, unreachable docs and stale review dates
   try {
     put(
       "AGENTS.md",
-      "[readme](README.md) [architecture](ARCHITECTURE.md) [beui](apps/web/BEUI.md)",
+      "[readme](README.md) [architecture](ARCHITECTURE.md) [ui](apps/web/UI-SOURCES.md)",
     );
     put("README.md", "");
     put("ARCHITECTURE.md", "");
-    put("apps/web/BEUI.md", "");
+    put("apps/web/UI-SOURCES.md", "");
     assert.deepEqual(checkDocs(root, new Date("2026-10-01")), []);
     put("docs/orphan.md", "[missing](missing.md)");
     assert(checkDocs(root, new Date("2026-10-01")).some((x) => x.includes("broken local link")));

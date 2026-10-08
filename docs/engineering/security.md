@@ -1,9 +1,23 @@
 # Security and release boundaries
 
-Owner: Dexera maintainers | Reviewed: 2026-10-01
+Owner: Dexera maintainers | Reviewed: 2026-10-08
 
-The current stack uses synthetic health responses, loopback servers and no external credentials.
-It has no account, transaction, wallet, signing or strategy execution capability.
+The stack has email code sign in and server sessions ([ADR 0005](../decisions/0005-email-code-auth.md)).
+It has no transaction, wallet, signing or strategy execution capability, and accounts carry no
+entitlements.
+
+## Implemented controls
+
+- The Rust API Worker has no public route; only the web Worker's service binding reaches it.
+- Codes, client IPs and session tokens are stored only as digests. Codes are single use,
+  expire in ten minutes, allow five attempts and are rate limited per address and per client.
+- The session token lives only in an `__Host-` cookie: HttpOnly, Secure, SameSite=Lax, Path=/.
+- State-changing auth routes require an `Origin` that matches the `Host` header.
+- Request bodies are size-limited in Next (2 KiB) and the API (4 KiB) and strictly parsed.
+- Logs carry event names and route patterns only. The local `log` mailer, which prints codes,
+  is refused unless `DEXERA_ENVIRONMENT=local`.
+- Secrets (`AUTH_SECRET`, `RESEND_API_KEY`, Cloudflare credentials) live in GitHub Actions
+  repository secrets and Worker secrets, never in source or fixtures.
 
 ## Requirements carried from the product specification
 
@@ -16,19 +30,20 @@ It has no account, transaction, wallet, signing or strategy execution capability
 - Apply private-context minimization and explicit provider data policies to AI use.
 - Preserve source, dataset and calculation versions; do not fabricate live data on failure.
 
-These requirements are recorded for future implementation. They are not security guarantees
-provided by the health scaffold. Their design and acceptance tests belong in later plans.
+These requirements are recorded for future implementation; they are not guarantees provided by
+the current stack. Their design and acceptance tests belong in later plans.
 
 ## Before enabling real funds
 
 Notion requires reviewed signing/permissions, code isolation, tested caps/stop/reconciliation,
 privacy and venue/legal feasibility. Production releases require explicit approval, a rollback
 target and post-deployment evidence. CI/preview environments must never gain real signing access.
+The current deploy workflow ships the landing page and sign in only.
 
 ## Repository hygiene
 
 Commit environment examples only. Avoid logging bodies, raw URLs, secrets, wallets, private trade
 details or prompts. Review new dependency licenses and registry source before installation.
 Pinned versions and lockfiles support reproducibility; they do not prove dependency safety.
-Keep GitHub permissions minimal. Add provider-specific secret scanning and supply-chain policy
-once real integrations and repository access policies are selected.
+Keep GitHub permissions minimal; the deploy job reads repository contents only. Add
+provider-specific secret scanning and supply-chain policy as integrations grow.

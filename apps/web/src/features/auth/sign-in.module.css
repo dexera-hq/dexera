@@ -1,0 +1,12 @@
+.brand {
+  display: inline-flex;
+  min-height: var(--control-height-sm);
+  align-items: center;
+  border-radius: var(--radius-pill);
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 500;
+  letter-spacing: var(--tracking-display);
+  text-decoration: none;
+}
