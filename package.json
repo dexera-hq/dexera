@@ -9,7 +9,7 @@
     "pnpm": "11.21.0"
   },
   "scripts": {
-    "setup": "pnpm install --frozen-lockfile && cargo fetch --locked && cargo install --locked worker-build@0.8.7 && pnpm exec playwright install chromium",
+    "setup": "pnpm install --frozen-lockfile && cargo fetch --locked && node scripts/cloudflare.mjs install-worker-build && pnpm exec playwright install chromium",
     "doctor": "node scripts/doctor.mjs",
     "dev": "node scripts/dev.mjs",
     "format": "biome check --write . && prettier --write '**/*.md' '.github/**/*.yml' 'pnpm-workspace.yaml' && cargo fmt --all",
@@ -27,6 +27,7 @@
     "check": "pnpm format:check && pnpm check:architecture && pnpm check:docs && pnpm contracts:check && pnpm typecheck && pnpm test:harness && pnpm test:client && pnpm test:web && pnpm lint:rust && pnpm test:rust",
     "build": "cargo build --workspace --locked && pnpm build:api && pnpm --filter @dexera/web build",
     "build:api": "cd apps/api && worker-build --release",
+    "check:bundles": "pnpm --filter @dexera/web build:cloudflare && cd apps/web && wrangler deploy --dry-run --outdir ../../.artifacts/bundles/web && cd ../api && wrangler deploy --dry-run --outdir ../../.artifacts/bundles/api",
     "smoke": "node scripts/smoke.mjs",
     "verify": "pnpm check && pnpm build && pnpm smoke"
   },

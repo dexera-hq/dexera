@@ -1,12 +1,19 @@
 # Backend and contracts
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 `apps/api` is a Rust crate compiled to WebAssembly and deployed as the private `dexera-api`
 Cloudflare Worker ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). One axum router serves
 both the Worker entry (`src/worker_entry.rs`, wasm only) and native tests. Storage
 (`AuthStore`), email (`Mailer`) and time (`Clock`) are traits: D1, Resend and `Date.now()` in
 the Worker; memory, a recording mailer and a fixed clock in tests.
+
+Values are typed where they enter. `auth::credentials` holds `EmailAddress`, `EmailCode` and
+`SessionToken` (parsed once; codes and tokens redact their `Debug` output) and the digests that
+represent them at rest. `store` holds record ids (`CodeId`, `AccountId`) and records;
+`clock::Timestamp` is Unix milliseconds with `Duration` arithmetic; auth limits are `Duration`
+constants in `auth`. `config::Config` reads every `Setting` through one function, so the Worker
+entry only supplies the lookup and the parsing is tested natively.
 
 | Route                       | Meaning                                                    |
 | --------------------------- | ---------------------------------------------------------- |
@@ -48,13 +55,16 @@ Worker goes live, so a migration must work with the previous Worker version stil
 
 ## Contract loop
 
-1. Update the Rust model and utoipa annotation together.
+1. Update the Rust model and utoipa annotation together. Constrained values (`EmailAddress`,
+   `EmailCode`, `SessionToken`, `Timestamp`) implement `ToSchema` by hand so their schema reads
+   the same constants their parser enforces.
 2. Run `pnpm contracts:generate`.
 3. Review `contracts/openapi.json`, `generated/openapi.ts` and `generated/validators.js`.
 4. Add contract/behavior tests, then run `pnpm check`.
 
-`packages/api-client` validates responses before returning typed data. Validators are compiled
-to standalone code at generation time because Workers forbid runtime code generation. CI
+`packages/api-client` validates responses before returning typed data and exports guards for
+request bodies and session tokens. Every component schema gets a validator; they are compiled to
+standalone code at generation time because Workers forbid runtime code generation. CI
 regenerates in memory and detects drift.
 
 Future monetary values need explicit decimal units and rounding; UTC time, calculation versions,

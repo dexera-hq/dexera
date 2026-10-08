@@ -35,7 +35,8 @@ everything else. Setup and commands are in [README.md](README.md).
   and install with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`. Use another registry
   only for a pre-made component Arc lacks.
 - Icons come only from free Hugeicons (`@hugeicons/react`, `@hugeicons/core-free-icons`).
-- The theme is black and white on Arc's semantic tokens; never hard-code colors on Arc surfaces.
+- The theme is black and white on Arc's semantic tokens. Style with CSS modules on those tokens;
+  never hard-code colors.
 - Record registry source and deliberate changes in [UI sources](apps/web/UI-SOURCES.md).
   Read [the frontend guide](docs/engineering/frontend.md).
 

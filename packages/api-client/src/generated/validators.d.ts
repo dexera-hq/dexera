@@ -2,8 +2,15 @@
 import type { ValidateFunction } from "ajv";
 import type { components } from "./openapi";
 
-export declare const validateHealthResponse: ValidateFunction<components["schemas"]["HealthResponse"]>;
+export declare const validateAccount: ValidateFunction<components["schemas"]["Account"]>;
+export declare const validateEmailAddress: ValidateFunction<components["schemas"]["EmailAddress"]>;
+export declare const validateEmailCode: ValidateFunction<components["schemas"]["EmailCode"]>;
 export declare const validateEmailCodeAccepted: ValidateFunction<components["schemas"]["EmailCodeAccepted"]>;
-export declare const validateSessionCreated: ValidateFunction<components["schemas"]["SessionCreated"]>;
-export declare const validateSessionResponse: ValidateFunction<components["schemas"]["SessionResponse"]>;
+export declare const validateEmailCodeRequest: ValidateFunction<components["schemas"]["EmailCodeRequest"]>;
 export declare const validateErrorResponse: ValidateFunction<components["schemas"]["ErrorResponse"]>;
+export declare const validateHealthResponse: ValidateFunction<components["schemas"]["HealthResponse"]>;
+export declare const validateSessionCreated: ValidateFunction<components["schemas"]["SessionCreated"]>;
+export declare const validateSessionRequest: ValidateFunction<components["schemas"]["SessionRequest"]>;
+export declare const validateSessionResponse: ValidateFunction<components["schemas"]["SessionResponse"]>;
+export declare const validateSessionToken: ValidateFunction<components["schemas"]["SessionToken"]>;
+export declare const validateTimestamp: ValidateFunction<components["schemas"]["Timestamp"]>;

@@ -22,7 +22,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-08
 - [Security and release boundaries](engineering/security.md)
 - [Quality status](engineering/quality.md)
 - [Maintenance and documentation review](engineering/maintenance.md)
-- [UI sources: Arc, Hugeicons, beUI](../apps/web/UI-SOURCES.md)
+- [UI sources: Arc and Hugeicons](../apps/web/UI-SOURCES.md)
 - [Arc agent skill](../.claude/skills/arc/SKILL.md)
 
 ## Execution plans

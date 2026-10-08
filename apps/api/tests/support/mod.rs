@@ -1,8 +1,11 @@
 #![allow(dead_code)]
 
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, AtomicI64, Ordering},
+use std::{
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    time::Duration,
 };
 
 use async_trait::async_trait;
@@ -13,7 +16,7 @@ use axum::{
 };
 use dexera_api::{
     AppState, Services,
-    clock::Clock,
+    clock::{Clock, Timestamp},
     config::AuthSecret,
     mail::{Email, MailError, Mailer},
     router,
@@ -23,20 +26,22 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
 
-pub const START_MS: i64 = 1_800_000_000_000;
+pub const START: Timestamp = Timestamp::from_unix_ms(1_800_000_000_000);
 
+/// Starts at `START` and moves only when a test advances it.
 #[derive(Default)]
-pub struct FixedClock(AtomicI64);
+pub struct FixedClock(AtomicU64);
 
 impl FixedClock {
-    pub fn advance(&self, ms: i64) {
-        self.0.fetch_add(ms, Ordering::SeqCst);
+    pub fn advance(&self, duration: Duration) {
+        let milliseconds = u64::try_from(duration.as_millis()).unwrap();
+        self.0.fetch_add(milliseconds, Ordering::SeqCst);
     }
 }
 
 impl Clock for FixedClock {
-    fn now_ms(&self) -> i64 {
-        START_MS + self.0.load(Ordering::SeqCst)
+    fn now(&self) -> Timestamp {
+        START + Duration::from_millis(self.0.load(Ordering::SeqCst))
     }
 }
 

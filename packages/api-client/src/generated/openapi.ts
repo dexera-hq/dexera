@@ -75,8 +75,11 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Account: {
-            email: string;
+            email: components["schemas"]["EmailAddress"];
         };
+        /** @example name@example.com */
+        EmailAddress: string;
+        EmailCode: string;
         EmailCodeAccepted: {
             /** Format: int32 */
             expires_in_seconds: number;
@@ -84,8 +87,7 @@ export interface components {
             resend_after_seconds: number;
         };
         EmailCodeRequest: {
-            /** @example name@example.com */
-            email: string;
+            email: components["schemas"]["EmailAddress"];
         };
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
@@ -111,20 +113,24 @@ export interface components {
             account: components["schemas"]["Account"];
             /** @description True when this sign in created the account. */
             account_created: boolean;
-            /** Format: int64 */
-            expires_at_ms: number;
-            /** @description Bearer token. Store it only in an HttpOnly cookie. */
-            token: string;
+            expires_at_ms: components["schemas"]["Timestamp"];
+            token: components["schemas"]["SessionToken"];
         };
         SessionRequest: {
-            code: string;
-            email: string;
+            code: components["schemas"]["EmailCode"];
+            email: components["schemas"]["EmailAddress"];
         };
         SessionResponse: {
             account: components["schemas"]["Account"];
-            /** Format: int64 */
-            expires_at_ms: number;
+            expires_at_ms: components["schemas"]["Timestamp"];
         };
+        /** @description Bearer session token. Store it only in an HttpOnly cookie. */
+        SessionToken: string;
+        /**
+         * Format: int64
+         * @description Unix time in milliseconds.
+         */
+        Timestamp: number;
     };
     responses: never;
     parameters: never;

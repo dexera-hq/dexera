@@ -123,6 +123,14 @@ fn the_committed_contract_matches_the_rust_api() {
         serde_json::from_str(include_str!("../../../contracts/openapi.json")).unwrap();
     assert_eq!(
         generated, committed,
-        "Run cargo run --locked -p dexera-api --bin export-openapi > contracts/openapi.json"
+        "Run pnpm contracts:generate and commit the generated changes"
     );
+}
+
+#[test]
+fn the_contract_documents_the_client_header_the_api_reads() {
+    let document = serde_json::to_value(dexera_api::openapi()).unwrap();
+    let parameters = &document["paths"]["/v1/auth/email-codes"]["post"]["parameters"];
+    assert_eq!(parameters[0]["in"], "header");
+    assert_eq!(parameters[0]["name"], dexera_api::auth::CLIENT_HEADER);
 }

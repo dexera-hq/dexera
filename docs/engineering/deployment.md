@@ -1,16 +1,16 @@
 # Deployment
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). A push to
 `main` runs CI; when CI passes, the Deploy workflow runs `node scripts/deploy.mjs`:
 
-1. Find the `dexera` D1 database by name, creating it on the first run.
+1. Find the D1 database named in `apps/api/wrangler.jsonc`, creating it on the first run.
 2. Apply `apps/api/migrations` to it (`wrangler d1 migrations apply --remote`).
 3. Sync `AUTH_SECRET` and `RESEND_API_KEY` to the `dexera-api` Worker.
 4. Deploy `dexera-api` (Rust/wasm, private, no public route).
 5. Build with OpenNext and deploy `dexera-web` on `usedexera.com`.
-6. Poll `https://usedexera.com/api/health` until the API reports ready.
+6. Poll `/api/health` on the web Worker's custom domain until the API reports ready.
 
 The script stops before changing anything if a required secret is missing or malformed. The
 workflow can also be started by hand from the Actions tab (`workflow_dispatch`).
@@ -57,5 +57,6 @@ from `Dexera <auth@send.usedexera.com>`; change `EMAIL_FROM` in `apps/api/wrangl
 
 `pnpm dev` runs the same Workers' code paths locally with a local D1 and email codes written to
 `api.log`. To send real email locally, put `DEXERA_ENVIRONMENT`, `EMAIL_DELIVERY=resend`,
-`EMAIL_FROM` and `RESEND_API_KEY` in the ignored `apps/api/.dev.vars`. CI also builds both
-Worker bundles with `wrangler deploy --dry-run`, which needs no credentials.
+`EMAIL_FROM` and `RESEND_API_KEY` in the ignored `apps/api/.dev.vars`. `pnpm check:bundles`
+builds both Worker bundles with `wrangler deploy --dry-run`, which needs no credentials; CI
+runs it too.

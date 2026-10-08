@@ -1,0 +1,61 @@
+// Cloudflare facts shared by the dev runner, deploy script, doctor and tests. Values come from
+// the committed Worker configs and Cargo.lock so each is written down once.
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const ROOT = fileURLToPath(new URL("../", import.meta.url));
+export const API_DIRECTORY = resolve(ROOT, "apps/api");
+export const WEB_DIRECTORY = resolve(ROOT, "apps/web");
+export const WRANGLER = resolve(ROOT, "node_modules/.bin/wrangler");
+/** The D1 binding the API reads (`DATABASE_BINDING` in apps/api/src/worker_entry.rs). */
+export const DATABASE_BINDING = "DB";
+
+/** Parses the repository's wrangler.jsonc files, which use whole-line `//` comments only. */
+export function readJsonc(source) {
+  return JSON.parse(
+    source
+      .split("\n")
+      .filter((line) => !line.trimStart().startsWith("//"))
+      .join("\n"),
+  );
+}
+
+export function workerConfig(directory) {
+  return readJsonc(readFileSync(resolve(directory, "wrangler.jsonc"), "utf8"));
+}
+
+/** The API's D1 database entry. */
+export function apiDatabase(config) {
+  const database = config.d1_databases?.find((entry) => entry.binding === DATABASE_BINDING);
+  if (!database?.database_name) {
+    throw new Error(`apps/api/wrangler.jsonc must bind a D1 database as ${DATABASE_BINDING}.`);
+  }
+  return database;
+}
+
+/** The public origin: the web Worker's custom domain. */
+export function siteUrl(config) {
+  const domain = config.routes?.find((route) => route.custom_domain)?.pattern;
+  if (!domain) throw new Error("apps/web/wrangler.jsonc must declare a custom domain route.");
+  return `https://${domain}`;
+}
+
+/** `worker-build` must match the locked `worker` crate it generates bindings for. */
+export function workerBuildVersion(lockfile = readFileSync(resolve(ROOT, "Cargo.lock"), "utf8")) {
+  const version = /\[\[package\]\]\nname = "worker"\nversion = "([^"]+)"/.exec(lockfile)?.[1];
+  if (!version) throw new Error("Cargo.lock does not lock the worker crate.");
+  return version;
+}
+
+// `node scripts/cloudflare.mjs install-worker-build` installs the matching worker-build.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] !== "install-worker-build") {
+    throw new Error("Usage: node scripts/cloudflare.mjs install-worker-build");
+  }
+  const crate = `worker-build@${workerBuildVersion()}`;
+  console.log(`$ cargo install --locked ${crate}`);
+  const result = spawnSync("cargo", ["install", "--locked", crate], { stdio: "inherit" });
+  process.exitCode = result.status ?? 1;
+}

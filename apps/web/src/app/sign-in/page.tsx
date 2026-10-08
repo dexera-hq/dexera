@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function SignInPage() {
+export default async function SignInRoute() {
   const account = await currentAccount();
   return <SignIn account={account?.email ?? null} />;
 }

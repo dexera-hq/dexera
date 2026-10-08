@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Wordmark } from "@/components/wordmark/wordmark";
+import { SITE } from "@/lib/site";
 import { BackgroundVideo } from "./background-video";
 import styles from "./waitlist.module.css";
 import { WaitlistForm } from "./waitlist-form";
@@ -8,7 +10,7 @@ export function WaitlistPage() {
     <div className={styles.page}>
       <BackgroundVideo />
       <header className={styles.bar}>
-        <span className={styles.wordmark}>Dexera</span>
+        <Wordmark />
         <Link href="/sign-in" className={styles.signIn}>
           Sign in
         </Link>
@@ -21,7 +23,7 @@ export function WaitlistPage() {
         <WaitlistForm />
       </main>
       <footer className={styles.foot}>
-        <p>Dexera</p>
+        <p>{SITE.name}</p>
       </footer>
     </div>
   );

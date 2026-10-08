@@ -1,25 +1,18 @@
-import { getHealth } from "@dexera/api-client";
-import { NextResponse } from "next/server";
+import { getHealth, type HealthResponse } from "@dexera/api-client";
 import { apiTransport } from "@/lib/server/api";
+import { logEvent } from "@/lib/server/log";
+import { json } from "@/lib/server/responses";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const headers = { "Cache-Control": "no-store" };
-
 export async function GET() {
   try {
     // Readiness covers auth configuration and D1, so deploy checks prove more than liveness.
-    const health = await getHealth({
-      ...(await apiTransport()),
-      path: "/readyz",
-      signal: AbortSignal.timeout(3000),
-    });
-    return NextResponse.json(health, { headers });
+    const health = await getHealth(await apiTransport(), { path: "/readyz" });
+    return json<HealthResponse>(health);
   } catch {
-    console.error(
-      JSON.stringify({ event: "api_health_unavailable", route: "/api/health", status: 503 }),
-    );
-    return NextResponse.json({ status: "unavailable" }, { status: 503, headers });
+    logEvent("api_health_unavailable", { route: "/api/health", status: 503 });
+    return json<Pick<HealthResponse, "status">>({ status: "unavailable" }, 503);
   }
 }

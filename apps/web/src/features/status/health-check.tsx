@@ -2,7 +2,9 @@
 
 import { parseHealthResponse } from "@dexera/api-client";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/motion/button/base";
+import { Button } from "@/components/arc/button/button";
+import { WEB_API } from "@/lib/web-api";
+import styles from "./status.module.css";
 
 type CheckState = "idle" | "checking" | "connected" | "unavailable";
 
@@ -26,15 +28,11 @@ export function HealthCheck() {
     setState("checking");
 
     try {
-      const response = await fetch("/api/health", {
+      const response = await fetch(WEB_API.health, {
         cache: "no-store",
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
       });
-
-      if (!response.ok) {
-        throw new Error("API health check failed");
-      }
-
+      if (!response.ok) throw new Error("API health check failed");
       parseHealthResponse(await response.json());
       if (!controller.signal.aborted) setState("connected");
     } catch {
@@ -43,21 +41,17 @@ export function HealthCheck() {
   }
 
   return (
-    <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-5">
+    <div className={styles.check}>
       <Button
         type="button"
+        variant="secondary"
+        loading={state === "checking"}
         disabled={state === "checking"}
         onClick={checkHealth}
-        className="min-h-11 px-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
       >
         Check API
       </Button>
-      <p
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        className="text-sm text-muted-foreground"
-      >
+      <p role="status" aria-live="polite" aria-atomic="true" className={styles.result}>
         {messages[state]}
       </p>
     </div>

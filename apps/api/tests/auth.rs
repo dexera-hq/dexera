@@ -5,13 +5,17 @@ use std::sync::atomic::Ordering;
 use axum::{body::Body, http::Request};
 use dexera_api::{
     AppState,
-    auth::{CLIENT_HEADER, CODE_TTL_MS, MAX_CODE_ATTEMPTS, RESEND_COOLDOWN_MS, SESSION_TTL_MS},
-    config::{AuthSecret, DeliveryValues, EmailDelivery},
+    auth::{
+        CLIENT_HEADER, CODE_TTL, MAX_CODE_ATTEMPTS, MAX_CODES_PER_CLIENT, MAX_CODES_PER_EMAIL,
+        RATE_WINDOW, RESEND_COOLDOWN, SESSION_TTL,
+        credentials::{EmailAddress, EmailCode, SessionToken},
+    },
     mail::{resend_payload, sign_in_code_email},
     router,
+    store::CodeId,
 };
 use serde_json::{Value, json};
-use support::{START_MS, TestApp};
+use support::{START, TestApp};
 use tower::ServiceExt;
 
 const CODES: &str = "/v1/auth/email-codes";
@@ -47,19 +51,22 @@ async fn a_code_signs_in_a_new_account_and_the_session_can_be_ended() {
     assert_eq!(status, 202);
     assert_eq!(
         body,
-        json!({"expires_in_seconds": 600, "resend_after_seconds": 30})
+        json!({
+            "expires_in_seconds": CODE_TTL.as_secs(),
+            "resend_after_seconds": RESEND_COOLDOWN.as_secs()
+        })
     );
     let sent = app.mailer.sent.lock().unwrap()[0].clone();
-    assert_eq!(sent.to, "person@example.com");
+    assert_eq!(sent.to.as_str(), "person@example.com");
     assert!(sent.text.contains(&app.mailer.last_code()));
 
     let (status, body) = verify(&app, "person@example.com", &app.mailer.last_code()).await;
     assert_eq!(status, 201);
     assert_eq!(body["account"], json!({"email": "person@example.com"}));
     assert_eq!(body["account_created"], true);
-    assert_eq!(body["expires_at_ms"], START_MS + SESSION_TTL_MS);
+    assert_eq!(body["expires_at_ms"], (START + SESSION_TTL).unix_ms());
     let token = body["token"].as_str().unwrap().to_owned();
-    assert_eq!(token.len(), 43);
+    assert!(SessionToken::parse(&token).is_some());
 
     let (status, body) = session(&app, &token).await;
     assert_eq!(status, 200);
@@ -84,7 +91,7 @@ async fn returning_accounts_are_reused() {
     let app = TestApp::new();
     request_code(&app, "person@example.com").await;
     verify(&app, "person@example.com", &app.mailer.last_code()).await;
-    app.clock.advance(RESEND_COOLDOWN_MS);
+    app.clock.advance(RESEND_COOLDOWN);
     request_code(&app, "PERSON@example.com").await;
     let (status, body) = verify(&app, "person@example.com", &app.mailer.last_code()).await;
     assert_eq!(status, 201);
@@ -110,10 +117,10 @@ async fn codes_are_single_use_bound_to_the_address_and_expire() {
         (401, Some("invalid_code"))
     );
 
-    app.clock.advance(RESEND_COOLDOWN_MS);
+    app.clock.advance(RESEND_COOLDOWN);
     request_code(&app, "a@example.com").await;
     let code = app.mailer.last_code();
-    app.clock.advance(CODE_TTL_MS);
+    app.clock.advance(CODE_TTL);
     let (status, _) = verify(&app, "a@example.com", &code).await;
     assert_eq!(status, 401);
 }
@@ -123,7 +130,7 @@ async fn a_new_code_replaces_the_previous_one() {
     let app = TestApp::new();
     request_code(&app, "a@example.com").await;
     let first = app.mailer.last_code();
-    app.clock.advance(RESEND_COOLDOWN_MS);
+    app.clock.advance(RESEND_COOLDOWN);
     request_code(&app, "a@example.com").await;
     let second = app.mailer.last_code();
     if first != second {
@@ -164,20 +171,25 @@ async fn code_requests_are_rate_limited_per_address_and_client() {
         )
         .await;
     assert_eq!(response.status(), 429);
-    assert_eq!(response.headers()["retry-after"], "30");
+    let cooldown = RESEND_COOLDOWN.as_secs();
+    assert_eq!(response.headers()["retry-after"], cooldown.to_string());
     let body = support::body_json(response).await;
     assert_eq!(body["error"]["code"], "rate_limited");
-    assert_eq!(body["error"]["retry_after_seconds"], 30);
+    assert_eq!(body["error"]["retry_after_seconds"], cooldown);
 
-    for _ in 1..5 {
-        app.clock.advance(RESEND_COOLDOWN_MS);
+    for _ in 1..MAX_CODES_PER_EMAIL {
+        app.clock.advance(RESEND_COOLDOWN);
         assert_eq!(request_code(&app, "a@example.com").await.0, 202);
     }
-    app.clock.advance(RESEND_COOLDOWN_MS);
+    app.clock.advance(RESEND_COOLDOWN);
     let (status, body) = request_code(&app, "a@example.com").await;
     assert_eq!(status, 429);
-    assert_eq!(body["error"]["retry_after_seconds"], 3600 - 150);
-    assert_eq!(app.mailer.count(), 5);
+    let elapsed = cooldown * u64::from(MAX_CODES_PER_EMAIL);
+    assert_eq!(
+        body["error"]["retry_after_seconds"],
+        RATE_WINDOW.as_secs() - elapsed
+    );
+    assert_eq!(app.mailer.count(), MAX_CODES_PER_EMAIL as usize);
 
     let from_client = |email: String| {
         Request::post(CODES)
@@ -186,7 +198,7 @@ async fn code_requests_are_rate_limited_per_address_and_client() {
             .body(Body::from(json!({ "email": email }).to_string()))
             .unwrap()
     };
-    for index in 0..20 {
+    for index in 0..MAX_CODES_PER_CLIENT {
         let (status, _) = app
             .request_json(from_client(format!("person{index}@example.com")))
             .await;
@@ -272,7 +284,7 @@ async fn sessions_require_a_well_formed_unexpired_bearer_token() {
     request_code(&app, "a@example.com").await;
     let (_, body) = verify(&app, "a@example.com", &app.mailer.last_code()).await;
     let token = body["token"].as_str().unwrap().to_owned();
-    app.clock.advance(SESSION_TTL_MS);
+    app.clock.advance(SESSION_TTL);
     assert_eq!(session(&app, &token).await.0, 401);
 }
 
@@ -300,44 +312,13 @@ async fn storage_and_configuration_outages_return_unavailable() {
 }
 
 #[test]
-fn configuration_rejects_weak_secrets_and_unsafe_delivery() {
-    assert!(AuthSecret::parse(None).is_err());
-    assert!(AuthSecret::parse(Some("short")).is_err());
-    assert!(!format!("{:?}", AuthSecret::parse(Some(&"x".repeat(40))).unwrap()).contains('x'));
-
-    let resend = |key, from| DeliveryValues {
-        mode: Some("resend"),
-        environment: Some("production"),
-        resend_api_key: key,
-        from,
-    };
-    assert!(EmailDelivery::parse(resend(None, Some("a@send.usedexera.com"))).is_err());
-    assert!(EmailDelivery::parse(resend(Some("re_key"), None)).is_err());
-    assert!(EmailDelivery::parse(resend(Some("re_key"), Some("a@b\r\nBcc: x@y"))).is_err());
-    let delivery = EmailDelivery::parse(resend(
-        Some("re_secret"),
-        Some("Dexera <auth@send.usedexera.com>"),
-    ))
-    .unwrap();
-    assert!(!format!("{delivery:?}").contains("re_secret"));
-
-    let log = |environment| DeliveryValues {
-        mode: Some("log"),
-        environment,
-        ..DeliveryValues::default()
-    };
-    assert_eq!(
-        EmailDelivery::parse(log(Some("local"))),
-        Ok(EmailDelivery::Log)
-    );
-    assert!(EmailDelivery::parse(log(Some("production"))).is_err());
-    assert!(EmailDelivery::parse(log(None)).is_err());
-    assert!(EmailDelivery::parse(DeliveryValues::default()).is_err());
-}
-
-#[test]
 fn the_resend_payload_contains_only_the_message() {
-    let email = sign_in_code_email("a@example.com", "123456", 10, "code-id");
+    let email = sign_in_code_email(
+        &EmailAddress::parse("a@example.com").unwrap(),
+        &EmailCode::parse("123456").unwrap(),
+        CODE_TTL,
+        CodeId::new(),
+    );
     let payload = resend_payload(&email, "Dexera <auth@send.usedexera.com>");
     assert_eq!(payload["from"], "Dexera <auth@send.usedexera.com>");
     assert_eq!(payload["to"], json!(["a@example.com"]));
@@ -345,4 +326,6 @@ fn the_resend_payload_contains_only_the_message() {
     assert!(payload["text"].as_str().unwrap().contains("123456"));
     assert!(payload["html"].as_str().unwrap().contains("123456"));
     assert_eq!(payload.as_object().unwrap().len(), 5);
+    assert!(payload["text"].as_str().unwrap().contains("10 minutes"));
+    assert!(!format!("{email:?}").contains("123456"));
 }

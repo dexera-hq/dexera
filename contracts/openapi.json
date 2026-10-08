@@ -311,9 +311,20 @@
         ],
         "properties": {
           "email": {
-            "type": "string"
+            "$ref": "#/components/schemas/EmailAddress"
           }
         }
+      },
+      "EmailAddress": {
+        "type": "string",
+        "examples": [
+          "name@example.com"
+        ],
+        "maxLength": 254
+      },
+      "EmailCode": {
+        "type": "string",
+        "pattern": "^[0-9]{6}$"
       },
       "EmailCodeAccepted": {
         "type": "object",
@@ -341,9 +352,7 @@
         ],
         "properties": {
           "email": {
-            "type": "string",
-            "example": "name@example.com",
-            "maxLength": 254
+            "$ref": "#/components/schemas/EmailAddress"
           }
         },
         "additionalProperties": false
@@ -431,12 +440,10 @@
             "description": "True when this sign in created the account."
           },
           "expires_at_ms": {
-            "type": "integer",
-            "format": "int64"
+            "$ref": "#/components/schemas/Timestamp"
           },
           "token": {
-            "type": "string",
-            "description": "Bearer token. Store it only in an HttpOnly cookie."
+            "$ref": "#/components/schemas/SessionToken"
           }
         }
       },
@@ -448,12 +455,10 @@
         ],
         "properties": {
           "code": {
-            "type": "string",
-            "pattern": "^[0-9]{6}$"
+            "$ref": "#/components/schemas/EmailCode"
           },
           "email": {
-            "type": "string",
-            "maxLength": 254
+            "$ref": "#/components/schemas/EmailAddress"
           }
         },
         "additionalProperties": false
@@ -469,10 +474,19 @@
             "$ref": "#/components/schemas/Account"
           },
           "expires_at_ms": {
-            "type": "integer",
-            "format": "int64"
+            "$ref": "#/components/schemas/Timestamp"
           }
         }
+      },
+      "SessionToken": {
+        "type": "string",
+        "description": "Bearer session token. Store it only in an HttpOnly cookie.",
+        "pattern": "^[A-Za-z0-9_-]{43}$"
+      },
+      "Timestamp": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Unix time in milliseconds."
       }
     },
     "securitySchemes": {

@@ -1,49 +1,45 @@
 // Production deployment to Cloudflare. Run by .github/workflows/deploy.yml after CI passes on main.
 // Order: D1 database, migrations, API secrets, API Worker, web Worker, then a live health check.
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import {
+  API_DIRECTORY,
+  apiDatabase,
+  DATABASE_BINDING,
+  ROOT,
+  siteUrl,
+  WEB_DIRECTORY,
+  WRANGLER,
+  workerConfig,
+} from "./cloudflare.mjs";
 
-export const DATABASE_NAME = "dexera";
+/** Worker secrets the API reads (`Setting::is_secret` in apps/api/src/config.rs). */
 export const API_SECRETS = ["AUTH_SECRET", "RESEND_API_KEY"];
-
-/** Parses the repository's wrangler.jsonc files, which use whole-line `//` comments only. */
-export function readJsonc(source) {
-  return JSON.parse(
-    source
-      .split("\n")
-      .filter((line) => !line.trimStart().startsWith("//"))
-      .join("\n"),
-  );
-}
+const CLOUDFLARE_CREDENTIALS = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"];
 
 /** The API config with the resolved D1 id. Kept out of git: ids are account specific. */
 export function apiDeployConfig(config, databaseId) {
   if (!/^[0-9a-f-]{36}$/.test(databaseId)) throw new Error("Invalid D1 database id.");
   const { $schema: _schema, ...rest } = config;
-  const databases = rest.d1_databases ?? [];
-  if (!databases.some((database) => database.database_name === DATABASE_NAME)) {
-    throw new Error(`apps/api/wrangler.jsonc must bind the ${DATABASE_NAME} D1 database.`);
-  }
+  const target = apiDatabase(config);
   return {
     ...rest,
-    d1_databases: databases.map((database) =>
-      database.database_name === DATABASE_NAME
-        ? { ...database, database_id: databaseId }
-        : database,
+    d1_databases: rest.d1_databases.map((database) =>
+      database === target ? { ...database, database_id: databaseId } : database,
     ),
   };
 }
 
 /** Validates deployment inputs before anything changes remotely. Returns missing names. */
 export function missingEnvironment(env) {
-  return ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", ...API_SECRETS].filter(
-    (name) => !env[name],
-  );
+  return [...CLOUDFLARE_CREDENTIALS, ...API_SECRETS].filter((name) => !env[name]);
 }
 
+/** Early copies of the API's own configuration checks, so a bad secret fails before deploying. */
 export function secretProblems(env) {
   const problems = [];
   if (env.AUTH_SECRET && env.AUTH_SECRET.length < 32) {
@@ -55,13 +51,12 @@ export function secretProblems(env) {
   return problems;
 }
 
-function run(command, args, { cwd, input, capture = false } = {}) {
+function run(command, args, { cwd, capture = false } = {}) {
   console.log(`$ ${[command, ...args].join(" ")}`);
   const result = spawnSync(command, args, {
     cwd,
-    input,
     encoding: "utf8",
-    stdio: [input === undefined ? "inherit" : "pipe", capture ? "pipe" : "inherit", "inherit"],
+    stdio: ["inherit", capture ? "pipe" : "inherit", "inherit"],
   });
   if (result.status !== 0) throw new Error(`${command} ${args[0]} failed (${result.status}).`);
   return result.stdout;
@@ -84,12 +79,22 @@ async function verify(url) {
   throw new Error(`Post-deployment check failed for ${url}: ${last}`);
 }
 
-async function main() {
-  const root = resolve(import.meta.dirname, "..");
-  const api = resolve(root, "apps/api");
-  const web = resolve(root, "apps/web");
-  const wrangler = resolve(root, "node_modules/.bin/wrangler");
+/** Finds the D1 database by name, creating it on the first deployment. */
+function resolveDatabase(name) {
+  const find = () =>
+    JSON.parse(run(WRANGLER, ["d1", "list", "--json"], { cwd: API_DIRECTORY, capture: true })).find(
+      (entry) => entry.name === name,
+    );
+  let database = find();
+  if (!database) {
+    run(WRANGLER, ["d1", "create", name], { cwd: API_DIRECTORY });
+    database = find();
+  }
+  if (!database?.uuid) throw new Error(`D1 database ${name} could not be resolved.`);
+  return database.uuid;
+}
 
+async function main() {
   const missing = missingEnvironment(process.env);
   const problems = secretProblems(process.env);
   if (missing.length || problems.length) {
@@ -98,48 +103,37 @@ async function main() {
     throw new Error("Deployment configuration is incomplete; see docs/engineering/deployment.md.");
   }
 
-  const list = () =>
-    JSON.parse(run(wrangler, ["d1", "list", "--json"], { cwd: api, capture: true }));
-  let database = list().find((entry) => entry.name === DATABASE_NAME);
-  if (!database) {
-    run(wrangler, ["d1", "create", DATABASE_NAME], { cwd: api });
-    database = list().find((entry) => entry.name === DATABASE_NAME);
-  }
-  if (!database?.uuid) throw new Error(`D1 database ${DATABASE_NAME} could not be resolved.`);
-
-  const config = apiDeployConfig(
-    readJsonc(readFileSync(resolve(api, "wrangler.jsonc"), "utf8")),
-    database.uuid,
-  );
-  const deployConfig = resolve(api, ".wrangler-deploy.json");
+  const api = workerConfig(API_DIRECTORY);
+  const config = apiDeployConfig(api, resolveDatabase(apiDatabase(api).database_name));
+  const deployConfig = resolve(API_DIRECTORY, ".wrangler-deploy.json");
   writeFileSync(deployConfig, `${JSON.stringify(config, null, 2)}\n`);
   const secrets = mkdtempSync(join(tmpdir(), "dexera-secrets-"));
   try {
-    run(wrangler, ["d1", "migrations", "apply", "DB", "--remote", "--config", deployConfig], {
-      cwd: api,
-    });
+    const wrangler = (...args) =>
+      run(WRANGLER, [...args, "--config", deployConfig], { cwd: API_DIRECTORY });
+    wrangler("d1", "migrations", "apply", DATABASE_BINDING, "--remote");
     const secretFile = join(secrets, "api.json");
     writeFileSync(
       secretFile,
       JSON.stringify(Object.fromEntries(API_SECRETS.map((name) => [name, process.env[name]]))),
     );
     chmodSync(secretFile, 0o600);
-    run(wrangler, ["secret", "bulk", secretFile, "--config", deployConfig], { cwd: api });
-    run(wrangler, ["deploy", "--config", deployConfig], { cwd: api });
+    wrangler("secret", "bulk", secretFile);
+    wrangler("deploy");
   } finally {
     rmSync(secrets, { recursive: true, force: true });
     rmSync(deployConfig, { force: true });
   }
 
-  run("pnpm", ["--filter", "@dexera/web", "build:cloudflare"], { cwd: root });
-  run("pnpm", ["--filter", "@dexera/web", "deploy:cloudflare"], { cwd: root });
+  run("pnpm", ["--filter", "@dexera/web", "build:cloudflare"], { cwd: ROOT });
+  run("pnpm", ["--filter", "@dexera/web", "deploy:cloudflare"], { cwd: ROOT });
 
-  const site = process.env.DEXERA_SITE_URL ?? "https://usedexera.com";
+  const site = process.env.DEXERA_SITE_URL ?? siteUrl(workerConfig(WEB_DIRECTORY));
   await verify(new URL("/api/health", site).href);
   console.log(`Deployed and verified ${site}`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
     console.error(error.message);
     process.exitCode = 1;

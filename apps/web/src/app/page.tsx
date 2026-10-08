@@ -1,5 +1,5 @@
 import { WaitlistPage } from "@/features/waitlist/waitlist-page";
 
-export default function HomePage() {
+export default function HomeRoute() {
   return <WaitlistPage />;
 }

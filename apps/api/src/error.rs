@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use axum::{
     Json,
     http::{HeaderValue, StatusCode, header},
@@ -5,6 +7,8 @@ use axum::{
 };
 use serde::Serialize;
 use utoipa::ToSchema;
+
+use crate::{clock::whole_seconds, store::StoreError};
 
 /// Stable error shape for every non-2xx API response.
 #[derive(Debug, Serialize, ToSchema)]
@@ -44,7 +48,7 @@ pub enum ApiError {
     InvalidEmail,
     InvalidCode,
     TooManyAttempts,
-    RateLimited { retry_after_seconds: u32 },
+    RateLimited { retry_after: Duration },
     EmailUnavailable,
     Unauthenticated,
     ServiceUnavailable,
@@ -77,13 +81,11 @@ impl ApiError {
                 "Too many attempts for this code. Request a new one.",
                 None,
             ),
-            Self::RateLimited {
-                retry_after_seconds,
-            } => (
+            Self::RateLimited { retry_after } => (
                 StatusCode::TOO_MANY_REQUESTS,
                 ErrorCode::RateLimited,
                 "Too many codes requested. Wait a moment and try again.",
-                Some(retry_after_seconds.max(1)),
+                Some(whole_seconds(retry_after).max(1)),
             ),
             Self::EmailUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -104,6 +106,20 @@ impl ApiError {
                 None,
             ),
         }
+    }
+}
+
+/// Storage failures are logged by the adapter and reported as a generic outage.
+impl From<StoreError> for ApiError {
+    fn from(_: StoreError) -> Self {
+        Self::ServiceUnavailable
+    }
+}
+
+/// The platform random source failed; nothing secret was produced.
+impl From<getrandom::Error> for ApiError {
+    fn from(_: getrandom::Error) -> Self {
+        Self::ServiceUnavailable
     }
 }
 

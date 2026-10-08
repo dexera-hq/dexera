@@ -1,3 +1,5 @@
+import { forbidden, invalidRequest, unavailableResponse } from "./responses";
+
 const MAX_BODY_BYTES = 2048;
 
 /**
@@ -17,25 +19,52 @@ export function isSameOrigin(request: Request): boolean {
 
 /** Cloudflare sets this header; clients cannot override it. Absent in local development. */
 export function clientAddress(request: Request): string | undefined {
-  const value = request.headers.get("cf-connecting-ip")?.trim();
-  return value && value.length <= 64 ? value : undefined;
+  return request.headers.get("cf-connecting-ip")?.trim() || undefined;
 }
 
-/** Parses a small JSON object body, or returns undefined for anything else. */
-export async function jsonObject(request: Request): Promise<Record<string, unknown> | undefined> {
+/** Reads a small JSON body that satisfies `guard`, or returns undefined. */
+async function readJson<T>(
+  request: Request,
+  guard: (value: unknown) => value is T,
+): Promise<T | undefined> {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return undefined;
   }
-  const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > MAX_BODY_BYTES) return undefined;
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return undefined;
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) return undefined;
   try {
     const value: unknown = JSON.parse(text);
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : undefined;
+    return guard(value) ? value : undefined;
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Wraps a state-changing route: refuses cross-site requests and turns any thrown failure
+ * (API unreachable, contract violation) into a logged, user-safe 503.
+ */
+export function sameOriginRoute(
+  event: string,
+  handler: (request: Request) => Promise<Response>,
+): (request: Request) => Promise<Response> {
+  return async (request) => {
+    if (!isSameOrigin(request)) return forbidden();
+    try {
+      return await handler(request);
+    } catch {
+      return unavailableResponse(event);
+    }
+  };
+}
+
+/** Runs `handler` with a small JSON body that satisfies `guard`, or answers 400. */
+export async function withJson<T>(
+  request: Request,
+  guard: (value: unknown) => value is T,
+  handler: (body: T) => Promise<Response>,
+): Promise<Response> {
+  const body = await readJson(request, guard);
+  return body === undefined ? invalidRequest() : handler(body);
 }

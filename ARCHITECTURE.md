@@ -1,6 +1,6 @@
 # Architecture
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 ## Current runtime
 
@@ -29,12 +29,16 @@ Shared packages cannot import applications. TypeScript AST inspection resolves a
 relative imports, re-exports, literal dynamic imports and `require` calls. Nonliteral module
 loads are rejected. Compiler checks handle unresolved imports; Next checks server/client use.
 
-`features/waitlist` and `features/auth` compose pages; `app/` mounts them. Registry UI (Arc,
-beUI) lives in `components/`; server-only helpers (API transport, cookies, request checks) in
-`lib/server/`; wire contracts in `packages/api-client/`.
+`features/waitlist`, `features/auth` and `features/status` compose pages; `app/` mounts them.
+Arc registry UI and shared pieces such as the wordmark live in `components/`. `lib/` holds
+browser-safe contracts (`web-api.ts` for the app's own routes, `site.ts`) and `lib/server/` the
+server-only helpers (API transport, session cookie, origin and body checks). Wire contracts
+generated from Rust live in `packages/api-client/`.
 
 The Rust service is one crate. Routes depend on the `AuthStore`, `Mailer` and `Clock` traits;
-the wasm-only `worker_entry` module supplies D1, Resend and Worker time. Rust module visibility,
+the wasm-only `worker_entry` module supplies D1, Resend and Worker time. Credentials, ids and
+times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed once at the
+edge; their schemas in the contract come from the same constants that enforce them. Rust module visibility,
 strict Clippy on both targets and tests enforce the current boundaries. Split crates only when
 a dependency or isolation requirement benefits.
 

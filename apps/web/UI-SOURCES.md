@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -26,7 +26,7 @@ registry item and its dependencies before installing it, and record it here.
 
 Install more items with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`, then format.
 Components use CSS modules and the semantic tokens from `foundation.css`, which the root layout
-imports once. `src/app/theme.css` sets Dexera's black and white values on those tokens.
+imports once. Dexera's own components and pages follow the same pattern; there is no Tailwind. `src/app/theme.css` sets Dexera's black and white values on those tokens.
 Geist and Inter load from the `@fontsource-variable` packages, so builds fetch no remote fonts.
 
 ### Deliberate changes
@@ -46,18 +46,12 @@ Each change is marked with a `Dexera:` comment in the source.
 with `<HugeiconsIcon icon={Mail01Icon} size={16} strokeWidth={1.75} />`. Do not add
 `lucide-react` or another icon set; replace icons in newly installed registry items.
 
-## beUI (secondary)
+## Other registries
 
-- Registry: `@beui` → `https://beui.dev/r/{name}.json`.
-- Item: [`@beui/button-base`](https://beui.dev/r/button-base.json), inspected and installed
-  2026-10-01, registry response SHA-256
-  `abc597b3f81b716858b6dcee481bc433259f50cbcd61f2011715171e4e3c839e`, author Saurabh.
-- Files: `src/components/motion/button/base.tsx`, `src/lib/ease.ts`,
-  `src/lib/hooks/use-hover-capable.ts`, `src/lib/utils.ts`. The status page health check uses it.
-
-The first `shadcn add` hit an HTTP 403 from `ui.shadcn.com/r/colors/neutral.json`, so these
-files were copied from the inspected registry item. Registry behavior is unchanged; repository
-formatting may change whitespace and import ordering.
+None is installed. beUI's button was removed on 2026-10-09 with Tailwind
+([ADR 0004](../../docs/decisions/0004-ui-library.md)). Before adding an item from another
+registry, inspect it and its dependencies, port Tailwind classes to a CSS module on Arc's tokens,
+and record its source, hash and changes here.
 
 ## Agent support
 

@@ -3,9 +3,8 @@
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
+import { emailProblem } from "@/lib/email";
 import styles from "./waitlist.module.css";
-
-const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim());
 
 /**
  * The waitlist is not open yet: the form validates the address but stores nothing.
@@ -15,17 +14,12 @@ export function WaitlistForm() {
   const [email, setEmail] = useState("");
   const [attempted, setAttempted] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const error =
-    attempted && !isEmail(email)
-      ? email.trim()
-        ? "Enter a full address, like name@example.com."
-        : "Enter your email address."
-      : "";
+  const error = attempted ? (emailProblem(email) ?? "") : "";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAttempted(true);
-    setSubmitted(isEmail(email));
+    setSubmitted(emailProblem(email) === undefined);
   }
 
   return (

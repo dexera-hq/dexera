@@ -1,13 +1,13 @@
 # Development workflow
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 ## Fresh checkout
 
 Use the pinned Node and pnpm versions from the [README](../../README.md), plus rustup.
 Run `pnpm run setup`, then `pnpm run doctor`. These use the repository scripts; plain
 `pnpm setup` and `pnpm doctor` are pnpm's own commands. Setup installs from both lockfiles,
-installs `worker-build` 0.8.7 and Chromium. `rust-toolchain.toml` adds the wasm32 target.
+installs the `worker-build` matching the locked `worker` crate, and Chromium. `rust-toolchain.toml` adds the wasm32 target.
 On Linux, Playwright may need system packages: `pnpm exec playwright install --with-deps chromium`.
 
 If a tool manager sets `RUSTUP_TOOLCHAIN` (mise does for `rust = "latest"`), it overrides
@@ -46,8 +46,8 @@ same artifact tree.
 
 ## CI, review and deployment
 
-CI uses locked installs and `pnpm verify`, then builds both Cloudflare bundles with
-`wrangler deploy --dry-run`. It uploads `.artifacts/` on failure. When CI passes for a push to
+CI and Deploy share one setup action (`.github/actions/setup`). CI runs `pnpm verify`, then
+`pnpm check:bundles`, which builds both Cloudflare bundles with `wrangler deploy --dry-run`. It uploads `.artifacts/` on failure. When CI passes for a push to
 `main`, the Deploy workflow releases to Cloudflare; see [deployment](deployment.md). The
 scheduled documentation job checks links, ownership, review age and discoverability; it cannot
 validate the meaning of prose.

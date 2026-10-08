@@ -1,6 +1,6 @@
 # Frontend
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 Use Next App Router and server components by default; put interaction in small client components.
 Keep Rust-owned behavior behind the shared API client. Route handlers validate shape and origin,
@@ -22,9 +22,16 @@ an isolated feature. Choose state tooling when the first real interaction shows 
 | `POST, DELETE /api/auth/session` | Verifies a code and sets the session cookie, or signs out         |
 | `GET /api/health`                | API readiness (`/readyz`)                                         |
 
+`src/lib/web-api.ts` is the contract of these routes: their paths, response types and guards,
+shared by the handlers and the browser. Errors use the Rust API's `ErrorResponse` shape, so one
+guard reads errors from either. Handlers validate request bodies with the guards generated from
+the Rust contract (`isEmailCodeRequest`, `isSessionRequest`) rather than restating its limits.
+
 `src/lib/server/api.ts` picks the API transport: `DEXERA_API_ORIGIN` locally, otherwise the
-`API` service binding. Auth routes require an `Origin` matching the `Host` header and keep the
-session token in the `__Host-dexera_session` HttpOnly cookie; scripts never see it.
+`API` service binding. State-changing routes are wrapped in `sameOriginRoute`, which requires an
+`Origin` matching the `Host` header and turns transport or contract failures into a logged,
+user-safe 503. The session token lives in the `__Host-dexera_session` HttpOnly cookie; scripts
+never see it, and the server accepts only values matching the contract's `SessionToken`.
 
 ## UI, icons and theme
 
@@ -37,15 +44,17 @@ pnpm exec shadcn view @uiarc/<id>
 pnpm exec shadcn add @uiarc/<id>
 ```
 
-Use beUI or another registry only for a specific pre-made component Arc lacks. Icons come only
+Use another registry only for a specific pre-made component Arc lacks. Icons come only
 from free Hugeicons (`@hugeicons/react`, `@hugeicons/core-free-icons`). Record installed source,
 hashes and deliberate changes in [UI sources](../../apps/web/UI-SOURCES.md), and keep licence notices.
 Prefer documented props, composition and `className` over editing registry internals.
 
 The theme is black and white: `<html data-theme="dark" data-accent="neutral">`, Arc's
 `foundation.css`, then `src/app/theme.css`. Use semantic tokens (`--background`, `--surface`,
-`--foreground`, `--text-secondary`, `--border`, ...) rather than raw colors. Tailwind utilities
-map to the same tokens. Copy is sentence case with no eyebrow labels and no em dashes.
+`--foreground`, `--text-secondary`, `--border`, ...) rather than raw colors. Every style is a
+CSS module on those tokens; `src/app/globals.css` only resets elements. There is no Tailwind: port
+a Tailwind-based registry component to a CSS module ([ADR 0004](../decisions/0004-ui-library.md)).
+Product name and description come from `src/lib/site.ts`. Copy is sentence case with no eyebrow labels and no em dashes.
 
 ## Motion and media
 

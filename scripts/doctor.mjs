@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { workerBuildVersion } from "./cloudflare.mjs";
 
 let failed = false;
 function check(name, ok, detail) {
@@ -35,7 +36,7 @@ check(
 version("pnpm", manifest.packageManager.split("@")[1]);
 version("rustc", rust ?? "missing rust-toolchain.toml channel");
 version("cargo", rust ?? "missing rust-toolchain.toml channel");
-version("worker-build", "0.8.7");
+version("worker-build", workerBuildVersion());
 const targets = spawnSync("rustup", ["target", "list", "--installed"], { encoding: "utf8" });
 check(
   "wasm32 target",

@@ -32,7 +32,7 @@ keep these controls independent from model output and strategy code.
 ## What this task decides
 
 The owner's request on 2026-10-01 selects **Rust** for backend work and **Next.js**, **Motion**
-and **beUI** for the frontend. It supersedes the older “stack open” wording in Notion for these
+and **beUI** for the frontend (Arc later replaced beUI; see below). It supersedes the older “stack open” wording in Notion for these
 choices. The repository establishes a runnable foundation and development feedback loops.
 No chart, wallet, market data, order, backtest or AI feature is implemented.
 

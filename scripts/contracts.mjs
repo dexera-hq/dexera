@@ -5,14 +5,10 @@ import Ajv from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import openapiTS, { astToString } from "openapi-typescript";
 
-// Responses the web application validates before trusting them.
-export const validatedSchemas = [
-  "HealthResponse",
-  "EmailCodeAccepted",
-  "SessionCreated",
-  "SessionResponse",
-  "ErrorResponse",
-];
+/** Every component schema gets a validator, so the contract is the only list of shapes. */
+export function schemaNames(document) {
+  return Object.keys(document.components.schemas);
+}
 
 export function validatorSource(document) {
   const definitions = JSON.parse(
@@ -26,10 +22,29 @@ export function validatorSource(document) {
     schemas: { definitions: { $id: "definitions", $defs: definitions } },
   });
   const exports = Object.fromEntries(
-    validatedSchemas.map((name) => [`validate${name}`, `definitions#/$defs/${name}`]),
+    schemaNames(document).map((name) => [`validate${name}`, `definitions#/$defs/${name}`]),
   );
   // Workers forbid runtime code generation, so validators are compiled here, not at import.
-  return standaloneCode(ajv, exports);
+  return esmRuntimeImports(standaloneCode(ajv, exports));
+}
+
+/**
+ * Ajv's ESM output still loads runtime helpers (such as ucs2length for maxLength) with
+ * require(). Hoist them to imports; CommonJS interop puts the helper at `default` in bundlers
+ * and at `default.default` in Node.
+ */
+function esmRuntimeImports(code) {
+  const imports = [];
+  const body = code.replace(/require\("([^"]+)"\)\.default/g, (_, module) => {
+    const name = `runtime${imports.length}`;
+    imports.push(
+      `import * as ${name}Module from "${module}.js";\nconst ${name} = ${name}Module.default?.default ?? ${name}Module.default;`,
+    );
+    return name;
+  });
+  return imports.length
+    ? body.replace('"use strict";', `"use strict";\n${imports.join("\n")}`)
+    : body;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -42,7 +57,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     ),
   );
   const types = astToString(await openapiTS(document));
-  const declarations = validatedSchemas
+  const declarations = schemaNames(document)
     .map(
       (name) =>
         `export declare const validate${name}: ValidateFunction<components["schemas"]["${name}"]>;`,

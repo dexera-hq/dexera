@@ -1,6 +1,6 @@
 # Cloudflare hosting, waitlist landing page and sign in
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 ## Objective
 
@@ -55,7 +55,23 @@ Local, macOS, 2026-10-08:
 - The ping-pong video was checked frame by frame at the turn and in the browser:
   `currentTime` wraps from about 11.5 s to 0 with `loop` and no seek.
 
-No remote CI run, deployment or real email delivery has been observed yet.
+Remote CI (`verify`) passed on PR #131 for the commit before the consolidation below. No
+deployment or real email delivery has been observed yet.
+
+Consolidation, macOS, 2026-10-09 (no intended behavior change):
+
+- Rust: typed credentials, digests, ids and `Timestamp`; limits as `Duration`; `Config` from
+  one settings lookup; `?` on storage errors; D1 adapter futures made `Send` once.
+- Contract: constrained values are named schemas built from the Rust constants; validators for
+  every schema; request and token guards replace the web's restated limits.
+- Web: one route contract (`lib/web-api.ts`), `sameOriginRoute`/`withJson`, shared site and
+  wordmark; status page on Arc and CSS modules; Tailwind and the beUI button removed.
+- Tooling: shared Cloudflare facts in `scripts/cloudflare.mjs` (D1 name, site URL,
+  `worker-build` version from Cargo.lock), one CI setup action, `pnpm check:bundles`.
+- `pnpm check` passed; `pnpm build` and `pnpm smoke` passed (18 tests); `pnpm check:bundles`
+  passed (web about 1.16 MB gzip, API about 277 KB gzip). Landing, sign-in (email, error, code
+  and signed-in steps) and status screenshots on desktop and phone were pixel-identical with and
+  without Tailwind, apart from Next's development badge.
 
 ## Remaining work and risks
 

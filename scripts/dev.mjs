@@ -1,7 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import {
+  API_DIRECTORY,
+  DATABASE_BINDING,
+  ROOT as root,
+  WRANGLER as wrangler,
+} from "./cloudflare.mjs";
 import {
   artifactDirectory,
   assertPortAvailable,
@@ -13,7 +18,6 @@ import {
   writeMetadata,
 } from "./runtime.mjs";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
 const production = process.argv.includes("--production");
 if (process.argv.slice(2).some((arg) => arg !== "--production"))
   throw new Error("Usage: node scripts/dev.mjs [--production]");
@@ -37,14 +41,10 @@ const env = {
   WRANGLER_SEND_METRICS: "false",
   DEXERA_API_ORIGIN: `http://127.0.0.1:${ports.api}`,
 };
-const wrangler = resolve(root, "node_modules/.bin/wrangler");
 // Wrangler runs the Worker's custom build in its working directory, so start from the crate.
-const apiDirectory = resolve(root, "apps/api");
-const apiConfig = resolve(apiDirectory, "wrangler.jsonc");
+const apiConfig = resolve(API_DIRECTORY, "wrangler.jsonc");
 // Development keeps its local D1 between runs; each production smoke run starts empty.
-const d1State = production
-  ? resolve(directory, "d1")
-  : resolve(root, "apps/api", ".wrangler/state");
+const d1State = production ? resolve(directory, "d1") : resolve(API_DIRECTORY, ".wrangler/state");
 // Local variables: codes are written to api.log instead of being emailed. A developer can
 // override them, for example to send through Resend, in the ignored apps/api/.dev.vars.
 const apiVariables = resolve(directory, "api.env");
@@ -58,7 +58,7 @@ writeFileSync(
   ].join("\n"),
   { mode: 0o600 },
 );
-const developerVariables = resolve(apiDirectory, ".dev.vars");
+const developerVariables = resolve(API_DIRECTORY, ".dev.vars");
 let receivedSignal;
 const onSignal = (signal) => {
   receivedSignal = signal;
@@ -74,7 +74,17 @@ try {
   await runStep(
     "migrations",
     wrangler,
-    ["d1", "migrations", "apply", "DB", "--local", "--config", apiConfig, "--persist-to", d1State],
+    [
+      "d1",
+      "migrations",
+      "apply",
+      DATABASE_BINDING,
+      "--local",
+      "--config",
+      apiConfig,
+      "--persist-to",
+      d1State,
+    ],
     { root, directory, env, signal: abort.signal },
   );
   services.push(
@@ -96,7 +106,7 @@ try {
         ...(existsSync(developerVariables) ? ["--env-file", developerVariables] : []),
         "--show-interactive-dev-session=false",
       ],
-      { root, directory, env, cwd: apiDirectory },
+      { root, directory, env, cwd: API_DIRECTORY },
     ),
   );
   services.push(

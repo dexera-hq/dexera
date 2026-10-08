@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Providers } from "@/components/providers";
+import { SITE } from "@/lib/site";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/inter";
 import "@/components/arc/foundation.css";
@@ -8,8 +9,8 @@ import "./theme.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Dexera", template: "%s · Dexera" },
-  description: "Crypto analysis, backtests and DEX trading in one workspace.",
+  title: { default: SITE.name, template: `%s · ${SITE.name}` },
+  description: SITE.description,
 };
 
 export const viewport: Viewport = {

@@ -6,6 +6,9 @@ import {
   createSession,
   deleteSession,
   getSession,
+  isEmailCodeRequest,
+  isSessionRequest,
+  isSessionToken,
   requestEmailCode,
 } from "../src/index";
 
@@ -76,7 +79,7 @@ test("contract violations and transport failures throw ApiUnavailableError", asy
       throw new TypeError("network down");
     },
   };
-  await assert.rejects(getSession(unreachable, "token"), /could not be reached/);
+  await assert.rejects(getSession(unreachable, "a".repeat(43)), /could not be reached/);
 });
 
 test("sessions send the bearer token and accept an empty sign-out response", async () => {
@@ -88,4 +91,15 @@ test("sessions send the bearer token and accept an empty sign-out response", asy
   const signedOut = await deleteSession(transport(204, undefined, seen), "token-value");
   assert.deepEqual(signedOut, { ok: true, status: 204, data: undefined });
   assert.equal(seen[1]?.method, "DELETE");
+});
+
+test("contract guards come from the Rust schemas", () => {
+  assert.equal(isSessionToken("a".repeat(43)), true);
+  for (const value of ["a".repeat(42), `${"a".repeat(42)}+`, undefined, 7]) {
+    assert.equal(isSessionToken(value), false);
+  }
+  assert.equal(isSessionRequest({ email: "a@example.com", code: "123456" }), true);
+  assert.equal(isSessionRequest({ email: "a@example.com", code: "12345" }), false);
+  assert.equal(isSessionRequest({ email: "a@example.com", code: "123456", extra: 1 }), false);
+  assert.equal(isEmailCodeRequest({ email: "a".repeat(255) }), false);
 });

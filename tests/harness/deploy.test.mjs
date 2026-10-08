@@ -2,26 +2,46 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  apiDeployConfig,
-  missingEnvironment,
+  API_DIRECTORY,
+  apiDatabase,
   readJsonc,
-  secretProblems,
-} from "../../scripts/deploy.mjs";
+  siteUrl,
+  WEB_DIRECTORY,
+  workerBuildVersion,
+  workerConfig,
+} from "../../scripts/cloudflare.mjs";
+import { apiDeployConfig, missingEnvironment, secretProblems } from "../../scripts/deploy.mjs";
 
 const id = "0f4a6a2c-6d7b-4f63-9a51-0c8f2b8d2e10";
 
 test("committed Worker configs parse and keep the API private", () => {
-  const api = readJsonc(readFileSync("apps/api/wrangler.jsonc", "utf8"));
-  const web = readJsonc(readFileSync("apps/web/wrangler.jsonc", "utf8"));
+  const api = workerConfig(API_DIRECTORY);
+  const web = workerConfig(WEB_DIRECTORY);
   assert.equal(api.workers_dev, false);
   assert.equal(api.routes, undefined, "The API has no public route");
   assert.equal(api.vars.EMAIL_DELIVERY, "resend");
   assert.match(api.vars.EMAIL_FROM, /@send\.usedexera\.com>$/);
-  assert.equal(api.d1_databases[0].database_id, undefined, "Account ids are resolved at deploy");
+  assert.equal(apiDatabase(api).database_id, undefined, "Account ids are resolved at deploy");
   assert.deepEqual(
     web.services.find((service) => service.binding === "API"),
     { binding: "API", service: api.name },
   );
+  assert.equal(siteUrl(web), "https://usedexera.com");
+});
+
+test("the web Worker declares every binding its code reads", () => {
+  const web = workerConfig(WEB_DIRECTORY);
+  const declared = readFileSync(`${WEB_DIRECTORY}/cloudflare-env.d.ts`, "utf8");
+  const read = [...declared.matchAll(/^\s+(\w+)\??:/gm)].map((match) => match[1]);
+  const bound = new Set(web.services.map((service) => service.binding));
+  assert.deepEqual(read, ["API"]);
+  for (const binding of read) assert(bound.has(binding), `${binding} is not bound`);
+});
+
+test("worker-build follows the locked worker crate", () => {
+  assert.match(workerBuildVersion(), /^\d+\.\d+\.\d+$/);
+  assert.equal(workerBuildVersion('[[package]]\nname = "worker"\nversion = "1.2.3"\n'), "1.2.3");
+  assert.throws(() => workerBuildVersion(""), /does not lock/);
 });
 
 test("the deploy config injects only the resolved D1 id", () => {

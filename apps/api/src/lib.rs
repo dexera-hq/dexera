@@ -101,6 +101,10 @@ pub fn router(state: AppState) -> Router {
         auth::SessionCreated,
         auth::SessionResponse,
         auth::Account,
+        auth::credentials::EmailAddress,
+        auth::credentials::EmailCode,
+        auth::credentials::SessionToken,
+        clock::Timestamp,
         error::ErrorResponse
     )),
     modifiers(&SessionSecurity),
