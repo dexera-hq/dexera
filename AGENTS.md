@@ -53,7 +53,8 @@ run, failures and remaining limitations. For behavior changes, verify the actual
 including its failure state.
 
 Use English code, docs and Conventional Commits with a scope, such as
-`feat(auth): add email code sign in`. Use short-lived `gregorsternat/` branches.
+`feat(auth): add email code sign in`. Use short-lived branches named after the commit type,
+such as `feat/waitlist-storage`, `fix/session-expiry` or `chore/update-deps`.
 Merges to `main` deploy to Cloudflare after CI passes ([deployment](docs/engineering/deployment.md)).
 Do not introduce real-funds access, product workers or paid agent automations without an
 explicit decision. Later releases follow [the security and release boundary](docs/engineering/security.md).
