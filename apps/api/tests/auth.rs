@@ -214,17 +214,25 @@ async fn code_requests_are_rate_limited_per_address_and_client() {
 }
 
 #[tokio::test]
-async fn failed_delivery_is_reported_and_not_counted() {
+async fn a_failed_delivery_is_counted_and_still_supersedes_older_codes() {
     let app = TestApp::new();
+    request_code(&app, "a@example.com").await;
+    let delivered = app.mailer.last_code();
+    app.clock.advance(RESEND_COOLDOWN);
     app.mailer.failing.store(true, Ordering::SeqCst);
     let (status, body) = request_code(&app, "a@example.com").await;
     assert_eq!(
         (status, body["error"]["code"].as_str()),
         (503, Some("email_unavailable"))
     );
-    assert_eq!(app.store.code_count(), 0);
     app.mailer.failing.store(false, Ordering::SeqCst);
+    assert_eq!(app.store.code_count(), 2);
+    assert_eq!(verify(&app, "a@example.com", &delivered).await.0, 401);
+    assert_eq!(request_code(&app, "a@example.com").await.0, 429);
+    app.clock.advance(RESEND_COOLDOWN);
     assert_eq!(request_code(&app, "a@example.com").await.0, 202);
+    let latest = app.mailer.last_code();
+    assert_eq!(verify(&app, "a@example.com", &latest).await.0, 201);
 }
 
 #[tokio::test]

@@ -73,6 +73,19 @@ Consolidation, macOS, 2026-10-09 (no intended behavior change):
   and signed-in steps) and status screenshots on desktop and phone were pixel-identical with and
   without Tailwind, apart from Next's development badge.
 
+Review fixes, macOS, 2026-10-09:
+
+- Code limits (cooldown, per-address and per-client caps) are checked in the D1 statement that
+  stores the code; a failed delivery revokes its code instead of deleting it; IPv6 clients are
+  grouped per /64; readiness reads at most one row; services are built once per isolate.
+- Sign in shows the API's code expiry, shares `emailProblem` with the waitlist, and ignores a
+  reply to a request made before the person changed step.
+- Deploy runs only for the commit at the tip of `main`; manual runs are limited to `main`.
+- `pnpm check`, `pnpm build` and `pnpm smoke` (20 tests) passed. The new parallel-request test
+  also passed against the previous check-then-insert flow, because local D1 answers too fast
+  for requests to overlap; it guards the single-code outcome, not the race itself.
+- Not fixed: anyone can spend an address's hourly limits (see technical debt).
+
 ## Remaining work and risks
 
 - Add the repository secrets, merge, and confirm the Deploy workflow's check.

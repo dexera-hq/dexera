@@ -1,6 +1,6 @@
 /**
  * Browser-side check that an address looks complete before anything is submitted. The API
- * applies the authoritative rules; this only catches typos early.
+ * applies the authoritative rules; this only catches typos early. Used by every email field.
  */
 const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 

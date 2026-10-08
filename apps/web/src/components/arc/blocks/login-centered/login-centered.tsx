@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { emailProblem } from "@/lib/email";
 import { Button } from "../../button/button";
 import { Input } from "../../input/input";
 import { motionTokens } from "../../lib/motion-tokens";
@@ -39,7 +40,7 @@ export type LoginMethod = "Passkey" | "Email code" | Provider;
 export type LoginMode = Mode;
 /** Result of sending a code. A failure message is shown under the email field. */
 export type LoginCodeResult =
-  | { ok: true; resendAfterSeconds?: number }
+  | { ok: true; resendAfterSeconds?: number; expiresInSeconds?: number }
   | { ok: false; message: string };
 /** Result of checking a code. `created` says whether this sign in created the account. */
 export type LoginVerifyResult =
@@ -117,7 +118,11 @@ const rings = Array.from({ length: 14 }, (_, index) => ({
   k: 1 + index * 0.34,
   major: index % 3 === 2,
 }));
-const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim());
+/** Dexera: "10 minutes" for 600. */
+const duration = (seconds: number) => {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+};
 
 /** Steps rise into place out of a small blur; going back, they settle down from above. */
 const stepMotion: Variants = {
@@ -376,6 +381,7 @@ export function LoginCentered({
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
   const [resendIn, setResendIn] = useState(RESEND_SECONDS);
+  const [expiresIn, setExpiresIn] = useState<number | undefined>();
   const [account, setAccount] = useState(initialAccount ?? demoEmail);
   const [method, setMethod] = useState<LoginMethod>(initialAccount ? "Email code" : "Passkey");
   const [requestError, setRequestError] = useState("");
@@ -388,16 +394,14 @@ export function LoginCentered({
   const doneRef = useRef<HTMLHeadingElement>(null);
   const focusNext = useRef<Step | null>(null);
   const timers = useRef<number[]>([]);
+  /** Dexera: bumped by settle(), so a reply to a request made before is ignored. */
+  const generation = useRef(0);
   const view = step === "email" ? `email-${mode}` : step;
   const { track, height } = useViewHeight(view, reduce);
   const drift = useDrift(reduce);
 
-  const emailError =
-    (touched || attempted) && !isEmail(email)
-      ? email.trim()
-        ? "Enter a full address, like name@example.com."
-        : "Enter your email address."
-      : requestError;
+  // Dexera: one email rule, shared with the waitlist form.
+  const emailError = ((touched || attempted) && emailProblem(email)) || requestError;
   const custom: StepCustom = { direction, reduce };
   const signingUp = mode === "sign-up";
 
@@ -423,6 +427,7 @@ export function LoginCentered({
   }
   /** Any new direction cancels whatever the previous one was still waiting on. */
   function settle() {
+    generation.current += 1;
     timers.current.forEach(window.clearTimeout);
     timers.current = [];
     setBusy(null);
@@ -435,6 +440,13 @@ export function LoginCentered({
     setStep(next);
   }
   const focusCode = () => codeRef.current?.querySelector("input")?.focus();
+  /** Dexera: runs `then` with the reply only if nothing changed direction meanwhile. */
+  function whenCurrent<T>(reply: Promise<T>, then: (value: T) => void) {
+    const sent = generation.current;
+    void reply.then((value) => {
+      if (generation.current === sent) then(value);
+    });
+  }
 
   function complete(address: string, how: LoginMethod, isNew = signingUp) {
     settle();
@@ -486,7 +498,7 @@ export function LoginCentered({
     event.preventDefault();
     if (busy) return;
     setAttempted(true);
-    if (!isEmail(email)) {
+    if (emailProblem(email)) {
       emailRef.current?.focus();
       return;
     }
@@ -494,12 +506,13 @@ export function LoginCentered({
     setRequestError("");
     setStatus("Sending a code");
     const address = email.trim().toLowerCase();
-    const sent = (resendAfter = RESEND_SECONDS) => {
+    const sent = (resendAfter = RESEND_SECONDS, expiresAfter?: number) => {
       setBusy(null);
       setAccount(address);
       setCode("");
       setCodeError("");
       setResendIn(resendAfter);
+      setExpiresIn(expiresAfter);
       go("code", 1);
       setStatus(`Code sent to ${address}`);
     };
@@ -507,9 +520,9 @@ export function LoginCentered({
       later(() => sent(), 800);
       return;
     }
-    void onRequestCode(address, mode).then((result) => {
+    whenCurrent(onRequestCode(address, mode), (result) => {
       if (result.ok) {
-        sent(result.resendAfterSeconds);
+        sent(result.resendAfterSeconds, result.expiresInSeconds);
         return;
       }
       setBusy(null);
@@ -551,7 +564,7 @@ export function LoginCentered({
       );
       return;
     }
-    void onVerifyCode(account, value, mode).then((result) =>
+    whenCurrent(onVerifyCode(account, value, mode), (result) =>
       result.ok ? accepted(result.email, result.created) : rejected(result.message),
     );
   }
@@ -575,10 +588,11 @@ export function LoginCentered({
     }
     setBusy("email");
     setStatus("Sending a new code");
-    void onRequestCode(account, mode).then((result) => {
+    whenCurrent(onRequestCode(account, mode), (result) => {
       setBusy(null);
       if (result.ok) {
         setResendIn(result.resendAfterSeconds ?? RESEND_SECONDS);
+        setExpiresIn(result.expiresInSeconds);
         setStatus("New code sent");
       } else {
         setCodeError(result.message);
@@ -948,7 +962,11 @@ export function LoginCentered({
                         <OtpInput
                           label="Verification code"
                           description={
-                            live ? "The code expires in 10 minutes." : `Demo code: ${demoCode}`
+                            !live
+                              ? `Demo code: ${demoCode}`
+                              : expiresIn
+                                ? `The code expires in ${duration(expiresIn)}.`
+                                : undefined
                           }
                           value={code}
                           onChange={changeCode}

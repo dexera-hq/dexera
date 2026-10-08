@@ -1,6 +1,8 @@
 name: Deploy
 
-# Deploys main to Cloudflare after the CI workflow passes for the pushed commit.
+# Deploys main to Cloudflare after the CI workflow passes for the pushed commit. Only the commit
+# at the tip of main deploys, so a CI run that finishes late cannot roll production back.
+# Manual runs redeploy main and are refused on other branches.
 # Uses repository secrets: environments are unavailable for private repositories on GitHub Free.
 on:
   workflow_run:
@@ -19,7 +21,7 @@ concurrency:
 jobs:
   deploy:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
@@ -33,8 +35,22 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: ./.github/actions/setup
+      - name: Skip unless this commit is the tip of main
+        id: tip
+        env:
+          TARGET: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$tip" = "$TARGET" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping $TARGET; main is now at $tip and deploys on its own run."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.tip.outputs.deploy == 'true'
+        uses: ./.github/actions/setup
       - name: Deploy and verify
+        if: steps.tip.outputs.deploy == 'true'
         run: node scripts/deploy.mjs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

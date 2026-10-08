@@ -2,6 +2,7 @@
 //!
 //! Codes and session tokens are stored only as digests. Codes are bound to one address,
 //! expire after ten minutes, allow five attempts and are rate limited per address and client.
+//! Limits are enforced by the store in the same atomic step that stores the code.
 
 pub mod credentials;
 
@@ -20,7 +21,9 @@ use crate::{
     clock::{Timestamp, whole_seconds},
     error::{ApiError, ErrorResponse},
     mail::sign_in_code_email,
-    store::{CodeId, NewEmailCode, NewSession, RequestWindow, StoreResult},
+    store::{
+        CodeActivity, CodeId, CodeLimits, NewEmailCode, NewSession, RequestWindow, StoreResult,
+    },
 };
 use credentials::{ClientDigest, CodeDigest, EmailAddress, EmailCode, SessionToken};
 
@@ -111,41 +114,33 @@ pub async fn request_code(
         .and_then(|value| value.to_str().ok())
         .and_then(|value| ClientDigest::new(&services.secret, value));
 
-    let activity = services
-        .store
-        .code_activity(&email, client.as_ref(), now - RATE_WINDOW)
-        .await?;
-    if let Some(latest) = activity.email.latest
-        && now < latest + RESEND_COOLDOWN
-    {
-        return Err(rate_limited(now, latest + RESEND_COOLDOWN));
-    }
-    if let Some(until) = window_full(&activity.email, MAX_CODES_PER_EMAIL) {
-        return Err(rate_limited(now, until));
-    }
-    if let Some(until) = window_full(&activity.client, MAX_CODES_PER_CLIENT) {
-        tracing::warn!("email_code_client_rate_limited");
-        return Err(rate_limited(now, until));
-    }
-
     let id = CodeId::new();
     let code = EmailCode::generate()?;
-    services
+    let issued = NewEmailCode {
+        id,
+        digest: CodeDigest::new(&services.secret, &id, &email, &code),
+        email: email.clone(),
+        client,
+        created_at: now,
+        expires_at: now + CODE_TTL,
+    };
+    if !services
         .store
-        .insert_code(&NewEmailCode {
-            id,
-            digest: CodeDigest::new(&services.secret, &id, &email, &code),
-            email: email.clone(),
-            client,
-            created_at: now,
-            expires_at: now + CODE_TTL,
-        })
-        .await?;
+        .insert_code_within(&issued, &code_limits(now))
+        .await?
+    {
+        let activity = services
+            .store
+            .code_activity(&email, issued.client.as_ref(), now - RATE_WINDOW)
+            .await?;
+        return Err(refused(&activity, now));
+    }
 
     let message = sign_in_code_email(&email, &code, CODE_TTL, id);
     if services.mailer.send(&message).await.is_err() {
-        // A code the person never received must not count against their limit.
-        let _ = services.store.delete_code(id).await;
+        // The code stays stored: it counts toward the limits (a timed-out send may still have
+        // been delivered) and keeps superseding older codes, but it can no longer be used.
+        let _ = services.store.revoke_code(id, now).await;
         tracing::error!("email_code_delivery_failed");
         return Err(ApiError::EmailUnavailable);
     }
@@ -291,6 +286,15 @@ pub async fn delete_stale(services: &Services) -> StoreResult<()> {
     services.store.delete_stale(now - CODE_RETENTION, now).await
 }
 
+fn code_limits(now: Timestamp) -> CodeLimits {
+    CodeLimits {
+        cooldown_start: now - RESEND_COOLDOWN,
+        window_start: now - RATE_WINDOW,
+        max_per_email: MAX_CODES_PER_EMAIL,
+        max_per_client: MAX_CODES_PER_CLIENT,
+    }
+}
+
 /// When the window holds `max` requests, the time its oldest request leaves the window.
 fn window_full(window: &RequestWindow, max: u32) -> Option<Timestamp> {
     (window.count >= max)
@@ -299,7 +303,25 @@ fn window_full(window: &RequestWindow, max: u32) -> Option<Timestamp> {
         .map(|oldest| oldest + RATE_WINDOW)
 }
 
-fn rate_limited(now: Timestamp, until: Timestamp) -> ApiError {
+/// The error for a refused code request, retrying once every limit that applies has passed.
+fn refused(activity: &CodeActivity, now: Timestamp) -> ApiError {
+    let client_full = window_full(&activity.client, MAX_CODES_PER_CLIENT);
+    if client_full.is_some() {
+        tracing::warn!("email_code_client_rate_limited");
+    }
+    let cooldown = activity.email.latest.map(|latest| latest + RESEND_COOLDOWN);
+    let until = [
+        cooldown,
+        window_full(&activity.email, MAX_CODES_PER_EMAIL),
+        client_full,
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|until| now < *until)
+    .max()
+    // A concurrent request took the last slot and the read raced it; the cooldown is the
+    // shortest wait that could succeed.
+    .unwrap_or(now + RESEND_COOLDOWN);
     ApiError::RateLimited {
         retry_after: now.until(until),
     }

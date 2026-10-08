@@ -37,7 +37,9 @@ Each change is marked with a `Dexera:` comment in the source.
   code steps to the real API (the upstream simulation remains when they are omitted);
   `passkey` and `providers` hide passkeys and single sign-on until they exist; `productName`,
   `brand` and `initialAccount` brand the card and open it signed in; legal links render only when
-  set; the mode switch is hidden once signed in; lucide icons are replaced by Hugeicons.
+  set; the mode switch is hidden once signed in; lucide icons are replaced by Hugeicons. Email
+  validation uses `emailProblem` from `src/lib/email.ts`, the code expiry comes from the API's
+  `expires_in_seconds`, and a reply to a request made before the person changed step is ignored.
 - `input`: `hideLabel` keeps the label for assistive technology but hides it visually.
 
 ## Hugeicons (icons)

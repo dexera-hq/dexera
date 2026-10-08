@@ -3,7 +3,11 @@
 //! Each type is validated once, where it enters the API, so handlers and storage only see
 //! well-formed values. Codes and session tokens never reach storage or logs; only digests do.
 
-use std::{borrow::Cow, fmt};
+use std::{
+    borrow::Cow,
+    fmt,
+    net::{IpAddr, Ipv6Addr},
+};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{KeyInit, Mac};
@@ -228,7 +232,9 @@ const CODE_PURPOSE: &str = "email-code-v1";
 const CLIENT_PURPOSE: &str = "client-v1";
 /// Bytes kept from the client digest: enough to separate visitors, too few to reverse.
 const CLIENT_DIGEST_BYTES: usize = 16;
-const MAX_CLIENT_LEN: usize = 64;
+/// IPv6 clients are grouped by their /64 network: one subscriber usually holds a whole /64, so
+/// rotating the interface identifier must not create a new rate-limit bucket.
+const IPV6_NETWORK_SEGMENTS: usize = 4;
 
 fn keyed(secret: &AuthSecret, purpose: &str, parts: &[&str]) -> HmacSha256 {
     let mut mac =
@@ -287,14 +293,21 @@ impl CodeDigest {
 }
 
 impl ClientDigest {
-    /// None when the client value is missing or implausible; requests are then limited by
-    /// address only.
+    /// None when the client value is not an IP address; requests are then limited by address
+    /// only. IPv6 addresses are reduced to their /64 network first.
     pub fn new(secret: &AuthSecret, client: &str) -> Option<Self> {
-        let client = client.trim();
-        if client.is_empty() || client.len() > MAX_CLIENT_LEN {
-            return None;
-        }
-        let digest = keyed(secret, CLIENT_PURPOSE, &[client])
+        let network = match client.trim().parse::<IpAddr>().ok()? {
+            IpAddr::V6(address) => match address.to_ipv4_mapped() {
+                Some(mapped) => mapped.to_string(),
+                None => {
+                    let mut segments = address.segments();
+                    segments[IPV6_NETWORK_SEGMENTS..].fill(0);
+                    format!("{}/64", Ipv6Addr::from(segments))
+                }
+            },
+            IpAddr::V4(address) => address.to_string(),
+        };
+        let digest = keyed(secret, CLIENT_PURPOSE, &[&network])
             .finalize()
             .into_bytes();
         Some(Self(hex::encode(&digest[..CLIENT_DIGEST_BYTES])))
@@ -392,6 +405,17 @@ mod tests {
         );
         assert_ne!(ClientDigest::new(&secret("t"), "203.0.113.4"), Some(digest));
         assert_eq!(ClientDigest::new(&secret("s"), "  "), None);
-        assert_eq!(ClientDigest::new(&secret("s"), &"1".repeat(65)), None);
+        assert_eq!(ClientDigest::new(&secret("s"), "not-an-ip"), None);
+    }
+
+    #[test]
+    fn ipv6_clients_share_a_digest_per_64_network() {
+        let client = |value| ClientDigest::new(&secret("s"), value).unwrap();
+        assert_eq!(
+            client("2001:db8:1:2::1"),
+            client("2001:db8:1:2:ffff:aaaa:bbbb:cccc")
+        );
+        assert_ne!(client("2001:db8:1:2::1"), client("2001:db8:1:3::1"));
+        assert_eq!(client("::ffff:203.0.113.4"), client("203.0.113.4"));
     }
 }

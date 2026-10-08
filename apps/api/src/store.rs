@@ -87,7 +87,19 @@ impl RequestWindow {
     }
 }
 
-/// Recent code requests, used for rate limits.
+/// Request limits checked atomically with a code insert, so concurrent requests cannot all
+/// pass a check made before any of them is stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CodeLimits {
+    /// Any code for the address created after this refuses the request (resend cooldown).
+    pub cooldown_start: Timestamp,
+    /// Codes created at or after this count toward the caps.
+    pub window_start: Timestamp,
+    pub max_per_email: u32,
+    pub max_per_client: u32,
+}
+
+/// Recent code requests, used to tell a refused request when to retry.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CodeActivity {
     pub email: RequestWindow,
@@ -139,8 +151,15 @@ pub trait AuthStore: Send + Sync {
         client: Option<&ClientDigest>,
         since: Timestamp,
     ) -> StoreResult<CodeActivity>;
-    async fn insert_code(&self, code: &NewEmailCode) -> StoreResult<()>;
-    async fn delete_code(&self, id: CodeId) -> StoreResult<()>;
+    /// Stores the code unless `limits` refuse it, in one atomic step. False when refused.
+    async fn insert_code_within(
+        &self,
+        code: &NewEmailCode,
+        limits: &CodeLimits,
+    ) -> StoreResult<bool>;
+    /// Makes the code unusable while keeping it, so it still counts toward the limits and
+    /// still supersedes older codes.
+    async fn revoke_code(&self, id: CodeId, now: Timestamp) -> StoreResult<()>;
     /// The newest code for the address if it is unused and unexpired. Requesting a new
     /// code or using one invalidates every older code.
     async fn latest_active_code(
@@ -256,17 +275,45 @@ impl AuthStore for MemoryStore {
         })
     }
 
-    async fn insert_code(&self, code: &NewEmailCode) -> StoreResult<()> {
-        self.available()?.codes.push(MemoryCode {
+    async fn insert_code_within(
+        &self,
+        code: &NewEmailCode,
+        limits: &CodeLimits,
+    ) -> StoreResult<bool> {
+        let mut state = self.available()?;
+        let recent = || {
+            state
+                .codes
+                .iter()
+                .map(|entry| &entry.code)
+                .filter(|stored| stored.created_at >= limits.window_start)
+        };
+        let count = |matches: &dyn Fn(&NewEmailCode) -> bool| {
+            u32::try_from(recent().filter(|stored| matches(stored)).count()).unwrap_or(u32::MAX)
+        };
+        let cooling_down = state.codes.iter().any(|entry| {
+            entry.code.email == code.email && entry.code.created_at > limits.cooldown_start
+        });
+        let email_full = count(&|stored| stored.email == code.email) >= limits.max_per_email;
+        let client_full = code.client.as_ref().is_some_and(|client| {
+            count(&|stored| stored.client.as_ref() == Some(client)) >= limits.max_per_client
+        });
+        if cooling_down || email_full || client_full {
+            return Ok(false);
+        }
+        state.codes.push(MemoryCode {
             code: code.clone(),
             attempts: 0,
             consumed: false,
         });
-        Ok(())
+        Ok(true)
     }
 
-    async fn delete_code(&self, id: CodeId) -> StoreResult<()> {
-        self.available()?.codes.retain(|entry| entry.code.id != id);
+    async fn revoke_code(&self, id: CodeId, _now: Timestamp) -> StoreResult<()> {
+        let mut state = self.available()?;
+        if let Some(entry) = state.codes.iter_mut().find(|entry| entry.code.id == id) {
+            entry.consumed = true;
+        }
         Ok(())
     }
 

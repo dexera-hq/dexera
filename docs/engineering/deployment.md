@@ -12,8 +12,10 @@ Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.m
 5. Build with OpenNext and deploy `dexera-web` on `usedexera.com`.
 6. Poll `/api/health` on the web Worker's custom domain until the API reports ready.
 
-The script stops before changing anything if a required secret is missing or malformed. The
-workflow can also be started by hand from the Actions tab (`workflow_dispatch`).
+The script stops before changing anything if a required secret is missing or malformed. Only the
+commit at the tip of `main` deploys: when CI for an older commit finishes after a newer push, that
+run skips, so production never moves backwards. The workflow can also be started by hand from
+the Actions tab (`workflow_dispatch`) to redeploy `main`; it refuses other branches.
 
 ## One-time setup
 

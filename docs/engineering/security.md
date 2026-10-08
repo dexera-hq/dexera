@@ -11,6 +11,9 @@ entitlements.
 - The Rust API Worker has no public route; only the web Worker's service binding reaches it.
 - Codes, client IPs and session tokens are stored only as digests. Codes are single use,
   expire in ten minutes, allow five attempts and are rate limited per address and per client.
+  The limits are checked in the same D1 statement that stores a code, so parallel requests
+  cannot pass them together. IPv6 clients are limited per /64 network. A failed delivery still
+  counts and still invalidates older codes.
 - The session token lives only in an `__Host-` cookie: HttpOnly, Secure, SameSite=Lax, Path=/.
 - State-changing auth routes require an `Origin` that matches the `Host` header.
 - Request bodies are size-limited in Next (2 KiB) and the API (4 KiB) and strictly parsed.

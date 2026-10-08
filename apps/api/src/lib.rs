@@ -41,9 +41,9 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn ready(services: Services) -> Self {
+    pub fn ready(services: impl Into<Arc<Services>>) -> Self {
         Self {
-            services: Some(Arc::new(services)),
+            services: Some(services.into()),
         }
     }
 

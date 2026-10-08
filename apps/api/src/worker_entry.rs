@@ -1,6 +1,6 @@
 //! Cloudflare Worker adapters: D1 storage, Resend delivery and the fetch/scheduled events.
 
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{cell::OnceCell, future::Future, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use futures_util::future::{Either, select};
@@ -25,8 +25,8 @@ use crate::{
     mail::{Email, LogMailer, MailError, Mailer, resend_payload},
     router,
     store::{
-        AccountId, AccountRecord, ActiveCode, AuthStore, CodeActivity, CodeId, NewEmailCode,
-        NewSession, RequestWindow, SessionRecord, StoreError, StoreResult,
+        AccountId, AccountRecord, ActiveCode, AuthStore, CodeActivity, CodeId, CodeLimits,
+        NewEmailCode, NewSession, RequestWindow, SessionRecord, StoreError, StoreResult,
     },
     telemetry,
 };
@@ -43,7 +43,7 @@ async fn fetch(
     _context: Context,
 ) -> worker::Result<axum::http::Response<axum::body::Body>> {
     telemetry::init_worker();
-    let state = match services_from(&env) {
+    let state = match services(&env) {
         Ok(services) => AppState::ready(services),
         Err(reason) => {
             // Names the missing setting only; values are never logged.
@@ -57,13 +57,26 @@ async fn fetch(
 #[event(scheduled)]
 async fn scheduled(_event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     telemetry::init_worker();
-    match services_from(&env) {
+    match services(&env) {
         Ok(services) => match auth::delete_stale(&services).await {
             Ok(()) => tracing::info!("stale_auth_rows_deleted"),
             Err(_) => tracing::error!("stale_auth_cleanup_failed"),
         },
         Err(reason) => tracing::error!(reason, "api_unconfigured"),
     }
+}
+
+thread_local! {
+    /// Settings and bindings are fixed for a deployment version, and changing a secret or
+    /// variable starts a new version in new isolates, so each isolate builds its services once.
+    static SERVICES: OnceCell<Result<Arc<Services>, &'static str>> = const { OnceCell::new() };
+}
+
+fn services(env: &Env) -> Result<Arc<Services>, &'static str> {
+    SERVICES.with(|cell| {
+        cell.get_or_init(|| services_from(env).map(Arc::new))
+            .clone()
+    })
 }
 
 fn services_from(env: &Env) -> Result<Services, &'static str> {
@@ -269,11 +282,15 @@ struct SessionRow {
 #[async_trait]
 impl AuthStore for D1Store {
     async fn ping(&self) -> StoreResult<()> {
-        // Reading a migrated table proves both connectivity and schema.
-        self.first::<PingRow>("ping", "SELECT COUNT(*) AS ok FROM accounts", Vec::new())
-            .await?
-            .map(drop)
-            .ok_or(StoreError)
+        // Preparing against a migrated table proves the schema; the query reads at most one row.
+        self.first::<PingRow>(
+            "ping",
+            "SELECT EXISTS (SELECT 1 FROM accounts LIMIT 1) AS ok",
+            Vec::new(),
+        )
+        .await?
+        .map(drop)
+        .ok_or(StoreError)
     }
 
     async fn code_activity(
@@ -307,12 +324,23 @@ impl AuthStore for D1Store {
         }))
     }
 
-    async fn insert_code(&self, code: &NewEmailCode) -> StoreResult<()> {
+    async fn insert_code_within(
+        &self,
+        code: &NewEmailCode,
+        limits: &CodeLimits,
+    ) -> StoreResult<bool> {
+        // One statement, so the limit checks and the insert are atomic in D1.
         self.changes(
             "insert_code",
             "INSERT INTO email_codes \
                (id, email, code_digest, client_digest, created_at, expires_at, attempts) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0)",
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6, 0 \
+             WHERE NOT EXISTS ( \
+                 SELECT 1 FROM email_codes WHERE email = ?2 AND created_at > ?7) \
+               AND (SELECT COUNT(*) FROM email_codes \
+                    WHERE email = ?2 AND created_at >= ?8) < ?9 \
+               AND (?4 IS NULL OR (SELECT COUNT(*) FROM email_codes \
+                    WHERE client_digest = ?4 AND created_at >= ?8) < ?10)",
             vec![
                 text(&code.id.to_string()),
                 text(code.email.as_str()),
@@ -320,17 +348,21 @@ impl AuthStore for D1Store {
                 optional_text(code.client.as_ref().map(ClientDigest::as_str)),
                 time(code.created_at),
                 time(code.expires_at),
+                time(limits.cooldown_start),
+                time(limits.window_start),
+                JsValue::from(limits.max_per_email),
+                JsValue::from(limits.max_per_client),
             ],
         )
         .await
-        .map(drop)
+        .map(|changes| changes == 1)
     }
 
-    async fn delete_code(&self, id: CodeId) -> StoreResult<()> {
+    async fn revoke_code(&self, id: CodeId, now: Timestamp) -> StoreResult<()> {
         self.changes(
-            "delete_code",
-            "DELETE FROM email_codes WHERE id = ?1",
-            vec![text(&id.to_string())],
+            "revoke_code",
+            "UPDATE email_codes SET consumed_at = ?2 WHERE id = ?1 AND consumed_at IS NULL",
+            vec![text(&id.to_string()), time(now)],
         )
         .await
         .map(drop)

@@ -36,7 +36,11 @@ export async function requestCode(email: string): Promise<LoginCodeResult> {
   try {
     const { status, json } = await call(WEB_API.authCode, "POST", { email });
     if (status !== 202 || !isCodeSent(json)) return failure(json);
-    return { ok: true, resendAfterSeconds: json.resend_after_seconds };
+    return {
+      ok: true,
+      resendAfterSeconds: json.resend_after_seconds,
+      expiresInSeconds: json.expires_in_seconds,
+    };
   } catch {
     return failure(null);
   }

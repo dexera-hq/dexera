@@ -13,6 +13,8 @@ async function requestCode(page: Page, email: string) {
   await page.getByRole("textbox", { name: "Email" }).fill(email);
   await page.getByRole("button", { name: "Send code" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  // The expiry comes from the API's response, not from copy in the block.
+  await expect(page.getByText("The code expires in 10 minutes.").first()).toBeVisible();
 }
 
 test("a new account signs in with an emailed code and signs out", async ({
@@ -70,6 +72,22 @@ test("a second request within the cooldown is refused", async ({ page }, testInf
   expect(response.headers()["retry-after"]).toBeTruthy();
   expect((await response.json()).error.code).toBe("rate_limited");
   expect(codeCount(email)).toBe(sent);
+});
+
+test("parallel code requests for one address send a single code", async ({
+  request,
+  baseURL,
+}, testInfo) => {
+  const email = address(testInfo.project.name, "parallel");
+  const origin = new URL(baseURL ?? "http://127.0.0.1").origin;
+  const responses = await Promise.all(
+    Array.from({ length: 8 }, () =>
+      request.post("/api/auth/code", { data: { email }, headers: { Origin: origin } }),
+    ),
+  );
+  const statuses = responses.map((response) => response.status()).sort();
+  expect(statuses).toEqual([202, 429, 429, 429, 429, 429, 429, 429]);
+  expect(codeCount(email)).toBe(1);
 });
 
 test("sign in shows the server message when sending fails", async ({ page }) => {
