@@ -1,11 +1,9 @@
 # Dexera
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
-
-Crypto analysis and trading workspace, in early development. The repository contains a Next.js
-web application and a Rust API, both deployed as Cloudflare Workers. Today it serves a waitlist
-landing page, email code sign in and sign up, and an API status page. Product features are
-described in the [project context](docs/product/context.md).
+Dexera is a crypto analysis and trading workspace. It brings charts, real DEX trading, portfolio
+statistics, backtests, a strategy marketplace and contextual AI into one place, on the web and
+on phones. The repository holds the Next.js web application and the Rust API, both deployed as
+Cloudflare Workers.
 
 ## Start locally
 
