@@ -1,0 +1,28 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Internal Rust API. Reachable only through the web Worker's service binding.
+  "name": "dexera-api",
+  "main": "build/index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "build": {
+    "command": "worker-build --release"
+  },
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["17 3 * * *"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dexera",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "DEXERA_ENVIRONMENT": "production",
+    "EMAIL_DELIVERY": "resend",
+    "EMAIL_FROM": "Dexera <auth@send.usedexera.com>"
+  }
+  // Secrets: AUTH_SECRET and RESEND_API_KEY, synced by the deploy workflow.
+  // The deploy workflow resolves the D1 database_id by name; local dev uses a local database.
+}

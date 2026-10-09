@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  type ApiTransport,
+  ApiUnavailableError,
+  createSession,
+  deleteSession,
+  getSession,
+  isEmailCodeRequest,
+  isSessionRequest,
+  isSessionToken,
+  requestEmailCode,
+} from "../src/index";
+
+function transport(status: number, body: unknown, seen: Request[] = []): ApiTransport {
+  return {
+    baseUrl: "https://api.internal",
+    fetch: async (request) => {
+      seen.push(request);
+      return new Response(body === undefined ? null : JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  };
+}
+
+const error = (code: string) => ({ error: { code, message: "Safe message." } });
+
+test("code requests forward the client hint and validate the accepted response", async () => {
+  const seen: Request[] = [];
+  const accepted = { expires_in_seconds: 600, resend_after_seconds: 30 };
+  const result = await requestEmailCode(transport(202, accepted, seen), {
+    email: "a@example.com",
+    client: "203.0.113.4",
+  });
+  assert.deepEqual(result, { ok: true, status: 202, data: accepted });
+  const request = seen[0];
+  assert.ok(request);
+  assert.equal(request.method, "POST");
+  assert.equal(request.url, "https://api.internal/v1/auth/email-codes");
+  assert.equal(request.headers.get("x-dexera-client"), "203.0.113.4");
+  assert.deepEqual(await request.json(), { email: "a@example.com" });
+});
+
+test("documented API errors are returned, not thrown", async () => {
+  const limited = {
+    error: { code: "rate_limited", message: "Wait.", retry_after_seconds: 12 },
+  };
+  assert.deepEqual(await requestEmailCode(transport(429, limited), { email: "a@example.com" }), {
+    ok: false,
+    status: 429,
+    error: limited.error,
+  });
+  const invalid = await createSession(transport(401, error("invalid_code")), {
+    email: "a@example.com",
+    code: "123456",
+  });
+  assert.equal(invalid.ok, false);
+  assert.equal(!invalid.ok && invalid.error.code, "invalid_code");
+});
+
+test("contract violations and transport failures throw ApiUnavailableError", async () => {
+  await assert.rejects(
+    requestEmailCode(transport(202, { expires_in_seconds: "soon" }), { email: "a@example.com" }),
+    ApiUnavailableError,
+  );
+  await assert.rejects(
+    createSession(transport(500, { detail: "stack trace" }), { email: "a@b.co", code: "123456" }),
+    /failed \(500\)/,
+  );
+  await assert.rejects(
+    createSession(transport(400, error("not_a_documented_code")), { email: "a@b.co", code: "1" }),
+    ApiUnavailableError,
+  );
+  const unreachable: ApiTransport = {
+    baseUrl: "https://api.internal",
+    fetch: async () => {
+      throw new TypeError("network down");
+    },
+  };
+  await assert.rejects(getSession(unreachable, "a".repeat(43)), /could not be reached/);
+});
+
+test("sessions send the bearer token and accept an empty sign-out response", async () => {
+  const seen: Request[] = [];
+  const session = { account: { email: "a@example.com" }, expires_at_ms: 1 };
+  const current = await getSession(transport(200, session, seen), "token-value");
+  assert.deepEqual(current, { ok: true, status: 200, data: session });
+  assert.equal(seen[0]?.headers.get("authorization"), "Bearer token-value");
+  const signedOut = await deleteSession(transport(204, undefined, seen), "token-value");
+  assert.deepEqual(signedOut, { ok: true, status: 204, data: undefined });
+  assert.equal(seen[1]?.method, "DELETE");
+});
+
+test("contract guards come from the Rust schemas", () => {
+  assert.equal(isSessionToken("a".repeat(43)), true);
+  for (const value of ["a".repeat(42), `${"a".repeat(42)}+`, undefined, 7]) {
+    assert.equal(isSessionToken(value), false);
+  }
+  assert.equal(isSessionRequest({ email: "a@example.com", code: "123456" }), true);
+  assert.equal(isSessionRequest({ email: "a@example.com", code: "12345" }), false);
+  assert.equal(isSessionRequest({ email: "a@example.com", code: "123456", extra: 1 }), false);
+  assert.equal(isEmailCodeRequest({ email: "a".repeat(255) }), false);
+});

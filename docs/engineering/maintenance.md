@@ -1,6 +1,6 @@
 # Maintenance
 
-Owner: Dexera maintainers | Reviewed: 2026-10-01
+Owner: Dexera maintainers | Reviewed: 2026-10-08
 
 ## On each change
 
@@ -9,7 +9,8 @@ code or current source material. Link new docs from [the index](../index.md). Pr
 review feedback into a precise check when that check can identify a real violation.
 
 `pnpm check:docs` checks local link targets, doc discoverability, owner/review metadata and a
-90-day review window. It does not check external URLs or whether a design statement is true.
+90-day review window. `AGENTS.md` and `README.md` are undated entry points: keep them to the
+stable product description and rules, and put changing status in the dated docs. It does not check external URLs or whether a design statement is true.
 The weekly CI documentation job exposes stale metadata and broken links once enabled remotely.
 
 ## Semantic review checklist

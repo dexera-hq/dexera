@@ -1,22 +1,31 @@
 # Development workflow
 
-Owner: Dexera maintainers | Reviewed: 2026-10-01
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 ## Fresh checkout
 
 Use the pinned Node and pnpm versions from the [README](../../README.md), plus rustup.
 Run `pnpm run setup`, then `pnpm run doctor`. These use the repository scripts; plain
-`pnpm setup` and `pnpm doctor` are pnpm's own commands. Setup installs from both lockfiles and installs Chromium.
+`pnpm setup` and `pnpm doctor` are pnpm's own commands. Setup installs from both lockfiles,
+installs the `worker-build` matching the locked `worker` crate, and Chromium. `rust-toolchain.toml` adds the wasm32 target.
 On Linux, Playwright may need system packages: `pnpm exec playwright install --with-deps chromium`.
 
-`pnpm dev` starts Rust and Next on loopback. Ports are derived from the canonical checkout path.
-The runner rejects occupied or invalid ports instead of reusing another process. Override with
-`DEXERA_WEB_PORT` and `DEXERA_API_PORT`. Each worktree has its own dependencies, build output and
-artifact directory. Hash collisions remain possible and require explicit alternate ports.
+If a tool manager sets `RUSTUP_TOOLCHAIN` (mise does for `rust = "latest"`), it overrides
+`rust-toolchain.toml`. `pnpm run doctor` reports this; with mise, set `MISE_RUST_VERSION` to the
+pinned version or install it so the pin wins.
 
-The runner exports `DEXERA_API_ORIGIN` to Next and writes API/web logs plus run metadata under
-`.artifacts/`. `.env.example` documents variables; the runner reads exported environment and
-does not automatically source a root `.env`. Stop with Ctrl-C. It terminates its own process groups.
+`pnpm dev` starts the API Worker in `wrangler dev` and Next on loopback. It applies D1
+migrations to a local database in `apps/api/.wrangler/state`, writes a fresh random
+`AUTH_SECRET` and sets `EMAIL_DELIVERY=log`, so sign-in codes appear in `api.log` instead of an
+inbox. The first start compiles the Rust Worker to wasm and can take a few minutes.
+
+Ports are derived from the canonical checkout path. The runner rejects occupied or invalid ports
+instead of reusing another process. Override with `DEXERA_WEB_PORT` and `DEXERA_API_PORT`. Each
+worktree has its own dependencies, build output, local database and artifact directory.
+
+The runner exports `DEXERA_API_ORIGIN` to Next and writes API, web and migration logs plus run
+metadata under `.artifacts/`. Values in the ignored `apps/api/.dev.vars` override the local API
+variables. Stop with Ctrl-C. It terminates its own process groups.
 
 ## Work on a change
 
@@ -27,20 +36,22 @@ does not automatically source a root `.env`. Stop with Ctrl-C. It terminates its
 5. Inspect diagnostics, review the diff, update docs/quality gaps and record the actual results.
 
 `pnpm check` runs formatting, architecture/docs/contract checks, types, unit/integration tests
-and Clippy. `pnpm build` builds the Rust workspace and Next production app. `pnpm smoke` then
-starts its own production stack and runs Playwright. `pnpm verify` runs all three.
+and Clippy for the native and wasm targets. `pnpm build` builds the Rust workspace, the API
+Worker and the Next production app. `pnpm smoke` then starts its own production stack with an
+empty D1 and runs Playwright. `pnpm verify` runs all three.
 
-The smoke suite checks desktop/mobile, API success, unavailable transport and malformed success
-responses. Browser faults, failed requests, console output, traces, screenshots and video help
-diagnose failures. The runner logs remain in the same artifact tree. Health success only proves
-the infrastructure path. Future features need real workflow and failure assertions.
+The smoke suite reads sign-in codes from the run's `api.log`. Browser faults, failed requests,
+console output, traces, screenshots and video help diagnose failures; runner logs stay in the
+same artifact tree.
 
-## CI and review
+## CI, review and deployment
 
-The workflow uses locked installs and the same `pnpm verify` entrypoint. It uploads `.artifacts/`
-on failure. There is no deployment job. The scheduled documentation job checks links, ownership,
-review age and discoverability; it cannot validate the meaning of prose.
+CI and Deploy share one setup action (`.github/actions/setup`). CI runs `pnpm verify`, then
+`pnpm check:bundles`, which builds both Cloudflare bundles with `wrangler deploy --dry-run`. It uploads `.artifacts/` on failure. When CI passes for a push to
+`main`, the Deploy workflow releases to Cloudflare; see [deployment](deployment.md). The
+scheduled documentation job checks links, ownership, review age and discoverability; it cannot
+validate the meaning of prose.
 
 Use the PR template to identify behavior, checks and remaining risks. Configure the `verify`
 status as a required check in GitHub when repository governance is agreed. Merely adding the
-workflow does not change branch protection or demonstrate a remote passing run.
+workflows does not change branch protection or demonstrate a remote passing run.

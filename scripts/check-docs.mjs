@@ -10,8 +10,10 @@ function markdownFiles(directory) {
   });
 }
 
+const UNDATED = new Set(["AGENTS.md", "README.md"]);
+
 export function checkDocs(root, now = new Date()) {
-  const files = ["README.md", "AGENTS.md", "ARCHITECTURE.md", "apps/web/BEUI.md"]
+  const files = ["README.md", "AGENTS.md", "ARCHITECTURE.md", "apps/web/UI-SOURCES.md"]
     .map((file) => resolve(root, file))
     .concat(markdownFiles(resolve(root, "docs")));
   const errors = [];
@@ -25,7 +27,9 @@ export function checkDocs(root, now = new Date()) {
     const source = readFileSync(file, "utf8");
     const date = source.match(/Reviewed: (\d{4}-\d{2}-\d{2})/)?.[1];
     const reviewed = new Date(`${date}T00:00:00Z`);
-    if (
+    if (UNDATED.has(name)) {
+      // Entry points describe the stable product and rules; they carry no review date.
+    } else if (
       !/^Owner: .+/m.test(source) ||
       !date ||
       Number.isNaN(reviewed.valueOf()) ||

@@ -1,11 +1,15 @@
 # Working in Dexera
 
-Owner: Dexera maintainers | Reviewed: 2026-10-01
+Dexera is a crypto analysis and trading workspace. People chart markets, trade spot and
+perpetual markets on DEXs, track portfolio statistics, backtest manual and coded strategies,
+publish and use strategies from a marketplace, and ask a contextual AI that cites its evidence.
+Automated strategies keep running with the app closed. It targets responsive web, including
+phones; native mobile comes later.
 
-Dexera is currently a repository foundation. Start with [README.md](README.md)
-and the [architecture map](ARCHITECTURE.md). The product context is in
-[docs/product/context.md](docs/product/context.md); all knowledge is indexed in
-[docs/index.md](docs/index.md).
+Real funds are at stake. Correctness, owner isolation and bounded execution authority come
+before features. The [product context](docs/product/context.md) holds the requirements, the
+[architecture map](ARCHITECTURE.md) the system shape, and [docs/index.md](docs/index.md) indexes
+everything else. Setup and commands are in [README.md](README.md).
 
 ## Before editing
 
@@ -17,30 +21,45 @@ and the [architecture map](ARCHITECTURE.md). The product context is in
 
 ## Development loop
 
-- `pnpm run setup` installs locked dependencies and Chromium; `pnpm run doctor` diagnoses prerequisites.
-- `pnpm dev` starts one isolated local stack and prints its URL and artifact directory.
-- `pnpm check` runs static checks and tests; `pnpm build` builds both applications.
+- `pnpm run setup` installs locked dependencies, `worker-build` and Chromium; `pnpm run doctor` diagnoses prerequisites.
+- `pnpm dev` starts the API Worker (local D1) and Next, and prints the URL and artifact directory.
+- `pnpm check` runs static checks and tests; `pnpm build` builds the Workers and the web app.
 - `pnpm smoke` tests the built stack in a browser; `pnpm verify` runs the full sequence.
 - After an API change, run `pnpm contracts:generate` and review the generated diff.
+- Schema changes are new files in `apps/api/migrations`; never edit an applied migration.
 - Inspect logs and browser traces on failure. Fix the cause rather than weakening a gate.
+
+## UI
+
+- Use Arc first: follow the skill in [.claude/skills/arc/SKILL.md](.claude/skills/arc/SKILL.md)
+  and install with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`. Use another registry
+  only for a pre-made component Arc lacks.
+- Icons come only from free Hugeicons (`@hugeicons/react`, `@hugeicons/core-free-icons`).
+- The theme is black and white on Arc's semantic tokens. Style with CSS modules on those tokens;
+  never hard-code colors.
+- Record registry source and deliberate changes in [UI sources](apps/web/UI-SOURCES.md).
+  Read [the frontend guide](docs/engineering/frontend.md).
 
 ## Boundaries
 
 - Rust owns backend behavior. Next route handlers are thin transport/session boundaries.
 - Follow the frontend import directions in [ARCHITECTURE.md](ARCHITECTURE.md).
 - Runtime inputs are untrusted. Validate external data and keep vendor payloads behind adapters.
-- Prefer beUI registry source for UI components. Read [the frontend guide](docs/engineering/frontend.md).
+- Code must run on Cloudflare Workers: no threads or `std::time` in the API, no runtime code
+  generation (`eval`, `new Function`) in either Worker.
 - Keep secrets, private data and signing material out of source, logs and fixtures.
-- A model or strategy never grants itself execution authority. Future risk controls and signing
-  must remain separate from untrusted strategies and generated text.
+- A model or strategy never grants itself execution authority. Risk controls and signing stay
+  separate from untrusted strategies and generated text.
 
 ## Completion
 
 Update affected docs, decisions and quality gaps in the same change. Record commands actually
-run, failures and remaining limitations. A passing foundation smoke proves only the health path.
-For behavior changes, verify the actual affected path, including its failure state.
+run, failures and remaining limitations. For behavior changes, verify the actual affected path,
+including its failure state.
 
 Use English code, docs and Conventional Commits with a scope, such as
-`chore(harness): add contract verification`. Use short-lived `gregorsternat/` branches.
-Do not introduce deployment, real-funds access, product workers or paid agent automations while implementing
-this foundation. Later releases follow [the security and release boundary](docs/engineering/security.md).
+`feat(auth): add email code sign in`. Use short-lived branches named after the commit type,
+such as `feat/waitlist-storage`, `fix/session-expiry` or `chore/update-deps`.
+Merges to `main` deploy to Cloudflare after CI passes ([deployment](docs/engineering/deployment.md)).
+Do not introduce real-funds access, product workers or paid agent automations without an
+explicit decision. Releases follow [the security and release boundary](docs/engineering/security.md).

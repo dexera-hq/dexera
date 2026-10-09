@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Infrastructure foundation only. No trading, authentication, persistence, or provider integration is implemented.",
+    "description": "Internal API behind the Dexera web application. Email code authentication and health only; no trading, wallet or provider integration is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -11,11 +11,11 @@
         "tags": [
           "infrastructure"
         ],
-        "summary": "Confirms that this API process can answer HTTP requests.",
+        "summary": "Confirms that this API can answer HTTP requests. It checks no dependencies.",
         "operationId": "liveness",
         "responses": {
           "200": {
-            "description": "The API process is alive",
+            "description": "The API is alive",
             "headers": {
               "x-request-id": {
                 "schema": {
@@ -40,11 +40,11 @@
         "tags": [
           "infrastructure"
         ],
-        "summary": "Confirms process readiness only: the foundation has no external dependencies.\nAdd explicit dependency checks when a database or provider becomes required.",
+        "summary": "Confirms that auth configuration is valid and the database answers a query.",
         "operationId": "readiness",
         "responses": {
           "200": {
-            "description": "The API can serve requests; no external dependencies are configured",
+            "description": "Configuration is valid and the database is reachable",
             "headers": {
               "x-request-id": {
                 "schema": {
@@ -60,13 +60,347 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Configuration is missing or the database is unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
           }
         }
+      }
+    },
+    "/v1/auth/email-codes": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sends a six digit sign-in code to the address. New addresses get an account on verification.",
+        "operationId": "request_code",
+        "parameters": [
+          {
+            "name": "x-dexera-client",
+            "in": "header",
+            "description": "Visitor IP address set by the web application",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "A code was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCodeAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request or email address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many codes requested",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Email delivery or storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/session": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Returns the account for a bearer session token.",
+        "operationId": "current_session",
+        "responses": {
+          "200": {
+            "description": "The session is valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Verifies the latest code for the address and starts a 30 day session.",
+        "operationId": "create_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong, expired or used code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Attempt limit reached for this code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Ends the session. Unknown tokens are treated as already signed out.",
+        "operationId": "delete_session",
+        "responses": {
+          "204": {
+            "description": "Signed out"
+          },
+          "401": {
+            "description": "No bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     }
   },
   "components": {
     "schemas": {
+      "Account": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress"
+          }
+        }
+      },
+      "EmailAddress": {
+        "type": "string",
+        "examples": [
+          "name@example.com"
+        ],
+        "maxLength": 254
+      },
+      "EmailCode": {
+        "type": "string",
+        "pattern": "^[0-9]{6}$"
+      },
+      "EmailCodeAccepted": {
+        "type": "object",
+        "required": [
+          "expires_in_seconds",
+          "resend_after_seconds"
+        ],
+        "properties": {
+          "expires_in_seconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "resend_after_seconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          }
+        }
+      },
+      "EmailCodeRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Stable error shape for every non-2xx API response.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "invalid_request",
+                  "invalid_email",
+                  "invalid_code",
+                  "too_many_attempts",
+                  "rate_limited",
+                  "email_unavailable",
+                  "unauthenticated",
+                  "unavailable"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "description": "Safe to show to the person signing in."
+              },
+              "retry_after_seconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "Present when the caller should wait before retrying.",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      },
       "HealthResponse": {
         "type": "object",
         "required": [
@@ -83,10 +417,83 @@
           "status": {
             "type": "string",
             "enum": [
-              "ok"
+              "ok",
+              "unavailable"
             ]
           }
         }
+      },
+      "SessionCreated": {
+        "type": "object",
+        "required": [
+          "token",
+          "expires_at_ms",
+          "account",
+          "account_created"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/Account"
+          },
+          "account_created": {
+            "type": "boolean",
+            "description": "True when this sign in created the account."
+          },
+          "expires_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "token": {
+            "$ref": "#/components/schemas/SessionToken"
+          }
+        }
+      },
+      "SessionRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/EmailCode"
+          },
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SessionResponse": {
+        "type": "object",
+        "required": [
+          "account",
+          "expires_at_ms"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/Account"
+          },
+          "expires_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "SessionToken": {
+        "type": "string",
+        "description": "Bearer session token. Store it only in an HttpOnly cookie.",
+        "pattern": "^[A-Za-z0-9_-]{43}$"
+      },
+      "Timestamp": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Unix time in milliseconds."
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Session token returned by POST /v1/auth/session"
       }
     }
   },
@@ -94,6 +501,10 @@
     {
       "name": "infrastructure",
       "description": "Process health and readiness"
+    },
+    {
+      "name": "auth",
+      "description": "Email code sign in and server-side sessions"
     }
   ]
 }

@@ -1,12 +1,15 @@
 # Documentation map
 
-Owner: Dexera maintainers | Reviewed: 2026-10-01
+Owner: Dexera maintainers | Reviewed: 2026-10-08
 
 ## Product and decisions
 
 - [Product context and Notion sources](product/context.md)
 - [Foundation stack](decisions/0001-foundation.md)
 - [API contracts](decisions/0002-api-contracts.md)
+- [Cloudflare hosting](decisions/0003-cloudflare-hosting.md)
+- [Arc as the primary UI library](decisions/0004-ui-library.md)
+- [Email code sign in](decisions/0005-email-code-auth.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -15,14 +18,17 @@ Owner: Dexera maintainers | Reviewed: 2026-10-01
 - [Development and verification](engineering/workflow.md)
 - [Frontend and UI](engineering/frontend.md)
 - [Backend and contracts](engineering/backend.md)
+- [Deployment to Cloudflare](engineering/deployment.md)
 - [Security and release boundaries](engineering/security.md)
 - [Quality status](engineering/quality.md)
 - [Maintenance and documentation review](engineering/maintenance.md)
-- [beUI provenance](../apps/web/BEUI.md)
+- [UI sources: Arc and Hugeicons](../apps/web/UI-SOURCES.md)
+- [Arc agent skill](../.claude/skills/arc/SKILL.md)
 
 ## Execution plans
 
 - [Plan guide and template](plans/README.md)
+- [Active: Cloudflare, landing page and sign in](plans/active/cloudflare-landing-auth.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Technical debt](plans/tech-debt.md)
 

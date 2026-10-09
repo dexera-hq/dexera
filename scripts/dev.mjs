@@ -1,15 +1,23 @@
-import { fileURLToPath } from "node:url";
+import { randomBytes } from "node:crypto";
+import { existsSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  API_DIRECTORY,
+  DATABASE_BINDING,
+  ROOT as root,
+  WRANGLER as wrangler,
+} from "./cloudflare.mjs";
 import {
   artifactDirectory,
   assertPortAvailable,
   portsFor,
+  runStep,
   startService,
   stopServices,
   waitForHttp,
   writeMetadata,
 } from "./runtime.mjs";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
 const production = process.argv.includes("--production");
 if (process.argv.slice(2).some((arg) => arg !== "--production"))
   throw new Error("Usage: node scripts/dev.mjs [--production]");
@@ -30,10 +38,27 @@ const metadata = {
 };
 const env = {
   ...process.env,
-  DEXERA_API_HOST: "127.0.0.1",
-  DEXERA_API_PORT: String(ports.api),
+  WRANGLER_SEND_METRICS: "false",
   DEXERA_API_ORIGIN: `http://127.0.0.1:${ports.api}`,
 };
+// Wrangler runs the Worker's custom build in its working directory, so start from the crate.
+const apiConfig = resolve(API_DIRECTORY, "wrangler.jsonc");
+// Development keeps its local D1 between runs; each production smoke run starts empty.
+const d1State = production ? resolve(directory, "d1") : resolve(API_DIRECTORY, ".wrangler/state");
+// Local variables: codes are written to api.log instead of being emailed. A developer can
+// override them, for example to send through Resend, in the ignored apps/api/.dev.vars.
+const apiVariables = resolve(directory, "api.env");
+writeFileSync(
+  apiVariables,
+  [
+    "DEXERA_ENVIRONMENT=local",
+    "EMAIL_DELIVERY=log",
+    `AUTH_SECRET=${randomBytes(32).toString("hex")}`,
+    "",
+  ].join("\n"),
+  { mode: 0o600 },
+);
+const developerVariables = resolve(API_DIRECTORY, ".dev.vars");
 let receivedSignal;
 const onSignal = (signal) => {
   receivedSignal = signal;
@@ -46,12 +71,43 @@ process.once("SIGTERM", onTerminate);
 
 try {
   await Promise.all([assertPortAvailable(ports.api), assertPortAvailable(ports.web)]);
+  await runStep(
+    "migrations",
+    wrangler,
+    [
+      "d1",
+      "migrations",
+      "apply",
+      DATABASE_BINDING,
+      "--local",
+      "--config",
+      apiConfig,
+      "--persist-to",
+      d1State,
+    ],
+    { root, directory, env, signal: abort.signal },
+  );
   services.push(
-    startService("api", "cargo", ["run", "--locked", "-p", "dexera-api", "--bin", "dexera-api"], {
-      root,
-      directory,
-      env,
-    }),
+    startService(
+      "api",
+      wrangler,
+      [
+        "dev",
+        "--config",
+        apiConfig,
+        "--ip",
+        "127.0.0.1",
+        "--port",
+        String(ports.api),
+        "--persist-to",
+        d1State,
+        "--env-file",
+        apiVariables,
+        ...(existsSync(developerVariables) ? ["--env-file", developerVariables] : []),
+        "--show-interactive-dev-session=false",
+      ],
+      { root, directory, env, cwd: API_DIRECTORY },
+    ),
   );
   services.push(
     startService(
@@ -80,7 +136,11 @@ try {
     `Dexera ${metadata.mode}: http://127.0.0.1:${ports.web}\nAPI: http://127.0.0.1:${ports.api}\nLogs: ${directory}`,
   );
   await Promise.all([
-    waitForHttp(`http://127.0.0.1:${ports.api}/readyz`, services, { signal: abort.signal }),
+    // The first run compiles the Rust Worker to WebAssembly, which can take several minutes.
+    waitForHttp(`http://127.0.0.1:${ports.api}/readyz`, services, {
+      signal: abort.signal,
+      timeout: 600000,
+    }),
     waitForHttp(`http://127.0.0.1:${ports.web}`, services, { signal: abort.signal }),
   ]);
   metadata.readyAt = new Date().toISOString();

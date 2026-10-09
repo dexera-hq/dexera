@@ -18,6 +18,6 @@
     "hooks": "@/lib/hooks"
   },
   "registries": {
-    "@beui": "https://beui.dev/r/{name}.json"
+    "@uiarc": "https://uiarc.dev/r/{name}.json"
   }
 }

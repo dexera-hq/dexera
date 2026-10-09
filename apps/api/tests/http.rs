@@ -2,16 +2,21 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use dexera_api::{router, telemetry::REQUEST_ID_HEADER};
+mod support;
+
+use dexera_api::{AppState, router, telemetry::REQUEST_ID_HEADER};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
 
 #[tokio::test]
-async fn health_endpoints_report_only_the_api_process() {
+async fn health_endpoints_report_liveness_and_dependency_readiness() {
+    let app = support::TestApp::new();
     for path in ["/healthz", "/readyz"] {
-        let response = router()
+        let response = app
+            .router
+            .clone()
             .oneshot(Request::get(path).body(Body::empty()).unwrap())
             .await
             .unwrap();
@@ -28,8 +33,32 @@ async fn health_endpoints_report_only_the_api_process() {
 }
 
 #[tokio::test]
+async fn readiness_fails_without_configuration_or_database() {
+    let unconfigured = router(AppState::unconfigured())
+        .oneshot(Request::get("/readyz").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(unconfigured.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        support::body_json(unconfigured).await,
+        json!({"status": "unavailable", "service": "dexera-api"})
+    );
+
+    let app = support::TestApp::new();
+    app.store.set_unavailable(true);
+    let (status, _) = app
+        .request_json(Request::get("/readyz").body(Body::empty()).unwrap())
+        .await;
+    assert_eq!(status, 503);
+    let liveness = app
+        .send(Request::get("/healthz").body(Body::empty()).unwrap())
+        .await;
+    assert_eq!(liveness.status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn an_unknown_route_returns_404_with_a_request_id() {
-    let response = router()
+    let response = router(AppState::unconfigured())
         .oneshot(Request::get("/missing").body(Body::empty()).unwrap())
         .await
         .unwrap();
@@ -40,7 +69,7 @@ async fn an_unknown_route_returns_404_with_a_request_id() {
 #[tokio::test]
 async fn a_valid_request_id_is_propagated() {
     let request_id = Uuid::new_v4().to_string();
-    let response = router()
+    let response = router(AppState::unconfigured())
         .oneshot(
             Request::get("/healthz")
                 .header(REQUEST_ID_HEADER, &request_id)
@@ -55,7 +84,7 @@ async fn a_valid_request_id_is_propagated() {
 #[tokio::test]
 async fn untrusted_or_duplicate_request_ids_are_replaced() {
     for supplied in ["private-user-token", "", "1c32f914cd2c4ea190d668458f7bf619"] {
-        let response = router()
+        let response = router(AppState::unconfigured())
             .oneshot(
                 Request::get("/healthz")
                     .header(REQUEST_ID_HEADER, supplied)
@@ -71,7 +100,7 @@ async fn untrusted_or_duplicate_request_ids_are_replaced() {
 
     let first = Uuid::new_v4().to_string();
     let second = Uuid::new_v4().to_string();
-    let response = router()
+    let response = router(AppState::unconfigured())
         .oneshot(
             Request::get("/healthz")
                 .header(REQUEST_ID_HEADER, &first)
@@ -94,6 +123,14 @@ fn the_committed_contract_matches_the_rust_api() {
         serde_json::from_str(include_str!("../../../contracts/openapi.json")).unwrap();
     assert_eq!(
         generated, committed,
-        "Run cargo run --locked -p dexera-api --bin export-openapi > contracts/openapi.json"
+        "Run pnpm contracts:generate and commit the generated changes"
     );
+}
+
+#[test]
+fn the_contract_documents_the_client_header_the_api_reads() {
+    let document = serde_json::to_value(dexera_api::openapi()).unwrap();
+    let parameters = &document["paths"]["/v1/auth/email-codes"]["post"]["parameters"];
+    assert_eq!(parameters[0]["in"], "header");
+    assert_eq!(parameters[0]["name"], dexera_api::auth::CLIENT_HEADER);
 }

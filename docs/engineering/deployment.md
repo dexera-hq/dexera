@@ -1,0 +1,64 @@
+# Deployment
+
+Owner: Dexera maintainers | Reviewed: 2026-10-09
+
+Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). A push to
+`main` runs CI; when CI passes, the Deploy workflow runs `node scripts/deploy.mjs`:
+
+1. Find the D1 database named in `apps/api/wrangler.jsonc`, creating it on the first run.
+2. Apply `apps/api/migrations` to it (`wrangler d1 migrations apply --remote`).
+3. Sync `AUTH_SECRET` and `RESEND_API_KEY` to the `dexera-api` Worker.
+4. Deploy `dexera-api` (Rust/wasm, private, no public route).
+5. Build with OpenNext and deploy `dexera-web` on `usedexera.com`.
+6. Poll `/api/health` on the web Worker's custom domain until the API reports ready.
+
+The script stops before changing anything if a required secret is missing or malformed. Only the
+commit at the tip of `main` deploys: when CI for an older commit finishes after a newer push, that
+run skips, so production never moves backwards. The workflow can also be started by hand from
+the Actions tab (`workflow_dispatch`) to redeploy `main`; it refuses other branches.
+
+## One-time setup
+
+Add these repository secrets (Settings › Secrets and variables › Actions). The repository is
+private on GitHub Free, where deployment environments are unavailable; move them to a
+`production` environment with required reviewers if the plan changes.
+
+| Secret                  | Value                                                                     |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `CLOUDFLARE_ACCOUNT_ID` | The account that owns the `usedexera.com` zone                            |
+| `CLOUDFLARE_API_TOKEN`  | A token with the permissions below                                        |
+| `AUTH_SECRET`           | A new random value, for example `openssl rand -hex 32`                    |
+| `RESEND_API_KEY`        | A Resend key with sending access, ideally limited to `send.usedexera.com` |
+
+```sh
+gh secret set CLOUDFLARE_ACCOUNT_ID
+gh secret set CLOUDFLARE_API_TOKEN
+openssl rand -hex 32 | gh secret set AUTH_SECRET
+gh secret set RESEND_API_KEY
+```
+
+API token permissions: Account › Workers Scripts: Edit, Account › D1: Edit, Account ›
+Account Settings: Read, and for the `usedexera.com` zone: Workers Routes: Edit, DNS: Edit and
+Zone: Read.
+
+`usedexera.com` is attached to the web Worker as a custom domain. If the apex already has a
+DNS record pointing elsewhere, remove it first or the deploy reports a conflict. Email is sent
+from `Dexera <auth@send.usedexera.com>`; change `EMAIL_FROM` in `apps/api/wrangler.jsonc`.
+
+## Operating
+
+- **Logs:** Workers observability is enabled for both Workers. API events are JSON with
+  matched routes and event names; emails, codes, tokens and IPs are not logged.
+- **Rollback:** `wrangler rollback` in `apps/web` or `apps/api` restores the previous version.
+  Migrations are forward-only; write a new migration to undo one. D1 Time Travel can restore data.
+- **Secrets:** rotating `AUTH_SECRET` invalidates outstanding codes and client digests but not
+  sessions. To end every session, delete the rows in the `sessions` table.
+- **Cleanup:** a daily cron (03:17 UTC) deletes codes older than a day and expired sessions.
+
+## Local equivalents
+
+`pnpm dev` runs the same Workers' code paths locally with a local D1 and email codes written to
+`api.log`. To send real email locally, put `DEXERA_ENVIRONMENT`, `EMAIL_DELIVERY=resend`,
+`EMAIL_FROM` and `RESEND_API_KEY` in the ignored `apps/api/.dev.vars`. `pnpm check:bundles`
+builds both Worker bundles with `wrangler deploy --dry-run`, which needs no credentials; CI
+runs it too.

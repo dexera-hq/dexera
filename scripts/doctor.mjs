@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { workerBuildVersion } from "./cloudflare.mjs";
 
 let failed = false;
 function check(name, ok, detail) {
@@ -35,6 +36,20 @@ check(
 version("pnpm", manifest.packageManager.split("@")[1]);
 version("rustc", rust ?? "missing rust-toolchain.toml channel");
 version("cargo", rust ?? "missing rust-toolchain.toml channel");
+version("worker-build", workerBuildVersion());
+const targets = spawnSync("rustup", ["target", "list", "--installed"], { encoding: "utf8" });
+check(
+  "wasm32 target",
+  targets.status === 0 && targets.stdout.split(/\s+/).includes("wasm32-unknown-unknown"),
+  "rust-toolchain.toml installs wasm32-unknown-unknown for the Cloudflare Worker",
+);
+if (process.env.RUSTUP_TOOLCHAIN && process.env.RUSTUP_TOOLCHAIN !== rust) {
+  check(
+    "RUSTUP_TOOLCHAIN",
+    false,
+    `${process.env.RUSTUP_TOOLCHAIN} overrides rust-toolchain.toml (${rust}); unset it or, with mise, set MISE_RUST_VERSION=${rust}`,
+  );
+}
 
 try {
   const { chromium } = await import("@playwright/test");

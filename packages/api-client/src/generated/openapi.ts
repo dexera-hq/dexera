@@ -7,7 +7,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Confirms that this API process can answer HTTP requests. */
+        /** Confirms that this API can answer HTTP requests. It checks no dependencies. */
         get: operations["liveness"];
         put?: never;
         post?: never;
@@ -24,10 +24,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Confirms process readiness only: the foundation has no external dependencies.
-         *     Add explicit dependency checks when a database or provider becomes required.
-         */
+        /** Confirms that auth configuration is valid and the database answers a query. */
         get: operations["readiness"];
         put?: never;
         post?: never;
@@ -37,16 +34,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/email-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends a six digit sign-in code to the address. New addresses get an account on verification. */
+        post: operations["request_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns the account for a bearer session token. */
+        get: operations["current_session"];
+        put?: never;
+        /** Verifies the latest code for the address and starts a 30 day session. */
+        post: operations["create_session"];
+        /** Ends the session. Unknown tokens are treated as already signed out. */
+        delete: operations["delete_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Account: {
+            email: components["schemas"]["EmailAddress"];
+        };
+        /** @example name@example.com */
+        EmailAddress: string;
+        EmailCode: string;
+        EmailCodeAccepted: {
+            /** Format: int32 */
+            expires_in_seconds: number;
+            /** Format: int32 */
+            resend_after_seconds: number;
+        };
+        EmailCodeRequest: {
+            email: components["schemas"]["EmailAddress"];
+        };
+        /** @description Stable error shape for every non-2xx API response. */
+        ErrorResponse: {
+            error: {
+                /** @enum {string} */
+                code: "invalid_request" | "invalid_email" | "invalid_code" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unavailable";
+                /** @description Safe to show to the person signing in. */
+                message: string;
+                /**
+                 * Format: int32
+                 * @description Present when the caller should wait before retrying.
+                 */
+                retry_after_seconds?: number | null;
+            };
+        };
         HealthResponse: {
             /** @enum {string} */
             service: "dexera-api";
             /** @enum {string} */
-            status: "ok";
+            status: "ok" | "unavailable";
         };
+        SessionCreated: {
+            account: components["schemas"]["Account"];
+            /** @description True when this sign in created the account. */
+            account_created: boolean;
+            expires_at_ms: components["schemas"]["Timestamp"];
+            token: components["schemas"]["SessionToken"];
+        };
+        SessionRequest: {
+            code: components["schemas"]["EmailCode"];
+            email: components["schemas"]["EmailAddress"];
+        };
+        SessionResponse: {
+            account: components["schemas"]["Account"];
+            expires_at_ms: components["schemas"]["Timestamp"];
+        };
+        /** @description Bearer session token. Store it only in an HttpOnly cookie. */
+        SessionToken: string;
+        /**
+         * Format: int64
+         * @description Unix time in milliseconds.
+         */
+        Timestamp: number;
     };
     responses: never;
     parameters: never;
@@ -65,7 +149,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The API process is alive */
+            /** @description The API is alive */
             200: {
                 headers: {
                     /** @description Canonical UUID for request correlation */
@@ -87,7 +171,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The API can serve requests; no external dependencies are configured */
+            /** @description Configuration is valid and the database is reachable */
             200: {
                 headers: {
                     /** @description Canonical UUID for request correlation */
@@ -96,6 +180,203 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Configuration is missing or the database is unreachable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    request_code: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Visitor IP address set by the web application */
+                "x-dexera-client"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description A code was sent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailCodeAccepted"];
+                };
+            };
+            /** @description Malformed request or email address */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many codes requested */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Email delivery or storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    current_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session is valid */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionCreated"];
+                };
+            };
+            /** @description Malformed request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Wrong, expired or used code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Attempt limit reached for this code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No bearer token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

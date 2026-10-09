@@ -1,6 +1,6 @@
 # Product context
 
-Owner: Dexera maintainers | Reviewed: 2026-10-01
+Owner: Dexera maintainers | Reviewed: 2026-10-08
 
 ## Intended product
 
@@ -32,9 +32,15 @@ keep these controls independent from model output and strategy code.
 ## What this task decides
 
 The owner's request on 2026-10-01 selects **Rust** for backend work and **Next.js**, **Motion**
-and **beUI** for the frontend. It supersedes the older “stack open” wording in Notion for these
+and **beUI** for the frontend (Arc later replaced beUI; see below). It supersedes the older “stack open” wording in Notion for these
 choices. The repository establishes a runnable foundation and development feedback loops.
-No chart, account, wallet, market data, order, backtest or AI feature is implemented.
+No chart, wallet, market data, order, backtest or AI feature is implemented.
+
+The owner's request on 2026-10-08 adds: hosting on Cloudflare with automatic deployment from
+`main`; Arc as the main UI library with a black and white theme and free Hugeicons; a waitlist
+landing page that does not store sign-ups yet; and email code sign in and sign up sent through
+Resend from `send.usedexera.com`. See ADRs [0003](../decisions/0003-cloudflare-hosting.md),
+[0004](../decisions/0004-ui-library.md) and [0005](../decisions/0005-email-code-auth.md).
 
 ## Sources read on 2026-10-01
 

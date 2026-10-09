@@ -52,7 +52,7 @@ export function writeMetadata(directory, metadata) {
   writeFileSync(resolve(directory, "run.json"), `${JSON.stringify(metadata, null, 2)}\n`);
 }
 
-export function startService(name, command, args, { root, directory, env }) {
+export function startService(name, command, args, { root, directory, env, cwd = root }) {
   if (process.platform === "win32")
     throw new Error("Local process management requires macOS or Linux.");
   const log = resolve(directory, `${name}.log`);
@@ -60,7 +60,7 @@ export function startService(name, command, args, { root, directory, env }) {
   let child;
   try {
     child = spawn(command, args, {
-      cwd: root,
+      cwd,
       env,
       detached: true,
       stdio: ["ignore", descriptor, descriptor],
@@ -82,6 +82,19 @@ export function startService(name, command, args, { root, directory, env }) {
     });
   });
   return service;
+}
+
+/** Runs a setup command to completion, appending its output to `<name>.log`. */
+export async function runStep(name, command, args, { signal, ...options }) {
+  const step = startService(name, command, args, options);
+  const onAbort = () => signalGroup(step, "SIGTERM");
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    await step.done;
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
+  if (step.child.exitCode !== 0) throw step.failure;
 }
 
 function signalGroup(service, signal) {

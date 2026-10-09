@@ -32,7 +32,8 @@ export default defineConfig({
   webServer: {
     command: "node scripts/dev.mjs --production",
     url: `${baseURL}/api/health`,
-    timeout: 180000,
+    // The first run compiles the Rust Worker to WebAssembly.
+    timeout: 600000,
     reuseExistingServer: false,
     gracefulShutdown: { signal: "SIGTERM", timeout: 10000 },
     env: {
