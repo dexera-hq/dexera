@@ -39,11 +39,14 @@ registry item and its dependencies before installing it, and record it here.
 | `hover-card`        | `de801a662cee36bb` | `hover-card/`                      |
 | `drawer`            | `42ec423a96b7913a` | `drawer/`                          |
 | `tooltip`           | `7348cccf3b922ae4` | `tooltip/`                         |
+| `dropdown-menu`     | `7c15289aff1979cf` | `dropdown-menu/`                   |
 
 The second group was installed on 2026-10-09 for the trading terminal, with
 `@radix-ui/react-tabs` 1.1.22, `@radix-ui/react-dialog` 1.2.0 and `@radix-ui/react-tooltip`
 1.3.0 pinned. `select` (`7c70286e13eb3932`) and `chip-group` (`edd2ae7c66a82164`) were installed
-for the market selector and removed when the market search replaced them. Arc's sidebar blocks are Pro, so the dashboard
+for the market selector and removed when the market search replaced them. `dropdown-menu` was
+added on 2026-10-09 for the assistant's attach menu, with `@radix-ui/react-dropdown-menu` 2.1.25
+pinned; the `lucide-react` dependency it asks for was not added. Arc's sidebar blocks are Pro, so the dashboard
 sidebar is Dexera's own CSS module on Arc tokens, composed with `tooltip`, `drawer` and
 `user-menu`.
 
@@ -81,7 +84,30 @@ Each change is marked with a `Dexera:` comment in the source.
   trigger, icon buttons) or `--radius-small` (badges, reactions, citation markers), and fixed
   radii above 10px in `chat-thread` and `drawer` read the tokens. Circles (avatars, logos, status
   dots, spinners) and thin handles keep `--radius-pill`.
-- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`: their `lucide-react` import now reads
+- `chat-thread`: `ChatComposer` adds a `stacked` layout (the text on its own row above a toolbar
+  at the end of the box: a plus to attach, then send with an up-right arrow) with a `tools` slot
+  for more toolbar controls, `tokens` with `onTokensChange` and the handle's `toggleToken` for
+  chips inside the text (attached context; Dexera's own `token-field.tsx`, a `plaintext-only`
+  contenteditable, or rich text with plain-text paste where the browser lacks it, that copies
+  each token's rendered chip in at the caret and never edits inside a chip, measured directly
+  for the autosize, with `ChatDraft.parts` giving the text and tokens in order; `parts.ts` holds
+  `ChatPart`, which takes the token id type, and `partsText`, `partTokens`, `trimParts` and
+  `clipParts`), the handle's `clear` to empty the draft without sending, `ChatComposerTool`, a button
+  styled like the attach button for `tools` (it forwards its ref, so it can trigger a menu, and
+  stays lit while its menu is open), and `busy` with `onStop`, which turns the send button into a Stop
+  button (`stop` label). `lib/icons.tsx` adds `Plus`, `ArrowUpRight` and `Square` for them.
+- `scroll-area`: `scrollbars="none"` draws no scrollbars; the area still scrolls and keeps its
+  edge fades. The AI Elements suggestions' `scroll` layout uses it. `scrollbarSize="thin"` draws
+  a 3px thumb (5px under the pointer, against 5px and 7px) in a 9px hit area, for dense panels
+  such as the assistant's conversation.
+- `dropdown-menu`: `trigger` replaces the labelled trigger with your own button (then `label`
+  names the menu), `side`, `align` and `disabled` place and turn off the menu, and an item with
+  `checked` becomes a `menuitemcheckbox` with a check at its end. The highlight follows
+  checkbox items too. `onCloseAutoFocus` lets a pick send focus elsewhere instead of the
+  trigger, such as back to the text it changed.
+- `tooltip`: a compact dark bubble (`--surface-raised` with a thin light edge mixed from `--foreground`, `--foreground`
+  text at `--text-xs`, `--radius-small` corners) replaces upstream's larger inverted one.
+- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`: their `lucide-react` import now reads
   from `lib/icons.tsx`, which maps the same names to free Hugeicons. `lucide-react` is not a
   dependency.
 
@@ -133,7 +159,7 @@ bloub replaced it.
 
 [bloub](https://github.com/jeremy-prt/bloub) (MIT, Copyright (c) 2026 Jérémy Perret) at
 `b4bb3c1b5f93`, an SVG recreation of the x.ai bot avatar, ported into
-`src/components/bloub/` as Hexi, the assistant's avatar. `engine/` is upstream's framework-free,
+`src/components/bloub/` as Era, the assistant's avatar. `engine/` is upstream's framework-free,
 clock-free `src/bot/` (`sample(t)` is a pure function of time) and `bloub-avatar.tsx` replaces
 `BloubBot.vue`; each file keeps the copyright header and `LICENSE` is upstream's. The README notes
 it is not affiliated with x.ai and that the MIT licence covers the code, not the design it

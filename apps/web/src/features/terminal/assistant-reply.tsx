@@ -1,7 +1,7 @@
 "use client";
 
 import type { Citation } from "@dexera/api-client";
-import { ChartCandlestickIcon, News01Icon } from "@hugeicons/core-free-icons";
+import { ChartCandlestickIcon, News01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Fragment, type ReactNode } from "react";
 import { HoverCard } from "@/components/arc/hover-card/hover-card";
@@ -11,6 +11,7 @@ import { formatAge, sourceHref } from "./format";
 const KIND: Record<Citation["kind"], { label: string; icon: typeof News01Icon }> = {
   market_data: { label: "Market data", icon: ChartCandlestickIcon },
   news: { label: "News", icon: News01Icon },
+  account: { label: "Your account", icon: Wallet01Icon },
 };
 
 /** The evidence behind one `[n]`: read only, so it fits a hover card. */

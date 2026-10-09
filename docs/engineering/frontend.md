@@ -81,8 +81,10 @@ assistant chat. Add a tab by appending to the `tabs` list in `terminal.tsx`.
   they do not reach the stored ones, the history reloads instead of drawing a hole. Streams
   reconnect with jittered backoff, and a stream that ends without an event counts as a failure.
 - `use-assistant.ts` sends recent history with each question and streams reasoning, tool
-  calls, citations and text. The assistant is called Hexi (`ASSISTANT_NAME`). The chat reads
-  as a conversation: replies sit beside Hexi's avatar, the person's messages beside theirs. The
+  calls, citations and text. The assistant is called Era (`SITE.assistant` in `lib/site.ts`, also used by the
+  web route's outage message), and the UI names
+  it Era rather than "the assistant" (the tab, greeting, placeholder and errors). The chat reads
+  as a conversation: replies sit beside Era's avatar, the person's messages beside theirs. The
   avatar is the bloub port (`components/bloub`), a blue hexagon driven by `assistant-mood.ts`:
   dots while it reasons, orbiting rings while a tool runs, an attentive face while it writes,
   a wink when done (an "!" and a sad face on error), then rest with an occasional playful act.
@@ -90,7 +92,22 @@ assistant chat. Add a tab by appending to the `tabs` list in `terminal.tsx`.
   conversation its eyes follow the pointer; in the conversation they never do. Older replies
   keep a still frame. Reasoning and tool steps (AI Elements `reasoning` and `chain-of-thought`) collapse
   once it answers. Each `[n]` is a small marker that opens an Arc hover card with the source.
-  Replies render as plain text, never as HTML.
+  Replies render as plain text, never as HTML. A finished reply's time and copy button fade in
+  while it is hovered or focused (always shown on touch screens). Suggested questions scroll
+  sideways above the composer, without a scrollbar. The composer uses `ChatComposer`'s
+  `stacked` layout: the text above a toolbar with a plus beside the send button. The plus
+  opens an Arc dropdown menu of account data to attach (latest trade, open positions, open
+  orders, portfolio; `assistant-attachments.tsx`). Picking one puts it into the text at the
+  caret as a chip with the kind's icon and border hue (`ChatComposer`'s `tokens`), and the caret
+  returns after it; picking it again or deleting it from the text removes it. The sent message
+  shows the chips where they were: a turn stores only the question's parts (words and
+  attachment kinds in order), from which the text the API reads and the attachments it gets are
+  derived. A question is cut to the API's 2,000 characters before it is stored, so the bubble
+  shows what was sent. Suggested questions send only their own words. Only the kinds are sent:
+  the API reads the data for the signed-in account and cites it like other evidence. The send
+  button is an up-right arrow that becomes Stop while a reply
+  streams. The log uses `ScrollArea`'s thin scrollbar. New conversation, at the panel's top
+  right, stops any reply and clears the turns and the draft; nothing is stored server-side.
 - Every event is validated in the browser with the contract's guards (`readEventStream`).
 - `components/trading-chart` wraps Lightweight Charts behind Dexera's own `ChartBar` props
   ([ADR 0007](../decisions/0007-interim-chart-library.md)), with colors read from the tokens.
@@ -119,7 +136,9 @@ The theme is black and white: `<html data-theme="dark" data-accent="neutral">`, 
 `--foreground`, `--text-secondary`, `--border`, ...) rather than raw colors. The one exception is
 the assistant's avatar (`--assistant` blue shading to `--assistant-highlight` cyan, with
 `--assistant-eye`), so the AI's presence stands out; the chart's `--market-up` green and
-`--market-down` red candles; and asset logos, which keep their brand colors. Corners stop at 10px
+`--market-down` red candles; the hue of each kind of attached account data
+(`--attachment-trade`, `--attachment-positions`, `--attachment-orders`,
+`--attachment-portfolio`), on its chip's icon and border only; and asset logos, which keep their brand colors. Corners stop at 10px
 (`--radius-control`, the tool tabs' radius): use `--radius-control` or `--radius-small`, and keep
 `--radius-pill` for true circles such as avatars. Every style is a
 CSS module on those tokens; `src/app/globals.css` only resets elements. There is no Tailwind: port

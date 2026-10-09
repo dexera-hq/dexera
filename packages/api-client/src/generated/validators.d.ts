@@ -3,6 +3,7 @@ import type { ValidateFunction } from "ajv";
 import type { components } from "./openapi";
 
 export declare const validateAccount: ValidateFunction<components["schemas"]["Account"]>;
+export declare const validateAssistantAttachment: ValidateFunction<components["schemas"]["AssistantAttachment"]>;
 export declare const validateAssistantContext: ValidateFunction<components["schemas"]["AssistantContext"]>;
 export declare const validateAssistantEvent: ValidateFunction<components["schemas"]["AssistantEvent"]>;
 export declare const validateAssistantRequest: ValidateFunction<components["schemas"]["AssistantRequest"]>;

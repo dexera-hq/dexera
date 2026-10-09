@@ -24,6 +24,11 @@
   /* Market direction on the chart: candles that closed up are green, down are red. */
   --market-up: oklch(72% 0.16 158);
   --market-down: oklch(65% 0.2 25);
+  /* Account data attached to a question: each kind keeps one hue for its chip's icon and border. */
+  --attachment-trade: oklch(80% 0.14 75);
+  --attachment-positions: oklch(72% 0.16 300);
+  --attachment-orders: oklch(76% 0.12 205);
+  --attachment-portfolio: oklch(76% 0.15 145);
 }
 
 :root[data-theme="dark"][data-accent="neutral"] {

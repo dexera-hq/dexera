@@ -169,6 +169,22 @@
   height: 5px;
 }
 
+/* Dexera: the thin size, a 3px thumb in a narrower hit area. */
+.root[data-scrollbar-size="thin"] > .track[data-axis="y"] {
+  width: 9px;
+}
+.root[data-scrollbar-size="thin"] > .track[data-axis="x"] {
+  height: 9px;
+}
+.root[data-scrollbar-size="thin"] > .track[data-axis="y"] .thumb::after {
+  right: 2px;
+  width: 3px;
+}
+.root[data-scrollbar-size="thin"] > .track[data-axis="x"] .thumb::after {
+  bottom: 2px;
+  height: 3px;
+}
+
 /* Visible while scrolling, while the pointer is over the area, and always when asked. Appearing is quick; leaving lingers. */
 .root[data-scrolling] > .track,
 .root[data-dragging] > .track,
@@ -196,6 +212,16 @@
   .track[data-axis="x"]:hover .thumb::after,
   .root[data-dragging="x"] .track[data-axis="x"] .thumb::after {
     height: 7px;
+    bottom: 2px;
+  }
+  .root[data-scrollbar-size="thin"] > .track[data-axis="y"]:hover .thumb::after,
+  .root[data-scrollbar-size="thin"][data-dragging="y"] > .track[data-axis="y"] .thumb::after {
+    width: 5px;
+    right: 2px;
+  }
+  .root[data-scrollbar-size="thin"] > .track[data-axis="x"]:hover .thumb::after,
+  .root[data-scrollbar-size="thin"][data-dragging="x"] > .track[data-axis="x"] .thumb::after {
+    height: 5px;
     bottom: 2px;
   }
 }

@@ -37,6 +37,7 @@ export type CandleSeries = Schemas["CandleSeries"];
 export type Ticker = Schemas["Ticker"];
 export type MarketEvent = Schemas["MarketEvent"];
 export type AssistantRequest = Schemas["AssistantRequest"];
+export type AssistantAttachment = Schemas["AssistantAttachment"];
 export type ChatMessage = Schemas["ChatMessage"];
 export type Citation = Schemas["Citation"];
 export type ToolCall = Schemas["ToolCall"];

@@ -1,15 +1,16 @@
 "use client";
 
-import type { ToolCall } from "@dexera/api-client";
+import type { AssistantAttachment, ToolCall } from "@dexera/api-client";
 import {
+  BubbleChatAddIcon,
   ChartCandlestickIcon,
   ChartLineData01Icon,
   FolderLibraryIcon,
   News01Icon,
-  RotateClockwiseIcon,
+  Wallet01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   ChainOfThought,
   ChainOfThoughtContent,
@@ -22,11 +23,7 @@ import {
   ConversationContent,
   ConversationScrollButton,
 } from "@/components/ai-elements/conversation/conversation";
-import {
-  CopyAction,
-  MessageAction,
-  MessageActions,
-} from "@/components/ai-elements/message/message";
+import { CopyAction, MessageActions } from "@/components/ai-elements/message/message";
 import {
   Reasoning,
   ReasoningContent,
@@ -36,11 +33,20 @@ import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion/sug
 import { Alert } from "@/components/arc/alert/alert";
 import { Avatar } from "@/components/arc/avatar/avatar";
 import { Button } from "@/components/arc/button/button";
-import { ChatComposer } from "@/components/arc/chat-thread/chat-thread";
+import { ChatComposer, type ChatComposerHandle } from "@/components/arc/chat-thread/chat-thread";
 import { BloubAvatar, type LookPoint } from "@/components/bloub/bloub-avatar";
+import { SITE } from "@/lib/site";
 import styles from "./assistant.module.css";
+import {
+  ATTACHMENT_TOKENS,
+  AttachMenu,
+  isAttachment,
+  QuestionText,
+  toQuestion,
+} from "./assistant-attachments";
 import { settledMood, useReplyMood } from "./assistant-mood";
 import { ReplyText } from "./assistant-reply";
+import { formatTime } from "./format";
 import {
   type AssistantContext,
   isThinking,
@@ -49,9 +55,6 @@ import {
   type Turn,
   useAssistant,
 } from "./use-assistant";
-
-/** The assistant's name, after its hexagon body. */
-export const ASSISTANT_NAME = "Hexi";
 
 const SUGGESTIONS = [
   "Summarize the market",
@@ -64,6 +67,7 @@ const TOOL_ICON: Record<ToolCall["name"], IconSvgElement> = {
   market_candles: ChartCandlestickIcon,
   market_ticker: ChartLineData01Icon,
   news_search: News01Icon,
+  account_data: Wallet01Icon,
 };
 
 type Props = {
@@ -76,36 +80,45 @@ type Props = {
 
 /** Chat with the contextual assistant about the market on screen. */
 export function AssistantChat({ context, marketLabel, account }: Props) {
-  const { turns, busy, ask, stop } = useAssistant();
+  const { turns, busy, ask, stop, reset } = useAssistant();
   const [composing, setComposing] = useState(false);
+  const composer = useRef<ChatComposerHandle>(null);
+  // The account data among the draft's chips, which the attach menu shows as checked.
+  const [attached, setAttached] = useState<AssistantAttachment[]>([]);
   const last = turns.at(-1);
   const working = last?.role === "assistant" ? last : undefined;
 
   const retry = (replyIndex: number) => {
     const question = turns[replyIndex - 1];
-    if (question?.role === "user") void ask(question.text, question.context);
+    if (question?.role === "user") void ask(question.parts, question.context);
   };
 
   return (
     <div className={styles.chat}>
+      <div className={styles.header}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={turns.length === 0}
+          onClick={() => {
+            reset();
+            composer.current?.clear();
+          }}
+        >
+          <HugeiconsIcon icon={BubbleChatAddIcon} size={16} strokeWidth={1.75} aria-hidden />
+          New conversation
+        </Button>
+      </div>
       {/* The status line below announces progress, so the log itself stays quiet. */}
       <Conversation className={styles.log} aria-label="Conversation" aria-live="off">
         {turns.length === 0 ? (
           <section className={styles.empty} aria-labelledby="assistant-empty-title">
             <Greeter composing={composing} />
             <h3 id="assistant-empty-title" className={styles.emptyTitle}>
-              Hi, I'm {ASSISTANT_NAME}
+              Hi, I'm {SITE.assistant}
             </h3>
             <p className={styles.emptyText}>What would you like to know about {marketLabel}?</p>
-            <Suggestions label="Suggested questions" className={styles.suggestions}>
-              {SUGGESTIONS.map((suggestion) => (
-                <Suggestion
-                  key={suggestion}
-                  suggestion={suggestion}
-                  onClick={(text) => void ask(text, context)}
-                />
-              ))}
-            </Suggestions>
           </section>
         ) : (
           <ConversationContent>
@@ -134,20 +147,37 @@ export function AssistantChat({ context, marketLabel, account }: Props) {
         onFocus={() => setComposing(true)}
         onBlur={() => setComposing(false)}
       >
+        <Suggestions layout="scroll" label="Suggested questions">
+          {SUGGESTIONS.map((suggestion) => (
+            <Suggestion
+              key={suggestion}
+              suggestion={suggestion}
+              disabled={busy}
+              onClick={(text) => void ask([text], context)}
+            />
+          ))}
+        </Suggestions>
         <ChatComposer
+          ref={composer}
+          layout="stacked"
           allowAttachments={false}
-          placeholder={`Message ${ASSISTANT_NAME} about ${marketLabel}`}
+          tokens={ATTACHMENT_TOKENS}
+          onTokensChange={(ids) => setAttached(ids.filter(isAttachment))}
+          tools={
+            <AttachMenu
+              attached={attached}
+              onToggle={(kind) => composer.current?.toggleToken(kind)}
+              onPicked={() => composer.current?.focus()}
+              disabled={busy}
+            />
+          }
+          placeholder={`Message ${SITE.assistant} about ${marketLabel}`}
           disabled={busy}
-          onSend={(draft) => void ask(draft.text, context)}
+          busy={busy}
+          onStop={stop}
+          onSend={(draft) => void ask(toQuestion(draft.parts ?? [draft.text]), context)}
           className={styles.composerInput}
         />
-        {busy && (
-          <div className={styles.composerActions}>
-            <Button type="button" variant="secondary" size="sm" onClick={stop}>
-              Stop
-            </Button>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -172,7 +202,7 @@ function Greeter({ composing }: { composing: boolean }) {
     >
       <BloubAvatar
         size={72}
-        label={ASSISTANT_NAME}
+        label={SITE.assistant}
         follow
         lookAt={composing ? COMPOSER : null}
         expression={hovered ? "happy" : composing ? "attentive" : "neutral"}
@@ -197,7 +227,9 @@ function TurnView({
       <li className={`${styles.turn} ${styles.user}`}>
         <div className={styles.userBody}>
           <p className={styles.srOnly}>You said</p>
-          <p className={styles.bubble}>{turn.text}</p>
+          <p className={styles.bubble}>
+            <QuestionText parts={turn.parts} />
+          </p>
         </div>
         <Avatar
           name={account.name}
@@ -264,7 +296,7 @@ function ReplyView({
         />
       )}
       <div className={styles.replyBody}>
-        <p className={styles.srOnly}>Assistant replied</p>
+        <p className={styles.srOnly}>{SITE.assistant} replied</p>
         {reply.reasoning && (
           <Reasoning isStreaming={thinking}>
             <ReasoningTrigger />
@@ -276,7 +308,7 @@ function ReplyView({
         )}
         {reply.text && <ReplyText text={reply.text} citations={reply.citations} now={Date.now()} />}
         {reply.status === "error" && (
-          <Alert tone="danger" title={reply.error ?? "The assistant could not answer."}>
+          <Alert tone="danger" title={reply.error ?? `${SITE.assistant} could not answer.`}>
             <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
               Try again
             </Button>
@@ -284,11 +316,12 @@ function ReplyView({
         )}
         {reply.status === "stopped" && <p className={styles.stopped}>Stopped</p>}
         {reply.status === "done" && reply.text && (
+          // Hidden until the reply is hovered or focused; always shown where there is no hover.
           <MessageActions className={styles.actions}>
+            <time className={styles.time} dateTime={new Date(reply.createdAt).toISOString()}>
+              {formatTime(reply.createdAt)}
+            </time>
             <CopyAction text={reply.text} label="Copy answer" />
-            <MessageAction label="Ask again" onClick={onRetry}>
-              <HugeiconsIcon icon={RotateClockwiseIcon} size={16} strokeWidth={1.75} aria-hidden />
-            </MessageAction>
           </MessageActions>
         )}
       </div>

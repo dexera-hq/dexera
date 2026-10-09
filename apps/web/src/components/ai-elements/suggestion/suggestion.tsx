@@ -8,7 +8,7 @@ import { cx } from "../lib/collapse";
 import styles from "./suggestion.module.css";
 
 export interface SuggestionsProps extends HTMLAttributes<HTMLDivElement> {
-  /** "wrap" lets the pills flow onto more lines; "scroll" keeps one line that scrolls sideways with Arc's edge fades. Defaults to "wrap". */
+  /** "wrap" lets the pills flow onto more lines; "scroll" keeps one line that scrolls sideways with Arc's edge fades and no scrollbar. Defaults to "wrap". */
   layout?: "wrap" | "scroll";
   /** Accessible name for the group. Defaults to "Suggestions". */
   label?: string;
@@ -25,6 +25,7 @@ export function Suggestions({
     return (
       <ScrollArea
         orientation="horizontal"
+        scrollbars="none"
         label={label}
         className={cx(styles.scroller, className)}
         {...props}

@@ -5,6 +5,7 @@ import {
   ArrowDown01Icon,
   ArrowDown02Icon,
   ArrowLeft01Icon,
+  ArrowMoveUpRightIcon,
   ArrowRight01Icon,
   ArrowUp01Icon,
   ArrowUp02Icon,
@@ -19,9 +20,11 @@ import {
   Loading03Icon,
   Logout01Icon,
   Moon02Icon,
+  PlusSignIcon,
   RotateClockwiseIcon,
   Search01Icon,
   SmileIcon,
+  StopIcon,
   Sun03Icon,
   SunCloud01Icon,
   Tick02Icon,
@@ -52,6 +55,7 @@ function icon(svg: HugeiconsIconProps["icon"], name: string) {
 
 export const ArrowDown = icon(ArrowDown02Icon, "ArrowDown");
 export const ArrowUp = icon(ArrowUp02Icon, "ArrowUp");
+export const ArrowUpRight = icon(ArrowMoveUpRightIcon, "ArrowUpRight");
 export const Check = icon(Tick02Icon, "Check");
 export const ChevronDown = icon(ArrowDown01Icon, "ChevronDown");
 export const ChevronLeft = icon(ArrowLeft01Icon, "ChevronLeft");
@@ -67,9 +71,11 @@ export const LogOut = icon(Logout01Icon, "LogOut");
 export const Monitor = icon(ComputerIcon, "Monitor");
 export const Moon = icon(Moon02Icon, "Moon");
 export const Paperclip = icon(Attachment01Icon, "Paperclip");
+export const Plus = icon(PlusSignIcon, "Plus");
 export const RotateCw = icon(RotateClockwiseIcon, "RotateCw");
 export const Search = icon(Search01Icon, "Search");
 export const SmilePlus = icon(SmileIcon, "SmilePlus");
+export const Square = icon(StopIcon, "Square");
 export const Sun = icon(Sun03Icon, "Sun");
 export const SunMoon = icon(SunCloud01Icon, "SunMoon");
 export const TriangleAlert = icon(Alert02Icon, "TriangleAlert");

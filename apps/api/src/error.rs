@@ -124,7 +124,7 @@ impl ApiError {
             Self::AssistantUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
-                "The assistant is unavailable right now. Try again later.",
+                "Era is unavailable right now. Try again later.",
                 None,
             ),
         }

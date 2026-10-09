@@ -4,13 +4,18 @@
 //! provider later), picks a topic from keywords in the question, cites the market data and
 //! simulated headlines it used, and refuses buy and sell signals, as the product requires of
 //! every assistant. It streams like a model with tools: a plan as reasoning, one tool call per
-//! piece of evidence, a short analysis, then the cited answer in small paced deltas.
+//! piece of evidence, a short analysis, then the cited answer in small paced deltas. Attached
+//! account data is simulated (`super::account`) and cited after the market evidence.
 
 use std::{sync::Arc, time::Duration};
 
-use futures_util::{StreamExt, stream, stream::BoxStream};
+use futures_util::{StreamExt, future, stream, stream::BoxStream};
 
-use super::{hash, seed};
+use super::{
+    account::{self, Attached},
+    format::{percent, price},
+    hash, seed,
+};
 use crate::{
     assistant::{
         Assistant, AssistantEvent, Citation, Conversation, EvidenceKind, ToolCall, ToolName,
@@ -18,7 +23,7 @@ use crate::{
     },
     clock::{Clock, Timer, Timestamp},
     error::ApiError,
-    market::{Candle, DataSource, Instrument, InstrumentKind, MarketData, Ticker},
+    market::{Candle, DataSource, Instrument, InstrumentKind, Interval, MarketData, Ticker},
 };
 
 /// Candles read as evidence for each reply.
@@ -31,6 +36,12 @@ const FIRST_TOKEN: Duration = Duration::from_millis(400);
 const TOOL_START: Duration = Duration::from_millis(120);
 const NEWS_BUCKET_SECONDS: i64 = 6 * 60 * 60;
 const NEWS_SOURCE: &str = "Simulated newswire";
+const ACCOUNT_SOURCE: &str = "Simulated account";
+const ACCOUNT_UNAVAILABLE: &str = "Account data is unavailable";
+/// Citations number the candles 1 and the ticker 2, then the headlines, then attachments.
+const FIRST_HEADLINE_ID: u32 = 3;
+const OVERVIEW_CLOSER: &str =
+    "Want to go deeper? I can walk you through key levels, volatility or the latest news.";
 
 const HEADLINES: [&str; 12] = [
     "{base} funding rates settle after a volatile weekend",
@@ -112,6 +123,7 @@ fn tool_duration(name: ToolName) -> Duration {
         ToolName::MarketCandles => 450,
         ToolName::MarketTicker => 250,
         ToolName::NewsSearch => 600,
+        ToolName::AccountData => 300,
     })
 }
 
@@ -157,30 +169,6 @@ impl Stats {
                 0.5
             },
         })
-    }
-}
-
-fn percent(value: f64) -> String {
-    format!("{:+.2}%", value * 100.0)
-}
-
-/// A price with thousands separators and the instrument's decimals.
-fn price(value: f64, decimals: u8) -> String {
-    let text = format!("{:.*}", usize::from(decimals), value.abs());
-    let (whole, fraction) = text
-        .split_once('.')
-        .map_or((text.as_str(), None), |(w, f)| (w, Some(f)));
-    let mut grouped = String::new();
-    for (index, digit) in whole.chars().enumerate() {
-        if index > 0 && (whole.len() - index) % 3 == 0 {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    let sign = if value < 0.0 { "-" } else { "" };
-    match fraction {
-        Some(fraction) => format!("{sign}{grouped}.{fraction}"),
-        None => format!("{sign}{grouped}"),
     }
 }
 
@@ -230,6 +218,8 @@ struct Evidence<'a> {
     stats: Stats,
     ticker: Ticker,
     news: [(String, Timestamp); 2],
+    /// What the attachments show, or `None` when the account could not be priced.
+    attached: Option<Vec<Attached>>,
 }
 
 impl Evidence<'_> {
@@ -257,7 +247,34 @@ impl Evidence<'_> {
         }
     }
 
+    /// The answer: the topic's text, what the attachments show, then any closing offer.
     fn text(&self, topic: Topic) -> String {
+        let mut text = self.topic_text(topic);
+        match &self.attached {
+            Some(attached) if !attached.is_empty() => {
+                text.push_str("\n\nFrom what you attached:\n");
+                for (item, id) in attached.iter().zip(self.first_attachment_id(topic)..) {
+                    text.push_str(&format!("\n- {} [{id}].", item.sentence));
+                }
+            }
+            Some(_) => {}
+            None => text.push_str(
+                "\n\nI couldn't read what you attached, so this answer rests on market evidence only.",
+            ),
+        }
+        if topic == Topic::Overview {
+            text.push_str("\n\n");
+            text.push_str(OVERVIEW_CLOSER);
+        }
+        text
+    }
+
+    /// Attachments are cited after the candles, the ticker and the topic's headlines.
+    fn first_attachment_id(&self, topic: Topic) -> u32 {
+        FIRST_HEADLINE_ID + Self::headline_count(topic) as u32
+    }
+
+    fn topic_text(&self, topic: Topic) -> String {
         let symbol = symbol(&self.conversation.instrument);
         let interval = self.conversation.interval.label();
         let decimals = self.decimals();
@@ -306,7 +323,7 @@ impl Evidence<'_> {
                 day_low = price(self.ticker.low_24h, decimals),
             ),
             Topic::Overview => format!(
-                "{snapshot}\n\n- Range: 24 hour high {high}, low {low} [2].\n- Volatility: the typical move per {interval} candle is {volatility:.2}% [1].\n- News: \"{headline}\" [3].\n\nWant to go deeper? I can walk you through key levels, volatility or the latest news.",
+                "{snapshot}\n\n- Range: 24 hour high {high}, low {low} [2].\n- Volatility: the typical move per {interval} candle is {volatility:.2}% [1].\n- News: \"{headline}\" [3].",
                 high = price(self.ticker.high_24h, decimals),
                 low = price(self.ticker.low_24h, decimals),
                 volatility = stats.volatility * 100.0,
@@ -316,6 +333,25 @@ impl Evidence<'_> {
 
     /// What the assistant sets out to do, before it has any evidence.
     fn plan(conversation: &Conversation, topic: Topic) -> String {
+        let plan = Self::topic_plan(conversation, topic);
+        let names: Vec<&str> = conversation
+            .attachments
+            .iter()
+            .map(|&kind| account::subject(kind))
+            .collect();
+        match names.split_last() {
+            None => plan,
+            Some((last, [])) => format!(
+                "{plan} You attached {last}, so I'll read it and relate the evidence to it."
+            ),
+            Some((last, rest)) => format!(
+                "{plan} You attached {} and {last}, so I'll read them and relate the evidence to them.",
+                rest.join(", ")
+            ),
+        }
+    }
+
+    fn topic_plan(conversation: &Conversation, topic: Topic) -> String {
         let symbol = symbol(&conversation.instrument);
         let interval = conversation.interval.label();
         let base = &conversation.instrument.base;
@@ -375,7 +411,7 @@ impl Evidence<'_> {
     }
 
     /// The tool calls behind the evidence, in the order the assistant makes them.
-    fn tools(&self, topic: Topic) -> Vec<(ToolCall, String)> {
+    fn tools(&self, topic: Topic) -> Vec<(ToolCall, ToolStatus, String)> {
         let conversation = self.conversation;
         let headlines = Self::headline_count(topic);
         let candles = (
@@ -413,10 +449,29 @@ impl Evidence<'_> {
             (_, 0) => vec![candles, ticker],
             _ => vec![candles, ticker, news],
         };
+        let read = |kind, status, summary| {
+            let label = format!("Reading {}", account::subject(kind));
+            (ToolName::AccountData, status, label, summary)
+        };
+        let attached: Vec<_> = match &self.attached {
+            Some(attached) => attached
+                .iter()
+                .map(|item| read(item.kind, ToolStatus::Completed, item.summary.clone()))
+                .collect(),
+            None => conversation
+                .attachments
+                .iter()
+                .map(|&kind| read(kind, ToolStatus::Failed, ACCOUNT_UNAVAILABLE.to_owned()))
+                .collect(),
+        };
         order
             .into_iter()
+            .map(|(name, label, summary)| (name, ToolStatus::Completed, label, summary))
+            .chain(attached)
             .zip(1..)
-            .map(|((name, label, summary), id)| (ToolCall { id, name, label }, summary))
+            .map(|((name, status, label, summary), id)| {
+                (ToolCall { id, name, label }, status, summary)
+            })
             .collect()
     }
 
@@ -449,13 +504,27 @@ impl Evidence<'_> {
             self.news
                 .iter()
                 .take(Self::headline_count(topic))
-                .zip(3..)
+                .zip(FIRST_HEADLINE_ID..)
                 .map(|((title, published), id)| Citation {
                     id,
                     kind: EvidenceKind::News,
                     title: title.clone(),
                     source: NEWS_SOURCE.to_owned(),
                     observed_at_ms: *published,
+                    url: None,
+                }),
+        );
+        citations.extend(
+            self.attached
+                .iter()
+                .flatten()
+                .zip(self.first_attachment_id(topic)..)
+                .map(|(item, id)| Citation {
+                    id,
+                    kind: EvidenceKind::Account,
+                    title: item.title.clone(),
+                    source: ACCOUNT_SOURCE.to_owned(),
+                    observed_at_ms: item.observed_at,
                     url: None,
                 }),
         );
@@ -530,10 +599,29 @@ async fn compose(
     let mut events: Vec<Paced> =
         reasoning(&Evidence::plan(&conversation, topic), FIRST_TOKEN).collect();
     let id = &conversation.instrument.id;
-    let candles = market
-        .candles(id, conversation.interval, None, EVIDENCE_CANDLES)
-        .await;
-    let ticker = market.ticker(id).await;
+    // The close of the hour prices the account, so trades hold still within it.
+    let anchor = async {
+        if conversation.attachments.is_empty() {
+            return None;
+        }
+        let close = match market
+            .candles(id, Interval::OneHour, Some(account::anchor_time(now)), 1)
+            .await
+        {
+            Ok(candles) => candles.and_then(|candles| candles.last().map(|candle| candle.close)),
+            Err(_) => {
+                tracing::error!("assistant_account_anchor_failed");
+                None
+            }
+        };
+        Some(close)
+    };
+    let (candles, ticker, anchor) = future::join3(
+        market.candles(id, conversation.interval, None, EVIDENCE_CANDLES),
+        market.ticker(id),
+        anchor,
+    )
+    .await;
     let stats = match (candles, ticker) {
         (Ok(Some(candles)), Ok(Some(ticker))) => Stats::new(&candles).map(|stats| (stats, ticker)),
         _ => None,
@@ -563,20 +651,34 @@ async fn compose(
         ]);
         return events;
     };
+    // Without the hour's close (an outage, or a market younger than an hour) the account
+    // cannot be priced steadily, so its reads fail rather than move with the live price.
+    let attached = match anchor {
+        None => Some(Vec::new()),
+        Some(None) => None,
+        Some(Some(anchor)) => Some(account::attached(
+            conversation.account,
+            &conversation.instrument,
+            (anchor, ticker.last),
+            &conversation.attachments,
+            now,
+        )),
+    };
     let evidence = Evidence {
         news: headlines(&conversation.instrument.base, now),
         conversation: &conversation,
         stats,
         ticker,
+        attached,
     };
-    for (tool, summary) in evidence.tools(topic) {
+    for (tool, status, summary) in evidence.tools(topic) {
         let (id, name) = (tool.id, tool.name);
         events.push(Paced::new(TOOL_START, AssistantEvent::ToolStarted { tool }));
         events.push(Paced::new(
             tool_duration(name),
             AssistantEvent::ToolFinished {
                 id,
-                status: ToolStatus::Completed,
+                status,
                 summary,
             },
         ));
@@ -617,7 +719,118 @@ impl Assistant for MockAssistant {
 
 #[cfg(test)]
 mod tests {
+    use async_trait::async_trait;
+    use futures_util::future::BoxFuture;
+
     use super::*;
+    use crate::{
+        assistant::{AssistantAttachment, ChatMessage, ChatRole},
+        market::{InstrumentId, MarketUpdate, ProviderError},
+        mock::market::MockMarket,
+        store::AccountId,
+    };
+
+    const NOW: Timestamp = Timestamp::from_unix_ms(1_800_000_000_000);
+
+    struct Still;
+
+    impl Clock for Still {
+        fn now(&self) -> Timestamp {
+            NOW
+        }
+    }
+
+    impl Timer for Still {
+        fn sleep(&self, _: Duration) -> BoxFuture<'static, ()> {
+            Box::pin(async {})
+        }
+    }
+
+    /// The mock market, except that no candle before a given time can be read, as for a market
+    /// younger than the hour or during an outage.
+    struct NoHistory(MockMarket);
+
+    #[async_trait]
+    impl MarketData for NoHistory {
+        fn source(&self) -> DataSource {
+            self.0.source()
+        }
+
+        async fn instruments(&self) -> Result<Vec<Instrument>, ProviderError> {
+            self.0.instruments().await
+        }
+
+        async fn candles(
+            &self,
+            id: &InstrumentId,
+            interval: Interval,
+            before: Option<Timestamp>,
+            limit: u32,
+        ) -> Result<Option<Vec<Candle>>, ProviderError> {
+            match before {
+                Some(_) => Err(ProviderError),
+                None => self.0.candles(id, interval, before, limit).await,
+            }
+        }
+
+        async fn ticker(&self, id: &InstrumentId) -> Result<Option<Ticker>, ProviderError> {
+            self.0.ticker(id).await
+        }
+
+        fn updates(
+            &self,
+            id: &InstrumentId,
+            interval: Interval,
+        ) -> BoxStream<'static, Result<MarketUpdate, ProviderError>> {
+            self.0.updates(id, interval)
+        }
+    }
+
+    #[tokio::test]
+    async fn attachments_fail_rather_than_follow_the_live_price_without_the_hour_close() {
+        let market = Arc::new(NoHistory(MockMarket::new(Arc::new(Still), Arc::new(Still))));
+        let id = InstrumentId::parse("BTC-PERP").unwrap();
+        let conversation = Conversation {
+            messages: vec![ChatMessage {
+                role: ChatRole::User,
+                content: "Summarize the market".to_owned(),
+            }],
+            instrument: market.instrument(&id).await.unwrap().unwrap(),
+            interval: Interval::OneHour,
+            account: AccountId::new(),
+            attachments: vec![AssistantAttachment::Portfolio],
+        };
+        let events = compose(market, NOW, conversation).await;
+        let events: Vec<AssistantEvent> = events.into_iter().map(|paced| paced.event).collect();
+        let account = events.iter().find_map(|event| match event {
+            AssistantEvent::ToolStarted { tool } if tool.name == ToolName::AccountData => {
+                Some(tool.id)
+            }
+            _ => None,
+        });
+        let finished = events.iter().find_map(|event| match event {
+            AssistantEvent::ToolFinished {
+                id,
+                status,
+                summary,
+            } if Some(*id) == account => Some((*status, summary.as_str())),
+            _ => None,
+        });
+        assert_eq!(finished, Some((ToolStatus::Failed, ACCOUNT_UNAVAILABLE)));
+        assert!(!events.iter().any(|event| matches!(
+            event,
+            AssistantEvent::Citation { citation } if citation.kind == EvidenceKind::Account
+        )));
+        let text: String = events
+            .iter()
+            .filter_map(|event| match event {
+                AssistantEvent::Delta { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(text.contains("couldn't read what you attached"), "{text}");
+        assert!(matches!(events.last(), Some(AssistantEvent::Done {})));
+    }
 
     #[test]
     fn questions_map_to_topics_and_signals_win() {
@@ -640,14 +853,6 @@ mod tests {
         assert_eq!(Topic::of("Are buyers stepping in?"), Topic::Overview);
         assert_eq!(Topic::of("Will it move shortly?"), Topic::Overview);
         assert_eq!(Topic::of("Any big headlines today?"), Topic::News);
-    }
-
-    #[test]
-    fn prices_are_grouped_with_fixed_decimals() {
-        assert_eq!(price(97_512.26, 1), "97,512.3");
-        assert_eq!(price(1_234_567.0, 2), "1,234,567.00");
-        assert_eq!(price(182.4567, 3), "182.457");
-        assert_eq!(price(-41.2, 0), "-41");
     }
 
     #[test]

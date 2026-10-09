@@ -3,6 +3,7 @@
 import type { Transition } from "motion/react";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from "motion/react";
 import type {
+  ButtonHTMLAttributes,
   ClipboardEvent as ReactClipboardEvent,
   DragEvent as ReactDragEvent,
   KeyboardEvent as ReactKeyboardEvent,
@@ -22,9 +23,25 @@ import {
   useSyncExternalStore,
 } from "react";
 // Dexera: Hugeicons replace lucide-react (see UI-SOURCES.md).
-import { ArrowDown, ArrowUp, FileText, Paperclip, RotateCw, SmilePlus, X } from "../lib/icons";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpRight,
+  FileText,
+  Paperclip,
+  Plus,
+  RotateCw,
+  SmilePlus,
+  Square,
+  X,
+} from "../lib/icons";
 import { motionTokens } from "../lib/motion-tokens";
 import styles from "./chat-thread.module.css";
+import { type ChatPart, partsText, partTokens, trimParts } from "./parts";
+import { type ChatToken, TokenField, type TokenFieldHandle } from "./token-field";
+
+export { type ChatPart, clipParts, partsText, partTokens, trimParts } from "./parts";
+export type { ChatToken } from "./token-field";
 
 export interface ChatParticipant {
   id: string;
@@ -69,12 +86,16 @@ export interface ChatMessage {
 export interface ChatDraft {
   text: string;
   files: File[];
+  /** Dexera: with `tokens`, the text and its tokens in order; `text` spells tokens as labels. */
+  parts?: ChatPart[];
 }
 
 /** Words the composer shows or announces. Each has an English default. */
 export interface ChatComposerLabels {
   /** Accessible name of the send button. */
   send?: string;
+  /** Dexera: accessible name of the send button while it stops a reply. */
+  stop?: string;
   /** Accessible name of the attach button. */
   attach?: string;
   /** Accessible name of the list of files waiting to send. */
@@ -114,6 +135,7 @@ export interface ChatThreadLabels extends ChatComposerLabels {
 
 const COMPOSER_LABELS: Required<ChatComposerLabels> = {
   send: "Send",
+  stop: "Stop",
   attach: "Attach files",
   attachments: "Attachments",
   removeFile: (name) => `Remove ${name}`,
@@ -372,40 +394,105 @@ export interface ChatComposerProps {
   /** Words for localization. Leave out any key to keep its English default. */
   labels?: ChatComposerLabels;
   className?: string;
+  /** Dexera: "inline" sets the attach button beside the box. "stacked" gives the text its own row
+   *  above a toolbar at the end of the box: a plus to attach, then send with an up-right arrow. */
+  layout?: "inline" | "stacked";
+  /** Dexera: extra controls in the stacked toolbar, between the attach and send buttons. */
+  tools?: ReactNode;
+  /** Dexera: tokens the text can hold as inline chips, such as attached context. The handle's
+   *  `toggleToken` inserts one at the caret or removes it; deleting it from the text works too. */
+  tokens?: readonly ChatToken[];
+  /** Dexera: the tokens in the text, in order, whenever they change. */
+  onTokensChange?: (ids: string[]) => void;
+  /** Dexera: while true and `onStop` is set, the send button becomes a stop button. */
+  busy?: boolean;
+  onStop?: () => void;
 }
 
 export interface ChatComposerHandle {
   focus: () => void;
+  /** Dexera: with `tokens`, inserts the token at the caret or removes it from the text. */
+  toggleToken: (id: string) => void;
+  /** Dexera: empties the draft, its text, tokens and files, without sending it. */
+  clear: () => void;
 }
+
+/** Dexera: a button that looks like the composer's attach button, for the stacked toolbar's
+ *  `tools`. It forwards its ref and props, so it can trigger a menu. */
+export const ChatComposerTool = forwardRef<
+  HTMLButtonElement,
+  ButtonHTMLAttributes<HTMLButtonElement>
+>(function ChatComposerTool({ className, type = "button", ...props }, ref) {
+  return (
+    <button
+      ref={ref}
+      type={type}
+      className={[styles.attach, className].filter(Boolean).join(" ")}
+      {...props}
+    />
+  );
+});
 
 /** The message box on its own: autosizing text, attachments by button, paste, or drop, and a send button that morphs when there is something to send. */
 export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(function ChatComposer(
-  { onSend, placeholder = "Message", allowAttachments = true, accept, disabled, labels, className },
+  {
+    onSend,
+    placeholder = "Message",
+    allowAttachments = true,
+    accept,
+    disabled,
+    labels,
+    className,
+    layout = "inline",
+    tools,
+    tokens,
+    onTokensChange,
+    busy = false,
+    onStop,
+  },
   ref,
 ) {
   const t = withDefaults(COMPOSER_LABELS, labels);
   const reduced = !!useReducedMotion();
   const [text, setText] = useState("");
+  const [parts, setParts] = useState<ChatPart[]>([]);
   const [files, setFiles] = useState<Pending[]>([]);
   const [dragging, setDragging] = useState(false);
   const [sent, setSent] = useState(0);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
+  const tokenFieldRef = useRef<TokenFieldHandle>(null);
+  const tokenIds = useRef<string[]>([]);
   const height = useAutoHeight(mirrorRef, 6 * 22 + 18, reduced);
-  const ready = !disabled && (text.trim().length > 0 || files.length > 0);
+  // Dexera: with tokens, the text is the parts with each token spelled as its label.
+  const value = tokens
+    ? partsText(parts, (id) => tokens.find((token) => token.id === id)?.label ?? "")
+    : text;
+  const ready = !disabled && (value.trim().length > 0 || files.length > 0);
   const counter = useRef(0);
-
-  useImperativeHandle(ref, () => ({ focus: () => areaRef.current?.focus() }), []);
 
   const filesRef = useRef(files);
   useEffect(() => {
     filesRef.current = files;
   }, [files]);
-  useEffect(
-    () => () => filesRef.current.forEach((entry) => entry.url && URL.revokeObjectURL(entry.url)),
-    [],
-  );
+  const revokeFiles = () =>
+    filesRef.current.forEach((entry) => entry.url && URL.revokeObjectURL(entry.url));
+  useEffect(() => revokeFiles, []);
+
+  const clear = () => {
+    revokeFiles();
+    filesRef.current = [];
+    setFiles([]);
+    setText("");
+    tokenFieldRef.current?.clear();
+  };
+
+  useImperativeHandle(ref, () => ({
+    focus: () => (tokens ? tokenFieldRef.current?.focus() : areaRef.current?.focus()),
+    toggleToken: (id) => tokenFieldRef.current?.toggle(id),
+    clear,
+  }));
 
   const add = (list: FileList | File[] | null) => {
     if (!allowAttachments || !list) return;
@@ -428,12 +515,15 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
 
   const send = () => {
     if (!ready) return;
-    onSend({ text: text.trim(), files: files.map((entry) => entry.file) });
-    files.forEach((entry) => entry.url && URL.revokeObjectURL(entry.url));
-    setFiles([]);
-    setText("");
+    onSend({
+      text: value.trim(),
+      files: files.map((entry) => entry.file),
+      ...(tokens ? { parts: trimParts(parts) } : {}),
+    });
+    clear();
     setSent((count) => count + 1);
-    areaRef.current?.focus();
+    if (tokens) tokenFieldRef.current?.focus();
+    else areaRef.current?.focus();
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
@@ -457,6 +547,114 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
   const tray = reduced
     ? { opacity: 0 }
     : { opacity: 0, scale: 0.9, filter: `blur(${blur.subtle}px)` };
+
+  const stacked = layout === "stacked";
+  const attachControl = allowAttachments && (
+    <>
+      <button
+        type="button"
+        className={styles.attach}
+        aria-label={t.attach}
+        disabled={disabled}
+        onClick={() => pickerRef.current?.click()}
+      >
+        {stacked ? (
+          <Plus size={18} strokeWidth={1.75} />
+        ) : (
+          <Paperclip size={18} strokeWidth={1.75} />
+        )}
+      </button>
+      <input
+        ref={pickerRef}
+        type="file"
+        multiple
+        accept={accept}
+        hidden
+        onChange={(event) => {
+          add(event.target.files);
+          event.target.value = "";
+        }}
+      />
+    </>
+  );
+  const field = tokens ? (
+    <motion.div className={`${styles.field} ${styles.richField}`} style={{ height }}>
+      <TokenField
+        ref={tokenFieldRef}
+        tokens={tokens}
+        placeholder={placeholder}
+        disabled={disabled}
+        measureRef={mirrorRef}
+        onEnter={send}
+        onChange={(next) => {
+          setParts(next);
+          const ids = partTokens(next);
+          const last = tokenIds.current;
+          if (ids.length === last.length && ids.every((id, index) => id === last[index])) return;
+          tokenIds.current = ids;
+          onTokensChange?.(ids);
+        }}
+      />
+    </motion.div>
+  ) : (
+    <motion.div className={styles.field} style={{ height }}>
+      <div ref={mirrorRef} className={styles.mirror} aria-hidden="true">
+        {text}
+        {"\u200b"}
+      </div>
+      <textarea
+        ref={areaRef}
+        className={styles.textarea}
+        value={text}
+        rows={1}
+        placeholder={placeholder}
+        disabled={disabled}
+        aria-label={placeholder}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={onKeyDown}
+        onPaste={onPaste}
+      />
+    </motion.div>
+  );
+  // Dexera: while a reply streams, the send button morphs into the button that stops it.
+  const stopping = busy && !!onStop;
+  const sendControl = (
+    <button
+      type="button"
+      className={styles.send}
+      data-ready={ready || stopping || undefined}
+      aria-label={stopping ? t.stop : t.send}
+      aria-disabled={!(ready || stopping)}
+      onClick={stopping ? onStop : send}
+    >
+      <AnimatePresence initial={false} mode="popLayout">
+        <motion.span
+          key={stopping ? "stop" : `send-${sent}`}
+          className={styles.sendIcon}
+          initial={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={
+            reduced
+              ? { opacity: 0 }
+              : {
+                  opacity: 0,
+                  y: -18,
+                  transition: { duration: duration.fast, ease: standard },
+                }
+          }
+          transition={reduced ? { duration: duration.fast } : spring.snappy}
+        >
+          {stopping ? (
+            <Square size={14} strokeWidth={2.25} />
+          ) : stacked ? (
+            <ArrowUpRight size={16} strokeWidth={2.25} />
+          ) : (
+            <ArrowUp size={16} strokeWidth={2.25} />
+          )}
+        </motion.span>
+      </AnimatePresence>
+    </button>
+  );
 
   return (
     <div
@@ -522,81 +720,24 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
           </motion.div>
         )}
       </AnimatePresence>
-      <div className={styles.inputRow}>
-        {allowAttachments && (
-          <>
-            <button
-              type="button"
-              className={styles.attach}
-              aria-label={t.attach}
-              disabled={disabled}
-              onClick={() => pickerRef.current?.click()}
-            >
-              <Paperclip size={18} strokeWidth={1.75} />
-            </button>
-            <input
-              ref={pickerRef}
-              type="file"
-              multiple
-              accept={accept}
-              hidden
-              onChange={(event) => {
-                add(event.target.files);
-                event.target.value = "";
-              }}
-            />
-          </>
-        )}
-        <div className={styles.box}>
-          <motion.div className={styles.field} style={{ height }}>
-            <div ref={mirrorRef} className={styles.mirror} aria-hidden="true">
-              {text}
-              {"\u200b"}
-            </div>
-            <textarea
-              ref={areaRef}
-              className={styles.textarea}
-              value={text}
-              rows={1}
-              placeholder={placeholder}
-              disabled={disabled}
-              aria-label={placeholder}
-              onChange={(event) => setText(event.target.value)}
-              onKeyDown={onKeyDown}
-              onPaste={onPaste}
-            />
-          </motion.div>
-          <button
-            type="button"
-            className={styles.send}
-            data-ready={ready || undefined}
-            aria-label={t.send}
-            aria-disabled={!ready}
-            onClick={send}
-          >
-            <AnimatePresence initial={false} mode="popLayout">
-              <motion.span
-                key={sent}
-                className={styles.sendIcon}
-                initial={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={
-                  reduced
-                    ? { opacity: 0 }
-                    : {
-                        opacity: 0,
-                        y: -18,
-                        transition: { duration: duration.fast, ease: standard },
-                      }
-                }
-                transition={reduced ? { duration: duration.fast } : spring.snappy}
-              >
-                <ArrowUp size={16} strokeWidth={2.25} />
-              </motion.span>
-            </AnimatePresence>
-          </button>
+      {stacked ? (
+        <div className={`${styles.box} ${styles.stacked}`}>
+          {field}
+          <div className={styles.toolbar}>
+            {attachControl}
+            {tools}
+            {sendControl}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className={styles.inputRow}>
+          {attachControl}
+          <div className={styles.box}>
+            {field}
+            {sendControl}
+          </div>
+        </div>
+      )}
     </div>
   );
 });
