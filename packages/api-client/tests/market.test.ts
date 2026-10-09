@@ -10,8 +10,10 @@ import {
   isInterval,
   isMarketEvent,
   openMarketStream,
+  queryParams,
   readEventStream,
   requestAssistantReply,
+  withTimeout,
 } from "../src/index";
 
 const TOKEN = "t".repeat(43);
@@ -166,4 +168,20 @@ test("assistant replies carry the bearer token and refuse non-stream answers", a
 test("intervals are the contract's", () => {
   assert.ok(isInterval("4h"));
   assert.ok(!isInterval("2h"));
+});
+
+test("a caller's signal does not lift the request timeout", async () => {
+  const caller = new AbortController();
+  const bounded = withTimeout(caller.signal, 10);
+  assert(bounded && bounded !== caller.signal);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(bounded.aborted, true);
+  assert.equal(caller.signal.aborted, false);
+  assert.equal(withTimeout(caller.signal, null), caller.signal);
+  assert.equal(withTimeout(undefined, null), undefined);
+});
+
+test("queries leave out parameters that are undefined", () => {
+  const params = queryParams({ instrument: "BTC-PERP", limit: 5, before_ms: undefined });
+  assert.equal(params.toString(), "instrument=BTC-PERP&limit=5");
 });

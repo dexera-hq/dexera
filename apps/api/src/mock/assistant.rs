@@ -38,8 +38,11 @@ const NEWS_BUCKET_SECONDS: i64 = 6 * 60 * 60;
 const NEWS_SOURCE: &str = "Simulated newswire";
 const ACCOUNT_SOURCE: &str = "Simulated account";
 const ACCOUNT_UNAVAILABLE: &str = "Account data is unavailable";
-/// Citations number the candles 1 and the ticker 2, then the headlines, then attachments.
-const FIRST_HEADLINE_ID: u32 = 3;
+/// Citation ids: the candles, the ticker, then the headlines, then attachments.
+const CANDLES: u32 = 1;
+const TICKER: u32 = 2;
+const FIRST_HEADLINE: u32 = 3;
+const SECOND_HEADLINE: u32 = FIRST_HEADLINE + 1;
 const OVERVIEW_CLOSER: &str =
     "Want to go deeper? I can walk you through key levels, volatility or the latest news.";
 
@@ -239,6 +242,13 @@ impl Evidence<'_> {
         }
     }
 
+    /// The size of the 24 hour move, such as "1.25%", to follow `direction`.
+    fn day_move(&self) -> String {
+        percent(self.day_change().abs())
+            .trim_start_matches('+')
+            .to_owned()
+    }
+
     fn headline_count(topic: Topic) -> usize {
         match topic {
             Topic::News => 2,
@@ -271,7 +281,7 @@ impl Evidence<'_> {
 
     /// Attachments are cited after the candles, the ticker and the topic's headlines.
     fn first_attachment_id(&self, topic: Topic) -> u32 {
-        FIRST_HEADLINE_ID + Self::headline_count(topic) as u32
+        FIRST_HEADLINE + Self::headline_count(topic) as u32
     }
 
     fn topic_text(&self, topic: Topic) -> String {
@@ -282,31 +292,31 @@ impl Evidence<'_> {
         let last = price(self.ticker.last, decimals);
         let headline = &self.news[0].0;
         let snapshot = format!(
-            "{symbol} last traded at {last}, {direction} {change} over 24 hours [2]. Over the last {count} {interval} candles the price moved {move_} and {ups} of {count} candles closed higher [1].",
+            "{symbol} last traded at {last}, {direction} {change} over 24 hours [{TICKER}]. Over the last {count} {interval} candles the price moved {move_} and {ups} of {count} candles closed higher [{CANDLES}].",
             direction = self.direction(),
-            change = percent(self.day_change().abs()).trim_start_matches('+'),
+            change = self.day_move(),
             count = stats.count,
             move_ = percent(stats.change),
             ups = stats.up_candles,
         );
         match topic {
             Topic::Signal => format!(
-                "I can't tell you whether to buy or sell. I explain the evidence and leave the decision to you.\n\n{snapshot}\n\nThe 24 hour range runs from {low} to {high} [2], and the latest headline reads \"{headline}\" [3]. Size any position against a loss you can accept.",
+                "I can't tell you whether to buy or sell. I explain the evidence and leave the decision to you.\n\n{snapshot}\n\nThe 24 hour range runs from {low} to {high} [{TICKER}], and the latest headline reads \"{headline}\" [{FIRST_HEADLINE}]. Size any position against a loss you can accept.",
                 low = price(self.ticker.low_24h, decimals),
                 high = price(self.ticker.high_24h, decimals),
             ),
             Topic::News => format!(
-                "Recent headlines for {base}:\n\n- {first} [3]\n- {second} [4]\n\nMeanwhile {symbol} is {direction} {change} over 24 hours [2] and moved {move_} across the last {count} {interval} candles [1]. Headlines describe sentiment; on their own they don't show what moved the price.",
+                "Recent headlines for {base}:\n\n- {first} [{FIRST_HEADLINE}]\n- {second} [{SECOND_HEADLINE}]\n\nMeanwhile {symbol} is {direction} {change} over 24 hours [{TICKER}] and moved {move_} across the last {count} {interval} candles [{CANDLES}]. Headlines describe sentiment; on their own they don't show what moved the price.",
                 base = self.conversation.instrument.base,
                 move_ = percent(stats.change),
                 count = stats.count,
                 first = self.news[0].0,
                 second = self.news[1].0,
                 direction = self.direction(),
-                change = percent(self.day_change().abs()).trim_start_matches('+'),
+                change = self.day_move(),
             ),
             Topic::Volatility => format!(
-                "The typical move per {interval} candle over the last {count} candles is {volatility:.2}% [1]. Over 24 hours {symbol} traded between {low} and {high}, a spread of {spread:.2}% of the last price [2].\n\nHigher readings mean wider swings in both directions, so stops placed close to the price trigger more often.",
+                "The typical move per {interval} candle over the last {count} candles is {volatility:.2}% [{CANDLES}]. Over 24 hours {symbol} traded between {low} and {high}, a spread of {spread:.2}% of the last price [{TICKER}].\n\nHigher readings mean wider swings in both directions, so stops placed close to the price trigger more often.",
                 count = stats.count,
                 volatility = stats.volatility * 100.0,
                 low = price(self.ticker.low_24h, decimals),
@@ -314,7 +324,7 @@ impl Evidence<'_> {
                 spread = (self.ticker.high_24h - self.ticker.low_24h) / self.ticker.last * 100.0,
             ),
             Topic::Levels => format!(
-                "Over the last {count} {interval} candles the highest high was {high} and the lowest low {low} [1]. At {last}, the price sits {position:.0}% of the way up that range.\n\nThe 24 hour high is {day_high} and the low {day_low} [2]. These are observed extremes, not predictions of where the price will turn.",
+                "Over the last {count} {interval} candles the highest high was {high} and the lowest low {low} [{CANDLES}]. At {last}, the price sits {position:.0}% of the way up that range.\n\nThe 24 hour high is {day_high} and the low {day_low} [{TICKER}]. These are observed extremes, not predictions of where the price will turn.",
                 count = stats.count,
                 high = price(stats.high, decimals),
                 low = price(stats.low, decimals),
@@ -323,7 +333,7 @@ impl Evidence<'_> {
                 day_low = price(self.ticker.low_24h, decimals),
             ),
             Topic::Overview => format!(
-                "{snapshot}\n\n- Range: 24 hour high {high}, low {low} [2].\n- Volatility: the typical move per {interval} candle is {volatility:.2}% [1].\n- News: \"{headline}\" [3].",
+                "{snapshot}\n\n- Range: 24 hour high {high}, low {low} [{TICKER}].\n- Volatility: the typical move per {interval} candle is {volatility:.2}% [{CANDLES}].\n- News: \"{headline}\" [{FIRST_HEADLINE}].",
                 high = price(self.ticker.high_24h, decimals),
                 low = price(self.ticker.low_24h, decimals),
                 volatility = stats.volatility * 100.0,
@@ -384,7 +394,7 @@ impl Evidence<'_> {
             move_ = percent(stats.change),
             last = price(self.ticker.last, self.decimals()),
             direction = self.direction(),
-            change = percent(self.day_change().abs()).trim_start_matches('+'),
+            change = self.day_move(),
         );
         let next = match topic {
             Topic::Signal => {
@@ -479,7 +489,7 @@ impl Evidence<'_> {
         let instrument = &self.conversation.instrument;
         let mut citations = vec![
             Citation {
-                id: 1,
+                id: CANDLES,
                 kind: EvidenceKind::MarketData,
                 title: format!(
                     "{} {} candles, last {}",
@@ -492,7 +502,7 @@ impl Evidence<'_> {
                 url: None,
             },
             Citation {
-                id: 2,
+                id: TICKER,
                 kind: EvidenceKind::MarketData,
                 title: format!("{} 24 hour ticker", instrument.id),
                 source: market_label(source).to_owned(),
@@ -504,7 +514,7 @@ impl Evidence<'_> {
             self.news
                 .iter()
                 .take(Self::headline_count(topic))
-                .zip(FIRST_HEADLINE_ID..)
+                .zip(FIRST_HEADLINE..)
                 .map(|((title, published), id)| Citation {
                     id,
                     kind: EvidenceKind::News,

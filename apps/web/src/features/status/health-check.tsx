@@ -1,9 +1,10 @@
 "use client";
 
-import { parseHealthResponse } from "@dexera/api-client";
+import { isHealthResponse } from "@dexera/api-client";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/arc/button/button";
 import { WEB_API } from "@/lib/web-api";
+import { webJson } from "@/lib/web-client";
 import styles from "./status.module.css";
 
 type CheckState = "idle" | "checking" | "connected" | "unavailable";
@@ -28,12 +29,10 @@ export function HealthCheck() {
     setState("checking");
 
     try {
-      const response = await fetch(WEB_API.health, {
-        cache: "no-store",
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+      await webJson(WEB_API.health, isHealthResponse, {
+        signal: controller.signal,
+        timeoutMs: 5_000,
       });
-      if (!response.ok) throw new Error("API health check failed");
-      parseHealthResponse(await response.json());
       if (!controller.signal.aborted) setState("connected");
     } catch {
       if (!controller.signal.aborted) setState("unavailable");

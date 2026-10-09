@@ -6,9 +6,7 @@ use crate::AppState;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct HealthResponse {
-    #[schema(inline)]
     status: HealthStatus,
-    #[schema(inline)]
     service: ApiService,
 }
 

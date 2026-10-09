@@ -1,6 +1,6 @@
 import {
-  type ApiErrorBody,
   type EmailCodeAccepted,
+  type ErrorBody,
   isEmailCodeAccepted,
   isErrorResponse,
   isSessionResponse,
@@ -25,12 +25,6 @@ export const WEB_API = {
   assistant: "/api/assistant",
 } as const;
 
-/** Largest `AssistantRequest` body the web route accepts, matching the Rust API's limit. */
-export const ASSISTANT_BODY_BYTES = 256 * 1024;
-/** History sent with each question; the API accepts at most 20 messages. */
-export const ASSISTANT_HISTORY = 20;
-export const ASSISTANT_MESSAGE_CHARS = 2000;
-
 /** `POST /api/auth/code` succeeded with 202. */
 export type CodeSent = EmailCodeAccepted;
 export const isCodeSent = isEmailCodeAccepted;
@@ -45,6 +39,6 @@ export function isSignedIn(value: unknown): value is SignedIn {
 }
 
 /** The user-safe message of an error body, if the body is one. */
-export function errorMessage(value: unknown): ApiErrorBody["message"] | undefined {
+export function errorMessage(value: unknown): ErrorBody["message"] | undefined {
   return isErrorResponse(value) ? value.error.message : undefined;
 }

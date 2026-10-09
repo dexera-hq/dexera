@@ -22,7 +22,7 @@ use crate::{
     error::{ApiError, ErrorResponse},
     mail::sign_in_code_email,
     store::{
-        AccountRecord, CodeActivity, CodeId, CodeLimits, NewEmailCode, NewSession, RequestWindow,
+        CodeActivity, CodeId, CodeLimits, NewEmailCode, NewSession, RequestWindow, SessionRecord,
         StoreResult,
     },
 };
@@ -244,13 +244,7 @@ pub async fn current_session(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<SessionResponse>, ApiError> {
-    let token = bearer_token(&headers).ok_or(ApiError::Unauthenticated)?;
-    let services = state.services()?;
-    let session = services
-        .store
-        .session(&token.digest(), services.clock.now())
-        .await?
-        .ok_or(ApiError::Unauthenticated)?;
+    let session = authenticate(&state, &headers).await?;
     Ok(Json(SessionResponse {
         account: Account {
             email: session.account.email,
@@ -281,18 +275,17 @@ pub async fn delete_session(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The account behind the request's bearer session, for routes that require sign in.
+/// The live session behind the request's bearer token, for routes that require sign in.
 pub(crate) async fn authenticate(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<AccountRecord, ApiError> {
+) -> Result<SessionRecord, ApiError> {
     let token = bearer_token(headers).ok_or(ApiError::Unauthenticated)?;
     let services = state.services()?;
     services
         .store
         .session(&token.digest(), services.clock.now())
         .await?
-        .map(|session| session.account)
         .ok_or(ApiError::Unauthenticated)
 }
 

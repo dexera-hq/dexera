@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   API_DIRECTORY,
+  API_SETTINGS,
   apiDatabase,
   DATABASE_BINDING,
   ROOT,
@@ -17,8 +18,8 @@ import {
   workerConfig,
 } from "./cloudflare.mjs";
 
-/** Worker secrets the API reads (`Setting::is_secret` in apps/api/src/config.rs). */
-export const API_SECRETS = ["AUTH_SECRET", "RESEND_API_KEY"];
+/** Worker secrets the API reads. */
+export const API_SECRETS = API_SETTINGS.secrets;
 const CLOUDFLARE_CREDENTIALS = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"];
 
 /** The API config with the resolved D1 id. Kept out of git: ids are account specific. */
@@ -39,14 +40,18 @@ export function missingEnvironment(env) {
   return [...CLOUDFLARE_CREDENTIALS, ...API_SECRETS].filter((name) => !env[name]);
 }
 
-/** Early copies of the API's own configuration checks, so a bad secret fails before deploying. */
+/**
+ * The API's own checks on its secrets, with the limits it exports, so a bad secret fails
+ * before anything is deployed rather than when the Worker starts.
+ */
 export function secretProblems(env) {
+  const { auth_secret_min_bytes: minBytes, resend_api_key_prefix: prefix } = API_SETTINGS;
   const problems = [];
-  if (env.AUTH_SECRET && env.AUTH_SECRET.length < 32) {
-    problems.push("AUTH_SECRET must contain at least 32 characters.");
+  if (env.AUTH_SECRET && Buffer.byteLength(env.AUTH_SECRET) < minBytes) {
+    problems.push(`AUTH_SECRET must contain at least ${minBytes} bytes.`);
   }
-  if (env.RESEND_API_KEY && !env.RESEND_API_KEY.startsWith("re_")) {
-    problems.push("RESEND_API_KEY must be a Resend API key (re_...).");
+  if (env.RESEND_API_KEY && !env.RESEND_API_KEY.startsWith(prefix)) {
+    problems.push(`RESEND_API_KEY must start with ${prefix}.`);
   }
   return problems;
 }

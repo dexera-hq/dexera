@@ -18,6 +18,7 @@ use axum::{
 };
 use futures_util::{StreamExt, stream::BoxStream};
 use serde::{Deserialize, Serialize};
+use strum::VariantArray;
 use utoipa::ToSchema;
 
 use crate::{
@@ -50,7 +51,6 @@ pub enum ChatRole {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ChatMessage {
-    #[schema(inline)]
     pub role: ChatRole,
     #[schema(min_length = 1, max_length = 2000)]
     pub content: String,
@@ -60,15 +60,13 @@ pub struct ChatMessage {
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AssistantContext {
-    #[schema(value_type = InstrumentId)]
-    instrument: String,
-    #[schema(inline)]
+    instrument: InstrumentId,
     interval: Interval,
 }
 
 /// Account data the person attaches to a question. The client names the kind only: the API
 /// reads it for the signed-in account, so a request can never attach another account's data.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, VariantArray)]
 #[serde(rename_all = "snake_case")]
 pub enum AssistantAttachment {
     LatestTrade,
@@ -78,14 +76,8 @@ pub enum AssistantAttachment {
 }
 
 impl AssistantAttachment {
-    /// Every kind, in menu order. The contract's enum comes from the variants, and a test
-    /// holds this list to it.
-    pub const ALL: [Self; 4] = [
-        Self::LatestTrade,
-        Self::OpenPositions,
-        Self::OpenOrders,
-        Self::Portfolio,
-    ];
+    /// Every kind, in menu order: the variants in declaration order.
+    pub const ALL: &[Self] = Self::VARIANTS;
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -116,7 +108,6 @@ pub enum EvidenceKind {
 pub struct Citation {
     #[schema(minimum = 1)]
     pub id: u32,
-    #[schema(inline)]
     pub kind: EvidenceKind,
     pub title: String,
     /// Publisher or dataset.
@@ -170,7 +161,6 @@ pub struct ToolCall {
     /// Unique within the reply; `tool_finished` refers to it.
     #[schema(minimum = 1)]
     pub id: u32,
-    #[schema(inline)]
     pub name: ToolName,
     /// What the call does, for people, such as "Reading 48 1h candles".
     pub label: String,
@@ -198,7 +188,6 @@ pub enum AssistantEvent {
     /// The tool call `id` ended. `summary` describes the result for people.
     ToolFinished {
         id: u32,
-        #[schema(inline)]
         status: ToolStatus,
         summary: String,
     },
@@ -213,7 +202,6 @@ pub enum AssistantEvent {
     Done {},
     /// The reply failed; the stream ends after this event.
     Error {
-        #[schema(inline)]
         error: ErrorBody,
     },
 }
@@ -285,16 +273,15 @@ pub async fn reply(
     headers: HeaderMap,
     body: Result<Json<AssistantRequest>, JsonRejection>,
 ) -> Result<Response, ApiError> {
-    let account = auth::authenticate(&state, &headers).await?;
+    let session = auth::authenticate(&state, &headers).await?;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
     if !valid_messages(&body.messages) || !valid_attachments(&body.attachments) {
         return Err(ApiError::InvalidRequest);
     }
-    let id = InstrumentId::parse(&body.context.instrument).ok_or(ApiError::InvalidRequest)?;
     let assistant = state.assistant()?;
     let instrument = state
         .market()?
-        .instrument(&id)
+        .instrument(&body.context.instrument)
         .await?
         .ok_or(ApiError::UnknownInstrument)?;
     tracing::info!(
@@ -307,7 +294,7 @@ pub async fn reply(
             messages: body.messages,
             instrument,
             interval: body.context.interval,
-            account: account.id,
+            account: session.account.id,
             attachments: body.attachments,
         })
         .take(MAX_REPLY_EVENTS)
@@ -348,9 +335,11 @@ mod tests {
     #[test]
     fn the_body_limit_holds_the_largest_valid_request() {
         let worst = message(ChatRole::User, &"\u{1f}".repeat(MAX_MESSAGE_CHARS));
+        let longest_id = format!("{0}-{0}", "A".repeat(10));
+        assert!(InstrumentId::parse(&longest_id).is_some());
         let body = serde_json::json!({
             "messages": vec![worst; MAX_MESSAGES],
-            "context": { "instrument": "hyperliquid:BTC-PERP", "interval": "1h" },
+            "context": { "instrument": longest_id, "interval": Interval::FifteenMinutes },
             "attachments": AssistantAttachment::ALL,
         });
         assert!(serde_json::to_vec(&body).unwrap().len() <= BODY_LIMIT_BYTES);
@@ -360,7 +349,7 @@ mod tests {
     fn attachments_are_bounded_and_unique() {
         use AssistantAttachment::*;
         assert!(valid_attachments(&[]));
-        assert!(valid_attachments(&AssistantAttachment::ALL));
+        assert!(valid_attachments(AssistantAttachment::ALL));
         assert!(!valid_attachments(&[Portfolio, LatestTrade, Portfolio]));
     }
 

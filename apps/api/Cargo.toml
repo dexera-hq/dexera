@@ -9,8 +9,8 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
-name = "export-openapi"
-path = "src/bin/export-openapi.rs"
+name = "export-contracts"
+path = "src/bin/export-contracts.rs"
 
 [dependencies]
 async-trait.workspace = true
@@ -23,9 +23,11 @@ hmac.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+strum.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 utoipa.workspace = true
+utoipa-axum.workspace = true
 uuid.workspace = true
 web-time.workspace = true
 

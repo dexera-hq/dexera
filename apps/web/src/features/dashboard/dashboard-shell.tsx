@@ -10,7 +10,8 @@ import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { UserMenu } from "@/components/arc/user-menu/user-menu";
 import { HookSidebar } from "@/components/rare/hook-sidebar/hook-sidebar";
 import { Wordmark } from "@/components/wordmark/wordmark";
-import { LOGIN_PATH } from "@/lib/login";
+import { displayName } from "@/lib/account";
+import { isWithin, ROUTES } from "@/lib/routes";
 import { signOut } from "@/lib/sign-out";
 import { rememberSidebar } from "@/lib/ui-preferences";
 import styles from "./dashboard.module.css";
@@ -43,7 +44,7 @@ export function DashboardShell({ account, initiallyCollapsed, children }: Props)
     <div className={styles.shell} data-collapsed={collapsed}>
       <aside className={styles.sidebar} aria-label="Dashboard">
         <div className={styles.sidebarTop}>
-          {!collapsed && <Wordmark href="/dashboard" />}
+          {!collapsed && <Wordmark href={ROUTES.dashboard} />}
           <Tooltip content={collapsed ? "Expand sidebar" : "Collapse sidebar"} side="bottom">
             <button
               type="button"
@@ -68,7 +69,7 @@ export function DashboardShell({ account, initiallyCollapsed, children }: Props)
       </aside>
 
       <header className={styles.topbar}>
-        <Wordmark href="/dashboard" />
+        <Wordmark href={ROUTES.dashboard} />
         <div className={styles.topbarActions}>
           <Account account={account} collapsed />
           <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
@@ -91,9 +92,7 @@ export function DashboardShell({ account, initiallyCollapsed, children }: Props)
 
 /** Index of the section the path is in, or -1; a section's sub-pages count as the section. */
 function activeSection(pathname: string): number {
-  return NAV_ITEMS.findIndex(
-    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
-  );
+  return NAV_ITEMS.findIndex((item) => isWithin(pathname, item.href));
 }
 
 function Navigation({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
@@ -142,12 +141,12 @@ function Account({ account, collapsed }: { account: string; collapsed: boolean }
   const router = useRouter();
   return (
     <UserMenu
-      user={{ name: account.split("@")[0] ?? account, email: account }}
+      user={{ name: displayName(account), email: account }}
       showName={!collapsed}
       showTheme={false}
       align="start"
       onSignOut={async () => {
-        if (await signOut()) router.replace(LOGIN_PATH);
+        if (await signOut()) router.replace(ROUTES.login);
       }}
     />
   );

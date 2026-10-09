@@ -6,7 +6,7 @@
 //! amounts: orders and portfolio records will use decimal strings. Every route requires a
 //! session: market data is part of the signed-in dashboard.
 
-use std::{borrow::Cow, fmt, time::Duration};
+use std::{fmt, ops::RangeInclusive, time::Duration};
 
 use async_trait::async_trait;
 use axum::{
@@ -16,16 +16,15 @@ use axum::{
     response::Response,
 };
 use futures_util::{StreamExt, future, stream::BoxStream};
-use serde::{Deserialize, Serialize};
-use utoipa::{
-    IntoParams, PartialSchema, ToSchema,
-    openapi::{ObjectBuilder, RefOr, Schema, Type},
-};
+use serde::{Deserialize, Deserializer, Serialize, de};
+use strum::VariantArray;
+use utoipa::{IntoParams, ToSchema};
 
 use crate::{
     AppState, auth,
     clock::Timestamp,
     error::{ApiError, ErrorBody, ErrorResponse},
+    schema::{self, named_schema},
     sse,
 };
 
@@ -37,22 +36,60 @@ pub const MAX_STREAM_UPDATES: usize = 600;
 pub const STREAM_RETRY: Duration = Duration::from_secs(2);
 
 /// A market symbol such as `BTC-PERP` or `ETH-USDC`: base, a hyphen, then quote or `PERP`.
+/// Requests that carry one are refused unless it parses.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 #[serde(transparent)]
 pub struct InstrumentId(String);
 
+impl<'de> Deserialize<'de> for InstrumentId {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Self::parse(&value).ok_or_else(|| de::Error::custom("invalid instrument id"))
+    }
+}
+
 impl InstrumentId {
-    pub const PATTERN: &str = "^[A-Z0-9]{2,10}-[A-Z0-9]{2,10}$";
+    /// Characters in the base and in the quote.
+    const PART_LEN: RangeInclusive<usize> = 2..=10;
+    /// Stands in for the quote in a perpetual's id.
+    const PERPETUAL: &str = "PERP";
 
     pub fn parse(value: &str) -> Option<Self> {
         let (base, quote) = value.split_once('-')?;
         let part = |text: &str| {
-            (2..=10).contains(&text.len())
+            Self::PART_LEN.contains(&text.len())
                 && text
                     .bytes()
                     .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
         };
         (part(base) && part(quote)).then(|| Self(value.to_owned()))
+    }
+
+    /// The id of `base` quoted in `quote`: `BTC-PERP` for a perpetual, `BTC-USDC` for spot.
+    pub fn of(base: &str, quote: &str, kind: InstrumentKind) -> Option<Self> {
+        Self::parse(&format!("{base}-{}", Self::suffix(quote, kind)))
+    }
+
+    /// True when this is the id `of(base, quote, kind)` builds, without building it.
+    pub fn is(&self, base: &str, quote: &str, kind: InstrumentKind) -> bool {
+        self.0.split_once('-') == Some((base, Self::suffix(quote, kind)))
+    }
+
+    /// What follows the hyphen.
+    fn suffix(quote: &str, kind: InstrumentKind) -> &str {
+        match kind {
+            InstrumentKind::Perpetual => Self::PERPETUAL,
+            InstrumentKind::Spot => quote,
+        }
+    }
+
+    fn pattern() -> String {
+        let part = format!(
+            "[A-Z0-9]{{{},{}}}",
+            Self::PART_LEN.start(),
+            Self::PART_LEN.end()
+        );
+        format!("^{part}-{part}$")
     }
 
     pub fn as_str(&self) -> &str {
@@ -66,40 +103,29 @@ impl fmt::Display for InstrumentId {
     }
 }
 
-impl PartialSchema for InstrumentId {
-    fn schema() -> RefOr<Schema> {
-        ObjectBuilder::new()
-            .schema_type(Type::String)
-            .pattern(Some(Self::PATTERN))
-            .examples(["BTC-PERP"])
-            .into()
-    }
-}
+named_schema!(
+    InstrumentId,
+    schema::string()
+        .pattern(Some(InstrumentId::pattern()))
+        .examples(["BTC-PERP"])
+);
 
-impl ToSchema for InstrumentId {
-    fn name() -> Cow<'static, str> {
-        Cow::Borrowed("InstrumentId")
-    }
-}
-
-/// Candle width. Candles open on multiples of the width since the Unix epoch (UTC).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+/// Candle width, as the contract describes it. The wire form is the `label`, such as `1h`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, VariantArray)]
+#[serde(into = "&'static str", try_from = "String")]
 pub enum Interval {
-    #[serde(rename = "1m")]
     OneMinute,
-    #[serde(rename = "5m")]
     FiveMinutes,
-    #[serde(rename = "15m")]
     FifteenMinutes,
-    #[serde(rename = "1h")]
     OneHour,
-    #[serde(rename = "4h")]
     FourHours,
-    #[serde(rename = "1d")]
     OneDay,
 }
 
 impl Interval {
+    /// Every interval, shortest first: the variants in declaration order.
+    pub const ALL: &[Self] = Self::VARIANTS;
+
     pub const fn seconds(self) -> i64 {
         match self {
             Self::OneMinute => 60,
@@ -122,6 +148,33 @@ impl Interval {
         }
     }
 }
+
+impl From<Interval> for &'static str {
+    fn from(interval: Interval) -> Self {
+        interval.label()
+    }
+}
+
+impl TryFrom<String> for Interval {
+    type Error = &'static str;
+
+    fn try_from(label: String) -> Result<Self, Self::Error> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|interval| interval.label() == label)
+            .ok_or("unknown interval")
+    }
+}
+
+named_schema!(
+    Interval,
+    schema::string()
+        .description(Some(
+            "Candle width. Candles open on multiples of the width since the Unix epoch (UTC)."
+        ))
+        .enum_values(Some(Interval::ALL.iter().map(|interval| interval.label())))
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -147,7 +200,6 @@ pub struct Instrument {
     pub name: String,
     /// Asset prices are quoted in, such as `USDC`.
     pub quote: String,
-    #[schema(inline)]
     pub kind: InstrumentKind,
     /// Digits after the decimal point in prices.
     #[schema(minimum = 0, maximum = 8)]
@@ -184,9 +236,12 @@ pub struct Ticker {
 
 /// A live update: the forming candle, the candle that just closed (once per interval), and
 /// the ticker.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct MarketUpdate {
+    /// The previous candle's final values, sent once when a new candle opens.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub closed: Option<Candle>,
+    /// The forming candle. Replaces any candle with the same `time_ms`.
     pub candle: Candle,
     pub ticker: Ticker,
 }
@@ -194,19 +249,17 @@ pub struct MarketUpdate {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct InstrumentList {
     pub instruments: Vec<Instrument>,
-    #[schema(inline)]
     pub source: DataSource,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CandleSeries {
     pub instrument: InstrumentId,
-    #[schema(inline)]
     pub interval: Interval,
     /// Oldest first. The last candle may still be forming.
+    // Utoipa takes literal limits; a test holds them to the constants.
     #[schema(max_items = 1000)]
     pub candles: Vec<Candle>,
-    #[schema(inline)]
     pub source: DataSource,
 }
 
@@ -214,17 +267,9 @@ pub struct CandleSeries {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum MarketEvent {
-    Update {
-        /// The previous candle's final values, sent once when a new candle opens.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        closed: Option<Candle>,
-        /// The forming candle. Replaces any candle with the same `time_ms`.
-        candle: Candle,
-        ticker: Ticker,
-    },
+    Update(MarketUpdate),
     /// The provider failed; the stream ends after this event.
     Error {
-        #[schema(inline)]
         error: ErrorBody,
     },
 }
@@ -278,30 +323,22 @@ impl From<ProviderError> for ApiError {
 #[serde(deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
 pub struct CandleQuery {
-    #[param(value_type = InstrumentId)]
-    instrument: String,
-    #[param(inline)]
+    instrument: InstrumentId,
     interval: Interval,
-    /// Number of candles, 1 to 1000. Defaults to 300.
-    #[param(minimum = 1, maximum = 1000)]
+    /// Number of candles.
+    // Utoipa takes literal limits; a test holds them to the constants.
+    #[param(minimum = 1, maximum = 1000, default = json!(DEFAULT_CANDLES))]
     limit: Option<u32>,
     /// Only candles that open before this time, to page back through history.
-    #[param(value_type = Option<Timestamp>)]
-    before_ms: Option<i64>,
+    before_ms: Option<Timestamp>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
 pub struct StreamQuery {
-    #[param(value_type = InstrumentId)]
-    instrument: String,
-    #[param(inline)]
+    instrument: InstrumentId,
     interval: Interval,
-}
-
-fn instrument_id(value: &str) -> Result<InstrumentId, ApiError> {
-    InstrumentId::parse(value).ok_or(ApiError::InvalidRequest)
 }
 
 /// Lists the instruments the terminal can chart.
@@ -350,23 +387,17 @@ pub async fn candles(
 ) -> Result<Json<CandleSeries>, ApiError> {
     auth::authenticate(&state, &headers).await?;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
-    let id = instrument_id(&query.instrument)?;
     let limit = query.limit.unwrap_or(DEFAULT_CANDLES);
     if !(1..=MAX_CANDLES).contains(&limit) {
         return Err(ApiError::InvalidRequest);
     }
     let market = state.market()?;
     let candles = market
-        .candles(
-            &id,
-            query.interval,
-            query.before_ms.map(Timestamp::from_unix_ms),
-            limit,
-        )
+        .candles(&query.instrument, query.interval, query.before_ms, limit)
         .await?
         .ok_or(ApiError::UnknownInstrument)?;
     Ok(Json(CandleSeries {
-        instrument: id,
+        instrument: query.instrument,
         interval: query.interval,
         candles,
         source: market.source(),
@@ -396,29 +427,20 @@ pub async fn stream(
 ) -> Result<Response, ApiError> {
     auth::authenticate(&state, &headers).await?;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
-    let id = instrument_id(&query.instrument)?;
     let market = state.market()?;
     market
-        .instrument(&id)
+        .instrument(&query.instrument)
         .await?
         .ok_or(ApiError::UnknownInstrument)?;
     let events = market
-        .updates(&id, query.interval)
+        .updates(&query.instrument, query.interval)
         .take(MAX_STREAM_UPDATES)
         .scan(false, |ended, update| {
             if *ended {
                 return future::ready(None);
             }
             let event = match update {
-                Ok(MarketUpdate {
-                    closed,
-                    candle,
-                    ticker,
-                }) => MarketEvent::Update {
-                    closed,
-                    candle,
-                    ticker,
-                },
+                Ok(update) => MarketEvent::Update(update),
                 Err(error) => {
                     *ended = true;
                     MarketEvent::Error {
@@ -454,22 +476,47 @@ mod tests {
     }
 
     #[test]
-    fn intervals_have_ascending_widths() {
-        let all = [
-            Interval::OneMinute,
-            Interval::FiveMinutes,
-            Interval::FifteenMinutes,
-            Interval::OneHour,
-            Interval::FourHours,
-            Interval::OneDay,
-        ];
+    fn instrument_ids_name_the_quote_or_the_perpetual() {
+        let id = |kind| InstrumentId::of("BTC", "USDC", kind).unwrap();
+        assert_eq!(id(InstrumentKind::Perpetual).as_str(), "BTC-PERP");
+        assert_eq!(id(InstrumentKind::Spot).as_str(), "BTC-USDC");
+        assert_eq!(InstrumentId::of("b", "USDC", InstrumentKind::Spot), None);
+        let perpetual = id(InstrumentKind::Perpetual);
+        assert!(perpetual.is("BTC", "USDC", InstrumentKind::Perpetual));
+        assert!(!perpetual.is("BTC", "USDC", InstrumentKind::Spot));
+        assert!(!perpetual.is("ETH", "USDC", InstrumentKind::Perpetual));
+    }
+
+    #[test]
+    fn intervals_are_ascending_and_travel_as_their_labels() {
         assert!(
-            all.windows(2)
+            Interval::ALL
+                .windows(2)
                 .all(|pair| pair[0].seconds() < pair[1].seconds())
         );
-        assert_eq!(
-            serde_json::to_string(&Interval::FourHours).unwrap(),
-            format!("\"{}\"", Interval::FourHours.label())
-        );
+        for &interval in Interval::ALL {
+            let json = serde_json::to_value(interval).unwrap();
+            assert_eq!(json, interval.label());
+            assert_eq!(serde_json::from_value::<Interval>(json).unwrap(), interval);
+        }
+        assert!(serde_json::from_str::<Interval>("\"2h\"").is_err());
+    }
+
+    /// Utoipa needs literal limits, so the contract is checked against the constants here.
+    #[test]
+    fn the_contract_states_the_candle_limits() {
+        let document = serde_json::to_value(crate::openapi()).unwrap();
+        let series = &document["components"]["schemas"]["CandleSeries"]["properties"];
+        assert_eq!(series["candles"]["maxItems"], MAX_CANDLES);
+        let parameters = document["paths"]["/v1/market/candles"]["get"]["parameters"]
+            .as_array()
+            .unwrap();
+        let limit = parameters
+            .iter()
+            .find(|parameter| parameter["name"] == "limit")
+            .unwrap();
+        assert_eq!(limit["schema"]["minimum"], 1);
+        assert_eq!(limit["schema"]["maximum"], MAX_CANDLES);
+        assert_eq!(limit["schema"]["default"], DEFAULT_CANDLES);
     }
 }

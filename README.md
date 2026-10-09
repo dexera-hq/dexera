@@ -33,13 +33,13 @@ in `.artifacts/` and stops its child processes on Ctrl-C.
 
 ## Verify a change
 
-| Command                   | Evidence                                                                                           |
-| ------------------------- | -------------------------------------------------------------------------------------------------- |
-| `pnpm check`              | Formatting, import boundaries, docs, generated contracts, types, harness/client/Rust tests, Clippy |
-| `pnpm build`              | Native Rust build, the API Worker (wasm) and the Next production build                             |
-| `pnpm smoke`              | Desktop/mobile browser checks of landing, sign in, status and terminal on a local production stack |
-| `pnpm verify`             | All three commands in sequence                                                                     |
-| `pnpm contracts:generate` | Regenerate OpenAPI, TypeScript types and standalone validators from Rust                           |
+| Command                   | Evidence                                                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------------------- |
+| `pnpm check`              | Formatting, import boundaries, docs, generated contracts, types, harness/client/Rust tests, Clippy  |
+| `pnpm build`              | Native Rust build, the API Worker (wasm) and the Next production build                              |
+| `pnpm smoke`              | Desktop/mobile browser checks of landing, sign in, status and terminal on a local production stack  |
+| `pnpm verify`             | All three commands in sequence                                                                      |
+| `pnpm contracts:generate` | Regenerate OpenAPI, TypeScript types, constants and validators, and the settings manifest from Rust |
 
 Run `pnpm format` to apply formatting. CI uses the same commands, checks both Cloudflare
 bundles and uploads diagnostics when verification fails. Merges to `main` deploy to Cloudflare
@@ -52,7 +52,7 @@ after CI passes. See [the development workflow](docs/engineering/workflow.md) an
 apps/web/             Next.js on Workers (OpenNext), Arc UI, Hugeicons, Motion
 apps/api/             Rust/axum API Worker (wasm), D1 migrations, Resend email
 packages/api-client/  Generated API types, validators and a transport-agnostic client
-contracts/            Generated OpenAPI contract
+contracts/            Generated OpenAPI contract and API settings manifest
 scripts/              Local runner, deploy script, architecture/docs/contract checks
 tests/                Harness tests and Playwright browser smoke
 docs/                 Product context, decisions, plans and quality evidence

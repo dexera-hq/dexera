@@ -1,6 +1,6 @@
 # ADR 0002: Rust-owned API contract
 
-Owner: Dexera maintainers | Reviewed: 2026-10-01
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 Status: accepted for the infrastructure API.
 
@@ -14,9 +14,25 @@ client validates received JSON with Ajv before returning typed values.
 rewriting the working tree. `pnpm contracts:generate` intentionally refreshes them. Review
 generated changes with the Rust source. Do not manually maintain duplicate wire types.
 
-Only health routes are specified. Future business endpoints must agree units, decimal
-representation, UTC timestamps, ownership, pagination, error codes and versioning first.
-Generated types do not replace authentication, authorization or semantic validation.
+Future business endpoints must agree units, decimal representation, UTC timestamps,
+ownership, pagination, error codes and versioning first. Generated types do not replace
+authentication, authorization or semantic validation.
+
+## Constants and routes (2026-10-09)
+
+Facts that clients need beyond shapes are exported from Rust rather than restated. The
+document's `x-dexera` extension carries the limits clients respect before sending and the error
+responses the web application answers with itself; every enum is a named schema, and
+generation emits a TypeScript type for every schema plus `API_ENUMS`, `API_LIMITS` and
+`API_ERRORS` (`generated/contract.ts`). Configuration names, the D1 binding, the local
+development settings and the secrets' validation rules are exported as
+`contracts/settings.json`, which the dev runner and deploy script read. Each route is declared
+once, on its handler's `utoipa::path`, and listed once in `api!`, which builds both the router
+and (through utoipa-axum) the document, so a path cannot be served without being specified or
+the reverse. The router reads only each handler's path and methods, so the Worker never builds
+the document. Where
+utoipa accepts only literal limits (`maxItems`, `maximum`), a Rust test holds the document to
+the constants.
 
 ## Scope and compatibility
 

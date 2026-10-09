@@ -1,6 +1,6 @@
 "use client";
 
-import type { Instrument } from "@dexera/api-client";
+import type { Instrument, InstrumentKind } from "@dexera/api-client";
 import { useEffect, useId, useMemo, useState } from "react";
 import { type CommandItem, CommandPalette } from "@/components/arc/command-palette/command-palette";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/arc/dialog/dialog";
@@ -10,14 +10,19 @@ import styles from "./instrument-picker.module.css";
 import { MarketLogo } from "./market-logo";
 
 const ALL = "all";
+type KindFilter = InstrumentKind | typeof ALL;
 
-const KINDS = [
+/** Each kind's name as a filter and a results group, in filter order. */
+const GROUP: Record<InstrumentKind, string> = { perpetual: "Perpetuals", spot: "Spot" };
+
+/** The type filter: All, then every kind. */
+const KINDS: readonly { id: KindFilter; label: string }[] = [
   { id: ALL, label: "All" },
-  { id: "perpetual", label: "Perpetuals" },
-  { id: "spot", label: "Spot" },
-] as const;
+  ...(Object.keys(GROUP) as InstrumentKind[]).map((id) => ({ id, label: GROUP[id] })),
+];
 
-const GROUP: Record<Instrument["kind"], string> = { perpetual: "Perpetuals", spot: "Spot" };
+const isKindFilter = (value: string): value is KindFilter =>
+  KINDS.some((kind) => kind.id === value);
 
 /** What the row says the instrument is, such as "Bitcoin perpetual" or "Bitcoin / USDC". */
 function describe(instrument: Instrument): string {
@@ -38,7 +43,7 @@ type Props = {
  */
 export function InstrumentPicker({ instruments, instrument, onInstrumentChange }: Props) {
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<string>(ALL);
+  const [kind, setKind] = useState<KindFilter>(ALL);
   const kindsId = useId();
   // Rendered as ⌘ on the server and corrected after hydration, so the markup matches.
   const [mac, setMac] = useState(true);
@@ -110,7 +115,9 @@ export function InstrumentPicker({ instruments, instrument, onInstrumentChange }
               idPrefix={kindsId}
               items={KINDS}
               value={kind}
-              onValueChange={setKind}
+              onValueChange={(value) => {
+                if (isKindFilter(value)) setKind(value);
+              }}
             />
           }
         />

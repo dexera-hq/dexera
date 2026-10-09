@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/wordmark/wordmark";
+import { ROUTES } from "@/lib/routes";
 import { SITE } from "@/lib/site";
 import { BackgroundVideo } from "./background-video";
 import styles from "./waitlist.module.css";
@@ -11,7 +12,7 @@ export function WaitlistPage() {
       <BackgroundVideo />
       <header className={styles.bar}>
         <Wordmark />
-        <Link href="/login" className={styles.signIn}>
+        <Link href={ROUTES.login} className={styles.signIn}>
           Sign in
         </Link>
       </header>

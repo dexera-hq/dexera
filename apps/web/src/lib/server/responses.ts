@@ -1,6 +1,11 @@
-import type { ApiErrorBody, ApiFailure } from "@dexera/api-client";
+import {
+  API_ERRORS,
+  type ApiFailure,
+  type ApiResult,
+  type ErrorBody,
+  type ErrorResponse,
+} from "@dexera/api-client";
 import { NextResponse } from "next/server";
-import { SITE } from "@/lib/site";
 import { logEvent } from "./log";
 
 export const noStore = { "Cache-Control": "no-store" } as const;
@@ -10,29 +15,33 @@ export function json<T>(body: T, status = 200) {
 }
 
 /** An error in the API's `ErrorResponse` shape, so the browser reads one format. */
-export function errorResponse(status: number, error: ApiErrorBody) {
+export function failureResponse({ status, error }: Pick<ApiFailure, "status" | "error">) {
   const retry = error.retry_after_seconds;
-  return NextResponse.json(
+  return NextResponse.json<ErrorResponse>(
     { error },
     { status, headers: { ...noStore, ...(retry ? { "Retry-After": String(retry) } : {}) } },
   );
 }
 
-/** Passes through the API's documented, user-safe error. */
-export function failureResponse({ status, error }: ApiFailure) {
-  return errorResponse(status, error);
+/** The API's answer passed on: its data with `status`, or its documented, user-safe error. */
+export function resultResponse<T>(result: ApiResult<T>, status = 200) {
+  return result.ok ? json<T>(result.data, status) : failureResponse(result);
 }
 
-/** User-safe outage messages, matching the Rust API's wording for each domain. */
-export const UNAVAILABLE = {
-  auth: "Sign in is unavailable right now. Try again later.",
-  market: "Market data is unavailable right now. Try again later.",
-  assistant: `${SITE.assistant} is unavailable right now. Try again later.`,
-} as const;
+/** The API domain a route serves; an outage is reported in that domain's words. */
+export type Domain = "auth" | "market" | "assistant";
 
-export function unavailableResponse(event: string, message: string = UNAVAILABLE.auth) {
-  logEvent(event, { status: 503 });
-  return errorResponse(503, { code: "unavailable", message });
+const OUTAGES = {
+  auth: API_ERRORS.auth_unavailable,
+  market: API_ERRORS.market_data_unavailable,
+  assistant: API_ERRORS.assistant_unavailable,
+} satisfies Record<Domain, { status: number; error: ErrorBody }>;
+
+/** The domain's outage response, logged as `event` when one is given. */
+export function unavailableResponse(domain: Domain, event?: string) {
+  const outage = OUTAGES[domain];
+  if (event) logEvent(event, { status: outage.status });
+  return failureResponse(outage);
 }
 
 /**
@@ -52,11 +61,12 @@ export function eventStream(body: ReadableStream<Uint8Array>) {
 }
 
 /** The request has no session cookie; the browser should send the person to sign in. */
-export const unauthenticated = () =>
-  errorResponse(401, { code: "unauthenticated", message: "Sign in to continue." });
+export const unauthenticated = () => failureResponse(API_ERRORS.unauthenticated);
 
-export const invalidRequest = () =>
-  errorResponse(400, { code: "invalid_request", message: "The request is not valid." });
+export const invalidRequest = () => failureResponse(API_ERRORS.invalid_request);
 
 export const forbidden = () =>
-  errorResponse(403, { code: "invalid_request", message: "The request is not allowed." });
+  failureResponse({
+    status: 403,
+    error: { code: "invalid_request", message: "The request is not allowed." },
+  });

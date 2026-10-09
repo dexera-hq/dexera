@@ -14,8 +14,9 @@ Values are typed where they enter. `auth::credentials` holds `EmailAddress`, `Em
 `SessionToken` (parsed once; codes and tokens redact their `Debug` output) and the digests that
 represent them at rest. `store` holds record ids (`CodeId`, `AccountId`) and records;
 `clock::Timestamp` is Unix milliseconds with `Duration` arithmetic; auth limits are `Duration`
-constants in `auth`. `config::Config` reads every `Setting` through one function, so the Worker
-entry only supplies the lookup and the parsing is tested natively.
+constants in `auth`. `config::Config` and `config::Providers` read every `Setting` through one
+function, so the Worker entry only supplies the lookup and the parsing is tested natively.
+Refusals are typed (`ConfigError`) and name the setting and what it accepts, never the value.
 
 | Route                        | Meaning                                                              |
 | ---------------------------- | -------------------------------------------------------------------- |
@@ -31,7 +32,9 @@ entry only supplies the lookup and the parsing is tested natively.
 | `POST /v1/assistant/replies` | SSE: reasoning and tool calls, citations, text deltas, done; session |
 
 Errors share one shape: `{ "error": { "code", "message", "retry_after_seconds"? } }`; messages
-are safe to show to people. Auth rules are in [ADR 0005](../decisions/0005-email-code-auth.md).
+are safe to show to people. The responses the web application answers with itself (invalid
+request, signed out, each domain's outage) are exported with the contract
+(`ApiError::shared`), so both use the same status and wording. Auth rules are in [ADR 0005](../decisions/0005-email-code-auth.md).
 The API trusts `x-dexera-client` (the visitor IP) because only the web Worker can reach it.
 
 ## Configuration
@@ -49,6 +52,11 @@ The API trusts `x-dexera-client` (the visitor IP) because only the web Worker ca
 
 Missing or invalid configuration does not crash the Worker: liveness still answers, while auth
 routes and readiness return 503 and the log names the missing setting, never its value.
+
+`config::manifest` exports the setting names (variables and secrets), the D1 binding, the local
+development settings (`LOCAL_SETTINGS`) and the secrets' rules as `contracts/settings.json`.
+The dev runner writes the local settings from it, the deploy script syncs and pre-checks the
+secrets it lists, and a harness test holds `wrangler.jsonc` to its variables.
 
 Requests receive a UUID request ID; valid canonical incoming UUIDs are propagated. JSON logs
 contain matched route patterns and event names, not raw paths, queries, headers, bodies,
@@ -89,6 +97,8 @@ are display values rounded to the instrument's tick, not accounting amounts.
 
 To add a provider: implement the trait in a new adapter module, accept a new value for its
 setting in `config::Provider`, select it in `worker_entry::state_from`, and add contract tests.
+`config::Providers` configures each domain on its own and refuses an assistant without market
+data.
 
 ## Schema changes
 
@@ -98,17 +108,26 @@ Worker goes live, so a migration must work with the previous Worker version stil
 
 ## Contract loop
 
-1. Update the Rust model and utoipa annotation together. Constrained values (`EmailAddress`,
-   `EmailCode`, `SessionToken`, `Timestamp`) implement `ToSchema` by hand so their schema reads
-   the same constants their parser enforces.
+1. Update the Rust model and utoipa annotation together. A new route is a handler with
+   `#[utoipa::path]` added to the `api!` list in `lib.rs`; the router and the document both
+   come from that list, and every schema the routes reference is collected from them. Lists of
+   variants (`Interval::ALL`, `Setting::ALL`) derive strum's `VariantArray`, so a new variant
+   cannot be left out. Constrained values
+   (`EmailAddress`, `EmailCode`, `SessionToken`, `Timestamp`, `InstrumentId`, `Interval`) use
+   `schema::named_schema!` so their schema reads the same constants their parser enforces.
+   Enums are named schemas, never inlined. Utoipa takes literal `maxItems` and `maximum`; a test
+   next to the route holds them to the constants.
 2. Run `pnpm contracts:generate`.
-3. Review `contracts/openapi.json`, `generated/openapi.ts` and `generated/validators.js`.
+3. Review `contracts/openapi.json`, `contracts/settings.json` and the files in
+   `packages/api-client/src/generated/`.
 4. Add contract/behavior tests, then run `pnpm check`.
 
 `packages/api-client` validates responses before returning typed data and exports guards for
-request bodies and session tokens. Every component schema gets a validator; they are compiled to
-standalone code at generation time because Workers forbid runtime code generation. CI
-regenerates in memory and detects drift.
+request bodies and session tokens. Every component schema gets a TypeScript type and a
+validator; validators are compiled to standalone code at generation time because Workers forbid
+runtime code generation. `generated/contract.ts` also holds `API_ENUMS` (every enum's values),
+`API_LIMITS` and `API_ERRORS` from the document's `x-dexera` extension. CI regenerates in memory
+and detects drift.
 
 Future monetary values need explicit decimal units and rounding; UTC time, calculation versions,
 dataset references and idempotency must be decided before implementing financial behavior.

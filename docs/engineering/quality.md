@@ -13,7 +13,7 @@ results for the Cloudflare, landing page and sign in work are recorded in
 | API             | Auth flows, limits, expiry, outages and config tests; request IDs; log privacy | D1 adapter tests beyond the local smoke path |
 | Market data     | Mock determinism, candle invariants, paging, stream/history agreement, bounds  | Real provider adapter and freshness checks   |
 | Assistant       | Session required, request limits, citations match references, signal refusal   | Real model evaluation and abuse rate limits  |
-| Contracts       | Rust -> OpenAPI -> TS/standalone validators drift check                        | Released API compatibility baseline          |
+| Contracts       | Rust -> OpenAPI and settings -> TS types/constants/validators drift check      | Released API compatibility baseline          |
 | UI              | Desktop and reduced-motion phone smoke for landing, sign in, status, terminal  | Accessibility audit and measured performance |
 | Runtime         | Local Workers with D1, isolated ports, logs, process cleanup                   | Remote deployment and post-deploy evidence   |
 | Delivery        | Deploy script unit tests and dry-run bundles                                   | A first successful production deploy         |

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import test from "node:test";
-import type { Candle, Ticker } from "@dexera/api-client";
+import type { AssistantEvent, Candle, Ticker } from "@dexera/api-client";
 import type { ChartBar } from "../src/components/trading-chart/trading-chart";
 import { clip, sourceHref } from "../src/features/terminal/format";
+import { LOGO_ASSETS, logoPath } from "../src/features/terminal/market-logos";
+import { applyEvent, isThinking, type Reply } from "../src/features/terminal/reply";
 import { continuesFrom, overlay, TickerFeed } from "../src/features/terminal/use-market";
 
 const bar = (minute: number, close = 1): ChartBar => ({
@@ -83,4 +86,67 @@ test("the ticker feed notifies subscribers of new tickers only", () => {
   unsubscribe();
   feed.set(null);
   assert.equal(calls, 1);
+});
+
+test("a reply is built from its events in order", () => {
+  const start: Reply = {
+    id: "turn-1",
+    role: "assistant",
+    reasoning: "",
+    tools: [],
+    text: "",
+    citations: [],
+    status: "streaming",
+    createdAt: 0,
+  };
+  const citation = {
+    id: 1,
+    kind: "market_data",
+    title: "BTC-PERP 1h candles",
+    source: "Simulated market data",
+    observed_at_ms: 0,
+  } as const;
+  const events: AssistantEvent[] = [
+    { type: "reasoning", text: "Reading " },
+    { type: "reasoning", text: "candles." },
+    { type: "tool_started", tool: { id: 1, name: "market_candles", label: "Reading candles" } },
+    { type: "tool_finished", id: 1, status: "completed", summary: "48 candles" },
+    { type: "citation", citation },
+    { type: "delta", text: "Up 1% " },
+    { type: "delta", text: "[1]." },
+    { type: "done" },
+  ];
+  const states = events.reduce<Reply[]>(
+    (all, event) => [...all, applyEvent(all.at(-1) ?? start, event)],
+    [],
+  );
+  assert.equal(isThinking(states[3] ?? start), true);
+  assert.deepEqual(states.at(-1), {
+    ...start,
+    reasoning: "Reading candles.",
+    tools: [
+      {
+        id: 1,
+        name: "market_candles",
+        label: "Reading candles",
+        status: "completed",
+        summary: "48 candles",
+      },
+    ],
+    citations: [citation],
+    text: "Up 1% [1].",
+    status: "done",
+  });
+  const failed = applyEvent(start, {
+    type: "error",
+    error: { code: "unavailable", message: "Down" },
+  });
+  assert.deepEqual([failed.status, failed.error], ["error", "Down"]);
+});
+
+test("every logo asset has a file and every file is listed", () => {
+  const files = readdirSync(new URL("../public/assets/markets", import.meta.url)).sort();
+  const listed = [...LOGO_ASSETS].map((base) => logoPath(base)?.split("/").at(-1)).sort();
+  assert.deepEqual(listed, files);
+  assert.equal(logoPath("NOPE"), null);
 });

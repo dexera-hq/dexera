@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   API_DIRECTORY,
+  API_SETTINGS,
   apiDatabase,
   readJsonc,
   siteUrl,
@@ -27,6 +28,17 @@ test("committed Worker configs parse and keep the API private", () => {
     { binding: "API", service: api.name },
   );
   assert.equal(siteUrl(web), "https://usedexera.com");
+});
+
+test("the API config sets only variables the API reads, and binds its database", () => {
+  const api = workerConfig(API_DIRECTORY);
+  for (const name of Object.keys(api.vars)) {
+    assert(API_SETTINGS.variables.includes(name), `${name} is not an API variable`);
+  }
+  for (const name of API_SETTINGS.secrets) {
+    assert.equal(api.vars[name], undefined, `${name} is a secret, not a variable`);
+  }
+  assert.equal(apiDatabase(api).binding, API_SETTINGS.database_binding);
 });
 
 test("the web Worker declares every binding its code reads", () => {
@@ -64,8 +76,8 @@ test("deployment refuses missing or malformed secrets before changing anything",
     "RESEND_API_KEY",
   ]);
   assert.deepEqual(secretProblems({ AUTH_SECRET: "short", RESEND_API_KEY: "key" }), [
-    "AUTH_SECRET must contain at least 32 characters.",
-    "RESEND_API_KEY must be a Resend API key (re_...).",
+    "AUTH_SECRET must contain at least 32 bytes.",
+    "RESEND_API_KEY must start with re_.",
   ]);
   assert.deepEqual(secretProblems({ AUTH_SECRET: "x".repeat(64), RESEND_API_KEY: "re_1" }), []);
 });

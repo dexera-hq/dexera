@@ -7,7 +7,7 @@ import { lookTarget } from "../src/components/bloub/engine/gaze";
 import { PROFILES } from "../src/components/bloub/engine/profiles";
 import { nextAct } from "../src/components/bloub/playful";
 import { settledMood, workingMood } from "../src/features/terminal/assistant-mood";
-import type { Reply } from "../src/features/terminal/use-assistant";
+import type { Reply } from "../src/features/terminal/reply";
 
 test("the engine is a pure function of time, through state and look changes", () => {
   const engine = new BotEngine(

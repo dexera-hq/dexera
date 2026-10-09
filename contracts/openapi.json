@@ -398,26 +398,18 @@
             "in": "query",
             "required": true,
             "schema": {
-              "type": "string",
-              "description": "Candle width. Candles open on multiples of the width since the Unix epoch (UTC).",
-              "enum": [
-                "1m",
-                "5m",
-                "15m",
-                "1h",
-                "4h",
-                "1d"
-              ]
+              "$ref": "#/components/schemas/Interval"
             }
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "Number of candles, 1 to 1000. Defaults to 300.",
+            "description": "Number of candles.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int32",
+              "default": 300,
               "maximum": 1000,
               "minimum": 1
             }
@@ -558,16 +550,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "type": "string",
-              "description": "Candle width. Candles open on multiples of the width since the Unix epoch (UTC).",
-              "enum": [
-                "1m",
-                "5m",
-                "15m",
-                "1h",
-                "4h",
-                "1d"
-              ]
+              "$ref": "#/components/schemas/Interval"
             }
           }
         ],
@@ -644,6 +627,12 @@
           }
         }
       },
+      "ApiService": {
+        "type": "string",
+        "enum": [
+          "dexera-api"
+        ]
+      },
       "AssistantAttachment": {
         "type": "string",
         "description": "Account data the person attaches to a question. The client names the kind only: the API\nreads it for the signed-in account, so a request can never attach another account's data.",
@@ -666,16 +655,7 @@
             "$ref": "#/components/schemas/InstrumentId"
           },
           "interval": {
-            "type": "string",
-            "description": "Candle width. Candles open on multiples of the width since the Unix epoch (UTC).",
-            "enum": [
-              "1m",
-              "5m",
-              "15m",
-              "1h",
-              "4h",
-              "1d"
-            ]
+            "$ref": "#/components/schemas/Interval"
           }
         },
         "additionalProperties": false
@@ -736,11 +716,7 @@
                 "minimum": 0
               },
               "status": {
-                "type": "string",
-                "enum": [
-                  "completed",
-                  "failed"
-                ]
+                "$ref": "#/components/schemas/ToolStatus"
               },
               "summary": {
                 "type": "string"
@@ -814,40 +790,7 @@
             ],
             "properties": {
               "error": {
-                "type": "object",
-                "required": [
-                  "code",
-                  "message"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "invalid_request",
-                      "invalid_email",
-                      "invalid_code",
-                      "too_many_attempts",
-                      "rate_limited",
-                      "email_unavailable",
-                      "unauthenticated",
-                      "unknown_instrument",
-                      "unavailable"
-                    ]
-                  },
-                  "message": {
-                    "type": "string",
-                    "description": "Safe to show to people."
-                  },
-                  "retry_after_seconds": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "format": "int32",
-                    "description": "Present when the caller should wait before retrying.",
-                    "minimum": 1
-                  }
-                }
+                "$ref": "#/components/schemas/ErrorBody"
               },
               "type": {
                 "type": "string",
@@ -951,23 +894,10 @@
             "$ref": "#/components/schemas/InstrumentId"
           },
           "interval": {
-            "type": "string",
-            "description": "Candle width. Candles open on multiples of the width since the Unix epoch (UTC).",
-            "enum": [
-              "1m",
-              "5m",
-              "15m",
-              "1h",
-              "4h",
-              "1d"
-            ]
+            "$ref": "#/components/schemas/Interval"
           },
           "source": {
-            "type": "string",
-            "description": "Where market data came from. Every response names it so the interface can say so.",
-            "enum": [
-              "simulated"
-            ]
+            "$ref": "#/components/schemas/DataSource"
           }
         }
       },
@@ -984,14 +914,17 @@
             "minLength": 1
           },
           "role": {
-            "type": "string",
-            "enum": [
-              "user",
-              "assistant"
-            ]
+            "$ref": "#/components/schemas/ChatRole"
           }
         },
         "additionalProperties": false
+      },
+      "ChatRole": {
+        "type": "string",
+        "enum": [
+          "user",
+          "assistant"
+        ]
       },
       "Citation": {
         "type": "object",
@@ -1010,12 +943,7 @@
             "minimum": 1
           },
           "kind": {
-            "type": "string",
-            "enum": [
-              "market_data",
-              "news",
-              "account"
-            ]
+            "$ref": "#/components/schemas/EvidenceKind"
           },
           "observed_at_ms": {
             "$ref": "#/components/schemas/Timestamp",
@@ -1036,6 +964,13 @@
             "description": "The source's page. Only `https` links are sent; the API drops any other."
           }
         }
+      },
+      "DataSource": {
+        "type": "string",
+        "description": "Where market data came from. Every response names it so the interface can say so.",
+        "enum": [
+          "simulated"
+        ]
       },
       "EmailAddress": {
         "type": "string",
@@ -1079,6 +1014,45 @@
         },
         "additionalProperties": false
       },
+      "ErrorBody": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string",
+            "description": "Safe to show to people."
+          },
+          "retry_after_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Present when the caller should wait before retrying.",
+            "minimum": 1
+          }
+        }
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "invalid_request",
+          "invalid_email",
+          "invalid_code",
+          "too_many_attempts",
+          "rate_limited",
+          "email_unavailable",
+          "unauthenticated",
+          "unknown_instrument",
+          "unavailable"
+        ]
+      },
       "ErrorResponse": {
         "type": "object",
         "description": "Stable error shape for every non-2xx API response.",
@@ -1087,42 +1061,17 @@
         ],
         "properties": {
           "error": {
-            "type": "object",
-            "required": [
-              "code",
-              "message"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "invalid_request",
-                  "invalid_email",
-                  "invalid_code",
-                  "too_many_attempts",
-                  "rate_limited",
-                  "email_unavailable",
-                  "unauthenticated",
-                  "unknown_instrument",
-                  "unavailable"
-                ]
-              },
-              "message": {
-                "type": "string",
-                "description": "Safe to show to people."
-              },
-              "retry_after_seconds": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "format": "int32",
-                "description": "Present when the caller should wait before retrying.",
-                "minimum": 1
-              }
-            }
+            "$ref": "#/components/schemas/ErrorBody"
           }
         }
+      },
+      "EvidenceKind": {
+        "type": "string",
+        "enum": [
+          "market_data",
+          "news",
+          "account"
+        ]
       },
       "HealthResponse": {
         "type": "object",
@@ -1132,19 +1081,19 @@
         ],
         "properties": {
           "service": {
-            "type": "string",
-            "enum": [
-              "dexera-api"
-            ]
+            "$ref": "#/components/schemas/ApiService"
           },
           "status": {
-            "type": "string",
-            "enum": [
-              "ok",
-              "unavailable"
-            ]
+            "$ref": "#/components/schemas/HealthStatus"
           }
         }
+      },
+      "HealthStatus": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "unavailable"
+        ]
       },
       "Instrument": {
         "type": "object",
@@ -1166,11 +1115,7 @@
             "$ref": "#/components/schemas/InstrumentId"
           },
           "kind": {
-            "type": "string",
-            "enum": [
-              "spot",
-              "perpetual"
-            ]
+            "$ref": "#/components/schemas/InstrumentKind"
           },
           "name": {
             "type": "string",
@@ -1200,6 +1145,13 @@
         ],
         "pattern": "^[A-Z0-9]{2,10}-[A-Z0-9]{2,10}$"
       },
+      "InstrumentKind": {
+        "type": "string",
+        "enum": [
+          "spot",
+          "perpetual"
+        ]
+      },
       "InstrumentList": {
         "type": "object",
         "required": [
@@ -1214,49 +1166,44 @@
             }
           },
           "source": {
-            "type": "string",
-            "description": "Where market data came from. Every response names it so the interface can say so.",
-            "enum": [
-              "simulated"
-            ]
+            "$ref": "#/components/schemas/DataSource"
           }
         }
+      },
+      "Interval": {
+        "type": "string",
+        "description": "Candle width. Candles open on multiples of the width since the Unix epoch (UTC).",
+        "enum": [
+          "1m",
+          "5m",
+          "15m",
+          "1h",
+          "4h",
+          "1d"
+        ]
       },
       "MarketEvent": {
         "oneOf": [
           {
-            "type": "object",
-            "required": [
-              "candle",
-              "ticker",
-              "type"
-            ],
-            "properties": {
-              "candle": {
-                "$ref": "#/components/schemas/Candle",
-                "description": "The forming candle. Replaces any candle with the same `time_ms`."
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MarketUpdate"
               },
-              "closed": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/Candle",
-                    "description": "The previous candle's final values, sent once when a new candle opens."
-                  },
-                  {
-                    "type": "null"
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "update"
+                    ]
                   }
-                ]
-              },
-              "ticker": {
-                "$ref": "#/components/schemas/Ticker"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "update"
-                ]
+                }
               }
-            }
+            ]
           },
           {
             "type": "object",
@@ -1267,40 +1214,7 @@
             ],
             "properties": {
               "error": {
-                "type": "object",
-                "required": [
-                  "code",
-                  "message"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "invalid_request",
-                      "invalid_email",
-                      "invalid_code",
-                      "too_many_attempts",
-                      "rate_limited",
-                      "email_unavailable",
-                      "unauthenticated",
-                      "unknown_instrument",
-                      "unavailable"
-                    ]
-                  },
-                  "message": {
-                    "type": "string",
-                    "description": "Safe to show to people."
-                  },
-                  "retry_after_seconds": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "format": "int32",
-                    "description": "Present when the caller should wait before retrying.",
-                    "minimum": 1
-                  }
-                }
+                "$ref": "#/components/schemas/ErrorBody"
               },
               "type": {
                 "type": "string",
@@ -1312,6 +1226,34 @@
           }
         ],
         "description": "One server-sent event of `GET /v1/market/stream`."
+      },
+      "MarketUpdate": {
+        "type": "object",
+        "description": "A live update: the forming candle, the candle that just closed (once per interval), and\nthe ticker.",
+        "required": [
+          "candle",
+          "ticker"
+        ],
+        "properties": {
+          "candle": {
+            "$ref": "#/components/schemas/Candle",
+            "description": "The forming candle. Replaces any candle with the same `time_ms`."
+          },
+          "closed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Candle",
+                "description": "The previous candle's final values, sent once when a new candle opens."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ticker": {
+            "$ref": "#/components/schemas/Ticker"
+          }
+        }
       },
       "SessionCreated": {
         "type": "object",
@@ -1437,16 +1379,26 @@
             "description": "What the call does, for people, such as \"Reading 48 1h candles\"."
           },
           "name": {
-            "type": "string",
-            "description": "Evidence-gathering tools the assistant can call.",
-            "enum": [
-              "market_candles",
-              "market_ticker",
-              "news_search",
-              "account_data"
-            ]
+            "$ref": "#/components/schemas/ToolName"
           }
         }
+      },
+      "ToolName": {
+        "type": "string",
+        "description": "Evidence-gathering tools the assistant can call.",
+        "enum": [
+          "market_candles",
+          "market_ticker",
+          "news_search",
+          "account_data"
+        ]
+      },
+      "ToolStatus": {
+        "type": "string",
+        "enum": [
+          "completed",
+          "failed"
+        ]
       }
     },
     "securitySchemes": {
@@ -1474,5 +1426,52 @@
       "name": "assistant",
       "description": "Contextual answers that cite their evidence"
     }
-  ]
+  ],
+  "x-dexera": {
+    "errors": {
+      "assistant_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Era is unavailable right now. Try again later."
+        },
+        "status": 503
+      },
+      "auth_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Sign in is unavailable right now. Try again later."
+        },
+        "status": 503
+      },
+      "invalid_request": {
+        "error": {
+          "code": "invalid_request",
+          "message": "The request is not valid."
+        },
+        "status": 400
+      },
+      "market_data_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Market data is unavailable right now. Try again later."
+        },
+        "status": 503
+      },
+      "unauthenticated": {
+        "error": {
+          "code": "unauthenticated",
+          "message": "Sign in to continue."
+        },
+        "status": 401
+      }
+    },
+    "limits": {
+      "assistant_body_bytes": 262144,
+      "assistant_message_chars": 2000,
+      "assistant_messages": 20,
+      "body_bytes": 4096,
+      "candles": 1000,
+      "default_candles": 300
+    }
+  }
 }

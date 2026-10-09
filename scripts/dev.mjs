@@ -4,6 +4,7 @@ import { relative, resolve } from "node:path";
 import { styleText } from "node:util";
 import {
   API_DIRECTORY,
+  API_SETTINGS,
   DATABASE_BINDING,
   ROOT as root,
   WRANGLER as wrangler,
@@ -47,18 +48,16 @@ const env = {
 const apiConfig = resolve(API_DIRECTORY, "wrangler.jsonc");
 // Development keeps its local D1 between runs; each production smoke run starts empty.
 const d1State = production ? resolve(directory, "d1") : resolve(API_DIRECTORY, ".wrangler/state");
-// Local variables: codes are written to api.log instead of being emailed, and market data
-// and the assistant come from the API's mock providers (apps/api/src/mock). A developer can
-// override them, for example to send through Resend, in the ignored apps/api/.dev.vars.
+// The API's local settings (`LOCAL_SETTINGS` in apps/api/src/config.rs): codes are written to
+// api.log instead of being emailed, and market data and the assistant come from the mock
+// providers. A developer can override them, for example to send through Resend, in the
+// ignored apps/api/.dev.vars.
 const apiVariables = resolve(directory, "api.env");
 writeFileSync(
   apiVariables,
   [
-    "DEXERA_ENVIRONMENT=local",
-    "EMAIL_DELIVERY=log",
-    "MARKET_DATA=mock",
-    "ASSISTANT=mock",
-    `AUTH_SECRET=${randomBytes(32).toString("hex")}`,
+    ...Object.entries(API_SETTINGS.local).map(([name, value]) => `${name}=${value}`),
+    `AUTH_SECRET=${randomBytes(API_SETTINGS.auth_secret_min_bytes).toString("hex")}`,
     "",
   ].join("\n"),
   { mode: 0o600 },

@@ -1,5 +1,6 @@
 // Cloudflare facts shared by the dev runner, deploy script, doctor and tests. Values come from
-// the committed Worker configs and Cargo.lock so each is written down once.
+// the committed Worker configs, Cargo.lock and the API's exported settings manifest
+// (contracts/settings.json, generated from apps/api/src/config.rs), so each is written once.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -9,8 +10,15 @@ export const ROOT = fileURLToPath(new URL("../", import.meta.url));
 export const API_DIRECTORY = resolve(ROOT, "apps/api");
 export const WEB_DIRECTORY = resolve(ROOT, "apps/web");
 export const WRANGLER = resolve(ROOT, "node_modules/.bin/wrangler");
-/** The D1 binding the API reads (`DATABASE_BINDING` in apps/api/src/worker_entry.rs). */
-export const DATABASE_BINDING = "DB";
+
+/**
+ * The API's configuration as it exports it: setting names (`variables`, `secrets`), the D1
+ * `database_binding`, the `local` development settings and the secrets' validation rules.
+ */
+export const API_SETTINGS = JSON.parse(
+  readFileSync(resolve(ROOT, "contracts/settings.json"), "utf8"),
+);
+export const DATABASE_BINDING = API_SETTINGS.database_binding;
 
 /** Parses the repository's wrangler.jsonc files, which use whole-line `//` comments only. */
 export function readJsonc(source) {

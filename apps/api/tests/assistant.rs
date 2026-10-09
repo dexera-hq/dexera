@@ -1,7 +1,11 @@
 mod support;
 
 use axum::{body::Body, http::Request};
-use dexera_api::{AppState, router};
+use dexera_api::{
+    AppState,
+    assistant::{MAX_MESSAGE_CHARS, MAX_MESSAGES},
+    router,
+};
 use serde_json::{Value, json};
 use support::{TestApp, events};
 use tower::ServiceExt;
@@ -193,7 +197,7 @@ async fn the_assistant_requires_a_session() {
 async fn malformed_conversations_are_rejected() {
     let app = TestApp::new();
     let token = app.sign_in("strict@example.com").await;
-    let message = json!({ "role": "user", "content": "x".repeat(2_000) });
+    let message = json!({ "role": "user", "content": "x".repeat(MAX_MESSAGE_CHARS) });
     let cases = [
         json!({ "messages": [], "context": { "instrument": "BTC-PERP", "interval": "1h" } }),
         json!({
@@ -201,11 +205,11 @@ async fn malformed_conversations_are_rejected() {
             "context": { "instrument": "BTC-PERP", "interval": "1h" }
         }),
         json!({
-            "messages": [{ "role": "user", "content": "x".repeat(2_001) }],
+            "messages": [{ "role": "user", "content": "x".repeat(MAX_MESSAGE_CHARS + 1) }],
             "context": { "instrument": "BTC-PERP", "interval": "1h" }
         }),
         json!({
-            "messages": vec![message; 21],
+            "messages": vec![message; MAX_MESSAGES + 1],
             "context": { "instrument": "BTC-PERP", "interval": "1h" }
         }),
         json!({

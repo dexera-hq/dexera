@@ -33,6 +33,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-09
 - [Active: Cloudflare, landing page and sign in](plans/active/cloudflare-landing-auth.md)
 - [Active: Trading terminal](plans/active/trading-terminal.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
+- [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
 - [Technical debt](plans/tech-debt.md)
 
 The repository records implementation decisions and evidence; Notion remains the product

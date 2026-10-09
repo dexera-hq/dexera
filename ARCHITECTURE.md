@@ -11,9 +11,11 @@ flowchart LR
   API --> D1[(D1: accounts, codes, sessions)]
   API -->|HTTPS| Resend[Resend email]
   API -.->|"local only"| Mocks["Mock providers: market data, assistant"]
-  Rust[Rust response models] --> OpenAPI[Generated OpenAPI]
-  OpenAPI --> Client[TS types and standalone validators]
+  Rust[Rust models, routes and constants] --> OpenAPI[Generated OpenAPI]
+  OpenAPI --> Client[TS types, constants and standalone validators]
   Client --> Web
+  Rust --> Settings[Generated settings manifest]
+  Settings --> Scripts[Dev runner and deploy script]
 ```
 
 Both applications run on Cloudflare ([ADR 0003](docs/decisions/0003-cloudflare-hosting.md)).
@@ -36,19 +38,23 @@ loads are rejected. Compiler checks handle unresolved imports; Next checks serve
 
 `features/waitlist`, `features/auth`, `features/status`, `features/dashboard` (the shell and
 sidebar) and `features/terminal` compose pages; `app/` mounts them, and `app/dashboard/layout`
-wraps every dashboard section in the shell. Arc registry UI and shared pieces such as the wordmark and the
-`trading-chart` wrapper live in `components/`. `lib/` holds
-browser-safe contracts (`web-api.ts` for the app's own routes, `site.ts`) and `lib/server/` the
-server-only helpers (API transport, session cookie, origin and body checks). Wire contracts
-generated from Rust live in `packages/api-client/`.
+wraps every dashboard section in the shell. Arc registry UI and shared pieces such as the
+wordmark and the `trading-chart` wrapper live in `components/`. `lib/` holds browser-safe
+modules: `routes.ts` (every page path), `web-api.ts` (the app's own API routes and their
+types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`; `lib/server/` holds
+the server-only helpers (API transport, session cookie, route wrappers, origin and body
+checks). Wire contracts generated from Rust live in `packages/api-client/`.
 
 The Rust service is one crate. Routes depend on the `AuthStore`, `Mailer`, `Clock`, `Timer`,
 `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1, Resend,
-Worker time and timers, and selects provider adapters (`mock`) from configuration. Credentials, ids and
-times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed once at the
-edge; their schemas in the contract come from the same constants that enforce them. Rust module visibility,
-strict Clippy on both targets and tests enforce the current boundaries. Split crates only when
-a dependency or isolation requirement benefits.
+Worker time and timers, and selects provider adapters (`mock`) from configuration. Credentials,
+ids and times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed
+once at the edge; their schemas in the contract come from the same constants that enforce
+them. Each route is declared once, on its handler, and the router and the contract are both
+built from one list (`api!` in `lib.rs`). Limits, shared error responses and configuration
+names are Rust constants exported with the contract, so the web app and the scripts never
+restate them. Rust module visibility, strict Clippy on both targets and tests enforce the
+current boundaries. Split crates only when a dependency or isolation requirement benefits.
 
 ## Future domain map
 
