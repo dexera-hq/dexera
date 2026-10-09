@@ -15,7 +15,21 @@ export const WEB_API = {
   authCode: "/api/auth/code",
   authSession: "/api/auth/session",
   health: "/api/health",
+  /** GET: `InstrumentList`. */
+  marketInstruments: "/api/market/instruments",
+  /** GET `?instrument&interval[&limit][&before_ms]`: `CandleSeries`. */
+  marketCandles: "/api/market/candles",
+  /** GET `?instrument&interval`: an event stream of `MarketEvent`. */
+  marketStream: "/api/market/stream",
+  /** POST `AssistantRequest` with the session cookie: an event stream of `AssistantEvent`. */
+  assistant: "/api/assistant",
 } as const;
+
+/** Largest `AssistantRequest` body the web route accepts, matching the Rust API's limit. */
+export const ASSISTANT_BODY_BYTES = 256 * 1024;
+/** History sent with each question; the API accepts at most 20 messages. */
+export const ASSISTANT_HISTORY = 20;
+export const ASSISTANT_MESSAGE_CHARS = 2000;
 
 /** `POST /api/auth/code` succeeded with 202. */
 export type CodeSent = EmailCodeAccepted;

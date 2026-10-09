@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application. Email code authentication and health only; no trading, wallet or provider integration is implemented.",
+    "description": "Internal API behind the Dexera web application: email code authentication, market data and the contextual assistant. Market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -72,6 +72,82 @@
             }
           }
         }
+      }
+    },
+    "/v1/assistant/replies": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Answers the last question about the instrument in context, streaming cited evidence and\ntext. Requires a session.",
+        "operationId": "reply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "An event stream; each `data:` line is one AssistantEvent",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or the last message is not the person's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown instrument",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The assistant or market data is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/v1/auth/email-codes": {
@@ -300,6 +376,259 @@
           }
         ]
       }
+    },
+    "/v1/market/candles": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Returns candle history, oldest first. The last candle may still be forming.",
+        "operationId": "candles",
+        "parameters": [
+          {
+            "name": "instrument",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/InstrumentId"
+            }
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Candle width. Candles open on multiples of the width since the Unix epoch (UTC).",
+              "enum": [
+                "1m",
+                "5m",
+                "15m",
+                "1h",
+                "4h",
+                "1d"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Number of candles, 1 to 1000. Defaults to 300.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 1000,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "before_ms",
+            "in": "query",
+            "description": "Only candles that open before this time, to page back through history.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Timestamp"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Candles for the instrument and interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandleSeries"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown instrument",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No market data provider is available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/market/instruments": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Lists the instruments the terminal can chart.",
+        "operationId": "list_instruments",
+        "responses": {
+          "200": {
+            "description": "The instrument catalog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No market data provider is available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/market/stream": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Streams live updates as server-sent events: the forming candle and ticker about once a\nsecond. The stream ends after ten minutes or on a provider error; clients reconnect.",
+        "operationId": "stream",
+        "parameters": [
+          {
+            "name": "instrument",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/InstrumentId"
+            }
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Candle width. Candles open on multiples of the width since the Unix epoch (UTC).",
+              "enum": [
+                "1m",
+                "5m",
+                "15m",
+                "1h",
+                "4h",
+                "1d"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An event stream; each `data:` line is one MarketEvent",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown instrument",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No market data provider is available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -312,6 +641,379 @@
         "properties": {
           "email": {
             "$ref": "#/components/schemas/EmailAddress"
+          }
+        }
+      },
+      "AssistantContext": {
+        "type": "object",
+        "description": "What the person is looking at when they ask.",
+        "required": [
+          "instrument",
+          "interval"
+        ],
+        "properties": {
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "interval": {
+            "type": "string",
+            "description": "Candle width. Candles open on multiples of the width since the Unix epoch (UTC).",
+            "enum": [
+              "1m",
+              "5m",
+              "15m",
+              "1h",
+              "4h",
+              "1d"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssistantEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The next piece of the assistant's reasoning. Concatenate in order.",
+            "required": [
+              "text",
+              "type"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "reasoning"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A tool call started.",
+            "required": [
+              "tool",
+              "type"
+            ],
+            "properties": {
+              "tool": {
+                "$ref": "#/components/schemas/ToolCall"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "tool_started"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The tool call `id` ended. `summary` describes the result for people.",
+            "required": [
+              "id",
+              "status",
+              "summary",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "completed",
+                  "failed"
+                ]
+              },
+              "summary": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "tool_finished"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "citation",
+              "type"
+            ],
+            "properties": {
+              "citation": {
+                "$ref": "#/components/schemas/Citation"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "citation"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The next piece of reply text. Concatenate deltas in order.",
+            "required": [
+              "text",
+              "type"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "delta"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The reply is complete.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "done"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The reply failed; the stream ends after this event.",
+            "required": [
+              "error",
+              "type"
+            ],
+            "properties": {
+              "error": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "message"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "invalid_request",
+                      "invalid_email",
+                      "invalid_code",
+                      "too_many_attempts",
+                      "rate_limited",
+                      "email_unavailable",
+                      "unauthenticated",
+                      "unknown_instrument",
+                      "unavailable"
+                    ]
+                  },
+                  "message": {
+                    "type": "string",
+                    "description": "Safe to show to people."
+                  },
+                  "retry_after_seconds": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int32",
+                    "description": "Present when the caller should wait before retrying.",
+                    "minimum": 1
+                  }
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "error"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One server-sent event of `POST /v1/assistant/replies`."
+      },
+      "AssistantRequest": {
+        "type": "object",
+        "required": [
+          "messages",
+          "context"
+        ],
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/AssistantContext"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "description": "Oldest first, ending with the person's question.",
+            "maxItems": 20,
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "Candle": {
+        "type": "object",
+        "description": "One OHLCV bar. `volume` is in the base asset.",
+        "required": [
+          "time_ms",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ],
+        "properties": {
+          "close": {
+            "type": "number",
+            "format": "double"
+          },
+          "high": {
+            "type": "number",
+            "format": "double"
+          },
+          "low": {
+            "type": "number",
+            "format": "double"
+          },
+          "open": {
+            "type": "number",
+            "format": "double"
+          },
+          "time_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Open time."
+          },
+          "volume": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0
+          }
+        }
+      },
+      "CandleSeries": {
+        "type": "object",
+        "required": [
+          "instrument",
+          "interval",
+          "candles",
+          "source"
+        ],
+        "properties": {
+          "candles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candle"
+            },
+            "description": "Oldest first. The last candle may still be forming.",
+            "maxItems": 1000
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "interval": {
+            "type": "string",
+            "description": "Candle width. Candles open on multiples of the width since the Unix epoch (UTC).",
+            "enum": [
+              "1m",
+              "5m",
+              "15m",
+              "1h",
+              "4h",
+              "1d"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "description": "Where market data came from. Every response names it so the interface can say so.",
+            "enum": [
+              "simulated"
+            ]
+          }
+        }
+      },
+      "ChatMessage": {
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Citation": {
+        "type": "object",
+        "description": "A piece of evidence the reply cites as `[id]`.",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "source",
+          "observed_at_ms"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "market_data",
+              "news"
+            ]
+          },
+          "observed_at_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the evidence was published or observed."
+          },
+          "source": {
+            "type": "string",
+            "description": "Publisher or dataset."
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The source's page. Only `https` links are sent; the API drops any other."
           }
         }
       },
@@ -381,12 +1083,13 @@
                   "rate_limited",
                   "email_unavailable",
                   "unauthenticated",
+                  "unknown_instrument",
                   "unavailable"
                 ]
               },
               "message": {
                 "type": "string",
-                "description": "Safe to show to the person signing in."
+                "description": "Safe to show to people."
               },
               "retry_after_seconds": {
                 "type": [
@@ -422,6 +1125,173 @@
             ]
           }
         }
+      },
+      "Instrument": {
+        "type": "object",
+        "required": [
+          "id",
+          "base",
+          "name",
+          "quote",
+          "kind",
+          "price_decimals",
+          "venue"
+        ],
+        "properties": {
+          "base": {
+            "type": "string",
+            "description": "Asset being priced, such as `BTC`."
+          },
+          "id": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "spot",
+              "perpetual"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The base asset's name, such as `Bitcoin`."
+          },
+          "price_decimals": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Digits after the decimal point in prices.",
+            "maximum": 8,
+            "minimum": 0
+          },
+          "quote": {
+            "type": "string",
+            "description": "Asset prices are quoted in, such as `USDC`."
+          },
+          "venue": {
+            "type": "string",
+            "description": "Where the instrument trades, such as an exchange's name."
+          }
+        }
+      },
+      "InstrumentId": {
+        "type": "string",
+        "examples": [
+          "BTC-PERP"
+        ],
+        "pattern": "^[A-Z0-9]{2,10}-[A-Z0-9]{2,10}$"
+      },
+      "InstrumentList": {
+        "type": "object",
+        "required": [
+          "instruments",
+          "source"
+        ],
+        "properties": {
+          "instruments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Instrument"
+            }
+          },
+          "source": {
+            "type": "string",
+            "description": "Where market data came from. Every response names it so the interface can say so.",
+            "enum": [
+              "simulated"
+            ]
+          }
+        }
+      },
+      "MarketEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "candle",
+              "ticker",
+              "type"
+            ],
+            "properties": {
+              "candle": {
+                "$ref": "#/components/schemas/Candle",
+                "description": "The forming candle. Replaces any candle with the same `time_ms`."
+              },
+              "closed": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Candle",
+                    "description": "The previous candle's final values, sent once when a new candle opens."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ticker": {
+                "$ref": "#/components/schemas/Ticker"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "update"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The provider failed; the stream ends after this event.",
+            "required": [
+              "error",
+              "type"
+            ],
+            "properties": {
+              "error": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "message"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "invalid_request",
+                      "invalid_email",
+                      "invalid_code",
+                      "too_many_attempts",
+                      "rate_limited",
+                      "email_unavailable",
+                      "unauthenticated",
+                      "unknown_instrument",
+                      "unavailable"
+                    ]
+                  },
+                  "message": {
+                    "type": "string",
+                    "description": "Safe to show to people."
+                  },
+                  "retry_after_seconds": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int32",
+                    "description": "Present when the caller should wait before retrying.",
+                    "minimum": 1
+                  }
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "error"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One server-sent event of `GET /v1/market/stream`."
       },
       "SessionCreated": {
         "type": "object",
@@ -483,10 +1353,79 @@
         "description": "Bearer session token. Store it only in an HttpOnly cookie.",
         "pattern": "^[A-Za-z0-9_-]{43}$"
       },
+      "Ticker": {
+        "type": "object",
+        "description": "Rolling 24 hour statistics at `time_ms`.",
+        "required": [
+          "time_ms",
+          "last",
+          "open_24h",
+          "high_24h",
+          "low_24h",
+          "volume_24h"
+        ],
+        "properties": {
+          "high_24h": {
+            "type": "number",
+            "format": "double"
+          },
+          "last": {
+            "type": "number",
+            "format": "double"
+          },
+          "low_24h": {
+            "type": "number",
+            "format": "double"
+          },
+          "open_24h": {
+            "type": "number",
+            "format": "double",
+            "description": "Price 24 hours before `time_ms`."
+          },
+          "time_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "volume_24h": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0
+          }
+        }
+      },
       "Timestamp": {
         "type": "integer",
         "format": "int64",
         "description": "Unix time in milliseconds."
+      },
+      "ToolCall": {
+        "type": "object",
+        "description": "A tool call the assistant started.",
+        "required": [
+          "id",
+          "name",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Unique within the reply; `tool_finished` refers to it.",
+            "minimum": 1
+          },
+          "label": {
+            "type": "string",
+            "description": "What the call does, for people, such as \"Reading 48 1h candles\"."
+          },
+          "name": {
+            "type": "string",
+            "description": "Evidence-gathering tools the assistant can call.",
+            "enum": [
+              "market_candles",
+              "market_ticker",
+              "news_search"
+            ]
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -505,6 +1444,14 @@
     {
       "name": "auth",
       "description": "Email code sign in and server-side sessions"
+    },
+    {
+      "name": "market",
+      "description": "Instruments, candle history and live updates"
+    },
+    {
+      "name": "assistant",
+      "description": "Contextual answers that cite their evidence"
     }
   ]
 }

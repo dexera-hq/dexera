@@ -17,11 +17,11 @@ pub struct ErrorResponse {
     error: ErrorBody,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
-struct ErrorBody {
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ErrorBody {
     #[schema(inline)]
     code: ErrorCode,
-    /// Safe to show to the person signing in.
+    /// Safe to show to people.
     message: &'static str,
     /// Present when the caller should wait before retrying.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -39,6 +39,7 @@ enum ErrorCode {
     RateLimited,
     EmailUnavailable,
     Unauthenticated,
+    UnknownInstrument,
     Unavailable,
 }
 
@@ -52,6 +53,9 @@ pub enum ApiError {
     EmailUnavailable,
     Unauthenticated,
     ServiceUnavailable,
+    UnknownInstrument,
+    MarketDataUnavailable,
+    AssistantUnavailable,
 }
 
 impl ApiError {
@@ -105,6 +109,34 @@ impl ApiError {
                 "Sign in is unavailable right now. Try again later.",
                 None,
             ),
+            Self::UnknownInstrument => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownInstrument,
+                "That market is not available.",
+                None,
+            ),
+            Self::MarketDataUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "Market data is unavailable right now. Try again later.",
+                None,
+            ),
+            Self::AssistantUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "The assistant is unavailable right now. Try again later.",
+                None,
+            ),
+        }
+    }
+
+    /// The error as it appears inside a stream event, after the response has started.
+    pub(crate) fn body(self) -> ErrorBody {
+        let (_, code, message, retry_after_seconds) = self.parts();
+        ErrorBody {
+            code,
+            message,
+            retry_after_seconds,
         }
     }
 }

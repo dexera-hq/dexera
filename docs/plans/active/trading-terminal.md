@@ -1,0 +1,85 @@
+# Trading terminal
+
+Owner: Dexera maintainers | Reviewed: 2026-10-09
+
+## Objective
+
+From the owner's request on 2026-10-09: build the first dashboard item, the trading terminal,
+inside a dashboard with a sidebar (`/dashboard/terminal`).
+The main component is a trading chart (TradingView Lightweight Charts for now, an own component
+later); beside it is a container of tabs, each a component, the first being an AI chat. The
+backend answers and streams mock data, and everything in the frontend is wired to it. The mock
+system must be fast, efficient and able to mock every route and later connected service.
+
+Out of scope: real market data, news or model providers, orders, wallets, drawings and
+indicators, per-account limits and entitlements for the assistant.
+
+## Decisions
+
+- Mocks are adapters behind provider traits inside the Rust API, selected per domain and
+  refused outside local development, rather than a separate mock backend or browser mocks
+  ([ADR 0006](../../decisions/0006-mock-providers.md)).
+- Mock data is a pure function of a seed and the time, so it needs no storage, agrees between
+  history and stream, and costs constant time per price.
+- Live data and replies are server-sent events; Next passes the API's stream through and the
+  browser validates each event with the generated guards. WebSockets would not pass through
+  Next route handlers or need Durable Objects.
+- Lightweight Charts sits behind Dexera's own `TradingChart` props
+  ([ADR 0007](../../decisions/0007-interim-chart-library.md)).
+- The dashboard is signed-in only: pages redirect to `/login?next=<path>` on the server, the
+  layout falls back to a client redirect with the current URL, and sign in returns to `next`
+  (dashboard paths only, so it is not an open redirect). The market and assistant routes
+  require a session in Rust, so the data is not public while the page is gated. Next 16's
+  `proxy` was not used: it runs on Node, which OpenNext supports only experimentally on Workers.
+
+## Acceptance criteria
+
+- [x] `GET /v1/market/instruments`, `/v1/market/candles` and `/v1/market/stream`, and
+      `POST /v1/assistant/replies`, in the Rust contract with generated TS types and validators.
+- [x] Mock market data and mock assistant behind `MarketData` and `Assistant`; `MARKET_DATA` and
+      `ASSISTANT` settings refuse `mock` outside local; unset providers answer 503.
+- [x] Signed-out visitors are sent to `/login` and returned to the page after signing in;
+      `/sign-in` redirects to `/login`; market routes answer 401 without a session.
+- [x] The terminal is the first section of a dashboard with a collapsible sidebar (phone: top
+      bar and navigation drawer), at `/dashboard/terminal`; `/dashboard` redirects to it.
+- [x] `/dashboard/terminal` shows the chart with live updates, interval and market switching kept in the
+      URL, older history loading on scroll, and a badge while the stream reconnects.
+- [x] Tabbed tool panel; the assistant tab streams cited answers, shows each `[n]`'s source in a hover card,
+      declines buy or sell requests, can be stopped, and asks signed-out visitors to sign in.
+- [x] The assistant streams reasoning and tool calls before citations and text; the chat shows
+      Hexi's animated avatar (a bloub port) acting out each step, its reasoning and its
+      evidence steps while it works (AI Elements), then the answer with copy and ask again.
+- [x] Market search: the market button (asset logo, Cmd K hint) opens a search over the
+      catalog filtered by type (Arc command palette in a dialog, gooey nav filter, Cmd or Ctrl
+      plus K); prices roll (Rare UI counter); tool panel tabs and sidebar sections use Rare
+      UI's gooey nav and hook sidebar; candles are green and red.
+- [x] Failure states: unknown instrument, invalid queries, missing session, cross-site posts,
+      provider outage (503 with retry), stream drops (backoff and catch-up).
+- [x] Desktop and phone smoke tests of the terminal.
+- [ ] A real market data provider, news source and model, each a new adapter.
+
+## Evidence (2026-10-09)
+
+| Command                           | Result                                                          |
+| --------------------------------- | --------------------------------------------------------------- |
+| `cargo test --workspace --locked` | Passed, including 7 market and 5 assistant integration tests    |
+| `pnpm lint:rust`                  | Passed for native and `wasm32-unknown-unknown`                  |
+| `pnpm contracts:generate`         | Regenerated OpenAPI, TS types and validators                    |
+| `pnpm test:client`                | 13 passed (candles, error pass-through, SSE parsing, assistant) |
+| `pnpm build`                      | Passed; dashboard routes and four new route handlers built      |
+| `pnpm smoke`                      | 32 passed on desktop and phone, including six terminal tests    |
+| `pnpm dev` and a browser          | Chart, 1 Hz stream through Next, sign in, streamed cited reply  |
+| `curl` on the production stack    | Assistant stream ends cleanly (`Connection ... left intact`)    |
+
+Chromium reports `ERR_ABORTED` for any fetch body read with `getReader()`, even one read to the
+end (confirmed with a probe comparing `text()` and `getReader()`), so the smoke fixture exempts
+the event stream routes from its failed-request check and the tests assert their content.
+
+## Remaining risks
+
+- Production has no market data provider, so the deployed terminal shows its error state.
+- The assistant and market routes have no per-account rate limit or entitlement.
+- History pages accumulate in memory during a long session.
+- Hexi's avatar ports bloub, which recreates the x.ai bot avatar's motion design. bloub's MIT
+  licence covers its code, not the design; the blue hexagon, forward gaze and Dexera's own
+  states move it away from the original, but a release should confirm the likeness is acceptable.

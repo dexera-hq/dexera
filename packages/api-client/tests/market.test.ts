@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  type ApiTransport,
+  ApiUnavailableError,
+  getCandles,
+  getInstruments,
+  isAssistantEvent,
+  isAssistantRequest,
+  isInterval,
+  isMarketEvent,
+  openMarketStream,
+  readEventStream,
+  requestAssistantReply,
+} from "../src/index";
+
+const TOKEN = "t".repeat(43);
+const candle = { time_ms: 1_800_000_000_000, open: 1, high: 2, low: 0.5, close: 1.5, volume: 3 };
+const ticker = {
+  time_ms: 1_800_000_000_000,
+  last: 1.5,
+  open_24h: 1,
+  high_24h: 2,
+  low_24h: 0.5,
+  volume_24h: 30,
+};
+
+function respond(response: () => Response, seen: Request[] = []): ApiTransport {
+  return {
+    baseUrl: "https://api.internal",
+    fetch: async (request) => {
+      seen.push(request);
+      return response();
+    },
+  };
+}
+
+const jsonResponse = (status: number, body: unknown) => () =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+function streamOf(chunks: string[]): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+}
+
+const eventStream = (chunks: string[]) => () =>
+  new Response(streamOf(chunks), {
+    status: 200,
+    headers: { "content-type": "text/event-stream; charset=utf-8" },
+  });
+
+async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
+  const items: T[] = [];
+  for await (const item of iterable) items.push(item);
+  return items;
+}
+
+test("candle requests send their query and validate the series", async () => {
+  const seen: Request[] = [];
+  const series = { instrument: "BTC-PERP", interval: "1h", candles: [candle], source: "simulated" };
+  const result = await getCandles(respond(jsonResponse(200, series), seen), TOKEN, {
+    instrument: "BTC-PERP",
+    interval: "1h",
+    limit: 50,
+    before_ms: undefined,
+  });
+  assert.deepEqual(result, { ok: true, status: 200, data: series });
+  assert.equal(
+    seen[0]?.url,
+    "https://api.internal/v1/market/candles?instrument=BTC-PERP&interval=1h&limit=50",
+  );
+  assert.equal(seen[0]?.headers.get("authorization"), `Bearer ${TOKEN}`);
+  await assert.rejects(
+    getCandles(
+      respond(jsonResponse(200, { ...series, candles: [{ ...candle, open: "1" }] })),
+      TOKEN,
+      {
+        instrument: "BTC-PERP",
+        interval: "1h",
+      },
+    ),
+    ApiUnavailableError,
+  );
+});
+
+test("documented market errors pass through", async () => {
+  const error = { error: { code: "unknown_instrument", message: "That market is not available." } };
+  assert.deepEqual(await getInstruments(respond(jsonResponse(404, error)), TOKEN), {
+    ok: false,
+    status: 404,
+    error: error.error,
+  });
+});
+
+test("streams parse split, multi-line and commented events", async () => {
+  const update = JSON.stringify({ type: "update", candle, ticker });
+  const result = await openMarketStream(
+    respond(
+      eventStream([
+        "retry: 2000\n\n: keep-alive\n\n",
+        `data: ${update.slice(0, 20)}`,
+        `${update.slice(20)}\r\n\r\n`,
+        `data: {"type":"update",\ndata: "candle":${JSON.stringify(candle)},"ticker":${JSON.stringify(ticker)}}\n\n`,
+      ]),
+    ),
+    TOKEN,
+    { instrument: "BTC-PERP", interval: "1m" },
+  );
+  assert.ok(result.ok);
+  const events = await collect(readEventStream(result.data, isMarketEvent));
+  assert.equal(events.length, 2);
+  assert.deepEqual(events[0], { type: "update", candle, ticker });
+  assert.deepEqual(events[1], events[0]);
+});
+
+test("an event that breaks the contract ends the stream", async () => {
+  const body = streamOf([`data: ${JSON.stringify({ type: "delta" })}\n\n`]);
+  await assert.rejects(collect(readEventStream(body, isAssistantEvent)), ApiUnavailableError);
+  const notJson = streamOf(["data: {nope\n\n"]);
+  await assert.rejects(collect(readEventStream(notJson, isAssistantEvent)), ApiUnavailableError);
+});
+
+test("assistant replies carry the bearer token and refuse non-stream answers", async () => {
+  const seen: Request[] = [];
+  const request = {
+    messages: [{ role: "user" as const, content: "Summarize" }],
+    context: { instrument: "ETH-PERP", interval: "1h" as const },
+  };
+  assert.ok(isAssistantRequest(request));
+  assert.ok(!isAssistantRequest({ ...request, messages: [] }));
+  const reply = await requestAssistantReply(
+    respond(eventStream([`data: {"type":"done"}\n\n`]), seen),
+    "t".repeat(43),
+    request,
+  );
+  assert.ok(reply.ok);
+  assert.deepEqual(await collect(readEventStream(reply.data, isAssistantEvent)), [
+    { type: "done" },
+  ]);
+  assert.equal(seen[0]?.headers.get("authorization"), `Bearer ${"t".repeat(43)}`);
+  assert.equal(seen[0]?.headers.get("accept"), "text/event-stream");
+
+  const unauthenticated = { error: { code: "unauthenticated", message: "Sign in to continue." } };
+  assert.deepEqual(
+    await requestAssistantReply(
+      respond(jsonResponse(401, unauthenticated)),
+      "t".repeat(43),
+      request,
+    ),
+    { ok: false, status: 401, error: unauthenticated.error },
+  );
+  await assert.rejects(
+    requestAssistantReply(respond(jsonResponse(200, {})), "t".repeat(43), request),
+    ApiUnavailableError,
+  );
+});
+
+test("intervals are the contract's", () => {
+  assert.ok(isInterval("4h"));
+  assert.ok(!isInterval("2h"));
+});

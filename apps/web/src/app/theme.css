@@ -11,6 +11,19 @@
   --border: oklch(23% 0 0);
   --border-subtle: oklch(17% 0 0);
   --border-strong: oklch(36% 0 0);
+  /* Corners stop at 10px, the tool tabs' radius: nothing is pill shaped except true circles
+     (avatars, logos, dots), which keep --radius-pill. --radius-small is for compact items. */
+  --radius-control: 10px;
+  --radius-panel: 10px;
+  --radius-surface: 10px;
+  --radius-small: 6px;
+  /* The one hue outside black and white: the assistant's avatar, blue shading to cyan. */
+  --assistant: oklch(62% 0.19 255);
+  --assistant-highlight: oklch(82% 0.13 215);
+  --assistant-eye: oklch(100% 0 0);
+  /* Market direction on the chart: candles that closed up are green, down are red. */
+  --market-up: oklch(72% 0.16 158);
+  --market-down: oklch(65% 0.2 25);
 }
 
 :root[data-theme="dark"][data-accent="neutral"] {

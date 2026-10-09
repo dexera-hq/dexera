@@ -29,7 +29,7 @@ Out of scope: storing waitlist sign-ups, passkeys, single sign-on, legal pages a
 - [x] Arc skill vendored in `.claude/skills/arc/`, MCP server in `.mcp.json`, registry configured.
 - [x] Landing page at `/` with the video background looping forward and backward, still image
       under reduced motion, and a waitlist form that sends nothing.
-- [x] `/sign-in` sends a real code, verifies it, creates the account on first use, sets an
+- [x] `/sign-in` (now `/login`) sends a real code, verifies it, creates the account on first use, sets an
       HttpOnly session cookie, recognizes the session on reload and signs out.
 - [x] Failure paths: wrong code, attempt limit, resend cooldown and hourly limits, delivery
       failure, storage outage, missing configuration, cross-site requests.

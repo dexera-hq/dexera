@@ -11,7 +11,7 @@ export function WaitlistPage() {
       <BackgroundVideo />
       <header className={styles.bar}>
         <Wordmark />
-        <Link href="/sign-in" className={styles.signIn}>
+        <Link href="/login" className={styles.signIn}>
           Sign in
         </Link>
       </header>

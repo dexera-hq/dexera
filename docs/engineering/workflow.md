@@ -16,15 +16,18 @@ pinned version or install it so the pin wins.
 
 `pnpm dev` starts the API Worker in `wrangler dev` and Next on loopback. It applies D1
 migrations to a local database in `apps/api/.wrangler/state`, writes a fresh random
-`AUTH_SECRET` and sets `EMAIL_DELIVERY=log`, so sign-in codes appear in `api.log` instead of an
-inbox. The first start compiles the Rust Worker to wasm and can take a few minutes.
+`AUTH_SECRET` and sets `EMAIL_DELIVERY=log`, so sign-in codes are logged instead of emailed. The
+first start compiles the Rust Worker to wasm and can take a few minutes.
 
 Ports are derived from the canonical checkout path. The runner rejects occupied or invalid ports
 instead of reusing another process. Override with `DEXERA_WEB_PORT` and `DEXERA_API_PORT`. Each
 worktree has its own dependencies, build output, local database and artifact directory.
 
 The runner exports `DEXERA_API_ORIGIN` to Next and writes API, web and migration logs plus run
-metadata under `.artifacts/`. Values in the ignored `apps/api/.dev.vars` override the local API
+metadata under `.artifacts/`. It also streams API and web output to its terminal through
+`scripts/log-format.mjs`: one line per request with status and duration, the API's JSON events
+as `name key=value`, sign-in codes highlighted, warnings and errors colored, and startup chatter
+hidden. The log files keep every raw line; colors follow the terminal and `NO_COLOR`. Values in the ignored `apps/api/.dev.vars` override the local API
 variables. Stop with Ctrl-C. It terminates its own process groups.
 
 ## Work on a change

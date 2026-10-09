@@ -1,6 +1,6 @@
 # Documentation map
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 ## Product and decisions
 
@@ -10,6 +10,8 @@ Owner: Dexera maintainers | Reviewed: 2026-10-08
 - [Cloudflare hosting](decisions/0003-cloudflare-hosting.md)
 - [Arc as the primary UI library](decisions/0004-ui-library.md)
 - [Email code sign in](decisions/0005-email-code-auth.md)
+- [Mock providers inside the API](decisions/0006-mock-providers.md)
+- [Lightweight Charts as the interim chart renderer](decisions/0007-interim-chart-library.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -29,6 +31,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-08
 
 - [Plan guide and template](plans/README.md)
 - [Active: Cloudflare, landing page and sign in](plans/active/cloudflare-landing-auth.md)
+- [Active: Trading terminal](plans/active/trading-terminal.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Technical debt](plans/tech-debt.md)
 

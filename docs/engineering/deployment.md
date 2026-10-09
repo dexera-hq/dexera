@@ -58,7 +58,7 @@ from `Dexera <auth@send.usedexera.com>`; change `EMAIL_FROM` in `apps/api/wrangl
 ## Local equivalents
 
 `pnpm dev` runs the same Workers' code paths locally with a local D1 and email codes written to
-`api.log`. To send real email locally, put `DEXERA_ENVIRONMENT`, `EMAIL_DELIVERY=resend`,
+the log, which the runner shows in its terminal. To send real email locally, put `DEXERA_ENVIRONMENT`, `EMAIL_DELIVERY=resend`,
 `EMAIL_FROM` and `RESEND_API_KEY` in the ignored `apps/api/.dev.vars`. `pnpm check:bundles`
 builds both Worker bundles with `wrangler deploy --dry-run`, which needs no credentials; CI
 runs it too.

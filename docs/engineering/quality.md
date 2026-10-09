@@ -1,6 +1,6 @@
 # Quality status
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 This document distinguishes current evidence from future product evidence. The commands and
 results for the Cloudflare, landing page and sign in work are recorded in
@@ -11,12 +11,14 @@ results for the Cloudflare, landing page and sign in work are recorded in
 | Reproducibility | Runtime pins, lockfiles, frozen install, wasm target, pinned worker-build      | Remote CI and branch protection              |
 | Architecture    | Resolved frontend/package import boundaries and negative tests                 | Domain/crate constraints as modules grow     |
 | API             | Auth flows, limits, expiry, outages and config tests; request IDs; log privacy | D1 adapter tests beyond the local smoke path |
+| Market data     | Mock determinism, candle invariants, paging, stream/history agreement, bounds  | Real provider adapter and freshness checks   |
+| Assistant       | Session required, request limits, citations match references, signal refusal   | Real model evaluation and abuse rate limits  |
 | Contracts       | Rust -> OpenAPI -> TS/standalone validators drift check                        | Released API compatibility baseline          |
-| UI              | Desktop and reduced-motion phone smoke for landing, sign in and status         | Accessibility audit and measured performance |
+| UI              | Desktop and reduced-motion phone smoke for landing, sign in, status, terminal  | Accessibility audit and measured performance |
 | Runtime         | Local Workers with D1, isolated ports, logs, process cleanup                   | Remote deployment and post-deploy evidence   |
 | Delivery        | Deploy script unit tests and dry-run bundles                                   | A first successful production deploy         |
 | Knowledge       | Indexed docs, links, ownership, review age, maintenance guide                  | Human/agent semantic review against behavior |
-| Product         | Waitlist page (stores nothing) and accounts without entitlements               | Trading, portfolio, backtest and AI features |
+| Product         | Waitlist, accounts, terminal on simulated data with a mock assistant           | Real data, trading, portfolio and backtests  |
 
 Real Resend delivery and the production D1 have not been exercised from this repository yet.
 Future tests should target financial arithmetic/state transitions, owner isolation, no duplicate

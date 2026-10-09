@@ -15,7 +15,7 @@ function parseJson(text: string): unknown {
   }
 }
 
-async function call(path: string, method: "POST" | "DELETE", body?: unknown) {
+async function call(path: string, method: "POST", body?: unknown) {
   const response = await fetch(path, {
     method,
     cache: "no-store",
@@ -56,10 +56,4 @@ export async function verifyCode(email: string, code: string): Promise<LoginVeri
   }
 }
 
-export async function signOut(): Promise<boolean> {
-  try {
-    return (await call(WEB_API.authSession, "DELETE")).status === 204;
-  } catch {
-    return false;
-  }
-}
+export { signOut } from "@/lib/sign-out";

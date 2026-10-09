@@ -1,6 +1,6 @@
 # Product context
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 ## Intended product
 
@@ -35,6 +35,13 @@ The owner's request on 2026-10-01 selects **Rust** for backend work and **Next.j
 and **beUI** for the frontend (Arc later replaced beUI; see below). It supersedes the older “stack open” wording in Notion for these
 choices. The repository establishes a runnable foundation and development feedback loops.
 No chart, wallet, market data, order, backtest or AI feature is implemented.
+
+The owner's request on 2026-10-09 adds the first dashboard item, the trading terminal: a chart
+(TradingView Lightweight Charts for now, an own component later) and a tabbed tool panel whose
+first tab is the AI chat. The backend answers with mock data for now, and the frontend is wired
+to it. See ADRs [0006](../decisions/0006-mock-providers.md) and
+[0007](../decisions/0007-interim-chart-library.md). Real market data, news and model providers,
+orders and wallets are still not implemented.
 
 The owner's request on 2026-10-08 adds: hosting on Cloudflare with automatic deployment from
 `main`; Arc as the main UI library with a black and white theme and free Hugeicons; a waitlist

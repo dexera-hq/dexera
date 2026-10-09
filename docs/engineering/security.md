@@ -1,6 +1,6 @@
 # Security and release boundaries
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 The stack has email code sign in and server sessions ([ADR 0005](../decisions/0005-email-code-auth.md)).
 It has no transaction, wallet, signing or strategy execution capability, and accounts carry no
@@ -17,6 +17,19 @@ entitlements.
 - The session token lives only in an `__Host-` cookie: HttpOnly, Secure, SameSite=Lax, Path=/.
 - State-changing auth routes require an `Origin` that matches the `Host` header.
 - Request bodies are size-limited in Next (2 KiB) and the API (4 KiB) and strictly parsed.
+- The dashboard and the market and assistant routes require a session: pages redirect to
+  `/login` on the server, and the Rust API checks the bearer token on every market and
+  assistant request. The `next` return path accepts only dashboard paths on this site.
+- Assistant replies require a session; the browser never sees the token. Model output is
+  plain text rendered without HTML, and the assistant is designed to decline buy or sell
+  signals. Nothing it returns reaches any execution path (none exists).
+- Mock providers are refused unless `DEXERA_ENVIRONMENT=local`; production market routes answer
+  503 instead of fabricating data, and mock responses are labelled `simulated`.
+- Assistant bodies are limited to 256 KiB in Next and the API (enough for the largest valid
+  request), and every stream is bounded. Provider citation links reach the page only when
+  they are `https`, checked in the API and again before rendering.
+- When the API cannot confirm a session, the dashboard says it is unavailable and keeps the
+  person signed in; only a 401 or a missing cookie counts as signed out.
 - Logs carry event names and route patterns only. The local `log` mailer, which prints codes,
   is refused unless `DEXERA_ENVIRONMENT=local`.
 - Secrets (`AUTH_SECRET`, `RESEND_API_KEY`, Cloudflare credentials) live in GitHub Actions

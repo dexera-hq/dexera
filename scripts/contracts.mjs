@@ -16,8 +16,8 @@ export function validatorSource(document) {
   );
   const ajv = new Ajv({
     strict: true,
-    // utoipa annotates integer widths; ranges are already expressed with minimum/maximum.
-    formats: { int32: true, int64: true },
+    // utoipa annotates number widths; ranges are already expressed with minimum/maximum.
+    formats: { int32: true, int64: true, double: true },
     code: { source: true, esm: true, lines: true },
     schemas: { definitions: { $id: "definitions", $defs: definitions } },
   });

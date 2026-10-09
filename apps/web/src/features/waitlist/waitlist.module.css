@@ -58,7 +58,7 @@
   min-height: var(--control-height-md);
   align-items: center;
   border: 1px solid color-mix(in oklab, var(--foreground) 28%, transparent);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   padding: 0 var(--space-5);
   color: var(--foreground);
   font-size: var(--text-sm);

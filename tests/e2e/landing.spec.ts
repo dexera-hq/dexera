@@ -8,7 +8,7 @@ test("the waitlist landing page plays its background and stores nothing", async 
   await expect(
     page.getByRole("heading", { level: 1, name: "Trade on-chain with a clearer view" }),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   await expect(page.locator("img[src='/media/waitlist-poster.webp']")).toHaveCount(1);
   await hydrated(page);
 

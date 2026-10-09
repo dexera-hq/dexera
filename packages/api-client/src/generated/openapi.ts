@@ -34,6 +34,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assistant/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answers the last question about the instrument in context, streaming cited evidence and
+         *     text. Requires a session.
+         */
+        post: operations["reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/email-codes": {
         parameters: {
             query?: never;
@@ -70,12 +90,172 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/market/candles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns candle history, oldest first. The last candle may still be forming. */
+        get: operations["candles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/market/instruments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the instruments the terminal can chart. */
+        get: operations["list_instruments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/market/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Streams live updates as server-sent events: the forming candle and ticker about once a
+         *     second. The stream ends after ten minutes or on a provider error; clients reconnect.
+         */
+        get: operations["stream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Account: {
             email: components["schemas"]["EmailAddress"];
+        };
+        /** @description What the person is looking at when they ask. */
+        AssistantContext: {
+            instrument: components["schemas"]["InstrumentId"];
+            /**
+             * @description Candle width. Candles open on multiples of the width since the Unix epoch (UTC).
+             * @enum {string}
+             */
+            interval: "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+        };
+        /** @description One server-sent event of `POST /v1/assistant/replies`. */
+        AssistantEvent: {
+            text: string;
+            /** @enum {string} */
+            type: "reasoning";
+        } | {
+            tool: components["schemas"]["ToolCall"];
+            /** @enum {string} */
+            type: "tool_started";
+        } | {
+            /** Format: int32 */
+            id: number;
+            /** @enum {string} */
+            status: "completed" | "failed";
+            summary: string;
+            /** @enum {string} */
+            type: "tool_finished";
+        } | {
+            citation: components["schemas"]["Citation"];
+            /** @enum {string} */
+            type: "citation";
+        } | {
+            text: string;
+            /** @enum {string} */
+            type: "delta";
+        } | {
+            /** @enum {string} */
+            type: "done";
+        } | {
+            error: {
+                /** @enum {string} */
+                code: "invalid_request" | "invalid_email" | "invalid_code" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unavailable";
+                /** @description Safe to show to people. */
+                message: string;
+                /**
+                 * Format: int32
+                 * @description Present when the caller should wait before retrying.
+                 */
+                retry_after_seconds?: number | null;
+            };
+            /** @enum {string} */
+            type: "error";
+        };
+        AssistantRequest: {
+            context: components["schemas"]["AssistantContext"];
+            /** @description Oldest first, ending with the person's question. */
+            messages: components["schemas"]["ChatMessage"][];
+        };
+        /** @description One OHLCV bar. `volume` is in the base asset. */
+        Candle: {
+            /** Format: double */
+            close: number;
+            /** Format: double */
+            high: number;
+            /** Format: double */
+            low: number;
+            /** Format: double */
+            open: number;
+            /** @description Open time. */
+            time_ms: components["schemas"]["Timestamp"];
+            /** Format: double */
+            volume: number;
+        };
+        CandleSeries: {
+            /** @description Oldest first. The last candle may still be forming. */
+            candles: components["schemas"]["Candle"][];
+            instrument: components["schemas"]["InstrumentId"];
+            /**
+             * @description Candle width. Candles open on multiples of the width since the Unix epoch (UTC).
+             * @enum {string}
+             */
+            interval: "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+            /**
+             * @description Where market data came from. Every response names it so the interface can say so.
+             * @enum {string}
+             */
+            source: "simulated";
+        };
+        ChatMessage: {
+            content: string;
+            /** @enum {string} */
+            role: "user" | "assistant";
+        };
+        /** @description A piece of evidence the reply cites as `[id]`. */
+        Citation: {
+            /** Format: int32 */
+            id: number;
+            /** @enum {string} */
+            kind: "market_data" | "news";
+            /** @description When the evidence was published or observed. */
+            observed_at_ms: components["schemas"]["Timestamp"];
+            /** @description Publisher or dataset. */
+            source: string;
+            title: string;
+            /** @description The source's page. Only `https` links are sent; the API drops any other. */
+            url?: string | null;
         };
         /** @example name@example.com */
         EmailAddress: string;
@@ -93,8 +273,8 @@ export interface components {
         ErrorResponse: {
             error: {
                 /** @enum {string} */
-                code: "invalid_request" | "invalid_email" | "invalid_code" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unavailable";
-                /** @description Safe to show to the person signing in. */
+                code: "invalid_request" | "invalid_email" | "invalid_code" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unavailable";
+                /** @description Safe to show to people. */
                 message: string;
                 /**
                  * Format: int32
@@ -108,6 +288,57 @@ export interface components {
             service: "dexera-api";
             /** @enum {string} */
             status: "ok" | "unavailable";
+        };
+        Instrument: {
+            /** @description Asset being priced, such as `BTC`. */
+            base: string;
+            id: components["schemas"]["InstrumentId"];
+            /** @enum {string} */
+            kind: "spot" | "perpetual";
+            /** @description The base asset's name, such as `Bitcoin`. */
+            name: string;
+            /**
+             * Format: int32
+             * @description Digits after the decimal point in prices.
+             */
+            price_decimals: number;
+            /** @description Asset prices are quoted in, such as `USDC`. */
+            quote: string;
+            /** @description Where the instrument trades, such as an exchange's name. */
+            venue: string;
+        };
+        /** @example BTC-PERP */
+        InstrumentId: string;
+        InstrumentList: {
+            instruments: components["schemas"]["Instrument"][];
+            /**
+             * @description Where market data came from. Every response names it so the interface can say so.
+             * @enum {string}
+             */
+            source: "simulated";
+        };
+        /** @description One server-sent event of `GET /v1/market/stream`. */
+        MarketEvent: {
+            /** @description The forming candle. Replaces any candle with the same `time_ms`. */
+            candle: components["schemas"]["Candle"];
+            closed?: components["schemas"]["Candle"] | null;
+            ticker: components["schemas"]["Ticker"];
+            /** @enum {string} */
+            type: "update";
+        } | {
+            error: {
+                /** @enum {string} */
+                code: "invalid_request" | "invalid_email" | "invalid_code" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unavailable";
+                /** @description Safe to show to people. */
+                message: string;
+                /**
+                 * Format: int32
+                 * @description Present when the caller should wait before retrying.
+                 */
+                retry_after_seconds?: number | null;
+            };
+            /** @enum {string} */
+            type: "error";
         };
         SessionCreated: {
             account: components["schemas"]["Account"];
@@ -126,11 +357,43 @@ export interface components {
         };
         /** @description Bearer session token. Store it only in an HttpOnly cookie. */
         SessionToken: string;
+        /** @description Rolling 24 hour statistics at `time_ms`. */
+        Ticker: {
+            /** Format: double */
+            high_24h: number;
+            /** Format: double */
+            last: number;
+            /** Format: double */
+            low_24h: number;
+            /**
+             * Format: double
+             * @description Price 24 hours before `time_ms`.
+             */
+            open_24h: number;
+            time_ms: components["schemas"]["Timestamp"];
+            /** Format: double */
+            volume_24h: number;
+        };
         /**
          * Format: int64
          * @description Unix time in milliseconds.
          */
         Timestamp: number;
+        /** @description A tool call the assistant started. */
+        ToolCall: {
+            /**
+             * Format: int32
+             * @description Unique within the reply; `tool_finished` refers to it.
+             */
+            id: number;
+            /** @description What the call does, for people, such as "Reading 48 1h candles". */
+            label: string;
+            /**
+             * @description Evidence-gathering tools the assistant can call.
+             * @enum {string}
+             */
+            name: "market_candles" | "market_ticker" | "news_search";
+        };
     };
     responses: never;
     parameters: never;
@@ -189,6 +452,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantRequest"];
+            };
+        };
+        responses: {
+            /** @description An event stream; each `data:` line is one AssistantEvent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["AssistantEvent"];
+                };
+            };
+            /** @description Malformed request, or the last message is not the person's */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unknown instrument */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The assistant or market data is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -371,6 +694,166 @@ export interface operations {
                 };
             };
             /** @description Storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    candles: {
+        parameters: {
+            query: {
+                instrument: components["schemas"]["InstrumentId"];
+                interval: "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+                /** @description Number of candles, 1 to 1000. Defaults to 300. */
+                limit?: number;
+                /** @description Only candles that open before this time, to page back through history. */
+                before_ms?: components["schemas"]["Timestamp"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candles for the instrument and interval */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandleSeries"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unknown instrument */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No market data provider is available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_instruments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The instrument catalog */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstrumentList"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No market data provider is available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    stream: {
+        parameters: {
+            query: {
+                instrument: components["schemas"]["InstrumentId"];
+                interval: "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An event stream; each `data:` line is one MarketEvent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["MarketEvent"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unknown instrument */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No market data provider is available */
             503: {
                 headers: {
                     [name: string]: unknown;

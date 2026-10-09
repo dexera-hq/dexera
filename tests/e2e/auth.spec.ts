@@ -8,7 +8,7 @@ function address(project: string, label: string) {
 }
 
 async function requestCode(page: Page, email: string) {
-  await page.goto("/sign-in");
+  await page.goto("/login");
   await hydrated(page);
   await page.getByRole("textbox", { name: "Email" }).fill(email);
   await page.getByRole("button", { name: "Send code" }).click();
@@ -25,7 +25,7 @@ test("a new account signs in with an emailed code and signs out", async ({
   await requestCode(page, email.toUpperCase());
   await page.keyboard.type(await latestCode(email));
   await expect(page.getByRole("heading", { name: "Welcome to Dexera" })).toBeVisible();
-  await expect(page.getByText(email).first()).toBeVisible();
+  await expect(page.getByText("Your account is ready.", { exact: true })).toBeVisible();
 
   const cookie = (await context.cookies()).find((entry) => entry.name === SESSION_COOKIE);
   expect(cookie, "Session cookie is set").toBeTruthy();
@@ -36,6 +36,8 @@ test("a new account signs in with an emailed code and signs out", async ({
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  // The address was typed in capitals and is stored normalized.
+  await expect(page.getByText(email).first()).toBeVisible();
 
   await hydrated(page);
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -103,7 +105,7 @@ test("sign in shows the server message when sending fails", async ({ page }) => 
       }),
     }),
   );
-  await page.goto("/sign-in");
+  await page.goto("/login");
   await hydrated(page);
   await page.getByRole("textbox", { name: "Email" }).fill("person@example.com");
   await page.getByRole("button", { name: "Send code" }).click();

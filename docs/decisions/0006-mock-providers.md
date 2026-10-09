@@ -1,0 +1,51 @@
+# ADR 0006: Mock providers inside the API
+
+Owner: Dexera maintainers | Reviewed: 2026-10-09
+
+Status: accepted on 2026-10-09 for the trading terminal.
+
+## Context
+
+The terminal needs market data, live updates and an assistant before any provider (market data
+vendor, news ingestion, model) is chosen. The owner asked for a fast, efficient mock of every
+route and future connected service, with the frontend wired to the real backend, and asked
+whether a separate mock backend would be better.
+
+## Decision
+
+Mocks are adapters behind the API's provider ports, not a separate service. Each domain that
+depends on an outside provider defines a trait (`market::MarketData`, `assistant::Assistant`)
+and its routes depend only on that trait. `apps/api/src/mock` implements the traits; a real
+adapter will implement the same trait later.
+
+- Selected per domain by Worker variables: `MARKET_DATA=mock`, `ASSISTANT=mock`. The API refuses
+  a mock unless `DEXERA_ENVIRONMENT=local`, as it already does for the log mailer. An unset
+  provider makes that domain answer 503 while the rest of the API works.
+- Stateless and deterministic: every price, candle, headline and reply is a pure function of a
+  seed and the time. Any isolate or test computes the same history and live stream with no
+  storage, history always agrees with what the stream showed, and each request is cheap
+  (constant time per price, at most 60 samples per candle).
+- Paced streams use a `Timer` port: `setTimeout` in the Worker, a stepping clock in tests, so
+  stream tests run instantly and deterministically.
+- The mock assistant streams the same event shapes a model with tools would: reasoning, tool
+  calls and their results, citations, then text, so the interface is built against the real
+  integration's rhythm.
+- Mock data says what it is: responses carry `source: "simulated"` and citations name simulated
+  sources. The terminal shows no badge for it, since mocks run only locally.
+- Auth and storage are not mocked; mocked routes still require a real session: local development uses the real routes on a local D1 and
+  the log mailer.
+
+## Alternatives
+
+- A separate mock server (Node, Prism, MSW): duplicates the contract outside Rust, skips the
+  real routes, validation and auth, adds a process, and drifts from the Rust behavior.
+- Mocking in the browser (MSW): the frontend would not be wired to the backend at all.
+- Recorded fixtures: large files that go stale and cannot produce a live stream or any range.
+
+## Consequences
+
+The router, contracts, validation, auth and web transport run unchanged against mocks, and the
+same mocks back the Rust integration tests. Mock code ships in the Worker bundle but cannot be
+enabled in production by configuration. Adding a provider means a new adapter and a new value
+for its setting; routes and the frontend do not change. A domain with no provider in
+production returns 503 until one is chosen ([open decisions](open.md)).

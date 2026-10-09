@@ -1,0 +1,31 @@
+/* Adapted from AI Elements (https://elements.ai-sdk.dev), Copyright Vercel, Inc. Apache-2.0. */
+.wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.scroller {
+  width: 100%;
+}
+
+/* Room around the pills keeps the keyboard focus ring inside the scrolling viewport. */
+.row {
+  display: flex;
+  width: max-content;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1);
+}
+
+button.suggestion {
+  border-radius: var(--radius-control);
+  padding-inline: var(--space-4);
+}
+
+@media (pointer: coarse) {
+  button.suggestion {
+    min-height: var(--control-height-md);
+  }
+}
