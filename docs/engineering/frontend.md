@@ -29,16 +29,26 @@ an isolated feature. Choose state tooling when the first real interaction shows 
 | `GET /api/market/stream`         | Live updates; the API's event stream passed through               |
 | `POST /api/assistant`            | Streamed assistant reply for the session cookie's account         |
 
-`src/lib/web-api.ts` is the contract of these routes: their paths, response types and guards,
-shared by the handlers and the browser. Errors use the Rust API's `ErrorResponse` shape, so one
-guard reads errors from either. Handlers validate request bodies with the guards generated from
-the Rust contract (`isEmailCodeRequest`, `isSessionRequest`) rather than restating its limits.
+Page paths are named once in `src/lib/routes.ts` (`ROUTES`); links, redirects and the sign-in
+return path read them. `src/lib/web-api.ts` is the contract of the API routes: their paths,
+response types and guards, shared by the handlers and the browser, and `src/lib/web-client.ts`
+makes the browser's requests to them (`webJson`, `webStream`, `RequestFailed`). Requests
+give up after one shared timeout unless they set `timeoutMs`; streams run until they end or
+the caller aborts, and the API client bounds its own requests the same way. Errors use the
+Rust API's `ErrorResponse` shape, so one guard reads errors from either. Handlers validate
+request bodies with the guards generated from the Rust contract (`isEmailCodeRequest`,
+`isSessionRequest`, `isAssistantRequest`), and read its limits and error responses from
+`API_LIMITS` and `API_ERRORS`, rather than restating them.
 
 `src/lib/server/api.ts` picks the API transport: `DEXERA_API_ORIGIN` locally, otherwise the
-`API` service binding. State-changing routes are wrapped in `sameOriginRoute`, which requires an
-`Origin` matching the `Host` header and turns transport or contract failures into a logged,
-user-safe 503. The session token lives in the `__Host-dexera_session` HttpOnly cookie; scripts
-never see it, and the server accepts only values matching the contract's `SessionToken`.
+`API` service binding. Every API route except `/api/health`, which answers the status page in
+`HealthResponse`'s shape, is wrapped in `apiRoute`. It turns transport or contract failures
+into a logged, user-safe 503 in its domain's wording (unlogged when the visitor left);
+state-changing routes set `sameOrigin`, which first requires an `Origin` matching the `Host`
+header. `withJson` bounds and validates bodies, `withSession` answers 401 without a session,
+and `resultResponse` passes the API's answer on. The session token lives in the
+`__Host-dexera_session` HttpOnly cookie; scripts never see it, and the server accepts only
+values matching the contract's `SessionToken`.
 
 ## Dashboard
 
@@ -47,7 +57,8 @@ Every dashboard section renders inside `features/dashboard`'s shell, mounted by
 collapses to an icon rail with tooltips; the choice is kept in the `dexera_sidebar` cookie so
 the server renders the same width. Phones get a top bar with the account and a navigation
 drawer. The account uses Arc's `user-menu`; signing out returns to `/login`. Add a section by
-creating `app/dashboard/<section>/page.tsx` and an entry in `features/dashboard/nav.ts`.
+creating `app/dashboard/<section>/page.tsx`, its path in `ROUTES` and an entry in
+`features/dashboard/nav.ts`; `/dashboard` opens the first entry.
 The dashboard is signed-in only. Each page calls `requireAccount(<its path and query>)`, which
 redirects a signed-out request to `/login?next=...` on the server. The layout cannot read the
 URL, so for a request without a session it renders no page and `LoginRedirect` sends the
@@ -81,8 +92,9 @@ assistant chat. Add a tab by appending to the `tabs` list in `terminal.tsx`.
   they do not reach the stored ones, the history reloads instead of drawing a hole. Streams
   reconnect with jittered backoff, and a stream that ends without an event counts as a failure.
 - `use-assistant.ts` sends recent history with each question and streams reasoning, tool
-  calls, citations and text. The assistant is called Era (`SITE.assistant` in `lib/site.ts`, also used by the
-  web route's outage message), and the UI names
+  calls, citations and text; `reply.ts` builds a reply from its events (`applyEvent`). The
+  assistant is called Era (`SITE.assistant` in `lib/site.ts`; the API's outage message uses the
+  same name), and the UI names
   it Era rather than "the assistant" (the tab, greeting, placeholder and errors). The chat reads
   as a conversation: replies sit beside Era's avatar, the person's messages beside theirs. The
   avatar is the bloub port (`components/bloub`), a blue hexagon driven by `assistant-mood.ts`:

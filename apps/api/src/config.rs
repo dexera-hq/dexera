@@ -3,9 +3,13 @@
 
 use std::{error::Error, fmt};
 
+use serde_json::{Value, json};
+use strum::VariantArray;
+
 /// Every setting the API reads. Variables live in `wrangler.jsonc`; secrets are synced by the
-/// deploy script and, locally, written by the dev runner.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// deploy script and, locally, written by the dev runner. The scripts read these names from
+/// the exported `manifest`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, VariantArray)]
 pub enum Setting {
     Environment,
     EmailDelivery,
@@ -17,6 +21,9 @@ pub enum Setting {
 }
 
 impl Setting {
+    /// Every setting: the variants, so a new one reaches the manifest without being listed.
+    pub const ALL: &[Self] = Self::VARIANTS;
+
     pub const fn name(self) -> &'static str {
         match self {
             Self::Environment => "DEXERA_ENVIRONMENT",
@@ -35,8 +42,52 @@ impl Setting {
     }
 }
 
-/// The only environment that may print sign-in codes instead of emailing them.
-const LOCAL_ENVIRONMENT: &str = "local";
+/// The D1 binding declared in `apps/api/wrangler.jsonc`.
+pub const DATABASE_BINDING: &str = "DB";
+
+/// The only environment that may print sign-in codes instead of emailing them, or use mock
+/// providers.
+pub const LOCAL_ENVIRONMENT: &str = "local";
+
+/// The variables local development runs with; the dev runner adds a random `AUTH_SECRET`.
+/// Codes go to the log, and market data and the assistant come from the mock providers.
+pub const LOCAL_SETTINGS: [(Setting, &str); 4] = [
+    (Setting::Environment, LOCAL_ENVIRONMENT),
+    (Setting::EmailDelivery, EmailDelivery::LOG),
+    (Setting::MarketData, Provider::MOCK),
+    (Setting::Assistant, Provider::MOCK),
+];
+
+/// Resend API keys start with this.
+const RESEND_KEY_PREFIX: &str = "re_";
+
+/// What the dev runner and the deploy script need to know about configuration. Exported with
+/// the contract (`contracts/settings.json`) so the scripts never restate it.
+pub fn manifest() -> Value {
+    let names = |secret: bool| -> Vec<&str> {
+        Setting::ALL
+            .iter()
+            .copied()
+            .filter(|setting| setting.is_secret() == secret)
+            .map(Setting::name)
+            .collect()
+    };
+    json!({
+        "database_binding": DATABASE_BINDING,
+        "variables": names(false),
+        "secrets": names(true),
+        "local": LOCAL_SETTINGS
+            .iter()
+            .map(|(setting, value)| (setting.name().to_owned(), json!(value)))
+            .collect::<serde_json::Map<_, _>>(),
+        "auth_secret_min_bytes": AuthSecret::MIN_BYTES,
+        "resend_api_key_prefix": RESEND_KEY_PREFIX,
+    })
+}
+
+fn is_local(read: &impl Fn(Setting) -> Option<String>) -> bool {
+    read(Setting::Environment).as_deref() == Some(LOCAL_ENVIRONMENT)
+}
 
 /// Validated configuration for the auth services.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,23 +101,34 @@ impl Config {
     pub fn from_settings(read: impl Fn(Setting) -> Option<String>) -> Result<Self, ConfigError> {
         let secret = AuthSecret::parse(read(Setting::AuthSecret).as_deref())?;
         let delivery = match read(Setting::EmailDelivery).as_deref() {
-            Some("resend") => EmailDelivery::Resend {
-                api_key: read(Setting::ResendApiKey)
-                    .filter(|key| key.starts_with("re_"))
-                    .ok_or(ConfigError("RESEND_API_KEY is not configured"))?,
+            Some(EmailDelivery::RESEND) => EmailDelivery::Resend {
+                api_key: match read(Setting::ResendApiKey) {
+                    Some(key) if key.starts_with(RESEND_KEY_PREFIX) => key,
+                    Some(_) => {
+                        return Err(ConfigError::Prefix(
+                            Setting::ResendApiKey,
+                            RESEND_KEY_PREFIX,
+                        ));
+                    }
+                    None => return Err(ConfigError::Missing(Setting::ResendApiKey)),
+                },
                 from: read(Setting::EmailFrom)
                     .filter(|from| from.contains('@') && !from.contains(['\r', '\n']))
-                    .ok_or(ConfigError("EMAIL_FROM must be a sender address"))?,
+                    .ok_or(ConfigError::Invalid(Setting::EmailFrom, "a sender address"))?,
             },
-            Some("log") if read(Setting::Environment).as_deref() == Some(LOCAL_ENVIRONMENT) => {
-                EmailDelivery::Log
-            }
-            Some("log") => {
-                return Err(ConfigError(
-                    "EMAIL_DELIVERY=log is only allowed when DEXERA_ENVIRONMENT=local",
+            Some(EmailDelivery::LOG) if is_local(&read) => EmailDelivery::Log,
+            Some(EmailDelivery::LOG) => {
+                return Err(ConfigError::LocalOnly(
+                    Setting::EmailDelivery,
+                    EmailDelivery::LOG,
                 ));
             }
-            _ => return Err(ConfigError("EMAIL_DELIVERY must be resend or log")),
+            _ => {
+                return Err(ConfigError::OneOf(
+                    Setting::EmailDelivery,
+                    &[EmailDelivery::RESEND, EmailDelivery::LOG],
+                ));
+            }
         };
         Ok(Self { secret, delivery })
     }
@@ -80,28 +142,43 @@ pub enum Provider {
 }
 
 impl Provider {
+    pub const MOCK: &str = "mock";
+
     /// Reads a provider setting. Unset means the domain is not configured and its routes
     /// answer 503; an unknown value or a mock outside local development is an error.
-    pub fn from_settings(
-        read: impl Fn(Setting) -> Option<String>,
+    fn from_settings(
+        read: &impl Fn(Setting) -> Option<String>,
         setting: Setting,
     ) -> Result<Option<Self>, ConfigError> {
         match read(setting).as_deref() {
             None | Some("") => Ok(None),
-            Some("mock") if read(Setting::Environment).as_deref() == Some(LOCAL_ENVIRONMENT) => {
-                Ok(Some(Self::Mock))
-            }
-            Some("mock") => Err(ConfigError(match setting {
-                Setting::MarketData => {
-                    "MARKET_DATA=mock is only allowed when DEXERA_ENVIRONMENT=local"
-                }
-                _ => "ASSISTANT=mock is only allowed when DEXERA_ENVIRONMENT=local",
-            })),
-            Some(_) => Err(ConfigError(match setting {
-                Setting::MarketData => "MARKET_DATA must be mock or unset",
-                _ => "ASSISTANT must be mock or unset",
-            })),
+            Some(Self::MOCK) if is_local(read) => Ok(Some(Self::Mock)),
+            Some(Self::MOCK) => Err(ConfigError::LocalOnly(setting, Self::MOCK)),
+            Some(_) => Err(ConfigError::OneOf(setting, &[Self::MOCK, "unset"])),
         }
+    }
+}
+
+/// The provider of each provider-backed domain. Each is configured on its own, so an error in
+/// one leaves the other serving.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Providers {
+    pub market: Result<Option<Provider>, ConfigError>,
+    /// The assistant reads its evidence from market data, so it needs a market provider.
+    pub assistant: Result<Option<Provider>, ConfigError>,
+}
+
+impl Providers {
+    pub fn from_settings(read: impl Fn(Setting) -> Option<String>) -> Self {
+        let market = Provider::from_settings(&read, Setting::MarketData);
+        let assistant = match Provider::from_settings(&read, Setting::Assistant) {
+            Ok(Some(_)) if !matches!(market, Ok(Some(_))) => Err(ConfigError::Requires(
+                Setting::Assistant,
+                Setting::MarketData,
+            )),
+            assistant => assistant,
+        };
+        Self { market, assistant }
     }
 }
 
@@ -113,9 +190,9 @@ impl AuthSecret {
     pub const MIN_BYTES: usize = 32;
 
     pub fn parse(value: Option<&str>) -> Result<Self, ConfigError> {
-        let value = value.ok_or(ConfigError("AUTH_SECRET is not configured"))?;
+        let value = value.ok_or(ConfigError::Missing(Setting::AuthSecret))?;
         if value.len() < Self::MIN_BYTES {
-            return Err(ConfigError("AUTH_SECRET must contain at least 32 bytes"));
+            return Err(ConfigError::TooShort(Setting::AuthSecret, Self::MIN_BYTES));
         }
         Ok(Self(value.as_bytes().to_vec()))
     }
@@ -140,6 +217,11 @@ pub enum EmailDelivery {
     Log,
 }
 
+impl EmailDelivery {
+    pub const RESEND: &str = "resend";
+    pub const LOG: &str = "log";
+}
+
 impl fmt::Debug for EmailDelivery {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -152,12 +234,60 @@ impl fmt::Debug for EmailDelivery {
     }
 }
 
+/// Why configuration was refused. It names settings and accepted values, never the value read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ConfigError(pub &'static str);
+pub enum ConfigError {
+    Missing(Setting),
+    /// The setting must be the described kind of value.
+    Invalid(Setting, &'static str),
+    /// The setting must be one of these values.
+    OneOf(Setting, &'static [&'static str]),
+    /// The setting must start with this prefix.
+    Prefix(Setting, &'static str),
+    /// The setting must hold at least this many bytes.
+    TooShort(Setting, usize),
+    /// This value of the setting is accepted only in local development.
+    LocalOnly(Setting, &'static str),
+    /// The first setting needs the second one configured.
+    Requires(Setting, Setting),
+    /// A Worker binding is missing.
+    Binding(&'static str),
+}
 
 impl fmt::Display for ConfigError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.0)
+        match *self {
+            Self::Missing(setting) => write!(formatter, "{} is not configured", setting.name()),
+            Self::Invalid(setting, kind) => write!(formatter, "{} must be {kind}", setting.name()),
+            Self::OneOf(setting, values) => {
+                write!(
+                    formatter,
+                    "{} must be {}",
+                    setting.name(),
+                    values.join(" or ")
+                )
+            }
+            Self::Prefix(setting, prefix) => {
+                write!(formatter, "{} must start with {prefix}", setting.name())
+            }
+            Self::TooShort(setting, bytes) => {
+                write!(
+                    formatter,
+                    "{} must contain at least {bytes} bytes",
+                    setting.name()
+                )
+            }
+            Self::LocalOnly(setting, value) => write!(
+                formatter,
+                "{}={value} is only allowed when {}={LOCAL_ENVIRONMENT}",
+                setting.name(),
+                Setting::Environment.name()
+            ),
+            Self::Requires(setting, needed) => {
+                write!(formatter, "{} needs {}", setting.name(), needed.name())
+            }
+            Self::Binding(binding) => write!(formatter, "the {binding} binding is missing"),
+        }
     }
 }
 
@@ -167,13 +297,18 @@ impl Error for ConfigError {}
 mod tests {
     use super::*;
 
-    fn config(settings: &[(Setting, &str)]) -> Result<Config, ConfigError> {
-        Config::from_settings(|wanted| {
+    fn reader(settings: &[(Setting, &str)]) -> impl Fn(Setting) -> Option<String> {
+        let settings = settings.to_vec();
+        move |wanted| {
             settings
                 .iter()
                 .find(|(setting, _)| *setting == wanted)
                 .map(|(_, value)| (*value).to_owned())
-        })
+        }
+    }
+
+    fn config(settings: &[(Setting, &str)]) -> Result<Config, ConfigError> {
+        Config::from_settings(reader(settings))
     }
 
     const SECRET: (Setting, &str) = (Setting::AuthSecret, "s-s-s-s-s-s-s-s-s-s-s-s-s-s-s-s-s");
@@ -181,22 +316,37 @@ mod tests {
     #[test]
     fn secrets_must_be_present_and_long_enough() {
         assert!(AuthSecret::parse(None).is_err());
-        assert!(AuthSecret::parse(Some("short")).is_err());
+        assert_eq!(
+            AuthSecret::parse(Some("short"))
+                .map(drop)
+                .unwrap_err()
+                .to_string(),
+            "AUTH_SECRET must contain at least 32 bytes"
+        );
         assert!(!format!("{:?}", AuthSecret::parse(Some(&"x".repeat(40))).unwrap()).contains('x'));
-        let missing = config(&[(Setting::EmailDelivery, "log")]);
-        assert_eq!(missing, Err(ConfigError("AUTH_SECRET is not configured")));
+        let missing = config(&[(Setting::EmailDelivery, EmailDelivery::LOG)]);
+        assert_eq!(missing, Err(ConfigError::Missing(Setting::AuthSecret)));
+        assert_eq!(
+            missing.unwrap_err().to_string(),
+            "AUTH_SECRET is not configured"
+        );
     }
 
     #[test]
     fn resend_needs_a_key_and_a_single_line_sender() {
         let resend = |key: Option<&'static str>, from: Option<&'static str>| {
-            let mut settings = vec![SECRET, (Setting::EmailDelivery, "resend")];
+            let mut settings = vec![SECRET, (Setting::EmailDelivery, EmailDelivery::RESEND)];
             settings.extend(key.map(|key| (Setting::ResendApiKey, key)));
             settings.extend(from.map(|from| (Setting::EmailFrom, from)));
             config(&settings)
         };
         assert!(resend(None, Some("a@send.usedexera.com")).is_err());
-        assert!(resend(Some("key"), Some("a@send.usedexera.com")).is_err());
+        assert_eq!(
+            resend(Some("key"), Some("a@send.usedexera.com"))
+                .unwrap_err()
+                .to_string(),
+            "RESEND_API_KEY must start with re_"
+        );
         assert!(resend(Some("re_key"), None).is_err());
         assert!(resend(Some("re_key"), Some("a@b\r\nBcc: x@y")).is_err());
         let delivery = resend(Some("re_secret"), Some("Dexera <auth@send.usedexera.com>"))
@@ -206,29 +356,42 @@ mod tests {
     }
 
     #[test]
-    fn mock_providers_are_local_only() {
-        let provider = |value: &'static str, environment: &'static str| {
-            Provider::from_settings(
-                |wanted| {
-                    [
-                        (Setting::MarketData, value),
-                        (Setting::Environment, environment),
-                    ]
-                    .into_iter()
-                    .find(|(setting, _)| *setting == wanted)
-                    .map(|(_, value)| value.to_owned())
-                },
-                Setting::MarketData,
-            )
-        };
-        assert_eq!(provider("mock", "local"), Ok(Some(Provider::Mock)));
-        assert_eq!(provider("", "production"), Ok(None));
-        assert!(provider("mock", "production").is_err());
-        assert!(provider("live", "local").is_err());
+    fn mock_providers_are_local_only_and_the_assistant_needs_market_data() {
+        let providers = |settings: &[(Setting, &str)]| Providers::from_settings(reader(settings));
+        let local = (Setting::Environment, LOCAL_ENVIRONMENT);
+        let both = providers(&[
+            local,
+            (Setting::MarketData, Provider::MOCK),
+            (Setting::Assistant, Provider::MOCK),
+        ]);
+        assert_eq!(both.market, Ok(Some(Provider::Mock)));
+        assert_eq!(both.assistant, Ok(Some(Provider::Mock)));
+        let production = providers(&[
+            (Setting::Environment, "production"),
+            (Setting::MarketData, Provider::MOCK),
+        ]);
         assert_eq!(
-            Provider::from_settings(|_| None, Setting::Assistant),
+            production.market.unwrap_err().to_string(),
+            "MARKET_DATA=mock is only allowed when DEXERA_ENVIRONMENT=local"
+        );
+        assert_eq!(
+            providers(&[local, (Setting::MarketData, "live")])
+                .market
+                .unwrap_err()
+                .to_string(),
+            "MARKET_DATA must be mock or unset"
+        );
+        assert_eq!(
+            providers(&[local, (Setting::MarketData, "")]).market,
             Ok(None)
         );
+        let alone = providers(&[local, (Setting::Assistant, Provider::MOCK)]);
+        assert_eq!(alone.market, Ok(None));
+        assert_eq!(
+            alone.assistant.unwrap_err().to_string(),
+            "ASSISTANT needs MARKET_DATA"
+        );
+        assert_eq!(providers(&[]).assistant, Ok(None));
     }
 
     #[test]
@@ -236,16 +399,45 @@ mod tests {
         let log = |environment: &'static str| {
             config(&[
                 SECRET,
-                (Setting::EmailDelivery, "log"),
+                (Setting::EmailDelivery, EmailDelivery::LOG),
                 (Setting::Environment, environment),
             ])
         };
         assert_eq!(
-            log("local").map(|config| config.delivery),
+            log(LOCAL_ENVIRONMENT).map(|config| config.delivery),
             Ok(EmailDelivery::Log)
         );
         assert!(log("production").is_err());
-        assert!(config(&[SECRET, (Setting::EmailDelivery, "log")]).is_err());
-        assert!(config(&[SECRET]).is_err());
+        assert!(config(&[SECRET, (Setting::EmailDelivery, EmailDelivery::LOG)]).is_err());
+        assert_eq!(
+            config(&[SECRET]).unwrap_err().to_string(),
+            "EMAIL_DELIVERY must be resend or log"
+        );
+    }
+
+    /// The dev runner starts the API with exactly these settings and a random secret.
+    #[test]
+    fn local_settings_configure_every_domain() {
+        let mut settings = LOCAL_SETTINGS.to_vec();
+        settings.push(SECRET);
+        assert_eq!(config(&settings).unwrap().delivery, EmailDelivery::Log);
+        let providers = Providers::from_settings(reader(&settings));
+        assert_eq!(providers.market, Ok(Some(Provider::Mock)));
+        assert_eq!(providers.assistant, Ok(Some(Provider::Mock)));
+    }
+
+    #[test]
+    fn the_manifest_lists_every_setting_once() {
+        let manifest = manifest();
+        let listed: Vec<&str> = ["variables", "secrets"]
+            .iter()
+            .flat_map(|kind| manifest[kind].as_array().unwrap())
+            .map(|name| name.as_str().unwrap())
+            .collect();
+        assert_eq!(listed.len(), Setting::ALL.len());
+        for setting in Setting::ALL {
+            assert!(listed.contains(&setting.name()), "{}", setting.name());
+        }
+        assert_eq!(manifest["local"]["MARKET_DATA"], Provider::MOCK);
     }
 }

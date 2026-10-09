@@ -22,7 +22,7 @@ use crate::{
         credentials::{ClientDigest, CodeDigest, EmailAddress, TokenDigest},
     },
     clock::{Clock, SystemClock, Timer, Timestamp},
-    config::{Config, EmailDelivery, Provider, Setting},
+    config::{Config, ConfigError, DATABASE_BINDING, EmailDelivery, Provider, Providers, Setting},
     mail::{Email, LogMailer, MailError, Mailer, resend_payload},
     market::MarketData,
     mock::{assistant::MockAssistant, market::MockMarket},
@@ -34,8 +34,6 @@ use crate::{
     telemetry,
 };
 
-/// D1 binding declared in `wrangler.jsonc`.
-const DATABASE_BINDING: &str = "DB";
 const RESEND_URL: &str = "https://api.resend.com/emails";
 const RESEND_TIMEOUT: Duration = Duration::from_secs(8);
 
@@ -46,7 +44,7 @@ async fn fetch(
     _context: Context,
 ) -> worker::Result<axum::http::Response<axum::body::Body>> {
     telemetry::init_worker();
-    Ok(router(state(&env)).call(request).await?)
+    Ok(app(&env).call(request).await?)
 }
 
 #[event(scheduled)]
@@ -57,67 +55,60 @@ async fn scheduled(_event: ScheduledEvent, env: Env, _context: ScheduleContext) 
             Ok(()) => tracing::info!("stale_auth_rows_deleted"),
             Err(_) => tracing::error!("stale_auth_cleanup_failed"),
         },
-        Err(reason) => tracing::error!(reason, "api_unconfigured"),
+        Err(error) => tracing::error!(reason = %error, "api_unconfigured"),
     }
 }
 
 thread_local! {
     /// Settings and bindings are fixed for a deployment version, and changing a secret or
     /// variable starts a new version in new isolates, so each isolate builds its state once.
-    static SERVICES: OnceCell<Result<Arc<Services>, &'static str>> = const { OnceCell::new() };
-    static STATE: OnceCell<AppState> = const { OnceCell::new() };
+    static SERVICES: OnceCell<Result<Arc<Services>, ConfigError>> = const { OnceCell::new() };
+    static APP: OnceCell<axum::Router> = const { OnceCell::new() };
 }
 
-fn services(env: &Env) -> Result<Arc<Services>, &'static str> {
+fn services(env: &Env) -> Result<Arc<Services>, ConfigError> {
     SERVICES.with(|cell| {
         cell.get_or_init(|| services_from(env).map(Arc::new))
             .clone()
     })
 }
 
-/// The router state: auth services and each configured provider. A domain that fails to
+/// The router over auth services and each configured provider. A domain that fails to
 /// configure is logged once (naming the setting, never its value) and answers 503.
-fn state(env: &Env) -> AppState {
-    STATE.with(|cell| cell.get_or_init(|| state_from(env)).clone())
+fn app(env: &Env) -> axum::Router {
+    APP.with(|cell| cell.get_or_init(|| router(state_from(env))).clone())
 }
 
 fn state_from(env: &Env) -> AppState {
     let mut state = match services(env) {
         Ok(services) => AppState::ready(services),
-        Err(reason) => {
-            tracing::error!(reason, "api_unconfigured");
+        Err(error) => {
+            tracing::error!(reason = %error, "api_unconfigured");
             AppState::unconfigured()
         }
     };
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let timer: Arc<dyn Timer> = Arc::new(WorkerTimer);
-    let read = |setting| setting_value(env, setting);
-    let market: Option<Arc<dyn MarketData>> =
-        match Provider::from_settings(read, Setting::MarketData) {
-            Ok(Some(Provider::Mock)) => {
-                Some(Arc::new(MockMarket::new(clock.clone(), timer.clone())))
-            }
-            Ok(None) => None,
-            Err(error) => {
-                tracing::error!(reason = error.0, "market_data_unconfigured");
-                None
-            }
-        };
-    if let Some(market) = &market {
-        state = state.with_market(market.clone());
-    }
-    match (Provider::from_settings(read, Setting::Assistant), market) {
+    let providers = Providers::from_settings(|setting| setting_value(env, setting));
+    let market: Option<Arc<dyn MarketData>> = match providers.market {
+        Ok(Some(Provider::Mock)) => Some(Arc::new(MockMarket::new(clock.clone(), timer.clone()))),
+        Ok(None) => None,
+        Err(error) => {
+            tracing::error!(reason = %error, "market_data_unconfigured");
+            None
+        }
+    };
+    match (providers.assistant, &market) {
         (Ok(Some(Provider::Mock)), Some(market)) => {
-            state = state.with_assistant(Arc::new(MockAssistant::new(market, clock, timer)));
+            state =
+                state.with_assistant(Arc::new(MockAssistant::new(market.clone(), clock, timer)));
         }
-        (Ok(Some(Provider::Mock)), None) => {
-            tracing::error!(
-                reason = "ASSISTANT needs MARKET_DATA for evidence",
-                "assistant_unconfigured"
-            );
-        }
-        (Ok(None), _) => {}
-        (Err(error), _) => tracing::error!(reason = error.0, "assistant_unconfigured"),
+        (Err(error), _) => tracing::error!(reason = %error, "assistant_unconfigured"),
+        // Unset; `Providers` already refused an assistant without market data.
+        (Ok(_), _) => {}
+    }
+    if let Some(market) = market {
+        state = state.with_market(market);
     }
     state
 }
@@ -140,12 +131,11 @@ impl Timer for WorkerTimer {
     }
 }
 
-fn services_from(env: &Env) -> Result<Services, &'static str> {
-    let config =
-        Config::from_settings(|setting| setting_value(env, setting)).map_err(|error| error.0)?;
+fn services_from(env: &Env) -> Result<Services, ConfigError> {
+    let config = Config::from_settings(|setting| setting_value(env, setting))?;
     let database = env
         .d1(DATABASE_BINDING)
-        .map_err(|_| "D1 binding DB is missing")?;
+        .map_err(|_| ConfigError::Binding(DATABASE_BINDING))?;
     let mailer: Arc<dyn Mailer> = match config.delivery {
         EmailDelivery::Resend { api_key, from } => Arc::new(ResendMailer { api_key, from }),
         EmailDelivery::Log => Arc::new(LogMailer),

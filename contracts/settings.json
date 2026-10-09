@@ -1,0 +1,22 @@
+{
+  "auth_secret_min_bytes": 32,
+  "database_binding": "DB",
+  "local": {
+    "ASSISTANT": "mock",
+    "DEXERA_ENVIRONMENT": "local",
+    "EMAIL_DELIVERY": "log",
+    "MARKET_DATA": "mock"
+  },
+  "resend_api_key_prefix": "re_",
+  "secrets": [
+    "AUTH_SECRET",
+    "RESEND_API_KEY"
+  ],
+  "variables": [
+    "DEXERA_ENVIRONMENT",
+    "EMAIL_DELIVERY",
+    "EMAIL_FROM",
+    "MARKET_DATA",
+    "ASSISTANT"
+  ]
+}

@@ -159,9 +159,7 @@ impl TestApp {
         };
         (status, json)
     }
-}
 
-impl TestApp {
     /// Signs a new account in and returns its session token.
     pub async fn sign_in(&self, email: &str) -> String {
         let (status, _) = self
@@ -177,9 +175,7 @@ impl TestApp {
         assert_eq!(status, 201);
         body["token"].as_str().unwrap().to_owned()
     }
-}
 
-impl TestApp {
     /// One signed-in session per app, for routes that only need any account.
     pub async fn session_token(&self) -> String {
         if let Some(token) = self.session.lock().unwrap().clone() {

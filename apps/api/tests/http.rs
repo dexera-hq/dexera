@@ -56,6 +56,32 @@ async fn readiness_fails_without_configuration_or_database() {
     assert_eq!(liveness.status(), StatusCode::OK);
 }
 
+/// The router and the document come from one route list; this proves the router serves every
+/// documented operation and no undocumented method on its path.
+#[tokio::test]
+async fn the_router_serves_every_documented_operation() {
+    let document = serde_json::to_value(dexera_api::openapi()).unwrap();
+    for (path, item) in document["paths"].as_object().unwrap() {
+        for method in ["get", "post", "put", "patch", "delete"] {
+            let response = router(AppState::unconfigured())
+                .oneshot(
+                    Request::builder()
+                        .method(method.to_uppercase().as_str())
+                        .uri(path)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let served = !matches!(
+                response.status(),
+                StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED
+            );
+            assert_eq!(served, item.get(method).is_some(), "{method} {path}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn an_unknown_route_returns_404_with_a_request_id() {
     let response = router(AppState::unconfigured())
@@ -117,14 +143,19 @@ async fn untrusted_or_duplicate_request_ids_are_replaced() {
 }
 
 #[test]
-fn the_committed_contract_matches_the_rust_api() {
-    let generated = serde_json::to_value(dexera_api::openapi()).unwrap();
-    let committed: Value =
-        serde_json::from_str(include_str!("../../../contracts/openapi.json")).unwrap();
-    assert_eq!(
-        generated, committed,
-        "Run pnpm contracts:generate and commit the generated changes"
-    );
+fn the_committed_contracts_match_the_rust_api() {
+    let generated = serde_json::to_value(dexera_api::contracts()).unwrap();
+    let committed = [
+        ("openapi", include_str!("../../../contracts/openapi.json")),
+        ("settings", include_str!("../../../contracts/settings.json")),
+    ];
+    for (name, text) in committed {
+        let committed: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(
+            generated[name], committed,
+            "Run pnpm contracts:generate and commit the generated changes"
+        );
+    }
 }
 
 #[test]
@@ -133,4 +164,6 @@ fn the_contract_documents_the_client_header_the_api_reads() {
     let parameters = &document["paths"]["/v1/auth/email-codes"]["post"]["parameters"];
     assert_eq!(parameters[0]["in"], "header");
     assert_eq!(parameters[0]["name"], dexera_api::auth::CLIENT_HEADER);
+    let headers = &document["paths"]["/healthz"]["get"]["responses"]["200"]["headers"];
+    assert!(headers.get(REQUEST_ID_HEADER).is_some(), "{headers}");
 }

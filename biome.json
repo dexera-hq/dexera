@@ -10,7 +10,7 @@
     "includes": [
       "**",
       "!!**/generated",
-      "!!contracts/openapi.json",
+      "!!contracts",
       "!!pnpm-lock.yaml",
       "!!apps/web/next-env.d.ts",
       "!!.claude/skills",

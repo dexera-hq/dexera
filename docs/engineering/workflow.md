@@ -16,7 +16,8 @@ pinned version or install it so the pin wins.
 
 `pnpm dev` starts the API Worker in `wrangler dev` and Next on loopback. It applies D1
 migrations to a local database in `apps/api/.wrangler/state`, writes a fresh random
-`AUTH_SECRET` and sets `EMAIL_DELIVERY=log`, so sign-in codes are logged instead of emailed. The
+`AUTH_SECRET` and the API's local settings from `contracts/settings.json` (`EMAIL_DELIVERY=log`
+and the mock providers), so sign-in codes are logged instead of emailed. The
 first start compiles the Rust Worker to wasm and can take a few minutes.
 
 Ports are derived from the canonical checkout path. The runner rejects occupied or invalid ports

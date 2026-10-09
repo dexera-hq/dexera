@@ -1,6 +1,6 @@
 "use client";
 
-import type { Candle, InstrumentId, Interval, MarketEvent, Ticker } from "@dexera/api-client";
+import type { Candle, InstrumentId, Interval, MarketUpdate, Ticker } from "@dexera/api-client";
 import {
   type RefObject,
   useCallback,
@@ -11,7 +11,8 @@ import {
 } from "react";
 import type { ChartBar, TradingChartHandle } from "@/components/trading-chart/trading-chart";
 import { goToLogin } from "@/lib/login";
-import { fetchCandles, marketEvents, RequestFailed } from "./api";
+import { failureMessage, isSignedOut, RequestFailed } from "@/lib/web-client";
+import { fetchCandles, marketEvents } from "./api";
 
 /** Candles loaded first, and per page when scrolling back. */
 const PAGE = 300;
@@ -72,10 +73,7 @@ export function useTicker(feed: TickerFeed): Ticker | null {
  * event. They can when nothing closed in between: the event updates the last stored candle, or
  * closes it and starts the next.
  */
-export function continuesFrom(
-  last: ChartBar | undefined,
-  event: Extract<MarketEvent, { type: "update" }>,
-): boolean {
+export function continuesFrom(last: ChartBar | undefined, event: MarketUpdate): boolean {
   if (!last) return false;
   const candle = event.candle.time_ms / 1000;
   if (candle === last.time) return true;
@@ -181,11 +179,11 @@ export function useMarket(
         publish();
         setStatus({ kind: "ready" });
       } catch (error) {
-        if (error instanceof RequestFailed && error.status === 401) return goToLogin();
+        if (isSignedOut(error)) return goToLogin();
         if (!signal.aborted) {
           setStatus({
             kind: "error",
-            message: error instanceof RequestFailed ? error.message : "Market data could not load.",
+            message: failureMessage(error, "Market data could not load."),
           });
         }
         return;
@@ -210,7 +208,7 @@ export function useMarket(
         } catch (error) {
           if (signal.aborted) return;
           // The session ended: sign in again and come back.
-          if (error instanceof RequestFailed && error.status === 401) return goToLogin();
+          if (isSignedOut(error)) return goToLogin();
           // A 4xx will not fix itself by retrying (for example, an unknown instrument).
           if (error instanceof RequestFailed && error.status >= 400 && error.status < 500) {
             setStatus({ kind: "error", message: error.message });
@@ -235,7 +233,7 @@ export function useMarket(
     if (page.loading || page.exhausted || !oldest || !page.signal || page.signal.aborted) return;
     page.loading = true;
     const signal = page.signal;
-    fetchCandles({ instrument, interval, limit: PAGE, beforeMs: oldest.time * 1000 }, signal)
+    fetchCandles({ instrument, interval, limit: PAGE, before_ms: oldest.time * 1000 }, signal)
       .then((series) => {
         if (signal.aborted) return;
         const first = store.current[0];

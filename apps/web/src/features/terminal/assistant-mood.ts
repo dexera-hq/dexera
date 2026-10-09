@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { BloubState, ExpressionId } from "@/components/bloub/bloub-avatar";
-import type { Reply } from "./use-assistant";
+import type { Reply } from "./reply";
 
 /** What the assistant's avatar shows: an animation state and, at rest, an expression. */
 export type Mood = { state: BloubState; expression: ExpressionId };

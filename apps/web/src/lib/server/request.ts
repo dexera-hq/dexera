@@ -1,11 +1,12 @@
-import { forbidden, invalidRequest, unavailableResponse } from "./responses";
+import { API_LIMITS } from "@dexera/api-client";
+import { type Domain, forbidden, invalidRequest, unavailableResponse } from "./responses";
 
-/** Auth bodies hold an address and a code; larger bodies pass their own limit. */
-const MAX_BODY_BYTES = 2048;
+type Handler = (request: Request) => Promise<Response>;
 
 /**
- * Rejects cross-site state changes. Browsers always send Origin on POST and DELETE; it must
- * name the host the browser connected to (the Host header, not Next's internal request URL).
+ * True when a state-changing request comes from this site. Browsers always send Origin on
+ * POST and DELETE; it must name the host the browser connected to (the Host header, not
+ * Next's internal request URL).
  */
 export function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
@@ -23,7 +24,27 @@ export function clientAddress(request: Request): string | undefined {
   return request.headers.get("cf-connecting-ip")?.trim() || undefined;
 }
 
-/** Reads a small JSON body that satisfies `guard`, or returns undefined. */
+/**
+ * Wraps a route handler. Any thrown failure (API unreachable, contract violation) becomes a
+ * logged, user-safe 503 in the domain's words; a failure because the visitor left is not an
+ * outage and goes unlogged. State-changing routes set `sameOrigin`, which refuses cross-site
+ * requests first.
+ */
+export function apiRoute(
+  { event, domain, sameOrigin = false }: { event: string; domain: Domain; sameOrigin?: boolean },
+  handler: Handler,
+): Handler {
+  return async (request) => {
+    if (sameOrigin && !isSameOrigin(request)) return forbidden();
+    try {
+      return await handler(request);
+    } catch {
+      return unavailableResponse(domain, request.signal.aborted ? undefined : event);
+    }
+  };
+}
+
+/** Reads a JSON body of at most `maxBytes` that satisfies `guard`, or returns undefined. */
 async function readJson<T>(
   request: Request,
   guard: (value: unknown) => value is T,
@@ -44,30 +65,14 @@ async function readJson<T>(
 }
 
 /**
- * Wraps a state-changing route: refuses cross-site requests and turns any thrown failure
- * (API unreachable, contract violation) into a logged, user-safe 503.
+ * Runs `handler` with a JSON body that satisfies `guard`, or answers 400. Bodies are bounded
+ * like the API's: its default limit unless the route passes its own.
  */
-export function sameOriginRoute(
-  event: string,
-  handler: (request: Request) => Promise<Response>,
-  unavailable?: string,
-): (request: Request) => Promise<Response> {
-  return async (request) => {
-    if (!isSameOrigin(request)) return forbidden();
-    try {
-      return await handler(request);
-    } catch {
-      return unavailableResponse(event, unavailable);
-    }
-  };
-}
-
-/** Runs `handler` with a small JSON body that satisfies `guard`, or answers 400. */
 export async function withJson<T>(
   request: Request,
   guard: (value: unknown) => value is T,
   handler: (body: T) => Promise<Response>,
-  maxBytes = MAX_BODY_BYTES,
+  maxBytes: number = API_LIMITS.body_bytes,
 ): Promise<Response> {
   const body = await readJson(request, guard, maxBytes);
   return body === undefined ? invalidRequest() : handler(body);

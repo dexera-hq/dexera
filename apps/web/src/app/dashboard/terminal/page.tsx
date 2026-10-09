@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Terminal } from "@/features/terminal/terminal";
+import { displayName } from "@/lib/account";
+import { ROUTES } from "@/lib/routes";
 import { requireAccount } from "@/lib/server/account";
 import { instrumentCatalog } from "@/lib/server/market";
 
@@ -25,12 +27,12 @@ export default async function TerminalRoute({
   if (interval) query.set("interval", interval);
   // The API authorizes the catalog itself, so it loads alongside the session check.
   const [account, catalog] = await Promise.all([
-    requireAccount(`/dashboard/terminal${query.size ? `?${query}` : ""}`),
+    requireAccount(`${ROUTES.terminal}${query.size ? `?${query}` : ""}`),
     instrumentCatalog(),
   ]);
   return (
     <Terminal
-      account={{ name: account.email.split("@")[0] ?? account.email }}
+      account={{ name: displayName(account.email) }}
       catalog={catalog}
       initialInstrument={instrument}
       initialInterval={interval}

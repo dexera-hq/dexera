@@ -1,5 +1,6 @@
 import { isSessionToken, type SessionToken } from "@dexera/api-client";
 import { cookies } from "next/headers";
+import { unauthenticated } from "./responses";
 
 /**
  * The session token lives only in this HttpOnly cookie. The `__Host-` prefix requires
@@ -19,6 +20,14 @@ const attributes = {
 export async function sessionToken(): Promise<SessionToken | undefined> {
   const value = (await cookies()).get(SESSION_COOKIE)?.value;
   return isSessionToken(value) ? value : undefined;
+}
+
+/** Runs `handler` with the request's session token, or answers 401 when there is none. */
+export async function withSession(
+  handler: (token: SessionToken) => Promise<Response>,
+): Promise<Response> {
+  const token = await sessionToken();
+  return token ? handler(token) : unauthenticated();
 }
 
 export function sessionCookie(token: SessionToken, expiresAtMs: number) {

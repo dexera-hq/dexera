@@ -1,6 +1,6 @@
 "use client";
 
-import type { Instrument, InstrumentList } from "@dexera/api-client";
+import { API_ERRORS, type Instrument, type InstrumentList } from "@dexera/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
@@ -8,7 +8,8 @@ import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
 import { TradingChart, type TradingChartHandle } from "@/components/trading-chart/trading-chart";
 import { SITE } from "@/lib/site";
-import { fetchInstruments, RequestFailed } from "./api";
+import { failureMessage } from "@/lib/web-client";
+import { fetchInstruments } from "./api";
 import { AssistantChat } from "./assistant-chat";
 import { DEFAULT_INTERVAL, isTerminalInterval, marketName, type TerminalInterval } from "./format";
 import { MarketHeader } from "./market-header";
@@ -162,17 +163,14 @@ function Shell({ children }: { children: React.ReactNode }) {
 function CatalogUnavailable({ onLoaded }: { onLoaded: (catalog: InstrumentList) => void }) {
   const [state, setState] = useState<{ loading: boolean; message: string }>({
     loading: false,
-    message: "Market data is unavailable right now. Try again later.",
+    message: API_ERRORS.market_data_unavailable.error.message,
   });
   const retry = async () => {
     setState((current) => ({ ...current, loading: true }));
     try {
       onLoaded(await fetchInstruments());
     } catch (error) {
-      setState({
-        loading: false,
-        message: error instanceof RequestFailed ? error.message : state.message,
-      });
+      setState({ loading: false, message: failureMessage(error, state.message) });
     }
   };
   return (

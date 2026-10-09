@@ -23,7 +23,8 @@ use crate::{
 
 /// History starts here (2024-01-01T00:00:00Z), so paging back ends.
 pub const LISTED_AT_SECONDS: i64 = 1_704_067_200;
-const DAY_SECONDS: f64 = 86_400.0;
+const HOUR_SECONDS: i64 = 60 * 60;
+const DAY_SECONDS: i64 = 24 * HOUR_SECONDS;
 const OCTAVE_PERIODS: [f64; 10] = [
     20.0,
     80.0,
@@ -39,177 +40,189 @@ const OCTAVE_PERIODS: [f64; 10] = [
 const SAMPLES_PER_CANDLE: i64 = 60;
 const TICKER_SAMPLE_SECONDS: i64 = 60;
 
-struct Profile {
-    id: &'static str,
-    base: &'static str,
+/// Every simulated instrument trades on this venue, so nothing mistakes it for a real one.
+pub(super) const VENUE: &str = "Simulated";
+/// Every simulated market is quoted in this stablecoin.
+pub(super) const QUOTE: &str = "USDC";
+
+/// An asset the simulation prices, whatever market trades it.
+struct Asset {
+    symbol: &'static str,
     name: &'static str,
-    quote: &'static str,
+    /// Typical daily move of log price.
+    daily_volatility: f64,
+}
+
+const BTC: Asset = Asset {
+    symbol: "BTC",
+    name: "Bitcoin",
+    daily_volatility: 0.032,
+};
+const ETH: Asset = Asset {
+    symbol: "ETH",
+    name: "Ethereum",
+    daily_volatility: 0.04,
+};
+const SOL: Asset = Asset {
+    symbol: "SOL",
+    name: "Solana",
+    daily_volatility: 0.055,
+};
+const HYPE: Asset = Asset {
+    symbol: "HYPE",
+    name: "Hyperliquid",
+    daily_volatility: 0.07,
+};
+const XRP: Asset = Asset {
+    symbol: "XRP",
+    name: "XRP",
+    daily_volatility: 0.05,
+};
+const DOGE: Asset = Asset {
+    symbol: "DOGE",
+    name: "Dogecoin",
+    daily_volatility: 0.065,
+};
+const LINK: Asset = Asset {
+    symbol: "LINK",
+    name: "Chainlink",
+    daily_volatility: 0.055,
+};
+const AVAX: Asset = Asset {
+    symbol: "AVAX",
+    name: "Avalanche",
+    daily_volatility: 0.06,
+};
+const SUI: Asset = Asset {
+    symbol: "SUI",
+    name: "Sui",
+    daily_volatility: 0.07,
+};
+const ARB: Asset = Asset {
+    symbol: "ARB",
+    name: "Arbitrum",
+    daily_volatility: 0.065,
+};
+
+/// One simulated market of an asset.
+struct Profile {
+    asset: Asset,
     kind: InstrumentKind,
     price_decimals: u8,
     /// Price around which the simulation wanders.
     price: f64,
-    /// Typical daily move of log price.
-    daily_volatility: f64,
     /// Mean traded volume per second, in the base asset.
     volume_per_second: f64,
 }
 
-/// Every simulated instrument trades on this venue, so nothing mistakes it for a real one.
-const VENUE: &str = "Simulated";
+impl Profile {
+    fn id(&self) -> InstrumentId {
+        // Asset symbols are constants covered by a test.
+        InstrumentId::of(self.asset.symbol, QUOTE, self.kind).unwrap_or_else(|| unreachable!())
+    }
+
+    fn is(&self, id: &InstrumentId) -> bool {
+        id.is(self.asset.symbol, QUOTE, self.kind)
+    }
+}
 
 const PROFILES: [Profile; 14] = [
     Profile {
-        id: "BTC-PERP",
-        base: "BTC",
-        name: "Bitcoin",
-        quote: "USDC",
+        asset: BTC,
         kind: InstrumentKind::Perpetual,
         price_decimals: 1,
         price: 97_500.0,
-        daily_volatility: 0.032,
         volume_per_second: 0.9,
     },
     Profile {
-        id: "ETH-PERP",
-        base: "ETH",
-        name: "Ethereum",
-        quote: "USDC",
+        asset: ETH,
         kind: InstrumentKind::Perpetual,
         price_decimals: 2,
         price: 3_450.0,
-        daily_volatility: 0.04,
         volume_per_second: 11.0,
     },
     Profile {
-        id: "SOL-PERP",
-        base: "SOL",
-        name: "Solana",
-        quote: "USDC",
+        asset: SOL,
         kind: InstrumentKind::Perpetual,
         price_decimals: 3,
         price: 182.0,
-        daily_volatility: 0.055,
         volume_per_second: 150.0,
     },
     Profile {
-        id: "HYPE-PERP",
-        base: "HYPE",
-        name: "Hyperliquid",
-        quote: "USDC",
+        asset: HYPE,
         kind: InstrumentKind::Perpetual,
         price_decimals: 3,
         price: 41.2,
-        daily_volatility: 0.07,
         volume_per_second: 480.0,
     },
     Profile {
-        id: "XRP-PERP",
-        base: "XRP",
-        name: "XRP",
-        quote: "USDC",
+        asset: XRP,
         kind: InstrumentKind::Perpetual,
         price_decimals: 4,
         price: 2.31,
-        daily_volatility: 0.05,
         volume_per_second: 9_000.0,
     },
     Profile {
-        id: "DOGE-PERP",
-        base: "DOGE",
-        name: "Dogecoin",
-        quote: "USDC",
+        asset: DOGE,
         kind: InstrumentKind::Perpetual,
         price_decimals: 5,
         price: 0.3812,
-        daily_volatility: 0.065,
         volume_per_second: 60_000.0,
     },
     Profile {
-        id: "LINK-PERP",
-        base: "LINK",
-        name: "Chainlink",
-        quote: "USDC",
+        asset: LINK,
         kind: InstrumentKind::Perpetual,
         price_decimals: 3,
         price: 22.4,
-        daily_volatility: 0.055,
         volume_per_second: 700.0,
     },
     Profile {
-        id: "AVAX-PERP",
-        base: "AVAX",
-        name: "Avalanche",
-        quote: "USDC",
+        asset: AVAX,
         kind: InstrumentKind::Perpetual,
         price_decimals: 3,
         price: 38.6,
-        daily_volatility: 0.06,
         volume_per_second: 420.0,
     },
     Profile {
-        id: "SUI-PERP",
-        base: "SUI",
-        name: "Sui",
-        quote: "USDC",
+        asset: SUI,
         kind: InstrumentKind::Perpetual,
         price_decimals: 4,
         price: 4.12,
-        daily_volatility: 0.07,
         volume_per_second: 3_800.0,
     },
     Profile {
-        id: "ARB-PERP",
-        base: "ARB",
-        name: "Arbitrum",
-        quote: "USDC",
+        asset: ARB,
         kind: InstrumentKind::Perpetual,
         price_decimals: 4,
         price: 0.812,
-        daily_volatility: 0.065,
         volume_per_second: 12_000.0,
     },
     Profile {
-        id: "BTC-USDC",
-        base: "BTC",
-        name: "Bitcoin",
-        quote: "USDC",
+        asset: BTC,
         kind: InstrumentKind::Spot,
         price_decimals: 2,
         price: 97_480.0,
-        daily_volatility: 0.032,
         volume_per_second: 0.12,
     },
     Profile {
-        id: "ETH-USDC",
-        base: "ETH",
-        name: "Ethereum",
-        quote: "USDC",
+        asset: ETH,
         kind: InstrumentKind::Spot,
         price_decimals: 2,
         price: 3_448.0,
-        daily_volatility: 0.04,
         volume_per_second: 1.6,
     },
     Profile {
-        id: "SOL-USDC",
-        base: "SOL",
-        name: "Solana",
-        quote: "USDC",
+        asset: SOL,
         kind: InstrumentKind::Spot,
         price_decimals: 3,
         price: 181.9,
-        daily_volatility: 0.055,
         volume_per_second: 24.0,
     },
     Profile {
-        id: "HYPE-USDC",
-        base: "HYPE",
-        name: "Hyperliquid",
-        quote: "USDC",
+        asset: HYPE,
         kind: InstrumentKind::Spot,
         price_decimals: 3,
         price: 41.18,
-        daily_volatility: 0.07,
         volume_per_second: 90.0,
     },
 ];
@@ -225,20 +238,19 @@ impl Series {
     fn find(id: &InstrumentId) -> Option<Self> {
         PROFILES
             .iter()
-            .find(|profile| profile.id == id.as_str())
+            .find(|profile| profile.is(id))
             .map(|profile| Self {
                 profile,
-                seed: seed(profile.id),
+                seed: seed(id.as_str()),
             })
     }
 
     fn instrument(profile: &Profile) -> Instrument {
         Instrument {
-            // Profile ids are constants covered by a test.
-            id: InstrumentId::parse(profile.id).unwrap_or_else(|| unreachable!()),
-            base: profile.base.to_owned(),
-            name: profile.name.to_owned(),
-            quote: profile.quote.to_owned(),
+            id: profile.id(),
+            base: profile.asset.symbol.to_owned(),
+            name: profile.asset.name.to_owned(),
+            quote: QUOTE.to_owned(),
             kind: profile.kind,
             price_decimals: profile.price_decimals,
             venue: VENUE.to_owned(),
@@ -248,15 +260,16 @@ impl Series {
     /// Unrounded price at a whole second.
     fn price(self, second: i64) -> f64 {
         let time = second as f64;
-        let volatility = self.profile.daily_volatility;
+        let day = DAY_SECONDS as f64;
+        let volatility = self.profile.asset.daily_volatility;
         let mut log_offset = 0.0;
         for (octave, period) in OCTAVE_PERIODS.iter().enumerate() {
             let octave_seed = self.seed.wrapping_add((octave as u64 + 1) << 56);
             let phase = unit(octave_seed, -1);
-            let amplitude = volatility * (period / DAY_SECONDS).sqrt();
+            let amplitude = volatility * (period / day).sqrt();
             log_offset += amplitude * value_noise(octave_seed, time / period + phase);
         }
-        log_offset += 0.5 * volatility * (1.0 / DAY_SECONDS).sqrt() * signed(!self.seed, second);
+        log_offset += 0.5 * volatility * (1.0 / day).sqrt() * signed(!self.seed, second);
         self.profile.price * log_offset.exp()
     }
 
@@ -268,8 +281,7 @@ impl Series {
     /// Traded volume between `start` and `end` seconds of the candle that opens at `start`.
     fn volume(self, start: i64, width: i64, end: i64) -> f64 {
         let activity = 0.45 + 1.1 * unit(self.seed ^ width as u64, start / width);
-        let volume = self.profile.volume_per_second * (end - start) as f64 * activity;
-        (volume * 1_000.0).round() / 1_000.0
+        round_volume(self.profile.volume_per_second * (end - start) as f64 * activity)
     }
 
     /// The candle opening at `start`, as of `now` (both in seconds).
@@ -298,8 +310,7 @@ impl Series {
     }
 
     fn ticker(self, now: i64) -> Ticker {
-        let day = DAY_SECONDS as i64;
-        let start = now - day;
+        let start = now - DAY_SECONDS;
         let last = self.price(now);
         let (mut high, mut low) = (last, last);
         let mut second = start;
@@ -309,17 +320,16 @@ impl Series {
             low = low.min(price);
             second += TICKER_SAMPLE_SECONDS;
         }
-        let hour = 3_600;
-        let first_hour = start.div_euclid(hour) * hour;
-        let volume_24h = (0..=24)
+        let first_hour = candle_start(start, HOUR_SECONDS);
+        let volume_24h = (0..=DAY_SECONDS / HOUR_SECONDS)
             .map(|index| {
-                let open = first_hour + index * hour;
+                let open = first_hour + index * HOUR_SECONDS;
                 let from = open.max(start);
-                let to = (open + hour).min(now + 1);
+                let to = (open + HOUR_SECONDS).min(now + 1);
                 if to <= from {
                     0.0
                 } else {
-                    self.volume(open, hour, open + (to - from))
+                    self.volume(open, HOUR_SECONDS, open + (to - from))
                 }
             })
             .sum::<f64>();
@@ -329,9 +339,14 @@ impl Series {
             open_24h: self.round(self.price(start)),
             high_24h: self.round(high),
             low_24h: self.round(low),
-            volume_24h: (volume_24h * 1_000.0).round() / 1_000.0,
+            volume_24h: round_volume(volume_24h),
         }
     }
+}
+
+/// Volumes keep three decimals of the base asset.
+fn round_volume(volume: f64) -> f64 {
+    (volume * 1_000.0).round() / 1_000.0
 }
 
 fn seconds(time: Timestamp) -> i64 {
@@ -343,7 +358,7 @@ fn candle_start(second: i64, width: i64) -> i64 {
     second.div_euclid(width) * width
 }
 
-/// Simulated market data for six spot and perpetual instruments.
+/// Simulated market data for the spot and perpetual markets in `PROFILES`.
 pub struct MockMarket {
     clock: Arc<dyn Clock>,
     timer: Arc<dyn Timer>,
@@ -451,17 +466,22 @@ mod tests {
     const NOW: i64 = 1_800_000_000;
 
     #[test]
-    fn every_profile_has_a_valid_id() {
-        for profile in &PROFILES {
-            assert_eq!(Series::instrument(profile).id.as_str(), profile.id);
+    fn every_profile_has_a_distinct_valid_id() {
+        let ids: Vec<InstrumentId> = PROFILES.iter().map(Profile::id).collect();
+        for (index, id) in ids.iter().enumerate() {
+            assert!(!ids[..index].contains(id), "{id}");
+            assert_eq!(
+                Series::find(id).map(|series| series.profile.id()),
+                Some(id.clone())
+            );
         }
     }
 
     #[test]
     fn candles_are_consistent_and_rounded_to_the_tick() {
         for profile in &PROFILES {
-            let series = series(profile.id);
-            for width in [60, 3_600, 86_400] {
+            let series = series(profile.id().as_str());
+            for width in [60, HOUR_SECONDS, DAY_SECONDS] {
                 for index in 0..50 {
                     let candle =
                         series.candle(candle_start(NOW, width) - index * width, width, NOW);
@@ -479,10 +499,14 @@ mod tests {
         let btc = series("BTC-PERP");
         let mut daily_moves = Vec::new();
         for day in 0..365 {
-            let start = NOW - day * 86_400;
+            let start = NOW - day * DAY_SECONDS;
             let ratio = btc.price(start) / btc.profile.price;
             assert!((0.4..2.5).contains(&ratio), "price ratio {ratio}");
-            daily_moves.push((btc.price(start) / btc.price(start - 86_400)).ln().abs());
+            daily_moves.push(
+                (btc.price(start) / btc.price(start - DAY_SECONDS))
+                    .ln()
+                    .abs(),
+            );
         }
         let mean = daily_moves.iter().sum::<f64>() / daily_moves.len() as f64;
         assert!((0.003..0.08).contains(&mean), "mean daily move {mean}");

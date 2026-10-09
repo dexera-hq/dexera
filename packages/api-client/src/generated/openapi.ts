@@ -151,6 +151,8 @@ export interface components {
         Account: {
             email: components["schemas"]["EmailAddress"];
         };
+        /** @enum {string} */
+        ApiService: "dexera-api";
         /**
          * @description Account data the person attaches to a question. The client names the kind only: the API
          *     reads it for the signed-in account, so a request can never attach another account's data.
@@ -160,11 +162,7 @@ export interface components {
         /** @description What the person is looking at when they ask. */
         AssistantContext: {
             instrument: components["schemas"]["InstrumentId"];
-            /**
-             * @description Candle width. Candles open on multiples of the width since the Unix epoch (UTC).
-             * @enum {string}
-             */
-            interval: "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+            interval: components["schemas"]["Interval"];
         };
         /** @description One server-sent event of `POST /v1/assistant/replies`. */
         AssistantEvent: {
@@ -178,8 +176,7 @@ export interface components {
         } | {
             /** Format: int32 */
             id: number;
-            /** @enum {string} */
-            status: "completed" | "failed";
+            status: components["schemas"]["ToolStatus"];
             summary: string;
             /** @enum {string} */
             type: "tool_finished";
@@ -195,17 +192,7 @@ export interface components {
             /** @enum {string} */
             type: "done";
         } | {
-            error: {
-                /** @enum {string} */
-                code: "invalid_request" | "invalid_email" | "invalid_code" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unavailable";
-                /** @description Safe to show to people. */
-                message: string;
-                /**
-                 * Format: int32
-                 * @description Present when the caller should wait before retrying.
-                 */
-                retry_after_seconds?: number | null;
-            };
+            error: components["schemas"]["ErrorBody"];
             /** @enum {string} */
             type: "error";
         };
@@ -235,28 +222,20 @@ export interface components {
             /** @description Oldest first. The last candle may still be forming. */
             candles: components["schemas"]["Candle"][];
             instrument: components["schemas"]["InstrumentId"];
-            /**
-             * @description Candle width. Candles open on multiples of the width since the Unix epoch (UTC).
-             * @enum {string}
-             */
-            interval: "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
-            /**
-             * @description Where market data came from. Every response names it so the interface can say so.
-             * @enum {string}
-             */
-            source: "simulated";
+            interval: components["schemas"]["Interval"];
+            source: components["schemas"]["DataSource"];
         };
         ChatMessage: {
             content: string;
-            /** @enum {string} */
-            role: "user" | "assistant";
+            role: components["schemas"]["ChatRole"];
         };
+        /** @enum {string} */
+        ChatRole: "user" | "assistant";
         /** @description A piece of evidence the reply cites as `[id]`. */
         Citation: {
             /** Format: int32 */
             id: number;
-            /** @enum {string} */
-            kind: "market_data" | "news" | "account";
+            kind: components["schemas"]["EvidenceKind"];
             /** @description When the evidence was published or observed. */
             observed_at_ms: components["schemas"]["Timestamp"];
             /** @description Publisher or dataset. */
@@ -265,6 +244,11 @@ export interface components {
             /** @description The source's page. Only `https` links are sent; the API drops any other. */
             url?: string | null;
         };
+        /**
+         * @description Where market data came from. Every response names it so the interface can say so.
+         * @enum {string}
+         */
+        DataSource: "simulated";
         /** @example name@example.com */
         EmailAddress: string;
         EmailCode: string;
@@ -277,32 +261,35 @@ export interface components {
         EmailCodeRequest: {
             email: components["schemas"]["EmailAddress"];
         };
+        ErrorBody: {
+            code: components["schemas"]["ErrorCode"];
+            /** @description Safe to show to people. */
+            message: string;
+            /**
+             * Format: int32
+             * @description Present when the caller should wait before retrying.
+             */
+            retry_after_seconds?: number | null;
+        };
+        /** @enum {string} */
+        ErrorCode: "invalid_request" | "invalid_email" | "invalid_code" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
-            error: {
-                /** @enum {string} */
-                code: "invalid_request" | "invalid_email" | "invalid_code" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unavailable";
-                /** @description Safe to show to people. */
-                message: string;
-                /**
-                 * Format: int32
-                 * @description Present when the caller should wait before retrying.
-                 */
-                retry_after_seconds?: number | null;
-            };
+            error: components["schemas"]["ErrorBody"];
         };
+        /** @enum {string} */
+        EvidenceKind: "market_data" | "news" | "account";
         HealthResponse: {
-            /** @enum {string} */
-            service: "dexera-api";
-            /** @enum {string} */
-            status: "ok" | "unavailable";
+            service: components["schemas"]["ApiService"];
+            status: components["schemas"]["HealthStatus"];
         };
+        /** @enum {string} */
+        HealthStatus: "ok" | "unavailable";
         Instrument: {
             /** @description Asset being priced, such as `BTC`. */
             base: string;
             id: components["schemas"]["InstrumentId"];
-            /** @enum {string} */
-            kind: "spot" | "perpetual";
+            kind: components["schemas"]["InstrumentKind"];
             /** @description The base asset's name, such as `Bitcoin`. */
             name: string;
             /**
@@ -317,36 +304,35 @@ export interface components {
         };
         /** @example BTC-PERP */
         InstrumentId: string;
+        /** @enum {string} */
+        InstrumentKind: "spot" | "perpetual";
         InstrumentList: {
             instruments: components["schemas"]["Instrument"][];
-            /**
-             * @description Where market data came from. Every response names it so the interface can say so.
-             * @enum {string}
-             */
-            source: "simulated";
+            source: components["schemas"]["DataSource"];
         };
+        /**
+         * @description Candle width. Candles open on multiples of the width since the Unix epoch (UTC).
+         * @enum {string}
+         */
+        Interval: "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
         /** @description One server-sent event of `GET /v1/market/stream`. */
-        MarketEvent: {
+        MarketEvent: (components["schemas"]["MarketUpdate"] & {
+            /** @enum {string} */
+            type: "update";
+        }) | {
+            error: components["schemas"]["ErrorBody"];
+            /** @enum {string} */
+            type: "error";
+        };
+        /**
+         * @description A live update: the forming candle, the candle that just closed (once per interval), and
+         *     the ticker.
+         */
+        MarketUpdate: {
             /** @description The forming candle. Replaces any candle with the same `time_ms`. */
             candle: components["schemas"]["Candle"];
             closed?: components["schemas"]["Candle"] | null;
             ticker: components["schemas"]["Ticker"];
-            /** @enum {string} */
-            type: "update";
-        } | {
-            error: {
-                /** @enum {string} */
-                code: "invalid_request" | "invalid_email" | "invalid_code" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unavailable";
-                /** @description Safe to show to people. */
-                message: string;
-                /**
-                 * Format: int32
-                 * @description Present when the caller should wait before retrying.
-                 */
-                retry_after_seconds?: number | null;
-            };
-            /** @enum {string} */
-            type: "error";
         };
         SessionCreated: {
             account: components["schemas"]["Account"];
@@ -396,12 +382,15 @@ export interface components {
             id: number;
             /** @description What the call does, for people, such as "Reading 48 1h candles". */
             label: string;
-            /**
-             * @description Evidence-gathering tools the assistant can call.
-             * @enum {string}
-             */
-            name: "market_candles" | "market_ticker" | "news_search" | "account_data";
+            name: components["schemas"]["ToolName"];
         };
+        /**
+         * @description Evidence-gathering tools the assistant can call.
+         * @enum {string}
+         */
+        ToolName: "market_candles" | "market_ticker" | "news_search" | "account_data";
+        /** @enum {string} */
+        ToolStatus: "completed" | "failed";
     };
     responses: never;
     parameters: never;
@@ -716,8 +705,8 @@ export interface operations {
         parameters: {
             query: {
                 instrument: components["schemas"]["InstrumentId"];
-                interval: "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
-                /** @description Number of candles, 1 to 1000. Defaults to 300. */
+                interval: components["schemas"]["Interval"];
+                /** @description Number of candles. */
                 limit?: number;
                 /** @description Only candles that open before this time, to page back through history. */
                 before_ms?: components["schemas"]["Timestamp"];
@@ -817,7 +806,7 @@ export interface operations {
         parameters: {
             query: {
                 instrument: components["schemas"]["InstrumentId"];
-                interval: "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+                interval: components["schemas"]["Interval"];
             };
             header?: never;
             path?: never;

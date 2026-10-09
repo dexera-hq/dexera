@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use super::{
     format::{capitalized, money, price},
+    market::QUOTE,
     seed, signed, unit,
 };
 use crate::{
@@ -18,7 +19,6 @@ use crate::{
 };
 
 const HOUR_MS: i64 = 60 * 60 * 1000;
-const STABLE: &str = "USDC";
 
 /// How the assistant refers to the person's data: "your latest trade".
 pub fn subject(kind: AssistantAttachment) -> &'static str {
@@ -179,7 +179,7 @@ impl Book<'_> {
     /// though it always holds some of that instrument's asset.
     fn portfolio(&self, seed: u64, hour: i64, now: Timestamp) -> Attached {
         let value = (5_000.0 + unit(seed, 20) * 45_000.0) * (1.0 + signed(seed, hour) * 0.02);
-        let mut assets = vec![STABLE, "BTC", "ETH"];
+        let mut assets = vec![QUOTE, "BTC", "ETH"];
         let base = self.instrument.base.as_str();
         if !assets.contains(&base) {
             assets.push(base);
@@ -225,17 +225,20 @@ impl Book<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::market::{InstrumentId, InstrumentKind};
+    use crate::{
+        market::{InstrumentId, InstrumentKind},
+        mock::market::VENUE,
+    };
 
     fn instrument(base: &str) -> Instrument {
         Instrument {
-            id: InstrumentId::parse(&format!("{base}-PERP")).unwrap(),
+            id: InstrumentId::of(base, QUOTE, InstrumentKind::Perpetual).unwrap(),
             base: base.to_owned(),
             name: base.to_owned(),
-            quote: STABLE.to_owned(),
+            quote: QUOTE.to_owned(),
             kind: InstrumentKind::Perpetual,
             price_decimals: 1,
-            venue: "Simulated".to_owned(),
+            venue: VENUE.to_owned(),
         }
     }
 
@@ -248,7 +251,7 @@ mod tests {
                 account,
                 &instrument("ETH"),
                 (3_000.0, 3_000.0),
-                &AssistantAttachment::ALL,
+                AssistantAttachment::ALL,
                 now,
             )
             .into_iter()

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loginHref, safeNext } from "../src/lib/login";
+import { isWithin, ROUTES } from "../src/lib/routes";
 
 test("return paths stay inside the dashboard on this site", () => {
   assert.equal(safeNext("/dashboard"), "/dashboard");
@@ -33,4 +34,11 @@ test("login links carry only a safe return path", () => {
   );
   assert.equal(loginHref("https://evil.example"), "/login");
   assert.equal(loginHref(), "/login");
+});
+
+test("a section contains its own pages only", () => {
+  assert.equal(isWithin(ROUTES.terminal, ROUTES.dashboard), true);
+  assert.equal(isWithin(ROUTES.dashboard, ROUTES.dashboard), true);
+  assert.equal(isWithin("/dashboard-evil", ROUTES.dashboard), false);
+  assert.equal(isWithin(ROUTES.login, ROUTES.dashboard), false);
 });

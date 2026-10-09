@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LoginCentered } from "@/components/arc/blocks/login-centered/login-centered";
 import { Wordmark } from "@/components/wordmark/wordmark";
+import { ROUTES } from "@/lib/routes";
 import { SITE } from "@/lib/site";
 import { requestCode, signOut, verifyCode } from "./api";
 import styles from "./sign-in.module.css";
@@ -19,7 +20,7 @@ export function SignIn({ account, next }: { account: string | null; next: Route 
     <LoginCentered
       fullScreen
       productName={SITE.name}
-      brand={<Wordmark href="/" />}
+      brand={<Wordmark href={ROUTES.home} />}
       passkey={false}
       providers={[]}
       {...(account ? { initialAccount: account } : {})}
@@ -31,7 +32,7 @@ export function SignIn({ account, next }: { account: string | null; next: Route 
       }}
       onSignOut={signOut}
       continueAction={
-        <Link href="/dashboard" className={styles.continue}>
+        <Link href={ROUTES.dashboard} className={styles.continue}>
           Open the dashboard
         </Link>
       }

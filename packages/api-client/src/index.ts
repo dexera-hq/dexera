@@ -1,4 +1,23 @@
-import type { components, operations, paths } from "./generated/openapi";
+import type {
+  AssistantEvent,
+  AssistantRequest,
+  CandleSeries,
+  EmailCodeAccepted,
+  EmailCodeRequest,
+  ErrorBody,
+  ErrorResponse,
+  HealthResponse,
+  InstrumentId,
+  InstrumentList,
+  Interval,
+  MarketEvent,
+  SessionCreated,
+  SessionRequest,
+  SessionResponse,
+  SessionToken,
+} from "./generated/contract";
+import { API_ENUMS } from "./generated/contract";
+import type { operations, paths } from "./generated/openapi";
 import {
   validateAssistantEvent,
   validateAssistantRequest,
@@ -16,51 +35,27 @@ import {
   validateSessionToken,
 } from "./generated/validators.js";
 
-type Schemas = components["schemas"];
-export type Account = Schemas["Account"];
-export type HealthResponse = Schemas["HealthResponse"];
-export type EmailCodeRequest = Schemas["EmailCodeRequest"];
-export type EmailCodeAccepted = Schemas["EmailCodeAccepted"];
-export type SessionRequest = Schemas["SessionRequest"];
-export type SessionCreated = Schemas["SessionCreated"];
-export type SessionResponse = Schemas["SessionResponse"];
-export type SessionToken = Schemas["SessionToken"];
-export type ApiErrorBody = Schemas["ErrorResponse"]["error"];
-export type ApiErrorCode = ApiErrorBody["code"];
-export type InstrumentId = Schemas["InstrumentId"];
-export type Instrument = Schemas["Instrument"];
-export type InstrumentList = Schemas["InstrumentList"];
-export type DataSource = InstrumentList["source"];
-export type Interval = Schemas["CandleSeries"]["interval"];
-export type Candle = Schemas["Candle"];
-export type CandleSeries = Schemas["CandleSeries"];
-export type Ticker = Schemas["Ticker"];
-export type MarketEvent = Schemas["MarketEvent"];
-export type AssistantRequest = Schemas["AssistantRequest"];
-export type AssistantAttachment = Schemas["AssistantAttachment"];
-export type ChatMessage = Schemas["ChatMessage"];
-export type Citation = Schemas["Citation"];
-export type ToolCall = Schemas["ToolCall"];
-export type AssistantEvent = Schemas["AssistantEvent"];
+export * from "./generated/contract";
 
 /** Every candle interval the API accepts, shortest first. */
-export const INTERVALS = [
-  "1m",
-  "5m",
-  "15m",
-  "1h",
-  "4h",
-  "1d",
-] as const satisfies readonly Interval[];
-// Fails to compile when the contract adds an interval this list lacks.
-const allIntervals: Exclude<Interval, (typeof INTERVALS)[number]> extends never ? true : false =
-  true;
-void allIntervals;
+export const INTERVALS = API_ENUMS.Interval;
 
 /** The API reads the visitor's IP address from this header for per-client rate limits. */
 const CLIENT_HEADER = "x-dexera-client" satisfies keyof NonNullable<
   operations["request_code"]["parameters"]["header"]
 >;
+
+/** A status the operation documents. */
+type Status<Operation extends keyof operations> = keyof operations[Operation]["responses"] & number;
+
+/**
+ * The operation's query parameters as the contract declares them. An optional one may also be
+ * `undefined`, which leaves it out of the request.
+ */
+type QueryOf<
+  Operation extends keyof operations,
+  Query = NonNullable<operations[Operation]["parameters"]["query"]>,
+> = { [Name in keyof Query]: Query[Name] | (undefined extends Query[Name] ? undefined : never) };
 
 /**
  * How requests reach the Rust API: an HTTP origin locally, or a Cloudflare service
@@ -71,10 +66,10 @@ export type ApiTransport = {
   fetch?: (input: Request) => Promise<Response>;
 };
 
-export type RequestOptions = { signal?: AbortSignal };
+export type RequestOptions = { signal?: AbortSignal | undefined };
 
 /** The API answered with a documented error. Its message is safe to show to people. */
-export type ApiFailure = { ok: false; status: number; error: ApiErrorBody };
+export type ApiFailure = { ok: false; status: number; error: ErrorBody };
 export type ApiResult<T> = { ok: true; status: number; data: T } | ApiFailure;
 
 /** Transport failures and responses that do not match the contract. */
@@ -93,13 +88,14 @@ export const isSessionRequest: Guard<SessionRequest> = validateSessionRequest;
 export const isSessionResponse: Guard<SessionResponse> = validateSessionResponse;
 export const isSessionToken: Guard<SessionToken> = validateSessionToken;
 export const isEmailCodeAccepted: Guard<EmailCodeAccepted> = validateEmailCodeAccepted;
-export const isErrorResponse: Guard<{ error: ApiErrorBody }> = validateErrorResponse;
+export const isErrorResponse: Guard<ErrorResponse> = validateErrorResponse;
 export const isInstrumentId: Guard<InstrumentId> = validateInstrumentId;
 export const isAssistantRequest: Guard<AssistantRequest> = validateAssistantRequest;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
 export const isAssistantEvent: Guard<AssistantEvent> = validateAssistantEvent;
 export const isInstrumentList: Guard<InstrumentList> = validateInstrumentList;
 export const isCandleSeries: Guard<CandleSeries> = validateCandleSeries;
+export const isHealthResponse: Guard<HealthResponse> = validateHealthResponse;
 
 export function isInterval(value: unknown): value is Interval {
   return INTERVALS.some((interval) => interval === value);
@@ -111,12 +107,37 @@ function parse<T>(guard: Guard<T>, value: unknown, name: string): T {
 }
 
 export function parseHealthResponse(value: unknown): HealthResponse {
-  return parse(validateHealthResponse, value, "health response");
+  return parse(isHealthResponse, value, "health response");
 }
 
 type Method = "GET" | "POST" | "DELETE";
 
-type Query = Record<string, string | number | undefined>;
+export type Query = Record<string, string | number | undefined>;
+
+/** `query` as URL search parameters; parameters that are `undefined` are left out. */
+export function queryParams(query: Query): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value !== undefined) params.set(name, String(value));
+  }
+  return params;
+}
+
+/**
+ * Aborts when `signal` does or after `timeoutMs`, whichever comes first. A null timeout leaves
+ * `signal` alone, for requests such as streams that must outlive any fixed bound.
+ */
+export function withTimeout(
+  signal: AbortSignal | undefined,
+  timeoutMs: number | null,
+): AbortSignal | undefined {
+  if (timeoutMs === null) return signal;
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+/** How long a request may take, body included, unless the caller sets its own bound. */
+const REQUEST_TIMEOUT_MS = 10_000;
 
 async function send(
   transport: ApiTransport,
@@ -124,11 +145,13 @@ async function send(
   path: keyof paths,
   {
     signal,
+    timeoutMs = REQUEST_TIMEOUT_MS,
     headers = {},
     body,
     query = {},
     accept = "application/json",
   }: RequestOptions & {
+    timeoutMs?: number | null;
     headers?: Record<string, string>;
     body?: unknown;
     query?: Query;
@@ -136,13 +159,11 @@ async function send(
   },
 ): Promise<Response> {
   const url = new URL(path, transport.baseUrl);
-  for (const [name, value] of Object.entries(query)) {
-    if (value !== undefined) url.searchParams.set(name, String(value));
-  }
+  url.search = queryParams(query).toString();
   const request = new Request(url, {
     method,
     cache: "no-store",
-    signal: signal ?? AbortSignal.timeout(10_000),
+    signal: withTimeout(signal, timeoutMs) ?? null,
     headers: {
       Accept: accept,
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
@@ -188,9 +209,7 @@ export async function getHealth(
   transport: ApiTransport,
   { path = "/healthz", signal }: RequestOptions & { path?: "/healthz" | "/readyz" } = {},
 ): Promise<HealthResponse> {
-  const response = await send(transport, "GET", path, {
-    signal: signal ?? AbortSignal.timeout(3_000),
-  });
+  const response = await send(transport, "GET", path, { signal, timeoutMs: 3_000 });
   if (!response.ok) {
     throw new ApiUnavailableError(`API health request failed (${response.status}).`);
   }
@@ -208,7 +227,12 @@ export async function requestEmailCode(
     headers: client ? { [CLIENT_HEADER]: client } : {},
     body,
   });
-  return result(response, 202, validateEmailCodeAccepted, "code response");
+  return result(
+    response,
+    202 satisfies Status<"request_code">,
+    validateEmailCodeAccepted,
+    "code response",
+  );
 }
 
 export async function createSession(
@@ -217,7 +241,12 @@ export async function createSession(
   options: RequestOptions = {},
 ): Promise<ApiResult<SessionCreated>> {
   const response = await send(transport, "POST", "/v1/auth/session", { ...options, body });
-  return result(response, 201, validateSessionCreated, "session response");
+  return result(
+    response,
+    201 satisfies Status<"create_session">,
+    validateSessionCreated,
+    "session response",
+  );
 }
 
 export async function getSession(
@@ -229,7 +258,12 @@ export async function getSession(
     ...options,
     headers: bearer(token),
   });
-  return result(response, 200, validateSessionResponse, "session response");
+  return result(
+    response,
+    200 satisfies Status<"current_session">,
+    validateSessionResponse,
+    "session response",
+  );
 }
 
 export async function deleteSession(
@@ -242,7 +276,7 @@ export async function deleteSession(
     headers: bearer(token),
   });
   const empty = (value: unknown): value is undefined => value === undefined;
-  return result(response, 204, empty, "sign out response");
+  return result(response, 204 satisfies Status<"delete_session">, empty, "sign out response");
 }
 
 export async function getInstruments(
@@ -254,16 +288,15 @@ export async function getInstruments(
     ...options,
     headers: bearer(token),
   });
-  return result(response, 200, validateInstrumentList, "instrument list");
+  return result(
+    response,
+    200 satisfies Status<"list_instruments">,
+    validateInstrumentList,
+    "instrument list",
+  );
 }
 
-export type CandleQuery = {
-  instrument: InstrumentId;
-  interval: Interval;
-  limit?: number | undefined;
-  /** Only candles that open before this time, to page back through history. */
-  before_ms?: number | undefined;
-};
+export type CandleQuery = QueryOf<"candles">;
 
 export async function getCandles(
   transport: ApiTransport,
@@ -276,7 +309,7 @@ export async function getCandles(
     headers: bearer(token),
     query,
   });
-  return result(response, 200, validateCandleSeries, "candle series");
+  return result(response, 200 satisfies Status<"candles">, validateCandleSeries, "candle series");
 }
 
 /** How long a stream may take to start answering; once it does, only `signal` ends it. */
@@ -303,6 +336,7 @@ async function openStream(
       ...options,
       accept: "text/event-stream",
       signal: signal ? AbortSignal.any([signal, connecting.signal]) : connecting.signal,
+      timeoutMs: null,
     });
   } finally {
     clearTimeout(timer);
@@ -320,7 +354,7 @@ async function openStream(
   throw new ApiUnavailableError(`The API request failed (${response.status}).`);
 }
 
-export type StreamQuery = { instrument: InstrumentId; interval: Interval };
+export type StreamQuery = QueryOf<"stream">;
 
 /** Live candle and ticker updates; read them with `readEventStream(body, isMarketEvent)`. */
 export function openMarketStream(

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { ROUTES } from "./src/lib/routes";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -7,7 +8,7 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@dexera/api-client"],
   // The sign-in page moved to /login; keep old links working.
   async redirects() {
-    return [{ source: "/sign-in", destination: "/login", permanent: true }];
+    return [{ source: "/sign-in", destination: ROUTES.login, permanent: true }];
   },
 };
 

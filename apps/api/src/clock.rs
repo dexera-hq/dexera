@@ -2,21 +2,19 @@
 //! API returns.
 
 use std::{
-    borrow::Cow,
     ops::{Add, Sub},
     time::Duration,
 };
 
 use futures_util::future::BoxFuture;
-use serde::Serialize;
-use utoipa::{
-    PartialSchema, ToSchema,
-    openapi::{KnownFormat, ObjectBuilder, RefOr, Schema, SchemaFormat, Type},
-};
+use serde::{Deserialize, Serialize};
+use utoipa::openapi::{KnownFormat, ObjectBuilder, SchemaFormat, Type};
 use web_time::{SystemTime, UNIX_EPOCH};
 
+use crate::schema::named_schema;
+
 /// A point in time as Unix milliseconds. Arithmetic saturates rather than overflowing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Timestamp(i64);
 
@@ -60,21 +58,13 @@ impl Sub<Duration> for Timestamp {
     }
 }
 
-impl PartialSchema for Timestamp {
-    fn schema() -> RefOr<Schema> {
-        ObjectBuilder::new()
-            .schema_type(Type::Integer)
-            .format(Some(SchemaFormat::KnownFormat(KnownFormat::Int64)))
-            .description(Some("Unix time in milliseconds."))
-            .into()
-    }
-}
-
-impl ToSchema for Timestamp {
-    fn name() -> Cow<'static, str> {
-        Cow::Borrowed("Timestamp")
-    }
-}
+named_schema!(
+    Timestamp,
+    ObjectBuilder::new()
+        .schema_type(Type::Integer)
+        .format(Some(SchemaFormat::KnownFormat(KnownFormat::Int64)))
+        .description(Some("Unix time in milliseconds."))
+);
 
 /// Wall-clock source. Tests substitute a fixed clock.
 pub trait Clock: Send + Sync {

@@ -1,6 +1,6 @@
 "use client";
 
-import type { AssistantAttachment, ToolCall } from "@dexera/api-client";
+import type { AssistantAttachment, AssistantContext, ToolName } from "@dexera/api-client";
 import {
   BubbleChatAddIcon,
   ChartCandlestickIcon,
@@ -47,14 +47,8 @@ import {
 import { settledMood, useReplyMood } from "./assistant-mood";
 import { ReplyText } from "./assistant-reply";
 import { formatTime } from "./format";
-import {
-  type AssistantContext,
-  isThinking,
-  type Reply,
-  type ToolStep,
-  type Turn,
-  useAssistant,
-} from "./use-assistant";
+import { isThinking, type Reply, type ToolStep } from "./reply";
+import { type Turn, useAssistant } from "./use-assistant";
 
 const SUGGESTIONS = [
   "Summarize the market",
@@ -63,7 +57,7 @@ const SUGGESTIONS = [
   "Where are the key levels?",
 ] as const;
 
-const TOOL_ICON: Record<ToolCall["name"], IconSvgElement> = {
+const TOOL_ICON: Record<ToolName, IconSvgElement> = {
   market_candles: ChartCandlestickIcon,
   market_ticker: ChartLineData01Icon,
   news_search: News01Icon,

@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
 use axum::{
     Json,
@@ -13,13 +13,11 @@ use crate::{clock::whole_seconds, store::StoreError};
 /// Stable error shape for every non-2xx API response.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ErrorResponse {
-    #[schema(inline)]
     error: ErrorBody,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ErrorBody {
-    #[schema(inline)]
     code: ErrorCode,
     /// Safe to show to people.
     message: &'static str,
@@ -43,6 +41,13 @@ enum ErrorCode {
     Unavailable,
 }
 
+/// An error response as the web application reproduces it: its status and body.
+#[derive(Debug, Serialize)]
+pub(crate) struct SharedError {
+    status: u16,
+    error: ErrorBody,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApiError {
     InvalidRequest,
@@ -52,7 +57,7 @@ pub enum ApiError {
     RateLimited { retry_after: Duration },
     EmailUnavailable,
     Unauthenticated,
-    ServiceUnavailable,
+    AuthUnavailable,
     UnknownInstrument,
     MarketDataUnavailable,
     AssistantUnavailable,
@@ -103,7 +108,7 @@ impl ApiError {
                 "Sign in to continue.",
                 None,
             ),
-            Self::ServiceUnavailable => (
+            Self::AuthUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Sign in is unavailable right now. Try again later.",
@@ -130,6 +135,30 @@ impl ApiError {
         }
     }
 
+    /// Errors the web application answers with itself, before calling the API or when it
+    /// cannot reach it, keyed by name. Exported with the contract, so both say the same.
+    pub(crate) fn shared() -> BTreeMap<&'static str, SharedError> {
+        [
+            ("invalid_request", Self::InvalidRequest),
+            ("unauthenticated", Self::Unauthenticated),
+            ("auth_unavailable", Self::AuthUnavailable),
+            ("market_data_unavailable", Self::MarketDataUnavailable),
+            ("assistant_unavailable", Self::AssistantUnavailable),
+        ]
+        .into_iter()
+        .map(|(name, error)| {
+            let status = error.parts().0.as_u16();
+            (
+                name,
+                SharedError {
+                    status,
+                    error: error.body(),
+                },
+            )
+        })
+        .collect()
+    }
+
     /// The error as it appears inside a stream event, after the response has started.
     pub(crate) fn body(self) -> ErrorBody {
         let (_, code, message, retry_after_seconds) = self.parts();
@@ -144,14 +173,14 @@ impl ApiError {
 /// Storage failures are logged by the adapter and reported as a generic outage.
 impl From<StoreError> for ApiError {
     fn from(_: StoreError) -> Self {
-        Self::ServiceUnavailable
+        Self::AuthUnavailable
     }
 }
 
 /// The platform random source failed; nothing secret was produced.
 impl From<getrandom::Error> for ApiError {
     fn from(_: getrandom::Error) -> Self {
-        Self::ServiceUnavailable
+        Self::AuthUnavailable
     }
 }
 

@@ -4,7 +4,6 @@
 //! well-formed values. Codes and session tokens never reach storage or logs; only digests do.
 
 use std::{
-    borrow::Cow,
     fmt,
     net::{IpAddr, Ipv6Addr},
 };
@@ -13,35 +12,14 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{KeyInit, Mac};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use utoipa::{
-    PartialSchema, ToSchema,
-    openapi::{ObjectBuilder, RefOr, Schema, Type},
+
+use crate::{
+    config::AuthSecret,
+    schema::{self, named_schema},
+    store::CodeId,
 };
 
-use crate::{config::AuthSecret, store::CodeId};
-
 type HmacSha256 = hmac::Hmac<Sha256>;
-
-/// Schema for a string component. Constraints come from the Rust constants that enforce them.
-fn string_schema() -> ObjectBuilder {
-    ObjectBuilder::new().schema_type(Type::String)
-}
-
-macro_rules! named_schema {
-    ($type:ty, $name:literal, $schema:expr) => {
-        impl PartialSchema for $type {
-            fn schema() -> RefOr<Schema> {
-                $schema.into()
-            }
-        }
-
-        impl ToSchema for $type {
-            fn name() -> Cow<'static, str> {
-                Cow::Borrowed($name)
-            }
-        }
-    };
-}
 
 /// A lowercased address in the common dot-atom form.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
@@ -98,8 +76,7 @@ impl EmailAddress {
 
 named_schema!(
     EmailAddress,
-    "EmailAddress",
-    string_schema()
+    schema::string()
         .max_length(Some(EmailAddress::MAX_LEN))
         .examples(["name@example.com"])
 );
@@ -148,8 +125,7 @@ impl fmt::Debug for EmailCode {
 
 named_schema!(
     EmailCode,
-    "EmailCode",
-    string_schema().pattern(Some(format!("^[0-9]{{{}}}$", EmailCode::LEN)))
+    schema::string().pattern(Some(format!("^[0-9]{{{}}}$", EmailCode::LEN)))
 );
 
 /// A bearer session token: 256 random bits, base64url without padding. `Debug` is redacted.
@@ -193,8 +169,7 @@ impl fmt::Debug for SessionToken {
 
 named_schema!(
     SessionToken,
-    "SessionToken",
-    string_schema()
+    schema::string()
         .pattern(Some(format!("^[A-Za-z0-9_-]{{{}}}$", SessionToken::LEN)))
         .description(Some(
             "Bearer session token. Store it only in an HttpOnly cookie."
