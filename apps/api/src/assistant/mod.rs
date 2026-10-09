@@ -4,7 +4,9 @@
 //! reasoning and tool calls while it gathers evidence, then citations, then text deltas that
 //! reference them as `[n]`, then `done`. Reasoning is shown apart from the reply and is never
 //! cited. Conversations are not stored; the client sends recent history
-//! with each question. The assistant explains evidence and never gives buy or sell signals,
+//! with each question. People can attach their own account data (latest trade, open positions
+//! and orders, portfolio) to a question; the client names the kinds and the API reads them for
+//! the signed-in account. The assistant explains evidence and never gives buy or sell signals,
 //! and nothing it returns can grant execution authority. The only provider today is the local
 //! mock (`crate::mock::assistant`).
 
@@ -24,10 +26,13 @@ use crate::{
     error::{ApiError, ErrorBody, ErrorResponse},
     market::{Instrument, InstrumentId, Interval},
     sse,
+    store::AccountId,
 };
 
 pub const MAX_MESSAGES: usize = 20;
 pub const MAX_MESSAGE_CHARS: usize = 2_000;
+/// Every kind once.
+pub const MAX_ATTACHMENTS: usize = AssistantAttachment::ALL.len();
 /// Holds the largest valid request: twenty messages of 2,000 characters at the worst JSON
 /// encoding of 6 bytes per character (a `\u001f` escape), plus the context.
 pub const BODY_LIMIT_BYTES: usize = 256 * 1024;
@@ -61,6 +66,28 @@ pub struct AssistantContext {
     interval: Interval,
 }
 
+/// Account data the person attaches to a question. The client names the kind only: the API
+/// reads it for the signed-in account, so a request can never attach another account's data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AssistantAttachment {
+    LatestTrade,
+    OpenPositions,
+    OpenOrders,
+    Portfolio,
+}
+
+impl AssistantAttachment {
+    /// Every kind, in menu order. The contract's enum comes from the variants, and a test
+    /// holds this list to it.
+    pub const ALL: [Self; 4] = [
+        Self::LatestTrade,
+        Self::OpenPositions,
+        Self::OpenOrders,
+        Self::Portfolio,
+    ];
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AssistantRequest {
@@ -68,6 +95,11 @@ pub struct AssistantRequest {
     #[schema(min_items = 1, max_items = 20)]
     messages: Vec<ChatMessage>,
     context: AssistantContext,
+    /// Account data attached to the question, each kind at most once.
+    // Utoipa takes literals and marks only sets unique; a test holds both to the constants.
+    #[serde(default)]
+    #[schema(value_type = BTreeSet<AssistantAttachment>, max_items = 4)]
+    attachments: Vec<AssistantAttachment>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -75,6 +107,8 @@ pub struct AssistantRequest {
 pub enum EvidenceKind {
     MarketData,
     News,
+    /// The person's own account data, which they attached.
+    Account,
 }
 
 /// A piece of evidence the reply cites as `[id]`.
@@ -126,6 +160,8 @@ pub enum ToolName {
     MarketCandles,
     MarketTicker,
     NewsSearch,
+    /// Reads account data the person attached.
+    AccountData,
 }
 
 /// A tool call the assistant started.
@@ -188,6 +224,9 @@ pub struct Conversation {
     pub messages: Vec<ChatMessage>,
     pub instrument: Instrument,
     pub interval: Interval,
+    /// The signed-in account asking; attachments are read for it alone.
+    pub account: AccountId,
+    pub attachments: Vec<AssistantAttachment>,
 }
 
 impl Conversation {
@@ -215,6 +254,16 @@ fn valid_messages(messages: &[ChatMessage]) -> bool {
             .is_some_and(|message| message.role == ChatRole::User)
 }
 
+/// Each kind once. The length check comes first, so a long list is rejected without
+/// comparing its items.
+fn valid_attachments(attachments: &[AssistantAttachment]) -> bool {
+    attachments.len() <= MAX_ATTACHMENTS
+        && attachments
+            .iter()
+            .enumerate()
+            .all(|(index, kind)| !attachments[..index].contains(kind))
+}
+
 /// Answers the last question about the instrument in context, streaming cited evidence and
 /// text. Requires a session.
 #[utoipa::path(
@@ -225,7 +274,7 @@ fn valid_messages(messages: &[ChatMessage]) -> bool {
     request_body = AssistantRequest,
     responses(
         (status = 200, description = "An event stream; each `data:` line is one AssistantEvent", body = AssistantEvent, content_type = "text/event-stream"),
-        (status = 400, description = "Malformed request, or the last message is not the person's", body = ErrorResponse),
+        (status = 400, description = "Malformed request, a repeated attachment, or the last message is not the person's", body = ErrorResponse),
         (status = 401, description = "Missing, unknown or expired session", body = ErrorResponse),
         (status = 404, description = "Unknown instrument", body = ErrorResponse),
         (status = 503, description = "The assistant or market data is unavailable", body = ErrorResponse)
@@ -236,9 +285,9 @@ pub async fn reply(
     headers: HeaderMap,
     body: Result<Json<AssistantRequest>, JsonRejection>,
 ) -> Result<Response, ApiError> {
-    auth::authenticate(&state, &headers).await?;
+    let account = auth::authenticate(&state, &headers).await?;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
-    if !valid_messages(&body.messages) {
+    if !valid_messages(&body.messages) || !valid_attachments(&body.attachments) {
         return Err(ApiError::InvalidRequest);
     }
     let id = InstrumentId::parse(&body.context.instrument).ok_or(ApiError::InvalidRequest)?;
@@ -248,12 +297,18 @@ pub async fn reply(
         .instrument(&id)
         .await?
         .ok_or(ApiError::UnknownInstrument)?;
-    tracing::info!(messages = body.messages.len(), "assistant_reply_started");
+    tracing::info!(
+        messages = body.messages.len(),
+        attachments = body.attachments.len(),
+        "assistant_reply_started"
+    );
     let events = assistant
         .reply(Conversation {
             messages: body.messages,
             instrument,
             interval: body.context.interval,
+            account: account.id,
+            attachments: body.attachments,
         })
         .take(MAX_REPLY_EVENTS)
         .map(sanitize);
@@ -296,8 +351,34 @@ mod tests {
         let body = serde_json::json!({
             "messages": vec![worst; MAX_MESSAGES],
             "context": { "instrument": "hyperliquid:BTC-PERP", "interval": "1h" },
+            "attachments": AssistantAttachment::ALL,
         });
         assert!(serde_json::to_vec(&body).unwrap().len() <= BODY_LIMIT_BYTES);
+    }
+
+    #[test]
+    fn attachments_are_bounded_and_unique() {
+        use AssistantAttachment::*;
+        assert!(valid_attachments(&[]));
+        assert!(valid_attachments(&AssistantAttachment::ALL));
+        assert!(!valid_attachments(&[Portfolio, LatestTrade, Portfolio]));
+    }
+
+    /// Utoipa needs literal limits, so the contract is checked against the constants here.
+    #[test]
+    fn the_contract_states_the_request_limits() {
+        let document = serde_json::to_value(crate::openapi()).unwrap();
+        let schemas = &document["components"]["schemas"];
+        let request = &schemas["AssistantRequest"]["properties"];
+        assert_eq!(request["messages"]["maxItems"], MAX_MESSAGES);
+        let content = &schemas["ChatMessage"]["properties"]["content"];
+        assert_eq!(content["maxLength"], MAX_MESSAGE_CHARS);
+        assert_eq!(request["attachments"]["maxItems"], MAX_ATTACHMENTS);
+        assert_eq!(request["attachments"]["uniqueItems"], true);
+        assert_eq!(
+            schemas["AssistantAttachment"]["enum"],
+            serde_json::to_value(AssistantAttachment::ALL).unwrap(),
+        );
     }
 
     #[test]

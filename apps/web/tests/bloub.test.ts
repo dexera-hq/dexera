@@ -84,6 +84,7 @@ const reply = (over: Partial<Reply>): Reply => ({
   text: "",
   citations: [],
   status: "streaming",
+  createdAt: 0,
   ...over,
 });
 

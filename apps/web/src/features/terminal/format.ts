@@ -22,6 +22,14 @@ export function marketName(instrument: Instrument): string {
     : `${instrument.base}/${instrument.quote}`;
 }
 
+// The viewer's locale, so the hour cycle (9:03 PM or 21:03) matches the chart's times.
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** "9:03 PM" or "21:03", in the viewer's locale and time zone. */
+export function formatTime(epochMs: number): string {
+  return timeFormat.format(epochMs);
+}
+
 const priceFormats = new Map<number, Intl.NumberFormat>();
 
 export function formatPrice(value: number, decimals: number): string {

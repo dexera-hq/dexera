@@ -1,15 +1,17 @@
 .tooltip {
   --tooltip-y: 3px;
+  /* Dexera: a compact dark bubble with light text, instead of Arc's inverted one. */
+  --tooltip-pad-x: calc(var(--space-2) + 2px);
   z-index: 90;
   max-width: 15rem;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid color-mix(in oklab, var(--background) 14%, var(--foreground));
-  border-radius: var(--radius-control);
-  background: var(--foreground);
-  color: var(--background);
+  padding: calc(var(--space-1) + 1px) var(--tooltip-pad-x);
+  border: 1px solid color-mix(in oklab, var(--foreground) 16%, var(--surface-raised));
+  border-radius: var(--radius-small);
+  background: var(--surface-raised);
+  color: var(--foreground);
   box-shadow: var(--shadow-raised);
-  font-size: var(--text-sm);
-  font-weight: 400;
+  font-size: var(--text-xs);
+  font-weight: 450;
   line-height: var(--leading-body);
   transform-origin: var(--radix-tooltip-content-transform-origin);
   transition:
@@ -55,14 +57,14 @@
   top: 0;
   left: 0;
   width: max-content;
-  max-width: calc(15rem - 2 * var(--space-4) - 2px);
+  max-width: calc(15rem - 2 * var(--tooltip-pad-x) - 2px);
   visibility: hidden;
   pointer-events: none;
 }
 .line {
   display: block;
   width: max-content;
-  max-width: calc(15rem - 2 * var(--space-4) - 2px);
+  max-width: calc(15rem - 2 * var(--tooltip-pad-x) - 2px);
 }
 @keyframes tooltip-exit {
   to {

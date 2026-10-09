@@ -98,7 +98,7 @@ test("the terminal charts simulated market data and streams live updates", async
   await expect(page.getByRole("status").getByText("Live prices")).toBeVisible();
 
   await expect(
-    page.getByRole("textbox", { name: "Message Hexi about SOL perpetual" }),
+    page.getByRole("textbox", { name: "Message Era about SOL perpetual" }),
   ).toBeVisible();
 });
 
@@ -112,21 +112,54 @@ test("the assistant answers with cited evidence and declines signals", async ({
   await expect(
     page.getByRole("button", { name: /^Account menu/ }).filter({ visible: true }),
   ).toBeVisible();
-  // Hexi greets an empty conversation, its avatar's eyes following the pointer.
-  await expect(page.getByRole("heading", { name: "Hi, I'm Hexi" })).toBeVisible();
-  await expect(page.getByRole("img", { name: "Hexi" })).toBeVisible();
-  await page.getByRole("button", { name: "Summarize the market" }).click();
+  // Era greets an empty conversation, its avatar's eyes following the pointer.
+  await expect(page.getByRole("heading", { name: "Hi, I'm Era" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Era" })).toBeVisible();
+  // The plus puts account data into the text as a chip at the caret, and the caret returns
+  // after it; picking it again takes it out.
+  const draft = page.getByRole("textbox", { name: "Message Era about ETH perpetual" });
+  const attach = async (item: string) => {
+    await page.getByRole("button", { name: "Attach", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: item }).click();
+    await expect(page.getByRole("menu")).toBeHidden();
+    await expect(draft).toBeFocused();
+  };
+  await draft.fill("Summarize the market for my");
+  await attach("Latest trade");
+  await expect(draft).toHaveText("Summarize the market for my Latest trade ");
+  await attach("Portfolio");
+  await page.keyboard.type("holdings");
+  await expect(draft).toHaveText("Summarize the market for my Latest trade Portfolio holdings");
+  await page.getByRole("button", { name: "Attach", exact: true }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: "Portfolio" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await attach("Latest trade");
+  await expect(draft).toHaveText("Summarize the market for my Portfolio holdings");
+  await page.keyboard.press("Enter");
+  // The question keeps its chip in place; the composer empties.
+  await expect(draft).toHaveText("");
+  await expect(
+    page.getByRole("log").getByText("Summarize the market for my Portfolio holdings"),
+  ).toBeVisible();
   // The assistant reasons and gathers evidence before it answers, as a model with tools does,
   // and its avatar acts it out: thinking dots first.
   const avatar = page.getByRole("log").locator("li svg[data-state]").last();
   await expect(avatar).toHaveAttribute("data-state", "thinking");
   await expect(page.getByText("Gathering evidence")).toBeVisible();
   await expect(page.getByText("Reading the last 48 1h candles")).toBeVisible();
+  // While a reply streams, the send button is the Stop button.
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
   await expect(page.getByRole("status").getByText("Answer ready")).toBeAttached({
     timeout: 15_000,
   });
   await expect(page.getByRole("button", { name: /^Thought for/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Checked 3 sources" })).toBeVisible();
+  // Three market sources and the attached portfolio, cited after them.
+  await expect(page.getByRole("button", { name: "Checked 4 sources" })).toBeVisible();
+  await expect(page.getByText("From what you attached:")).toBeVisible();
+  await expect(page.getByText(/Your portfolio is worth \$[\d,]+\.\d{2}/)).toBeVisible();
   // A finished reply winks, then comes to rest.
   await expect(avatar).toHaveAttribute("data-state", "idle", { timeout: 10_000 });
   // The person's messages carry their avatar.
@@ -141,17 +174,47 @@ test("the assistant answers with cited evidence and declines signals", async ({
   await reveal(/^Source 3:/);
   // The previous card may still be fading out beside the new one.
   await expect(page.getByRole("tooltip").filter({ hasText: "Simulated newswire" })).toBeVisible();
+  await reveal(/^Source 4: Your portfolio/);
+  await expect(page.getByRole("tooltip").filter({ hasText: "Simulated account" })).toBeVisible();
 
-  await page
-    .getByRole("textbox", { name: "Message Hexi about ETH perpetual" })
-    .fill("Should I buy now?");
+  await draft.fill("Should I buy now?");
   await page.keyboard.press("Enter");
   await expect(page.getByText("I can't tell you whether to buy or sell.")).toBeVisible({
     timeout: 15_000,
   });
-  // Stop shows only while a reply streams; there is no button to clear the conversation.
+  // Stop shows only while a reply streams.
   await expect(page.getByRole("button", { name: "Stop" })).toBeHidden();
   expect(await fitsViewport(page)).toBe(true);
+
+  // A pick never lands inside a chip, even with the chip's label selected; where it goes
+  // depends on how the browser settles that selection.
+  await draft.click();
+  await attach("Portfolio");
+  const chips = draft.locator("[data-token]");
+  await chips.evaluate((chip) => {
+    const range = document.createRange();
+    range.selectNodeContents(chip);
+    document.getSelection()?.removeAllRanges();
+    document.getSelection()?.addRange(range);
+  });
+  await attach("Open orders");
+  await expect(chips).toHaveCount(2);
+  await expect(chips.locator("[data-token]")).toHaveCount(0);
+  for (const label of ["Portfolio", "Open orders"]) {
+    await expect(chips.filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
+  }
+
+  // A new conversation forgets every turn and the draft, and greets again; with nothing to
+  // clear, it is off.
+  const fresh = page.getByRole("button", { name: "New conversation" });
+  await fresh.click();
+  await expect(page.getByRole("heading", { name: "Hi, I'm Era" })).toBeVisible();
+  await expect(chips).toHaveCount(0);
+  await expect(draft).toHaveText("");
+  await expect(page.getByText("I can't tell you whether to buy or sell.")).toBeHidden();
+  await expect(fresh).toBeDisabled();
+  // The suggestions stay above the composer.
+  await expect(page.getByRole("button", { name: "Summarize the market" })).toBeVisible();
 });
 
 test("the dashboard opens on the terminal with section navigation", async ({

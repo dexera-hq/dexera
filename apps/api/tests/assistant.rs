@@ -129,6 +129,55 @@ async fn signal_requests_are_declined_with_evidence() {
 }
 
 #[tokio::test]
+async fn attached_account_data_is_read_and_cited_after_the_market() {
+    let app = TestApp::new();
+    let token = app.sign_in("holder@example.com").await;
+    let mut body = question("Summarize the market");
+    body["attachments"] = json!(["portfolio", "latest_trade"]);
+    let response = app.send(ask(Some(&token), &body)).await;
+    let (_, events) = events(response, usize::MAX).await;
+    let reads: Vec<&str> = events
+        .iter()
+        .filter(|event| event["type"] == "tool_started" && event["tool"]["name"] == "account_data")
+        .map(|event| event["tool"]["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        reads,
+        ["Reading your portfolio", "Reading your latest trade"]
+    );
+
+    let (citations, text, last) = reply(&app, &token, &body).await;
+    assert_eq!(last, json!({ "type": "done" }));
+    let account: Vec<&Value> = citations
+        .iter()
+        .filter(|citation| citation["kind"] == "account")
+        .collect();
+    assert_eq!(account.len(), 2);
+    assert_eq!(account[0]["title"], "Your portfolio");
+    assert_eq!(account[0]["source"], "Simulated account");
+    for citation in &account {
+        let id = citation["id"].as_u64().unwrap();
+        assert!(text.contains(&format!("[{id}]")), "{text}");
+    }
+    assert!(text.contains("From what you attached:"), "{text}");
+    assert!(text.contains("Your portfolio is worth $"), "{text}");
+    // The same account sees the same holdings and trade (only comparisons with the live price
+    // move); another account sees its own.
+    let holdings = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|line| line.starts_with("- Your"))
+            .map(|line| line.split(';').next().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(holdings(&text).len(), 2, "{text}");
+    let (_, again, _) = reply(&app, &token, &body).await;
+    assert_eq!(holdings(&again), holdings(&text));
+    let other = app.sign_in("neighbour@example.com").await;
+    let (_, theirs, _) = reply(&app, &other, &body).await;
+    assert_ne!(holdings(&theirs), holdings(&text));
+}
+
+#[tokio::test]
 async fn the_assistant_requires_a_session() {
     let app = TestApp::new();
     let (status, body) = app.request_json(ask(None, &question("Hi"))).await;
@@ -163,6 +212,16 @@ async fn malformed_conversations_are_rejected() {
             "messages": [{ "role": "user", "content": "Hi" }],
             "context": { "instrument": "BTC-PERP", "interval": "2h" }
         }),
+        json!({
+            "messages": [{ "role": "user", "content": "Hi" }],
+            "context": { "instrument": "BTC-PERP", "interval": "1h" },
+            "attachments": ["portfolio", "portfolio"]
+        }),
+        json!({
+            "messages": [{ "role": "user", "content": "Hi" }],
+            "context": { "instrument": "BTC-PERP", "interval": "1h" },
+            "attachments": ["wallet_keys"]
+        }),
     ];
     for body in cases {
         let (status, error) = app.request_json(ask(Some(&token), &body)).await;
@@ -186,7 +245,7 @@ async fn the_assistant_is_unavailable_without_a_provider() {
     assert_eq!(status, 503);
     assert_eq!(
         body["error"]["message"],
-        "The assistant is unavailable right now. Try again later."
+        "Era is unavailable right now. Try again later."
     );
     // Without auth services the session cannot be checked either.
     let response = router(AppState::unconfigured())

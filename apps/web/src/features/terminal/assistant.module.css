@@ -6,6 +6,12 @@
   min-height: 0;
 }
 
+/* The conversation's own controls, above the log at the panel's top right. */
+.header {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .log {
   flex: 1;
   min-height: 0;
@@ -42,11 +48,6 @@
   color: var(--text-secondary);
   font-size: var(--text-sm);
   line-height: var(--leading-body);
-}
-
-.suggestions {
-  justify-content: center;
-  margin-top: var(--space-3);
 }
 
 .turns {
@@ -198,6 +199,33 @@ a.cite {
   margin-top: calc(var(--space-1) * -1);
 }
 
+/* With a pointer that hovers, the time and copy fade in while the reply is hovered or holds
+   focus, and fade out a little slower when it is left; touch screens always show them. */
+@media (hover: hover) and (pointer: fine) {
+  .reply .actions {
+    opacity: 0;
+    transition: opacity var(--duration-considered) var(--ease-standard);
+  }
+
+  .reply:hover .actions,
+  .reply:focus-within .actions {
+    opacity: 1;
+    transition-duration: var(--duration-standard);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reply .actions {
+    transition: none;
+  }
+}
+
+.time {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 .stopped {
   color: var(--text-muted);
   font-size: var(--text-xs);
@@ -219,12 +247,51 @@ a.cite {
   border-top: 0;
 }
 
-.composerActions {
-  display: flex;
+/* Attached account data sits in the text as a chip: its kind's icon and border hue (theme.css)
+   on a dark fill, the same in the composer and on the sent message. */
+.chip {
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  min-height: var(--control-height-sm);
+  gap: 4px;
+  height: calc(1em + 7px);
+  margin: 0 1px;
+  padding: 0 6px 0 5px;
+  border: 1px solid color-mix(in oklab, var(--chip-hue) 55%, var(--border));
+  border-radius: var(--radius-small);
+  background: color-mix(in oklab, var(--chip-hue) 9%, var(--surface-raised));
+  color: var(--foreground);
+  font-size: 0.875em;
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: middle;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    opacity var(--duration-fast) var(--ease-enter),
+    transform var(--duration-fast) var(--ease-enter);
+}
+
+@starting-style {
+  .chip {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+.chipIcon {
+  flex: none;
+  color: var(--chip-hue);
+}
+
+/* A question's wrapped lines keep its chips apart. */
+.bubble:has(.chip) {
+  line-height: 1.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip {
+    transition: none;
+  }
 }
 
 .srOnly {

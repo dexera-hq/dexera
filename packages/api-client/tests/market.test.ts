@@ -133,6 +133,9 @@ test("assistant replies carry the bearer token and refuse non-stream answers", a
   };
   assert.ok(isAssistantRequest(request));
   assert.ok(!isAssistantRequest({ ...request, messages: [] }));
+  // Each kind of account data at most once, as the API requires.
+  assert.ok(isAssistantRequest({ ...request, attachments: ["portfolio", "open_orders"] }));
+  assert.ok(!isAssistantRequest({ ...request, attachments: ["portfolio", "portfolio"] }));
   const reply = await requestAssistantReply(
     respond(eventStream([`data: {"type":"done"}\n\n`]), seen),
     "t".repeat(43),

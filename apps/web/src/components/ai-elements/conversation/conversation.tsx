@@ -169,6 +169,7 @@ export function Conversation({
           aria-labelledby={ariaLabelledBy}
           aria-live={ariaLive}
           className={styles.scroll}
+          scrollbarSize="thin"
           viewportRef={viewport}
           viewportClassName={viewportClassName}
           fade={fade}

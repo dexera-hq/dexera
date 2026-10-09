@@ -1,5 +1,6 @@
 import type { ApiErrorBody, ApiFailure } from "@dexera/api-client";
 import { NextResponse } from "next/server";
+import { SITE } from "@/lib/site";
 import { logEvent } from "./log";
 
 export const noStore = { "Cache-Control": "no-store" } as const;
@@ -26,7 +27,7 @@ export function failureResponse({ status, error }: ApiFailure) {
 export const UNAVAILABLE = {
   auth: "Sign in is unavailable right now. Try again later.",
   market: "Market data is unavailable right now. Try again later.",
-  assistant: "The assistant is unavailable right now. Try again later.",
+  assistant: `${SITE.assistant} is unavailable right now. Try again later.`,
 } as const;
 
 export function unavailableResponse(event: string, message: string = UNAVAILABLE.auth) {

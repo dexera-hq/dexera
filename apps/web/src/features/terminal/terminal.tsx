@@ -7,6 +7,7 @@ import { Button } from "@/components/arc/button/button";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
 import { TradingChart, type TradingChartHandle } from "@/components/trading-chart/trading-chart";
+import { SITE } from "@/lib/site";
 import { fetchInstruments, RequestFailed } from "./api";
 import { AssistantChat } from "./assistant-chat";
 import { DEFAULT_INTERVAL, isTerminalInterval, marketName, type TerminalInterval } from "./format";
@@ -93,7 +94,7 @@ function Workspace({
     () => [
       {
         id: "assistant",
-        label: "Assistant",
+        label: SITE.assistant,
         content: (
           <AssistantChat
             context={{ instrument: instrument.id, interval }}

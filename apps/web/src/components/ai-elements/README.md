@@ -25,6 +25,9 @@ an attribution line.
   Disclosures are buttons with `aria-expanded` and `aria-controls` over a Motion height animation
   that respects reduced motion; closed content is unmounted. `Conversation` implements stick to
   bottom itself with a `ResizeObserver` and a 48px threshold.
+- `Conversation` scrolls in an Arc `ScrollArea` with the thin scrollbar.
+- `Suggestions` with `layout="scroll"` scrolls sideways in an Arc `ScrollArea` with edge fades
+  and no scrollbar.
 - Reasoning text is plain text with line breaks kept (no markdown). `Reasoning` defaults to open
   only when it mounts streaming, and closes automatically only after a stream it observed, once,
   unless the person toggled it.

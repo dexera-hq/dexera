@@ -103,7 +103,7 @@
             }
           },
           "400": {
-            "description": "Malformed request, or the last message is not the person's",
+            "description": "Malformed request, a repeated attachment, or the last message is not the person's",
             "content": {
               "application/json": {
                 "schema": {
@@ -644,6 +644,16 @@
           }
         }
       },
+      "AssistantAttachment": {
+        "type": "string",
+        "description": "Account data the person attaches to a question. The client names the kind only: the API\nreads it for the signed-in account, so a request can never attach another account's data.",
+        "enum": [
+          "latest_trade",
+          "open_positions",
+          "open_orders",
+          "portfolio"
+        ]
+      },
       "AssistantContext": {
         "type": "object",
         "description": "What the person is looking at when they ask.",
@@ -857,6 +867,15 @@
           "context"
         ],
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantAttachment"
+            },
+            "description": "Account data attached to the question, each kind at most once.",
+            "maxItems": 4,
+            "uniqueItems": true
+          },
           "context": {
             "$ref": "#/components/schemas/AssistantContext"
           },
@@ -994,7 +1013,8 @@
             "type": "string",
             "enum": [
               "market_data",
-              "news"
+              "news",
+              "account"
             ]
           },
           "observed_at_ms": {
@@ -1422,7 +1442,8 @@
             "enum": [
               "market_candles",
               "market_ticker",
-              "news_search"
+              "news_search",
+              "account_data"
             ]
           }
         }

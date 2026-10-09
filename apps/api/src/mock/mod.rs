@@ -8,7 +8,9 @@
 //! so any isolate, request or test computes the same history, live stream and evidence without
 //! storage or coordination, and history always agrees with what the stream showed.
 
+pub mod account;
 pub mod assistant;
+mod format;
 pub mod market;
 
 /// FNV-1a, to derive a stable seed from a name.

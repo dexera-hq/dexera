@@ -687,11 +687,20 @@
     color var(--duration-fast) var(--ease-standard),
     transform var(--duration-instant) var(--ease-standard);
 }
-.attach:active {
+/* Dexera: a tool that opens a menu (`ChatComposerTool`) stays lit while it is open. */
+.attach[data-state="open"] {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+.attach:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+.attach:not(:disabled):active {
   transform: scale(0.94);
 }
 @media (hover: hover) and (pointer: fine) {
-  .attach:hover {
+  .attach:not(:disabled):hover {
     background: var(--surface-muted);
     color: var(--foreground);
   }
@@ -762,6 +771,40 @@
 .textarea::placeholder {
   color: var(--text-muted);
 }
+/* Dexera: the rich text field (token-field.tsx) scrolls itself and grows with its text, so the
+   editable node is measured directly instead of a mirror. */
+.richField {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.editor {
+  position: relative;
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 9px 6px 9px 16px;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-base);
+  letter-spacing: var(--tracking-body);
+  /* Taller than the textarea's 22px, so chips on wrapped lines keep apart. */
+  line-height: 24px;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  word-break: break-word;
+  outline: none;
+  cursor: text;
+}
+.editor[data-empty]::before {
+  position: absolute;
+  top: 10px;
+  left: 16px;
+  color: var(--text-muted);
+  content: attr(aria-placeholder);
+  pointer-events: none;
+}
+.editor[aria-disabled] {
+  cursor: default;
+}
 
 .send {
   position: relative;
@@ -796,6 +839,47 @@
   display: grid;
   grid-area: 1 / 1;
   place-items: center;
+}
+
+/* Dexera: the stacked layout gives the text the full width of the box and moves the controls to a
+   toolbar below it, grouped at the end. */
+.stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+/* In a column a flex basis would override the animated height. */
+.stacked .field {
+  flex: none;
+}
+.stacked .mirror,
+.stacked .textarea {
+  padding: 12px 16px 4px;
+}
+.stacked .editor {
+  min-height: 40px;
+  padding: 12px 16px 4px;
+}
+.stacked .editor[data-empty]::before {
+  top: 13px;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 4px 8px 8px;
+}
+.stacked .attach {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+}
+.stacked .send {
+  margin: 0;
+  background: var(--surface-muted);
+}
+.stacked .send[data-ready] {
+  background: var(--accent);
 }
 
 .srOnly {

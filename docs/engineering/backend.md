@@ -69,7 +69,16 @@ without touching routes or the frontend ([ADR 0006](../decisions/0006-mock-provi
   question (overview, levels, volatility, news, or a declined buy/sell request), cites the
   market data and simulated headlines it used, and streams like a model with tools: its plan
   as reasoning, one tool call per piece of evidence with realistic pauses, a short analysis,
-  then the cited text in paced deltas.
+  then the cited text in paced deltas. Questions may attach account data by kind
+  (`latest_trade`, `open_positions`, `open_orders`, `portfolio`, each at most once). There is
+  no account service yet, so `mock::account` simulates it from the session's account, the
+  instrument and the hour, priced around the last hourly close: an `account_data` tool call
+  reads each, and the reply cites it (`account` evidence) after the market sources. That close
+  is read alongside the other market evidence; when it is unavailable the account reads fail
+  and the reply says it used market evidence only, rather than pricing the account at the live
+  tick. Kinds are read for the authenticated account only; a request cannot name another
+  account. The contract states the limits (`uniqueItems`, `maxItems`), and a test holds them to
+  the Rust constants and `AssistantAttachment::ALL` to the enum.
 
 Every market response names its `source` (`simulated` for the mock). Streams are bounded: a
 market stream ends after 600 updates and a reply after 4,000 events, and clients reconnect.

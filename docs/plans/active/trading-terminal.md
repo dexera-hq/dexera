@@ -31,6 +31,13 @@ indicators, per-account limits and entitlements for the assistant.
   (dashboard paths only, so it is not an open redirect). The market and assistant routes
   require a session in Rust, so the data is not public while the page is gated. Next 16's
   `proxy` was not used: it runs on Node, which OpenNext supports only experimentally on Workers.
+- Assistant attachments (owner's request, 2026-10-09) send only the kind of account data; the
+  API reads it for the session's account, so the browser can neither forge holdings nor name
+  another account. With no account service yet, the mock assistant simulates the data
+  (`mock::account`) rather than adding a port before a real provider exists.
+- The assistant is named Era (owner's request, 2026-10-09), and the UI uses the name wherever it
+  said "the assistant". Attachments sit inside the question's text as chips (owner's request),
+  so the composer's text is a contenteditable field rather than a textarea.
 
 ## Acceptance criteria
 
@@ -47,8 +54,13 @@ indicators, per-account limits and entitlements for the assistant.
 - [x] Tabbed tool panel; the assistant tab streams cited answers, shows each `[n]`'s source in a hover card,
       declines buy or sell requests, can be stopped, and asks signed-out visitors to sign in.
 - [x] The assistant streams reasoning and tool calls before citations and text; the chat shows
-      Hexi's animated avatar (a bloub port) acting out each step, its reasoning and its
-      evidence steps while it works (AI Elements), then the answer with copy and ask again.
+      Era's animated avatar (a bloub port) acting out each step, its reasoning and its
+      evidence steps while it works (AI Elements), then the answer with its time and copy on hover; a
+      new conversation clears the chat, and the send button stops a streaming reply.
+- [x] The composer's plus opens a menu of account data (latest trade, open positions, open
+      orders, portfolio); each goes into the text as a chip in its kind's hue, stays in place on
+      the sent message,
+      the API reads them for the signed-in account, and the reply reads and cites each one.
 - [x] Market search: the market button (asset logo, Cmd K hint) opens a search over the
       catalog filtered by type (Arc command palette in a dialog, gooey nav filter, Cmd or Ctrl
       plus K); prices roll (Rare UI counter); tool panel tabs and sidebar sections use Rare
@@ -80,6 +92,8 @@ the event stream routes from its failed-request check and the tests assert their
 - Production has no market data provider, so the deployed terminal shows its error state.
 - The assistant and market routes have no per-account rate limit or entitlement.
 - History pages accumulate in memory during a long session.
-- Hexi's avatar ports bloub, which recreates the x.ai bot avatar's motion design. bloub's MIT
+- Era's avatar ports bloub, which recreates the x.ai bot avatar's motion design. bloub's MIT
   licence covers its code, not the design; the blue hexagon, forward gaze and Dexera's own
   states move it away from the original, but a release should confirm the likeness is acceptable.
+- Attached account data is simulated. A real assistant needs an account service (trades,
+  positions, orders, balances) behind a port before attachments carry real holdings.

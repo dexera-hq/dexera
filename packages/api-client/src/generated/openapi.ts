@@ -151,6 +151,12 @@ export interface components {
         Account: {
             email: components["schemas"]["EmailAddress"];
         };
+        /**
+         * @description Account data the person attaches to a question. The client names the kind only: the API
+         *     reads it for the signed-in account, so a request can never attach another account's data.
+         * @enum {string}
+         */
+        AssistantAttachment: "latest_trade" | "open_positions" | "open_orders" | "portfolio";
         /** @description What the person is looking at when they ask. */
         AssistantContext: {
             instrument: components["schemas"]["InstrumentId"];
@@ -204,6 +210,8 @@ export interface components {
             type: "error";
         };
         AssistantRequest: {
+            /** @description Account data attached to the question, each kind at most once. */
+            attachments?: components["schemas"]["AssistantAttachment"][];
             context: components["schemas"]["AssistantContext"];
             /** @description Oldest first, ending with the person's question. */
             messages: components["schemas"]["ChatMessage"][];
@@ -248,7 +256,7 @@ export interface components {
             /** Format: int32 */
             id: number;
             /** @enum {string} */
-            kind: "market_data" | "news";
+            kind: "market_data" | "news" | "account";
             /** @description When the evidence was published or observed. */
             observed_at_ms: components["schemas"]["Timestamp"];
             /** @description Publisher or dataset. */
@@ -392,7 +400,7 @@ export interface components {
              * @description Evidence-gathering tools the assistant can call.
              * @enum {string}
              */
-            name: "market_candles" | "market_ticker" | "news_search";
+            name: "market_candles" | "market_ticker" | "news_search" | "account_data";
         };
     };
     responses: never;
@@ -478,7 +486,7 @@ export interface operations {
                     "text/event-stream": components["schemas"]["AssistantEvent"];
                 };
             };
-            /** @description Malformed request, or the last message is not the person's */
+            /** @description Malformed request, a repeated attachment, or the last message is not the person's */
             400: {
                 headers: {
                     [name: string]: unknown;

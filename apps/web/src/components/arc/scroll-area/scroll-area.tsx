@@ -39,8 +39,11 @@ export interface ScrollAreaProps extends Omit<HTMLAttributes<HTMLDivElement>, "o
   orientation?: "vertical" | "horizontal" | "both";
   /** Length of the edge fade in px. 0 turns the fades off. */
   fade?: number;
-  /** "auto" shows scrollbars while scrolling or hovering; "always" keeps them visible when content overflows. */
-  scrollbars?: "auto" | "always";
+  /** "auto" shows scrollbars while scrolling or hovering; "always" keeps them visible when content overflows.
+   *  Dexera: "none" draws no scrollbars; the area still scrolls and keeps its edge fades. */
+  scrollbars?: "auto" | "always" | "none";
+  /** Dexera: "thin" draws a 3px thumb (5px under the pointer) for dense panels. Defaults to "regular". */
+  scrollbarSize?: "regular" | "thin";
   /** How long scrollbars linger after scrolling stops, in ms. */
   hideDelay?: number;
   /** Maximum height of the viewport, for vertical areas that should grow with their content. */
@@ -67,6 +70,7 @@ export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function S
     orientation = "vertical",
     fade = 28,
     scrollbars = "auto",
+    scrollbarSize = "regular",
     hideDelay = 900,
     maxHeight,
     snap,
@@ -286,6 +290,7 @@ export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function S
       className={[styles.root, className].filter(Boolean).join(" ")}
       data-orientation={orientation}
       data-scrollbars={scrollbars}
+      data-scrollbar-size={scrollbarSize}
       {...rest}
     >
       <div
@@ -300,8 +305,8 @@ export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function S
       >
         {children}
       </div>
-      {vertical && bar("y")}
-      {horizontal && bar("x")}
+      {vertical && scrollbars !== "none" && bar("y")}
+      {horizontal && scrollbars !== "none" && bar("x")}
     </div>
   );
 });
