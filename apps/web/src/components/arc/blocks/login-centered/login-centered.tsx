@@ -70,6 +70,8 @@ export interface LoginCenteredProps {
   passkey?: boolean;
   /** Dexera: single sign-on buttons to show. */
   providers?: readonly Provider[];
+  /** Dexera: the next step once signed in, such as a link into the app, shown above Sign out. */
+  continueAction?: ReactNode;
   /** Dexera: product name used in headings, and the mark in the top bar. */
   productName?: string;
   brand?: ReactNode;
@@ -361,6 +363,7 @@ export function LoginCentered({
   onVerifyCode,
   onSignOut,
   initialAccount,
+  continueAction,
   passkey: passkeyEnabled = true,
   providers = allProviders,
   productName = "Arc",
@@ -1081,11 +1084,13 @@ export function LoginCentered({
                       <h2 ref={doneRef} tabIndex={-1}>
                         {created ? `Welcome to ${productName}` : "Welcome back"}
                       </h2>
-                      <p>
-                        {created ? "Your account is ready. " : "You are signed in as "}
-                        <span className={styles.address}>{account}</span>
-                        {created ? "" : "."}
-                      </p>
+                      {created ? (
+                        <p>Your account is ready.</p>
+                      ) : (
+                        <p>
+                          You are signed in as <span className={styles.address}>{account}</span>.
+                        </p>
+                      )}
                     </div>
                     <dl className={styles.details}>
                       <div>
@@ -1097,6 +1102,7 @@ export function LoginCentered({
                         <dd>Remembered for 30 days</dd>
                       </div>
                     </dl>
+                    {continueAction}
                     <Button
                       type="button"
                       variant="secondary"

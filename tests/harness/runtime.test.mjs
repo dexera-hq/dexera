@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, symlink } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -96,4 +96,22 @@ test("cleanup stops the service and its descendant listener", async (context) =>
     }
   }
   assert.equal(service.exited, true);
+});
+
+test("forwarded output reaches the log first, line by line", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "dexera-lines-"));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const lines = [];
+  const script =
+    "process.stdout.write('one\\ntw'); setTimeout(() => { process.stdout.write('o\\n'); process.stderr.write('three'); }, 20);";
+  const service = startService("lines", process.execPath, ["-e", script], {
+    root: directory,
+    directory,
+    env: process.env,
+    onLine: (line) => lines.push(line),
+  });
+  // "close" follows the end of both output streams, so every line has been delivered.
+  await new Promise((done) => service.child.once("close", done));
+  assert.deepEqual(lines, ["one", "two", "three"]);
+  assert.equal(await readFile(join(directory, "lines.log"), "utf8"), "one\ntwo\nthree");
 });

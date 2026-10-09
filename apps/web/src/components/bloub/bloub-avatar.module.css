@@ -1,0 +1,26 @@
+/* Ported from bloub (https://github.com/jeremy-prt/bloub); see ./LICENSE. */
+/* Set --bloub-color, --bloub-highlight and --bloub-eye on the avatar or an ancestor to recolor it. */
+.root {
+  --bloub-color: var(--assistant, var(--foreground));
+  --bloub-highlight: var(--assistant-highlight, var(--bloub-color));
+  --bloub-eye: var(--assistant-eye, var(--background));
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.eyes {
+  fill: var(--bloub-eye);
+}
+
+.dots {
+  fill: var(--bloub-color);
+}
+
+.arcs {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.notification {
+  fill: var(--bloub-highlight);
+}

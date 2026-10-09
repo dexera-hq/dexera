@@ -1,4 +1,5 @@
-//! Wall-clock time. Timestamps are Unix milliseconds, the unit D1 stores and the API returns.
+//! Wall-clock time and timers. Timestamps are Unix milliseconds, the unit D1 stores and the
+//! API returns.
 
 use std::{
     borrow::Cow,
@@ -6,6 +7,7 @@ use std::{
     time::Duration,
 };
 
+use futures_util::future::BoxFuture;
 use serde::Serialize;
 use utoipa::{
     PartialSchema, ToSchema,
@@ -89,6 +91,12 @@ impl Clock for SystemClock {
             .unwrap_or_default();
         Timestamp(milliseconds(elapsed))
     }
+}
+
+/// Waits without blocking the isolate. Workers use `setTimeout`; tests advance a manual clock,
+/// so streams that pace themselves run instantly and deterministically.
+pub trait Timer: Send + Sync {
+    fn sleep(&self, duration: Duration) -> BoxFuture<'static, ()>;
 }
 
 #[cfg(test)]

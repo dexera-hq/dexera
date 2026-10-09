@@ -23,6 +23,29 @@ registry item and its dependencies before installing it, and record it here.
 | `otp-input`         | `607095b85bc09b4d` | `otp-input/`                       |
 | `login-centered`    | `3fc5fde3daa0224f` | `blocks/login-centered/`           |
 | `arc-skill`         | `be04592c024b22d3` | `.claude/skills/arc/` (repository) |
+| `tabs`              | `76407a8e59ff51cb` | `tabs/`                            |
+| `segmented-control` | `02ca9d645e6eed2b` | `segmented-control/`               |
+| `skeleton`          | `c4eb5550975c2609` | `skeleton/`                        |
+| `alert`             | `aaa26038ee991694` | `alert/`                           |
+| `badge`             | `1471ceb1ae9b67aa` | `badge/`                           |
+| `chat-thread`       | `0689afd892235ba9` | `chat-thread/` (`ChatComposer`)    |
+| `text-shimmer`      | `1e7bff48541186a4` | `text-shimmer/`                    |
+| `empty-state`       | `0b841ed91e404f48` | `empty-state/`                     |
+| `scroll-area`       | `7792e47990f38754` | `scroll-area/`                     |
+| `user-menu`         | `ef016a7de2c4cbda` | `user-menu/`                       |
+| `command-palette`   | `4fce306d9a1ffee8` | `command-palette/`                 |
+| `dialog`            | `1f47479abe25fd2f` | `dialog/`                          |
+| `avatar`            | `8d128c779fa302d8` | `avatar/`, `lib/arc-provider.tsx`  |
+| `hover-card`        | `de801a662cee36bb` | `hover-card/`                      |
+| `drawer`            | `42ec423a96b7913a` | `drawer/`                          |
+| `tooltip`           | `7348cccf3b922ae4` | `tooltip/`                         |
+
+The second group was installed on 2026-10-09 for the trading terminal, with
+`@radix-ui/react-tabs` 1.1.22, `@radix-ui/react-dialog` 1.2.0 and `@radix-ui/react-tooltip`
+1.3.0 pinned. `select` (`7c70286e13eb3932`) and `chip-group` (`edd2ae7c66a82164`) were installed
+for the market selector and removed when the market search replaced them. Arc's sidebar blocks are Pro, so the dashboard
+sidebar is Dexera's own CSS module on Arc tokens, composed with `tooltip`, `drawer` and
+`user-menu`.
 
 Install more items with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`, then format.
 Components use CSS modules and the semantic tokens from `foundation.css`, which the root layout
@@ -40,7 +63,27 @@ Each change is marked with a `Dexera:` comment in the source.
   set; the mode switch is hidden once signed in; lucide icons are replaced by Hugeicons. Email
   validation uses `emailProblem` from `src/lib/email.ts`, the code expiry comes from the API's
   `expires_in_seconds`, and a reply to a request made before the person changed step is ignored.
-- `input`: `hideLabel` keeps the label for assistive technology but hides it visually.
+- `input`: `hideLabel` keeps the label for assistive technology but hides it
+  visually.
+- `blocks/login-centered`: `continueAction` renders the next step (the terminal link) above
+  Sign out on the signed-in card. A new account's welcome reads "Your account is ready."
+  without repeating the address.
+- `command-palette` (the terminal's market search): `filters` renders controls under the search
+  row, `CommandItem.trailing` adds content at the row's end, `resultsLabel`, `emptyTitle` and
+  `emptyDescription` replace the command wording, and `className` with the
+  `--command-row-height`, `--command-icon-size`, `--command-label-width` and
+  `--command-results-height` variables sizes rows and the list. Upstream's stylesheet left a
+  bare `.activeResult` selector that disabled the empty state's styles; it is removed.
+- `dialog`: `flush` drops the body padding for content with its own, such as the palette.
+- Corners stop at 10px. `theme.css` sets `--radius-control`, `--radius-panel` and
+  `--radius-surface` to 10px and adds `--radius-small` (6px). Pill radii on elements that are
+  not circles became `--radius-control` (buttons, the chat composer, suggestions, the user menu
+  trigger, icon buttons) or `--radius-small` (badges, reactions, citation markers), and fixed
+  radii above 10px in `chat-thread` and `drawer` read the tokens. Circles (avatars, logos, status
+  dots, spinners) and thin handles keep `--radius-pill`.
+- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`: their `lucide-react` import now reads
+  from `lib/icons.tsx`, which maps the same names to free Hugeicons. `lucide-react` is not a
+  dependency.
 
 ## Hugeicons (icons)
 
@@ -48,12 +91,85 @@ Each change is marked with a `Dexera:` comment in the source.
 with `<HugeiconsIcon icon={Mail01Icon} size={16} strokeWidth={1.75} />`. Do not add
 `lucide-react` or another icon set; replace icons in newly installed registry items.
 
+## Charting
+
+[TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) 5.2.1
+(Apache-2.0, copyright TradingView, Inc.) draws the terminal chart through
+`src/components/trading-chart/` ([ADR 0007](../../docs/decisions/0007-interim-chart-library.md)).
+It is an npm dependency, not registry source. Its licence asks for an attribution notice with a
+link to TradingView; the chart keeps the library's attribution logo enabled for that purpose.
+
 ## Other registries
 
-None is installed. beUI's button was removed on 2026-10-09 with Tailwind
+beUI's button was removed on 2026-10-09 with Tailwind
 ([ADR 0004](../../docs/decisions/0004-ui-library.md)). Before adding an item from another
 registry, inspect it and its dependencies, port Tailwind classes to a CSS module on Arc's tokens,
 and record its source, hash and changes here.
+
+### Rare UI
+
+[Rare UI](https://rareui.com) items that Arc has no equivalent for, ported on 2026-10-09 from
+`github.com/swamimalode07/rare-ui` at `b4de46efe4eb` into `src/components/rare/`. Licence: MIT
+with the Commons Clause and an attribution condition (`src/components/rare/LICENSE`). Using them
+in the product is allowed; selling or redistributing the components themselves is not, each file
+keeps the copyright header, and a visible link to rareui.com must stay where people can find it
+(the README credits it).
+
+| Item               | SHA-256 (first 16) | Used for                              |
+| ------------------ | ------------------ | ------------------------------------- |
+| `hook-sidebar`     | `8082e8ebdbd2a34f` | Dashboard sidebar sections (expanded) |
+| `animated-counter` | `bb51e7568bd1254f` | Terminal price, change and 24h range  |
+| `gooey-nav`        | `4594f1d5cc88121a` | Tool panel tabs, market type filter   |
+
+Changes: Tailwind classes became CSS modules on Arc tokens and colors come from tokens.
+`hook-sidebar` takes links with icons and a controlled `activeIndex`, has no uppercase label,
+and gives rows 44px touch targets. `gooey-nav` has tab semantics (`role="tablist"`, roving focus,
+arrow keys, `gooeyTabId` and `gooeyPanelId` for panels) and no links; `semantics="radios"`
+makes it a single-choice radio group that controls no panel, for the market search's type
+filter; the `md` and `lg` sizes keep `sm`'s 10px radius. `fluid-orb` (`5baa8dd4831cb552`) was the assistant's first avatar and was removed when
+bloub replaced it.
+
+### bloub (assistant avatar)
+
+[bloub](https://github.com/jeremy-prt/bloub) (MIT, Copyright (c) 2026 Jérémy Perret) at
+`b4bb3c1b5f93`, an SVG recreation of the x.ai bot avatar, ported into
+`src/components/bloub/` as Hexi, the assistant's avatar. `engine/` is upstream's framework-free,
+clock-free `src/bot/` (`sample(t)` is a pure function of time) and `bloub-avatar.tsx` replaces
+`BloubBot.vue`; each file keeps the copyright header and `LICENSE` is upstream's. The README notes
+it is not affiliated with x.ai and that the MIT licence covers the code, not the design it
+imitates.
+
+Changes, each marked `Dexera` in the source: comments are English and the expression ids are
+translated (`neutre` became `neutral`, and so on). There is no customizer, montage player,
+export or i18n: `skins.ts`, `eyefit.ts`, `cycles.ts` and the Vue views are not ported, and the
+caller sets `state` and `expression` in code. The body is upstream's measured `hexagon` profile
+on every resting state (`baseBody`), and the resting gaze faces the viewer (upstream looks up
+and right with a 13 degree tilt). Colors come from `--assistant`, `--assistant-highlight` and
+`--assistant-eye` instead of a hex palette: the body shades from cyan to blue, the rings use the
+same two tokens instead of a hue wheel, and the notification dot uses the highlight. A new
+`searching` state loops three of `orbit`'s rings at a third of the speed while the eyes scan,
+for tool calls. The pointer look faces the pointer straight on (upstream turns 26 degrees
+towards a side panel). Also new: `minDwell` holds each state at least 2 seconds and then enters
+only the latest request (`dwell.ts`), `playful` plays a random act every few seconds at rest
+(`playful.ts`), `still` draws one frame, and the frame loop pauses offscreen and under reduced
+motion.
+
+### Market logos
+
+Asset logos in `public/assets/markets/` come from
+[web3icons](https://github.com/0xa3k5/web3icons) (`@web3icons/core` 4.0.58, MIT): the
+`tokens/background` variant for BTC, ETH, SOL, XRP, DOGE, LINK, AVAX, SUI and ARB, and
+`networks/background/hyper-evm` (Hyperliquid) for HYPE. They were extracted from the package's
+SVG modules, with the `class` attribute dropped and nothing else changed; the package is not a
+dependency. They keep their brand colors, the one exception to the black and white theme besides
+the assistant and the chart's up and down colors. Other assets show a monogram.
+
+### AI Elements
+
+[AI Elements](https://elements.ai-sdk.dev) (Apache-2.0, Vercel) components adapted into
+`src/components/ai-elements/`; see its README for the list and changes. The reasoning trigger
+uses Hugeicons' `Brain03Icon`, `ChainOfThoughtHeader` takes an `icon` (the terminal passes
+`FolderLibraryIcon`) and sizes to its label.
 
 ## Agent support
 

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, realpathSync, writeFileSync, writeSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -52,20 +52,33 @@ export function writeMetadata(directory, metadata) {
   writeFileSync(resolve(directory, "run.json"), `${JSON.stringify(metadata, null, 2)}\n`);
 }
 
-export function startService(name, command, args, { root, directory, env, cwd = root }) {
+/**
+ * Starts a service in its own process group, appending its output to `<name>.log`. With
+ * `onLine`, output also goes through the runner line by line, after it reaches the log.
+ */
+export function startService(name, command, args, { root, directory, env, cwd = root, onLine }) {
   if (process.platform === "win32")
     throw new Error("Local process management requires macOS or Linux.");
   const log = resolve(directory, `${name}.log`);
   const descriptor = openSync(log, "a");
   let child;
   try {
+    const output = onLine ? "pipe" : descriptor;
     child = spawn(command, args, {
       cwd,
       env,
       detached: true,
-      stdio: ["ignore", descriptor, descriptor],
+      stdio: ["ignore", output, output],
     });
-  } finally {
+  } catch (error) {
+    closeSync(descriptor);
+    throw error;
+  }
+  if (onLine) {
+    forwardLines(child.stdout, descriptor, onLine);
+    forwardLines(child.stderr, descriptor, onLine);
+    child.once("close", () => closeSync(descriptor));
+  } else {
     closeSync(descriptor);
   }
   const service = { name, child, log, command: [command, ...args], exited: false, failure: null };
@@ -82,6 +95,20 @@ export function startService(name, command, args, { root, directory, env, cwd = 
     });
   });
   return service;
+}
+
+function forwardLines(stream, descriptor, onLine) {
+  let partial = "";
+  stream.setEncoding("utf8");
+  stream.on("data", (chunk) => {
+    writeSync(descriptor, chunk);
+    const lines = (partial + chunk).split(/\r?\n/);
+    partial = lines.pop();
+    for (const line of lines) onLine(line);
+  });
+  stream.once("end", () => {
+    if (partial) onLine(partial);
+  });
 }
 
 /** Runs a setup command to completion, appending its output to `<name>.log`. */

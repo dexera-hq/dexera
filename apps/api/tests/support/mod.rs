@@ -16,14 +16,17 @@ use axum::{
 };
 use dexera_api::{
     AppState, Services,
-    clock::{Clock, Timestamp},
+    clock::{Clock, Timer, Timestamp},
     config::AuthSecret,
     mail::{Email, MailError, Mailer},
+    market::MarketData,
+    mock::{assistant::MockAssistant, market::MockMarket},
     router,
     store::MemoryStore,
 };
+use futures_util::future::BoxFuture;
 use http_body_util::BodyExt;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 pub const START: Timestamp = Timestamp::from_unix_ms(1_800_000_000_000);
@@ -42,6 +45,17 @@ impl FixedClock {
 impl Clock for FixedClock {
     fn now(&self) -> Timestamp {
         START + Duration::from_millis(self.0.load(Ordering::SeqCst))
+    }
+}
+
+/// Advances the clock by every requested sleep, so paced streams finish instantly and their
+/// timestamps stay deterministic.
+pub struct SteppingTimer(pub Arc<FixedClock>);
+
+impl Timer for SteppingTimer {
+    fn sleep(&self, duration: Duration) -> BoxFuture<'static, ()> {
+        self.0.advance(duration);
+        Box::pin(async {})
     }
 }
 
@@ -77,6 +91,7 @@ impl Mailer for RecordingMailer {
 
 pub struct TestApp {
     pub router: Router,
+    session: Mutex<Option<String>>,
     pub store: Arc<MemoryStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
@@ -84,17 +99,35 @@ pub struct TestApp {
 
 impl TestApp {
     pub fn new() -> Self {
+        Self::build(true)
+    }
+
+    /// Auth works, but no market data or assistant provider is configured.
+    pub fn without_providers() -> Self {
+        Self::build(false)
+    }
+
+    fn build(providers: bool) -> Self {
         let store = Arc::new(MemoryStore::default());
         let mailer = Arc::new(RecordingMailer::default());
         let clock = Arc::new(FixedClock::default());
-        let router = router(AppState::ready(Services {
+        let timer = Arc::new(SteppingTimer(clock.clone()));
+        let market: Arc<dyn MarketData> = Arc::new(MockMarket::new(clock.clone(), timer.clone()));
+        let mut state = AppState::ready(Services {
             store: store.clone(),
             mailer: mailer.clone(),
             clock: clock.clone(),
             secret: AuthSecret::parse(Some("test-secret-test-secret-test-secret")).unwrap(),
-        }));
+        });
+        if providers {
+            state = state
+                .with_market(market.clone())
+                .with_assistant(Arc::new(MockAssistant::new(market, clock.clone(), timer)));
+        }
+        let router = router(state);
         Self {
             router,
+            session: Mutex::new(None),
             store,
             mailer,
             clock,
@@ -126,6 +159,67 @@ impl TestApp {
         };
         (status, json)
     }
+}
+
+impl TestApp {
+    /// Signs a new account in and returns its session token.
+    pub async fn sign_in(&self, email: &str) -> String {
+        let (status, _) = self
+            .post_json("/v1/auth/email-codes", json!({ "email": email }))
+            .await;
+        assert_eq!(status, 202);
+        let (status, body) = self
+            .post_json(
+                "/v1/auth/session",
+                json!({ "email": email, "code": self.mailer.last_code() }),
+            )
+            .await;
+        assert_eq!(status, 201);
+        body["token"].as_str().unwrap().to_owned()
+    }
+}
+
+impl TestApp {
+    /// One signed-in session per app, for routes that only need any account.
+    pub async fn session_token(&self) -> String {
+        if let Some(token) = self.session.lock().unwrap().clone() {
+            return token;
+        }
+        let token = self.sign_in("member@example.com").await;
+        *self.session.lock().unwrap() = Some(token.clone());
+        token
+    }
+}
+
+/// Reads server-sent events until the stream ends or `limit` events arrived. Returns the
+/// `retry:` value and the JSON of each `data:` line.
+pub async fn events(response: Response<Body>, limit: usize) -> (Option<u64>, Vec<Value>) {
+    let mut body = response.into_body();
+    let mut buffer = String::new();
+    let mut retry = None;
+    let mut events = Vec::new();
+    while events.len() < limit {
+        let Some(frame) = body.frame().await else {
+            break;
+        };
+        let Ok(data) = frame.unwrap().into_data() else {
+            continue;
+        };
+        buffer.push_str(std::str::from_utf8(&data).unwrap());
+        while let Some(end) = buffer.find("\n\n") {
+            let block: String = buffer.drain(..end + 2).collect();
+            for line in block.lines() {
+                if let Some(value) = line.strip_prefix("retry: ") {
+                    retry = Some(value.parse().unwrap());
+                } else if let Some(json) = line.strip_prefix("data: ") {
+                    events.push(serde_json::from_str(json).unwrap());
+                } else {
+                    assert!(line.is_empty(), "unexpected line {line:?}");
+                }
+            }
+        }
+    }
+    (retry, events)
 }
 
 pub async fn body_json(response: Response<Body>) -> Value {

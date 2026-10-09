@@ -1,12 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
+import { styleText } from "node:util";
 import {
   API_DIRECTORY,
   DATABASE_BINDING,
   ROOT as root,
   WRANGLER as wrangler,
 } from "./cloudflare.mjs";
+import { createLogFormatter } from "./log-format.mjs";
 import {
   artifactDirectory,
   assertPortAvailable,
@@ -45,7 +47,8 @@ const env = {
 const apiConfig = resolve(API_DIRECTORY, "wrangler.jsonc");
 // Development keeps its local D1 between runs; each production smoke run starts empty.
 const d1State = production ? resolve(directory, "d1") : resolve(API_DIRECTORY, ".wrangler/state");
-// Local variables: codes are written to api.log instead of being emailed. A developer can
+// Local variables: codes are written to api.log instead of being emailed, and market data
+// and the assistant come from the API's mock providers (apps/api/src/mock). A developer can
 // override them, for example to send through Resend, in the ignored apps/api/.dev.vars.
 const apiVariables = resolve(directory, "api.env");
 writeFileSync(
@@ -53,12 +56,24 @@ writeFileSync(
   [
     "DEXERA_ENVIRONMENT=local",
     "EMAIL_DELIVERY=log",
+    "MARKET_DATA=mock",
+    "ASSISTANT=mock",
     `AUTH_SECRET=${randomBytes(32).toString("hex")}`,
     "",
   ].join("\n"),
   { mode: 0o600 },
 );
 const developerVariables = resolve(API_DIRECTORY, ".dev.vars");
+// Service output streams to this terminal in readable form; the raw lines stay in the logs.
+// styleText drops colors when stdout is not a terminal or NO_COLOR is set.
+const style = (format, text) => styleText(format, text, { stream: process.stdout });
+const formatLine = createLogFormatter({ style });
+const echo = (name) => (raw) => {
+  // Shutdown output (pnpm reporting the signal, for example) is only noise; it stays logged.
+  if (abort.signal.aborted) return;
+  const line = formatLine(name, raw);
+  if (line !== undefined) console.log(line);
+};
 let receivedSignal;
 const onSignal = (signal) => {
   receivedSignal = signal;
@@ -71,6 +86,17 @@ process.once("SIGTERM", onTerminate);
 
 try {
   await Promise.all([assertPortAvailable(ports.api), assertPortAvailable(ports.web)]);
+  const label = (text) => style("dim", text.padEnd(6));
+  console.log(
+    [
+      "",
+      `${style("bold", "Dexera")} ${style("dim", metadata.mode)}`,
+      `  ${label("Web")}${style("cyan", `http://127.0.0.1:${ports.web}`)}`,
+      `  ${label("API")}http://127.0.0.1:${ports.api}`,
+      `  ${label("Logs")}${relative(process.cwd(), directory) || "."}`,
+      "",
+    ].join("\n"),
+  );
   await runStep(
     "migrations",
     wrangler,
@@ -106,7 +132,7 @@ try {
         ...(existsSync(developerVariables) ? ["--env-file", developerVariables] : []),
         "--show-interactive-dev-session=false",
       ],
-      { root, directory, env, cwd: API_DIRECTORY },
+      { root, directory, env, cwd: API_DIRECTORY, onLine: echo("api") },
     ),
   );
   services.push(
@@ -122,7 +148,7 @@ try {
         "--port",
         String(ports.web),
       ],
-      { root, directory, env },
+      { root, directory, env, onLine: echo("web") },
     ),
   );
   metadata.services = services.map(({ name, child, log, command }) => ({
@@ -132,9 +158,6 @@ try {
     command,
   }));
   writeMetadata(directory, metadata);
-  console.log(
-    `Dexera ${metadata.mode}: http://127.0.0.1:${ports.web}\nAPI: http://127.0.0.1:${ports.api}\nLogs: ${directory}`,
-  );
   await Promise.all([
     // The first run compiles the Rust Worker to WebAssembly, which can take several minutes.
     waitForHttp(`http://127.0.0.1:${ports.api}/readyz`, services, {
@@ -145,7 +168,12 @@ try {
   ]);
   metadata.readyAt = new Date().toISOString();
   writeMetadata(directory, metadata);
-  console.log("Dexera services are ready.");
+  const seconds = ((Date.parse(metadata.readyAt) - Date.parse(metadata.startedAt)) / 1000).toFixed(
+    1,
+  );
+  console.log(
+    `\n${style(["bold", "green"], "Ready")} in ${seconds}s ${style("dim", "·")} ${style("cyan", `http://127.0.0.1:${ports.web}`)}\n`,
+  );
   await Promise.race([
     ...services.map((service) =>
       service.done.then(() => {
@@ -157,7 +185,7 @@ try {
 } catch (error) {
   if (!receivedSignal) {
     metadata.error = error.message;
-    console.error(error.message);
+    console.error(style("red", error.message));
     process.exitCode = 1;
   }
 } finally {

@@ -1,0 +1,58 @@
+/* Adapted from AI Elements (https://elements.ai-sdk.dev), Copyright Vercel, Inc. Apache-2.0. */
+.conversation {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.content {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-2) var(--space-1) var(--space-4);
+}
+
+.empty {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: var(--space-6) var(--space-4);
+}
+
+/* Holds the scroll button outside the scrolling viewport, so the edge fade never dims it. */
+.dock {
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--space-4);
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.dockItem {
+  pointer-events: auto;
+}
+
+button.scrollButton {
+  width: var(--control-height-sm);
+  padding: 0;
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-raised);
+}
+
+@media (pointer: coarse) {
+  button.scrollButton {
+    width: var(--control-height-md);
+    min-height: var(--control-height-md);
+  }
+}

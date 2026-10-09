@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Candle, Ticker } from "@dexera/api-client";
+import type { ChartBar } from "../src/components/trading-chart/trading-chart";
+import { clip, sourceHref } from "../src/features/terminal/format";
+import { continuesFrom, overlay, TickerFeed } from "../src/features/terminal/use-market";
+
+const bar = (minute: number, close = 1): ChartBar => ({
+  time: minute * 60,
+  open: 1,
+  high: 1,
+  low: 1,
+  close,
+  volume: 1,
+});
+const candle = (minute: number): Candle => ({
+  time_ms: minute * 60_000,
+  open: 1,
+  high: 1,
+  low: 1,
+  close: 1,
+  volume: 1,
+});
+const ticker: Ticker = {
+  last: 1,
+  open_24h: 1,
+  high_24h: 1,
+  low_24h: 1,
+  volume_24h: 1,
+  time_ms: 0,
+};
+const update = (minute: number, closed?: number) => ({
+  type: "update" as const,
+  candle: candle(minute),
+  closed: closed === undefined ? null : candle(closed),
+  ticker,
+});
+
+test("text is cut by code point, never through a surrogate pair", () => {
+  const text = `${"a".repeat(1999)}😀b`;
+  assert.equal(clip(text, 2000), `${"a".repeat(1999)}😀`);
+  assert.equal(clip("😀😀", 1), "😀");
+  assert.equal(clip("short", 2000), "short");
+  // A lone surrogate would make the API reject the whole request.
+  assert.equal(clip("a\ud83db", 10), "a�b");
+});
+
+test("only https citation links are opened", () => {
+  assert.equal(sourceHref("https://example.com/a"), "https://example.com/a");
+  for (const url of ["http://example.com", "javascript:alert(1)", "data:text/html,x", "nope", ""]) {
+    assert.equal(sourceHref(url), null, url);
+  }
+  assert.equal(sourceHref(undefined), null);
+});
+
+test("a stream continues stored bars only when no candle closed unseen", () => {
+  const last = bar(10);
+  assert.equal(continuesFrom(last, update(10)), true);
+  assert.equal(continuesFrom(last, update(11, 10)), true);
+  // Minute 10 closed before the stream's first event: its stored values are partial.
+  assert.equal(continuesFrom(last, update(11)), false);
+  assert.equal(continuesFrom(last, update(15, 14)), false);
+  assert.equal(continuesFrom(undefined, update(10)), false);
+});
+
+test("caught-up candles replace stored ones, and a gap asks for a reload", () => {
+  const stored = [bar(1), bar(2), bar(3, 5)];
+  assert.deepEqual(overlay(stored, [bar(3, 7), bar(4)]), [bar(1), bar(2), bar(3, 7), bar(4)]);
+  assert.deepEqual(overlay(stored, []), stored);
+  // Minute 4 to 9 would be missing.
+  assert.equal(overlay(stored, [bar(10), bar(11)]), null);
+  assert.equal(overlay([], [bar(1)]), null);
+});
+
+test("the ticker feed notifies subscribers of new tickers only", () => {
+  const feed = new TickerFeed();
+  let calls = 0;
+  const unsubscribe = feed.subscribe(() => calls++);
+  feed.set(ticker);
+  feed.set(ticker);
+  assert.equal(feed.get(), ticker);
+  assert.equal(calls, 1);
+  unsubscribe();
+  feed.set(null);
+  assert.equal(calls, 1);
+});

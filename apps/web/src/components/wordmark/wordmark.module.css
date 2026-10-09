@@ -10,6 +10,6 @@
   display: inline-flex;
   min-height: var(--control-height-sm);
   align-items: center;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   text-decoration: none;
 }

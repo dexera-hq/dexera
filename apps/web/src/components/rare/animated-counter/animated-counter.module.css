@@ -1,0 +1,45 @@
+/* Ported from Rare UI (https://rareui.com); see ../LICENSE. */
+.root {
+  display: inline-flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.visual {
+  display: inline-flex;
+  align-items: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fixed {
+  display: inline-block;
+}
+/* Each column is a one-face window over a rolling stack of faces. */
+.digit {
+  position: relative;
+  display: inline-grid;
+  overflow: hidden;
+}
+/* Every face sits invisibly in the same cell so the column is as wide as its widest digit. */
+.sizer {
+  visibility: hidden;
+  grid-area: 1 / 1;
+}
+.stack {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+}
+.face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

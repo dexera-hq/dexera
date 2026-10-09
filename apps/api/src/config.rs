@@ -12,6 +12,8 @@ pub enum Setting {
     EmailFrom,
     AuthSecret,
     ResendApiKey,
+    MarketData,
+    Assistant,
 }
 
 impl Setting {
@@ -22,6 +24,8 @@ impl Setting {
             Self::EmailFrom => "EMAIL_FROM",
             Self::AuthSecret => "AUTH_SECRET",
             Self::ResendApiKey => "RESEND_API_KEY",
+            Self::MarketData => "MARKET_DATA",
+            Self::Assistant => "ASSISTANT",
         }
     }
 
@@ -65,6 +69,39 @@ impl Config {
             _ => return Err(ConfigError("EMAIL_DELIVERY must be resend or log")),
         };
         Ok(Self { secret, delivery })
+    }
+}
+
+/// Which adapter serves a provider-backed domain (market data, assistant).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+    /// Deterministic simulation from `crate::mock`. Accepted only in the local environment.
+    Mock,
+}
+
+impl Provider {
+    /// Reads a provider setting. Unset means the domain is not configured and its routes
+    /// answer 503; an unknown value or a mock outside local development is an error.
+    pub fn from_settings(
+        read: impl Fn(Setting) -> Option<String>,
+        setting: Setting,
+    ) -> Result<Option<Self>, ConfigError> {
+        match read(setting).as_deref() {
+            None | Some("") => Ok(None),
+            Some("mock") if read(Setting::Environment).as_deref() == Some(LOCAL_ENVIRONMENT) => {
+                Ok(Some(Self::Mock))
+            }
+            Some("mock") => Err(ConfigError(match setting {
+                Setting::MarketData => {
+                    "MARKET_DATA=mock is only allowed when DEXERA_ENVIRONMENT=local"
+                }
+                _ => "ASSISTANT=mock is only allowed when DEXERA_ENVIRONMENT=local",
+            })),
+            Some(_) => Err(ConfigError(match setting {
+                Setting::MarketData => "MARKET_DATA must be mock or unset",
+                _ => "ASSISTANT must be mock or unset",
+            })),
+        }
     }
 }
 
@@ -166,6 +203,32 @@ mod tests {
             .unwrap()
             .delivery;
         assert!(!format!("{delivery:?}").contains("re_secret"));
+    }
+
+    #[test]
+    fn mock_providers_are_local_only() {
+        let provider = |value: &'static str, environment: &'static str| {
+            Provider::from_settings(
+                |wanted| {
+                    [
+                        (Setting::MarketData, value),
+                        (Setting::Environment, environment),
+                    ]
+                    .into_iter()
+                    .find(|(setting, _)| *setting == wanted)
+                    .map(|(_, value)| value.to_owned())
+                },
+                Setting::MarketData,
+            )
+        };
+        assert_eq!(provider("mock", "local"), Ok(Some(Provider::Mock)));
+        assert_eq!(provider("", "production"), Ok(None));
+        assert!(provider("mock", "production").is_err());
+        assert!(provider("live", "local").is_err());
+        assert_eq!(
+            Provider::from_settings(|_| None, Setting::Assistant),
+            Ok(None)
+        );
     }
 
     #[test]

@@ -14,10 +14,18 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("requestfailed", (request) => {
         const failure = request.failure()?.errorText ?? "";
-        // Media downloads and link prefetches are cancelled when a test ends or navigates.
+        // Media downloads and link prefetches are cancelled when a test ends or navigates, and
+        // the terminal cancels market requests and streams when the market or interval changes.
+        // Chromium also reports ERR_ABORTED for every fetch body read with getReader(), even one
+        // read to the end, so event streams (market updates, assistant replies) are exempt; the
+        // tests assert their content instead.
+        const url = new URL(request.url());
         const cancelled =
           failure.includes("ERR_ABORTED") &&
-          (request.resourceType() === "media" || new URL(request.url()).searchParams.has("_rsc"));
+          (request.resourceType() === "media" ||
+            url.searchParams.has("_rsc") ||
+            url.pathname.startsWith("/api/market/") ||
+            url.pathname === "/api/assistant");
         if (cancelled) return;
         failedRequests.push(`${request.method()} ${request.url()}: ${failure}`);
       });

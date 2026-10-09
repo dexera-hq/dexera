@@ -1,9 +1,10 @@
-//! Cloudflare Worker adapters: D1 storage, Resend delivery and the fetch/scheduled events.
+//! Cloudflare Worker adapters: D1 storage, Resend delivery, timers, provider selection and the
+//! fetch/scheduled events.
 
 use std::{cell::OnceCell, future::Future, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use futures_util::future::{Either, select};
+use futures_util::future::{BoxFuture, Either, FutureExt, select};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tower_service::Service;
@@ -20,9 +21,11 @@ use crate::{
         self,
         credentials::{ClientDigest, CodeDigest, EmailAddress, TokenDigest},
     },
-    clock::{SystemClock, Timestamp},
-    config::{Config, EmailDelivery},
+    clock::{Clock, SystemClock, Timer, Timestamp},
+    config::{Config, EmailDelivery, Provider, Setting},
     mail::{Email, LogMailer, MailError, Mailer, resend_payload},
+    market::MarketData,
+    mock::{assistant::MockAssistant, market::MockMarket},
     router,
     store::{
         AccountId, AccountRecord, ActiveCode, AuthStore, CodeActivity, CodeId, CodeLimits,
@@ -43,15 +46,7 @@ async fn fetch(
     _context: Context,
 ) -> worker::Result<axum::http::Response<axum::body::Body>> {
     telemetry::init_worker();
-    let state = match services(&env) {
-        Ok(services) => AppState::ready(services),
-        Err(reason) => {
-            // Names the missing setting only; values are never logged.
-            tracing::error!(reason, "api_unconfigured");
-            AppState::unconfigured()
-        }
-    };
-    Ok(router(state).call(request).await?)
+    Ok(router(state(&env)).call(request).await?)
 }
 
 #[event(scheduled)]
@@ -68,8 +63,9 @@ async fn scheduled(_event: ScheduledEvent, env: Env, _context: ScheduleContext) 
 
 thread_local! {
     /// Settings and bindings are fixed for a deployment version, and changing a secret or
-    /// variable starts a new version in new isolates, so each isolate builds its services once.
+    /// variable starts a new version in new isolates, so each isolate builds its state once.
     static SERVICES: OnceCell<Result<Arc<Services>, &'static str>> = const { OnceCell::new() };
+    static STATE: OnceCell<AppState> = const { OnceCell::new() };
 }
 
 fn services(env: &Env) -> Result<Arc<Services>, &'static str> {
@@ -79,16 +75,74 @@ fn services(env: &Env) -> Result<Arc<Services>, &'static str> {
     })
 }
 
-fn services_from(env: &Env) -> Result<Services, &'static str> {
-    let config = Config::from_settings(|setting| {
-        let value = if setting.is_secret() {
-            env.secret(setting.name())
-        } else {
-            env.var(setting.name())
+/// The router state: auth services and each configured provider. A domain that fails to
+/// configure is logged once (naming the setting, never its value) and answers 503.
+fn state(env: &Env) -> AppState {
+    STATE.with(|cell| cell.get_or_init(|| state_from(env)).clone())
+}
+
+fn state_from(env: &Env) -> AppState {
+    let mut state = match services(env) {
+        Ok(services) => AppState::ready(services),
+        Err(reason) => {
+            tracing::error!(reason, "api_unconfigured");
+            AppState::unconfigured()
+        }
+    };
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let timer: Arc<dyn Timer> = Arc::new(WorkerTimer);
+    let read = |setting| setting_value(env, setting);
+    let market: Option<Arc<dyn MarketData>> =
+        match Provider::from_settings(read, Setting::MarketData) {
+            Ok(Some(Provider::Mock)) => {
+                Some(Arc::new(MockMarket::new(clock.clone(), timer.clone())))
+            }
+            Ok(None) => None,
+            Err(error) => {
+                tracing::error!(reason = error.0, "market_data_unconfigured");
+                None
+            }
         };
-        value.ok().map(|value| value.to_string())
-    })
-    .map_err(|error| error.0)?;
+    if let Some(market) = &market {
+        state = state.with_market(market.clone());
+    }
+    match (Provider::from_settings(read, Setting::Assistant), market) {
+        (Ok(Some(Provider::Mock)), Some(market)) => {
+            state = state.with_assistant(Arc::new(MockAssistant::new(market, clock, timer)));
+        }
+        (Ok(Some(Provider::Mock)), None) => {
+            tracing::error!(
+                reason = "ASSISTANT needs MARKET_DATA for evidence",
+                "assistant_unconfigured"
+            );
+        }
+        (Ok(None), _) => {}
+        (Err(error), _) => tracing::error!(reason = error.0, "assistant_unconfigured"),
+    }
+    state
+}
+
+fn setting_value(env: &Env, setting: Setting) -> Option<String> {
+    let value = if setting.is_secret() {
+        env.secret(setting.name())
+    } else {
+        env.var(setting.name())
+    };
+    value.ok().map(|value| value.to_string())
+}
+
+/// Sleeps with the Workers runtime's `setTimeout`. Waiting uses no CPU time.
+struct WorkerTimer;
+
+impl Timer for WorkerTimer {
+    fn sleep(&self, duration: Duration) -> BoxFuture<'static, ()> {
+        Delay::from(duration).into_send().boxed()
+    }
+}
+
+fn services_from(env: &Env) -> Result<Services, &'static str> {
+    let config =
+        Config::from_settings(|setting| setting_value(env, setting)).map_err(|error| error.0)?;
     let database = env
         .d1(DATABASE_BINDING)
         .map_err(|_| "D1 binding DB is missing")?;

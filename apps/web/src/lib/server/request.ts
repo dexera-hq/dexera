@@ -1,5 +1,6 @@
 import { forbidden, invalidRequest, unavailableResponse } from "./responses";
 
+/** Auth bodies hold an address and a code; larger bodies pass their own limit. */
 const MAX_BODY_BYTES = 2048;
 
 /**
@@ -26,13 +27,14 @@ export function clientAddress(request: Request): string | undefined {
 async function readJson<T>(
   request: Request,
   guard: (value: unknown) => value is T,
+  maxBytes: number,
 ): Promise<T | undefined> {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return undefined;
   }
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return undefined;
+  if (Number(request.headers.get("content-length") ?? 0) > maxBytes) return undefined;
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) return undefined;
+  if (new TextEncoder().encode(text).length > maxBytes) return undefined;
   try {
     const value: unknown = JSON.parse(text);
     return guard(value) ? value : undefined;
@@ -48,13 +50,14 @@ async function readJson<T>(
 export function sameOriginRoute(
   event: string,
   handler: (request: Request) => Promise<Response>,
+  unavailable?: string,
 ): (request: Request) => Promise<Response> {
   return async (request) => {
     if (!isSameOrigin(request)) return forbidden();
     try {
       return await handler(request);
     } catch {
-      return unavailableResponse(event);
+      return unavailableResponse(event, unavailable);
     }
   };
 }
@@ -64,7 +67,8 @@ export async function withJson<T>(
   request: Request,
   guard: (value: unknown) => value is T,
   handler: (body: T) => Promise<Response>,
+  maxBytes = MAX_BODY_BYTES,
 ): Promise<Response> {
-  const body = await readJson(request, guard);
+  const body = await readJson(request, guard, maxBytes);
   return body === undefined ? invalidRequest() : handler(body);
 }

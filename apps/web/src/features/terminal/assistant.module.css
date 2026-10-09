@@ -1,0 +1,240 @@
+.chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.log {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The empty conversation: the avatar, what to ask, and suggestions, centered in the panel. */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 100%;
+  padding: var(--space-6) var(--space-2);
+  text-align: center;
+}
+
+/* Rings and dots overflow the avatar, so it keeps room around it. */
+.greeter {
+  display: inline-flex;
+  padding: var(--space-2);
+}
+
+.emptyTitle {
+  margin: var(--space-3) 0 0;
+  color: var(--foreground);
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: var(--leading-body);
+}
+
+.emptyText {
+  max-width: 22rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.suggestions {
+  justify-content: center;
+  margin-top: var(--space-3);
+}
+
+.turns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-2) var(--space-1) var(--space-4);
+}
+
+/* One message: the speaker's avatar beside what they said. */
+.turn {
+  display: grid;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+/* Avatars are 28px and centre on their message's first row. */
+.avatar {
+  flex: none;
+}
+
+/* A reply opens with a trigger row (reasoning or sources) of the small control height. */
+.reply .avatar {
+  margin-top: calc((var(--control-height-sm) - 28px) / 2);
+}
+
+/* A bubble's first line sits inside its vertical padding. */
+.user .avatar {
+  margin-top: calc((var(--text-sm) * var(--leading-body) + var(--space-4) - 28px) / 2);
+}
+
+.user {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.reply {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.userBody {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
+}
+
+.bubble {
+  max-width: 90%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.replyBody {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.text {
+  display: grid;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.list {
+  display: grid;
+  gap: var(--space-1);
+  padding-left: var(--space-4);
+  list-style: disc;
+}
+
+/* A citation marker: a small numbered pill that sits in the line without widening it. */
+.cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.4em;
+  height: 1.4em;
+  margin-inline: 2px 0;
+  padding: 0 0.35em;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.72em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-decoration: none;
+  vertical-align: 0.12em;
+  cursor: default;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+a.cite {
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cite:hover {
+    background: var(--border-strong);
+    color: var(--foreground);
+  }
+}
+
+.cite[aria-describedby] {
+  background: var(--border-strong);
+  color: var(--foreground);
+}
+
+.card {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 18rem;
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.cardKind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.cardTitle {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.cardMeta {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.actions {
+  margin-top: calc(var(--space-1) * -1);
+}
+
+.stopped {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.composer {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.composerInput {
+  width: 100%;
+}
+
+/* The thread composer brings its own inset and divider for a full-bleed thread; in the panel the
+   input box lines up with the panel's content edges instead. */
+.composer .composerInput {
+  padding: 0;
+  border-top: 0;
+}
+
+.composerActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  min-height: var(--control-height-sm);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

@@ -1,6 +1,6 @@
 # Technical debt and missing evidence
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-09
 
 | Item                          | Owner         | Trigger / next action                                                    |
 | ----------------------------- | ------------- | ------------------------------------------------------------------------ |
@@ -16,6 +16,9 @@ Owner: Dexera maintainers | Reviewed: 2026-10-08
 | Edge rate limiting            | Maintainers   | Add Cloudflare WAF limits on `/api/auth/*` if D1 limits see abuse        |
 | Targeted sign-in lockout      | Backend owner | Others can spend an address's hourly limits; add per-client caps if seen |
 | Email deliverability evidence | Maintainers   | Send a production code; check SPF/DKIM alignment and inbox placement     |
+| Terminal in production        | Product owner | Market routes answer 503 until a `MarketData` provider is chosen         |
+| Assistant and market limits   | Backend owner | No per-account rate limit or entitlement yet; add before a real model    |
+| Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
 
 Open product choices belong in [open decisions](../decisions/open.md). These entries describe
 missing evidence; they do not imply that a defect was observed in an implemented feature.

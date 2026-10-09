@@ -18,9 +18,10 @@ pnpm run doctor
 pnpm dev
 ```
 
-Open the URL printed by the runner. The API runs in `wrangler dev` with a local D1 database;
-the first start compiles it to WebAssembly. Sign-in codes are written to the run's `api.log`
-instead of being emailed. Ports derive from the checkout path, so each worktree can run
+Open the URL printed by the runner; the dashboard is at `/dashboard`, opening on the trading terminal. Market data and
+the assistant come from the API's mock providers. The API runs in `wrangler dev` with a local D1 database;
+the first start compiles it to WebAssembly. Service logs stream to the terminal, and sign-in
+codes appear there (and in the run's `api.log`) instead of being emailed. Ports derive from the checkout path, so each worktree can run
 independently. Override both when needed:
 
 ```sh
@@ -36,7 +37,7 @@ in `.artifacts/` and stops its child processes on Ctrl-C.
 | ------------------------- | -------------------------------------------------------------------------------------------------- |
 | `pnpm check`              | Formatting, import boundaries, docs, generated contracts, types, harness/client/Rust tests, Clippy |
 | `pnpm build`              | Native Rust build, the API Worker (wasm) and the Next production build                             |
-| `pnpm smoke`              | Desktop/mobile browser checks of landing, sign in and status against a local production stack      |
+| `pnpm smoke`              | Desktop/mobile browser checks of landing, sign in, status and terminal on a local production stack |
 | `pnpm verify`             | All three commands in sequence                                                                     |
 | `pnpm contracts:generate` | Regenerate OpenAPI, TypeScript types and standalone validators from Rust                           |
 
@@ -60,3 +61,14 @@ docs/                 Product context, decisions, plans and quality evidence
 
 Start with [AGENTS.md](AGENTS.md), [ARCHITECTURE.md](ARCHITECTURE.md), or the
 [documentation index](docs/index.md).
+
+## Credits
+
+The interface builds on [Arc](https://uiarc.dev), [Rare UI](https://rareui.com),
+[AI Elements](https://elements.ai-sdk.dev), [Hugeicons](https://hugeicons.com),
+[web3icons](https://github.com/0xa3k5/web3icons) and
+[TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/). The
+assistant's avatar is a port of [bloub](https://github.com/jeremy-prt/bloub) by Jérémy Perret,
+an SVG recreation of the x.ai bot avatar; Dexera is not affiliated with x.ai, and bloub's MIT
+licence covers its code, not the design it imitates. Licences and changes are listed in
+[UI sources](apps/web/UI-SOURCES.md).

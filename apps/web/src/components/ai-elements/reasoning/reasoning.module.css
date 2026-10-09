@@ -1,0 +1,20 @@
+/* Adapted from AI Elements (https://elements.ai-sdk.dev), Copyright Vercel, Inc. Apache-2.0. */
+.reasoning {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+}
+
+.content {
+  padding-top: var(--space-2);
+}
+
+.text {
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

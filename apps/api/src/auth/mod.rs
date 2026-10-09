@@ -22,7 +22,8 @@ use crate::{
     error::{ApiError, ErrorResponse},
     mail::sign_in_code_email,
     store::{
-        CodeActivity, CodeId, CodeLimits, NewEmailCode, NewSession, RequestWindow, StoreResult,
+        AccountRecord, CodeActivity, CodeId, CodeLimits, NewEmailCode, NewSession, RequestWindow,
+        StoreResult,
     },
 };
 use credentials::{ClientDigest, CodeDigest, EmailAddress, EmailCode, SessionToken};
@@ -278,6 +279,21 @@ pub async fn delete_session(
     let services = state.services()?;
     services.store.delete_session(&token.digest()).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The account behind the request's bearer session, for routes that require sign in.
+pub(crate) async fn authenticate(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<AccountRecord, ApiError> {
+    let token = bearer_token(headers).ok_or(ApiError::Unauthenticated)?;
+    let services = state.services()?;
+    services
+        .store
+        .session(&token.digest(), services.clock.now())
+        .await?
+        .map(|session| session.account)
+        .ok_or(ApiError::Unauthenticated)
 }
 
 /// Removes codes past their retention and expired sessions. Run by the daily cron.
