@@ -73,8 +73,7 @@
   grid-template-columns: minmax(0, 2.25fr) minmax(240px, 1fr);
   gap: var(--space-4);
 }
-.chartPanel,
-.statistics {
+.chartPanel {
   padding: var(--space-6);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -106,7 +105,6 @@
   margin: 0;
 }
 .drawdown dt,
-.statList dt,
 .detailList dt {
   font-size: var(--text-sm);
   color: var(--text-secondary);
@@ -115,35 +113,6 @@
   margin: var(--space-1) 0 0;
   font-size: var(--text-base);
   font-variant-numeric: tabular-nums;
-}
-.statList {
-  margin: var(--space-6) 0;
-  display: grid;
-  gap: var(--space-4);
-}
-.statList > div {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-.statList > div:first-child {
-  display: grid;
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--border-subtle);
-}
-.statList dd {
-  margin: 0;
-  font-size: var(--text-base);
-  font-variant-numeric: tabular-nums;
-}
-.statList .winRate {
-  font-family: var(--font-display);
-  font-size: var(--text-3xl);
-}
-.statList span {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
 }
 .page .caption {
   color: var(--text-muted);
@@ -279,8 +248,7 @@
   .performance {
     grid-template-columns: minmax(0, 1fr);
   }
-  .chartPanel,
-  .statistics {
+  .chartPanel {
     padding: var(--space-4);
   }
   .search {

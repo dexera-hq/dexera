@@ -6,6 +6,104 @@ const fixture = JSON.parse(
 );
 const source = "**/demo/portfolio-v1.json";
 
+test("portfolio analytics drill into trades and keep chart dates, scales and keyboard focus coherent", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "panalytics");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/dashboard/portfolio");
+  const metric = page.getByRole("button", { name: "Explore Realized P&L" });
+  await metric.click();
+  const detail = page.getByRole("region", { name: "Realized P&L details" });
+  await expect(detail.getByRole("button", { name: "Back to overview" })).toBeFocused();
+  await expect(
+    detail.getByRole("table", { name: "Realized P&L breakdown" }).getByRole("row"),
+  ).toHaveCount(4);
+  await detail.getByRole("button", { name: "Side", exact: true }).click();
+  await expect(
+    detail.getByRole("table", { name: "Realized P&L breakdown" }).getByRole("row"),
+  ).toHaveCount(3);
+  await page.getByRole("button", { name: "7 days", exact: true }).click();
+  await expect(detail.getByText("5 trades · net of fees", { exact: true })).toBeVisible();
+  await detail.getByRole("button", { name: "Back to overview" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(metric).toBeFocused();
+  await page.getByRole("button", { name: "30 days", exact: true }).click();
+  const movements = page.getByRole("radiogroup", { name: "P&L movements" });
+  await movements.getByRole("radio", { name: /^Gross losses/ }).click();
+  const inspect = page.getByRole("button", { name: /^Inspect .* Gross losses$/ }).first();
+  await inspect.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(inspect).toBeFocused();
+  await movements.getByRole("radio", { name: /^Gross losses/ }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(movements.getByRole("radio", { name: /^Fees/ })).toBeChecked();
+  await page.keyboard.press("End");
+  await expect(movements.getByRole("radio", { name: /^Net P&L/ })).toBeChecked();
+  const date = page.getByRole("slider", { name: "Asset performance date" });
+  await date.focus();
+  await page.keyboard.press("Home");
+  await expect(date).toHaveAttribute("aria-valuetext", "Sep 11. BTC $0.00. ETH $0.00. SOL $0.00");
+  await page.keyboard.press("End");
+  await expect(date).toHaveAttribute("aria-valuetext", /^Oct 11/);
+  await page.getByRole("button", { name: "Independent", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Independent", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page
+    .getByRole("group", { name: "Asset order" })
+    .getByRole("button", { name: "Name", exact: true })
+    .click();
+  await page.getByRole("button", { name: "View ETH trades", exact: true }).click();
+  await expect(page.getByRole("searchbox", { name: "Search trades" })).toBeFocused();
+  await expect(page.getByRole("searchbox", { name: "Search trades" })).toHaveValue("ETH");
+  await expect(
+    page
+      .getByRole("table", { name: "Closed trades" })
+      .getByRole("button", { name: /^View (BTC|SOL) trade/ }),
+  ).toHaveCount(0);
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    expect(await fitsViewport(page), `Analytics fit ${width}px`).toBe(true);
+  }
+  await page.setViewportSize({
+    width: testInfo.project.name.startsWith("mobile") ? 390 : 1440,
+    height: 1100,
+  });
+  await page.getByRole("heading", { name: "P&L breakdown", exact: true }).scrollIntoViewIfNeeded();
+  await testInfo.attach("portfolio-analytics", {
+    body: await page.screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+  await testInfo.attach("portfolio-assets", {
+    body: await page
+      .getByRole("region", { name: "Realized P&L by asset" })
+      .screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+  await testInfo.attach("portfolio-exposure", {
+    body: await page
+      .getByRole("region", { name: "Open exposure" })
+      .screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+  await page.getByRole("button", { name: "Explore Unrealized P&L" }).click();
+  await expect(page.getByRole("region", { name: "Unrealized P&L details" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to overview" }).click();
+  await page.getByRole("button", { name: "Explore Portfolio value" }).click();
+  await expect(
+    page.getByRole("table", { name: "Portfolio value breakdown" }).getByText("Cash balance"),
+  ).toBeVisible();
+  expect(await fitsViewport(page)).toBe(true);
+  await testInfo.attach("portfolio-kpi-detail", {
+    body: await page.screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+});
+
 test("portfolio periods, history filters, sorting and trade details agree on desktop and phone", async ({
   page,
   baseURL,
@@ -185,7 +283,7 @@ test("empty portfolio, no closed trades, no open positions and long notes remain
   await page.goto("/dashboard/portfolio");
   await expect(page.getByRole("heading", { name: "No portfolio records yet" })).toBeVisible();
   body = { ...fixture, trades: [] };
-  await page.getByRole("button", { name: "Reload demo" }).click();
+  await page.getByRole("button", { name: "Reload portfolio" }).click();
   await expect(page.getByRole("heading", { name: "No open positions" })).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "No closed trades in this period" }),
@@ -203,6 +301,7 @@ test("empty portfolio, no closed trades, no open positions and long notes remain
   await page.reload();
   await expect(page.getByRole("heading", { name: "No open positions" })).toBeVisible();
   await page
+    .getByRole("table", { name: "Closed trades" })
     .getByRole("button", { name: /^View .* trade/ })
     .first()
     .click();

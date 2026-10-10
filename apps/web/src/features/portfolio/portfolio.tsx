@@ -7,10 +7,10 @@ import { Drawer, DrawerContent, useDrawerItem } from "@/components/arc/drawer/dr
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Input } from "@/components/arc/input/input";
 import { LineChart } from "@/components/arc/line-chart/line-chart";
-import { MetricCard } from "@/components/arc/metric-card/metric-card";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Skeleton } from "@/components/arc/skeleton/skeleton";
 import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
+import { type Metric, MetricOverview } from "./metric-overview";
 import {
   type DemoPortfolio,
   type DemoTrade,
@@ -30,6 +30,7 @@ import {
 } from "./model";
 import styles from "./portfolio.module.css";
 import { loadPortfolioDemo } from "./source";
+import { AssetPerformance, Exposure, PnlBreakdown, TradeStatistics } from "./trade-analytics";
 
 const PERIODS = [
   { value: "7d", label: "7 days" },
@@ -94,10 +95,10 @@ export function Portfolio() {
           </h2>
           <EmptyState
             title="No portfolio records yet"
-            description="This demo source contains no history or positions. Reload it to check for records."
+            description="Reload to check for records."
             action={
               <Button variant="secondary" onClick={retry}>
-                Reload demo
+                Reload portfolio
               </Button>
             }
           />
@@ -112,7 +113,7 @@ export function Portfolio() {
 function PortfolioLoading() {
   return (
     <section aria-label="Loading portfolio" aria-busy="true" className={styles.loading}>
-      <p role="status">Loading demo portfolio…</p>
+      <p role="status">Loading portfolio…</p>
       <div className={styles.metrics}>
         {[0, 1, 2].map((key) => (
           <Skeleton key={key} lines={3} label="Loading portfolio metric" />
@@ -124,31 +125,11 @@ function PortfolioLoading() {
   );
 }
 
-function MoneyMetric({
-  label,
-  cents,
-  context,
-  signed = false,
-}: {
-  label: string;
-  cents: number;
-  context: string;
-  signed?: boolean;
-}) {
-  return (
-    <MetricCard
-      label={label}
-      value={Math.abs(cents) / 100}
-      prefix={cents < 0 ? "−$" : signed && cents > 0 ? "+$" : "$"}
-      decimals={2}
-      context={context}
-    />
-  );
-}
-
 function PortfolioData({ data }: { data: DemoPortfolio }) {
   const [period, setPeriod] = useState<Period>("30d");
   const [chart, setChart] = useState("equity");
+  const [metric, setMetric] = useState<Metric | null>(null);
+  const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [side, setSide] = useState<"all" | Side>("all");
   const [outcome, setOutcome] = useState<Outcome>("all");
@@ -190,110 +171,81 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
         />
       </div>
       <p role="status" className={styles.srOnly}>
-        {range}. {view.closed.length} closed trades. Demo portfolio loaded.
+        {range}. {view.closed.length} closed trades. Portfolio loaded.
       </p>
-      <section className={styles.metrics} aria-label="Portfolio metrics">
-        <MoneyMetric
-          label="Portfolio value"
-          cents={view.current.equityCents}
-          context={`${dayLabel(view.current.date)}, 2026 · UTC`}
-        />
-        <MoneyMetric
-          label="Realized P&L"
-          cents={view.realizedCents}
-          context={`${view.closed.length} trades · net of fees`}
-          signed
-        />
-        <MoneyMetric
-          label="Unrealized P&L"
-          cents={view.current.unrealizedCents}
-          context={`${view.positions.length} open positions`}
-          signed
-        />
-      </section>
-      <div className={styles.performance}>
-        <section className={styles.chartPanel} aria-labelledby="performance-heading">
-          <div className={styles.sectionHeader}>
-            <h2 id="performance-heading">Performance</h2>
-            <SegmentedControl
-              options={CHARTS}
-              value={chart}
-              onValueChange={setChart}
-              label="Chart metric"
-            />
-          </div>
-          <p className={styles.change} data-testid="period-change">
-            {signedMoney(view.changeCents)}{" "}
-            <span>
-              {view.changePct > 0 ? "+" : ""}
-              {percent(view.changePct)}
-            </span>
-          </p>
-          <LineChart
-            data={chartData}
-            series={[
-              {
-                key: chart,
-                label: drawdown ? "Drawdown" : "Equity",
-                color: "var(--foreground)",
-                area: true,
-              },
-            ]}
-            label={drawdown ? "Portfolio drawdown" : "Portfolio equity"}
-            height={240}
-            includeZero={drawdown}
-            curve="linear"
-            legend={false}
-            formatValue={drawdown ? percent : money}
-            formatTick={
-              drawdown
-                ? (value) => `${value.toFixed(1)}%`
-                : (value) => `$${(value / 100_000).toFixed(1)}k`
-            }
-          />
-          <dl className={styles.drawdown}>
-            <div>
-              <dt>Current drawdown</dt>
-              <dd>{percent(view.curve.at(-1)!.drawdownPct)}</dd>
+      <MetricOverview view={view} selected={metric} onSelect={setMetric} />
+      {!metric && (
+        <div className={styles.performance}>
+          <section className={styles.chartPanel} aria-labelledby="performance-heading">
+            <div className={styles.sectionHeader}>
+              <h2 id="performance-heading">Performance</h2>
+              <SegmentedControl
+                options={CHARTS}
+                value={chart}
+                onValueChange={setChart}
+                label="Chart metric"
+              />
             </div>
-            <div>
-              <dt>Max drawdown</dt>
-              <dd>{percent(view.maxDrawdownPct)}</dd>
-            </div>
-          </dl>
-        </section>
-        <section className={styles.statistics} aria-labelledby="statistics-heading">
-          <h2 id="statistics-heading">Closed trade stats</h2>
-          <dl className={styles.statList}>
-            <div>
-              <dt>Win rate</dt>
-              <dd className={styles.winRate}>
-                {view.winRate === null ? "Not available" : `${view.winRate.toFixed(1)}%`}
-              </dd>
+            <p className={styles.change} data-testid="period-change">
+              {signedMoney(view.changeCents)}{" "}
               <span>
-                {view.wins} wins · {view.losses} losses ·{" "}
-                {view.closed.length - view.wins - view.losses} flat
+                {view.changePct > 0 ? "+" : ""}
+                {percent(view.changePct)}
               </span>
-            </div>
-            <div>
-              <dt>Average win</dt>
-              <dd>
-                {view.averageWinCents === null ? "No wins" : signedMoney(view.averageWinCents)}
-              </dd>
-            </div>
-            <div>
-              <dt>Average loss</dt>
-              <dd>
-                {view.averageLossCents === null ? "No losses" : signedMoney(view.averageLossCents)}
-              </dd>
-            </div>
-            <div>
-              <dt>Total trading fees</dt>
-              <dd>{money(view.feesCents)}</dd>
-            </div>
-          </dl>
-        </section>
-      </div>
+            </p>
+            <LineChart
+              data={chartData}
+              series={[
+                {
+                  key: chart,
+                  label: drawdown ? "Drawdown" : "Equity",
+                  color: "var(--foreground)",
+                  area: true,
+                },
+              ]}
+              label={drawdown ? "Portfolio drawdown" : "Portfolio equity"}
+              height={240}
+              includeZero={drawdown}
+              curve="linear"
+              legend={false}
+              formatValue={drawdown ? percent : money}
+              formatTick={
+                drawdown
+                  ? (value) => `${value.toFixed(1)}%`
+                  : (value) => `$${(value / 100_000).toFixed(1)}k`
+              }
+            />
+            <dl className={styles.drawdown}>
+              <div>
+                <dt>Current drawdown</dt>
+                <dd>{percent(view.curve.at(-1)!.drawdownPct)}</dd>
+              </div>
+              <div>
+                <dt>Max drawdown</dt>
+                <dd>{percent(view.maxDrawdownPct)}</dd>
+              </div>
+            </dl>
+          </section>
+          <TradeStatistics view={view} />
+        </div>
+      )}
+      <PnlBreakdown
+        view={view}
+        onOpenTrade={(trade, element) => {
+          trigger.current = element;
+          setSelected(trade);
+        }}
+      />
+      <AssetPerformance
+        view={view}
+        onFilter={(asset) => {
+          setQuery(asset);
+          setSide("all");
+          setOutcome("all");
+          search.current?.focus();
+        }}
+      />
+      <Exposure view={view} />
       <section aria-labelledby="positions-heading" className={styles.section}>
         <div className={styles.sectionHeader}>
           <h2 id="positions-heading">
@@ -351,10 +303,7 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
             ]}
           />
         ) : (
-          <EmptyState
-            title="No open positions"
-            description="Every position in this demo has been closed. Their results are in trade history."
-          />
+          <EmptyState title="No open positions" description="" />
         )}
       </section>
       <section aria-labelledby="history-heading" className={styles.section}>
@@ -364,6 +313,7 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
         <div className={styles.filters}>
           <div className={styles.search}>
             <Input
+              ref={search}
               label="Search trades"
               hideLabel
               value={query}
@@ -474,7 +424,7 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
             description={
               view.closed.length
                 ? "Try a different asset, side or result to find a trade."
-                : "Choose a longer period to explore the demo history."
+                : "Choose a longer period."
             }
             action={
               <Button

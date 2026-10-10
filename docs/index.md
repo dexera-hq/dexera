@@ -33,6 +33,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 ## Execution plans
 
 - [Plan guide and template](plans/README.md)
+- [Completed: Portfolio analytics](plans/completed/portfolio-analytics.md)
 - [Completed: Portfolio demo V1](plans/completed/portfolio-demo.md)
 - [Active: Cloudflare, landing page and sign in](plans/active/cloudflare-landing-auth.md)
 - [Active: Trading terminal](plans/active/trading-terminal.md)

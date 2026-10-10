@@ -21,6 +21,44 @@ demo methodology live in this document, without a page footer or educational cap
 notes appear only when populated; the fixture has no placeholder notes.
 The owner's requested presentation omits the Demo data badge and trade-detail label.
 
+## Analytics and interaction
+
+The three overview cards open into a full-width chart and balance breakdown. Realized and
+unrealized results can be grouped by asset or side. Escape or Back to overview returns focus
+to the selected card. The ordinary performance chart and trade statistics return with it.
+
+The P&L waterfall shows gross profits, gross losses, fees and net realized P&L for the selected
+period. Selecting a bar lists its trades, ordered by absolute contribution; each opens the
+same trade drawer. Arrow keys, Home and End select bars. A trade with a small gross gain can
+appear in gross profits even when fees make its net result a loss.
+
+Asset charts show cumulative net realized P&L, starting at zero at the period boundary.
+Steps occur on closing dates. A shared scale is the default; independent scales compare
+shapes. Sorting by P&L or name keeps every panel on the same date. One keyboard cursor and
+pointer/touch scrubbing read all assets together. Asset actions filter and focus trade history.
+
+Open exposure uses current marks and position sizes, independent of the selected performance
+period. Gross notional is long plus short notional; net notional is long minus short. Asset
+shares use gross notional, preserving both sides of a hedge. This is not asset allocation,
+margin, leverage or a measure of maximum loss.
+
+Additional statistics use closed trades in the selected period:
+
+- Profit factor = sum of positive net results / absolute sum of negative net results.
+  No negative results displays No losses; no trades displays an em dash. A losing-only
+  sample has a factor of zero. Open P&L is excluded.
+- Average trade = mean net result. Average win / loss = mean winning net result divided
+  by absolute mean losing net result. The ratio is unavailable without both outcomes.
+- Average holding time uses complete entry-to-exit durations in UTC days, including time
+  before the selected period. It is not clipped to the chart window.
+- Best and worst trade are the maximum and minimum net closed results, not implied wins
+  and losses when every trade has the same outcome.
+
+The conventions agree with TradingView's [profit factor](https://www.tradingview.com/support/solutions/43000681698-profit-factor/)
+and [performance gross profit](https://www.tradingview.com/support/solutions/43000681686-performance-gross-profit/)
+references, with this fixture's fees applied explicitly. Forecasts, annualized risk estimates,
+funding, stops, liquidation and intraday excursion metrics are not inferred from daily marks.
+
 ## Calculation conventions (demo version 1)
 
 - Initial cash is $25,000.00. Positions are linear USD perpetuals. No transfers, funding,
@@ -57,7 +95,7 @@ daily marks. The public asset contains no personal information. `features/portfo
 contains presentation-only projections. Runtime validation checks version, provenance,
 chronology, bounded amounts, duplicate IDs, complete marks and positive equity. The asset
 load is cancellable, with a 10-second deadline and 100 KB limit. Failure offers Retry loading;
-an empty source offers Reload demo. Tests intercept the asset, without product debug controls.
+an empty source offers Reload portfolio. Tests intercept the asset, without product debug controls.
 
 This interface demonstration introduces no authoritative portfolio service or market provider.
 It does not change the terminal's mock policy in [ADR 0006](../decisions/0006-mock-providers.md).

@@ -95,7 +95,11 @@ has an account signs in to that account with the same code (`register` in
 Its versioned public fixture, bounded loader, demo arithmetic, period controls, history
 filters and trade drawer are described in [Portfolio demonstration](../product/portfolio-demo.md).
 Arc's line chart, metric cards and sortable tables provide responsive, keyboard-accessible
-data views. Failure, loading and empty states use Arc and are tested through fixture responses.
+data views. `metric-overview.tsx` adds expandable charts and asset/side breakdowns using the
+free Arc sparkline. `trade-analytics.tsx` composes the P&L waterfall, synchronized asset charts,
+closed-trade statistics and current notional exposure. `analytics.ts` keeps their presentation
+calculations pure, sharing the existing period boundary and trade fee conventions.
+Failure, loading and empty states use Arc and are tested through fixture responses.
 This presentation demo creates no API routes or financial backend behavior.
 
 ## Trading terminal

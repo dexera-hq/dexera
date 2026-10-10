@@ -99,6 +99,31 @@ empty state and button. Adaptations to the new items:
 
 Each change is marked with a `Dexera:` comment in the source.
 
+Portfolio analytics also installs the free `sparkline` item with
+`pnpm exec shadcn add @uiarc/sparkline` on 2026-10-11 (registry response SHA-256 prefix
+`bd311156bd460d88`). The only component adaptation preserves shared focus and token radii;
+the feature supplies neutral colors and hides the redundant caption on decorative sparklines.
+No new dependency was added.
+
+At the owner's explicit request, these public Pro previews inform feature-owned compositions:
+
+- [KPI drilldown](https://uiarc.dev/components/blocks/kpi-drilldown): three monetary cards
+  expand to a chart and asset/side table, then return focus. Uses free metric-card, sparkline,
+  line-chart, button and segmented-control. Escape always closes the detail.
+- [MRR waterfall](https://uiarc.dev/components/blocks/mrr-waterfall): a four-movement P&L bridge
+  with floating bars, period transitions, roving keyboard selection and contributing trades.
+  SVG geometry belongs to Portfolio; the totals come from its ledger projection.
+- [Small multiples](https://uiarc.dev/components/blocks/small-multiples): three asset panels
+  with a shared cursor, scale modes, sorted panels and links to the trade history. Realized
+  results use step lines, a common zero baseline and no misleading percentage growth from zero.
+
+The previews were interacted with through native Chrome (KPI expansion/dimension switch,
+waterfall movement/period switch, small-multiple sort/scale). Public documentation for all ten
+requested blocks was reviewed. No gated Pro source was read or copied. Forecast, retention,
+journey and connected-scatter patterns were omitted because the daily trade fixture does not
+support a useful corresponding question. The in-app browser timed out and native screenshots
+were blank; reference interaction verification used the accessibility tree.
+
 - `blocks/login-centered`: `onRequestCode`, `onVerifyCode` and `onSignOut` connect the email
   code steps to the real API (the upstream simulation remains when they are omitted);
   `passkey` and `providers` hide passkeys and single sign-on until they exist; `productName`,
