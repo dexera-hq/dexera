@@ -49,3 +49,17 @@ same mocks back the Rust integration tests. Mock code ships in the Worker bundle
 enabled in production by configuration. Adding a provider means a new adapter and a new value
 for its setting; routes and the frontend do not change. A domain with no provider in
 production returns 503 until one is chosen ([open decisions](open.md)).
+
+## Amendment (2026-10-10): the chat simulation
+
+The owner asked for a busy chat to develop against: people chatting around the clock in
+different rooms, with ordinary usernames and varied pictures. `mock::chat` (`CHAT_SIMULATION=mock`,
+local only like the others) keeps this ADR's determinism, every line, reply, reaction and time
+being a function of the room, a two-minute scene and a seed, but unlike the other mocks it
+writes what it plays into the real chat tables through a `SimulationStore` port. Real people
+must be able to reply and react to simulated messages, and simulated people answer real ones,
+which a computed overlay could not do without duplicating the chat store's semantics. A room
+is played lazily when it is read, claimed in a `chat_simulation` row so concurrent requests
+write each line once; the table exists in production but stays empty there. Its people's
+pictures are fetched once from public avatar services into the local picture store, so the
+simulation needs network access for pictures (it falls back to initials) but not to run.

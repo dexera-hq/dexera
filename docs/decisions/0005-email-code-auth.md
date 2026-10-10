@@ -1,8 +1,10 @@
 # ADR 0005: Email code sign in with server sessions
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-10
 
-Status: accepted on 2026-10-08 for the first sign in and sign up page.
+Status: accepted on 2026-10-08 for the first sign in and sign up page. Amended on 2026-10-10 by
+[ADR 0008](0008-usernames-and-passwords.md): sign up now also asks for a username and a password,
+and a code signs in only to an existing account.
 
 ## Decision
 

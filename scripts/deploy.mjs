@@ -1,5 +1,6 @@
 // Production deployment to Cloudflare. Run by .github/workflows/deploy.yml after CI passes on main.
-// Order: D1 database, migrations, API secrets, API Worker, web Worker, then a live health check.
+// Order: D1 database, R2 bucket, migrations, API secrets, API Worker, web Worker, then a live
+// health check.
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,6 +11,7 @@ import {
   API_DIRECTORY,
   API_SETTINGS,
   apiDatabase,
+  apiPictures,
   DATABASE_BINDING,
   ROOT,
   siteUrl,
@@ -99,6 +101,17 @@ function resolveDatabase(name) {
   return database.uuid;
 }
 
+/** Creates the R2 bucket on the first deployment; an existing bucket is left as it is. */
+function ensureBucket(name) {
+  const found = spawnSync(WRANGLER, ["r2", "bucket", "info", name, "--json"], {
+    cwd: API_DIRECTORY,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (found.status === 0) return;
+  run(WRANGLER, ["r2", "bucket", "create", name], { cwd: API_DIRECTORY });
+}
+
 async function main() {
   const missing = missingEnvironment(process.env);
   const problems = secretProblems(process.env);
@@ -110,6 +123,7 @@ async function main() {
 
   const api = workerConfig(API_DIRECTORY);
   const config = apiDeployConfig(api, resolveDatabase(apiDatabase(api).database_name));
+  ensureBucket(apiPictures(api).bucket_name);
   const deployConfig = resolve(API_DIRECTORY, ".wrangler-deploy.json");
   writeFileSync(deployConfig, `${JSON.stringify(config, null, 2)}\n`);
   const secrets = mkdtempSync(join(tmpdir(), "dexera-secrets-"));

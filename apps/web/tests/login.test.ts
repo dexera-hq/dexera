@@ -42,3 +42,19 @@ test("a section contains its own pages only", () => {
   assert.equal(isWithin("/dashboard-evil", ROUTES.dashboard), false);
   assert.equal(isWithin(ROUTES.login, ROUTES.dashboard), false);
 });
+
+test("new usernames and passwords are checked as the API checks them", async () => {
+  const { passwordProblem, usernameProblem } = await import("../src/lib/credentials");
+  assert.equal(usernameProblem(" Maya_Chen "), undefined);
+  assert.equal(usernameProblem(""), "Choose a username.");
+  for (const invalid of ["ab", "maya chen", "maya.chen", "mäya", "a".repeat(21)]) {
+    assert.equal(usernameProblem(invalid), "Use 3 to 20 letters, numbers or underscores.", invalid);
+  }
+  assert.equal(passwordProblem("correct horse"), undefined);
+  assert.equal(passwordProblem(""), "Choose a password.");
+  assert.equal(passwordProblem("seven77"), "Use at least 8 characters.");
+  // Characters, not UTF-16 units: eight emoji are eight characters.
+  assert.equal(passwordProblem("😀".repeat(8)), undefined);
+  assert.equal(passwordProblem("x".repeat(129)), "Use at most 128 characters.");
+  assert.equal(passwordProblem("line\nbreak here"), "Passwords can't contain line breaks or tabs.");
+});

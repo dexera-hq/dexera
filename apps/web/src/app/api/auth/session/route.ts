@@ -2,25 +2,19 @@ import { createSession, deleteSession, isSessionRequest } from "@dexera/api-clie
 import { NextResponse } from "next/server";
 import { apiTransport } from "@/lib/server/api";
 import { apiRoute, withJson } from "@/lib/server/request";
-import { failureResponse, json, noStore, unavailableResponse } from "@/lib/server/responses";
-import { expiredSessionCookie, sessionCookie, sessionToken } from "@/lib/server/session";
-import type { SignedIn } from "@/lib/web-api";
+import { noStore, unavailableResponse } from "@/lib/server/responses";
+import { expiredSessionCookie, sessionToken, signedInResponse } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** Verifies a code and stores the session token in an HttpOnly cookie. */
+/** Signs in with an emailed code and stores the session token in an HttpOnly cookie. */
 export const POST = apiRoute(
   { event: "auth_session_unavailable", domain: "auth", sameOrigin: true },
   (request) =>
-    withJson(request, isSessionRequest, async (body) => {
-      const result = await createSession(await apiTransport(), body);
-      if (!result.ok) return failureResponse(result);
-      const { token, account, expires_at_ms, account_created } = result.data;
-      const response = json<SignedIn>({ session: { account, expires_at_ms }, account_created });
-      response.cookies.set(sessionCookie(token, expires_at_ms));
-      return response;
-    }),
+    withJson(request, isSessionRequest, async (body) =>
+      signedInResponse(await createSession(await apiTransport(), body)),
+    ),
 );
 
 /** Revokes the session, then clears the cookie. A failed revoke keeps the cookie for a retry. */

@@ -18,7 +18,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   if (session.kind === "signed-out") return <LoginRedirect />;
   return (
     <DashboardShell
-      account={session.account.email}
+      account={session.account}
       initiallyCollapsed={store.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED}
     >
       {children}

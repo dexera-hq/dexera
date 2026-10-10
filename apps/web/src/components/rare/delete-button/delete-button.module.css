@@ -1,0 +1,134 @@
+/* Ported from Rare UI (https://rareui.com); see ../LICENSE. */
+/* Dexera: upstream's Tailwind classes and hex colors became Arc tokens. The recess is the panel
+   the confirmation slides into, a step darker than the tile it opens from. */
+.root {
+  --delete-radius: 16px;
+  --delete-surface: var(--surface-muted);
+  --delete-recess: color-mix(in oklab, var(--foreground) 6%, var(--surface-muted));
+  position: relative;
+  flex: none;
+  height: var(--delete-tile);
+  border-radius: var(--delete-radius);
+  background: var(--delete-surface);
+  color: var(--text-secondary);
+}
+.root[data-size="md"] {
+  --delete-radius: calc(var(--radius-control) - 3px);
+}
+.root[data-size="sm"] {
+  --delete-radius: 10px;
+}
+/* Raised like Arc's floating toolbar; the edge is a shadow, so it never changes the width. */
+.root[data-variant="floating"] {
+  --delete-surface: var(--surface-raised);
+  --delete-recess: var(--surface-muted);
+  box-shadow:
+    0 0 0 1px var(--border),
+    var(--shadow-floating);
+}
+.root[data-variant="ghost"] {
+  --delete-surface: transparent;
+  --delete-recess: var(--surface-muted);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.root[data-variant="ghost"][data-state="open"] {
+  background: var(--surface-raised);
+}
+
+.trigger {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: var(--delete-tile);
+  height: var(--delete-tile);
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--delete-radius);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+/* Deleting is destructive, so the bin turns to the danger color once it is in play. */
+.root[data-state="open"] .trigger {
+  color: var(--danger);
+}
+@media (hover: hover) and (pointer: fine) {
+  .trigger:hover {
+    color: var(--danger);
+  }
+  .root[data-variant="ghost"] .trigger:hover {
+    background: var(--surface-muted);
+  }
+}
+.bin {
+  overflow: visible;
+}
+.done {
+  color: var(--danger);
+}
+
+.panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--delete-gap);
+  border-radius: var(--delete-radius);
+  background: var(--delete-recess);
+}
+.notch {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: -5px;
+  width: 6px;
+  height: 10px;
+  background: var(--delete-recess);
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+  transform: translateY(-50%);
+}
+.circleWrap {
+  display: flex;
+}
+.circle {
+  display: grid;
+  width: var(--delete-circle);
+  height: var(--delete-circle);
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  box-shadow:
+    0 0 0 1px var(--border),
+    var(--shadow-resting);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 200ms var(--ease-standard);
+}
+@media (hover: hover) and (pointer: fine) {
+  .circle:hover {
+    background: var(--surface);
+    color: var(--foreground);
+  }
+}
+.confirmMark {
+  stroke: var(--danger);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

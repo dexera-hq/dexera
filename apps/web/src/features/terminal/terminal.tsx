@@ -13,6 +13,7 @@ import { fetchInstruments } from "./api";
 import { AssistantChat } from "./assistant-chat";
 import { DEFAULT_INTERVAL, isTerminalInterval, marketName, type TerminalInterval } from "./format";
 import { MarketHeader } from "./market-header";
+import { RoomsChat } from "./rooms-chat";
 import { type PanelTab, SidePanel } from "./side-panel";
 import styles from "./terminal.module.css";
 import { useMarket } from "./use-market";
@@ -104,6 +105,8 @@ function Workspace({
           />
         ),
       },
+      // People chat with each other here; rooms are independent of the market on screen.
+      { id: "chat", label: "Chat", content: <RoomsChat /> },
     ],
     [instrument.id, interval, label, account],
   );

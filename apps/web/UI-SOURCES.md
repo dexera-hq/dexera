@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-10-10
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -14,39 +14,51 @@ registry item and its dependencies before installing it, and record it here.
   `src/components/arc/LICENSE`. Pro items need a licence and are not used.
 - Installed on 2026-10-08 with `pnpm exec shadcn add` from `apps/web`. Registry response SHA-256:
 
-| Item                | SHA-256 (first 16) | Files under `src/components/arc/`  |
-| ------------------- | ------------------ | ---------------------------------- |
-| `arc-foundation`    | `164a06f61891430f` | `foundation.css`                   |
-| `arc-motion-tokens` | `986546df7241f610` | `motion-tokens.ts`, `lib/`         |
-| `button`            | `a87bfc7182d4372c` | `button/`                          |
-| `input`             | `6cf1b1f78bbfb29f` | `input/`                           |
-| `otp-input`         | `607095b85bc09b4d` | `otp-input/`                       |
-| `login-centered`    | `3fc5fde3daa0224f` | `blocks/login-centered/`           |
-| `arc-skill`         | `be04592c024b22d3` | `.claude/skills/arc/` (repository) |
-| `tabs`              | `76407a8e59ff51cb` | `tabs/`                            |
-| `segmented-control` | `02ca9d645e6eed2b` | `segmented-control/`               |
-| `skeleton`          | `c4eb5550975c2609` | `skeleton/`                        |
-| `alert`             | `aaa26038ee991694` | `alert/`                           |
-| `badge`             | `1471ceb1ae9b67aa` | `badge/`                           |
-| `chat-thread`       | `0689afd892235ba9` | `chat-thread/` (`ChatComposer`)    |
-| `text-shimmer`      | `1e7bff48541186a4` | `text-shimmer/`                    |
-| `empty-state`       | `0b841ed91e404f48` | `empty-state/`                     |
-| `scroll-area`       | `7792e47990f38754` | `scroll-area/`                     |
-| `user-menu`         | `ef016a7de2c4cbda` | `user-menu/`                       |
-| `command-palette`   | `4fce306d9a1ffee8` | `command-palette/`                 |
-| `dialog`            | `1f47479abe25fd2f` | `dialog/`                          |
-| `avatar`            | `8d128c779fa302d8` | `avatar/`, `lib/arc-provider.tsx`  |
-| `hover-card`        | `de801a662cee36bb` | `hover-card/`                      |
-| `drawer`            | `42ec423a96b7913a` | `drawer/`                          |
-| `tooltip`           | `7348cccf3b922ae4` | `tooltip/`                         |
-| `dropdown-menu`     | `7c15289aff1979cf` | `dropdown-menu/`                   |
+| Item                    | SHA-256 (first 16) | Files under `src/components/arc/`  |
+| ----------------------- | ------------------ | ---------------------------------- |
+| `arc-foundation`        | `164a06f61891430f` | `foundation.css`                   |
+| `arc-motion-tokens`     | `986546df7241f610` | `motion-tokens.ts`, `lib/`         |
+| `button`                | `a87bfc7182d4372c` | `button/`                          |
+| `input`                 | `6cf1b1f78bbfb29f` | `input/`                           |
+| `otp-input`             | `607095b85bc09b4d` | `otp-input/`                       |
+| `login-centered`        | `3fc5fde3daa0224f` | `blocks/login-centered/`           |
+| `arc-skill`             | `be04592c024b22d3` | `.claude/skills/arc/` (repository) |
+| `tabs`                  | `76407a8e59ff51cb` | `tabs/`                            |
+| `segmented-control`     | `02ca9d645e6eed2b` | `segmented-control/`               |
+| `skeleton`              | `c4eb5550975c2609` | `skeleton/`                        |
+| `alert`                 | `aaa26038ee991694` | `alert/`                           |
+| `badge`                 | `1471ceb1ae9b67aa` | `badge/`                           |
+| `chat-thread`           | `0689afd892235ba9` | `chat-thread/` (`ChatComposer`)    |
+| `text-shimmer`          | `1e7bff48541186a4` | `text-shimmer/`                    |
+| `empty-state`           | `0b841ed91e404f48` | `empty-state/`                     |
+| `scroll-area`           | `7792e47990f38754` | `scroll-area/`                     |
+| `user-menu`             | `ef016a7de2c4cbda` | `user-menu/`                       |
+| `command-palette`       | `4fce306d9a1ffee8` | `command-palette/`                 |
+| `dialog`                | `1f47479abe25fd2f` | `dialog/`                          |
+| `avatar`                | `8d128c779fa302d8` | `avatar/`, `lib/arc-provider.tsx`  |
+| `hover-card`            | `de801a662cee36bb` | `hover-card/`                      |
+| `drawer`                | `42ec423a96b7913a` | `drawer/`                          |
+| `tooltip`               | `7348cccf3b922ae4` | `tooltip/`                         |
+| `dropdown-menu`         | `7c15289aff1979cf` | `dropdown-menu/`                   |
+| `checkbox`              | `5aa9d53a1edfcc25` | `checkbox/`                        |
+| `floating-button-group` | `db0c5625dcfd66ea` | `floating-button-group/`           |
+| `popover`               | `5bfaa4af94c78364` | `popover/`                         |
+| `mention-input`         | `b2a9bfc61e00144b` | `mention-input/`                   |
+| `inline-edit`           | `7040d60275c468ae` | `inline-edit/`                     |
 
 The second group was installed on 2026-10-09 for the trading terminal, with
 `@radix-ui/react-tabs` 1.1.22, `@radix-ui/react-dialog` 1.2.0 and `@radix-ui/react-tooltip`
 1.3.0 pinned. `select` (`7c70286e13eb3932`) and `chip-group` (`edd2ae7c66a82164`) were installed
 for the market selector and removed when the market search replaced them. `dropdown-menu` was
 added on 2026-10-09 for the assistant's attach menu, with `@radix-ui/react-dropdown-menu` 2.1.25
-pinned; the `lucide-react` dependency it asks for was not added. Arc's sidebar blocks are Pro, so the dashboard
+pinned; the `lucide-react` dependency it asks for was not added. `checkbox` was added on 2026-10-10 for
+the Private option when creating a chat room, with `@radix-ui/react-checkbox` 1.3.12 pinned. `floating-button-group` (a chat message's hover actions) and `popover` (its reaction picker)
+were added on 2026-10-10. `mention-input` was added on 2026-10-10 for @ suggestions in a chat
+room's composer; the `lucide-react` dependency the CLI added was removed again. `inline-edit`
+was added on 2026-10-10 for editing a chat message in place, and its `lucide-react` dependency
+was removed the same way. The CLI stopped to ask about overwriting `tooltip`, which carries
+Dexera's changes, so the floating button group's two files were written from its registry item
+and `tooltip` kept; `@radix-ui/react-popover` 1.2.0 was already pinned. Arc's sidebar blocks are Pro, so the dashboard
 sidebar is Dexera's own CSS module on Arc tokens, composed with `tooltip`, `drawer` and
 `user-menu`.
 
@@ -66,6 +78,14 @@ Each change is marked with a `Dexera:` comment in the source.
   set; the mode switch is hidden once signed in; lucide icons are replaced by Hugeicons. Email
   validation uses `emailProblem` from `src/lib/email.ts`, the code expiry comes from the API's
   `expires_in_seconds`, and a reply to a request made before the person changed step is ignored.
+- `blocks/login-centered`: `onPasswordSignIn` adds a password step that sign in opens on
+  (Username or email, Password, and Email me a code instead; the email step links back with Use
+  your password instead). `onRegister` makes sign up ask for a username and password beside the
+  email, checked with `usernameProblem` and `passwordProblem` from `src/lib/credentials.ts`;
+  `onRequestCode` then receives the username, and the code step creates the account. Failures may
+  name a `field`, shown under that input; a username or password refused at the code step returns
+  to the form. Verify results carry `account`, the name to show, and the method list gains
+  Password.
 - `input`: `hideLabel` keeps the label for assistive technology but hides it
   visually.
 - `blocks/login-centered`: `continueAction` renders the next step (the terminal link) above
@@ -75,7 +95,11 @@ Each change is marked with a `Dexera:` comment in the source.
   row, `CommandItem.trailing` adds content at the row's end, `resultsLabel`, `emptyTitle` and
   `emptyDescription` replace the command wording, and `className` with the
   `--command-row-height`, `--command-icon-size`, `--command-label-width` and
-  `--command-results-height` variables sizes rows and the list. Upstream's stylesheet left a
+  `--command-results-height` variables sizes rows and the list. `CommandItem.action` puts a
+  control (the room search's delete button) at the row's end: each row is now a `div` holding
+  its option button and the action beside it, since a button cannot contain another, and
+  `--command-action-width` reserves its space. When the row holding focus leaves the results
+  (its action deleted it), focus returns to the search field. Upstream's stylesheet left a
   bare `.activeResult` selector that disabled the empty state's styles; it is removed.
 - `dialog`: `flush` drops the body padding for content with its own, such as the palette.
 - Corners stop at 10px. `theme.css` sets `--radius-control`, `--radius-panel` and
@@ -96,6 +120,30 @@ Each change is marked with a `Dexera:` comment in the source.
   styled like the attach button for `tools` (it forwards its ref, so it can trigger a menu, and
   stays lit while its menu is open), and `busy` with `onStop`, which turns the send button into a Stop
   button (`stop` label). `lib/icons.tsx` adds `Plus`, `ArrowUpRight` and `Square` for them.
+  For chat rooms, `onTextChange` reports the plain text as it changes (the typing indicator),
+  `onKeyDown` runs before the composer's own keys (Escape cancels a reply, the up arrow edits
+  the last message), the handle's `insertText` inserts at the caret (Mention), and
+  `TypingDots` is exported for the typing indicator.
+- `mention-input`: `bare` drops the field's border and background for a field inside another
+  box, and the `--mention-input-padding` and `--mention-input-line-height` variables set its
+  metrics; `onKeyDown` runs for keys the open suggestions do not take, before its own; the
+  handle's `mention` inserts a person as a whole mention at the caret. The popover's 18px and
+  the options' 12px corners read `--radius-panel` and `--radius-control`.
+- `inline-edit`: `editing` and `onEditingChange` open and close the field from outside (an Edit
+  action) and report every change; `clickToEdit={false}` keeps the text plain and selectable
+  until then, with no pencil or hover tint; `render` draws the text at rest (mentions set apart,
+  "(edited)"); `actions="hint"` replaces the side buttons with a full-width muted field and
+  "Escape to cancel · Enter to save" under it, as in Discord. `--inline-edit-ink` and
+  `--inline-edit-leading` set the body variant's color and line height. `failureReason` turns
+  what `onSave` rejected with into the failure message, in place of quoting the draft. Its
+  actions share one
+  `keepFocus` pointer handler. `lib/icons.tsx` adds `CircleAlert` and `Pencil` for it.
+- `chat-thread`: `ChatComposer`'s `people` makes `mention-input` its plain text box, with
+  `mention` on the handle (`insertText` types through it). `onSend` returning `false` refuses
+  the draft, which stays in the box; `ChatThread` no longer passes its `onSend` promise to the
+  composer, which never read it.
+- `popover`: `PopoverAnchor` (Radix's `Popover.Anchor`) anchors the panel to an element that is
+  not its trigger, such as the message toolbar whose button opens the reaction picker.
 - `scroll-area`: `scrollbars="none"` draws no scrollbars; the area still scrolls and keeps its
   edge fades. The AI Elements suggestions' `scroll` layout uses it. `scrollbarSize="thin"` draws
   a 3px thumb (5px under the pointer, against 5px and 7px) in a 9px hit area, for dense panels
@@ -107,7 +155,7 @@ Each change is marked with a `Dexera:` comment in the source.
   trigger, such as back to the text it changed.
 - `tooltip`: a compact dark bubble (`--surface-raised` with a thin light edge mixed from `--foreground`, `--foreground`
   text at `--text-xs`, `--radius-small` corners) replaces upstream's larger inverted one.
-- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`: their `lucide-react` import now reads
+- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`: their `lucide-react` import now reads
   from `lib/icons.tsx`, which maps the same names to free Hugeicons. `lucide-react` is not a
   dependency.
 
@@ -146,13 +194,23 @@ keeps the copyright header, and a visible link to rareui.com must stay where peo
 | `hook-sidebar`     | `8082e8ebdbd2a34f` | Dashboard sidebar sections (expanded) |
 | `animated-counter` | `bb51e7568bd1254f` | Terminal price, change and 24h range  |
 | `gooey-nav`        | `4594f1d5cc88121a` | Tool panel tabs, market type filter   |
+| `delete-button`    | `04fb156b78724760` | Deleting a chat room or message       |
 
 Changes: Tailwind classes became CSS modules on Arc tokens and colors come from tokens.
 `hook-sidebar` takes links with icons and a controlled `activeIndex`, has no uppercase label,
 and gives rows 44px touch targets. `gooey-nav` has tab semantics (`role="tablist"`, roving focus,
 arrow keys, `gooeyTabId` and `gooeyPanelId` for panels) and no links; `semantics="radios"`
 makes it a single-choice radio group that controls no panel, for the market search's type
-filter; the `md` and `lg` sizes keep `sm`'s 10px radius. `fluid-orb` (`5baa8dd4831cb552`) was the assistant's first avatar and was removed when
+filter; the `md` and `lg` sizes keep `sm`'s 10px radius. `delete-button` (from the
+`rareui.com/r/delete-button.json` registry item on 2026-10-10, hash of its source file) takes a
+`label` and `confirmLabel` for its trigger and confirming button, `size` (`sm` 32px for a list
+row, `md` 38px beside a small floating toolbar, `lg` upstream's 48px) and `variant` (`tile`,
+`floating` raised like the toolbar, `ghost` with only the bin until opened); its orange accent
+is `--danger`, and the bin turns to it on hover and while open. Opening focuses the bin (Safari
+leaves a clicked button unfocused), and while open, Escape with focus inside closes only the
+confirmation: it is caught on the window in the capture phase, ahead of a Radix dialog's or
+popover's document listener. The root takes its own ref, so `ref` is not a prop, and the check
+mark's path is one constant. `fluid-orb` (`5baa8dd4831cb552`) was the assistant's first avatar and was removed when
 bloub replaced it.
 
 ### bloub (assistant avatar)

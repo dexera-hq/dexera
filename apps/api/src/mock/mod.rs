@@ -4,12 +4,14 @@
 //! validation, contracts and the web application run unchanged against it. Mocks are enabled
 //! per provider by configuration and only when `DEXERA_ENVIRONMENT=local`.
 //!
-//! Mocks are stateless and deterministic: every value is a pure function of a seed and a time,
-//! so any isolate, request or test computes the same history, live stream and evidence without
-//! storage or coordination, and history always agrees with what the stream showed.
+//! Mocks are deterministic: every value is a pure function of a seed and a time, so any isolate,
+//! request or test computes the same history, live stream and evidence without coordination,
+//! and history always agrees with what the stream showed. The market and assistant mocks store
+//! nothing; the chat simulation (`chat`) stores what it plays, so people can answer it.
 
 pub mod account;
 pub mod assistant;
+pub mod chat;
 mod format;
 pub mod market;
 

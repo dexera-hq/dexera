@@ -4,6 +4,8 @@
 
 pub mod assistant;
 pub mod auth;
+pub mod avatar;
+pub mod chat;
 pub mod clock;
 pub mod config;
 mod error;
@@ -36,8 +38,8 @@ use utoipa_axum::{
 };
 
 use crate::{
-    assistant::Assistant, clock::Clock, config::AuthSecret, mail::Mailer, market::MarketData,
-    store::AuthStore,
+    assistant::Assistant, avatar::store::PictureStore, chat::ChatServices, clock::Clock,
+    config::AuthSecret, mail::Mailer, market::MarketData, store::AuthStore,
 };
 
 /// Adapters that auth routes need. Absent services make auth and readiness report unavailable.
@@ -55,6 +57,8 @@ pub struct AppState {
     services: Option<Arc<Services>>,
     market: Option<Arc<dyn MarketData>>,
     assistant: Option<Arc<dyn Assistant>>,
+    chat: Option<Arc<ChatServices>>,
+    pictures: Option<Arc<dyn PictureStore>>,
 }
 
 impl AppState {
@@ -85,6 +89,19 @@ impl AppState {
         self
     }
 
+    #[must_use]
+    pub fn with_chat(mut self, chat: impl Into<Arc<ChatServices>>) -> Self {
+        self.chat = Some(chat.into());
+        self
+    }
+
+    /// Profile pictures need accounts, so they also need `with_services`.
+    #[must_use]
+    pub fn with_pictures(mut self, pictures: Arc<dyn PictureStore>) -> Self {
+        self.pictures = Some(pictures);
+        self
+    }
+
     fn services(&self) -> Result<&Services, error::ApiError> {
         self.services
             .as_deref()
@@ -102,9 +119,20 @@ impl AppState {
             .as_ref()
             .ok_or(error::ApiError::AssistantUnavailable)
     }
+
+    fn chat(&self) -> Result<&ChatServices, error::ApiError> {
+        self.chat.as_deref().ok_or(error::ApiError::ChatUnavailable)
+    }
+
+    fn pictures(&self) -> Result<&Arc<dyn PictureStore>, error::ApiError> {
+        self.pictures
+            .as_ref()
+            .ok_or(error::ApiError::PicturesUnavailable)
+    }
 }
 
-/// Small JSON bodies by default; auth requests contain an email address and a six digit code.
+/// Small JSON bodies by default; auth requests contain an email address, a username, a password
+/// and a six digit code.
 /// Assistant requests carry recent chat history and set their own limit.
 const BODY_LIMIT_BYTES: usize = 4 * 1024;
 
@@ -139,13 +167,31 @@ api!(
     health::liveness,
     health::readiness,
     auth::request_code,
+    auth::register,
     auth::create_session,
+    auth::create_password_session,
     auth::current_session,
     auth::delete_session,
+    avatar::upload_avatar.layer(DefaultBodyLimit::max(avatar::AVATAR_BODY_LIMIT_BYTES)),
+    avatar::delete_avatar,
+    avatar::get_avatar,
     market::list_instruments,
     market::candles,
     market::stream,
     assistant::reply.layer(DefaultBodyLimit::max(assistant::BODY_LIMIT_BYTES)),
+    chat::list_rooms,
+    chat::create_room,
+    chat::delete_room,
+    chat::join_room,
+    chat::room_messages,
+    chat::post_message.layer(DefaultBodyLimit::max(chat::MESSAGE_BODY_LIMIT_BYTES)),
+    chat::edit_message.layer(DefaultBodyLimit::max(chat::MESSAGE_BODY_LIMIT_BYTES)),
+    chat::delete_message,
+    chat::add_reaction,
+    chat::remove_reaction,
+    chat::start_typing,
+    chat::stop_typing,
+    chat::room_stream,
 );
 
 pub fn router(state: AppState) -> Router {
@@ -160,14 +206,16 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: email code authentication, market data and the contextual assistant. Market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, market data, the contextual assistant and chat rooms between people. Market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented."
     ),
     modifiers(&SessionSecurity),
     tags(
         (name = "infrastructure", description = "Process health and readiness"),
-        (name = "auth", description = "Email code sign in and server-side sessions"),
+        (name = "auth", description = "Sign up, sign in with an email code or a password, and server-side sessions"),
+        (name = "account", description = "Profile pictures"),
         (name = "market", description = "Instruments, candle history and live updates"),
-        (name = "assistant", description = "Contextual answers that cite their evidence")
+        (name = "assistant", description = "Contextual answers that cite their evidence"),
+        (name = "chat", description = "Public and private rooms where people chat")
     )
 )]
 struct ApiDoc;
@@ -182,7 +230,9 @@ impl Modify for SessionSecurity {
                 SecurityScheme::Http(
                     HttpBuilder::new()
                         .scheme(HttpAuthScheme::Bearer)
-                        .description(Some("Session token returned by POST /v1/auth/session"))
+                        .description(Some(
+                            "Session token returned by sign up and the sign-in routes",
+                        ))
                         .build(),
                 ),
             );
@@ -202,6 +252,19 @@ fn client_constants() -> Value {
             "assistant_message_chars": assistant::MAX_MESSAGE_CHARS,
             "candles": market::MAX_CANDLES,
             "default_candles": market::DEFAULT_CANDLES,
+            "room_message_chars": chat::MAX_MESSAGE_CHARS,
+            "room_message_body_bytes": chat::MESSAGE_BODY_LIMIT_BYTES,
+            "room_typing_seconds": chat::TYPING_TTL.as_secs(),
+            "avatar_bytes": avatar::MAX_AVATAR_BYTES,
+            "avatar_body_bytes": avatar::AVATAR_BODY_LIMIT_BYTES,
+            "username_min_chars": auth::credentials::Username::MIN_CHARS,
+            "username_max_chars": auth::credentials::Username::MAX_CHARS,
+            "password_min_chars": auth::password::AccountPassword::MIN_CHARS,
+            "password_max_chars": auth::password::AccountPassword::MAX_CHARS,
+            "room_name_min_chars": chat::ROOM_NAME_CHARS.start(),
+            "room_name_max_chars": chat::ROOM_NAME_CHARS.end(),
+            "room_password_min_chars": auth::credentials::RoomPassword::MIN_CHARS,
+            "room_password_max_chars": auth::credentials::RoomPassword::MAX_CHARS,
         },
         "errors": error::ApiError::shared(),
     })

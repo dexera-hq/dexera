@@ -1,0 +1,308 @@
+use std::collections::HashSet;
+
+use super::*;
+use crate::chat::RoomName;
+
+/// Every simulated person and room exists.
+fn world() -> World {
+    World {
+        people: PEOPLE
+            .iter()
+            .map(|person| Some(person_id(person)))
+            .collect(),
+        rooms: ROOMS.iter().map(|room| Some(room_id(room))).collect(),
+        pictures: Vec::new(),
+    }
+}
+
+fn play(world: &World, index: usize) -> Play<'_> {
+    Play {
+        world,
+        index,
+        real: &[],
+    }
+}
+
+/// 2026-10-10T00:00:00Z.
+const DAY_START: i64 = 1_791_590_400_000;
+const HOUR: i64 = 3_600_000;
+
+/// Placeholders in a line: `{asset}` and the like, or role names.
+fn placeholders(text: &str) -> Vec<&str> {
+    text.split('{')
+        .skip(1)
+        .filter_map(|part| part.split_once('}').map(|(key, _)| key))
+        .collect()
+}
+
+const MARKET_KEYS: [&str; 6] = ["asset", "price", "change", "dir", "level", "floor"];
+
+#[test]
+fn people_have_valid_unique_usernames_pictures_and_rooms() {
+    let mut names = HashSet::new();
+    for person in PEOPLE {
+        let username = Username::parse(person.username)
+            .unwrap_or_else(|| panic!("{} is not a username", person.username));
+        assert!(!username.is_reserved(), "{}", person.username);
+        assert!(names.insert(username.key()), "{} twice", person.username);
+        assert!(
+            (-10..=12).contains(&person.utc_offset),
+            "{}",
+            person.username
+        );
+        assert!(
+            (0.4..=1.8).contains(&person.chattiness),
+            "{}",
+            person.username
+        );
+        assert!(!person.hangouts.is_empty(), "{}", person.username);
+        if let Some(url) = picture_url(person) {
+            assert!(url.starts_with("https://"), "{url}");
+        }
+    }
+    // Photos, drawn avatars, robots or cats, and initials all appear.
+    let kinds: HashSet<std::mem::Discriminant<Picture>> = PEOPLE
+        .iter()
+        .map(|person| std::mem::discriminant(&person.picture))
+        .collect();
+    assert_eq!(kinds.len(), 4);
+}
+
+#[test]
+fn rooms_have_valid_names_owners_and_regulars_at_every_hour() {
+    let world = world();
+    for (index, room) in ROOMS.iter().enumerate() {
+        assert!(RoomName::parse(room.name).is_some(), "{}", room.name);
+        let owner = PEOPLE
+            .iter()
+            .find(|person| person.username == room.owner)
+            .unwrap_or_else(|| panic!("{} has no owner", room.name));
+        assert!(owner.hangouts.contains(&room.hangout), "{}", room.name);
+        assert!(!room.topics.is_empty());
+        let regulars = play(&world, index).regulars();
+        assert!(regulars.len() >= 8, "{} has {}", room.name, regulars.len());
+        // Someone is around at every hour of the day, so the room never sleeps.
+        for hour in 0..24 {
+            let at = DAY_START + hour * HOUR;
+            assert!(
+                regulars.iter().any(|person| awake(&PEOPLE[*person], at)),
+                "{} is empty at {hour}:00",
+                room.name
+            );
+        }
+    }
+}
+
+#[test]
+fn scripts_cast_their_roles_in_order_and_reply_to_earlier_lines() {
+    for script in SCRIPTS {
+        let first = script.lines[0].text;
+        assert!((2..=10).contains(&script.lines.len()), "{first}");
+        let mut seen = 0;
+        for (index, line) in script.lines.iter().enumerate() {
+            assert!(line.role <= 3, "{first}");
+            assert!(
+                usize::from(line.role) <= seen,
+                "{first}: roles out of order"
+            );
+            seen = seen.max(usize::from(line.role) + 1);
+            if let Some(to) = line.reply_to {
+                assert!(usize::from(to) < index, "{first}: replies forward");
+            }
+            for key in placeholders(line.text) {
+                let role = key.trim_start_matches('@').parse::<usize>();
+                assert!(
+                    MARKET_KEYS.contains(&key) || role.is_ok_and(|role| role < roles(script.lines)),
+                    "{first}: unknown placeholder {{{key}}}"
+                );
+            }
+        }
+    }
+    for single in SINGLES {
+        for key in placeholders(single.text) {
+            assert!(MARKET_KEYS.contains(&key), "{}: {{{key}}}", single.text);
+        }
+    }
+    for (pool, extra) in [
+        (GREETING_REPLIES, "name"),
+        (MENTION_REPLIES, "name"),
+        (QUESTION_REPLIES, ""),
+        (ACKS, ""),
+        (ASSET_REPLIES, ""),
+    ] {
+        assert!(pool.len() >= 15);
+        for text in pool {
+            for key in placeholders(text) {
+                assert!(
+                    MARKET_KEYS.contains(&key) || key == extra,
+                    "{text}: {{{key}}}"
+                );
+            }
+        }
+    }
+    // Every topic a room talks about has conversations and lines of its own.
+    for room in ROOMS {
+        for (topic, _) in room.topics {
+            assert!(
+                SCRIPTS.iter().any(|script| script.topic == *topic),
+                "{topic:?}"
+            );
+            assert!(
+                SINGLES.iter().any(|single| single.topic == *topic),
+                "{topic:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn lines_are_written_in_each_voice_with_live_prices() {
+    let at = DAY_START + 9 * HOUR;
+    let quote = market::quote("BTC", at / 1_000).unwrap();
+    let names = ["mira_k", "fernwood"];
+    let text = render(
+        "{@1} {asset} at {price}, {change} {dir}. {level} next, {floor} under. {0} out",
+        Voice::Plain,
+        "BTC",
+        at,
+        &names,
+    );
+    assert!(text.starts_with("@fernwood BTC at "), "{text}");
+    assert!(text.contains(&price(quote.price)), "{text}");
+    assert!(text.ends_with("under. mira_k out"), "{text}");
+    assert!(!text.contains('{'), "{text}");
+
+    assert_eq!(
+        render("I'm Bullish on {asset}.", Voice::Lowercase, "SOL", at, &[]),
+        "i'm bullish on SOL"
+    );
+    assert_eq!(
+        render("I'm Bullish.", Voice::Casual, "SOL", at, &[]),
+        "im bullish"
+    );
+    assert_eq!(
+        render("looks fine", Voice::Proper, "SOL", at, &[]),
+        "Looks fine."
+    );
+    assert_eq!(render("gm?", Voice::Proper, "SOL", at, &[]), "Gm?");
+
+    assert_eq!(price(64_210.4), "64,210");
+    assert_eq!(price(1_234_567.0), "1,234,567");
+    assert_eq!(price(182.44), "182.4");
+    assert_eq!(price(2.314), "2.31");
+    assert_eq!(price(0.18321), "0.1832");
+    assert_eq!(step(64_210.0), 1_000.0);
+    assert!((step(0.1832) - 0.01).abs() < 1e-12);
+    let level = fill("level", "BTC", Some(quote), &[]).unwrap();
+    let floor = fill("floor", "BTC", Some(quote), &[]).unwrap();
+    let number = |text: &str| text.replace(',', "").parse::<f64>().unwrap();
+    assert!(number(&floor) <= quote.price && quote.price < number(&level));
+}
+
+#[test]
+fn typos_swap_two_neighbouring_letters_of_one_word() {
+    for draw in [0.0, 0.3, 0.7, 0.99] {
+        let text = "honestly the funding looks cooked";
+        let typo = typo(text, draw).unwrap();
+        assert_ne!(typo, text);
+        assert_eq!(typo.len(), text.len());
+        let differ: Vec<usize> = (0..text.len())
+            .filter(|at| typo.as_bytes()[*at] != text.as_bytes()[*at])
+            .collect();
+        assert_eq!(differ.len(), 2, "{typo}");
+        assert_eq!(differ[1], differ[0] + 1, "{typo}");
+    }
+    assert_eq!(typo("ok lol", 0.5), None);
+}
+
+#[test]
+fn rooms_play_the_same_lines_however_the_time_is_cut() {
+    let world = world();
+    let lobby = play(&world, 0);
+    let start = DAY_START + 13 * HOUR;
+    let whole = lobby.between(start, start + HOUR);
+    let mut pieces = Vec::new();
+    let mut from = start;
+    for step in [1_000, 61_000, 7 * 60_000, 300_000, 2_000, HOUR] {
+        let to = (from + step).min(start + HOUR);
+        pieces.extend(lobby.between(from, to));
+        from = to;
+    }
+    let key = |said: &Said| (said.at, said.person, format!("{:?}", said.event));
+    assert_eq!(
+        whole.iter().map(key).collect::<Vec<_>>(),
+        pieces.iter().map(key).collect::<Vec<_>>()
+    );
+
+    let posts: Vec<&Said> = whole
+        .iter()
+        .filter(|said| matches!(said.event, Event::Post { .. }))
+        .collect();
+    // A busy room talks every minute or so, from several people.
+    assert!(posts.len() >= 40, "{} posts", posts.len());
+    let authors: HashSet<usize> = posts.iter().map(|said| said.person).collect();
+    assert!(authors.len() >= 5, "{} authors", authors.len());
+    assert!(
+        whole
+            .iter()
+            .any(|said| matches!(said.event, Event::React { .. }))
+    );
+    // Replies and reactions point at lines said before them.
+    let said_at = |author: AccountId, at: Timestamp| {
+        lobby.between(start - SPAN_MS, start + HOUR).iter().any(|said| {
+            matches!(said.event, Event::Post { author: a, at: t, .. } if a == author && t == at)
+        })
+    };
+    for said in &whole {
+        let target = match &said.event {
+            Event::Post {
+                reply_to: Some(target),
+                at,
+                ..
+            } => Some((*target, *at)),
+            Event::React { target, at, .. } => Some((*target, *at)),
+            Event::Edit {
+                author,
+                said_at: when,
+                at,
+                ..
+            } => Some((
+                Target::Said {
+                    author: *author,
+                    at: *when,
+                },
+                *at,
+            )),
+            Event::Post { .. } => None,
+        };
+        if let Some((Target::Said { author, at }, when)) = target {
+            assert!(at < when);
+            assert!(said_at(author, at));
+        }
+    }
+    // Every post is typed first, and its author is shown typing meanwhile.
+    for said in &posts {
+        let from = said.typing_from.unwrap();
+        assert!(from < said.at);
+        let typing = lobby.typing(from);
+        assert!(
+            typing.len() == MAX_TYPING || typing.contains(&PEOPLE[said.person].username.to_owned()),
+            "{typing:?}"
+        );
+    }
+}
+
+#[test]
+fn missing_people_and_rooms_are_left_out() {
+    let mut world = world();
+    let gone = 0;
+    world.people[gone] = None;
+    let lobby = play(&world, 0);
+    let start = DAY_START + 10 * HOUR;
+    assert!(
+        lobby
+            .between(start, start + 3 * HOUR)
+            .iter()
+            .all(|said| said.person != gone)
+    );
+}

@@ -1,5 +1,5 @@
-//! Cloudflare Worker adapters: D1 storage, Resend delivery, timers, provider selection and the
-//! fetch/scheduled events.
+//! Cloudflare Worker adapters: D1 storage (auth and chat), R2 picture storage, Resend delivery,
+//! timers, provider selection and the fetch/scheduled events.
 
 use std::{cell::OnceCell, future::Future, sync::Arc, time::Duration};
 
@@ -9,8 +9,9 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tower_service::Service;
 use worker::{
-    Context, D1Database, Delay, Env, Fetch, Headers, HttpRequest, Method, Request, RequestInit,
-    ScheduleContext, ScheduledEvent, event,
+    Bucket, Context, D1Database, D1PreparedStatement, D1Result, Delay, Env, Fetch, Headers,
+    HttpMetadata, HttpRequest, Method, Request, RequestInit, ScheduleContext, ScheduledEvent,
+    event,
     send::{IntoSendFuture, SendWrapper},
     wasm_bindgen::JsValue,
 };
@@ -19,23 +20,48 @@ use crate::{
     AppState, Services,
     auth::{
         self,
-        credentials::{ClientDigest, CodeDigest, EmailAddress, TokenDigest},
+        credentials::{
+            ClientDigest, CodeDigest, EmailAddress, LoginDigest, RoomPasswordDigest, TokenDigest,
+            Username,
+        },
+        password::PasswordHash,
+    },
+    avatar::{image::AvatarImage, store::PictureStore},
+    chat::{
+        self, ChatServices, ChatSimulation, Reaction, RoomName,
+        store::{
+            ChatStore, CreatedRoom, MessageChange, MessageRange, MessageRecord, NewMessage,
+            NewRoom, ReactionCount, ReplyRecord, RoomActivity, RoomRecord, StoredRoom, Typist,
+            WindowLimit,
+        },
     },
     clock::{Clock, SystemClock, Timer, Timestamp},
-    config::{Config, ConfigError, DATABASE_BINDING, EmailDelivery, Provider, Providers, Setting},
+    config::{
+        Config, ConfigError, DATABASE_BINDING, EmailDelivery, PICTURES_BINDING, Provider,
+        Providers, Setting,
+    },
     mail::{Email, LogMailer, MailError, Mailer, resend_payload},
     market::MarketData,
-    mock::{assistant::MockAssistant, market::MockMarket},
+    mock::{
+        assistant::MockAssistant,
+        chat::{
+            Event, MockChat, PictureSource, SeedPerson, SeedRoom, Seeded, SimulationStore, Target,
+        },
+        market::MockMarket,
+    },
     router,
     store::{
-        AccountId, AccountRecord, ActiveCode, AuthStore, CodeActivity, CodeId, CodeLimits,
-        NewEmailCode, NewSession, RequestWindow, SessionRecord, StoreError, StoreResult,
+        AccountId, AccountRecord, ActiveCode, AttemptLimits, AuthStore, AvatarId, CodeActivity,
+        CodeId, CodeLimits, Login, NewAccount, NewEmailCode, NewSession, Registered, RequestWindow,
+        RoomId, SessionRecord, StoreError, StoreResult,
     },
     telemetry,
 };
 
 const RESEND_URL: &str = "https://api.resend.com/emails";
 const RESEND_TIMEOUT: Duration = Duration::from_secs(8);
+/// Simulated people's pictures are small; a slow one is tried again later.
+const PICTURE_TIMEOUT: Duration = Duration::from_millis(1_500);
 
 #[event(fetch)]
 async fn fetch(
@@ -51,12 +77,47 @@ async fn fetch(
 async fn scheduled(_event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     telemetry::init_worker();
     match services(&env) {
-        Ok(services) => match auth::delete_stale(&services).await {
-            Ok(()) => tracing::info!("stale_auth_rows_deleted"),
-            Err(_) => tracing::error!("stale_auth_cleanup_failed"),
-        },
+        Ok(services) => {
+            match auth::delete_stale(&services).await {
+                Ok(()) => tracing::info!("stale_auth_rows_deleted"),
+                Err(_) => tracing::error!("stale_auth_cleanup_failed"),
+            }
+            if let Some(chat) = chat_services(&env) {
+                match chat::delete_stale(&chat, services.clock.now()).await {
+                    Ok(()) => tracing::info!("stale_chat_rows_deleted"),
+                    Err(_) => tracing::error!("stale_chat_cleanup_failed"),
+                }
+            }
+        }
         Err(error) => tracing::error!(reason = %error, "api_unconfigured"),
     }
+}
+
+/// Chat over the same D1 database as auth, paced by Worker timers.
+fn chat_services(env: &Env) -> Option<ChatServices> {
+    let database = env.d1(DATABASE_BINDING).ok()?;
+    Some(ChatServices {
+        store: Arc::new(D1Store(SendWrapper(database))),
+        timer: Arc::new(WorkerTimer),
+        simulation: None,
+    })
+}
+
+/// The chat simulation over the same D1 database, writing pictures to R2. Local only, as
+/// `Providers` checks.
+fn chat_simulation(
+    env: &Env,
+    services: &Services,
+    pictures: Option<Arc<dyn PictureStore>>,
+) -> Option<Arc<dyn ChatSimulation>> {
+    let store = Arc::new(D1Store(SendWrapper(env.d1(DATABASE_BINDING).ok()?)));
+    Some(Arc::new(MockChat::new(
+        store.clone(),
+        store,
+        services.store.clone(),
+        pictures,
+        Arc::new(WebPictures),
+    )))
 }
 
 thread_local! {
@@ -80,8 +141,35 @@ fn app(env: &Env) -> axum::Router {
 }
 
 fn state_from(env: &Env) -> AppState {
+    let providers = Providers::from_settings(|setting| setting_value(env, setting));
     let mut state = match services(env) {
-        Ok(services) => AppState::ready(services),
+        // Chat and pictures need accounts, so they are configured with auth.
+        Ok(services) => {
+            let pictures: Option<Arc<dyn PictureStore>> = match env.bucket(PICTURES_BINDING) {
+                Ok(bucket) => Some(Arc::new(R2Pictures(SendWrapper(bucket)))),
+                Err(_) => {
+                    tracing::error!(binding = PICTURES_BINDING, "pictures_unconfigured");
+                    None
+                }
+            };
+            let simulation = match providers.chat_simulation {
+                Ok(Some(Provider::Mock)) => chat_simulation(env, &services, pictures.clone()),
+                Ok(None) => None,
+                Err(error) => {
+                    tracing::error!(reason = %error, "chat_simulation_unconfigured");
+                    None
+                }
+            };
+            let mut state = AppState::ready(services);
+            if let Some(mut chat) = chat_services(env) {
+                chat.simulation = simulation;
+                state = state.with_chat(chat);
+            }
+            if let Some(pictures) = pictures {
+                state = state.with_pictures(pictures);
+            }
+            state
+        }
         Err(error) => {
             tracing::error!(reason = %error, "api_unconfigured");
             AppState::unconfigured()
@@ -89,7 +177,6 @@ fn state_from(env: &Env) -> AppState {
     };
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let timer: Arc<dyn Timer> = Arc::new(WorkerTimer);
-    let providers = Providers::from_settings(|setting| setting_value(env, setting));
     let market: Option<Arc<dyn MarketData>> = match providers.market {
         Ok(Some(Provider::Mock)) => Some(Arc::new(MockMarket::new(clock.clone(), timer.clone()))),
         Ok(None) => None,
@@ -249,6 +336,55 @@ impl D1Store {
         .into_send()
     }
 
+    /// Runs a query and returns every row.
+    fn all<'a, T: DeserializeOwned + 'a>(
+        &'a self,
+        operation: &'static str,
+        sql: &'static str,
+        values: Vec<JsValue>,
+    ) -> impl Future<Output = StoreResult<Vec<T>>> + Send + 'a {
+        async move {
+            self.0
+                .prepare(sql)
+                .bind(&values)
+                .map_err(failed(operation))?
+                .all()
+                .await
+                .map_err(failed(operation))?
+                .results::<T>()
+                .map_err(failed(operation))
+        }
+        .into_send()
+    }
+
+    /// Runs statements in order as one transaction and returns each one's result.
+    fn batch<'a>(
+        &'a self,
+        operation: &'static str,
+        statements: Vec<(&'static str, Vec<JsValue>)>,
+    ) -> impl Future<Output = StoreResult<Vec<D1Result>>> + Send + 'a {
+        async move {
+            let prepared = statements
+                .into_iter()
+                .map(|(sql, values)| self.0.prepare(sql).bind(&values))
+                .collect::<Result<Vec<D1PreparedStatement>, _>>()
+                .map_err(failed(operation))?;
+            self.0.batch(prepared).await.map_err(failed(operation))
+        }
+        .into_send()
+    }
+
+    /// The number of rows the batch's statement at `index` changed.
+    fn changed(results: &[D1Result], index: usize, operation: &'static str) -> StoreResult<usize> {
+        Ok(results
+            .get(index)
+            .ok_or(StoreError)?
+            .meta()
+            .map_err(failed(operation))?
+            .and_then(|meta| meta.changes)
+            .unwrap_or(0))
+    }
+
     /// Runs a query and returns its first row.
     fn first<'a, T: DeserializeOwned + 'a>(
         &'a self,
@@ -305,6 +441,8 @@ struct CodeRow {
 struct AccountRow {
     id: String,
     email: String,
+    username: Option<String>,
+    avatar_id: Option<String>,
 }
 
 impl AccountRow {
@@ -312,8 +450,33 @@ impl AccountRow {
         Ok(AccountRecord {
             id: AccountId::from_stored(&self.id)?,
             email: EmailAddress::from_stored(self.email),
+            username: self.username.map(Username::from_stored),
+            avatar: self
+                .avatar_id
+                .map(|id| AvatarId::from_stored(&id))
+                .transpose()?,
         })
     }
+}
+
+/// Columns of an account as `AccountRow` reads them.
+macro_rules! account_columns {
+    () => {
+        "accounts.id AS id, accounts.email AS email, accounts.username AS username, \
+         accounts.avatar_id AS avatar_id"
+    };
+}
+
+#[derive(Deserialize)]
+struct CredentialsRow {
+    #[serde(flatten)]
+    account: AccountRow,
+    password_hash: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AvatarRow {
+    avatar_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -455,34 +618,217 @@ impl AuthStore for D1Store {
         .map(|changes| changes == 1)
     }
 
-    async fn find_or_create_account(
-        &self,
-        email: &EmailAddress,
-        now: Timestamp,
-    ) -> StoreResult<(AccountRecord, bool)> {
-        let candidate = AccountId::new();
-        self.changes(
-            "create_account",
-            "INSERT INTO accounts (id, email, created_at) VALUES (?1, ?2, ?3) \
-             ON CONFLICT(email) DO NOTHING",
-            vec![
-                text(&candidate.to_string()),
-                text(email.as_str()),
-                time(now),
-            ],
+    async fn account_by_email(&self, email: &EmailAddress) -> StoreResult<Option<AccountRecord>> {
+        self.first::<AccountRow>(
+            "account_by_email",
+            concat!(
+                "SELECT ",
+                account_columns!(),
+                " FROM accounts WHERE email = ?1"
+            ),
+            vec![text(email.as_str())],
         )
-        .await?;
-        let account = self
-            .first::<AccountRow>(
-                "find_account",
-                "SELECT id, email FROM accounts WHERE email = ?1",
-                vec![text(email.as_str())],
+        .await?
+        .map(AccountRow::into_record)
+        .transpose()
+    }
+
+    async fn username_taken(&self, key: &str) -> StoreResult<bool> {
+        Ok(self
+            .first::<PingRow>(
+                "username_taken",
+                "SELECT 1 AS ok FROM accounts WHERE username_key = ?1",
+                vec![text(key)],
             )
             .await?
+            .is_some())
+    }
+
+    async fn register_account(
+        &self,
+        account: &NewAccount,
+        code: CodeId,
+        now: Timestamp,
+    ) -> StoreResult<Registered> {
+        let email = text(account.email.as_str());
+        let username_key = text(&account.username.key());
+        let hash = text(account.password.as_str());
+        let code = text(&code.to_string());
+        // One transaction. A new address gets one insert, which the unique email and username
+        // keys guard; an address made before usernames existed gains the username and password,
+        // unless the name was taken meanwhile. Either only while the code is unspent, and the
+        // code is spent only when one of them stored this request's password hash, whose salt
+        // no other request shares.
+        let results = self
+            .batch(
+                "register_account",
+                vec![
+                    (
+                        "INSERT INTO accounts \
+                           (id, email, username, username_key, password_hash, created_at) \
+                         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS ( \
+                           SELECT 1 FROM email_codes WHERE id = ?7 AND consumed_at IS NULL) \
+                         ON CONFLICT DO NOTHING",
+                        vec![
+                            text(&account.id.to_string()),
+                            email.clone(),
+                            text(account.username.as_str()),
+                            username_key.clone(),
+                            hash.clone(),
+                            time(account.created_at),
+                            code.clone(),
+                        ],
+                    ),
+                    (
+                        "UPDATE accounts SET username = ?2, username_key = ?3, password_hash = ?4 \
+                         WHERE email = ?1 AND username IS NULL \
+                           AND NOT EXISTS (SELECT 1 FROM accounts WHERE username_key = ?3) \
+                           AND EXISTS ( \
+                             SELECT 1 FROM email_codes WHERE id = ?5 AND consumed_at IS NULL)",
+                        vec![
+                            email.clone(),
+                            text(account.username.as_str()),
+                            username_key,
+                            hash.clone(),
+                            code.clone(),
+                        ],
+                    ),
+                    (
+                        "UPDATE email_codes SET consumed_at = ?2 \
+                         WHERE id = ?1 AND consumed_at IS NULL AND EXISTS ( \
+                           SELECT 1 FROM accounts WHERE email = ?3 AND password_hash = ?4)",
+                        vec![code, time(now), email, hash],
+                    ),
+                ],
+            )
+            .await?;
+        let created = Self::changed(&results, 0, "register_account")? == 1;
+        let completed = Self::changed(&results, 1, "register_account")? == 1;
+        let stored = self.account_by_email(&account.email).await?;
+        Ok(match stored {
+            Some(stored) if created => Registered::Created(stored),
+            Some(stored) if completed => Registered::Completed(stored),
+            Some(stored) if stored.username.is_some() => Registered::EmailTaken,
+            _ if self.username_taken(&account.username.key()).await? => Registered::UsernameTaken,
+            // Nothing stood in the way but the code: another request spent it first.
+            _ => Registered::CodeUsed,
+        })
+    }
+
+    async fn password_account(
+        &self,
+        login: &Login,
+    ) -> StoreResult<Option<(AccountRecord, Option<PasswordHash>)>> {
+        let row = match login {
+            Login::Email(email) => {
+                self.first::<CredentialsRow>(
+                    "password_account_by_email",
+                    concat!(
+                        "SELECT ",
+                        account_columns!(),
+                        ", password_hash FROM accounts WHERE email = ?1"
+                    ),
+                    vec![text(email.as_str())],
+                )
+                .await?
+            }
+            Login::Username(name) => {
+                self.first::<CredentialsRow>(
+                    "password_account_by_username",
+                    concat!(
+                        "SELECT ",
+                        account_columns!(),
+                        ", password_hash FROM accounts WHERE username_key = ?1"
+                    ),
+                    vec![text(&name.key())],
+                )
+                .await?
+            }
+        };
+        row.map(|row| {
+            Ok((
+                row.account.into_record()?,
+                row.password_hash.map(PasswordHash::from_stored),
+            ))
+        })
+        .transpose()
+    }
+
+    async fn reserve_password_attempt(
+        &self,
+        login: &LoginDigest,
+        client: Option<&ClientDigest>,
+        now: Timestamp,
+        limits: &AttemptLimits,
+    ) -> StoreResult<bool> {
+        // One statement, so the limit checks and the insert are atomic in D1.
+        self.changes(
+            "reserve_password_attempt",
+            "INSERT INTO password_attempts (login_digest, client_digest, created_at) \
+             SELECT ?1, ?2, ?3 \
+             WHERE (SELECT COUNT(*) FROM password_attempts \
+                    WHERE login_digest = ?1 AND created_at >= ?4) < ?5 \
+               AND (?2 IS NULL OR (SELECT COUNT(*) FROM password_attempts \
+                    WHERE client_digest = ?2 AND created_at >= ?4) < ?6)",
+            vec![
+                text(login.as_str()),
+                optional_text(client.map(ClientDigest::as_str)),
+                time(now),
+                time(limits.window_start),
+                JsValue::from(limits.max_per_login),
+                JsValue::from(limits.max_per_client),
+            ],
+        )
+        .await
+        .map(|changes| changes == 1)
+    }
+
+    async fn set_avatar(
+        &self,
+        account: AccountId,
+        avatar: Option<AvatarId>,
+    ) -> StoreResult<Option<AvatarId>> {
+        let account = text(&account.to_string());
+        // A batch is one transaction, so the picture read is the one the update replaced.
+        let results = self
+            .batch(
+                "set_avatar",
+                vec![
+                    (
+                        "SELECT avatar_id FROM accounts WHERE id = ?1",
+                        vec![account.clone()],
+                    ),
+                    (
+                        "UPDATE accounts SET avatar_id = ?2 WHERE id = ?1",
+                        vec![
+                            account,
+                            optional_text(avatar.map(|id| id.to_string()).as_deref()),
+                        ],
+                    ),
+                ],
+            )
+            .await?;
+        let previous = results
+            .first()
             .ok_or(StoreError)?
-            .into_record()?;
-        let created = account.id == candidate;
-        Ok((account, created))
+            .results::<AvatarRow>()
+            .map_err(failed("set_avatar"))?;
+        // No row means no account: the session's account was deleted meanwhile.
+        let row = previous.into_iter().next().ok_or(StoreError)?;
+        row.avatar_id
+            .map(|id| AvatarId::from_stored(&id))
+            .transpose()
+    }
+
+    async fn avatar_in_use(&self, avatar: AvatarId) -> StoreResult<bool> {
+        Ok(self
+            .first::<PingRow>(
+                "avatar_in_use",
+                "SELECT 1 AS ok FROM accounts WHERE avatar_id = ?1",
+                vec![text(&avatar.to_string())],
+            )
+            .await?
+            .is_some())
     }
 
     async fn insert_session(&self, session: &NewSession) -> StoreResult<()> {
@@ -509,10 +855,13 @@ impl AuthStore for D1Store {
         let row: Option<SessionRow> = self
             .first(
                 "session",
-                "SELECT accounts.id AS id, accounts.email AS email, \
-                   sessions.expires_at AS expires_at \
-                 FROM sessions JOIN accounts ON accounts.id = sessions.account_id \
-                 WHERE sessions.token_digest = ?1 AND sessions.expires_at > ?2",
+                concat!(
+                    "SELECT ",
+                    account_columns!(),
+                    ", sessions.expires_at AS expires_at \
+                     FROM sessions JOIN accounts ON accounts.id = sessions.account_id \
+                     WHERE sessions.token_digest = ?1 AND sessions.expires_at > ?2"
+                ),
                 vec![text(token.as_str()), time(now)],
             )
             .await?;
@@ -535,15 +884,17 @@ impl AuthStore for D1Store {
         .map(drop)
     }
 
-    async fn delete_stale(
-        &self,
-        codes_created_before: Timestamp,
-        now: Timestamp,
-    ) -> StoreResult<()> {
+    async fn delete_stale(&self, created_before: Timestamp, now: Timestamp) -> StoreResult<()> {
         self.changes(
             "delete_stale_codes",
             "DELETE FROM email_codes WHERE created_at < ?1",
-            vec![time(codes_created_before)],
+            vec![time(created_before)],
+        )
+        .await?;
+        self.changes(
+            "delete_stale_password_attempts",
+            "DELETE FROM password_attempts WHERE created_at < ?1",
+            vec![time(created_before)],
         )
         .await?;
         self.changes(
@@ -554,4 +905,1088 @@ impl AuthStore for D1Store {
         .await
         .map(drop)
     }
+}
+
+#[derive(Deserialize)]
+struct RoomRow {
+    id: String,
+    name: String,
+    owner_id: String,
+    password_digest: Option<String>,
+}
+
+impl RoomRow {
+    fn into_stored(self) -> StoreResult<StoredRoom> {
+        Ok(StoredRoom {
+            room: RoomRecord {
+                id: RoomId::from_stored(&self.id)?,
+                name: RoomName::from_stored(self.name),
+                private: self.password_digest.is_some(),
+                owner: AccountId::from_stored(&self.owner_id)?,
+            },
+            password: self.password_digest.map(RoomPasswordDigest::from_stored),
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct IdRow {
+    id: i64,
+}
+
+#[derive(Deserialize)]
+struct MessageRow {
+    id: i64,
+    revision: i64,
+    author_id: String,
+    author_name: Option<String>,
+    author_avatar: Option<String>,
+    body: String,
+    created_at: i64,
+    edited_at: Option<i64>,
+    deleted_at: Option<i64>,
+    reply_id: Option<i64>,
+    reply_author_id: Option<String>,
+    reply_author_name: Option<String>,
+    reply_author_avatar: Option<String>,
+    reply_body: Option<String>,
+    reply_deleted_at: Option<i64>,
+    /// JSON: `[[reaction, count, mine], ...]` in the order the kinds were first added.
+    reactions: Option<String>,
+}
+
+fn avatar(id: Option<String>) -> StoreResult<Option<AvatarId>> {
+    id.map(|id| AvatarId::from_stored(&id)).transpose()
+}
+
+impl MessageRow {
+    fn into_record(self) -> StoreResult<MessageRecord> {
+        let reply = match (self.reply_id, self.reply_author_id) {
+            (Some(id), Some(author)) => Some(ReplyRecord {
+                id,
+                author: AccountId::from_stored(&author)?,
+                author_name: self.reply_author_name.map(Username::from_stored),
+                author_avatar: avatar(self.reply_author_avatar)?,
+                body: self.reply_body.unwrap_or_default(),
+                deleted: self.reply_deleted_at.is_some(),
+            }),
+            _ => None,
+        };
+        let reactions: Vec<(String, u32, i64)> = match self.reactions.as_deref() {
+            Some(json) => serde_json::from_str(json).map_err(|_| {
+                tracing::error!(operation = "chat_reactions", "d1_unreadable");
+                StoreError
+            })?,
+            None => Vec::new(),
+        };
+        Ok(MessageRecord {
+            id: self.id,
+            revision: self.revision,
+            author: AccountId::from_stored(&self.author_id)?,
+            author_name: self.author_name.map(Username::from_stored),
+            author_avatar: avatar(self.author_avatar)?,
+            body: self.body,
+            created_at: Timestamp::from_unix_ms(self.created_at),
+            edited_at: self.edited_at.map(Timestamp::from_unix_ms),
+            deleted: self.deleted_at.is_some(),
+            reply,
+            // Kinds this version does not know are left out.
+            reactions: reactions
+                .into_iter()
+                .filter_map(|(name, count, mine)| {
+                    Some(ReactionCount {
+                        reaction: Reaction::parse(&name)?,
+                        count,
+                        mine: mine != 0,
+                    })
+                })
+                .collect(),
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct AuthorRow {
+    author_id: String,
+}
+
+#[derive(Deserialize)]
+struct TypistRow {
+    account_id: String,
+    username: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RevisionRow {
+    revision: i64,
+}
+
+/// Millisecond ids and counts stay far below 2^53, so the conversion is exact.
+fn number(value: i64) -> JsValue {
+    JsValue::from_f64(value as f64)
+}
+
+/// Columns of a room as `RoomRow` reads them; the private flag comes from the digest.
+macro_rules! room_columns {
+    () => {
+        "id, name, owner_id, password_digest"
+    };
+}
+
+/// A room's messages (`?1`) as a viewer (`?2`) sees them: with their authors' usernames and
+/// pictures, the message each replies to and their reactions. The range condition follows.
+macro_rules! message_query {
+    () => {
+        "SELECT m.id AS id, m.revision AS revision, m.author_id AS author_id, \
+           a.username AS author_name, a.avatar_id AS author_avatar, m.body AS body, \
+           m.created_at AS created_at, m.edited_at AS edited_at, m.deleted_at AS deleted_at, \
+           p.id AS reply_id, p.author_id AS reply_author_id, pa.username AS reply_author_name, \
+           pa.avatar_id AS reply_author_avatar, substr(p.body, 1, 100) AS reply_body, \
+           p.deleted_at AS reply_deleted_at, \
+           (SELECT json_group_array(json_array(reaction, n, mine)) FROM ( \
+              SELECT reaction, COUNT(*) AS n, MAX(account_id = ?2) AS mine, \
+                MIN(created_at) AS first_at \
+              FROM chat_reactions WHERE message_id = m.id \
+              GROUP BY reaction ORDER BY first_at)) AS reactions \
+         FROM chat_messages AS m \
+         LEFT JOIN accounts AS a ON a.id = m.author_id \
+         LEFT JOIN chat_messages AS p ON p.id = m.reply_to \
+         LEFT JOIN accounts AS pa ON pa.id = p.author_id \
+         WHERE m.room_id = ?1 "
+    };
+}
+
+/// The room's (`?1`) next revision, for a statement that adds or changes a message.
+macro_rules! next_revision {
+    () => {
+        "(SELECT COALESCE(MAX(revision), 0) + 1 FROM chat_messages WHERE room_id = ?1)"
+    };
+}
+
+/// Gives each live reply to message `?2` of room `?1`, written by `?3`'s message, its own new
+/// revision after the room's latest, so streams send it again with what it now answers.
+const TOUCH_REPLIES: &str = "UPDATE chat_messages SET revision = \
+       (SELECT MAX(revision) FROM chat_messages WHERE room_id = ?1) \
+       + (SELECT COUNT(*) FROM chat_messages AS earlier \
+          WHERE earlier.room_id = ?1 AND earlier.reply_to = ?2 AND earlier.deleted_at IS NULL \
+            AND earlier.id <= chat_messages.id) \
+     WHERE room_id = ?1 AND reply_to = ?2 AND deleted_at IS NULL \
+       AND EXISTS (SELECT 1 FROM chat_messages AS parent \
+                   WHERE parent.id = ?2 AND parent.author_id = ?3)";
+
+impl D1Store {
+    /// Why an author's change to message `id` changed nothing.
+    async fn unchanged(
+        &self,
+        room: &JsValue,
+        id: i64,
+        author: AccountId,
+    ) -> StoreResult<MessageChange> {
+        let row = self
+            .first::<AuthorRow>(
+                "chat_message_author",
+                "SELECT author_id FROM chat_messages \
+                 WHERE room_id = ?1 AND id = ?2 AND deleted_at IS NULL",
+                vec![room.clone(), number(id)],
+            )
+            .await?;
+        Ok(match row {
+            None => MessageChange::NotFound,
+            Some(row) if row.author_id == author.to_string() => MessageChange::NotFound,
+            Some(_) => MessageChange::NotAuthor,
+        })
+    }
+}
+
+#[async_trait]
+impl ChatStore for D1Store {
+    async fn rooms(&self, viewer: AccountId, limit: u32) -> StoreResult<Vec<RoomRecord>> {
+        let rows: Vec<RoomRow> = self
+            .all(
+                "chat_rooms",
+                concat!(
+                    "SELECT ",
+                    room_columns!(),
+                    " FROM chat_rooms \
+                     WHERE password_digest IS NULL OR owner_id = ?1 OR EXISTS ( \
+                       SELECT 1 FROM chat_members \
+                       WHERE chat_members.room_id = chat_rooms.id \
+                         AND chat_members.account_id = ?1) \
+                     ORDER BY password_digest IS NULL, name_key LIMIT ?2"
+                ),
+                vec![text(&viewer.to_string()), JsValue::from(limit)],
+            )
+            .await?;
+        rows.into_iter()
+            .map(|row| row.into_stored().map(|stored| stored.room))
+            .collect()
+    }
+
+    async fn create_room(&self, room: &NewRoom, max_owned: u32) -> StoreResult<CreatedRoom> {
+        // One statement, so the name and ownership checks and the insert are atomic in D1.
+        let created = self
+            .changes(
+                "create_chat_room",
+                "INSERT INTO chat_rooms \
+                   (id, name, name_key, owner_id, password_digest, created_at) \
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6 \
+                 WHERE (SELECT COUNT(*) FROM chat_rooms WHERE owner_id = ?4) < ?7 \
+                 ON CONFLICT(name_key) DO NOTHING",
+                vec![
+                    text(&room.id.to_string()),
+                    text(room.name.as_str()),
+                    text(&room.name.key()),
+                    text(&room.owner.to_string()),
+                    optional_text(room.password.as_ref().map(RoomPasswordDigest::as_str)),
+                    time(room.created_at),
+                    JsValue::from(max_owned),
+                ],
+            )
+            .await?;
+        if created == 1 {
+            return Ok(CreatedRoom::Created);
+        }
+        Ok(if self.room_named(&room.name.key()).await?.is_some() {
+            CreatedRoom::NameTaken
+        } else {
+            CreatedRoom::LimitReached
+        })
+    }
+
+    async fn room_named(&self, key: &str) -> StoreResult<Option<StoredRoom>> {
+        self.first::<RoomRow>(
+            "chat_room_named",
+            concat!(
+                "SELECT ",
+                room_columns!(),
+                " FROM chat_rooms WHERE name_key = ?1"
+            ),
+            vec![text(key)],
+        )
+        .await?
+        .map(RoomRow::into_stored)
+        .transpose()
+    }
+
+    async fn accessible_room(
+        &self,
+        room: RoomId,
+        viewer: AccountId,
+    ) -> StoreResult<Option<RoomRecord>> {
+        self.first::<RoomRow>(
+            "chat_accessible_room",
+            concat!(
+                "SELECT ",
+                room_columns!(),
+                " FROM chat_rooms \
+                 WHERE id = ?1 AND (password_digest IS NULL OR owner_id = ?2 OR EXISTS ( \
+                   SELECT 1 FROM chat_members \
+                   WHERE chat_members.room_id = ?1 AND chat_members.account_id = ?2))"
+            ),
+            vec![text(&room.to_string()), text(&viewer.to_string())],
+        )
+        .await?
+        .map(|row| row.into_stored().map(|stored| stored.room))
+        .transpose()
+    }
+
+    async fn delete_room(&self, room: RoomId, owner: AccountId) -> StoreResult<bool> {
+        // The schema's ON DELETE CASCADE removes the room's members and messages with it in the
+        // same statement; D1 enforces foreign keys.
+        self.changes(
+            "delete_chat_room",
+            "DELETE FROM chat_rooms WHERE id = ?1 AND owner_id = ?2",
+            vec![text(&room.to_string()), text(&owner.to_string())],
+        )
+        .await
+        .map(|changes| changes == 1)
+    }
+
+    async fn add_member(
+        &self,
+        room: RoomId,
+        account: AccountId,
+        now: Timestamp,
+    ) -> StoreResult<()> {
+        self.changes(
+            "add_chat_member",
+            "INSERT INTO chat_members (room_id, account_id, joined_at) VALUES (?1, ?2, ?3) \
+             ON CONFLICT(room_id, account_id) DO NOTHING",
+            vec![
+                text(&room.to_string()),
+                text(&account.to_string()),
+                time(now),
+            ],
+        )
+        .await
+        .map(drop)
+    }
+
+    async fn reserve_join_attempt(
+        &self,
+        account: AccountId,
+        now: Timestamp,
+        limit: &WindowLimit,
+    ) -> StoreResult<bool> {
+        self.changes(
+            "reserve_chat_join",
+            "INSERT INTO chat_join_attempts (account_id, room_id, created_at) \
+             SELECT ?1, NULL, ?2 \
+             WHERE (SELECT COUNT(*) FROM chat_join_attempts \
+                    WHERE account_id = ?1 AND room_id IS NULL AND created_at >= ?3) < ?4",
+            vec![
+                text(&account.to_string()),
+                time(now),
+                time(limit.window_start),
+                JsValue::from(limit.max),
+            ],
+        )
+        .await
+        .map(|changes| changes == 1)
+    }
+
+    async fn reserve_password_guess(
+        &self,
+        room: RoomId,
+        account: AccountId,
+        now: Timestamp,
+        limit: &WindowLimit,
+    ) -> StoreResult<bool> {
+        self.changes(
+            "reserve_chat_password_guess",
+            "INSERT INTO chat_join_attempts (account_id, room_id, created_at) \
+             SELECT ?1, ?2, ?3 \
+             WHERE (SELECT COUNT(*) FROM chat_join_attempts \
+                    WHERE room_id = ?2 AND created_at >= ?4) < ?5",
+            vec![
+                text(&account.to_string()),
+                text(&room.to_string()),
+                time(now),
+                time(limit.window_start),
+                JsValue::from(limit.max),
+            ],
+        )
+        .await
+        .map(|changes| changes == 1)
+    }
+
+    async fn insert_message_within(
+        &self,
+        message: &NewMessage,
+        limit: &WindowLimit,
+    ) -> StoreResult<Option<i64>> {
+        Ok(self
+            .first::<IdRow>(
+                "insert_chat_message",
+                concat!(
+                    "INSERT INTO chat_messages \
+                       (room_id, author_id, body, reply_to, created_at, revision) \
+                     SELECT ?1, ?2, ?3, ?4, ?5, ",
+                    next_revision!(),
+                    " WHERE (SELECT COUNT(*) FROM chat_messages \
+                            WHERE author_id = ?2 AND created_at >= ?6) < ?7 \
+                     RETURNING id"
+                ),
+                vec![
+                    text(&message.room.to_string()),
+                    text(&message.author.to_string()),
+                    text(&message.body),
+                    message.reply_to.map_or(JsValue::NULL, number),
+                    time(message.created_at),
+                    time(limit.window_start),
+                    JsValue::from(limit.max),
+                ],
+            )
+            .await?
+            .map(|row| row.id))
+    }
+
+    async fn messages(
+        &self,
+        room: RoomId,
+        viewer: AccountId,
+        range: MessageRange,
+        limit: u32,
+    ) -> StoreResult<Vec<MessageRecord>> {
+        let room = text(&room.to_string());
+        let viewer = text(&viewer.to_string());
+        let limit = JsValue::from(limit);
+        let rows: Vec<MessageRow> = match range {
+            MessageRange::Before(before) => {
+                self.all(
+                    "chat_messages_before",
+                    concat!(
+                        message_query!(),
+                        "AND m.deleted_at IS NULL AND (?3 IS NULL OR m.id < ?3) \
+                         ORDER BY m.id DESC LIMIT ?4"
+                    ),
+                    vec![room, viewer, before.map_or(JsValue::NULL, number), limit],
+                )
+                .await?
+            }
+            MessageRange::Changed(after) => {
+                self.all(
+                    "chat_messages_changed",
+                    concat!(
+                        message_query!(),
+                        "AND m.revision > ?3 ORDER BY m.revision LIMIT ?4"
+                    ),
+                    vec![room, viewer, number(after), limit],
+                )
+                .await?
+            }
+            MessageRange::Since(since) => {
+                self.all(
+                    "chat_messages_since",
+                    concat!(
+                        message_query!(),
+                        "AND m.deleted_at IS NULL AND m.created_at >= ?3 ORDER BY m.id LIMIT ?4"
+                    ),
+                    vec![room, viewer, time(since), limit],
+                )
+                .await?
+            }
+        };
+        rows.into_iter().map(MessageRow::into_record).collect()
+    }
+
+    async fn message(
+        &self,
+        room: RoomId,
+        id: i64,
+        viewer: AccountId,
+    ) -> StoreResult<Option<MessageRecord>> {
+        self.first::<MessageRow>(
+            "chat_message",
+            concat!(message_query!(), "AND m.id = ?3 AND m.deleted_at IS NULL"),
+            vec![
+                text(&room.to_string()),
+                text(&viewer.to_string()),
+                number(id),
+            ],
+        )
+        .await?
+        .map(MessageRow::into_record)
+        .transpose()
+    }
+
+    async fn edit_message(
+        &self,
+        room: RoomId,
+        id: i64,
+        author: AccountId,
+        body: &str,
+        now: Timestamp,
+    ) -> StoreResult<MessageChange> {
+        let room = text(&room.to_string());
+        let author_value = text(&author.to_string());
+        let results = self
+            .batch(
+                "edit_chat_message",
+                vec![
+                    (
+                        concat!(
+                            "UPDATE chat_messages SET body = ?4, edited_at = ?5, revision = ",
+                            next_revision!(),
+                            " WHERE room_id = ?1 AND id = ?2 AND author_id = ?3 \
+                             AND deleted_at IS NULL"
+                        ),
+                        vec![
+                            room.clone(),
+                            number(id),
+                            author_value.clone(),
+                            text(body),
+                            time(now),
+                        ],
+                    ),
+                    (TOUCH_REPLIES, vec![room.clone(), number(id), author_value]),
+                ],
+            )
+            .await?;
+        if Self::changed(&results, 0, "edit_chat_message")? == 1 {
+            return Ok(MessageChange::Done);
+        }
+        self.unchanged(&room, id, author).await
+    }
+
+    async fn delete_message(
+        &self,
+        room: RoomId,
+        id: i64,
+        author: AccountId,
+        now: Timestamp,
+    ) -> StoreResult<MessageChange> {
+        let room = text(&room.to_string());
+        // One transaction: the reactions go only with the message they belong to.
+        let results = self
+            .batch(
+                "delete_chat_message",
+                vec![
+                    (
+                        concat!(
+                            "UPDATE chat_messages SET body = '', deleted_at = ?4, revision = ",
+                            next_revision!(),
+                            " WHERE room_id = ?1 AND id = ?2 AND author_id = ?3 \
+                             AND deleted_at IS NULL"
+                        ),
+                        vec![
+                            room.clone(),
+                            number(id),
+                            text(&author.to_string()),
+                            time(now),
+                        ],
+                    ),
+                    (
+                        "DELETE FROM chat_reactions WHERE message_id = ?1 AND EXISTS ( \
+                           SELECT 1 FROM chat_messages \
+                           WHERE id = ?1 AND deleted_at IS NOT NULL)",
+                        vec![number(id)],
+                    ),
+                    (
+                        TOUCH_REPLIES,
+                        vec![room.clone(), number(id), text(&author.to_string())],
+                    ),
+                ],
+            )
+            .await?;
+        if Self::changed(&results, 0, "delete_chat_message")? == 1 {
+            return Ok(MessageChange::Done);
+        }
+        self.unchanged(&room, id, author).await
+    }
+
+    async fn set_reaction(
+        &self,
+        room: RoomId,
+        id: i64,
+        account: AccountId,
+        reaction: Reaction,
+        on: bool,
+        now: Timestamp,
+    ) -> StoreResult<bool> {
+        let room = text(&room.to_string());
+        // The message's new revision sends the change to streams; its update also tells
+        // whether the message exists, and the reaction is only stored or removed when it is a
+        // live message of this room.
+        let change = if on {
+            (
+                "INSERT INTO chat_reactions (message_id, account_id, reaction, created_at) \
+                 SELECT ?2, ?3, ?4, ?5 WHERE EXISTS ( \
+                   SELECT 1 FROM chat_messages \
+                   WHERE room_id = ?1 AND id = ?2 AND deleted_at IS NULL) \
+                 ON CONFLICT (message_id, account_id, reaction) DO NOTHING",
+                vec![
+                    room.clone(),
+                    number(id),
+                    text(&account.to_string()),
+                    text(reaction.as_str()),
+                    time(now),
+                ],
+            )
+        } else {
+            (
+                "DELETE FROM chat_reactions \
+                 WHERE message_id = ?2 AND account_id = ?3 AND reaction = ?4 AND EXISTS ( \
+                   SELECT 1 FROM chat_messages \
+                   WHERE room_id = ?1 AND id = ?2 AND deleted_at IS NULL)",
+                vec![
+                    room.clone(),
+                    number(id),
+                    text(&account.to_string()),
+                    text(reaction.as_str()),
+                ],
+            )
+        };
+        let results = self
+            .batch(
+                "set_chat_reaction",
+                vec![
+                    (
+                        concat!(
+                            "UPDATE chat_messages SET revision = ",
+                            next_revision!(),
+                            " WHERE room_id = ?1 AND id = ?2 AND deleted_at IS NULL"
+                        ),
+                        vec![room, number(id)],
+                    ),
+                    change,
+                ],
+            )
+            .await?;
+        Ok(Self::changed(&results, 0, "set_chat_reaction")? == 1)
+    }
+
+    async fn start_typing(
+        &self,
+        room: RoomId,
+        account: AccountId,
+        now: Timestamp,
+        until: Timestamp,
+    ) -> StoreResult<()> {
+        self.changes(
+            "start_chat_typing",
+            "INSERT INTO chat_typing (room_id, account_id, since_at, until_at) \
+             VALUES (?1, ?2, ?3, ?4) \
+             ON CONFLICT (room_id, account_id) DO UPDATE SET \
+               since_at = CASE WHEN chat_typing.until_at <= ?3 THEN excluded.since_at \
+                          ELSE chat_typing.since_at END, \
+               until_at = excluded.until_at",
+            vec![
+                text(&room.to_string()),
+                text(&account.to_string()),
+                time(now),
+                time(until),
+            ],
+        )
+        .await
+        .map(drop)
+    }
+
+    async fn stop_typing(&self, room: RoomId, account: AccountId) -> StoreResult<()> {
+        self.changes(
+            "stop_chat_typing",
+            "DELETE FROM chat_typing WHERE room_id = ?1 AND account_id = ?2",
+            vec![text(&room.to_string()), text(&account.to_string())],
+        )
+        .await
+        .map(drop)
+    }
+
+    async fn activity(
+        &self,
+        room: RoomId,
+        viewer: AccountId,
+        now: Timestamp,
+        max_typing: u32,
+    ) -> StoreResult<RoomActivity> {
+        let room = text(&room.to_string());
+        // Two indexed reads in one round trip; streams make this every second.
+        let results = self
+            .batch(
+                "chat_activity",
+                vec![
+                    (
+                        "SELECT COALESCE(MAX(revision), 0) AS revision FROM chat_messages \
+                         WHERE room_id = ?1",
+                        vec![room.clone()],
+                    ),
+                    (
+                        "SELECT chat_typing.account_id AS account_id, \
+                           accounts.username AS username \
+                         FROM chat_typing \
+                         LEFT JOIN accounts ON accounts.id = chat_typing.account_id \
+                         WHERE room_id = ?1 AND account_id != ?2 AND until_at > ?3 \
+                         ORDER BY since_at, account_id LIMIT ?4",
+                        vec![
+                            room,
+                            text(&viewer.to_string()),
+                            time(now),
+                            JsValue::from(max_typing),
+                        ],
+                    ),
+                ],
+            )
+            .await?;
+        let [revision, typing] = results.as_slice() else {
+            return Err(StoreError);
+        };
+        let revision = revision
+            .results::<RevisionRow>()
+            .map_err(failed("chat_activity"))?
+            .first()
+            .map_or(0, |row| row.revision);
+        let typists = typing
+            .results::<TypistRow>()
+            .map_err(failed("chat_activity"))?
+            .into_iter()
+            .map(|row| {
+                Ok(Typist {
+                    account: AccountId::from_stored(&row.account_id)?,
+                    name: row.username.map(Username::from_stored),
+                })
+            })
+            .collect::<StoreResult<_>>()?;
+        Ok(RoomActivity { revision, typists })
+    }
+
+    async fn delete_stale(
+        &self,
+        join_attempts_before: Timestamp,
+        now: Timestamp,
+    ) -> StoreResult<()> {
+        self.batch(
+            "delete_stale_chat_rows",
+            vec![
+                (
+                    "DELETE FROM chat_join_attempts WHERE created_at < ?1",
+                    vec![time(join_attempts_before)],
+                ),
+                (
+                    "DELETE FROM chat_typing WHERE until_at <= ?1",
+                    vec![time(now)],
+                ),
+            ],
+        )
+        .await
+        .map(drop)
+    }
+}
+
+/// R2 adapter for profile pictures, stored under `avatars/<id>` with their content type.
+struct R2Pictures(SendWrapper<Bucket>);
+
+fn picture_key(id: AvatarId) -> String {
+    format!("avatars/{id}")
+}
+
+fn r2_failed(operation: &'static str) -> impl Fn(worker::Error) -> StoreError {
+    move |_| {
+        tracing::error!(operation, "r2_failed");
+        StoreError
+    }
+}
+
+#[async_trait]
+impl PictureStore for R2Pictures {
+    async fn put(&self, id: AvatarId, image: &AvatarImage) -> StoreResult<()> {
+        let bucket = &self.0;
+        async move {
+            bucket
+                .put(picture_key(id), image.bytes.clone())
+                .http_metadata(HttpMetadata {
+                    content_type: Some(image.kind.content_type().to_owned()),
+                    ..HttpMetadata::default()
+                })
+                .execute()
+                .await
+                .map(drop)
+                .map_err(r2_failed("put_picture"))
+        }
+        .into_send()
+        .await
+    }
+
+    async fn get(&self, id: AvatarId) -> StoreResult<Option<Vec<u8>>> {
+        let bucket = &self.0;
+        async move {
+            let Some(object) = bucket
+                .get(picture_key(id))
+                .execute()
+                .await
+                .map_err(r2_failed("get_picture"))?
+            else {
+                return Ok(None);
+            };
+            let body = object.body().ok_or_else(|| {
+                tracing::error!(operation = "get_picture", "r2_body_missing");
+                StoreError
+            })?;
+            body.bytes()
+                .await
+                .map(Some)
+                .map_err(r2_failed("read_picture"))
+        }
+        .into_send()
+        .await
+    }
+
+    async fn delete(&self, id: AvatarId) -> StoreResult<()> {
+        let bucket = &self.0;
+        async move {
+            bucket
+                .delete(picture_key(id))
+                .await
+                .map_err(r2_failed("delete_picture"))
+        }
+        .into_send()
+        .await
+    }
+}
+
+/// Fetches simulated people's pictures over HTTPS. The URLs are the simulation's constants,
+/// never a request's input; the bytes are checked as any upload before they are stored.
+struct WebPictures;
+
+#[async_trait]
+impl PictureSource for WebPictures {
+    async fn fetch(&self, url: &str) -> Option<Vec<u8>> {
+        let url = url.to_owned();
+        async move {
+            let request = async {
+                let mut response = Fetch::Url(url.parse().ok()?).send().await.ok()?;
+                if response.status_code() != 200 {
+                    return None;
+                }
+                response.bytes().await.ok()
+            };
+            let request = std::pin::pin!(request);
+            let timeout = std::pin::pin!(Delay::from(PICTURE_TIMEOUT));
+            match select(request, timeout).await {
+                Either::Left((bytes, _)) => bytes,
+                Either::Right(_) => None,
+            }
+        }
+        .into_send()
+        .await
+    }
+}
+
+#[derive(Deserialize)]
+struct SeededPersonRow {
+    id: String,
+    avatar_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PlayedRow {
+    until_at: i64,
+}
+
+/// Whether the claim (`?1` room, `?2` claim) is the one that last played the room.
+macro_rules! claimed {
+    () => {
+        "EXISTS (SELECT 1 FROM chat_simulation WHERE room_id = ?1 AND claim = ?2)"
+    };
+}
+
+/// The live message (`?3` id, or `?4` author and `?5` time) a simulated event points at, in
+/// room `?1`.
+macro_rules! target {
+    () => {
+        "room_id = ?1 AND deleted_at IS NULL \
+         AND (id = ?3 OR (?3 IS NULL AND author_id = ?4 AND created_at = ?5))"
+    };
+}
+
+fn target_values(target: Target) -> [JsValue; 3] {
+    match target {
+        Target::Message(id) => [number(id), JsValue::NULL, JsValue::NULL],
+        Target::Said { author, at } => [JsValue::NULL, text(&author.to_string()), time(at)],
+    }
+}
+
+#[async_trait]
+impl SimulationStore for D1Store {
+    async fn seed(
+        &self,
+        people: &[SeedPerson],
+        rooms: &[SeedRoom],
+        now: Timestamp,
+    ) -> StoreResult<Seeded> {
+        let mut statements: Vec<(&'static str, Vec<JsValue>)> = Vec::new();
+        for person in people {
+            statements.push((
+                "INSERT INTO accounts (id, email, created_at, username, username_key) \
+                 VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
+                vec![
+                    text(&person.id.to_string()),
+                    text(&person.email),
+                    time(now),
+                    text(person.username.as_str()),
+                    text(&person.username.key()),
+                ],
+            ));
+        }
+        for room in rooms {
+            statements.push((
+                "INSERT INTO chat_rooms \
+                   (id, name, name_key, owner_id, password_digest, created_at) \
+                 SELECT ?1, ?2, ?3, ?4, NULL, ?5 \
+                 WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?4) \
+                 ON CONFLICT DO NOTHING",
+                vec![
+                    text(&room.id.to_string()),
+                    text(room.name.as_str()),
+                    text(&room.name.key()),
+                    text(&room.owner.to_string()),
+                    time(now),
+                ],
+            ));
+        }
+        self.batch("seed_chat_simulation", statements).await?;
+        let ids = |values: Vec<String>| text(&serde_json::Value::from(values).to_string());
+        let people_rows: Vec<SeededPersonRow> = self
+            .all(
+                "seeded_chat_people",
+                "SELECT id, avatar_id FROM accounts \
+                 WHERE id IN (SELECT value FROM json_each(?1))",
+                vec![ids(people
+                    .iter()
+                    .map(|person| person.id.to_string())
+                    .collect())],
+            )
+            .await?;
+        let room_rows: Vec<IdText> = self
+            .all(
+                "seeded_chat_rooms",
+                "SELECT id FROM chat_rooms WHERE id IN (SELECT value FROM json_each(?1))",
+                vec![ids(rooms.iter().map(|room| room.id.to_string()).collect())],
+            )
+            .await?;
+        Ok(Seeded {
+            people: people_rows
+                .into_iter()
+                .map(|row| Ok((AccountId::from_stored(&row.id)?, avatar(row.avatar_id)?)))
+                .collect::<StoreResult<_>>()?,
+            rooms: room_rows
+                .into_iter()
+                .map(|row| RoomId::from_stored(&row.id))
+                .collect::<StoreResult<_>>()?,
+        })
+    }
+
+    async fn played_until(&self, room: RoomId) -> StoreResult<Option<Timestamp>> {
+        Ok(self
+            .first::<PlayedRow>(
+                "chat_simulation_played",
+                "SELECT until_at FROM chat_simulation WHERE room_id = ?1",
+                vec![text(&room.to_string())],
+            )
+            .await?
+            .map(|row| Timestamp::from_unix_ms(row.until_at)))
+    }
+
+    async fn play(
+        &self,
+        room: RoomId,
+        from: Option<Timestamp>,
+        to: Timestamp,
+        events: &[Event],
+    ) -> StoreResult<bool> {
+        let room_value = text(&room.to_string());
+        // Every event checks the claim, so only the request that moved the room on writes.
+        let claim = text(&uuid::Uuid::new_v4().to_string());
+        let mut statements: Vec<(&'static str, Vec<JsValue>)> = vec![match from {
+            None => (
+                "INSERT INTO chat_simulation (room_id, claim, until_at) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT (room_id) DO NOTHING",
+                vec![room_value.clone(), claim.clone(), time(to)],
+            ),
+            Some(from) => (
+                "UPDATE chat_simulation SET claim = ?2, until_at = ?3 \
+                 WHERE room_id = ?1 AND until_at = ?4",
+                vec![room_value.clone(), claim.clone(), time(to), time(from)],
+            ),
+        }];
+        for event in events {
+            match event {
+                Event::Post {
+                    author,
+                    at,
+                    body,
+                    reply_to,
+                } => {
+                    let [reply_id, reply_author, reply_at] = reply_to
+                        .map_or([JsValue::NULL, JsValue::NULL, JsValue::NULL], target_values);
+                    statements.push((
+                        concat!(
+                            "INSERT INTO chat_messages \
+                               (room_id, author_id, body, reply_to, created_at, revision) \
+                             SELECT ?1, ?6, ?7, (SELECT id FROM chat_messages WHERE ",
+                            target!(),
+                            "), ?8, ",
+                            next_revision!(),
+                            " WHERE ",
+                            claimed!(),
+                            " AND EXISTS (SELECT 1 FROM accounts WHERE id = ?6)"
+                        ),
+                        vec![
+                            room_value.clone(),
+                            claim.clone(),
+                            reply_id,
+                            reply_author,
+                            reply_at,
+                            text(&author.to_string()),
+                            text(body),
+                            time(*at),
+                        ],
+                    ));
+                }
+                Event::Edit {
+                    author,
+                    said_at,
+                    at,
+                    body,
+                } => {
+                    let [id, author, said] = target_values(Target::Said {
+                        author: *author,
+                        at: *said_at,
+                    });
+                    statements.push((
+                        concat!(
+                            "UPDATE chat_messages SET body = ?6, edited_at = ?7, revision = ",
+                            next_revision!(),
+                            " WHERE ",
+                            target!(),
+                            " AND ",
+                            claimed!()
+                        ),
+                        vec![
+                            room_value.clone(),
+                            claim.clone(),
+                            id,
+                            author,
+                            said,
+                            text(body),
+                            time(*at),
+                        ],
+                    ));
+                }
+                Event::React {
+                    target,
+                    by,
+                    reaction,
+                    at,
+                } => {
+                    let [id, author, said] = target_values(*target);
+                    statements.push((
+                        concat!(
+                            "INSERT INTO chat_reactions \
+                               (message_id, account_id, reaction, created_at) \
+                             SELECT id, ?6, ?7, ?8 FROM chat_messages WHERE ",
+                            target!(),
+                            " AND ",
+                            claimed!(),
+                            " AND EXISTS (SELECT 1 FROM accounts WHERE id = ?6) \
+                             ON CONFLICT (message_id, account_id, reaction) DO NOTHING"
+                        ),
+                        vec![
+                            room_value.clone(),
+                            claim.clone(),
+                            id.clone(),
+                            author.clone(),
+                            said.clone(),
+                            text(&by.to_string()),
+                            text(reaction.as_str()),
+                            time(*at),
+                        ],
+                    ));
+                    statements.push((
+                        concat!(
+                            "UPDATE chat_messages SET revision = ",
+                            next_revision!(),
+                            " WHERE ",
+                            target!(),
+                            " AND ",
+                            claimed!()
+                        ),
+                        vec![room_value.clone(), claim.clone(), id, author, said],
+                    ));
+                }
+            }
+        }
+        let results = self.batch("play_chat_simulation", statements).await?;
+        Ok(results
+            .first()
+            .ok_or(StoreError)?
+            .meta()
+            .map_err(failed("play_chat_simulation"))?
+            .and_then(|meta| meta.changes)
+            == Some(1))
+    }
+}
+
+#[derive(Deserialize)]
+struct IdText {
+    id: String,
 }

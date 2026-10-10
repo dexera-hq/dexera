@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { SignIn } from "@/features/auth/sign-in";
+import { displayName } from "@/lib/account";
 import { safeNext } from "@/lib/login";
 import { currentAccount } from "@/lib/server/account";
 
@@ -20,5 +21,5 @@ export default async function LoginRoute({
   const next = safeNext(params.next);
   // Already signed in and sent here by a dashboard page: go straight back.
   if (account && next) redirect(next);
-  return <SignIn account={account?.email ?? null} next={next} />;
+  return <SignIn account={account ? displayName(account) : null} next={next} />;
 }

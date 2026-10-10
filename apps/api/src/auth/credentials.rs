@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use crate::{
     config::AuthSecret,
     schema::{self, named_schema},
-    store::CodeId,
+    store::{CodeId, RoomId},
 };
 
 type HmacSha256 = hmac::Hmac<Sha256>;
@@ -79,6 +79,73 @@ named_schema!(
     schema::string()
         .max_length(Some(EmailAddress::MAX_LEN))
         .examples(["name@example.com"])
+);
+
+/// A person's public handle, shown beside their chat messages: 3 to 20 ASCII letters, digits or
+/// underscores, kept as typed and unique ignoring case.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct Username(String);
+
+impl Username {
+    pub const MIN_CHARS: usize = 3;
+    pub const MAX_CHARS: usize = 20;
+    /// Names that could pass for Dexera itself; they are refused as taken.
+    const RESERVED: &[&str] = &[
+        "admin",
+        "administrator",
+        "dexera",
+        "era",
+        "moderator",
+        "official",
+        "root",
+        "staff",
+        "support",
+        "system",
+    ];
+
+    pub fn parse(value: &str) -> Option<Self> {
+        let name = value.trim();
+        ((Self::MIN_CHARS..=Self::MAX_CHARS).contains(&name.len())
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        .then(|| Self(name.to_owned()))
+    }
+
+    /// Rebuilds a name read from storage, which only holds parsed names.
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        allow(dead_code, reason = "used by the D1 adapter")
+    )]
+    pub(crate) fn from_stored(value: String) -> Self {
+        Self(value)
+    }
+
+    /// Names are unique by this key: the name in lowercase.
+    pub fn key(&self) -> String {
+        self.0.to_ascii_lowercase()
+    }
+
+    pub fn is_reserved(&self) -> bool {
+        Self::RESERVED.contains(&self.key().as_str())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+named_schema!(
+    Username,
+    schema::string()
+        .pattern(Some(format!(
+            "^[A-Za-z0-9_]{{{},{}}}$",
+            Username::MIN_CHARS,
+            Username::MAX_CHARS
+        )))
+        .description(Some(
+            "Letters, digits and underscores. Unique across accounts, ignoring case."
+        ))
+        .examples(["maya_chen"])
 );
 
 /// A six digit sign-in code. Its `Debug` output is redacted.
@@ -202,9 +269,51 @@ stored_digest!(
     /// SHA-256 of a session token.
     TokenDigest
 );
+stored_digest!(
+    /// Keyed digest binding a private room's password to the room.
+    RoomPasswordDigest
+);
+stored_digest!(
+    /// Keyed digest of what a password sign in named (a username or an address, lowercased),
+    /// used only for rate limits, so attempts never store what was typed.
+    LoginDigest
+);
+
+/// A private room's password as typed: kept exactly, never trimmed. `Debug` is redacted, and
+/// only its digest is stored.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RoomPassword(String);
+
+impl RoomPassword {
+    pub const MIN_CHARS: usize = 6;
+    pub const MAX_CHARS: usize = 64;
+
+    pub fn parse(value: &str) -> Option<Self> {
+        let chars = value.chars().count();
+        ((Self::MIN_CHARS..=Self::MAX_CHARS).contains(&chars)
+            && !value.chars().any(char::is_control))
+        .then(|| Self(value.to_owned()))
+    }
+}
+
+impl fmt::Debug for RoomPassword {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("RoomPassword(<redacted>)")
+    }
+}
+
+named_schema!(
+    RoomPassword,
+    schema::string()
+        .min_length(Some(RoomPassword::MIN_CHARS))
+        .max_length(Some(RoomPassword::MAX_CHARS))
+        .description(Some("A private room's password. Never trimmed."))
+);
 
 const CODE_PURPOSE: &str = "email-code-v1";
 const CLIENT_PURPOSE: &str = "client-v1";
+const ROOM_PASSWORD_PURPOSE: &str = "room-password-v1";
+const LOGIN_PURPOSE: &str = "password-login-v1";
 /// Bytes kept from the client digest: enough to separate visitors, too few to reverse.
 const CLIENT_DIGEST_BYTES: usize = 16;
 /// IPv6 clients are grouped by their /64 network: one subscriber usually holds a whole /64, so
@@ -267,6 +376,55 @@ impl CodeDigest {
     }
 }
 
+impl RoomPasswordDigest {
+    /// Rebuilds a digest read from storage.
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        allow(dead_code, reason = "used by the D1 adapter")
+    )]
+    pub(crate) fn from_stored(value: String) -> Self {
+        Self(value)
+    }
+
+    /// Keyed by the auth secret and bound to the room, so equal passwords on two rooms differ
+    /// and a database copy alone cannot test guesses.
+    pub fn new(secret: &AuthSecret, room: &RoomId, password: &RoomPassword) -> Self {
+        Self(hex::encode(
+            room_password_mac(secret, room, password)
+                .finalize()
+                .into_bytes(),
+        ))
+    }
+
+    /// Constant-time comparison against a submitted password.
+    pub fn matches(&self, secret: &AuthSecret, room: &RoomId, password: &RoomPassword) -> bool {
+        hex::decode(&self.0).is_ok_and(|expected| {
+            room_password_mac(secret, room, password)
+                .verify_slice(&expected)
+                .is_ok()
+        })
+    }
+}
+
+fn room_password_mac(secret: &AuthSecret, room: &RoomId, password: &RoomPassword) -> HmacSha256 {
+    keyed(
+        secret,
+        ROOM_PASSWORD_PURPOSE,
+        &[&room.to_string(), &password.0],
+    )
+}
+
+impl LoginDigest {
+    /// `login` is the lowercased username or address the person typed.
+    pub fn new(secret: &AuthSecret, login: &str) -> Self {
+        Self(hex::encode(
+            keyed(secret, LOGIN_PURPOSE, &[login])
+                .finalize()
+                .into_bytes(),
+        ))
+    }
+}
+
 impl ClientDigest {
     /// None when the client value is not an IP address; requests are then limited by address
     /// only. IPv6 addresses are reduced to their /64 network first.
@@ -326,6 +484,35 @@ mod tests {
     }
 
     #[test]
+    fn usernames_are_short_handles_unique_ignoring_case() {
+        let name = Username::parse("  Maya_Chen ").unwrap();
+        assert_eq!(name.as_str(), "Maya_Chen");
+        assert_eq!(name.key(), "maya_chen");
+        assert!(!name.is_reserved());
+        assert!(Username::parse("Dexera").unwrap().is_reserved());
+        assert!(Username::parse(&"a".repeat(Username::MAX_CHARS)).is_some());
+        for invalid in [
+            "ab",
+            "maya chen",
+            "maya.chen",
+            "mäya",
+            "@maya",
+            &"a".repeat(21),
+        ] {
+            assert!(Username::parse(invalid).is_none(), "{invalid:?}");
+        }
+    }
+
+    #[test]
+    fn login_digests_are_keyed() {
+        let digest = LoginDigest::new(&secret("s"), "maya_chen");
+        assert_eq!(digest, LoginDigest::new(&secret("s"), "maya_chen"));
+        assert_ne!(digest, LoginDigest::new(&secret("t"), "maya_chen"));
+        assert_ne!(digest, LoginDigest::new(&secret("s"), "maya"));
+        assert!(!digest.as_str().contains("maya"));
+    }
+
+    #[test]
     fn codes_are_six_digits_and_redacted() {
         for _ in 0..200 {
             let code = EmailCode::generate().unwrap();
@@ -368,6 +555,23 @@ mod tests {
         assert_eq!(SessionToken::parse(&"+".repeat(SessionToken::LEN)), None);
         assert_eq!(first.digest().as_str().len(), 64);
         assert!(!format!("{first:?}").contains(first.as_str()));
+    }
+
+    #[test]
+    fn room_passwords_are_bounded_redacted_and_bound_to_their_room() {
+        assert!(RoomPassword::parse("12345").is_none());
+        assert!(RoomPassword::parse(&"é".repeat(RoomPassword::MAX_CHARS)).is_some());
+        assert!(RoomPassword::parse(&"a".repeat(RoomPassword::MAX_CHARS + 1)).is_none());
+        assert!(RoomPassword::parse("line\nbreak").is_none());
+        let password = RoomPassword::parse(" spaced out ").unwrap();
+        assert!(!format!("{password:?}").contains("spaced"));
+        let room = RoomId::new();
+        let digest = RoomPasswordDigest::new(&secret("s"), &room, &password);
+        assert!(digest.matches(&secret("s"), &room, &password));
+        assert!(!digest.matches(&secret("t"), &room, &password));
+        assert!(!digest.matches(&secret("s"), &RoomId::new(), &password));
+        let trimmed = RoomPassword::parse("spaced out").unwrap();
+        assert!(!digest.matches(&secret("s"), &room, &trimmed));
     }
 
     #[test]

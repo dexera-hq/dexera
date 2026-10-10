@@ -8,6 +8,7 @@ rust-version = "1.98.1"
 publish = false
 
 [workspace.dependencies]
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 async-trait = "0.1.92"
 axum = { version = "0.8.9", default-features = false, features = ["json", "matched-path", "query"] }
 base64 = "0.23.1"
@@ -36,6 +37,13 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = "warn"
+
+# Password hashing is deliberately slow; unoptimized it would take seconds in every test.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

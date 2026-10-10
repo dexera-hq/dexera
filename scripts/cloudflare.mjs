@@ -13,12 +13,14 @@ export const WRANGLER = resolve(ROOT, "node_modules/.bin/wrangler");
 
 /**
  * The API's configuration as it exports it: setting names (`variables`, `secrets`), the D1
- * `database_binding`, the `local` development settings and the secrets' validation rules.
+ * `database_binding`, the R2 `pictures_binding`, the `local` development settings and the
+ * secrets' validation rules.
  */
 export const API_SETTINGS = JSON.parse(
   readFileSync(resolve(ROOT, "contracts/settings.json"), "utf8"),
 );
 export const DATABASE_BINDING = API_SETTINGS.database_binding;
+export const PICTURES_BINDING = API_SETTINGS.pictures_binding;
 
 /** Parses the repository's wrangler.jsonc files, which use whole-line `//` comments only. */
 export function readJsonc(source) {
@@ -41,6 +43,15 @@ export function apiDatabase(config) {
     throw new Error(`apps/api/wrangler.jsonc must bind a D1 database as ${DATABASE_BINDING}.`);
   }
   return database;
+}
+
+/** The API's R2 bucket for profile pictures. */
+export function apiPictures(config) {
+  const bucket = config.r2_buckets?.find((entry) => entry.binding === PICTURES_BINDING);
+  if (!bucket?.bucket_name) {
+    throw new Error(`apps/api/wrangler.jsonc must bind an R2 bucket as ${PICTURES_BINDING}.`);
+  }
+  return bucket;
 }
 
 /** The public origin: the web Worker's custom domain. */

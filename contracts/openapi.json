@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application: email code authentication, market data and the contextual assistant. Market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented.",
+    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, market data, the contextual assistant and chat rooms between people. Market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -72,6 +72,109 @@
             }
           }
         }
+      }
+    },
+    "/v1/account/avatar": {
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Sets the account's profile picture, replacing any previous one. The picture is a PNG, JPEG\nor WebP image of at most 64 KiB, sent as base64; it gets a new id each time.",
+        "operationId": "upload_avatar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvatarUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The picture was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountAvatar"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or not a PNG, JPEG or WebP image within the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Pictures are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Removes the account's profile picture; their messages show their initials again.",
+        "operationId": "delete_avatar",
+        "responses": {
+          "204": {
+            "description": "The account shows no picture"
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Pictures are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/v1/assistant/replies": {
@@ -150,12 +253,93 @@
         ]
       }
     },
+    "/v1/auth/accounts": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Signs up: the latest code sent to the address proves it, and the account is created with\nthe username and password. An account made before usernames existed gets them instead.",
+        "operationId": "register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The account was created and signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, username or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong, expired or used code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The username is taken, or the address already has an account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Attempt limit reached for this code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/email-codes": {
       "post": {
         "tags": [
           "auth"
         ],
-        "summary": "Sends a six digit sign-in code to the address. New addresses get an account on verification.",
+        "summary": "Sends a six digit code to the address, to sign in or to confirm a sign up. When signing up,\nthe username is checked first.",
         "operationId": "request_code",
         "parameters": [
           {
@@ -193,7 +377,17 @@
             }
           },
           "400": {
-            "description": "Malformed request or email address",
+            "description": "Malformed request, email address or username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The username is taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -214,6 +408,91 @@
           },
           "503": {
             "description": "Email delivery or storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/password-session": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Signs in with a username or email address and the account's password. Any mismatch gets\nthe same refusal, and attempts are limited per username or address and per client.",
+        "operationId": "create_password_session",
+        "parameters": [
+          {
+            "name": "x-dexera-client",
+            "in": "header",
+            "description": "Visitor IP address set by the web application",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No account matches that username or address and password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -274,7 +553,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Verifies the latest code for the address and starts a 30 day session.",
+        "summary": "Signs in with the latest code sent to the address and starts a 30 day session. The code\nonly signs in to an existing account; sign up creates accounts.",
         "operationId": "create_session",
         "requestBody": {
           "content": {
@@ -309,6 +588,16 @@
           },
           "401": {
             "description": "Wrong, expired or used code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The code was right, but no account uses the address",
             "content": {
               "application/json": {
                 "schema": {
@@ -361,6 +650,1132 @@
           },
           "503": {
             "description": "Storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/avatars/{avatar}": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "A profile picture's image. Its id changes with every upload, so it can be cached for good;\nit is served as an image only (`nosniff` and a sandboxing policy). Requires a session.",
+        "operationId": "get_avatar",
+        "parameters": [
+          {
+            "name": "avatar",
+            "in": "path",
+            "description": "The picture",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AvatarId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image: PNG, JPEG or WebP, as its Content-Type says",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such picture, or it was replaced or removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Pictures are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/chat/memberships": {
+      "post": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Joins a room by its exact name. A private room also needs its password, and joining makes\nthe person a member; a public room needs none. Any mismatch gets the same refusal. Lookups\nare limited per account, and password checks per room.",
+        "operationId": "join_room",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinRoomRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The person can open the room",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatRoom"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No room matches that name and password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts to join, by the person or at the room",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/chat/rooms": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Lists the rooms the person can open.",
+        "operationId": "list_rooms",
+        "responses": {
+          "200": {
+            "description": "Public rooms, and private rooms the person is in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomDirectory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Creates a room owned by the person. With a password it is private.",
+        "operationId": "create_room",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRoomRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The room was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatRoom"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, room name or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The name is taken, or the person has the most rooms allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many rooms looked up by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/chat/rooms/{room}": {
+      "delete": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Deletes a room the person created, with its members and messages.",
+        "operationId": "delete_room",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The room was deleted"
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Someone else created the room",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/chat/rooms/{room}/messages": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "A page of the room's messages, oldest first: the newest, or those before `before`.",
+        "operationId": "room_messages",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only messages older than this id, to page back through history.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Messages, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomMessagePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Posts a plain-text message to the room, optionally as a reply to one of its messages. Rate\nlimited per account. The person stops showing as typing.",
+        "operationId": "post_message",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomMessageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The message was posted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or an empty or long message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, a private room the person is not in, or no such message to reply to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many messages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/chat/rooms/{room}/messages/{message}": {
+      "delete": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Deletes a message the person wrote, with its reactions.",
+        "operationId": "delete_message",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "description": "The message",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The message was deleted"
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Someone else wrote the message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room or message, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Replaces the text of a message the person wrote, and marks it edited.",
+        "operationId": "edit_message",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "description": "The message",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomMessageEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The edited message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or an empty or long message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Someone else wrote the message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room or message, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/chat/rooms/{room}/messages/{message}/reactions/{reaction}": {
+      "put": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Adds the person's reaction to a message. Adding it again changes nothing.",
+        "operationId": "add_reaction",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "description": "The message",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "reaction",
+            "in": "path",
+            "description": "The reaction",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Reaction"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The message with the reaction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown reaction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room or message, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Removes the person's reaction from a message. Removing one they did not add changes\nnothing.",
+        "operationId": "remove_reaction",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "description": "The message",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "reaction",
+            "in": "path",
+            "description": "The reaction",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Reaction"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The message without the reaction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown reaction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room or message, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/chat/rooms/{room}/stream": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Streams the room's changes after revision `after` as server-sent events, as they happen: new,\nedited and reacted-to messages, deletions, and who else is typing. The stream ends after ten\nminutes, on a storage error, at the session's expiry, or within fifteen seconds once the\nsession ends or the person can no longer open the room (it was deleted); clients reconnect\nfrom the last revision.",
+        "operationId": "room_stream",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The highest message revision already seen, or 0 for none.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An event stream; each `data:` line is one RoomEvent",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/chat/rooms/{room}/typing": {
+      "put": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Shows the person typing in the room to the others there for the next six seconds.",
+        "operationId": "start_typing",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The person shows as typing"
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Stops showing the person typing in the room.",
+        "operationId": "stop_typing",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The person no longer shows as typing"
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -622,10 +2037,50 @@
           "email"
         ],
         "properties": {
+          "avatar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AvatarId",
+                "description": "The account's profile picture, if it has one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "email": {
             "$ref": "#/components/schemas/EmailAddress"
+          },
+          "username": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Username",
+                "description": "Absent only for an account made before sign up asked for a username; signing up again\nwith its address adds one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
+      },
+      "AccountAvatar": {
+        "type": "object",
+        "required": [
+          "avatar"
+        ],
+        "properties": {
+          "avatar": {
+            "$ref": "#/components/schemas/AvatarId",
+            "description": "The picture the account now shows."
+          }
+        }
+      },
+      "AccountPassword": {
+        "type": "string",
+        "description": "An account password. Never trimmed.",
+        "maxLength": 128,
+        "minLength": 8
       },
       "ApiService": {
         "type": "string",
@@ -834,6 +2289,26 @@
         },
         "additionalProperties": false
       },
+      "AvatarId": {
+        "type": "string",
+        "description": "A profile picture. Its image is at GET /v1/avatars/{avatar} and never changes.",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "AvatarUpload": {
+        "type": "object",
+        "required": [
+          "image"
+        ],
+        "properties": {
+          "image": {
+            "type": "string",
+            "description": "A PNG, JPEG or WebP image of at most 64 KiB, as standard base64.",
+            "maxLength": 87384,
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "Candle": {
         "type": "object",
         "description": "One OHLCV bar. `volume` is in the base asset.",
@@ -901,6 +2376,36 @@
           }
         }
       },
+      "ChatAuthor": {
+        "type": "object",
+        "required": [
+          "name",
+          "mine"
+        ],
+        "properties": {
+          "avatar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AvatarId",
+                "description": "The author's current profile picture, if they uploaded one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "True when the signed-in person wrote the message."
+          },
+          "name": {
+            "type": "string",
+            "description": "The author's username. An account made before usernames existed shows a generated name\nwith a space, such as `Trader 3F9A1C2B77D0`, which no username can take. Names tell\nauthors apart.",
+            "maxLength": 20,
+            "minLength": 1
+          }
+        }
+      },
       "ChatMessage": {
         "type": "object",
         "required": [
@@ -925,6 +2430,30 @@
           "user",
           "assistant"
         ]
+      },
+      "ChatRoom": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "visibility",
+          "owned"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/RoomId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/RoomName"
+          },
+          "owned": {
+            "type": "boolean",
+            "description": "True for the room's creator."
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/RoomVisibility"
+          }
+        }
       },
       "Citation": {
         "type": "object",
@@ -964,6 +2493,29 @@
             "description": "The source's page. Only `https` links are sent; the API drops any other."
           }
         }
+      },
+      "CreateRoomRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/RoomName"
+          },
+          "password": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoomPassword",
+                "description": "Makes the room private. Leave it out for a public room."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "DataSource": {
         "type": "string",
@@ -1010,6 +2562,17 @@
         "properties": {
           "email": {
             "$ref": "#/components/schemas/EmailAddress"
+          },
+          "username": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Username",
+                "description": "When signing up, the username to create: a malformed or taken name is refused before\nany email is sent."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -1045,11 +2608,28 @@
           "invalid_request",
           "invalid_email",
           "invalid_code",
+          "invalid_username",
+          "invalid_password",
+          "username_taken",
+          "account_exists",
+          "no_account",
+          "invalid_credentials",
           "too_many_attempts",
           "rate_limited",
           "email_unavailable",
           "unauthenticated",
           "unknown_instrument",
+          "invalid_room_name",
+          "invalid_room_password",
+          "room_name_taken",
+          "room_limit_reached",
+          "unknown_room",
+          "room_not_owned",
+          "unknown_message",
+          "message_not_owned",
+          "room_join_refused",
+          "invalid_avatar",
+          "unknown_avatar",
           "unavailable"
         ]
       },
@@ -1182,6 +2762,29 @@
           "1d"
         ]
       },
+      "JoinRoomRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/RoomName"
+          },
+          "password": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoomPassword",
+                "description": "Needed for a private room; a public room needs none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "MarketEvent": {
         "oneOf": [
           {
@@ -1255,6 +2858,391 @@
           }
         }
       },
+      "PasswordSessionRequest": {
+        "type": "object",
+        "required": [
+          "login",
+          "password"
+        ],
+        "properties": {
+          "login": {
+            "type": "string",
+            "description": "The account's username or email address.",
+            "maxLength": 254,
+            "minLength": 1
+          },
+          "password": {
+            "$ref": "#/components/schemas/AccountPassword"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Reaction": {
+        "type": "string",
+        "description": "A reaction someone adds under a message, shown as 👍 ❤️ 😂 😮 😢 🔥 🚀 👀.",
+        "enum": [
+          "like",
+          "love",
+          "laugh",
+          "wow",
+          "sad",
+          "fire",
+          "rocket",
+          "eyes"
+        ]
+      },
+      "RegistrationRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "code",
+          "username",
+          "password"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/EmailCode"
+          },
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress"
+          },
+          "password": {
+            "$ref": "#/components/schemas/AccountPassword"
+          },
+          "username": {
+            "$ref": "#/components/schemas/Username"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RoomDirectory": {
+        "type": "object",
+        "description": "What the room picker shows: the rooms the person can open.",
+        "required": [
+          "rooms"
+        ],
+        "properties": {
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatRoom"
+            },
+            "description": "Private rooms the person created or joined first, then public rooms, each by name.",
+            "maxItems": 200
+          }
+        }
+      },
+      "RoomEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A new or changed message, in revision order. Clients replace a message they have with\nthe same id.",
+            "required": [
+              "message",
+              "type"
+            ],
+            "properties": {
+              "message": {
+                "$ref": "#/components/schemas/RoomMessage"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "message"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A message was deleted.",
+            "required": [
+              "id",
+              "revision",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "deleted"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The usernames of the other people typing, sent when they change. Empty when nobody is.",
+            "required": [
+              "people",
+              "type"
+            ],
+            "properties": {
+              "people": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "typing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The stream is open and nothing new arrived. Sent first when the room is quiet.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "heartbeat"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Reading the room failed; the stream ends after this event.",
+            "required": [
+              "error",
+              "type"
+            ],
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "error"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One server-sent event of a room's stream."
+      },
+      "RoomId": {
+        "type": "string",
+        "examples": [
+          "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d"
+        ],
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "RoomMessage": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "author",
+          "body",
+          "sent_at_ms",
+          "reactions"
+        ],
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/ChatAuthor"
+          },
+          "body": {
+            "type": "string",
+            "description": "Plain text.",
+            "maxLength": 1000,
+            "minLength": 1
+          },
+          "edited_at_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When its author last edited it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Increases with each message; history pages by it.",
+            "minimum": 1
+          },
+          "reactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomReaction"
+            },
+            "description": "Each kind of reaction once, in the order they were first added.",
+            "maxItems": 8
+          },
+          "reply": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoomReply",
+                "description": "The message this one replies to."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The room's revision of the message's latest change. Streams resume after the highest\nrevision a client has seen.",
+            "minimum": 1
+          },
+          "sent_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "RoomMessageEdit": {
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "The new text. Trimmed before it is stored.",
+            "maxLength": 1000,
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "RoomMessagePage": {
+        "type": "object",
+        "required": [
+          "messages",
+          "has_more"
+        ],
+        "properties": {
+          "has_more": {
+            "type": "boolean",
+            "description": "True when older messages exist; request them with `before` set to the first id."
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomMessage"
+            },
+            "description": "Oldest first.",
+            "maxItems": 50
+          }
+        }
+      },
+      "RoomMessageRequest": {
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "Trimmed before it is stored.",
+            "maxLength": 1000,
+            "minLength": 1
+          },
+          "reply_to": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The id of a message in the same room this one replies to.",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "RoomName": {
+        "type": "string",
+        "description": "Letters, digits, spaces and . _ - ' only. Unique across rooms, ignoring case.",
+        "maxLength": 40,
+        "minLength": 3
+      },
+      "RoomPassword": {
+        "type": "string",
+        "description": "A private room's password. Never trimmed.",
+        "maxLength": 64,
+        "minLength": 6
+      },
+      "RoomReaction": {
+        "type": "object",
+        "description": "How many people added one reaction to a message.",
+        "required": [
+          "reaction",
+          "count",
+          "mine"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "True when the signed-in person is one of them."
+          },
+          "reaction": {
+            "$ref": "#/components/schemas/Reaction"
+          }
+        }
+      },
+      "RoomReply": {
+        "type": "object",
+        "description": "The message a reply answers.",
+        "required": [
+          "id",
+          "author"
+        ],
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/ChatAuthor"
+          },
+          "excerpt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The start of its text. Absent once it is deleted.",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      },
+      "RoomVisibility": {
+        "type": "string",
+        "enum": [
+          "public",
+          "private"
+        ]
+      },
       "SessionCreated": {
         "type": "object",
         "required": [
@@ -1269,7 +3257,7 @@
           },
           "account_created": {
             "type": "boolean",
-            "description": "True when this sign in created the account."
+            "description": "True when this request created the account (sign up)."
           },
           "expires_at_ms": {
             "$ref": "#/components/schemas/Timestamp"
@@ -1399,13 +3387,21 @@
           "completed",
           "failed"
         ]
+      },
+      "Username": {
+        "type": "string",
+        "description": "Letters, digits and underscores. Unique across accounts, ignoring case.",
+        "examples": [
+          "maya_chen"
+        ],
+        "pattern": "^[A-Za-z0-9_]{3,20}$"
       }
     },
     "securitySchemes": {
       "session": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Session token returned by POST /v1/auth/session"
+        "description": "Session token returned by sign up and the sign-in routes"
       }
     }
   },
@@ -1416,7 +3412,11 @@
     },
     {
       "name": "auth",
-      "description": "Email code sign in and server-side sessions"
+      "description": "Sign up, sign in with an email code or a password, and server-side sessions"
+    },
+    {
+      "name": "account",
+      "description": "Profile pictures"
     },
     {
       "name": "market",
@@ -1425,6 +3425,10 @@
     {
       "name": "assistant",
       "description": "Contextual answers that cite their evidence"
+    },
+    {
+      "name": "chat",
+      "description": "Public and private rooms where people chat"
     }
   ],
   "x-dexera": {
@@ -1443,6 +3447,13 @@
         },
         "status": 503
       },
+      "chat_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Chat is unavailable right now. Try again later."
+        },
+        "status": 503
+      },
       "invalid_request": {
         "error": {
           "code": "invalid_request",
@@ -1457,21 +3468,62 @@
         },
         "status": 503
       },
+      "pictures_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Pictures are unavailable right now. Try again later."
+        },
+        "status": 503
+      },
       "unauthenticated": {
         "error": {
           "code": "unauthenticated",
           "message": "Sign in to continue."
         },
         "status": 401
+      },
+      "unknown_avatar": {
+        "error": {
+          "code": "unknown_avatar",
+          "message": "That picture is no longer available."
+        },
+        "status": 404
+      },
+      "unknown_message": {
+        "error": {
+          "code": "unknown_message",
+          "message": "That message doesn't exist or was deleted."
+        },
+        "status": 404
+      },
+      "unknown_room": {
+        "error": {
+          "code": "unknown_room",
+          "message": "That room doesn't exist, or you haven't joined it."
+        },
+        "status": 404
       }
     },
     "limits": {
       "assistant_body_bytes": 262144,
       "assistant_message_chars": 2000,
       "assistant_messages": 20,
+      "avatar_body_bytes": 88408,
+      "avatar_bytes": 65536,
       "body_bytes": 4096,
       "candles": 1000,
-      "default_candles": 300
+      "default_candles": 300,
+      "password_max_chars": 128,
+      "password_min_chars": 8,
+      "room_message_body_bytes": 8192,
+      "room_message_chars": 1000,
+      "room_name_max_chars": 40,
+      "room_name_min_chars": 3,
+      "room_password_max_chars": 64,
+      "room_password_min_chars": 6,
+      "room_typing_seconds": 6,
+      "username_max_chars": 20,
+      "username_min_chars": 3
     }
   }
 }

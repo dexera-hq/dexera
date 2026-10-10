@@ -851,6 +851,17 @@
 .stacked .field {
   flex: none;
 }
+/* Dexera: the mention input (with `people`) takes the plain text box's metrics. */
+.mentionField {
+  --mention-input-padding: 9px 6px 9px 16px;
+  --mention-input-line-height: 22px;
+  min-width: 0;
+  flex: 1;
+}
+.stacked .mentionField {
+  --mention-input-padding: 12px 16px 4px;
+  flex: none;
+}
 .stacked .mirror,
 .stacked .textarea {
   padding: 12px 16px 4px;

@@ -1,11 +1,12 @@
 # Deployment
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-10-10
 
 Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). A push to
 `main` runs CI; when CI passes, the Deploy workflow runs `node scripts/deploy.mjs`:
 
-1. Find the D1 database named in `apps/api/wrangler.jsonc`, creating it on the first run.
+1. Find the D1 database named in `apps/api/wrangler.jsonc`, creating it on the first run, and
+   create the `dexera-pictures` R2 bucket the same way.
 2. Apply `apps/api/migrations` to it (`wrangler d1 migrations apply --remote`).
 3. Sync `AUTH_SECRET` and `RESEND_API_KEY` to the `dexera-api` Worker.
 4. Deploy `dexera-api` (Rust/wasm, private, no public route).
@@ -37,8 +38,8 @@ openssl rand -hex 32 | gh secret set AUTH_SECRET
 gh secret set RESEND_API_KEY
 ```
 
-API token permissions: Account › Workers Scripts: Edit, Account › D1: Edit, Account ›
-Account Settings: Read, and for the `usedexera.com` zone: Workers Routes: Edit, DNS: Edit and
+API token permissions: Account › Workers Scripts: Edit, Account › D1: Edit, Account › Workers
+R2 Storage: Edit, Account › Account Settings: Read, and for the `usedexera.com` zone: Workers Routes: Edit, DNS: Edit and
 Zone: Read.
 
 `usedexera.com` is attached to the web Worker as a custom domain. If the apex already has a
@@ -51,13 +52,16 @@ from `Dexera <auth@send.usedexera.com>`; change `EMAIL_FROM` in `apps/api/wrangl
   matched routes and event names; emails, codes, tokens and IPs are not logged.
 - **Rollback:** `wrangler rollback` in `apps/web` or `apps/api` restores the previous version.
   Migrations are forward-only; write a new migration to undo one. D1 Time Travel can restore data.
-- **Secrets:** rotating `AUTH_SECRET` invalidates outstanding codes and client digests but not
-  sessions. To end every session, delete the rows in the `sessions` table.
-- **Cleanup:** a daily cron (03:17 UTC) deletes codes older than a day and expired sessions.
+- **Secrets:** rotating `AUTH_SECRET` invalidates outstanding codes, client and login digests
+  and private room passwords, but not sessions or account passwords (Argon2id uses no pepper). To end every session, delete the rows in the `sessions` table.
+- **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
+  expired sessions and old chat join attempts. Picture objects whose delete failed are logged
+  (`avatar_object_orphaned`) and never served; nothing removes them yet.
+- **Pictures:** the R2 bucket is private; the API serves pictures only to signed-in people.
 
 ## Local equivalents
 
-`pnpm dev` runs the same Workers' code paths locally with a local D1 and email codes written to
+`pnpm dev` runs the same Workers' code paths locally with a local D1 and R2 and email codes written to
 the log, which the runner shows in its terminal. To send real email locally, put `DEXERA_ENVIRONMENT`, `EMAIL_DELIVERY=resend`,
 `EMAIL_FROM` and `RESEND_API_KEY` in the ignored `apps/api/.dev.vars`. `pnpm check:bundles`
 builds both Worker bundles with `wrangler deploy --dry-run`, which needs no credentials; CI

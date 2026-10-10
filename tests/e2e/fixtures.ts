@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { test as base, expect, type Page } from "@playwright/test";
+import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
 
 export { expect };
 
@@ -17,15 +17,16 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
         // Media downloads and link prefetches are cancelled when a test ends or navigates, and
         // the terminal cancels market requests and streams when the market or interval changes.
         // Chromium also reports ERR_ABORTED for every fetch body read with getReader(), even one
-        // read to the end, so event streams (market updates, assistant replies) are exempt; the
-        // tests assert their content instead.
+        // read to the end, so event streams (market updates, assistant replies, chat rooms) are
+        // exempt; the tests assert their content instead. Leaving a chat room cancels its loads.
         const url = new URL(request.url());
         const cancelled =
           failure.includes("ERR_ABORTED") &&
           (request.resourceType() === "media" ||
             url.searchParams.has("_rsc") ||
             url.pathname.startsWith("/api/market/") ||
-            url.pathname === "/api/assistant");
+            url.pathname === "/api/assistant" ||
+            (request.method() === "GET" && url.pathname.startsWith("/api/chat/")));
         if (cancelled) return;
         failedRequests.push(`${request.method()} ${request.url()}: ${failure}`);
       });
@@ -81,4 +82,41 @@ export async function hydrated(page: Page) {
 
 export async function fitsViewport(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+}
+
+/** The password every account made by `signUp` has. */
+export const PASSWORD = "correct horse battery";
+
+const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+/** A new account's details: a unique address and username (within 20 characters). */
+export function newAccount(label: string) {
+  const id = unique();
+  return {
+    email: `${label}-${id}@example.com`,
+    username: `${label.slice(0, 6)}_${id}`,
+    password: PASSWORD,
+  };
+}
+
+/** Signs a new account up through the web routes; the session cookie lands in `request`'s context. */
+export async function signUp(
+  request: APIRequestContext,
+  baseURL: string | undefined,
+  label: string,
+) {
+  const account = newAccount(label);
+  const headers = { Origin: new URL(baseURL ?? "http://127.0.0.1").origin };
+  const sent = await request.post("/api/auth/code", {
+    data: { email: account.email, username: account.username },
+    headers,
+  });
+  expect(sent.status()).toBe(202);
+  const code = await latestCode(account.email);
+  const created = await request.post("/api/auth/registration", {
+    data: { ...account, code },
+    headers,
+  });
+  expect(created.status()).toBe(200);
+  return account;
 }

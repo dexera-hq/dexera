@@ -2,6 +2,7 @@
 // names, so each registry file changes only its import line. Free Hugeicons only.
 import {
   Alert02Icon,
+  AlertCircleIcon,
   ArrowDown01Icon,
   ArrowDown02Icon,
   ArrowLeft01Icon,
@@ -16,10 +17,12 @@ import {
   ComputerIcon,
   File01Icon,
   Folder01Icon,
+  HashtagIcon,
   InformationCircleIcon,
   Loading03Icon,
   Logout01Icon,
   Moon02Icon,
+  PencilEdit02Icon,
   PlusSignIcon,
   RotateClockwiseIcon,
   Search01Icon,
@@ -61,16 +64,19 @@ export const ChevronDown = icon(ArrowDown01Icon, "ChevronDown");
 export const ChevronLeft = icon(ArrowLeft01Icon, "ChevronLeft");
 export const ChevronRight = icon(ArrowRight01Icon, "ChevronRight");
 export const ChevronUp = icon(ArrowUp01Icon, "ChevronUp");
+export const CircleAlert = icon(AlertCircleIcon, "CircleAlert");
 export const CircleX = icon(CancelCircleIcon, "CircleX");
 export const Command = icon(CommandIcon, "Command");
 export const FileText = icon(File01Icon, "FileText");
 export const Folder = icon(Folder01Icon, "Folder");
+export const Hash = icon(HashtagIcon, "Hash");
 export const Info = icon(InformationCircleIcon, "Info");
 export const LoaderCircle = icon(Loading03Icon, "LoaderCircle");
 export const LogOut = icon(Logout01Icon, "LogOut");
 export const Monitor = icon(ComputerIcon, "Monitor");
 export const Moon = icon(Moon02Icon, "Moon");
 export const Paperclip = icon(Attachment01Icon, "Paperclip");
+export const Pencil = icon(PencilEdit02Icon, "Pencil");
 export const Plus = icon(PlusSignIcon, "Plus");
 export const RotateCw = icon(RotateClockwiseIcon, "RotateCw");
 export const Search = icon(Search01Icon, "Search");

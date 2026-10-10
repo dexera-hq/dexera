@@ -1,6 +1,6 @@
 # Architecture
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-10-10
 
 ## Current runtime
 
@@ -8,9 +8,10 @@ Owner: Dexera maintainers | Reviewed: 2026-10-09
 flowchart LR
   Browser --> Web["dexera-web Worker (Next.js via OpenNext)"]
   Web -->|"API service binding"| API["dexera-api Worker (Rust/axum, wasm)"]
-  API --> D1[(D1: accounts, codes, sessions)]
+  API --> D1[(D1: accounts, codes, sessions, chat rooms)]
+  API --> R2[(R2: profile pictures)]
   API -->|HTTPS| Resend[Resend email]
-  API -.->|"local only"| Mocks["Mock providers: market data, assistant"]
+  API -.->|"local only"| Mocks["Mock providers: market data, assistant, chat simulation"]
   Rust[Rust models, routes and constants] --> OpenAPI[Generated OpenAPI]
   OpenAPI --> Client[TS types, constants and standalone validators]
   Client --> Web
@@ -20,13 +21,16 @@ flowchart LR
 
 Both applications run on Cloudflare ([ADR 0003](docs/decisions/0003-cloudflare-hosting.md)).
 Next owns routing, rendering, browser interaction and the session cookie. Rust owns backend
-behavior: sign-in codes, accounts, sessions, rate limits, email, market data and the assistant.
+behavior: sign-in codes, accounts with usernames and password hashes, sessions, rate limits,
+email, profile pictures, market data, the assistant and chat rooms between people.
 Market data and the assistant come from provider adapters; the only adapters today are local
-mocks, enabled per provider and refused outside local development
-([ADR 0006](docs/decisions/0006-mock-providers.md)). Live updates and assistant replies are
-server-sent events that Next passes through unchanged. The API Worker has no public
+mocks, enabled per provider and refused outside local development, as is the chat simulation
+that fills public rooms with simulated people
+([ADR 0006](docs/decisions/0006-mock-providers.md)). Live updates, assistant replies and new chat
+messages are server-sent events that Next passes through unchanged. The API Worker has no public
 route; Next route handlers are thin transport/session boundaries in front of it. Locally the
-same Workers run in `wrangler dev` with a local D1, and Next reaches the API over loopback HTTP.
+same Workers run in `wrangler dev` with a local D1 and R2, and Next reaches the API over
+loopback HTTP.
 
 ## Code boundaries
 
@@ -45,8 +49,8 @@ types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`; `lib/
 the server-only helpers (API transport, session cookie, route wrappers, origin and body
 checks). Wire contracts generated from Rust live in `packages/api-client/`.
 
-The Rust service is one crate. Routes depend on the `AuthStore`, `Mailer`, `Clock`, `Timer`,
-`MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1, Resend,
+The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `Mailer`,
+`Clock`, `Timer`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1, Resend,
 Worker time and timers, and selects provider adapters (`mock`) from configuration. Credentials,
 ids and times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed
 once at the edge; their schemas in the contract come from the same constants that enforce
@@ -69,7 +73,9 @@ current boundaries. Split crates only when a dependency or isolation requirement
 | Intelligence | Context, evidence, output, proposals                    | Retrieved text and model output are untrusted   |
 | Identity     | Accounts, sessions, resource ownership, entitlements    | Subscription access grants no signing authority |
 
-Identity has its first slice (email code accounts and sessions). Market data (instruments,
+Identity has its first slice (accounts with a username and password confirmed by email,
+code or password sign in, sessions and profile pictures), and people can chat in
+public and private rooms ([plan](docs/plans/active/chat-rooms.md)). Market data (instruments,
 candles, live updates with provenance) and Intelligence (cited answers that refuse signals)
 have their first routes, served by mock providers. The rest of the map guides later
 implementation; it does not create empty services or frozen domain APIs. Untrusted
@@ -84,5 +90,7 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0005](docs/decisions/0005-email-code-auth.md): email code sign in and server sessions.
 - [ADR 0006](docs/decisions/0006-mock-providers.md): mock providers inside the API.
 - [ADR 0007](docs/decisions/0007-interim-chart-library.md): Lightweight Charts as the interim renderer.
+- [ADR 0008](docs/decisions/0008-usernames-and-passwords.md): usernames and password sign in.
+- [ADR 0009](docs/decisions/0009-r2-profile-pictures.md): R2 for profile pictures.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

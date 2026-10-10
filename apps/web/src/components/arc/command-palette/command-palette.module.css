@@ -166,6 +166,22 @@
   line-height: var(--leading-body);
 }
 
+/* Dexera: a row holds its option and, optionally, an action laid over the option's end. */
+.row {
+  position: relative;
+}
+.resultWithAction {
+  padding-inline-end: calc(var(--command-action-width, 32px) + 8px);
+}
+.rowAction {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+}
+
 /* One line per result: the title, then its description in muted text, so the list stays short and scannable. */
 .result {
   position: relative;

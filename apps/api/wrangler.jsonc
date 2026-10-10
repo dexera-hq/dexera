@@ -18,6 +18,9 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Profile pictures. The deploy script creates the bucket on the first run; local dev
+  // simulates it alongside the local D1.
+  "r2_buckets": [{ "binding": "PICTURES", "bucket_name": "dexera-pictures" }],
   "vars": {
     "DEXERA_ENVIRONMENT": "production",
     "EMAIL_DELIVERY": "resend",

@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { passwordProblem, usernameProblem } from "@/lib/credentials";
 import { emailProblem } from "@/lib/email";
 import { Button } from "../../button/button";
 import { Input } from "../../input/input";
@@ -32,20 +33,31 @@ import { motionTokens } from "../../lib/motion-tokens";
 import { OtpInput } from "../../otp-input/otp-input";
 import styles from "./login-centered.module.css";
 
-type Step = "passkey" | "email" | "code" | "done";
+type Step = "passkey" | "password" | "email" | "code" | "done";
 type Mode = "sign-in" | "sign-up";
 type Provider = "Google" | "Apple" | "GitHub";
 type PasskeyPhase = "idle" | "waiting" | "verified";
-export type LoginMethod = "Passkey" | "Email code" | Provider;
+export type LoginMethod = "Passkey" | "Email code" | "Password" | Provider;
 export type LoginMode = Mode;
-/** Result of sending a code. A failure message is shown under the email field. */
+/** Dexera: the sign-up field a failure concerns; without one it shows on the current step. */
+export type LoginField = "email" | "username" | "password";
+/** Result of sending a code. A failure message is shown under the field it concerns. */
 export type LoginCodeResult =
   | { ok: true; resendAfterSeconds?: number; expiresInSeconds?: number }
-  | { ok: false; message: string };
-/** Result of checking a code. `created` says whether this sign in created the account. */
+  | { ok: false; message: string; field?: LoginField };
+/**
+ * Result of checking a code or a password. `account` is the name to show, and `created` says
+ * whether this request created the account.
+ */
 export type LoginVerifyResult =
-  | { ok: true; email: string; created: boolean }
-  | { ok: false; message: string };
+  | { ok: true; account: string; created: boolean }
+  | { ok: false; message: string; field?: LoginField };
+/** Dexera: what sign up asks for besides the code. */
+export type LoginRegistration = {
+  email: string;
+  username: string;
+  password: string;
+};
 export interface LoginCenteredProps {
   /** The code the simulated email contains. Ignored when onRequestCode and onVerifyCode are set. */
   demoCode?: string;
@@ -58,8 +70,15 @@ export interface LoginCenteredProps {
   privacyHref?: string;
   /** Called once the simulated sign in or sign up succeeds. */
   onSignIn?: (email: string, method: LoginMethod, mode: Mode) => void;
-  /** Dexera: sends a real code. Without it the email step is simulated. */
-  onRequestCode?: (email: string, mode: Mode) => Promise<LoginCodeResult>;
+  /**
+   * Dexera: sends a real code. Without it the email step is simulated. When signing up with
+   * `onRegister`, `username` is the name to check first.
+   */
+  onRequestCode?: (email: string, mode: Mode, username?: string) => Promise<LoginCodeResult>;
+  /** Dexera: signs in with a username or address and a password; sign in opens on it. */
+  onPasswordSignIn?: (login: string, password: string) => Promise<LoginVerifyResult>;
+  /** Dexera: sign up asks for a username and password, and the code step creates the account. */
+  onRegister?: (details: LoginRegistration, code: string) => Promise<LoginVerifyResult>;
   /** Dexera: verifies a real code. Without it the code step is simulated. */
   onVerifyCode?: (email: string, code: string, mode: Mode) => Promise<LoginVerifyResult>;
   /** Dexera: ends the real session before the card returns to the first step. */
@@ -131,7 +150,11 @@ const stepMotion: Variants = {
   enter: ({ direction, reduce }: StepCustom) =>
     reduce
       ? { opacity: 0 }
-      : { opacity: 0, y: direction * 12, filter: `blur(${motionTokens.blur.soft}px)` },
+      : {
+          opacity: 0,
+          y: direction * 12,
+          filter: `blur(${motionTokens.blur.soft}px)`,
+        },
   center: ({ reduce }: StepCustom) => ({
     opacity: 1,
     y: 0,
@@ -159,7 +182,10 @@ const stepMotion: Variants = {
           opacity: 0,
           y: direction * -8,
           filter: `blur(${motionTokens.blur.soft}px)`,
-          transition: { duration: motionTokens.duration.exit, ease: motionTokens.ease.standard },
+          transition: {
+            duration: motionTokens.duration.exit,
+            ease: motionTokens.ease.standard,
+          },
         },
 };
 const swap = (reduce: boolean) => ({
@@ -194,7 +220,10 @@ const labelState = (active: boolean, reduce: boolean) =>
 const labelTransition = (reduce: boolean): Transition =>
   reduce
     ? { duration: motionTokens.duration.instant }
-    : { duration: motionTokens.duration.standard, ease: [...motionTokens.ease.enter] };
+    : {
+        duration: motionTokens.duration.standard,
+        ease: [...motionTokens.ease.enter],
+      };
 /** Seconds roll down while the timer runs and back up when a new code restarts it. */
 const roll: Variants = {
   enter: (direction: number) => ({
@@ -349,7 +378,11 @@ function useDrift(reduce: boolean) {
     pointerX.set(0);
     pointerY.set(0);
   };
-  return { style: { "--dx": dx, "--dy": dy } as MotionStyle, onPointerMove, onPointerLeave };
+  return {
+    style: { "--dx": dx, "--dy": dy } as MotionStyle,
+    onPointerMove,
+    onPointerLeave,
+  };
 }
 
 export function LoginCentered({
@@ -361,6 +394,8 @@ export function LoginCentered({
   onSignIn,
   onRequestCode,
   onVerifyCode,
+  onPasswordSignIn,
+  onRegister,
   onSignOut,
   initialAccount,
   continueAction,
@@ -371,14 +406,21 @@ export function LoginCentered({
   className,
 }: LoginCenteredProps) {
   const reduce = !!useReducedMotion();
-  const firstStep: Step = passkeyEnabled ? "passkey" : "email";
+  const firstStep: Step = passkeyEnabled ? "passkey" : onPasswordSignIn ? "password" : "email";
   const [step, setStep] = useState<Step>(initialAccount ? "done" : firstStep);
   const [mode, setMode] = useState<Mode>("sign-in");
   const [direction, setDirection] = useState(1);
   const [passkey, setPasskey] = useState<PasskeyPhase>("idle");
-  const [busy, setBusy] = useState<null | "email" | "code" | "signOut" | Provider>(null);
+  const [busy, setBusy] = useState<null | "email" | "code" | "password" | "signOut" | Provider>(
+    null,
+  );
   const [verified, setVerified] = useState(false);
   const [email, setEmail] = useState("");
+  // Dexera: the username or address on the password step, and sign up's username and password.
+  const [login, setLogin] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<LoginField, string>>>({});
   const [touched, setTouched] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [code, setCode] = useState("");
@@ -393,6 +435,9 @@ export function LoginCentered({
   const [status, setStatus] = useState("");
   const passkeyRef = useRef<HTMLButtonElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
+  const loginRef = useRef<HTMLInputElement>(null);
+  const usernameRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLHeadingElement>(null);
   const focusNext = useRef<Step | null>(null);
@@ -404,9 +449,17 @@ export function LoginCentered({
   const drift = useDrift(reduce);
 
   // Dexera: one email rule, shared with the waitlist form.
-  const emailError = ((touched || attempted) && emailProblem(email)) || requestError;
+  const emailError =
+    ((touched || attempted) && emailProblem(email)) || fieldErrors.email || requestError;
   const custom: StepCustom = { direction, reduce };
   const signingUp = mode === "sign-up";
+  // Dexera: sign up asks for a username and password when it can create the account.
+  const registering = signingUp && !!onRegister;
+  const usernameError = (attempted && usernameProblem(username)) || fieldErrors.username;
+  const newPasswordError = (attempted && passwordProblem(password)) || fieldErrors.password;
+  const loginError = attempted && !login.trim() ? "Enter your username or email." : undefined;
+  const signInPasswordError =
+    (attempted && !password ? "Enter your password." : undefined) || fieldErrors.password;
 
   useEffect(() => {
     const pending = timers;
@@ -422,6 +475,7 @@ export function LoginCentered({
     focusNext.current = null;
     if (target === "passkey") passkeyRef.current?.focus();
     if (target === "email") emailRef.current?.focus();
+    if (target === "password") loginRef.current?.focus();
     if (target === "done") doneRef.current?.focus();
   }, [view]);
 
@@ -458,7 +512,7 @@ export function LoginCentered({
     setCreated(isNew);
     go("done", 1);
     setStatus(
-      `${isNew ? "Account created" : "Signed in"} with ${how === "Email code" ? "an email code" : how === "Passkey" ? "a passkey" : how}`,
+      `${isNew ? "Account created" : "Signed in"} with ${how === "Email code" ? "an email code" : how === "Passkey" ? "a passkey" : how === "Password" ? "a password" : how}`,
     );
     onSignIn?.(address, how, mode);
   }
@@ -501,8 +555,17 @@ export function LoginCentered({
     event.preventDefault();
     if (busy) return;
     setAttempted(true);
+    setFieldErrors({});
     if (emailProblem(email)) {
       emailRef.current?.focus();
+      return;
+    }
+    if (registering && usernameProblem(username)) {
+      usernameRef.current?.focus();
+      return;
+    }
+    if (registering && passwordProblem(password)) {
+      passwordRef.current?.focus();
       return;
     }
     setBusy("email");
@@ -523,16 +586,63 @@ export function LoginCentered({
       later(() => sent(), 800);
       return;
     }
-    whenCurrent(onRequestCode(address, mode), (result) => {
+    const request = registering
+      ? onRequestCode(address, mode, username.trim())
+      : onRequestCode(address, mode);
+    whenCurrent(request, (result) => {
       if (result.ok) {
         sent(result.resendAfterSeconds, result.expiresInSeconds);
         return;
       }
       setBusy(null);
-      setRequestError(result.message);
       setStatus(result.message);
+      if (registering && result.field && result.field !== "email") {
+        setFieldErrors({ [result.field]: result.message });
+        (result.field === "username" ? usernameRef : passwordRef).current?.focus();
+        return;
+      }
+      setRequestError(result.message);
       emailRef.current?.focus();
     });
+  }
+
+  /** Dexera: signs in with a username or address and a password. */
+  function submitPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !onPasswordSignIn) return;
+    setAttempted(true);
+    setFieldErrors({});
+    if (!login.trim()) {
+      loginRef.current?.focus();
+      return;
+    }
+    if (!password) {
+      passwordRef.current?.focus();
+      return;
+    }
+    setBusy("password");
+    setStatus("Signing in");
+    whenCurrent(onPasswordSignIn(login.trim(), password), (result) => {
+      if (result.ok) {
+        complete(result.account, "Password", result.created);
+        return;
+      }
+      setBusy(null);
+      setFieldErrors({ password: result.message });
+      setStatus(result.message);
+      passwordRef.current?.focus();
+    });
+  }
+
+  /** Dexera: between the password step and the email code step. */
+  function switchSignIn(to: "password" | "email") {
+    if (busy) return;
+    settle();
+    setAttempted(false);
+    setRequestError("");
+    setFieldErrors({});
+    go(to, to === "email" ? 1 : -1);
+    setStatus(to === "email" ? "We will email you a sign in code" : "Sign in with your password");
   }
 
   function verify(value: string) {
@@ -557,6 +667,24 @@ export function LoginCentered({
       setStatus("Code verified");
       later(() => complete(address, "Email code", isNew), 600);
     };
+    // Dexera: a username or password refused at the last step goes back to the form.
+    const refusedField = (field: LoginField, message: string) => {
+      settle();
+      setFieldErrors({ [field]: message });
+      setStatus(message);
+      go("email", -1, null);
+      later(() => (field === "username" ? usernameRef : passwordRef).current?.focus(), 0);
+    };
+    if (registering && onRegister) {
+      const details = { email: account, username: username.trim(), password };
+      whenCurrent(onRegister(details, value), (result) => {
+        if (result.ok) accepted(result.account, result.created);
+        else if (result.field === "username" || result.field === "password")
+          refusedField(result.field, result.message);
+        else rejected(result.message);
+      });
+      return;
+    }
     if (!live || !onVerifyCode) {
       later(
         () =>
@@ -568,7 +696,7 @@ export function LoginCentered({
       return;
     }
     whenCurrent(onVerifyCode(account, value, mode), (result) =>
-      result.ok ? accepted(result.email, result.created) : rejected(result.message),
+      result.ok ? accepted(result.account, result.created) : rejected(result.message),
     );
   }
 
@@ -609,8 +737,9 @@ export function LoginCentered({
     settle();
     setAttempted(false);
     setRequestError("");
+    setFieldErrors({});
     go("email", -1);
-    setStatus("Edit your email");
+    setStatus(registering ? "Edit your details" : "Edit your email");
   }
 
   function switchToPasskey() {
@@ -624,6 +753,8 @@ export function LoginCentered({
     settle();
     setAttempted(false);
     setRequestError("");
+    setFieldErrors({});
+    setPassword("");
     setCode("");
     if (signingUp) {
       setMode("sign-in");
@@ -639,6 +770,10 @@ export function LoginCentered({
   function reset() {
     settle();
     setEmail("");
+    setLogin("");
+    setUsername("");
+    setPassword("");
+    setFieldErrors({});
     setTouched(false);
     setAttempted(false);
     setRequestError("");
@@ -863,6 +998,73 @@ export function LoginCentered({
                   </motion.div>
                 )}
 
+                {step === "password" && (
+                  <motion.div
+                    key="password"
+                    className={styles.step}
+                    custom={custom}
+                    variants={stepMotion}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                  >
+                    <div className={styles.heading}>
+                      <h2>Sign in to {productName}</h2>
+                      <p>Use your username or email and your password.</p>
+                    </div>
+                    <form className={styles.form} onSubmit={submitPassword} noValidate>
+                      <Input
+                        ref={loginRef}
+                        label="Username or email"
+                        name="username"
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        value={login}
+                        readOnly={busy === "password"}
+                        error={loginError}
+                        onChange={(event) => setLogin(event.target.value)}
+                      />
+                      <Input
+                        ref={passwordRef}
+                        label="Password"
+                        type="password"
+                        name="password"
+                        autoComplete="current-password"
+                        value={password}
+                        readOnly={busy === "password"}
+                        error={signInPasswordError}
+                        onChange={(event) => {
+                          setPassword(event.target.value);
+                          if (fieldErrors.password) setFieldErrors({});
+                        }}
+                      />
+                      <Button type="submit" className={styles.wide} loading={busy === "password"}>
+                        Sign in
+                      </Button>
+                    </form>
+                    <button
+                      type="button"
+                      className={styles.textButton}
+                      onClick={() => switchSignIn("email")}
+                    >
+                      <HugeiconsIcon
+                        icon={Mail01Icon}
+                        size={14}
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                      Email me a code instead
+                    </button>
+                    {ssoButtons && (
+                      <>
+                        <div className={styles.divider}>or</div>
+                        {ssoButtons}
+                      </>
+                    )}
+                  </motion.div>
+                )}
+
                 {step === "email" && (
                   <motion.div
                     key={`email-${mode}`}
@@ -877,12 +1079,18 @@ export function LoginCentered({
                       {signingUp ? (
                         <>
                           <h2>Create your account</h2>
-                          <p>Enter your email. We will send a code to confirm it.</p>
+                          <p>
+                            {registering
+                              ? "Choose a username and password. We will email a code to confirm your address."
+                              : "Enter your email. We will send a code to confirm it."}
+                          </p>
                         </>
                       ) : (
                         <>
                           <h2>
-                            {passkeyEnabled ? "Sign in with email" : `Sign in to ${productName}`}
+                            {passkeyEnabled || onPasswordSignIn
+                              ? "Sign in with email"
+                              : `Sign in to ${productName}`}
                           </h2>
                           <p>We will send a 6 digit code to your inbox.</p>
                         </>
@@ -905,15 +1113,66 @@ export function LoginCentered({
                         onChange={(event) => {
                           setEmail(event.target.value);
                           if (requestError) setRequestError("");
+                          if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: "" });
                         }}
                         onBlur={() => {
                           if (email.trim()) setTouched(true);
                         }}
                       />
+                      {registering && (
+                        <>
+                          <Input
+                            ref={usernameRef}
+                            label="Username"
+                            name="username"
+                            autoComplete="username"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            value={username}
+                            readOnly={busy === "email"}
+                            error={usernameError}
+                            onChange={(event) => {
+                              setUsername(event.target.value);
+                              if (fieldErrors.username)
+                                setFieldErrors({
+                                  ...fieldErrors,
+                                  username: "",
+                                });
+                            }}
+                          />
+                          <Input
+                            ref={passwordRef}
+                            label="Password"
+                            type="password"
+                            name="new-password"
+                            autoComplete="new-password"
+                            value={password}
+                            readOnly={busy === "email"}
+                            error={newPasswordError}
+                            onChange={(event) => {
+                              setPassword(event.target.value);
+                              if (fieldErrors.password)
+                                setFieldErrors({
+                                  ...fieldErrors,
+                                  password: "",
+                                });
+                            }}
+                          />
+                        </>
+                      )}
                       <Button type="submit" className={styles.wide} loading={busy === "email"}>
                         {signingUp ? "Create account" : "Send code"}
                       </Button>
                     </form>
+                    {!signingUp && onPasswordSignIn && (
+                      <button
+                        type="button"
+                        className={styles.textButton}
+                        onClick={() => switchSignIn("password")}
+                      >
+                        Use your password instead
+                      </button>
+                    )}
                     {!signingUp && passkeyEnabled && (
                       <button type="button" className={styles.textButton} onClick={switchToPasskey}>
                         <HugeiconsIcon
@@ -925,7 +1184,7 @@ export function LoginCentered({
                         Use a passkey instead
                       </button>
                     )}
-                    {!passkeyEnabled && ssoButtons && (
+                    {!passkeyEnabled && !onPasswordSignIn && ssoButtons && (
                       <>
                         <div className={styles.divider}>or</div>
                         {ssoButtons}
@@ -1057,7 +1316,10 @@ export function LoginCentered({
                               ease: [...motionTokens.ease.inOut],
                               delay: 0.16,
                             },
-                            opacity: { duration: motionTokens.duration.instant, delay: 0.16 },
+                            opacity: {
+                              duration: motionTokens.duration.instant,
+                              delay: 0.16,
+                            },
                           }}
                         />
                       </g>
@@ -1076,7 +1338,10 @@ export function LoginCentered({
                             ease: [...motionTokens.ease.enter],
                             delay: 0.52,
                           },
-                          opacity: { duration: motionTokens.duration.instant, delay: 0.52 },
+                          opacity: {
+                            duration: motionTokens.duration.instant,
+                            delay: 0.52,
+                          },
                         }}
                       />
                     </svg>

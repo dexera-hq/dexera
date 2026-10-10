@@ -1,5 +1,6 @@
-//! Persistence for email codes, accounts and sessions: the `AuthStore` port, its records and an
-//! in-memory adapter for tests. The D1 adapter lives in `worker_entry`.
+//! Persistence for email codes, accounts, password sign-in attempts and sessions: the
+//! `AuthStore` port, its records and an in-memory adapter for tests. The D1 adapter lives in
+//! `worker_entry`. Record ids, including chat rooms' and profile pictures', are defined here.
 
 use std::{error::Error, fmt, sync::Mutex};
 
@@ -7,7 +8,10 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::{
-    auth::credentials::{ClientDigest, CodeDigest, EmailAddress, TokenDigest},
+    auth::{
+        credentials::{ClientDigest, CodeDigest, EmailAddress, LoginDigest, TokenDigest, Username},
+        password::PasswordHash,
+    },
     clock::Timestamp,
 };
 
@@ -51,6 +55,90 @@ record_id!(
     CodeId
 );
 record_id!(AccountId);
+record_id!(
+    /// Identifies a chat room. Clients name rooms by it in paths.
+    RoomId
+);
+record_id!(
+    /// Identifies one uploaded profile picture, which is stored under it. A new upload gets a
+    /// new id, so a picture's address never changes what it shows.
+    AvatarId
+);
+
+/// Ids clients see and send back: serialized as hyphenated text and parsed from paths.
+macro_rules! public_id {
+    ($($name:ident),*) => {$(
+        impl $name {
+            /// An id from a request path; any malformed value names nothing.
+            pub fn parse(value: &str) -> Option<Self> {
+                Uuid::try_parse(value)
+                    .ok()
+                    .filter(|id| id.hyphenated().to_string() == value)
+                    .map(Self)
+            }
+        }
+
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.collect_str(self)
+            }
+        }
+    )*};
+}
+
+public_id!(RoomId, AvatarId);
+
+/// Ids of records the chat simulation makes, the same on every run.
+macro_rules! derived_id {
+    ($($name:ident),*) => {$(
+        impl $name {
+            /// A stable id named by `name`: a version 8 UUID from its SHA-256.
+            pub(crate) fn derived(name: &str) -> Self {
+                use sha2::Digest;
+                let digest = sha2::Sha256::digest(name.as_bytes());
+                let mut bytes = [0; 16];
+                bytes.copy_from_slice(&digest[..16]);
+                Self(uuid::Builder::from_custom_bytes(bytes).into_uuid())
+            }
+        }
+    )*};
+}
+
+derived_id!(AccountId, RoomId);
+
+impl AccountId {
+    /// The first 12 hexadecimal digits (48 bits) of the id, uppercased: a stable tag for names
+    /// that practically never repeats between accounts.
+    pub fn tag(&self) -> String {
+        self.0.simple().to_string()[..12].to_ascii_uppercase()
+    }
+}
+
+/// What a password sign in names: an email address, or else a username.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Login {
+    Email(EmailAddress),
+    Username(Username),
+}
+
+impl Login {
+    /// Anything with an `@` is read as an address.
+    pub fn parse(value: &str) -> Option<Self> {
+        if value.contains('@') {
+            EmailAddress::parse(value).map(Self::Email)
+        } else {
+            Username::parse(value).map(Self::Username)
+        }
+    }
+
+    /// The lowercased form attempts are counted by.
+    pub fn key(&self) -> String {
+        match self {
+            Self::Email(email) => email.as_str().to_owned(),
+            Self::Username(name) => name.key(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewEmailCode {
@@ -111,6 +199,42 @@ pub struct CodeActivity {
 pub struct AccountRecord {
     pub id: AccountId,
     pub email: EmailAddress,
+    /// Absent only for accounts made before sign up asked for one.
+    pub username: Option<Username>,
+    pub avatar: Option<AvatarId>,
+}
+
+/// An account as sign up creates it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewAccount {
+    pub id: AccountId,
+    pub email: EmailAddress,
+    pub username: Username,
+    pub password: PasswordHash,
+    pub created_at: Timestamp,
+}
+
+/// What happened to a sign up, decided by the store.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Registered {
+    Created(AccountRecord),
+    /// An account made before usernames existed now has the username and password.
+    Completed(AccountRecord),
+    /// The address already belongs to an account with a username.
+    EmailTaken,
+    UsernameTaken,
+    /// Another request spent the code first.
+    CodeUsed,
+}
+
+/// Password sign-in attempts checked atomically with their insert: per what was typed, and per
+/// client when the request carried one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttemptLimits {
+    /// Attempts at or after this count toward the caps.
+    pub window_start: Timestamp,
+    pub max_per_login: u32,
+    pub max_per_client: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -171,12 +295,40 @@ pub trait AuthStore: Send + Sync {
     async fn reserve_attempt(&self, id: CodeId, max_attempts: u32) -> StoreResult<bool>;
     /// Atomically marks the code used. False if another request consumed it first.
     async fn consume_code(&self, id: CodeId, now: Timestamp) -> StoreResult<bool>;
-    /// Returns the account for the address and whether this call created it.
-    async fn find_or_create_account(
+    async fn account_by_email(&self, email: &EmailAddress) -> StoreResult<Option<AccountRecord>>;
+    /// Whether an account has a username with this key (`Username::key`).
+    async fn username_taken(&self, key: &str) -> StoreResult<bool>;
+    /// Creates the account, or gives a username and password to an account made before
+    /// usernames existed, and spends the code that proved the address, in one atomic step:
+    /// nothing is stored if the code was spent, and the code stays unspent if nothing is.
+    /// Addresses and username keys stay unique.
+    async fn register_account(
         &self,
-        email: &EmailAddress,
+        account: &NewAccount,
+        code: CodeId,
         now: Timestamp,
-    ) -> StoreResult<(AccountRecord, bool)>;
+    ) -> StoreResult<Registered>;
+    /// The account a password sign in names, with its password hash if it has one.
+    async fn password_account(
+        &self,
+        login: &Login,
+    ) -> StoreResult<Option<(AccountRecord, Option<PasswordHash>)>>;
+    /// Atomically counts one password sign-in attempt. False once `limits` are reached.
+    async fn reserve_password_attempt(
+        &self,
+        login: &LoginDigest,
+        client: Option<&ClientDigest>,
+        now: Timestamp,
+        limits: &AttemptLimits,
+    ) -> StoreResult<bool>;
+    /// Points the account at a new picture, or none, and returns the one it replaced.
+    async fn set_avatar(
+        &self,
+        account: AccountId,
+        avatar: Option<AvatarId>,
+    ) -> StoreResult<Option<AvatarId>>;
+    /// Whether an account currently shows this picture.
+    async fn avatar_in_use(&self, avatar: AvatarId) -> StoreResult<bool>;
     async fn insert_session(&self, session: &NewSession) -> StoreResult<()>;
     async fn session(
         &self,
@@ -184,13 +336,9 @@ pub trait AuthStore: Send + Sync {
         now: Timestamp,
     ) -> StoreResult<Option<SessionRecord>>;
     async fn delete_session(&self, token: &TokenDigest) -> StoreResult<()>;
-    /// Removes codes created before the cutoff (older than any rate-limit window) and
-    /// expired sessions. Run from the scheduled handler.
-    async fn delete_stale(
-        &self,
-        codes_created_before: Timestamp,
-        now: Timestamp,
-    ) -> StoreResult<()>;
+    /// Removes codes and password attempts created before the cutoff (older than any
+    /// rate-limit window) and expired sessions. Run from the scheduled handler.
+    async fn delete_stale(&self, created_before: Timestamp, now: Timestamp) -> StoreResult<()>;
 }
 
 #[derive(Debug, Clone)]
@@ -200,12 +348,44 @@ struct MemoryCode {
     consumed: bool,
 }
 
+#[derive(Debug, Clone)]
+struct MemoryAccount {
+    record: AccountRecord,
+    password: Option<PasswordHash>,
+}
+
+#[derive(Debug, Clone)]
+struct MemoryAttempt {
+    login: LoginDigest,
+    client: Option<ClientDigest>,
+    created_at: Timestamp,
+}
+
 #[derive(Debug, Default)]
 struct MemoryState {
     codes: Vec<MemoryCode>,
-    accounts: Vec<AccountRecord>,
+    accounts: Vec<MemoryAccount>,
+    attempts: Vec<MemoryAttempt>,
     sessions: Vec<NewSession>,
     unavailable: bool,
+}
+
+impl MemoryState {
+    fn account_where(&self, matches: impl Fn(&AccountRecord) -> bool) -> Option<&MemoryAccount> {
+        self.accounts
+            .iter()
+            .find(|account| matches(&account.record))
+    }
+
+    fn username_taken(&self, key: &str) -> bool {
+        self.account_where(|account| {
+            account
+                .username
+                .as_ref()
+                .is_some_and(|name| name.key() == key)
+        })
+        .is_some()
+    }
 }
 
 /// In-process store with the same semantics as the D1 adapter, for tests.
@@ -224,6 +404,63 @@ impl MemoryStore {
 
     pub fn session_count(&self) -> usize {
         self.lock().sessions.len()
+    }
+
+    pub fn password_attempt_count(&self) -> usize {
+        self.lock().attempts.len()
+    }
+
+    /// An account as email code sign in made them before usernames existed.
+    pub fn insert_account_without_username(&self, email: &EmailAddress) -> AccountId {
+        let id = AccountId::new();
+        self.lock().accounts.push(MemoryAccount {
+            record: AccountRecord {
+                id,
+                email: email.clone(),
+                username: None,
+                avatar: None,
+            },
+            password: None,
+        });
+        id
+    }
+
+    /// Adds an account with a username and no password, as the chat simulation seeds people,
+    /// unless its id, address or username is taken. True when it exists afterwards with this id.
+    pub fn insert_simulated_account(
+        &self,
+        id: AccountId,
+        email: &EmailAddress,
+        username: &Username,
+    ) -> bool {
+        let mut state = self.lock();
+        if state.account_where(|account| account.id == id).is_some() {
+            return true;
+        }
+        if state.username_taken(&username.key())
+            || state
+                .account_where(|account| account.email == *email)
+                .is_some()
+        {
+            return false;
+        }
+        state.accounts.push(MemoryAccount {
+            record: AccountRecord {
+                id,
+                email: email.clone(),
+                username: Some(username.clone()),
+                avatar: None,
+            },
+            password: None,
+        });
+        true
+    }
+
+    /// The account as other stores see it, like a join on the accounts table.
+    pub fn account(&self, id: AccountId) -> Option<AccountRecord> {
+        self.lock()
+            .account_where(|account| account.id == id)
+            .map(|account| account.record.clone())
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, MemoryState> {
@@ -359,25 +596,128 @@ impl AuthStore for MemoryStore {
         Ok(entry.map(|entry| entry.consumed = true).is_some())
     }
 
-    async fn find_or_create_account(
+    async fn account_by_email(&self, email: &EmailAddress) -> StoreResult<Option<AccountRecord>> {
+        Ok(self
+            .available()?
+            .account_where(|account| &account.email == email)
+            .map(|account| account.record.clone()))
+    }
+
+    async fn username_taken(&self, key: &str) -> StoreResult<bool> {
+        Ok(self.available()?.username_taken(key))
+    }
+
+    async fn register_account(
         &self,
-        email: &EmailAddress,
+        account: &NewAccount,
+        code: CodeId,
         _now: Timestamp,
-    ) -> StoreResult<(AccountRecord, bool)> {
+    ) -> StoreResult<Registered> {
         let mut state = self.available()?;
-        if let Some(account) = state
+        let Some(code) = state
+            .codes
+            .iter()
+            .position(|entry| entry.code.id == code && !entry.consumed)
+        else {
+            return Ok(Registered::CodeUsed);
+        };
+        let existing = state
             .accounts
             .iter()
-            .find(|account| &account.email == email)
-        {
-            return Ok((account.clone(), false));
+            .position(|stored| stored.record.email == account.email);
+        if existing.is_some_and(|index| state.accounts[index].record.username.is_some()) {
+            return Ok(Registered::EmailTaken);
         }
-        let account = AccountRecord {
-            id: AccountId::new(),
-            email: email.clone(),
+        if state.username_taken(&account.username.key()) {
+            return Ok(Registered::UsernameTaken);
+        }
+        state.codes[code].consumed = true;
+        if let Some(index) = existing {
+            let stored = &mut state.accounts[index];
+            stored.record.username = Some(account.username.clone());
+            stored.password = Some(account.password.clone());
+            return Ok(Registered::Completed(stored.record.clone()));
+        }
+        let record = AccountRecord {
+            id: account.id,
+            email: account.email.clone(),
+            username: Some(account.username.clone()),
+            avatar: None,
         };
-        state.accounts.push(account.clone());
-        Ok((account, true))
+        state.accounts.push(MemoryAccount {
+            record: record.clone(),
+            password: Some(account.password.clone()),
+        });
+        Ok(Registered::Created(record))
+    }
+
+    async fn password_account(
+        &self,
+        login: &Login,
+    ) -> StoreResult<Option<(AccountRecord, Option<PasswordHash>)>> {
+        let state = self.available()?;
+        let key = login.key();
+        Ok(state
+            .account_where(|account| match login {
+                Login::Email(email) => &account.email == email,
+                Login::Username(_) => account
+                    .username
+                    .as_ref()
+                    .is_some_and(|name| name.key() == key),
+            })
+            .map(|account| (account.record.clone(), account.password.clone())))
+    }
+
+    async fn reserve_password_attempt(
+        &self,
+        login: &LoginDigest,
+        client: Option<&ClientDigest>,
+        now: Timestamp,
+        limits: &AttemptLimits,
+    ) -> StoreResult<bool> {
+        let mut state = self.available()?;
+        let recent = |matches: &dyn Fn(&MemoryAttempt) -> bool| {
+            let count = state
+                .attempts
+                .iter()
+                .filter(|attempt| attempt.created_at >= limits.window_start && matches(attempt))
+                .count();
+            u32::try_from(count).unwrap_or(u32::MAX)
+        };
+        let login_full = recent(&|attempt| &attempt.login == login) >= limits.max_per_login;
+        let client_full = client.is_some_and(|client| {
+            recent(&|attempt| attempt.client.as_ref() == Some(client)) >= limits.max_per_client
+        });
+        if login_full || client_full {
+            return Ok(false);
+        }
+        state.attempts.push(MemoryAttempt {
+            login: login.clone(),
+            client: client.cloned(),
+            created_at: now,
+        });
+        Ok(true)
+    }
+
+    async fn set_avatar(
+        &self,
+        account: AccountId,
+        avatar: Option<AvatarId>,
+    ) -> StoreResult<Option<AvatarId>> {
+        let mut state = self.available()?;
+        let stored = state
+            .accounts
+            .iter_mut()
+            .find(|stored| stored.record.id == account)
+            .ok_or(StoreError)?;
+        Ok(std::mem::replace(&mut stored.record.avatar, avatar))
+    }
+
+    async fn avatar_in_use(&self, avatar: AvatarId) -> StoreResult<bool> {
+        Ok(self
+            .available()?
+            .account_where(|account| account.avatar == Some(avatar))
+            .is_some())
     }
 
     async fn insert_session(&self, session: &NewSession) -> StoreResult<()> {
@@ -399,11 +739,9 @@ impl AuthStore for MemoryStore {
             return Ok(None);
         };
         Ok(state
-            .accounts
-            .iter()
-            .find(|account| account.id == session.account)
+            .account_where(|account| account.id == session.account)
             .map(|account| SessionRecord {
-                account: account.clone(),
+                account: account.record.clone(),
                 expires_at: session.expires_at,
             }))
     }
@@ -415,15 +753,14 @@ impl AuthStore for MemoryStore {
         Ok(())
     }
 
-    async fn delete_stale(
-        &self,
-        codes_created_before: Timestamp,
-        now: Timestamp,
-    ) -> StoreResult<()> {
+    async fn delete_stale(&self, created_before: Timestamp, now: Timestamp) -> StoreResult<()> {
         let mut state = self.available()?;
         state
             .codes
-            .retain(|entry| entry.code.created_at >= codes_created_before);
+            .retain(|entry| entry.code.created_at >= created_before);
+        state
+            .attempts
+            .retain(|attempt| attempt.created_at >= created_before);
         state.sessions.retain(|session| session.expires_at > now);
         Ok(())
     }

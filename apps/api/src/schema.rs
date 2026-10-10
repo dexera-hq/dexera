@@ -3,6 +3,10 @@
 
 use utoipa::openapi::{ObjectBuilder, Type};
 
+/// The form public record ids (`RoomId`, `AvatarId`) take: a lowercase hyphenated UUID.
+pub(crate) const UUID_PATTERN: &str =
+    "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+
 /// A string schema, to refine with the type's constraints.
 pub(crate) fn string() -> ObjectBuilder {
     ObjectBuilder::new().schema_type(Type::String)

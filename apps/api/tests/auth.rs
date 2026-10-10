@@ -7,6 +7,7 @@ use dexera_api::{
     AppState,
     auth::{
         CLIENT_HEADER, CODE_TTL, MAX_CODE_ATTEMPTS, MAX_CODES_PER_CLIENT, MAX_CODES_PER_EMAIL,
+        MAX_PASSWORD_ATTEMPTS_PER_CLIENT, MAX_PASSWORD_ATTEMPTS_PER_LOGIN, PASSWORD_WINDOW,
         RATE_WINDOW, RESEND_COOLDOWN, SESSION_TTL,
         credentials::{EmailAddress, EmailCode, SessionToken},
     },
@@ -15,11 +16,32 @@ use dexera_api::{
     store::CodeId,
 };
 use serde_json::{Value, json};
-use support::{START, TestApp};
+use support::{PASSWORD, START, TestApp};
 use tower::ServiceExt;
 
 const CODES: &str = "/v1/auth/email-codes";
 const SESSION: &str = "/v1/auth/session";
+const ACCOUNTS: &str = "/v1/auth/accounts";
+const PASSWORD_SESSION: &str = "/v1/auth/password-session";
+
+/// An account that exists before the test signs in. Code checks do not depend on how it was
+/// made, so it is stored directly.
+fn existing(app: &TestApp, email: &str) {
+    app.store
+        .insert_account_without_username(&EmailAddress::parse(email).unwrap());
+}
+
+async fn password_sign_in(app: &TestApp, login: &str, password: &str) -> (u16, Value) {
+    app.post_json(
+        PASSWORD_SESSION,
+        json!({ "login": login, "password": password }),
+    )
+    .await
+}
+
+fn error(response: &(u16, Value)) -> (u16, Option<&str>) {
+    (response.0, response.1["error"]["code"].as_str())
+}
 
 async fn request_code(app: &TestApp, email: &str) -> (u16, Value) {
     app.post_json(CODES, json!({ "email": email })).await
@@ -45,8 +67,9 @@ async fn session(app: &TestApp, token: &str) -> (u16, Value) {
 }
 
 #[tokio::test]
-async fn a_code_signs_in_a_new_account_and_the_session_can_be_ended() {
+async fn a_code_signs_in_an_existing_account_and_the_session_can_be_ended() {
     let app = TestApp::new();
+    existing(&app, "person@example.com");
     let (status, body) = request_code(&app, "  Person@Example.COM ").await;
     assert_eq!(status, 202);
     assert_eq!(
@@ -63,7 +86,7 @@ async fn a_code_signs_in_a_new_account_and_the_session_can_be_ended() {
     let (status, body) = verify(&app, "person@example.com", &app.mailer.last_code()).await;
     assert_eq!(status, 201);
     assert_eq!(body["account"], json!({"email": "person@example.com"}));
-    assert_eq!(body["account_created"], true);
+    assert_eq!(body["account_created"], false);
     assert_eq!(body["expires_at_ms"], (START + SESSION_TTL).unix_ms());
     let token = body["token"].as_str().unwrap().to_owned();
     assert!(SessionToken::parse(&token).is_some());
@@ -87,20 +110,28 @@ async fn a_code_signs_in_a_new_account_and_the_session_can_be_ended() {
 }
 
 #[tokio::test]
-async fn returning_accounts_are_reused() {
+async fn a_code_never_creates_an_account() {
     let app = TestApp::new();
-    request_code(&app, "person@example.com").await;
-    verify(&app, "person@example.com", &app.mailer.last_code()).await;
-    app.clock.advance(RESEND_COOLDOWN);
-    request_code(&app, "PERSON@example.com").await;
-    let (status, body) = verify(&app, "person@example.com", &app.mailer.last_code()).await;
-    assert_eq!(status, 201);
-    assert_eq!(body["account_created"], false);
+    // Requesting a code does not tell whether the address has an account.
+    assert_eq!(request_code(&app, "new@example.com").await.0, 202);
+    let code = app.mailer.last_code();
+    assert_eq!(
+        error(&verify(&app, "new@example.com", &wrong(&code)).await),
+        (401, Some("invalid_code"))
+    );
+    // Only the right code learns there is none, and it is used up.
+    assert_eq!(
+        error(&verify(&app, "new@example.com", &code).await),
+        (404, Some("no_account"))
+    );
+    assert_eq!(verify(&app, "new@example.com", &code).await.0, 401);
+    assert_eq!(app.store.session_count(), 0);
 }
 
 #[tokio::test]
 async fn codes_are_single_use_bound_to_the_address_and_expire() {
     let app = TestApp::new();
+    existing(&app, "a@example.com");
     request_code(&app, "a@example.com").await;
     let code = app.mailer.last_code();
 
@@ -128,6 +159,7 @@ async fn codes_are_single_use_bound_to_the_address_and_expire() {
 #[tokio::test]
 async fn a_new_code_replaces_the_previous_one() {
     let app = TestApp::new();
+    existing(&app, "a@example.com");
     request_code(&app, "a@example.com").await;
     let first = app.mailer.last_code();
     app.clock.advance(RESEND_COOLDOWN);
@@ -216,6 +248,7 @@ async fn code_requests_are_rate_limited_per_address_and_client() {
 #[tokio::test]
 async fn a_failed_delivery_is_counted_and_still_supersedes_older_codes() {
     let app = TestApp::new();
+    existing(&app, "a@example.com");
     request_code(&app, "a@example.com").await;
     let delivered = app.mailer.last_code();
     app.clock.advance(RESEND_COOLDOWN);
@@ -289,9 +322,8 @@ async fn sessions_require_a_well_formed_unexpired_bearer_token() {
         assert_eq!(status, 401);
     }
 
-    request_code(&app, "a@example.com").await;
-    let (_, body) = verify(&app, "a@example.com", &app.mailer.last_code()).await;
-    let token = body["token"].as_str().unwrap().to_owned();
+    let token = app.sign_up("a@example.com").await;
+    assert_eq!(session(&app, &token).await.0, 200);
     app.clock.advance(SESSION_TTL);
     assert_eq!(session(&app, &token).await.0, 401);
 }
@@ -317,6 +349,201 @@ async fn storage_and_configuration_outages_return_unavailable() {
         .await
         .unwrap();
     assert_eq!(response.status(), 503);
+}
+
+#[tokio::test]
+async fn sign_up_creates_an_account_with_a_unique_username_and_password() {
+    let app = TestApp::new();
+    let (status, body) = app
+        .register(" Maya@Example.com ", " Maya_Chen ", PASSWORD)
+        .await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(
+        body["account"],
+        json!({ "email": "maya@example.com", "username": "Maya_Chen" })
+    );
+    assert_eq!(body["account_created"], true);
+    let token = body["token"].as_str().unwrap();
+    assert_eq!(
+        session(&app, token).await.1["account"]["username"],
+        "Maya_Chen"
+    );
+
+    // The username, ignoring case, or the address signs in with the password.
+    for login in ["maya_chen", "MAYA_CHEN", "maya@example.com"] {
+        let (status, body) = password_sign_in(&app, login, PASSWORD).await;
+        assert_eq!(status, 201, "{login}: {body}");
+        assert_eq!(body["account"]["username"], "Maya_Chen");
+        assert_eq!(body["account_created"], false);
+    }
+    // And an email code still signs in.
+    app.clock.advance(RESEND_COOLDOWN);
+    app.sign_in_with_code("maya@example.com").await;
+
+    // Usernames are unique ignoring case, and names that could pass for Dexera are refused,
+    // before any email is sent.
+    let sent = app.mailer.count();
+    for taken in ["maya_CHEN", "Dexera", "support"] {
+        assert_eq!(
+            error(&app.register("leo@example.com", taken, PASSWORD).await),
+            (409, Some("username_taken")),
+            "{taken}"
+        );
+    }
+    for invalid in ["no spaces", "ab", "dots.not.allowed"] {
+        assert_eq!(
+            error(&app.register("leo@example.com", invalid, PASSWORD).await),
+            (400, Some("invalid_username")),
+            "{invalid}"
+        );
+    }
+    assert_eq!(app.mailer.count(), sent);
+}
+
+#[tokio::test]
+async fn sign_up_checks_everything_before_spending_the_code() {
+    let app = TestApp::new();
+    app.post_json(
+        CODES,
+        json!({ "email": "leo@example.com", "username": "leo" }),
+    )
+    .await;
+    let code = app.mailer.last_code();
+    let attempt = |username: &str, password: &str| {
+        app.post_json(
+            ACCOUNTS,
+            json!({
+                "email": "leo@example.com",
+                "code": code,
+                "username": username,
+                "password": password,
+            }),
+        )
+    };
+    assert_eq!(
+        error(&attempt("leo", "short").await),
+        (400, Some("invalid_password"))
+    );
+    assert_eq!(
+        error(&attempt("leo", &"x".repeat(129)).await),
+        (400, Some("invalid_password"))
+    );
+    // Someone else took the name meanwhile: refused, and the code still works.
+    app.sign_up("leo@example.org").await;
+    assert_eq!(
+        error(&attempt("leo", PASSWORD).await),
+        (409, Some("username_taken"))
+    );
+    let (status, body) = attempt("leo_park", PASSWORD).await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["account"]["username"], "leo_park");
+    // The code is used up now.
+    assert_eq!(
+        error(&attempt("leo_park2", PASSWORD).await),
+        (401, Some("invalid_code"))
+    );
+    let (status, _) = app
+        .post_json(
+            ACCOUNTS,
+            json!({ "email": "leo@example.com", "code": code, "username": "x" }),
+        )
+        .await;
+    assert_eq!(status, 400);
+}
+
+#[tokio::test]
+async fn sign_up_with_an_address_that_has_an_account() {
+    let app = TestApp::new();
+    app.sign_up("ada@example.com").await;
+    app.clock.advance(RESEND_COOLDOWN);
+    // Only someone with the code learns the address already has an account.
+    assert_eq!(
+        error(&app.register("ada@example.com", "ada_two", PASSWORD).await),
+        (409, Some("account_exists"))
+    );
+    // The refusal leaves the code unspent, so it signs them in instead.
+    let (status, body) = verify(&app, "ada@example.com", &app.mailer.last_code()).await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["account"]["username"], "ada");
+
+    // An account made before usernames existed gets the username and password instead.
+    existing(&app, "early@example.com");
+    let (status, body) = app.register("early@example.com", "early", PASSWORD).await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["account_created"], false);
+    assert_eq!(body["account"]["username"], "early");
+    assert_eq!(password_sign_in(&app, "early", PASSWORD).await.0, 201);
+}
+
+#[tokio::test]
+async fn wrong_passwords_and_unknown_names_are_refused_alike() {
+    let app = TestApp::new();
+    app.sign_up("ada@example.com").await;
+    existing(&app, "early@example.com");
+    let refused = (401, Some("invalid_credentials"));
+    let wrong_password = password_sign_in(&app, "ada", "wrong password").await;
+    assert_eq!(error(&wrong_password), refused);
+    let unknown = password_sign_in(&app, "nobody", PASSWORD).await;
+    assert_eq!(unknown, wrong_password);
+    // An account without a password, a malformed name and a malformed password.
+    for (login, password) in [
+        ("early@example.com", PASSWORD),
+        ("not a name", PASSWORD),
+        ("ada", "short"),
+    ] {
+        assert_eq!(
+            error(&password_sign_in(&app, login, password).await),
+            refused
+        );
+    }
+    let (status, _) = app
+        .post_json(PASSWORD_SESSION, json!({ "login": "ada" }))
+        .await;
+    assert_eq!(status, 400);
+    assert_eq!(app.store.password_attempt_count(), 3);
+}
+
+#[tokio::test]
+async fn password_attempts_are_limited_per_name_and_per_client() {
+    let app = TestApp::new();
+    app.sign_up("ada@example.com").await;
+    for _ in 0..MAX_PASSWORD_ATTEMPTS_PER_LOGIN {
+        assert_eq!(password_sign_in(&app, "ada", "wrong password").await.0, 401);
+    }
+    // Every attempt counts, so even the right password waits; so does the same name in capitals.
+    for login in ["ada", "ADA"] {
+        let (status, body) = password_sign_in(&app, login, PASSWORD).await;
+        assert_eq!(status, 429);
+        assert_eq!(body["error"]["code"], "rate_limited");
+        assert_eq!(
+            body["error"]["retry_after_seconds"],
+            PASSWORD_WINDOW.as_secs()
+        );
+    }
+    // The address is counted on its own, and the window passes.
+    assert_eq!(
+        password_sign_in(&app, "ada@example.com", PASSWORD).await.0,
+        201
+    );
+    app.clock
+        .advance(PASSWORD_WINDOW + std::time::Duration::from_millis(1));
+    assert_eq!(password_sign_in(&app, "ada", PASSWORD).await.0, 201);
+
+    let from_client = |login: String| {
+        Request::post(PASSWORD_SESSION)
+            .header("content-type", "application/json")
+            .header(CLIENT_HEADER, "198.51.100.7")
+            .body(Body::from(
+                json!({ "login": login, "password": "wrong password" }).to_string(),
+            ))
+            .unwrap()
+    };
+    for index in 0..MAX_PASSWORD_ATTEMPTS_PER_CLIENT {
+        let (status, _) = app.request_json(from_client(format!("guess{index}"))).await;
+        assert_eq!(status, 401);
+    }
+    let (status, _) = app.request_json(from_client("another".into())).await;
+    assert_eq!(status, 429);
 }
 
 #[test]

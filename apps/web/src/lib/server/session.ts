@@ -1,6 +1,12 @@
-import { isSessionToken, type SessionToken } from "@dexera/api-client";
+import {
+  type ApiResult,
+  isSessionToken,
+  type SessionCreated,
+  type SessionToken,
+} from "@dexera/api-client";
 import { cookies } from "next/headers";
-import { unauthenticated } from "./responses";
+import type { SignedIn } from "@/lib/web-api";
+import { failureResponse, json, unauthenticated } from "./responses";
 
 /**
  * The session token lives only in this HttpOnly cookie. The `__Host-` prefix requires
@@ -35,3 +41,15 @@ export function sessionCookie(token: SessionToken, expiresAtMs: number) {
 }
 
 export const expiredSessionCookie = { ...attributes, value: "", maxAge: 0 };
+
+/**
+ * The answer to a sign up or sign in: the account for the browser, and the token only in the
+ * HttpOnly cookie. A refusal passes on the API's error.
+ */
+export function signedInResponse(result: ApiResult<SessionCreated>) {
+  if (!result.ok) return failureResponse(result);
+  const { token, account, expires_at_ms, account_created } = result.data;
+  const response = json<SignedIn>({ session: { account, expires_at_ms }, account_created });
+  response.cookies.set(sessionCookie(token, expires_at_ms));
+  return response;
+}
