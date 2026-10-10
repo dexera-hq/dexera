@@ -1,5 +1,6 @@
 /* Dexera: token radii, plain loading surface, shared keyboard focus and 44px controls. */
 .figure {
+  position: relative;
   display: grid;
   min-width: 0;
   gap: var(--space-4);
@@ -199,7 +200,8 @@
   color: var(--text-secondary);
   font-size: var(--text-xs);
   line-height: var(--leading-body);
-  white-space: nowrap;
+  /* Dexera: a comparison includes both dates, which must fit the tooltip on phones. */
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 .tipRow {
@@ -297,6 +299,8 @@
 
 .srOnly {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;

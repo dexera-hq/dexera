@@ -116,3 +116,49 @@ No global overflow suppression or arbitrary page height was added.
   periods, empty search results, restored results and the collapsed sidebar.
 - Restarted the owned preview at `127.0.0.1:22847` with its existing D1 directory. Health,
   test-account sign-in and authenticated Portfolio return 200; no sign-in redirect remains.
+
+## Follow-up: Metrics dashboard for Performance
+
+The owner specifically requested the Performance section, with Equity, Realized, Unrealized
+and Drawdown, to follow the public Metrics dashboard preview. The existing three overview
+cards remain non-interactive. Other analytics and the shared period control retain their layout.
+
+The section now has four value tabs, a sliding underline, one chart and a Compare checkbox,
+composed from installed free Arc counters, checkbox, line-chart and motion tokens with the
+existing Radix tabs dependency. Tabs become a two-by-two grid below 640px of panel width;
+smaller type preserves four columns at intermediate widths, and the phone plot is 168px tall.
+The web-traffic lists and simulated export action are outside this trading chart's scope.
+
+Previous-period comparisons use complete adjacent daily windows, actual absolute equity and
+marked open P&L, independent realized baselines and independent drawdown peaks. Both dates and
+ranges are available in the readout and legend. Incomplete prior windows and all history show
+a disabled Compare control with an explanation. No previous observations are fabricated.
+
+- Public reference: native Chrome verified metric selection, Compare, range selection and
+  the mobile preview. Arc MCP returned public metadata for Metrics dashboard and line-chart.
+  In-app browser access timed out and native screenshots were blank; no pixel-identical
+  reference match is claimed. No gated source was accessed or new dependency added.
+- `pnpm --filter @dexera/web test`: 49 passed, including three new tests for adjacent-window
+  accounting, independent drawdown peaks, missing history and boundary-date trade results.
+- `pnpm check`: passed, including formatting, architecture/docs/contracts, types, all unit
+  suites and Rust lint. The final responsive type refinement also passed Biome and a rebuilt
+  Next production bundle.
+- `pnpm --filter @dexera/web build`: passed.
+- Initial targeted browser run: 13 passed, one failed on a 390px comparison resize. The
+  diagnostic rerun reproduced a 595px document width caused by the screen-reader table's
+  minimum intrinsic width, despite its one-pixel CSS width. Artifacts:
+  `.artifacts/e2e-2026-10-10T21-29-03.686Z-30842/` and
+  `.artifacts/e2e-2026-10-10T21-30-25.994Z-31290/`.
+- Fixed the chart table's containing wrapper rather than hiding document overflow. The native
+  table retains its semantics and rows for assistive technology. Both tooltip dates wrap
+  within the existing tooltip on phones. The scroll test now enables comparison too.
+- Final `pnpm smoke tests/e2e/portfolio.spec.ts tests/e2e/portfolio-scroll.spec.ts --workers=2`:
+  all 14 passed on desktop and reduced-motion phone. Tests verify complete/incomplete prior
+  windows, comparison values and units, keyboard tabs/chart, contained tab values at 390,
+  768, 1024, 1280 and 1440px, and the existing load/failure/empty/scroll paths. Artifacts:
+  `.artifacts/e2e-2026-10-10T21-33-21.221Z-32810/`.
+- Visually inspected final dark desktop and light phone comparison screenshots, the overview
+  and the desktop scroll endpoint. Arc token, copy, focus and responsive checks passed.
+- Restarted the owned production preview on `127.0.0.1:22847` with its existing local D1
+  directory. Health, existing test-account password sign-in and authenticated Portfolio return
+  200; the Portfolio heading is present with no auth redirect. Final docs and diff checks pass.

@@ -28,8 +28,20 @@ switches between Equity, Realized, Unrealized and Drawdown without replacing the
 trade statistics. All four charts use the selected period and support keyboard date selection.
 Realized P&L starts at zero at the period boundary and accumulates closed results after fees;
 unrealized P&L shows each daily snapshot's open marked result. Dollar axes and tooltips remain
-separate from drawdown percentages. The headline shows period change for Equity and the last
-observation for the other measures.
+separate from drawdown percentages. The Performance panel adapts Arc's public Metrics dashboard
+preview: four value tabs, a sliding underline and one chart with an optional comparison.
+The Equity tab shows current equity with its period change underneath; Realized shows period
+net results, Unrealized the current open result, and Drawdown the latest and maximum drop.
+Below a 640px panel width, the tabs form a two-by-two grid; below 460px, the plot is 168px tall.
+The three overview cards remain static, and the other analytics keep their existing layout.
+
+Compare overlays the immediately preceding complete 7- or 30-day window as a dashed line,
+aligned by elapsed day. Both dates appear in the chart readout and both ranges in its legend.
+Equity compares absolute account values; Unrealized compares daily open marked results.
+Each period's Realized curve starts at zero and each Drawdown curve starts from its own peak.
+The boundary observation is shared, but a trade closing on it belongs only to the previous
+period. Compare is disabled for all history or fewer than two full windows, with a short
+explanation. No missing prior values are filled with zero.
 
 The P&L waterfall shows gross profits, gross losses, fees and net realized P&L for the selected
 period. Selecting a bar lists its trades, ordered by absolute contribution; each opens the

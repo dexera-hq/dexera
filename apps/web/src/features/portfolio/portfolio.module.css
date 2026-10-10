@@ -17,7 +17,6 @@
 }
 .page > *,
 .section > *,
-.chartPanel > *,
 .performance > * {
   min-width: 0;
 }
@@ -74,46 +73,9 @@
   grid-template-columns: minmax(0, 2.25fr) minmax(240px, 1fr);
   gap: var(--space-4);
 }
-.chartPanel {
-  padding: var(--space-6);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-}
-.chartPanel {
-  display: grid;
-  gap: var(--space-4);
-}
-.page .change {
-  color: var(--foreground);
-  font-size: var(--text-2xl);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.change span {
-  margin-left: var(--space-2);
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  font-weight: 400;
-  white-space: nowrap;
-}
-.drawdown {
-  display: flex;
-  gap: var(--space-6);
-  flex-wrap: wrap;
-  border-top: 1px solid var(--border-subtle);
-  padding-top: var(--space-4);
-  margin: 0;
-}
-.drawdown dt,
 .detailList dt {
   font-size: var(--text-sm);
   color: var(--text-secondary);
-}
-.drawdown dd {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-base);
-  font-variant-numeric: tabular-nums;
 }
 .page .caption {
   color: var(--text-muted);
@@ -248,9 +210,6 @@
   }
   .performance {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .chartPanel {
-    padding: var(--space-4);
   }
   .search {
     max-width: none;

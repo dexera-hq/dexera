@@ -18,15 +18,15 @@ test("portfolio keeps KPIs static and combines performance metrics with trade an
   await expect(metrics.getByRole("button")).toHaveCount(0);
   await expect(metrics.getByRole("link")).toHaveCount(0);
   const performance = page.getByRole("region", { name: "Performance", exact: true });
-  const chartMetric = performance.getByRole("group", { name: "Chart metric" });
-  await expect(chartMetric.getByRole("button")).toHaveCount(4);
+  const chartMetric = performance.getByRole("tablist", { name: "Chart metric" });
+  await expect(chartMetric.getByRole("tab")).toHaveCount(4);
   for (const [metric, chartName, endingValue] of [
     ["Equity", "Portfolio equity", /Equity \$28,653\.32/],
     ["Realized", "Portfolio realized p&l", /Realized P&L \$1,564\.85/],
     ["Unrealized", "Portfolio unrealized p&l", /Unrealized P&L \$1,038\.00/],
     ["Drawdown", "Portfolio drawdown", /Drawdown -?[\d.]+%/],
   ] as const) {
-    await chartMetric.getByRole("button", { name: metric, exact: true }).click();
+    await chartMetric.getByRole("tab", { name: metric, exact: true }).click();
     const chart = performance.getByRole("figure", { name: chartName, exact: true });
     await chart.getByRole("slider").focus();
     await page.keyboard.press("End");
@@ -37,11 +37,12 @@ test("portfolio keeps KPIs static and combines performance metrics with trade an
       page.getByRole("heading", { name: "Closed trade stats", exact: true }),
     ).toBeVisible();
   }
-  await chartMetric.getByRole("button", { name: "Drawdown", exact: true }).focus();
+  await chartMetric.getByRole("tab", { name: "Drawdown", exact: true }).focus();
   await page.keyboard.press("ArrowLeft");
-  await expect(
-    chartMetric.getByRole("button", { name: "Unrealized", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await expect(chartMetric.getByRole("tab", { name: "Unrealized", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await page.keyboard.press("ArrowLeft");
   const realized = performance.getByRole("figure", { name: "Portfolio realized p&l" });
   await realized.getByRole("slider").focus();
@@ -143,6 +144,119 @@ test("portfolio keeps KPIs static and combines performance metrics with trade an
   });
 });
 
+test("Performance compares equal periods and explains unavailable history", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "pcompare");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/dashboard/portfolio");
+  const performance = page.getByRole("region", { name: "Performance", exact: true });
+  const metrics = performance.getByRole("tablist", { name: "Chart metric" });
+  const compare = performance.getByRole("checkbox", { name: "Compare", exact: true });
+  await metrics.getByRole("tab", { name: "Realized", exact: true }).click();
+  await compare.check();
+  const realized = performance.getByRole("figure", { name: "Portfolio realized p&l" });
+  await expect(realized.getByRole("columnheader")).toHaveCount(3);
+  await realized.getByRole("slider").focus();
+  await page.keyboard.press("Home");
+  await expect(realized.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /Sep 11.*Previous: Aug 12.*Realized P&L \$0\.00.*Previous period \$0\.00/,
+  );
+  await page.keyboard.press("End");
+  await expect(realized.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /Oct 11.*Previous: Sep 11.*Realized P&L \$1,564\.85.*Previous period \$1,066\.47/,
+  );
+  await page.getByRole("button", { name: "7 days", exact: true }).click();
+  await realized.getByRole("slider").focus();
+  await page.keyboard.press("Home");
+  await expect(realized.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /Oct 4.*Previous: Sep 27.*Realized P&L \$0\.00.*Previous period \$0\.00/,
+  );
+  await expect(realized.getByRole("row")).toHaveCount(9);
+  await page.getByRole("button", { name: "All time", exact: true }).click();
+  await expect(compare).toBeDisabled();
+  await expect(compare).not.toBeChecked();
+  await expect(performance.getByText("No previous period", { exact: true })).toBeVisible();
+  await expect(realized.getByRole("columnheader")).toHaveCount(2);
+  await page.getByRole("button", { name: "30 days", exact: true }).click();
+  await expect(compare).toBeChecked();
+  for (const [metric, chartName, value] of [
+    ["Equity", "equity", /Previous period \$25,895\.49/],
+    ["Unrealized", "unrealized p&l", /Previous period -?\$[\d,.]+/],
+    ["Drawdown", "drawdown", /Previous period -?[\d.]+%/],
+  ] as const) {
+    await metrics.getByRole("tab", { name: metric, exact: true }).click();
+    const chart = performance.getByRole("figure", { name: `Portfolio ${chartName}`, exact: true });
+    await chart.getByRole("slider").focus();
+    await page.keyboard.press("End");
+    await expect(chart.getByRole("slider")).toHaveAttribute("aria-valuetext", value);
+  }
+  await metrics.getByRole("tab", { name: "Equity", exact: true }).click();
+  for (const width of [390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 1100 });
+    expect(await fitsViewport(page), `Comparison fits ${width}px`).toBe(true);
+    await expect
+      .poll(() =>
+        metrics.evaluate((list) => {
+          const panel = list.closest("section")!;
+          const tabs = [...list.querySelectorAll('[role="tab"]')];
+          const columns = panel.clientWidth < 640 ? 2 : 4;
+          return tabs.every((tab, index) => {
+            const rect = tab.getBoundingClientRect();
+            const bounds = panel.getBoundingClientRect();
+            const padding = getComputedStyle(tab);
+            const summary = document.getElementById(tab.getAttribute("aria-describedby")!)!;
+            return (
+              rect.left >= bounds.left &&
+              rect.right <= bounds.right &&
+              [...summary.children].every((child) => {
+                const childBounds = child.getBoundingClientRect();
+                return (
+                  childBounds.left >= rect.left + Number.parseFloat(padding.paddingLeft) &&
+                  childBounds.right <= rect.right - Number.parseFloat(padding.paddingRight)
+                );
+              }) &&
+              (index < columns || rect.top > tabs[0]!.getBoundingClientRect().top)
+            );
+          });
+        }),
+      )
+      .toBe(true);
+  }
+  await page.setViewportSize({
+    width: testInfo.project.name.startsWith("mobile") ? 390 : 1440,
+    height: 1100,
+  });
+  await performance.getByRole("heading", { name: "Performance", exact: true }).click();
+  await performance.scrollIntoViewIfNeeded();
+  await testInfo.attach("performance-comparison-dark", {
+    body: await performance.screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+    document.documentElement.dataset.accent = "blue";
+  });
+  await testInfo.attach("performance-comparison-light", {
+    body: await performance.screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+  await compare.uncheck();
+  await expect(performance.getByRole("columnheader")).toHaveCount(2);
+
+  // Fewer than two full windows also disables comparison, even with a fixed period selected.
+  await page.route(source, (route) =>
+    route.fulfill({ json: { ...fixture, points: fixture.points.slice(0, 10), trades: [] } }),
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "7 days", exact: true }).click();
+  await expect(compare).toBeDisabled();
+});
+
 test("portfolio periods, history filters, sorting and trade details agree on desktop and phone", async ({
   page,
   baseURL,
@@ -171,16 +285,16 @@ test("portfolio periods, history filters, sorting and trade details agree on des
   );
   await expect(history.getByRole("row")).toHaveCount(19);
   await page
-    .getByRole("group", { name: "Chart metric" })
-    .getByRole("button", { name: "Drawdown" })
+    .getByRole("tablist", { name: "Chart metric" })
+    .getByRole("tab", { name: "Drawdown" })
     .click();
   const chart = page.getByRole("figure", { name: "Portfolio drawdown" });
   await chart.getByRole("slider").focus();
   await page.keyboard.press("End");
   await expect(chart.getByRole("slider")).toHaveAttribute("aria-valuetext", /Oct 11.*%/);
   await page
-    .getByRole("group", { name: "Chart metric" })
-    .getByRole("button", { name: "Equity", exact: true })
+    .getByRole("tablist", { name: "Chart metric" })
+    .getByRole("tab", { name: "Equity", exact: true })
     .click();
 
   await page.getByRole("searchbox", { name: "Search trades" }).fill("BTC");

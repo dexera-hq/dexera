@@ -6,13 +6,11 @@ import { Button } from "@/components/arc/button/button";
 import { Drawer, DrawerContent, useDrawerItem } from "@/components/arc/drawer/drawer";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Input } from "@/components/arc/input/input";
-import { LineChart } from "@/components/arc/line-chart/line-chart";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Skeleton } from "@/components/arc/skeleton/skeleton";
 import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
 import { MetricOverview } from "./metric-overview";
 import {
-  compactMoney,
   type DemoPortfolio,
   type DemoTrade,
   dayLabel,
@@ -22,13 +20,14 @@ import {
   netPnl,
   type Outcome,
   type Period,
-  percent,
   portfolioView,
   quantity,
   type Side,
   signedMoney,
   tradeFees,
 } from "./model";
+import { previousPerformance } from "./performance";
+import { PerformanceChart } from "./performance-chart";
 import styles from "./portfolio.module.css";
 import { loadPortfolioDemo } from "./source";
 import { AssetPerformance, Exposure, PnlBreakdown, TradeStatistics } from "./trade-analytics";
@@ -48,13 +47,6 @@ const OUTCOMES = [
   { value: "wins", label: "Wins" },
   { value: "losses", label: "Losses" },
 ];
-const CHARTS = [
-  { value: "equity", label: "Equity" },
-  { value: "realized", label: "Realized" },
-  { value: "unrealized", label: "Unrealized" },
-  { value: "drawdown", label: "Drawdown" },
-];
-type ChartMetric = "equity" | "realized" | "unrealized" | "drawdown";
 type SourceState =
   | { status: "loading" }
   | { status: "error" }
@@ -131,7 +123,6 @@ function PortfolioLoading() {
 
 function PortfolioData({ data }: { data: DemoPortfolio }) {
   const [period, setPeriod] = useState<Period>("30d");
-  const [chart, setChart] = useState<ChartMetric>("equity");
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [side, setSide] = useState<"all" | Side>("all");
@@ -140,6 +131,7 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
   const trigger = useRef<HTMLButtonElement | null>(null);
   const detail = useDrawerItem(selected);
   const view = useMemo(() => portfolioView(data, period)!, [data, period]);
+  const previous = useMemo(() => previousPerformance(data, period), [data, period]);
   const filtered = filterTrades(view.closed, query, side, outcome);
   const activeFilters = Boolean(query || side !== "all" || outcome !== "all");
   const clearFilters = () => {
@@ -147,34 +139,6 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
     setSide("all");
     setOutcome("all");
   };
-  const drawdown = chart === "drawdown";
-  const chartLabel = {
-    equity: "Equity",
-    realized: "Realized P&L",
-    unrealized: "Unrealized P&L",
-    drawdown: "Drawdown",
-  }[chart];
-  const chartValue = {
-    equity: signedMoney(view.changeCents),
-    realized: signedMoney(view.realizedCents),
-    unrealized: signedMoney(view.current.unrealizedCents),
-    drawdown: percent(view.curve.at(-1)!.drawdownPct),
-  }[chart];
-  const chartData = useMemo(
-    () =>
-      view.curve.map((point) => ({
-        key: point.date,
-        label: `${dayLabel(point.date)}, 2026 · UTC`,
-        axisLabel: dayLabel(point.date),
-        values: {
-          equity: point.equityCents,
-          realized: point.realizedCents - view.start.realizedCents,
-          unrealized: point.unrealizedCents,
-          drawdown: point.drawdownPct,
-        },
-      })),
-    [view],
-  );
   const range = `${dayLabel(view.start.date)} to ${dayLabel(view.current.date)}, 2026`;
   return (
     <>
@@ -195,54 +159,7 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
       </p>
       <MetricOverview view={view} />
       <div className={styles.performance}>
-        <section className={styles.chartPanel} aria-labelledby="performance-heading">
-          <div className={styles.sectionHeader}>
-            <h2 id="performance-heading">Performance</h2>
-            <SegmentedControl
-              options={CHARTS}
-              value={chart}
-              onValueChange={(value) => setChart(value as ChartMetric)}
-              label="Chart metric"
-            />
-          </div>
-          <p className={styles.change} data-testid="period-change">
-            {chartValue}{" "}
-            {chart === "equity" && (
-              <span>
-                {view.changePct > 0 ? "+" : ""}
-                {percent(view.changePct)}
-              </span>
-            )}
-          </p>
-          <LineChart
-            data={chartData}
-            series={[
-              {
-                key: chart,
-                label: chartLabel,
-                color: "var(--foreground)",
-                area: true,
-              },
-            ]}
-            label={`Portfolio ${chartLabel.toLowerCase()}`}
-            height={240}
-            includeZero={chart !== "equity"}
-            curve="linear"
-            legend={false}
-            formatValue={drawdown ? percent : money}
-            formatTick={drawdown ? (value) => `${value.toFixed(1)}%` : compactMoney}
-          />
-          <dl className={styles.drawdown}>
-            <div>
-              <dt>Current drawdown</dt>
-              <dd>{percent(view.curve.at(-1)!.drawdownPct)}</dd>
-            </div>
-            <div>
-              <dt>Max drawdown</dt>
-              <dd>{percent(view.maxDrawdownPct)}</dd>
-            </div>
-          </dl>
-        </section>
+        <PerformanceChart view={view} previous={previous} />
         <TradeStatistics view={view} />
       </div>
       <PnlBreakdown

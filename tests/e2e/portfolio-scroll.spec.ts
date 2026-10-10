@@ -40,6 +40,7 @@ test("portfolio scrolling stops at its last section after resizing, changing per
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/dashboard/portfolio");
   await expect(page.getByRole("table", { name: "Closed trades" })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Compare", exact: true }).check();
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const period of ["All time", "7 days", "30 days"]) {

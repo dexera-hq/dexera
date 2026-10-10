@@ -93,6 +93,9 @@ empty state and button. Adaptations to the new items:
   series and linear interpolation so the line never suggests an unobserved rounded peak.
   `includeZero` defaults to true; equity opts out to show its observed range. The chart clips
   gliding/hidden tooltips so a viewport resize cannot enlarge the page.
+  Its screen-reader table sits in a clipped one-pixel wrapper anchored to the figure, retaining
+  native table semantics without allowing the table's intrinsic width to enlarge the page.
+  Comparison tooltip dates wrap inside the existing tooltip width on phones.
 - `sortable-data-table` imports the existing Hugeicons mapping. Its mobile sorting targets
   are at least 44px and wrapped record fields have readable spacing. Column renderers add
   mobile labels for prices, size and fees. The CLI's `lucide-react` dependency was removed.
@@ -110,7 +113,16 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
 - [KPI drilldown](https://uiarc.dev/components/blocks/kpi-drilldown): three monetary cards
   initially expanded into charts and asset/side tables. The owner's follow-up removes that
   redundant drilldown: free metric-card and sparkline now stay non-interactive; line-chart
-  and segmented-control combine Equity, Realized, Unrealized and Drawdown in Performance.
+  combines Equity, Realized, Unrealized and Drawdown in Performance.
+- [Metrics dashboard](https://uiarc.dev/components/blocks/metrics-dashboard): the Performance
+  panel adopts the four value tabs, gliding underline, single chart and Compare checkbox.
+  The installed free animated-counter, checkbox, line-chart and motion tokens provide the
+  primitives. Feature-owned Radix tabs use the already-installed dependency to reproduce the
+  underline/grid layout without overriding Arc tabs' pill-control internals. Container queries
+  switch to two columns below 640px; a ResizeObserver reduces chart height below 460px.
+  Period selection stays in the shared overview control. Web-traffic lists and the preview's
+  simulated Export action are omitted from this trading chart. Compare uses actual prior
+  fixture observations and is disabled when a full previous period is unavailable.
 - [MRR waterfall](https://uiarc.dev/components/blocks/mrr-waterfall): a four-movement P&L bridge
   with floating bars, period transitions, roving keyboard selection and contributing trades.
   SVG geometry belongs to Portfolio; the totals come from its ledger projection.
@@ -124,6 +136,9 @@ requested blocks was reviewed. No gated Pro source was read or copied. Forecast,
 journey and connected-scatter patterns were omitted because the daily trade fixture does not
 support a useful corresponding question. The in-app browser timed out and native screenshots
 were blank; reference interaction verification used the accessibility tree.
+The Metrics dashboard follow-up also exercised metric tabs, Compare, the 7-day range and
+the mobile preview through native Chrome. Arc MCP confirmed the Pro item remains gated and
+the installed line-chart is a suitable free primitive; no new registry item was needed.
 
 - `blocks/login-centered`: `onRequestCode`, `onVerifyCode` and `onSignOut` connect the email
   code steps to the real API (the upstream simulation remains when they are omitted);

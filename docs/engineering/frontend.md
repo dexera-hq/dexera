@@ -99,8 +99,11 @@ Its versioned public fixture, bounded loader, demo arithmetic, period controls, 
 filters and trade drawer are described in [Portfolio demonstration](../product/portfolio-demo.md).
 Arc's line chart, metric cards and sortable tables provide responsive, keyboard-accessible
 data views. `metric-overview.tsx` contains three non-interactive summaries using the free Arc
-sparkline. Performance selects equity, cumulative realized P&L, daily unrealized P&L or
-drawdown through one segmented control. `trade-analytics.tsx` composes the P&L waterfall, synchronized asset charts,
+sparkline. `performance-chart.tsx` selects equity, cumulative realized P&L, daily unrealized P&L
+or drawdown through four value tabs in the Metrics dashboard layout. It composes Arc's counter,
+checkbox and line chart with feature-owned Radix tabs on the installed dependency.
+`performance.ts` projects a complete preceding window for comparison, with independent realized
+baselines and drawdown peaks. `trade-analytics.tsx` composes the P&L waterfall, synchronized asset charts,
 closed-trade statistics and current notional exposure. `analytics.ts` keeps their presentation
 calculations pure, sharing the existing period boundary and trade fee conventions.
 Failure, loading and empty states use Arc and are tested through fixture responses.
