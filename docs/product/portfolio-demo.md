@@ -5,7 +5,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 ## Screen and source
 
 `/dashboard/portfolio` requires an account and appears beside Terminal in the dashboard.
-It shows a fictional USD perpetual portfolio, labeled Demo data, fixed at 00:00 UTC on
+It shows a fictional USD perpetual portfolio, fixed at 00:00 UTC on
 October 11, 2026. Its 61 daily observations start on August 12. There are 18 closed trades
 and three open positions. No wallet, DEX or real balances are connected.
 
@@ -19,6 +19,7 @@ dates, size, gross result, fees and net result; closing it returns keyboard focu
 The screen keeps labels, dates, counts and fee context concise. Calculation explanations and
 demo methodology live in this document, without a page footer or educational captions. Trade
 notes appear only when populated; the fixture has no placeholder notes.
+The owner's requested presentation omits the Demo data badge and trade-detail label.
 
 ## Calculation conventions (demo version 1)
 

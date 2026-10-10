@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
-import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { Drawer, DrawerContent, useDrawerItem } from "@/components/arc/drawer/drawer";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
@@ -79,12 +78,11 @@ export function Portfolio() {
     <main className={styles.page}>
       <header className={styles.titleRow}>
         <h1>Portfolio</h1>
-        <Badge>Demo data</Badge>
       </header>
       {source.status === "loading" ? (
         <PortfolioLoading />
       ) : source.status === "error" ? (
-        <Alert tone="warning" title="Demo data is unavailable">
+        <Alert tone="warning" title="Portfolio unavailable">
           <Button variant="secondary" onClick={retry}>
             Retry loading
           </Button>
@@ -505,7 +503,7 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
         <DrawerContent
           className={styles.tradeDrawer}
           title={detail ? `${detail.asset} ${detail.side} trade` : "Trade detail"}
-          description={detail ? `${detail.id} · Demo data · USD perpetual` : undefined}
+          description={detail ? `${detail.id} · USD perpetual` : undefined}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             trigger.current?.focus();

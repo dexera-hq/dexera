@@ -80,7 +80,7 @@ Portfolio added these free Arc items on 2026-10-11 using
 | `line-chart`          | `a72f88f0719d76ff`                   | Equity and drawdown         |
 | `sortable-data-table` | `23e37213b102763f`                   | Positions and closed trades |
 
-Portfolio also composes the existing badge, segmented control, input, drawer, alert, skeleton,
+Portfolio also composes the existing segmented control, input, drawer, alert, skeleton,
 empty state and button. Adaptations to the new items:
 
 - `metric-card` forwards optional `prefix` and `decimals` to the counter for exact USD cents.

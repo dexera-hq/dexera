@@ -15,7 +15,6 @@ test("portfolio periods, history filters, sorting and trade details agree on des
     await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/dashboard/portfolio");
   await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
-  await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Open positions" }).getByRole("row")).toHaveCount(4);
   const history = page.getByRole("table", { name: "Closed trades" });
   await expect(history.getByRole("row")).toHaveCount(12);
@@ -72,7 +71,7 @@ test("portfolio periods, history filters, sorting and trade details agree on des
   await page.keyboard.press("Enter");
   const detail = page.getByRole("dialog", { name: "BTC short trade" });
   await expect(detail).toBeVisible();
-  await expect(detail.getByText("DEMO-016 · Demo data · USD perpetual")).toBeVisible();
+  await expect(detail.getByText("DEMO-016 · USD perpetual")).toBeVisible();
   await expect(detail.getByText("Entry fee", { exact: true })).toBeVisible();
   await expect(detail.getByText("Exit fee", { exact: true })).toBeVisible();
   await expect(detail.getByText("-$214.42", { exact: true })).toHaveCount(2);
@@ -167,9 +166,9 @@ test("portfolio loading, unavailable source, malformed source and retry are usab
     "true",
   );
   release();
-  await expect(page.getByText("Demo data is unavailable")).toBeVisible();
+  await expect(page.getByText("Portfolio unavailable")).toBeVisible();
   await page.getByRole("button", { name: "Retry loading" }).click();
-  await expect(page.getByText("Demo data is unavailable")).toBeVisible();
+  await expect(page.getByText("Portfolio unavailable")).toBeVisible();
   await page.getByRole("button", { name: "Retry loading" }).click();
   await expect(page.getByRole("table", { name: "Closed trades" })).toBeVisible();
   expect(attempts).toBe(3);

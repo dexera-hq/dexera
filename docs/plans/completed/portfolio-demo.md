@@ -17,7 +17,7 @@ The shared checkout is used for concurrent Terminal work. This change lives in t
 ## Observable acceptance criteria
 
 - Portfolio is reachable from the existing desktop and phone navigation and requires sign in.
-- The demonstration label and fixed valuation date are visible. USD equity, realized and
+- The fixed valuation date is visible. USD equity, realized and
   unrealized P&L agree with positions, closed trades, fees and every daily chart observation.
 - Period changes update performance, equity/drawdown and trade statistics together. Current
   positions and current equity retain their snapshot meaning.
@@ -138,3 +138,13 @@ passed all eight desktop/mobile cases, including error/retry, empty states and p
 `.artifacts/e2e-2026-10-10T18-57-20.945Z-468/`. No new tests were added for this copy-only change.
 The Arc review and screenshots confirm concise copy, retained labels/focus/states and no page
 overflow at the four covered widths. The local preview was restarted on the same ports and D1.
+
+## Presentation labels (2026-10-11)
+
+At the owner's request, removed the Demo data badge and the same phrase from trade details;
+the load failure now says Portfolio unavailable. The fictional source and its calculations
+remain documented above. Updated existing browser assertions to match the requested labels.
+
+Biome, documentation links, diff whitespace checks and the web production build (including
+TypeScript) passed. All eight Portfolio browser scenarios passed:
+`.artifacts/e2e-2026-10-10T19-20-57.894Z-1912/`. Refreshed the local preview with the new build.
