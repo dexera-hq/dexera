@@ -1,4 +1,12 @@
-import { API_ERRORS, isRoomId, REACTIONS, type Reaction, type RoomId } from "@dexera/api-client";
+import {
+  API_ERRORS,
+  isRoomId,
+  type MessageId,
+  REACTIONS,
+  type Reaction,
+  type RoomId,
+} from "@dexera/api-client";
+import { serialParam } from "./request";
 import { failureResponse } from "./responses";
 
 /** The `[room]` segment of a chat route. */
@@ -21,10 +29,8 @@ export type MessageContext = { params: Promise<{ room: string; message: string }
 
 /** The message a route names: a positive id, or undefined for anything else, which names no
  *  message, as the API answers. */
-export async function messageParam({ params }: MessageContext): Promise<number | undefined> {
-  const { message } = await params;
-  const id = Number(message);
-  return /^[1-9][0-9]*$/.test(message) && Number.isSafeInteger(id) ? id : undefined;
+export async function messageParam({ params }: MessageContext): Promise<MessageId | undefined> {
+  return serialParam((await params).message);
 }
 
 /** The API's answer for a message that does not exist, for a segment that names none. */

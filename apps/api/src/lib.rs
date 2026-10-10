@@ -2,6 +2,7 @@
 //! storage, email delivery, time and providers (market data, assistant) enter through traits
 //! so the router stays platform-neutral.
 
+pub mod alerts;
 pub mod assistant;
 pub mod auth;
 pub mod avatar;
@@ -13,8 +14,9 @@ mod health;
 pub mod mail;
 pub mod market;
 pub mod mock;
+pub mod notifications;
 mod schema;
-mod sse;
+pub mod sse;
 pub mod store;
 pub mod telemetry;
 #[cfg(target_arch = "wasm32")]
@@ -38,8 +40,9 @@ use utoipa_axum::{
 };
 
 use crate::{
-    assistant::Assistant, avatar::store::PictureStore, chat::ChatServices, clock::Clock,
-    config::AuthSecret, mail::Mailer, market::MarketData, store::AuthStore,
+    alerts::AlertServices, assistant::Assistant, avatar::store::PictureStore, chat::ChatServices,
+    clock::Clock, config::AuthSecret, mail::Mailer, market::MarketData,
+    notifications::store::NotificationStore, store::AuthStore,
 };
 
 /// Adapters that auth routes need. Absent services make auth and readiness report unavailable.
@@ -58,6 +61,8 @@ pub struct AppState {
     market: Option<Arc<dyn MarketData>>,
     assistant: Option<Arc<dyn Assistant>>,
     chat: Option<Arc<ChatServices>>,
+    alerts: Option<Arc<AlertServices>>,
+    notifications: Option<Arc<dyn NotificationStore>>,
     pictures: Option<Arc<dyn PictureStore>>,
 }
 
@@ -95,6 +100,20 @@ impl AppState {
         self
     }
 
+    /// Alerts evaluate against market data, so their streams also need `with_market`.
+    #[must_use]
+    pub fn with_alerts(mut self, alerts: impl Into<Arc<AlertServices>>) -> Self {
+        self.alerts = Some(alerts.into());
+        self
+    }
+
+    /// The notification center reads what alerts and chat write, so it shares their storage.
+    #[must_use]
+    pub fn with_notifications(mut self, notifications: Arc<dyn NotificationStore>) -> Self {
+        self.notifications = Some(notifications);
+        self
+    }
+
     /// Profile pictures need accounts, so they also need `with_services`.
     #[must_use]
     pub fn with_pictures(mut self, pictures: Arc<dyn PictureStore>) -> Self {
@@ -122,6 +141,18 @@ impl AppState {
 
     fn chat(&self) -> Result<&ChatServices, error::ApiError> {
         self.chat.as_deref().ok_or(error::ApiError::ChatUnavailable)
+    }
+
+    fn alerts(&self) -> Result<&AlertServices, error::ApiError> {
+        self.alerts
+            .as_deref()
+            .ok_or(error::ApiError::AlertsUnavailable)
+    }
+
+    fn notifications(&self) -> Result<&Arc<dyn NotificationStore>, error::ApiError> {
+        self.notifications
+            .as_ref()
+            .ok_or(error::ApiError::NotificationsUnavailable)
     }
 
     fn pictures(&self) -> Result<&Arc<dyn PictureStore>, error::ApiError> {
@@ -192,6 +223,19 @@ api!(
     chat::start_typing,
     chat::stop_typing,
     chat::room_stream,
+    alerts::list_alerts,
+    alerts::create_alert,
+    alerts::edit_alert,
+    alerts::restart_alert,
+    alerts::restart_alerts,
+    alerts::delete_alert,
+    alerts::delete_alerts,
+    alerts::alert_stream,
+    notifications::list_notifications,
+    notifications::mark_notifications,
+    notifications::clear_notifications,
+    notifications::mark_notification,
+    notifications::delete_notification,
 );
 
 pub fn router(state: AppState) -> Router {
@@ -206,7 +250,7 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, market data, the contextual assistant and chat rooms between people. Market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented."
     ),
     modifiers(&SessionSecurity),
     tags(
@@ -215,7 +259,9 @@ pub fn router(state: AppState) -> Router {
         (name = "account", description = "Profile pictures"),
         (name = "market", description = "Instruments, candle history and live updates"),
         (name = "assistant", description = "Contextual answers that cite their evidence"),
-        (name = "chat", description = "Public and private rooms where people chat")
+        (name = "chat", description = "Public and private rooms where people chat"),
+        (name = "alerts", description = "Alerts on market values, and the stream that evaluates them and sends new notifications"),
+        (name = "notifications", description = "Alerts that triggered and chat messages that mention the person")
     )
 )]
 struct ApiDoc;
@@ -255,6 +301,14 @@ fn client_constants() -> Value {
             "room_message_chars": chat::MAX_MESSAGE_CHARS,
             "room_message_body_bytes": chat::MESSAGE_BODY_LIMIT_BYTES,
             "room_typing_seconds": chat::TYPING_TTL.as_secs(),
+            "alerts": alerts::MAX_ALERTS,
+            "alert_message_chars": alerts::MAX_MESSAGE_CHARS,
+            "alert_expiry_days": alerts::MAX_EXPIRY.as_secs() / clock::DAY.as_secs(),
+            "alert_refire_seconds": alerts::REFIRE_INTERVAL.as_secs(),
+            // Whole numbers, exported as integers so the document reads back the same.
+            "alert_level_max": alerts::MAX_LEVEL as u64,
+            "alert_change_min": *alerts::CHANGE_LEVELS.start() as i64,
+            "alert_change_max": *alerts::CHANGE_LEVELS.end() as i64,
             "avatar_bytes": avatar::MAX_AVATAR_BYTES,
             "avatar_body_bytes": avatar::AVATAR_BODY_LIMIT_BYTES,
             "username_min_chars": auth::credentials::Username::MIN_CHARS,

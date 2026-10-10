@@ -7,7 +7,6 @@ import {
   mentionCandidates,
   mergeMessages,
   messageError,
-  messageText,
   RUN_GAP_MS,
   restoreMessage,
   startsRun,
@@ -18,6 +17,7 @@ import {
   withReaction,
   withRoom,
 } from "../src/features/terminal/rooms";
+import { cleanText } from "../src/lib/text";
 
 const message = (id: number, body = `message ${id}`, revision = id): RoomMessage => ({
   id,
@@ -141,8 +141,8 @@ test("sent and edited text is checked as the API checks a message", () => {
   // Emoji count once each, as the API counts them, so a full message of them still fits.
   assert.equal(messageError("😀".repeat(max)), null);
   // Text is trimmed as the API stores it, and a lone surrogate, which its parser rejects, replaced.
-  assert.equal(messageText("  gm \n"), "gm");
-  assert.equal(messageText("a\ud800b"), "a\ufffdb");
+  assert.equal(cleanText("  gm \n"), "gm");
+  assert.equal(cleanText("a\ud800b"), "a\ufffdb");
 });
 
 test("a failed guess is taken back unless the server sent a newer copy", () => {

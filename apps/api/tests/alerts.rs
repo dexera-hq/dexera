@@ -1,0 +1,1245 @@
+mod support;
+
+use std::time::Duration;
+
+use axum::{body::Body, http::Request};
+use dexera_api::{
+    alerts::{
+        AlertSide, MAX_ALERTS, MAX_MESSAGE_CHARS, REFIRE_INTERVAL,
+        store::{AlertRecord, AlertStore, Restart},
+    },
+    auth::credentials::EmailAddress,
+    clock::Clock,
+    store::{AccountId, AuthStore, Revision},
+};
+use serde_json::{Value, json};
+use support::{START, ScriptedMarket, TestApp, events};
+
+const ALERTS: &str = "/v1/alerts";
+const RESTART: &str = "/v1/alerts/restart";
+const DELETE: &str = "/v1/alerts/delete";
+const NOTIFICATIONS: &str = "/v1/notifications";
+const CLEAR: &str = "/v1/notifications/clear";
+
+/// Every notification of `kinds` marked read.
+fn all_read(kinds: &[&str]) -> Option<Value> {
+    Some(json!({ "read": true, "kinds": kinds }))
+}
+
+fn of_kinds(kinds: &[&str]) -> Option<Value> {
+    Some(json!({ "kinds": kinds }))
+}
+
+fn at(seconds: u64) -> Duration {
+    Duration::from_secs(seconds)
+}
+
+fn crossing_up(level: f64) -> Value {
+    json!({
+        "instrument": ScriptedMarket::INSTRUMENT,
+        "metric": "price",
+        "condition": "crossing_up",
+        "level": level,
+        "frequency": "once",
+    })
+}
+
+fn with(mut request: Value, field: &str, value: Value) -> Value {
+    request[field] = value;
+    request
+}
+
+struct Person<'a> {
+    app: &'a TestApp,
+    token: String,
+}
+
+impl<'a> Person<'a> {
+    async fn new(app: &'a TestApp, email: &str) -> Self {
+        Self {
+            app,
+            token: app.sign_up(email).await,
+        }
+    }
+
+    async fn send(&self, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
+        self.app
+            .authorized_json(method, path, &self.token, body)
+            .await
+    }
+
+    async fn create(&self, request: Value) -> (u16, Value) {
+        self.send("POST", ALERTS, Some(request)).await
+    }
+
+    async fn created(&self, request: Value) -> String {
+        let (status, alert) = self.create(request).await;
+        assert_eq!(status, 201, "{alert}");
+        alert["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn alerts(&self) -> Vec<Value> {
+        let (status, body) = self.send("GET", ALERTS, None).await;
+        assert_eq!(status, 200, "{body}");
+        body["alerts"].as_array().unwrap().clone()
+    }
+
+    async fn notifications(&self) -> Value {
+        let (status, body) = self.send("GET", NOTIFICATIONS, None).await;
+        assert_eq!(status, 200, "{body}");
+        body
+    }
+
+    /// Runs the alert stream to its end (the stepping timer makes it instant) and returns its
+    /// events, heartbeats left out.
+    /// The stream after notification `after`, or from the start for 0.
+    async fn stream(&self, after: i64) -> Vec<Value> {
+        let query = if after == 0 {
+            String::new()
+        } else {
+            format!("?after={after}")
+        };
+        let response = self
+            .app
+            .send(
+                Request::get(format!("{ALERTS}/stream{query}"))
+                    .header("authorization", format!("Bearer {}", self.token))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(response.status(), 200);
+        let (retry, events) = events(response, usize::MAX).await;
+        assert_eq!(retry, Some(2000));
+        events
+            .into_iter()
+            .filter(|event| event["type"] != "heartbeat")
+            .collect()
+    }
+}
+
+fn of_type<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
+    events
+        .iter()
+        .filter(|event| event["type"] == kind)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_stream_resumes_only_after_a_notification_id() {
+    let (app, _) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    for query in ["?after=0", "?after=-1", "?after=x", "?before=1"] {
+        let response = app
+            .send(
+                Request::get(format!("{ALERTS}/stream{query}"))
+                    .header("authorization", format!("Bearer {}", person.token))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(response.status(), 400, "{query}");
+    }
+}
+
+#[tokio::test]
+async fn every_route_needs_a_session() {
+    let (app, _) = TestApp::scripted(100.0);
+    for (method, path) in [
+        ("GET", ALERTS.to_owned()),
+        ("GET", format!("{ALERTS}/stream")),
+        ("GET", NOTIFICATIONS.to_owned()),
+        ("PATCH", NOTIFICATIONS.to_owned()),
+        ("POST", CLEAR.to_owned()),
+        ("POST", RESTART.to_owned()),
+        ("POST", DELETE.to_owned()),
+    ] {
+        let (status, body) = app
+            .request_json(
+                Request::builder()
+                    .method(method)
+                    .uri(&path)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(status, 401, "{method} {path}");
+        assert_eq!(body["error"]["code"], "unauthenticated");
+    }
+}
+
+#[tokio::test]
+async fn an_alert_is_armed_from_the_side_the_price_is_on() {
+    let (app, _) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    let (status, alert) = person
+        .create(with(
+            crossing_up(105.0),
+            "message",
+            json!("  Breakout above 105  "),
+        ))
+        .await;
+    assert_eq!(status, 201, "{alert}");
+    assert_eq!(alert["status"], "active");
+    assert_eq!(alert["side"], "below");
+    assert_eq!(alert["message"], "Breakout above 105");
+    assert_eq!(alert["trigger_count"], 0);
+    assert_eq!(alert["created_at"], START.unix_ms());
+    assert!(alert.get("expires_at").is_none());
+    // Greater than starts from no side, so it can fire as soon as it is evaluated.
+    let (_, above) = person
+        .create(with(crossing_up(90.0), "condition", json!("above")))
+        .await;
+    assert!(above.get("side").is_none());
+    let listed = person.alerts().await;
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[0]["id"], above["id"], "newest first");
+}
+
+#[tokio::test]
+async fn invalid_alerts_are_refused_with_their_own_codes() {
+    let (app, _) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    let year = 365 * 24 * 60 * 60 * 1000;
+    let cases = [
+        (
+            with(crossing_up(0.0), "level", json!(0)),
+            400,
+            "invalid_alert_level",
+        ),
+        (
+            with(crossing_up(1.0), "level", json!(-3)),
+            400,
+            "invalid_alert_level",
+        ),
+        (
+            with(
+                with(crossing_up(1.0), "metric", json!("change_24h")),
+                "level",
+                json!(-150),
+            ),
+            400,
+            "invalid_alert_level",
+        ),
+        (
+            with(crossing_up(105.0), "expires_at", json!(START.unix_ms())),
+            400,
+            "invalid_alert_expiry",
+        ),
+        (
+            with(
+                crossing_up(105.0),
+                "expires_at",
+                json!(START.unix_ms() + year + 1),
+            ),
+            400,
+            "invalid_alert_expiry",
+        ),
+        (
+            with(
+                crossing_up(105.0),
+                "message",
+                json!("a".repeat(MAX_MESSAGE_CHARS + 1)),
+            ),
+            400,
+            "invalid_alert_message",
+        ),
+        (
+            with(crossing_up(105.0), "message", json!("two\nlines")),
+            400,
+            "invalid_alert_message",
+        ),
+        (
+            with(crossing_up(105.0), "instrument", json!("ETH-PERP")),
+            404,
+            "unknown_instrument",
+        ),
+        (
+            with(crossing_up(105.0), "condition", json!("touching")),
+            400,
+            "invalid_request",
+        ),
+        (
+            with(crossing_up(105.0), "owner", json!("someone")),
+            400,
+            "invalid_request",
+        ),
+    ];
+    for (request, status, code) in cases {
+        let (actual, body) = person.create(request.clone()).await;
+        assert_eq!(
+            (actual, body["error"]["code"].as_str()),
+            (status, Some(code)),
+            "{request}"
+        );
+    }
+    // A 24h change may be negative, and an expiration just within a year is fine.
+    let change = with(
+        with(crossing_up(1.0), "metric", json!("change_24h")),
+        "level",
+        json!(-5.5),
+    );
+    assert_eq!(person.create(change).await.0, 201);
+    let expiring = with(
+        crossing_up(105.0),
+        "expires_at",
+        json!(START.unix_ms() + year),
+    );
+    assert_eq!(person.create(expiring).await.0, 201);
+    assert_eq!(person.alerts().await.len(), 2);
+}
+
+#[tokio::test]
+async fn an_account_keeps_at_most_the_alerts_allowed() {
+    let (app, _) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    for _ in 0..MAX_ALERTS {
+        person.created(crossing_up(105.0)).await;
+    }
+    let (status, body) = person.create(crossing_up(105.0)).await;
+    assert_eq!(status, 409);
+    assert_eq!(body["error"]["code"], "alert_limit_reached");
+    // Another account has its own allowance.
+    let other = Person::new(&app, "grace@example.com").await;
+    assert_eq!(other.create(crossing_up(105.0)).await.0, 201);
+}
+
+#[tokio::test]
+async fn a_once_alert_fires_on_its_crossing_and_stops() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    let id = person
+        .created(with(crossing_up(105.0), "message", json!("Take profit")))
+        .await;
+    // A dip that stays under the level, the crossing, then a second crossing it no longer sees.
+    market.set(at(3), 104.0);
+    market.set(at(5), 110.0);
+    market.set(at(10), 100.0);
+    market.set(at(15), 110.0);
+    let events = person.stream(0).await;
+    let notifications = of_type(&events, "notification");
+    assert_eq!(notifications.len(), 1, "{events:?}");
+    let notification = &notifications[0]["notification"];
+    assert_eq!(notification["kind"], "alert");
+    assert_eq!(notification["alert"], id.as_str());
+    assert_eq!(notification["value"], 110.0);
+    assert_eq!(notification["level"], 105.0);
+    assert_eq!(notification["condition"], "crossing_up");
+    assert_eq!(notification["message"], "Take profit");
+    assert_eq!(notification["read"], false);
+    assert_eq!(
+        notification["created_at"],
+        (START + at(5)).unix_ms(),
+        "fired on the first evaluation past the level"
+    );
+    // The alerts were sent first, then again once the alert stopped.
+    let lists = of_type(&events, "alerts");
+    assert_eq!(events[0]["type"], "alerts");
+    assert_eq!(lists[0]["alerts"][0]["status"], "active");
+    let last = &lists.last().unwrap()["alerts"][0];
+    assert_eq!(last["status"], "triggered");
+    assert_eq!(last["trigger_count"], 1);
+    assert_eq!(last["last_value"], 110.0);
+    assert_eq!(last["last_triggered_at"], (START + at(5)).unix_ms());
+    let page = person.notifications().await;
+    assert_eq!(page["unread"], json!({ "alert": 1, "mention": 0 }));
+    assert_eq!(page["notifications"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_every_time_alert_keeps_running_and_fires_at_most_once_a_minute() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    let request = with(
+        with(crossing_up(105.0), "condition", json!("crossing")),
+        "frequency",
+        json!("every_time"),
+    );
+    person.created(request).await;
+    market.set(at(5), 110.0);
+    market.set(at(10), 100.0);
+    market.set(at(20), 110.0);
+    let refire = at(5) + REFIRE_INTERVAL;
+    market.set(refire + at(5), 100.0);
+    let events = person.stream(0).await;
+    let values: Vec<_> = of_type(&events, "notification")
+        .iter()
+        .map(|event| event["notification"]["value"].as_f64().unwrap())
+        .collect();
+    assert_eq!(values, [110.0, 100.0]);
+    let alert = &person.alerts().await[0];
+    assert_eq!(alert["status"], "active");
+    assert_eq!(alert["trigger_count"], 2);
+    assert_eq!(alert["side"], "below");
+}
+
+#[tokio::test]
+async fn greater_than_fires_at_once_when_the_price_is_already_above() {
+    let (app, _) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    person
+        .created(with(crossing_up(90.0), "condition", json!("above")))
+        .await;
+    let events = person.stream(0).await;
+    let notifications = of_type(&events, "notification");
+    assert_eq!(notifications.len(), 1);
+    assert_eq!(
+        notifications[0]["notification"]["created_at"],
+        START.unix_ms()
+    );
+}
+
+#[tokio::test]
+async fn alerts_on_the_24h_change_and_volume_read_the_ticker() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    // The scripted ticker opened the day at 100 with a volume of 1,000.
+    let change = with(
+        with(crossing_up(5.0), "metric", json!("change_24h")),
+        "level",
+        json!(5),
+    );
+    person.created(change).await;
+    let volume = with(
+        with(crossing_up(1.0), "metric", json!("volume_24h")),
+        "condition",
+        json!("below"),
+    );
+    person.created(with(volume, "level", json!(2_000))).await;
+    market.set(at(4), 107.0);
+    let events = person.stream(0).await;
+    let mut metrics: Vec<_> = of_type(&events, "notification")
+        .iter()
+        .map(|event| {
+            let notification = &event["notification"];
+            (
+                notification["metric"].as_str().unwrap().to_owned(),
+                notification["value"].as_f64().unwrap().round(),
+            )
+        })
+        .collect();
+    metrics.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(
+        metrics,
+        [("change_24h".into(), 7.0), ("volume_24h".into(), 1_000.0)]
+    );
+}
+
+#[tokio::test]
+async fn an_alert_expires_without_firing_and_must_be_edited_to_run_again() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    let expires_at = (START + at(30)).unix_ms();
+    let id = person
+        .created(with(crossing_up(105.0), "expires_at", json!(expires_at)))
+        .await;
+    market.set(at(40), 110.0);
+    let events = person.stream(0).await;
+    assert!(of_type(&events, "notification").is_empty());
+    assert_eq!(
+        of_type(&events, "alerts").last().unwrap()["alerts"][0]["status"],
+        "expired"
+    );
+    let (status, body) = person
+        .send("POST", &format!("{ALERTS}/{id}/restart"), None)
+        .await;
+    assert_eq!(status, 409);
+    assert_eq!(body["error"]["code"], "alert_expired");
+    // Editing with a new expiration arms it again, from the price's current side.
+    let later = app.clock.now().unix_ms() + 60_000;
+    let (status, edited) = person
+        .send(
+            "PUT",
+            &format!("{ALERTS}/{id}"),
+            Some(with(crossing_up(120.0), "expires_at", json!(later))),
+        )
+        .await;
+    assert_eq!(status, 200, "{edited}");
+    assert_eq!(edited["status"], "active");
+    assert_eq!(edited["level"], 120.0);
+    assert_eq!(edited["side"], "below");
+    assert_eq!(edited["created_at"], START.unix_ms());
+}
+
+#[tokio::test]
+async fn listing_reports_an_expiration_before_a_stream_records_it() {
+    let (app, _) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    let expires_at = (START + at(30)).unix_ms();
+    person
+        .created(with(crossing_up(105.0), "expires_at", json!(expires_at)))
+        .await;
+    app.clock.advance(at(31));
+    assert_eq!(person.alerts().await[0]["status"], "expired");
+}
+
+#[tokio::test]
+async fn a_triggered_alert_restarts_from_the_current_side() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    let id = person.created(crossing_up(105.0)).await;
+    market.set(at(5), 110.0);
+    person.stream(0).await;
+    assert_eq!(person.alerts().await[0]["status"], "triggered");
+    let restart = format!("{ALERTS}/{id}/restart");
+    let (status, alert) = person.send("POST", &restart, None).await;
+    assert_eq!(status, 200, "{alert}");
+    assert_eq!(alert["status"], "active");
+    // The price is above the level now, so crossing up needs a dip first.
+    assert_eq!(alert["side"], "above");
+    assert_eq!(alert["trigger_count"], 1, "the history stays");
+    // Restarting a running alert changes nothing.
+    let (status, again) = person.send("POST", &restart, None).await;
+    assert_eq!(status, 200);
+    assert_eq!(again["updated_at"], alert["updated_at"]);
+}
+
+#[tokio::test]
+async fn people_cannot_see_or_change_each_others_alerts() {
+    let (app, market) = TestApp::scripted(100.0);
+    let ada = Person::new(&app, "ada@example.com").await;
+    let grace = Person::new(&app, "grace@example.com").await;
+    let id = ada.created(crossing_up(105.0)).await;
+    market.set(at(5), 110.0);
+    ada.stream(0).await;
+    let notification = ada.notifications().await["notifications"][0]["id"]
+        .as_i64()
+        .unwrap();
+    assert!(grace.alerts().await.is_empty());
+    assert_eq!(grace.notifications().await["unread"]["alert"], 0);
+    let refused = [
+        ("PUT", format!("{ALERTS}/{id}"), Some(crossing_up(1.0))),
+        ("POST", format!("{ALERTS}/{id}/restart"), None),
+        ("DELETE", format!("{ALERTS}/{id}"), None),
+    ];
+    for (method, path, body) in refused {
+        let (status, error) = grace.send(method, &path, body).await;
+        assert_eq!(status, 404, "{method} {path}");
+        assert_eq!(error["error"]["code"], "unknown_alert");
+    }
+    let one = format!("{NOTIFICATIONS}/{notification}");
+    let (status, error) = grace
+        .send("PATCH", &one, Some(json!({ "read": true })))
+        .await;
+    assert_eq!(
+        (status, error["error"]["code"].as_str()),
+        (404, Some("unknown_notification"))
+    );
+    assert_eq!(grace.send("DELETE", &one, None).await.0, 404);
+    // Marking and clearing all only touch the person's own.
+    assert_eq!(
+        grace
+            .send("PATCH", NOTIFICATIONS, all_read(&["alert", "mention"]))
+            .await
+            .0,
+        204
+    );
+    assert_eq!(
+        grace
+            .send("POST", CLEAR, of_kinds(&["alert", "mention"]))
+            .await
+            .0,
+        204
+    );
+    assert_eq!(ada.notifications().await["unread"]["alert"], 1);
+    // The other person's stream sends none of it.
+    let events = grace.stream(0).await;
+    assert!(of_type(&events, "notification").is_empty());
+    assert_eq!(events[0]["alerts"], json!([]));
+    assert_eq!(ada.alerts().await.len(), 1);
+}
+
+#[tokio::test]
+async fn malformed_ids_name_nothing() {
+    let (app, _) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    for path in [
+        format!("{ALERTS}/not-an-id"),
+        format!("{ALERTS}/{}", AccountId::new()),
+    ] {
+        let (status, body) = person.send("DELETE", &path, None).await;
+        assert_eq!(
+            (status, body["error"]["code"].as_str()),
+            (404, Some("unknown_alert"))
+        );
+    }
+    for id in ["0", "-1", "abc", "1.5", "+1"] {
+        let (status, body) = person
+            .send("DELETE", &format!("{NOTIFICATIONS}/{id}"), None)
+            .await;
+        assert_eq!(
+            (status, body["error"]["code"].as_str()),
+            (404, Some("unknown_notification")),
+            "{id}"
+        );
+    }
+    for body in [
+        json!({ "read": "yes", "kinds": ["alert"] }),
+        json!({ "read": true }),
+        json!({ "read": true, "kinds": [] }),
+        json!({ "read": true, "kinds": ["alert", "alert", "mention"] }),
+        json!({ "read": true, "kinds": ["bogus"] }),
+    ] {
+        let (status, _) = person
+            .send("PATCH", NOTIFICATIONS, Some(body.clone()))
+            .await;
+        assert_eq!(status, 400, "{body}");
+    }
+    for body in [
+        json!({}),
+        json!({ "kinds": [] }),
+        json!({ "kinds": ["bogus"] }),
+    ] {
+        let (status, _) = person.send("POST", CLEAR, Some(body.clone())).await;
+        assert_eq!(status, 400, "{body}");
+    }
+    let response = app
+        .send(
+            Request::get(format!("{ALERTS}/stream?after=-1"))
+                .header("authorization", format!("Bearer {}", person.token))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(response.status(), 400);
+}
+
+#[tokio::test]
+async fn notifications_are_marked_and_cleared_and_outlive_their_alert() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    let request = with(crossing_up(105.0), "frequency", json!("every_time"));
+    let first = person
+        .created(with(request.clone(), "condition", json!("crossing")))
+        .await;
+    person.created(request).await;
+    market.set(at(5), 110.0);
+    market.set(at(80), 100.0);
+    person.stream(0).await;
+    let page = person.notifications().await;
+    // Both alerts fired crossing up; the crossing one fired again on the way down.
+    assert_eq!(page["unread"]["alert"], 3);
+    let ids: Vec<i64> = page["notifications"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|notification| notification["id"].as_i64().unwrap())
+        .collect();
+    assert!(ids.windows(2).all(|pair| pair[0] > pair[1]), "newest first");
+    let one = |id: i64| format!("{NOTIFICATIONS}/{id}");
+    assert_eq!(
+        person
+            .send("PATCH", &one(ids[0]), Some(json!({ "read": true })))
+            .await
+            .0,
+        204
+    );
+    assert_eq!(person.notifications().await["unread"]["alert"], 2);
+    assert_eq!(
+        person.send("POST", CLEAR, of_kinds(&["alert"])).await.0,
+        204
+    );
+    assert_eq!(
+        person.notifications().await["notifications"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2,
+        "clearing removes only read ones"
+    );
+    assert_eq!(
+        person
+            .send("PATCH", NOTIFICATIONS, all_read(&["alert"]))
+            .await
+            .0,
+        204
+    );
+    assert_eq!(person.notifications().await["unread"]["alert"], 0);
+    assert_eq!(person.send("DELETE", &one(ids[1]), None).await.0, 204);
+    assert_eq!(person.send("DELETE", &one(ids[1]), None).await.0, 404);
+    // Deleting an alert keeps its notifications, without the link.
+    assert_eq!(
+        person
+            .send("DELETE", &format!("{ALERTS}/{first}"), None)
+            .await
+            .0,
+        204
+    );
+    let left = person.notifications().await;
+    let left = left["notifications"].as_array().unwrap();
+    assert_eq!(left.len(), 1);
+    assert!(left[0].get("alert").is_none() || left[0]["alert"] != first.as_str());
+    assert_eq!(
+        person
+            .send("DELETE", &format!("{ALERTS}/{first}"), None)
+            .await
+            .0,
+        404
+    );
+}
+
+#[tokio::test]
+async fn every_stream_delivers_a_trigger_that_is_recorded_once() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    person.created(crossing_up(105.0)).await;
+    market.set(at(5), 110.0);
+    let first = person.stream(0).await;
+    // A second tab, opened later, still hears of it from its cursor.
+    let second = person.stream(0).await;
+    assert_eq!(of_type(&first, "notification").len(), 1);
+    assert_eq!(of_type(&second, "notification").len(), 1);
+    let seen = of_type(&first, "notification")[0]["notification"]["id"]
+        .as_i64()
+        .unwrap();
+    assert!(of_type(&person.stream(seen).await, "notification").is_empty());
+    assert_eq!(app.notifications.count(), 1);
+}
+
+#[tokio::test]
+async fn a_write_computed_from_an_older_revision_records_nothing() {
+    let (app, _) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    person.created(crossing_up(105.0)).await;
+    let owner = owner_of(&app, "ada@example.com").await;
+    let alert = app.alerts.alerts(owner).await.unwrap().remove(0);
+    let notification = alert.notice(110.0);
+    // Two streams evaluated revision 0; only the first write lands, with its notification.
+    for expected in [true, false] {
+        let written = app
+            .alerts
+            .update_alert(&alert, Some(&notification))
+            .await
+            .unwrap();
+        assert_eq!(written, expected);
+    }
+    assert_eq!(app.notifications.count(), 1);
+}
+
+#[tokio::test]
+async fn streams_and_the_notification_center_carry_mentions_with_alerts() {
+    let (app, market) = TestApp::scripted(100.0);
+    let ada = Person::new(&app, "ada@example.com").await;
+    let bob = Person::new(&app, "bob@example.com").await;
+    ada.created(crossing_up(105.0)).await;
+    let (status, room) = bob
+        .send("POST", "/v1/chat/rooms", Some(json!({ "name": "Desk" })))
+        .await;
+    assert_eq!(status, 201, "{room}");
+    let messages = format!("/v1/chat/rooms/{}/messages", room["id"].as_str().unwrap());
+    let (status, posted) = bob
+        .send(
+            "POST",
+            &messages,
+            Some(json!({ "body": "@ada   you see\nthis?" })),
+        )
+        .await;
+    assert_eq!(status, 201, "{posted}");
+    market.set(at(5), 110.0);
+    // One stream sends both kinds, in the order they happened, from one sequence of ids.
+    let events = ada.stream(0).await;
+    let sent: Vec<&Value> = of_type(&events, "notification")
+        .into_iter()
+        .map(|event| &event["notification"])
+        .collect();
+    let kinds: Vec<&str> = sent.iter().map(|n| n["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["mention", "alert"], "{events:?}");
+    let mention = sent[0];
+    assert_eq!(mention["room"], room["id"]);
+    assert_eq!(mention["room_name"], "Desk");
+    assert_eq!(mention["message"], posted["id"]);
+    assert_eq!(mention["author"], json!({ "name": "bob" }));
+    assert_eq!(mention["excerpt"], "@ada you see this?");
+    assert_eq!(mention["read"], false);
+    assert_eq!(mention["created_at"], START.unix_ms());
+    let (first, second) = (
+        sent[0]["id"].as_i64().unwrap(),
+        sent[1]["id"].as_i64().unwrap(),
+    );
+    assert!(first < second);
+    // A tab that saw the mention hears only of the alert.
+    let later = ada.stream(first).await;
+    let later = of_type(&later, "notification");
+    assert_eq!(later.len(), 1);
+    assert_eq!(later[0]["notification"]["kind"], "alert");
+    // The center lists both, newest first, and counts each kind over all of them.
+    let page = ada.notifications().await;
+    assert_eq!(page["unread"], json!({ "alert": 1, "mention": 1 }));
+    assert_eq!(page["notifications"][0]["kind"], "alert");
+    assert_eq!(page["notifications"][1]["kind"], "mention");
+    // Bob, who wrote it, has nothing.
+    assert_eq!(
+        bob.notifications().await["unread"],
+        json!({ "alert": 0, "mention": 0 })
+    );
+    // Marking, clearing and deleting work across kinds.
+    let one = |id: i64| format!("{NOTIFICATIONS}/{id}");
+    assert_eq!(
+        ada.send("PATCH", &one(first), Some(json!({ "read": true })))
+            .await
+            .0,
+        204
+    );
+    assert_eq!(
+        ada.notifications().await["unread"],
+        json!({ "alert": 1, "mention": 0 })
+    );
+    // Marking and clearing all touch only the kinds listed: the ones the person sees.
+    assert_eq!(ada.send("POST", CLEAR, of_kinds(&["alert"])).await.0, 204);
+    assert_eq!(
+        ada.notifications().await["notifications"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        ada.send("PATCH", NOTIFICATIONS, all_read(&["mention"]))
+            .await
+            .0,
+        204
+    );
+    assert_eq!(
+        ada.notifications().await["unread"],
+        json!({ "alert": 1, "mention": 0 })
+    );
+    assert_eq!(ada.send("POST", CLEAR, of_kinds(&["mention"])).await.0, 204);
+    let page = ada.notifications().await;
+    assert_eq!(page["notifications"].as_array().unwrap().len(), 1);
+    assert_eq!(page["notifications"][0]["kind"], "alert");
+    assert_eq!(page["unread"]["alert"], 1);
+    assert_eq!(ada.send("DELETE", &one(second), None).await.0, 204);
+    assert!(
+        ada.notifications().await["notifications"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn notification_outages_answer_in_their_own_words() {
+    let (app, _) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    app.notifications.set_unavailable(true);
+    let (status, body) = person.send("GET", NOTIFICATIONS, None).await;
+    assert_eq!(status, 503);
+    assert_eq!(
+        body["error"]["message"],
+        "Notifications are unavailable right now. Try again later."
+    );
+    // Alerts themselves go on.
+    assert_eq!(person.send("GET", ALERTS, None).await.0, 200);
+}
+
+#[tokio::test]
+async fn storage_outages_answer_in_alerts_words() {
+    let (app, _) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    app.alerts.set_unavailable(true);
+    let (status, body) = person.send("GET", ALERTS, None).await;
+    assert_eq!(status, 503);
+    assert_eq!(
+        body["error"]["message"],
+        "Alerts are unavailable right now. Try again later."
+    );
+    assert_eq!(person.create(crossing_up(105.0)).await.0, 503);
+}
+
+/// The person's account id, for tests that reach the store.
+async fn owner_of(app: &TestApp, email: &str) -> AccountId {
+    let email = EmailAddress::parse(email).unwrap();
+    app.store
+        .account_by_email(&email)
+        .await
+        .unwrap()
+        .unwrap()
+        .id
+}
+
+#[tokio::test]
+async fn an_edit_keeps_triggers_recorded_around_it() {
+    let (app, _) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    person.created(crossing_up(105.0)).await;
+    let owner = owner_of(&app, "ada@example.com").await;
+    let read = app.alerts.alerts(owner).await.unwrap().remove(0);
+    let now = app.clock.now();
+    // A stream records a trigger, then the person's edit (read before it) lands.
+    let fired = AlertRecord {
+        trigger_count: 1,
+        last_triggered_at: Some(now),
+        last_value: Some(110.0),
+        ..read.clone()
+    };
+    assert!(
+        app.alerts
+            .update_alert(&fired, Some(&read.notice(110.0)))
+            .await
+            .unwrap()
+    );
+    let mut definition = read.definition.clone();
+    definition.level = 120.0;
+    assert!(
+        app.alerts
+            .edit_alert(owner, read.id, &definition, Some(AlertSide::Below), now)
+            .await
+            .unwrap()
+    );
+    let edited = app.alerts.alerts(owner).await.unwrap().remove(0);
+    assert_eq!(edited.definition.level, 120.0);
+    assert_eq!((edited.trigger_count, edited.last_value), (1, Some(110.0)));
+    // A stream's write computed before the edit is refused, with its notification.
+    let stale = AlertRecord {
+        revision: read.revision.next(),
+        trigger_count: 2,
+        ..fired
+    };
+    assert!(
+        !app.alerts
+            .update_alert(&stale, Some(&read.notice(111.0)))
+            .await
+            .unwrap()
+    );
+    assert_eq!(app.notifications.count(), 1);
+    assert!(
+        !app.alerts
+            .edit_alert(AccountId::new(), read.id, &definition, None, now)
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn a_market_outage_holds_back_alerts_but_not_mentions() {
+    let (app, market) = TestApp::scripted(100.0);
+    let ada = Person::new(&app, "ada@example.com").await;
+    let bob = Person::new(&app, "bob@example.com").await;
+    ada.created(crossing_up(105.0)).await;
+    let (status, room) = bob
+        .send("POST", "/v1/chat/rooms", Some(json!({ "name": "Desk" })))
+        .await;
+    assert_eq!(status, 201, "{room}");
+    let messages = format!("/v1/chat/rooms/{}/messages", room["id"].as_str().unwrap());
+    let (status, posted) = bob
+        .send("POST", &messages, Some(json!({ "body": "@ada look" })))
+        .await;
+    assert_eq!(status, 201, "{posted}");
+    market.set(at(5), 110.0);
+    market.set_unavailable(true);
+    let events = ada.stream(0).await;
+    assert!(of_type(&events, "error").is_empty(), "{events:?}");
+    let kinds: Vec<&Value> = of_type(&events, "notification")
+        .iter()
+        .map(|event| &event["notification"]["kind"])
+        .collect();
+    assert_eq!(kinds, ["mention"]);
+    assert_eq!(ada.alerts().await[0]["status"], "active");
+    // Once the market answers again, the alert fires.
+    market.set_unavailable(false);
+    let seen = of_type(&events, "notification")[0]["notification"]["id"]
+        .as_i64()
+        .unwrap();
+    let events = ada.stream(seen).await;
+    let kinds: Vec<&Value> = of_type(&events, "notification")
+        .iter()
+        .map(|event| &event["notification"]["kind"])
+        .collect();
+    assert_eq!(kinds, ["alert"]);
+}
+
+#[tokio::test]
+async fn alerts_need_market_data_to_be_created_or_evaluated() {
+    let app = TestApp::without_providers();
+    let token = app.sign_up("ada@example.com").await;
+    let (status, body) = app
+        .authorized_json("POST", ALERTS, &token, Some(crossing_up(105.0)))
+        .await;
+    assert_eq!(status, 503);
+    assert_eq!(
+        body["error"]["message"],
+        "Market data is unavailable right now. Try again later."
+    );
+    // The stream still opens, for notifications; the list does not need prices.
+    let response = app
+        .send(
+            Request::get(format!("{ALERTS}/stream"))
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(response.status(), 200);
+    assert_eq!(
+        app.authorized_json("GET", ALERTS, &token, None).await.0,
+        200
+    );
+}
+
+fn selection(ids: &[&str]) -> Value {
+    json!({ "alerts": ids })
+}
+
+fn statuses(alerts: &[Value]) -> Vec<(String, String)> {
+    alerts
+        .iter()
+        .map(|alert| {
+            (
+                alert["id"].as_str().unwrap().to_owned(),
+                alert["status"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn listed_alerts_restart_together_from_the_current_side() {
+    let (app, market) = TestApp::scripted(100.0);
+    let ada = Person::new(&app, "ada@example.com").await;
+    let grace = Person::new(&app, "grace@example.com").await;
+    let first = ada.created(crossing_up(105.0)).await;
+    let second = ada
+        .created(with(crossing_up(108.0), "condition", json!("above")))
+        .await;
+    let running = ada.created(crossing_up(200.0)).await;
+    let expiring = ada
+        .created(with(
+            crossing_up(300.0),
+            "expires_at",
+            json!((START + at(30)).unix_ms()),
+        ))
+        .await;
+    let unlisted = ada.created(crossing_up(106.0)).await;
+    let theirs = grace.created(crossing_up(105.0)).await;
+    market.set(at(5), 110.0);
+    ada.stream(0).await;
+    grace.stream(0).await;
+    let before = ada.alerts().await;
+    let running_before = before.iter().find(|alert| alert["id"] == running).unwrap();
+    let (status, body) = ada
+        .send(
+            "POST",
+            RESTART,
+            Some(selection(&[
+                &first,
+                &second,
+                &second,
+                &running,
+                &expiring,
+                &theirs,
+                &AccountId::new().to_string(),
+            ])),
+        )
+        .await;
+    assert_eq!(status, 200, "{body}");
+    let listed = body["alerts"].as_array().unwrap();
+    // Every listed alert of hers, newest first, once each; Grace's and unknown ids are left out.
+    assert_eq!(
+        statuses(listed),
+        [
+            (expiring.clone(), "expired".into()),
+            (running.clone(), "active".into()),
+            (second.clone(), "active".into()),
+            (first.clone(), "active".into()),
+        ]
+    );
+    // The crossing starts from the price's side; greater than starts from none, as single
+    // restarts do. The history stays.
+    assert_eq!(listed[3]["side"], "above");
+    assert!(listed[2].get("side").is_none());
+    assert_eq!(listed[3]["trigger_count"], 1);
+    assert_eq!(listed[1]["updated_at"], running_before["updated_at"]);
+    // Unlisted and other people's alerts stay as they were.
+    let after = ada.alerts().await;
+    let unlisted = after.iter().find(|alert| alert["id"] == unlisted).unwrap();
+    assert_eq!(unlisted["status"], "triggered");
+    assert_eq!(grace.alerts().await[0]["status"], "triggered");
+    // The stream sends the alerts as restarted.
+    let events = ada.stream(0).await;
+    let sent = &of_type(&events, "alerts")[0]["alerts"];
+    let restarted = sent
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|alert| alert["id"] == first)
+        .unwrap();
+    assert_eq!(restarted["status"], "active");
+}
+
+#[tokio::test]
+async fn a_market_outage_restarts_nothing() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    let first = person.created(crossing_up(105.0)).await;
+    let second = person.created(crossing_up(106.0)).await;
+    market.set(at(5), 110.0);
+    person.stream(0).await;
+    let before = person.alerts().await;
+    market.set_unavailable(true);
+    let (status, body) = person
+        .send("POST", RESTART, Some(selection(&[&first, &second])))
+        .await;
+    assert_eq!(status, 503, "{body}");
+    assert_eq!(
+        body["error"]["message"],
+        "Market data is unavailable right now. Try again later."
+    );
+    assert_eq!(person.alerts().await, before);
+    // Running and expired alerts need no prices, so nothing is read for them.
+    market.set_unavailable(false);
+    person
+        .send("POST", RESTART, Some(selection(&[&first])))
+        .await;
+    market.set_unavailable(true);
+    let (status, body) = person
+        .send("POST", RESTART, Some(selection(&[&first])))
+        .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["alerts"][0]["status"], "active");
+}
+
+#[tokio::test]
+async fn a_restart_computed_from_an_older_revision_changes_nothing() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    person.created(crossing_up(105.0)).await;
+    market.set(at(5), 110.0);
+    person.stream(0).await;
+    let owner = owner_of(&app, "ada@example.com").await;
+    let alert = app.alerts.alerts(owner).await.unwrap().remove(0);
+    let restart = |revision| Restart {
+        id: alert.id,
+        revision,
+        side: None,
+    };
+    let now = app.clock.now();
+    // Another account, or a revision the alert has moved past, writes nothing.
+    app.alerts
+        .restart_alerts(AccountId::new(), &[restart(alert.revision)], now)
+        .await
+        .unwrap();
+    app.alerts
+        .restart_alerts(
+            owner,
+            &[restart(Revision::new(alert.revision.get() - 1).unwrap())],
+            now,
+        )
+        .await
+        .unwrap();
+    assert_eq!(app.alerts.alerts(owner).await.unwrap()[0], alert);
+    app.alerts
+        .restart_alerts(owner, &[restart(alert.revision)], now)
+        .await
+        .unwrap();
+    let restarted = app.alerts.alerts(owner).await.unwrap().remove(0);
+    assert_eq!(restarted.revision, alert.revision.next());
+}
+
+#[tokio::test]
+async fn listed_alerts_are_deleted_together_and_their_notifications_stay() {
+    let (app, market) = TestApp::scripted(100.0);
+    let ada = Person::new(&app, "ada@example.com").await;
+    let grace = Person::new(&app, "grace@example.com").await;
+    let first = ada.created(crossing_up(105.0)).await;
+    let second = ada.created(crossing_up(106.0)).await;
+    let kept = ada.created(crossing_up(107.0)).await;
+    let theirs = grace.created(crossing_up(105.0)).await;
+    market.set(at(5), 110.0);
+    ada.stream(0).await;
+    let body = selection(&[
+        &first,
+        &second,
+        &first,
+        &theirs,
+        &AccountId::new().to_string(),
+    ]);
+    let (status, _) = ada.send("POST", DELETE, Some(body.clone())).await;
+    assert_eq!(status, 204);
+    let left = ada.alerts().await;
+    assert_eq!(statuses(&left), [(kept.clone(), "triggered".into())]);
+    assert_eq!(grace.alerts().await.len(), 1, "only her own go");
+    // The three triggers stay, the deleted alerts' without their link.
+    let page = ada.notifications().await;
+    let notifications = page["notifications"].as_array().unwrap();
+    assert_eq!(notifications.len(), 3);
+    let linked: Vec<&Value> = notifications
+        .iter()
+        .filter_map(|notification| notification.get("alert"))
+        .collect();
+    assert_eq!(linked, [&json!(kept)]);
+    // Nothing left to delete is still done.
+    assert_eq!(ada.send("POST", DELETE, Some(body)).await.0, 204);
+    // The stream sends what is left.
+    let events = ada.stream(0).await;
+    assert_eq!(
+        of_type(&events, "alerts")[0]["alerts"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn people_cannot_restart_or_delete_each_others_alerts_together() {
+    let (app, market) = TestApp::scripted(100.0);
+    let ada = Person::new(&app, "ada@example.com").await;
+    let grace = Person::new(&app, "grace@example.com").await;
+    let id = ada.created(crossing_up(105.0)).await;
+    market.set(at(5), 110.0);
+    ada.stream(0).await;
+    let before = ada.alerts().await;
+    let (status, body) = grace.send("POST", RESTART, Some(selection(&[&id]))).await;
+    assert_eq!((status, body), (200, json!({ "alerts": [] })));
+    assert_eq!(
+        grace.send("POST", DELETE, Some(selection(&[&id]))).await.0,
+        204
+    );
+    assert_eq!(ada.alerts().await, before);
+    assert_eq!(before[0]["status"], "triggered");
+}
+
+#[tokio::test]
+async fn malformed_selections_are_refused() {
+    let (app, _) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+    let id = person.created(crossing_up(105.0)).await;
+    let too_many: Vec<String> = (0..=MAX_ALERTS)
+        .map(|_| AccountId::new().to_string())
+        .collect();
+    let cases = [
+        json!({ "alerts": [] }),
+        json!({ "alerts": too_many }),
+        json!({ "alerts": ["not-an-id"] }),
+        json!({ "alerts": [id.to_uppercase()] }),
+        json!({ "alerts": [1] }),
+        json!({ "alerts": id }),
+        json!({}),
+        json!({ "alerts": [id], "all": true }),
+        json!([id]),
+    ];
+    for path in [RESTART, DELETE] {
+        for body in &cases {
+            let (status, error) = person.send("POST", path, Some(body.clone())).await;
+            assert_eq!(
+                (status, error["error"]["code"].as_str()),
+                (400, Some("invalid_request")),
+                "{path} {body}"
+            );
+        }
+        let (status, _) = person.send("POST", path, None).await;
+        assert_eq!(status, 400, "{path} without a body");
+    }
+    assert_eq!(person.alerts().await.len(), 1);
+    // As many ids as an account may keep is fine.
+    let most: Vec<String> = (0..MAX_ALERTS)
+        .map(|_| AccountId::new().to_string())
+        .collect();
+    assert_eq!(
+        person
+            .send("POST", DELETE, Some(json!({ "alerts": most })))
+            .await
+            .0,
+        204
+    );
+}

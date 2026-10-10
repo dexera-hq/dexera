@@ -2,7 +2,6 @@
 
 import type { ChatRoom, RoomMessage } from "@dexera/api-client";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
   Conversation,
@@ -19,11 +18,13 @@ import {
 } from "@/components/arc/chat-thread/chat-thread";
 import type { MentionPerson } from "@/components/arc/mention-input/mention-input";
 import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
+import { Icon } from "@/components/icon/icon";
+import { cleanText } from "@/lib/text";
+import { formatTime } from "@/lib/time";
 import { WEB_API } from "@/lib/web-api";
 import { failureMessage } from "@/lib/web-client";
-import { formatTime } from "./format";
 import { type MessageActions, MessageView } from "./room-message";
-import { mentionCandidates, messageError, messageText, startsRun, typingLabel } from "./rooms";
+import { mentionCandidates, messageError, startsRun, typingLabel } from "./rooms";
 import styles from "./rooms.module.css";
 import { useRoom } from "./use-room";
 
@@ -91,7 +92,7 @@ export function RoomConversation({
       mention: (message) =>
         composer.current?.mention({ id: message.author.name, name: message.author.name }),
       edit: (message) => setEditing(message?.id ?? null),
-      save: (message, body) => edit(message.id, messageText(body)),
+      save: (message, body) => edit(message.id, cleanText(body)),
       remove: (message) => {
         setActionError(null);
         remove(message.id).catch(failing("The message wasn't deleted."));
@@ -236,7 +237,7 @@ export function RoomConversation({
                 composer.current?.focus();
               }}
             >
-              <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={1.75} aria-hidden />
+              <Icon icon={Cancel01Icon} size={14} />
             </Button>
           </div>
         )}
@@ -249,7 +250,7 @@ export function RoomConversation({
           people={people}
           onSend={(draft) => {
             // Text the API would refuse stays in the box, with why, to be shortened.
-            const body = messageText(draft.text);
+            const body = cleanText(draft.text);
             const problem = messageError(body);
             if (problem) {
               setActionError(problem);

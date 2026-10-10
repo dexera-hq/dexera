@@ -17,7 +17,7 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
         // Media downloads and link prefetches are cancelled when a test ends or navigates, and
         // the terminal cancels market requests and streams when the market or interval changes.
         // Chromium also reports ERR_ABORTED for every fetch body read with getReader(), even one
-        // read to the end, so event streams (market updates, assistant replies, chat rooms) are
+        // read to the end, so event streams (market updates, assistant replies, chat rooms, alerts) are
         // exempt; the tests assert their content instead. Leaving a chat room cancels its loads.
         const url = new URL(request.url());
         const cancelled =
@@ -26,7 +26,9 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
             url.searchParams.has("_rsc") ||
             url.pathname.startsWith("/api/market/") ||
             url.pathname === "/api/assistant" ||
-            (request.method() === "GET" && url.pathname.startsWith("/api/chat/")));
+            (request.method() === "GET" && url.pathname.startsWith("/api/chat/")) ||
+            // Every dashboard page streams alerts, and leaving the page ends the stream.
+            url.pathname === "/api/alerts/stream");
         if (cancelled) return;
         failedRequests.push(`${request.method()} ${request.url()}: ${failure}`);
       });

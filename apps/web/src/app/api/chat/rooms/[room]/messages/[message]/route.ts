@@ -5,7 +5,6 @@ import {
   isRoomMessageEdit,
   type RoomMessage,
 } from "@dexera/api-client";
-import { NextResponse } from "next/server";
 import { apiTransport } from "@/lib/server/api";
 import {
   type MessageContext,
@@ -15,7 +14,7 @@ import {
   unknownRoom,
 } from "@/lib/server/chat";
 import { apiRoute, withJson } from "@/lib/server/request";
-import { failureResponse, noStore, resultResponse } from "@/lib/server/responses";
+import { emptyResponse, resultResponse } from "@/lib/server/responses";
 import { withSession } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
@@ -57,8 +56,7 @@ export const DELETE = apiRoute<MessageContext>(
       const result = await deleteRoomMessage(await apiTransport(), token, room, message, {
         signal: request.signal,
       });
-      if (!result.ok) return failureResponse(result);
-      return new NextResponse(null, { status: 204, headers: noStore });
+      return emptyResponse(result);
     });
   },
 );

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import test from "node:test";
 import type { AssistantEvent, Candle, Ticker } from "@dexera/api-client";
+import { LOGO_ASSETS, logoPath } from "../src/components/market-logo/market-logos";
 import type { ChartBar } from "../src/components/trading-chart/trading-chart";
 import { clip, sourceHref } from "../src/features/terminal/format";
-import { LOGO_ASSETS, logoPath } from "../src/features/terminal/market-logos";
 import { applyEvent, isThinking, type Reply } from "../src/features/terminal/reply";
 import { continuesFrom, overlay, TickerFeed } from "../src/features/terminal/use-market";
 

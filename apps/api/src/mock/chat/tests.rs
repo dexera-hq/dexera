@@ -286,7 +286,10 @@ fn rooms_play_the_same_lines_however_the_time_is_cut() {
         assert!(from < said.at);
         let typing = lobby.typing(from);
         assert!(
-            typing.len() == MAX_TYPING || typing.contains(&PEOPLE[said.person].username.to_owned()),
+            typing.len() == MAX_TYPING
+                || typing.contains(&AuthorName::trusted(
+                    PEOPLE[said.person].username.to_owned()
+                )),
             "{typing:?}"
         );
     }

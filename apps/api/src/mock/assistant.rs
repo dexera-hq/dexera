@@ -231,7 +231,7 @@ impl Evidence<'_> {
     }
 
     fn day_change(&self) -> f64 {
-        self.ticker.last / self.ticker.open_24h - 1.0
+        self.ticker.change_24h()
     }
 
     fn direction(&self) -> &'static str {

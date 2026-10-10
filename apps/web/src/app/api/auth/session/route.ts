@@ -1,8 +1,7 @@
 import { createSession, deleteSession, isSessionRequest } from "@dexera/api-client";
-import { NextResponse } from "next/server";
 import { apiTransport } from "@/lib/server/api";
 import { apiRoute, withJson } from "@/lib/server/request";
-import { noStore, unavailableResponse } from "@/lib/server/responses";
+import { noContent, unavailableResponse } from "@/lib/server/responses";
 import { expiredSessionCookie, sessionToken, signedInResponse } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +28,7 @@ export const DELETE = apiRoute(
         return unavailableResponse("auth", "auth_sign_out_rejected");
       }
     }
-    const response = new NextResponse(null, { status: 204, headers: noStore });
+    const response = noContent();
     response.cookies.set(expiredSessionCookie);
     return response;
   },

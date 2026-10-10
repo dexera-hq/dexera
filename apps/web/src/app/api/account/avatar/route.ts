@@ -5,10 +5,9 @@ import {
   isAvatarUpload,
   uploadAvatar,
 } from "@dexera/api-client";
-import { NextResponse } from "next/server";
 import { apiTransport } from "@/lib/server/api";
 import { apiRoute, withJson } from "@/lib/server/request";
-import { failureResponse, noStore, resultResponse } from "@/lib/server/responses";
+import { emptyResponse, resultResponse } from "@/lib/server/responses";
 import { withSession } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +36,6 @@ export const DELETE = apiRoute(
   (request) =>
     withSession(async (token) => {
       const result = await deleteAvatar(await apiTransport(), token, { signal: request.signal });
-      if (!result.ok) return failureResponse(result);
-      return new NextResponse(null, { status: 204, headers: noStore });
+      return emptyResponse(result);
     }),
 );

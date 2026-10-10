@@ -21,8 +21,13 @@
 //! session's expiry; reconnecting is then refused like any request without a session or to a
 //! room the person cannot open.
 //!
+//! A new message that mentions people (`@username`) leaves each of them who can read the room,
+//! other than its author, a notification (`notifications`), stored with the message. Edits do
+//! not notify; deleting the message deletes its mentions.
+//!
 //! In local development a simulation (`ChatSimulation`, from `mock::chat`) can play simulated
-//! people chatting in simulated public rooms; routes advance it when they read a room.
+//! people chatting in simulated public rooms; routes advance it when they read a room. Its
+//! posts mention people like anyone's.
 
 pub mod store;
 
@@ -36,9 +41,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::Response,
 };
-use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
-use strum::VariantArray;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
@@ -46,9 +49,9 @@ use crate::{
     auth::credentials::{RoomPassword, RoomPasswordDigest, TokenDigest, Username},
     clock::{Clock, Timer, Timestamp},
     error::{ApiError, ErrorBody, ErrorResponse},
-    schema::{self, named_schema},
+    schema::{self, named_schema, wire_enum},
     sse,
-    store::{AccountId, AuthStore, AvatarId, RoomId, StoreError},
+    store::{AccountId, AuthStore, AvatarId, MessageId, Revision, RoomId, StoreError},
 };
 use store::{
     ChatStore, CreatedRoom, MessageChange, MessageRange, MessageRecord, NewMessage, NewRoom,
@@ -74,16 +77,8 @@ pub const MAX_JOIN_ATTEMPTS: u32 = 10;
 /// Password checks against one private room in `JOIN_WINDOW`, from every account together, so
 /// spreading guesses over many accounts gains nothing.
 pub const MAX_PASSWORD_GUESSES_PER_ROOM: u32 = 20;
-/// How often a stream reads the room for new messages.
-pub const STREAM_POLL: Duration = Duration::from_secs(1);
-/// A stream ends after this many reads (about ten minutes); clients reconnect.
-pub const MAX_STREAM_POLLS: usize = 600;
-/// A quiet stream sends a heartbeat every this many reads, and on its first read, so clients
-/// and proxies know it is open. A stream checks its session and room this often too.
-const HEARTBEAT_POLLS: usize = 15;
 /// Messages sent from one read at most; the next read continues after them.
 const STREAM_BATCH: u32 = 100;
-const STREAM_RETRY: Duration = Duration::from_secs(2);
 /// Someone is shown typing for this long after their client last said so. Clients renew it
 /// about every three seconds while the person types.
 pub const TYPING_TTL: Duration = Duration::from_secs(6);
@@ -91,6 +86,10 @@ pub const TYPING_TTL: Duration = Duration::from_secs(6);
 pub const MAX_TYPING: u32 = 10;
 /// Characters of the replied-to message shown above a reply.
 pub const REPLY_EXCERPT_CHARS: usize = 100;
+/// Distinct people one message notifies at most; names past them are ignored.
+pub const MAX_MENTIONS: usize = 10;
+/// Characters of a message a mention notification quotes, its ellipsis included.
+pub const MENTION_EXCERPT_CHARS: usize = 140;
 
 /// Storage behind chat, the timer that paces its streams and, in local development, the
 /// simulation.
@@ -112,7 +111,7 @@ pub trait ChatSimulation: Send + Sync {
     /// Plays the room's simulated conversation up to `now` and returns who of the simulated
     /// people is typing in it; nothing for a room it does not play. Failures are logged, not
     /// returned, so real chat goes on without the simulation.
-    async fn advance(&self, room: RoomId, now: Timestamp) -> Vec<String>;
+    async fn advance(&self, room: RoomId, now: Timestamp) -> Vec<AuthorName>;
 }
 
 /// Storage failures are logged by the adapter and reported as a chat outage.
@@ -171,14 +170,103 @@ named_schema!(
         .examples(["0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d"])
 );
 
+/// How a person appears as an author, in chat, typing lists and mentions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct AuthorName(String);
+
+impl AuthorName {
+    /// A name already shown as an author's: a simulated person's username, or a stored copy.
+    pub(crate) fn trusted(name: String) -> Self {
+        Self(name)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<Username> for AuthorName {
+    fn from(username: Username) -> Self {
+        Self(username.as_str().to_owned())
+    }
+}
+
+named_schema!(
+    AuthorName,
+    schema::string()
+        .min_length(Some(1))
+        .max_length(Some(Username::MAX_CHARS))
+        .description(Some(
+            "The author's username. An account made before usernames existed shows a generated \
+             name with a space, such as `Trader 3F9A1C2B77D0`, which no username can take. Names \
+             tell authors apart."
+        ))
+);
+
 /// How an author appears: their username, or for an account made before usernames existed, a
 /// generated name from 48 bits of the account id, so two people practically never share one. It
 /// never derives from their email address.
-pub(crate) fn author_name(username: Option<Username>, account: &AccountId) -> String {
+pub(crate) fn author_name(username: Option<Username>, account: &AccountId) -> AuthorName {
     username.map_or_else(
-        || format!("Trader {}", account.tag()),
-        |name| name.as_str().to_owned(),
+        || AuthorName(format!("Trader {}", account.tag())),
+        AuthorName::from,
     )
+}
+
+/// Who a new message mentions, and what their notifications quote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mentions {
+    /// Username keys (`Username::key`), each once, in the order they first appear; at most
+    /// `MAX_MENTIONS`. Names no account has notify nobody.
+    pub keys: Vec<String>,
+    /// The message as one line, at most `MENTION_EXCERPT_CHARS`.
+    pub excerpt: String,
+}
+
+impl Mentions {
+    /// The `@name` mentions in a message's text: an `@` at the start or after a character that is
+    /// not a letter, digit or underscore, then a username, ended by such a character or the end.
+    /// None when there are none.
+    pub fn of(body: &str) -> Option<Self> {
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let mut keys: Vec<String> = Vec::new();
+        let mut previous: Option<char> = None;
+        for (index, c) in body.char_indices() {
+            let starts = c == '@' && !previous.is_some_and(word);
+            previous = Some(c);
+            if !starts || keys.len() == MAX_MENTIONS {
+                continue;
+            }
+            let rest = &body[index + 1..];
+            let end = rest
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(rest.len());
+            if rest[end..].chars().next().is_some_and(word) {
+                continue;
+            }
+            if let Some(name) = Username::parse(&rest[..end])
+                && !keys.contains(&name.key())
+            {
+                keys.push(name.key());
+            }
+        }
+        (!keys.is_empty()).then(|| Self {
+            keys,
+            excerpt: mention_excerpt(body),
+        })
+    }
+}
+
+/// The message as one line: runs of whitespace become single spaces, and a longer message is
+/// cut to `MENTION_EXCERPT_CHARS` with a trailing `…`.
+fn mention_excerpt(body: &str) -> String {
+    let line = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= MENTION_EXCERPT_CHARS {
+        return line;
+    }
+    let cut: String = line.chars().take(MENTION_EXCERPT_CHARS - 1).collect();
+    format!("{}…", cut.trim_end())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -190,46 +278,19 @@ pub enum RoomVisibility {
     Private,
 }
 
-/// A reaction someone adds under a message, shown as 👍 ❤️ 😂 😮 😢 🔥 🚀 👀.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema, VariantArray,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum Reaction {
-    Like,
-    Love,
-    Laugh,
-    Wow,
-    Sad,
-    Fire,
-    Rocket,
-    Eyes,
-}
-
-impl Reaction {
-    pub const ALL: &[Self] = Self::VARIANTS;
-
-    /// The name in paths, payloads and storage.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Like => "like",
-            Self::Love => "love",
-            Self::Laugh => "laugh",
-            Self::Wow => "wow",
-            Self::Sad => "sad",
-            Self::Fire => "fire",
-            Self::Rocket => "rocket",
-            Self::Eyes => "eyes",
-        }
+wire_enum!(
+    /// A reaction someone adds under a message, shown as 👍 ❤️ 😂 😮 😢 🔥 🚀 👀.
+    Reaction {
+        Like = "like",
+        Love = "love",
+        Laugh = "laugh",
+        Wow = "wow",
+        Sad = "sad",
+        Fire = "fire",
+        Rocket = "rocket",
+        Eyes = "eyes",
     }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|reaction| reaction.as_str() == value)
-    }
-}
+);
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ChatRoom {
@@ -266,11 +327,7 @@ pub struct RoomDirectory {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ChatAuthor {
-    /// The author's username. An account made before usernames existed shows a generated name
-    /// with a space, such as `Trader 3F9A1C2B77D0`, which no username can take. Names tell
-    /// authors apart.
-    #[schema(min_length = 1, max_length = 20)]
-    name: String,
+    name: AuthorName,
     /// The author's current profile picture, if they uploaded one.
     #[serde(skip_serializing_if = "Option::is_none")]
     avatar: Option<AvatarId>,
@@ -296,8 +353,7 @@ impl ChatAuthor {
 /// The message a reply answers.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct RoomReply {
-    #[schema(minimum = 1)]
-    id: i64,
+    id: MessageId,
     author: ChatAuthor,
     /// The start of its text. Absent once it is deleted.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -328,13 +384,11 @@ pub struct RoomReaction {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct RoomMessage {
-    /// Increases with each message; history pages by it.
-    #[schema(minimum = 1)]
-    id: i64,
+    /// History pages by it.
+    id: MessageId,
     /// The room's revision of the message's latest change. Streams resume after the highest
     /// revision a client has seen.
-    #[schema(minimum = 1)]
-    revision: i64,
+    revision: Revision,
     author: ChatAuthor,
     /// Plain text.
     #[schema(min_length = 1, max_length = 1000)]
@@ -397,16 +451,11 @@ pub enum RoomEvent {
     /// the same id.
     Message { message: RoomMessage },
     /// A message was deleted.
-    Deleted {
-        #[schema(minimum = 1)]
-        id: i64,
-        #[schema(minimum = 1)]
-        revision: i64,
-    },
+    Deleted { id: MessageId, revision: Revision },
     /// The usernames of the other people typing, sent when they change. Empty when nobody is.
     Typing {
         #[schema(max_items = 10)]
-        people: Vec<String>,
+        people: Vec<AuthorName>,
     },
     /// The stream is open and nothing new arrived. Sent first when the room is quiet.
     Heartbeat {},
@@ -461,8 +510,7 @@ pub struct RoomMessageRequest {
     body: String,
     /// The id of a message in the same room this one replies to.
     #[serde(default)]
-    #[schema(minimum = 1)]
-    reply_to: Option<i64>,
+    reply_to: Option<MessageId>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -478,8 +526,7 @@ pub struct RoomMessageEdit {
 #[into_params(parameter_in = Query)]
 pub struct RoomMessagesQuery {
     /// Only messages older than this id, to page back through history.
-    #[param(minimum = 1)]
-    before: Option<i64>,
+    before: Option<MessageId>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -487,8 +534,7 @@ pub struct RoomMessagesQuery {
 #[into_params(parameter_in = Query)]
 pub struct RoomStreamQuery {
     /// The highest message revision already seen, or 0 for none.
-    #[param(minimum = 0)]
-    after: i64,
+    after: Revision,
 }
 
 /// Requests that name a room by id get 404 for any room the person cannot open, so private
@@ -498,12 +544,8 @@ fn room_id(value: &str) -> Result<RoomId, ApiError> {
 }
 
 /// A message id from a path; anything else names no message.
-fn message_id(value: &str) -> Result<i64, ApiError> {
-    value
-        .parse::<i64>()
-        .ok()
-        .filter(|id| *id >= 1 && value.bytes().all(|byte| byte.is_ascii_digit()))
-        .ok_or(ApiError::UnknownMessage)
+fn message_id(value: &str) -> Result<MessageId, ApiError> {
+    MessageId::parse(value).ok_or(ApiError::UnknownMessage)
 }
 
 /// Message text as stored: trimmed, not empty and within the limit.
@@ -541,7 +583,7 @@ fn refused(change: MessageChange) -> Result<(), ApiError> {
 async fn current_message(
     chat: &ChatServices,
     room: RoomId,
-    id: i64,
+    id: MessageId,
     viewer: AccountId,
 ) -> Result<Json<RoomMessage>, ApiError> {
     let record = chat
@@ -823,9 +865,6 @@ pub async fn room_messages(
 ) -> Result<Json<RoomMessagePage>, ApiError> {
     let viewer = auth::authenticate(&state, &headers).await?.account.id;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
-    if query.before.is_some_and(|before| before < 1) {
-        return Err(ApiError::InvalidRequest);
-    }
     let room = room_id(&room)?;
     let chat = state.chat()?;
     open_room(chat, room, viewer).await?;
@@ -857,7 +896,8 @@ pub async fn room_messages(
 }
 
 /// Posts a plain-text message to the room, optionally as a reply to one of its messages. Rate
-/// limited per account. The person stops showing as typing.
+/// limited per account. The person stops showing as typing, and each person the message
+/// mentions who can read the room gets a notification.
 #[utoipa::path(
     post,
     path = "/v1/chat/rooms/{room}/messages",
@@ -883,9 +923,6 @@ pub async fn post_message(
     let viewer = auth::authenticate(&state, &headers).await?.account.id;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
     let text = message_text(&body.body)?;
-    if body.reply_to.is_some_and(|id| id < 1) {
-        return Err(ApiError::InvalidRequest);
-    }
     let room = room_id(&room)?;
     let now = state.services()?.clock.now();
     let chat = state.chat()?;
@@ -908,9 +945,10 @@ pub async fn post_message(
         window_start: now - MESSAGE_WINDOW,
         max: MAX_MESSAGES_PER_WINDOW,
     };
+    let mentions = Mentions::of(text);
     let Some(id) = chat
         .store
-        .insert_message_within(&message, &limit)
+        .insert_message_within(&message, &limit, mentions.as_ref())
         .await
         .map_err(unavailable)?
     else {
@@ -935,7 +973,7 @@ pub async fn post_message(
     security(("session" = [])),
     params(
         ("room" = RoomId, Path, description = "The room"),
-        ("message" = i64, Path, minimum = 1, description = "The message")
+        ("message" = MessageId, Path, description = "The message")
     ),
     request_body = RoomMessageEdit,
     responses(
@@ -970,7 +1008,8 @@ pub async fn edit_message(
     current_message(chat, room, message, viewer).await
 }
 
-/// Deletes a message the person wrote, with its reactions.
+/// Deletes a message the person wrote, with its reactions and the notifications its mentions
+/// left.
 #[utoipa::path(
     delete,
     path = "/v1/chat/rooms/{room}/messages/{message}",
@@ -978,7 +1017,7 @@ pub async fn edit_message(
     security(("session" = [])),
     params(
         ("room" = RoomId, Path, description = "The room"),
-        ("message" = i64, Path, minimum = 1, description = "The message")
+        ("message" = MessageId, Path, description = "The message")
     ),
     responses(
         (status = 204, description = "The message was deleted"),
@@ -1042,7 +1081,7 @@ async fn react(
     security(("session" = [])),
     params(
         ("room" = RoomId, Path, description = "The room"),
-        ("message" = i64, Path, minimum = 1, description = "The message"),
+        ("message" = MessageId, Path, description = "The message"),
         ("reaction" = Reaction, Path, description = "The reaction")
     ),
     responses(
@@ -1070,7 +1109,7 @@ pub async fn add_reaction(
     security(("session" = [])),
     params(
         ("room" = RoomId, Path, description = "The room"),
-        ("message" = i64, Path, minimum = 1, description = "The message"),
+        ("message" = MessageId, Path, description = "The message"),
         ("reaction" = Reaction, Path, description = "The reaction")
     ),
     responses(
@@ -1160,15 +1199,9 @@ pub async fn stop_typing(
 /// Where a stream has read up to.
 struct Cursor {
     /// The highest revision sent.
-    after: i64,
-    polls: usize,
-    /// Reads since the last event.
-    quiet: usize,
-    /// Reads since the session and room were last checked.
-    unchecked: usize,
+    after: Revision,
     /// Who was last said to be typing.
-    typing: Vec<String>,
-    ended: bool,
+    typing: Vec<AuthorName>,
 }
 
 /// What a stream sends from one read of the room. Each read checks the room's latest revision
@@ -1203,14 +1236,14 @@ async fn read_room(
     cursor.after = records
         .iter()
         .map(|record| record.revision)
-        .fold(cursor.after, i64::max);
+        .fold(cursor.after, Revision::max);
     let mut events: Vec<RoomEvent> = records
         .into_iter()
         .map(|record| RoomEvent::change(record, viewer))
         .collect();
     // People keep their place in the list for as long as they type: real people in the order
     // they started, then simulated ones.
-    let mut typing: Vec<String> = activity
+    let mut typing: Vec<AuthorName> = activity
         .typists
         .into_iter()
         .map(|typist| author_name(typist.name, &typist.account))
@@ -1232,7 +1265,6 @@ async fn read_room(
 struct StreamServices {
     store: Arc<dyn ChatStore>,
     sessions: Arc<dyn AuthStore>,
-    timer: Arc<dyn Timer>,
     clock: Arc<dyn Clock>,
     simulation: Option<Arc<dyn ChatSimulation>>,
 }
@@ -1281,86 +1313,47 @@ pub async fn room_stream(
     let token = auth::session_digest(&headers).ok_or(ApiError::Unauthenticated)?;
     let viewer = session.account.id;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
-    if query.after < 0 {
-        return Err(ApiError::InvalidRequest);
-    }
     let room = room_id(&room)?;
     let services = state.services()?;
     let chat = state.chat()?;
     open_room(chat, room, viewer).await?;
+    let pacing = sse::Pacing {
+        timer: chat.timer.clone(),
+        clock: services.clock.clone(),
+        expires_at: session.expires_at,
+    };
     let services = Arc::new(StreamServices {
         store: chat.store.clone(),
         sessions: services.store.clone(),
-        timer: chat.timer.clone(),
         clock: services.clock.clone(),
         simulation: chat.simulation.clone(),
     });
+    let checks = services.clone();
+    let allowed = move || {
+        let (chat, token) = (checks.clone(), token.clone());
+        async move {
+            still_allowed(&chat, &token, room, viewer)
+                .await
+                .map_err(|error| unavailable(error).body())
+        }
+    };
+    let read = move |mut cursor: Cursor| {
+        let chat = services.clone();
+        async move {
+            let events = read_room(&chat, room, viewer, &mut cursor).await;
+            (cursor, events.map_err(|error| unavailable(error).body()))
+        }
+    };
     let start = Cursor {
         after: query.after,
-        polls: 0,
-        quiet: HEARTBEAT_POLLS - 1,
-        unchecked: HEARTBEAT_POLLS - 1,
         typing: Vec::new(),
-        ended: false,
     };
-    let expires_at = session.expires_at;
-    let events = stream::unfold(start, move |mut cursor| {
-        let chat = services.clone();
-        let token = token.clone();
-        async move {
-            if cursor.ended || cursor.polls >= MAX_STREAM_POLLS {
-                return None;
-            }
-            if cursor.polls > 0 {
-                chat.timer.sleep(STREAM_POLL).await;
-            }
-            // Nothing is sent past the session's end; the reconnect is refused and signs out.
-            if chat.clock.now() >= expires_at {
-                return None;
-            }
-            cursor.polls += 1;
-            cursor.unchecked += 1;
-            if cursor.unchecked >= HEARTBEAT_POLLS {
-                cursor.unchecked = 0;
-                match still_allowed(&chat, &token, room, viewer).await {
-                    Ok(true) => {}
-                    // Signed out, or the room is gone: the reconnect gets 401 or 404 and says so.
-                    Ok(false) => return None,
-                    Err(error) => {
-                        cursor.ended = true;
-                        let event = RoomEvent::Error {
-                            error: unavailable(error).body(),
-                        };
-                        return Some((stream::iter(vec![event]), cursor));
-                    }
-                }
-            }
-            let events = match read_room(&chat, room, viewer, &mut cursor).await {
-                Ok(events) if events.is_empty() => {
-                    cursor.quiet += 1;
-                    if cursor.quiet < HEARTBEAT_POLLS {
-                        Vec::new()
-                    } else {
-                        cursor.quiet = 0;
-                        vec![RoomEvent::Heartbeat {}]
-                    }
-                }
-                Ok(events) => {
-                    cursor.quiet = 0;
-                    events
-                }
-                Err(error) => {
-                    cursor.ended = true;
-                    vec![RoomEvent::Error {
-                        error: unavailable(error).body(),
-                    }]
-                }
-            };
-            Some((stream::iter(events), cursor))
-        }
-    })
-    .flatten();
-    Ok(sse::response(events, STREAM_RETRY))
+    let signals = sse::Signals {
+        heartbeat: || RoomEvent::Heartbeat {},
+        error: |error| RoomEvent::Error { error },
+    };
+    let events = sse::polling(pacing, start, signals, allowed, read);
+    Ok(sse::response(events, sse::POLL_RETRY))
 }
 
 /// Removes join attempts older than their window and typing marks that ended. Run by the daily
@@ -1391,15 +1384,64 @@ mod tests {
     fn authors_without_a_username_get_a_name_no_username_can_take() {
         let account = AccountId::new();
         let name = author_name(None, &account);
-        assert!(name.starts_with("Trader "));
+        assert!(name.as_str().starts_with("Trader "));
         assert_eq!(author_name(None, &account), name);
-        assert!(Username::parse(&name).is_none());
-        assert!(name.len() <= Username::MAX_CHARS);
+        assert!(Username::parse(name.as_str()).is_none());
+        assert!(name.as_str().len() <= Username::MAX_CHARS);
         // 48 bits of the id: a few thousand such accounts practically never share a name.
-        assert_eq!(name.len(), "Trader ".len() + 12);
+        assert_eq!(name.as_str().len(), "Trader ".len() + 12);
         assert_ne!(author_name(None, &AccountId::new()), name);
         let username = Username::parse("maya_chen").unwrap();
-        assert_eq!(author_name(Some(username), &account), "maya_chen");
+        assert_eq!(author_name(Some(username), &account).as_str(), "maya_chen");
+    }
+
+    fn keys(body: &str) -> Vec<String> {
+        Mentions::of(body)
+            .map(|mentions| mentions.keys)
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn mentions_are_usernames_after_an_at_sign_between_words() {
+        assert_eq!(keys("@Maya_Chen gm, cc @bob."), ["maya_chen", "bob"]);
+        assert_eq!(
+            keys("(@ada) and @ADA again, @maya_chen"),
+            ["ada", "maya_chen"]
+        );
+        // Inside a word, too short, too long, or running into other letters: not a mention.
+        for body in [
+            "mail bob@example.com",
+            "@ab hi",
+            &format!("@{}", "a".repeat(21)),
+            "@adaé",
+            "café@ada",
+        ] {
+            assert!(keys(body).is_empty(), "{body:?}");
+        }
+        assert_eq!(keys("@ada-b"), ["ada"]);
+        assert_eq!(keys("@@ada"), ["ada"]);
+        assert_eq!(keys(&format!("@{}", "a".repeat(20))), ["a".repeat(20)]);
+        let many: Vec<String> = (0..15).map(|n| format!("@person_{n}")).collect();
+        let mentions = Mentions::of(&many.join(" ")).unwrap();
+        assert_eq!(mentions.keys.len(), MAX_MENTIONS);
+        assert_eq!(mentions.keys[MAX_MENTIONS - 1], "person_9");
+        assert!(Mentions::of("no one here").is_none());
+    }
+
+    #[test]
+    fn mention_excerpts_are_one_line_within_the_limit() {
+        assert_eq!(
+            Mentions::of("  @ada   look\n\nhere\t now ")
+                .unwrap()
+                .excerpt,
+            "@ada look here now"
+        );
+        let long = format!("@ada {}", "word ".repeat(60));
+        let excerpt = Mentions::of(&long).unwrap().excerpt;
+        assert_eq!(excerpt.chars().count(), MENTION_EXCERPT_CHARS);
+        assert!(excerpt.ends_with("word…"), "{excerpt}");
+        let exact = format!("@ada {}", "é".repeat(MENTION_EXCERPT_CHARS - 5));
+        assert_eq!(Mentions::of(&exact).unwrap().excerpt, exact);
     }
 
     #[test]
@@ -1455,9 +1497,11 @@ mod tests {
                 .map(|reaction| serde_json::json!(reaction.as_str()))
                 .collect::<Vec<_>>()
         );
+        // Chat authors, typing lists and mentions share one name schema.
+        assert_eq!(schemas["AuthorName"]["maxLength"], Username::MAX_CHARS);
         assert_eq!(
-            schemas["ChatAuthor"]["properties"]["name"]["maxLength"],
-            Username::MAX_CHARS
+            schemas["ChatAuthor"]["properties"]["name"]["$ref"],
+            "#/components/schemas/AuthorName"
         );
     }
 }

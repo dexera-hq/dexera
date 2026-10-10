@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, market data, the contextual assistant and chat rooms between people. Market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented.",
+    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -161,6 +161,550 @@
           },
           "503": {
             "description": "Pictures are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/alerts": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Lists the person's alerts, newest first.",
+        "operationId": "list_alerts",
+        "responses": {
+          "200": {
+            "description": "The person's alerts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Alerts are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Creates an armed alert.",
+        "operationId": "create_alert",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The alert was created and is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, level, expiration or message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown instrument",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person has the most alerts allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Alerts or market data are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/alerts/delete": {
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Deletes the listed alerts of the person's at once; their notifications stay. Ids of no alert\nof the person's are ignored.",
+        "operationId": "delete_alerts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "None of the listed alerts of the person's remain"
+          },
+          "400": {
+            "description": "Malformed request, no ids or too many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Alerts are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/alerts/restart": {
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Restarts the listed alerts of the person's that triggered or expired, each from its value's\ncurrent side, as `POST /v1/alerts/{alert}/restart` does, in one write. Alerts whose\nexpiration has passed, alerts already running and alerts on an instrument no longer listed\nare left as they are; ids of no alert of the person's are left out. Every value is read\nbefore anything is written, so a market data outage changes nothing.",
+        "operationId": "restart_alerts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every listed alert of the person's as it now stands, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, no ids or too many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Alerts or market data are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/alerts/stream": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Streams the person's alerts and notifications as server-sent events, evaluating their armed\nalerts every second: the alerts first and whenever they change, then each notification after\n`after`, of every kind. Notifications flow while market data is down; alerts on a market\nthat cannot be read wait for it. The stream ends after ten minutes, on a failure, at the session's expiry, or within\nfifteen seconds once the session ends; clients reconnect from the last notification.",
+        "operationId": "alert_stream",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The highest notification id already seen; left out when none was.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/NotificationId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An event stream; each `data:` line is one AlertEvent",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Alerts are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/alerts/{alert}": {
+      "put": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Replaces an alert's definition and arms it again, whether it was running, triggered or\nexpired. Its trigger history stays.",
+        "operationId": "edit_alert",
+        "parameters": [
+          {
+            "name": "alert",
+            "in": "path",
+            "description": "The alert",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AlertId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The alert as saved, running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, level, expiration or message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such alert of the person's, or unknown instrument",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Alerts or market data are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Deletes an alert. Its notifications stay.",
+        "operationId": "delete_alert",
+        "parameters": [
+          {
+            "name": "alert",
+            "in": "path",
+            "description": "The alert",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AlertId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The alert was deleted"
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such alert of the person's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Alerts are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/alerts/{alert}/restart": {
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Restarts an alert that triggered or expired, from the value's current side. An alert whose\nexpiration has passed must be edited instead; a running alert is returned unchanged, and so is\none edited while its value was read, since the edit already armed it.",
+        "operationId": "restart_alert",
+        "parameters": [
+          {
+            "name": "alert",
+            "in": "path",
+            "description": "The alert",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AlertId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The alert, running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such alert of the person's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The alert's expiration has passed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Alerts or market data are unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -1047,9 +1591,7 @@
             "description": "Only messages older than this id, to page back through history.",
             "required": false,
             "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 1
+              "$ref": "#/components/schemas/MessageId"
             }
           }
         ],
@@ -1115,7 +1657,7 @@
         "tags": [
           "chat"
         ],
-        "summary": "Posts a plain-text message to the room, optionally as a reply to one of its messages. Rate\nlimited per account. The person stops showing as typing.",
+        "summary": "Posts a plain-text message to the room, optionally as a reply to one of its messages. Rate\nlimited per account. The person stops showing as typing, and each person the message\nmentions who can read the room gets a notification.",
         "operationId": "post_message",
         "parameters": [
           {
@@ -1212,7 +1754,7 @@
         "tags": [
           "chat"
         ],
-        "summary": "Deletes a message the person wrote, with its reactions.",
+        "summary": "Deletes a message the person wrote, with its reactions and the notifications its mentions\nleft.",
         "operationId": "delete_message",
         "parameters": [
           {
@@ -1230,9 +1772,7 @@
             "description": "The message",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 1
+              "$ref": "#/components/schemas/MessageId"
             }
           }
         ],
@@ -1309,9 +1849,7 @@
             "description": "The message",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 1
+              "$ref": "#/components/schemas/MessageId"
             }
           }
         ],
@@ -1417,9 +1955,7 @@
             "description": "The message",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 1
+              "$ref": "#/components/schemas/MessageId"
             }
           },
           {
@@ -1512,9 +2048,7 @@
             "description": "The message",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 1
+              "$ref": "#/components/schemas/MessageId"
             }
           },
           {
@@ -1609,9 +2143,7 @@
             "description": "The highest message revision already seen, or 0 for none.",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 0
+              "$ref": "#/components/schemas/Revision"
             }
           }
         ],
@@ -2027,6 +2559,306 @@
           }
         ]
       }
+    },
+    "/v1/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Lists the newest notifications of every kind and counts the unread ones of each.",
+        "operationId": "list_notifications",
+        "responses": {
+          "200": {
+            "description": "The newest notifications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Notifications are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Marks every notification of the listed kinds read or unread.",
+        "operationId": "mark_notifications",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationKindsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Every notification of the kinds was marked"
+          },
+          "400": {
+            "description": "Malformed request, no kinds or too many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Notifications are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/notifications/clear": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Deletes the notifications of the listed kinds already read.",
+        "operationId": "clear_notifications",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationKinds"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Read notifications of the kinds were deleted"
+          },
+          "400": {
+            "description": "Malformed request, no kinds or too many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Notifications are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/notifications/{notification}": {
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Deletes one notification.",
+        "operationId": "delete_notification",
+        "parameters": [
+          {
+            "name": "notification",
+            "in": "path",
+            "description": "The notification",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/NotificationId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The notification was deleted"
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such notification of the person's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Notifications are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Marks one notification read or unread.",
+        "operationId": "mark_notification",
+        "parameters": [
+          {
+            "name": "notification",
+            "in": "path",
+            "description": "The notification",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/NotificationId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The notification was marked"
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such notification of the person's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Notifications are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2081,6 +2913,392 @@
         "description": "An account password. Never trimmed.",
         "maxLength": 128,
         "minLength": 8
+      },
+      "Alert": {
+        "type": "object",
+        "description": "An alert as its owner sees it.",
+        "required": [
+          "id",
+          "instrument",
+          "metric",
+          "condition",
+          "level",
+          "frequency",
+          "status",
+          "trigger_count",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "condition": {
+            "$ref": "#/components/schemas/AlertCondition"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expires_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/AlertFrequency"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AlertId"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "last_triggered_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The value that last triggered the alert."
+          },
+          "level": {
+            "type": "number",
+            "format": "double"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person's own words, shown when the alert triggers.",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "metric": {
+            "$ref": "#/components/schemas/AlertMetric"
+          },
+          "side": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlertSide",
+                "description": "Where the value was last seen relative to the level; absent until it is seen off it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/AlertStatus",
+            "description": "`expired` as soon as the expiration passes, even before a stream records it."
+          },
+          "trigger_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "AlertCondition": {
+        "type": "string",
+        "description": "When the watched value triggers the alert, relative to its level.",
+        "enum": [
+          "crossing",
+          "crossing_up",
+          "crossing_down",
+          "above",
+          "below"
+        ]
+      },
+      "AlertEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The account's alerts, newest first: sent first, then whenever any of them changes.",
+            "required": [
+              "alerts",
+              "type"
+            ],
+            "properties": {
+              "alerts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Alert"
+                },
+                "maxItems": 100
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "alerts"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A new notification of any kind: an alert triggered, or someone mentioned the person.",
+            "required": [
+              "notification",
+              "type"
+            ],
+            "properties": {
+              "notification": {
+                "$ref": "#/components/schemas/Notification"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "notification"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The stream is open and nothing changed.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "heartbeat"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Reading or writing alerts or notifications failed; the stream ends after this event.",
+            "required": [
+              "error",
+              "type"
+            ],
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "error"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One server-sent event of `GET /v1/alerts/stream`."
+      },
+      "AlertFrequency": {
+        "type": "string",
+        "enum": [
+          "once",
+          "every_time"
+        ]
+      },
+      "AlertId": {
+        "type": "string",
+        "examples": [
+          "5d0c2b7e-3a41-4f6b-9a2e-8c1d7f3b6e90"
+        ],
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "AlertList": {
+        "type": "object",
+        "required": [
+          "alerts"
+        ],
+        "properties": {
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            },
+            "description": "Newest first.",
+            "maxItems": 100
+          }
+        }
+      },
+      "AlertMetric": {
+        "type": "string",
+        "description": "The value an alert watches, read from the instrument's ticker.",
+        "enum": [
+          "price",
+          "change_24h",
+          "volume_24h"
+        ]
+      },
+      "AlertNotification": {
+        "type": "object",
+        "description": "An alert triggered.",
+        "required": [
+          "kind",
+          "id",
+          "instrument",
+          "metric",
+          "condition",
+          "level",
+          "value",
+          "created_at",
+          "read"
+        ],
+        "properties": {
+          "alert": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlertId",
+                "description": "Absent once the alert is deleted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "condition": {
+            "$ref": "#/components/schemas/AlertCondition"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "id": {
+            "$ref": "#/components/schemas/NotificationId"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The `kind` of an alert's notification.",
+            "enum": [
+              "alert"
+            ]
+          },
+          "level": {
+            "type": "number",
+            "format": "double"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "metric": {
+            "$ref": "#/components/schemas/AlertMetric"
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "number",
+            "format": "double",
+            "description": "The value that triggered the alert."
+          }
+        }
+      },
+      "AlertRequest": {
+        "type": "object",
+        "description": "What an alert watches and when it fires. Creating and editing take the same fields.",
+        "required": [
+          "instrument",
+          "metric",
+          "condition",
+          "level",
+          "frequency"
+        ],
+        "properties": {
+          "condition": {
+            "$ref": "#/components/schemas/AlertCondition"
+          },
+          "expires_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Leave it out for an alert that never expires. At most 365 days ahead."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/AlertFrequency"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "level": {
+            "type": "number",
+            "format": "double",
+            "description": "Above zero for price and volume (at most 10^12); for the 24 hour change, a percentage\nfrom -100 to 10,000."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trimmed; empty means none. One line.",
+            "maxLength": 200
+          },
+          "metric": {
+            "$ref": "#/components/schemas/AlertMetric"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AlertSelection": {
+        "type": "object",
+        "description": "Alerts of the person's to act on together.",
+        "required": [
+          "alerts"
+        ],
+        "properties": {
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlertId"
+            },
+            "description": "Ids repeated count once; ids of no alert of the person's are ignored.",
+            "maxItems": 100,
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "AlertSide": {
+        "type": "string",
+        "description": "Where a value was last seen relative to an alert's level.",
+        "enum": [
+          "above",
+          "below"
+        ]
+      },
+      "AlertStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "triggered",
+          "expired"
+        ]
       },
       "ApiService": {
         "type": "string",
@@ -2289,6 +3507,12 @@
         },
         "additionalProperties": false
       },
+      "AuthorName": {
+        "type": "string",
+        "description": "The author's username. An account made before usernames existed shows a generated name with a space, such as `Trader 3F9A1C2B77D0`, which no username can take. Names tell authors apart.",
+        "maxLength": 20,
+        "minLength": 1
+      },
       "AvatarId": {
         "type": "string",
         "description": "A profile picture. Its image is at GET /v1/avatars/{avatar} and never changes.",
@@ -2399,10 +3623,7 @@
             "description": "True when the signed-in person wrote the message."
           },
           "name": {
-            "type": "string",
-            "description": "The author's username. An account made before usernames existed shows a generated name\nwith a space, such as `Trader 3F9A1C2B77D0`, which no username can take. Names tell\nauthors apart.",
-            "maxLength": 20,
-            "minLength": 1
+            "$ref": "#/components/schemas/AuthorName"
           }
         }
       },
@@ -2630,6 +3851,13 @@
           "room_join_refused",
           "invalid_avatar",
           "unknown_avatar",
+          "invalid_alert_level",
+          "invalid_alert_expiry",
+          "invalid_alert_message",
+          "alert_limit_reached",
+          "unknown_alert",
+          "alert_expired",
+          "unknown_notification",
           "unavailable"
         ]
       },
@@ -2858,6 +4086,213 @@
           }
         }
       },
+      "MentionAuthor": {
+        "type": "object",
+        "description": "Who mentioned the person, as they appeared when they posted.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "avatar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AvatarId",
+                "description": "The profile picture the author showed. It may since have been replaced, and is then no\nlonger served."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "$ref": "#/components/schemas/AuthorName"
+          }
+        }
+      },
+      "MentionNotification": {
+        "type": "object",
+        "description": "Someone mentioned the person (`@username`) in a chat message, in a room the person can read.",
+        "required": [
+          "kind",
+          "id",
+          "room",
+          "room_name",
+          "message",
+          "author",
+          "excerpt",
+          "created_at",
+          "read"
+        ],
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/MentionAuthor"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The message as one line: runs of whitespace become single spaces, and a longer message\nis cut with a trailing `…`.",
+            "maxLength": 140,
+            "minLength": 1
+          },
+          "id": {
+            "$ref": "#/components/schemas/NotificationId"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The `kind` of a mention.",
+            "enum": [
+              "mention"
+            ]
+          },
+          "message": {
+            "$ref": "#/components/schemas/MessageId",
+            "description": "The message, in the room's history."
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "room": {
+            "$ref": "#/components/schemas/RoomId"
+          },
+          "room_name": {
+            "$ref": "#/components/schemas/RoomName"
+          }
+        }
+      },
+      "MessageId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Increases with each message posted, in any room.",
+        "minimum": 1
+      },
+      "Notification": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AlertNotification"
+          },
+          {
+            "$ref": "#/components/schemas/MentionNotification"
+          }
+        ],
+        "description": "A notification, as the notification center lists it and the alert stream sends it. `kind`\ntells which.",
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "alert": "#/components/schemas/AlertNotification",
+            "mention": "#/components/schemas/MentionNotification"
+          }
+        }
+      },
+      "NotificationCounts": {
+        "type": "object",
+        "description": "Unread notifications of each kind, over all of the person's, including any past the page.",
+        "required": [
+          "alert",
+          "mention"
+        ],
+        "properties": {
+          "alert": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "mention": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "NotificationId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Increases with every notification of any kind; the alert stream resumes after one.",
+        "minimum": 1
+      },
+      "NotificationKind": {
+        "type": "string",
+        "description": "Which kind of notification a record is, as payloads tag it and storage keeps it.",
+        "enum": [
+          "alert",
+          "mention"
+        ]
+      },
+      "NotificationKinds": {
+        "type": "object",
+        "description": "Kinds of notification to act on together: the ones the person sees, so those they turned off\nstay as they are.",
+        "required": [
+          "kinds"
+        ],
+        "properties": {
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationKind"
+            },
+            "description": "Kinds repeated count once.",
+            "maxItems": 2,
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotificationKindsUpdate": {
+        "type": "object",
+        "description": "Marks every notification of the listed kinds read or unread.",
+        "required": [
+          "read",
+          "kinds"
+        ],
+        "properties": {
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationKind"
+            },
+            "description": "Kinds repeated count once.",
+            "maxItems": 2,
+            "minItems": 1
+          },
+          "read": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotificationList": {
+        "type": "object",
+        "required": [
+          "notifications",
+          "unread"
+        ],
+        "properties": {
+          "notifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "description": "Newest first, every kind.",
+            "maxItems": 50
+          },
+          "unread": {
+            "$ref": "#/components/schemas/NotificationCounts"
+          }
+        }
+      },
+      "NotificationUpdate": {
+        "type": "object",
+        "required": [
+          "read"
+        ],
+        "properties": {
+          "read": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "PasswordSessionRequest": {
         "type": "object",
         "required": [
@@ -2915,6 +4350,12 @@
         },
         "additionalProperties": false
       },
+      "Revision": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Increases with every change; 0 before the first.",
+        "minimum": 0
+      },
       "RoomDirectory": {
         "type": "object",
         "description": "What the room picker shows: the rooms the person can open.",
@@ -2963,14 +4404,10 @@
             ],
             "properties": {
               "id": {
-                "type": "integer",
-                "format": "int64",
-                "minimum": 1
+                "$ref": "#/components/schemas/MessageId"
               },
               "revision": {
-                "type": "integer",
-                "format": "int64",
-                "minimum": 1
+                "$ref": "#/components/schemas/Revision"
               },
               "type": {
                 "type": "string",
@@ -2991,7 +4428,7 @@
               "people": {
                 "type": "array",
                 "items": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/AuthorName"
                 },
                 "maxItems": 10
               },
@@ -3079,10 +4516,8 @@
             ]
           },
           "id": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Increases with each message; history pages by it.",
-            "minimum": 1
+            "$ref": "#/components/schemas/MessageId",
+            "description": "History pages by it."
           },
           "reactions": {
             "type": "array",
@@ -3104,10 +4539,8 @@
             ]
           },
           "revision": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The room's revision of the message's latest change. Streams resume after the highest\nrevision a client has seen.",
-            "minimum": 1
+            "$ref": "#/components/schemas/Revision",
+            "description": "The room's revision of the message's latest change. Streams resume after the highest\nrevision a client has seen."
           },
           "sent_at_ms": {
             "$ref": "#/components/schemas/Timestamp"
@@ -3163,13 +4596,15 @@
             "minLength": 1
           },
           "reply_to": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "The id of a message in the same room this one replies to.",
-            "minimum": 1
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MessageId",
+                "description": "The id of a message in the same room this one replies to."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -3230,9 +4665,7 @@
             "minLength": 1
           },
           "id": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 1
+            "$ref": "#/components/schemas/MessageId"
           }
         }
       },
@@ -3429,10 +4862,25 @@
     {
       "name": "chat",
       "description": "Public and private rooms where people chat"
+    },
+    {
+      "name": "alerts",
+      "description": "Alerts on market values, and the stream that evaluates them and sends new notifications"
+    },
+    {
+      "name": "notifications",
+      "description": "Alerts that triggered and chat messages that mention the person"
     }
   ],
   "x-dexera": {
     "errors": {
+      "alerts_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Alerts are unavailable right now. Try again later."
+        },
+        "status": 503
+      },
       "assistant_unavailable": {
         "error": {
           "code": "unavailable",
@@ -3468,6 +4916,13 @@
         },
         "status": 503
       },
+      "notifications_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Notifications are unavailable right now. Try again later."
+        },
+        "status": 503
+      },
       "pictures_unavailable": {
         "error": {
           "code": "unavailable",
@@ -3481,6 +4936,13 @@
           "message": "Sign in to continue."
         },
         "status": 401
+      },
+      "unknown_alert": {
+        "error": {
+          "code": "unknown_alert",
+          "message": "That alert doesn't exist or was deleted."
+        },
+        "status": 404
       },
       "unknown_avatar": {
         "error": {
@@ -3496,6 +4958,13 @@
         },
         "status": 404
       },
+      "unknown_notification": {
+        "error": {
+          "code": "unknown_notification",
+          "message": "That notification doesn't exist or was cleared."
+        },
+        "status": 404
+      },
       "unknown_room": {
         "error": {
           "code": "unknown_room",
@@ -3505,6 +4974,13 @@
       }
     },
     "limits": {
+      "alert_change_max": 10000,
+      "alert_change_min": -100,
+      "alert_expiry_days": 365,
+      "alert_level_max": 1000000000000,
+      "alert_message_chars": 200,
+      "alert_refire_seconds": 60,
+      "alerts": 100,
       "assistant_body_bytes": 262144,
       "assistant_message_chars": 2000,
       "assistant_messages": 20,

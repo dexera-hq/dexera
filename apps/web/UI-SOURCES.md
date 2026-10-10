@@ -45,6 +45,13 @@ registry item and its dependencies before installing it, and record it here.
 | `popover`               | `5bfaa4af94c78364` | `popover/`                         |
 | `mention-input`         | `b2a9bfc61e00144b` | `mention-input/`                   |
 | `inline-edit`           | `7040d60275c468ae` | `inline-edit/`                     |
+| `toast-stack`           | `77a9ed73a6fc7a4f` | `toast-stack/`                     |
+| `notification-center`   | `f0e63cd57d4a5db9` | `notification-center/`             |
+| `select`                | `7c70286e13eb3932` | `select/`                          |
+| `switch`                | `bc3b514941718cf6` | `switch/`                          |
+| `date-picker`           | `aaff3c9e6cce6e44` | `date-picker/`                     |
+| `calendar`              | `32e08f588540031c` | `calendar/`, `lib/use-today.ts`    |
+| `time-picker`           | `1ead4f69820e5c33` | `time-picker/`                     |
 
 The second group was installed on 2026-10-09 for the trading terminal, with
 `@radix-ui/react-tabs` 1.1.22, `@radix-ui/react-dialog` 1.2.0 and `@radix-ui/react-tooltip`
@@ -60,7 +67,24 @@ was removed the same way. The CLI stopped to ask about overwriting `tooltip`, wh
 Dexera's changes, so the floating button group's two files were written from its registry item
 and `tooltip` kept; `@radix-ui/react-popover` 1.2.0 was already pinned. Arc's sidebar blocks are Pro, so the dashboard
 sidebar is Dexera's own CSS module on Arc tokens, composed with `tooltip`, `drawer` and
-`user-menu`.
+`user-menu`. For alerts, `toast-stack`, `notification-center` and `select` (again, for the alert
+form) were added on 2026-10-10 with `@radix-ui/react-select` 2.3.8 pinned and the
+`lucide-react` the CLI added removed. The CLI stopped to ask about overwriting `avatar`, so
+`notification-center`'s files and then `switch`'s (with `@radix-ui/react-switch` 1.2.6 pinned)
+were written from their registry items. `date-picker` (with `calendar`, which it imports) and
+`time-picker` were added on 2026-10-10 for the alert form's expiration; the `lucide-react` the CLI added was
+removed, and `@radix-ui/react-popover` 1.2.0 was already pinned. Arc's control center is Pro, so Dexera's
+(`features/alerts/control-center.tsx`, with `session-dial.tsx`, `level-meter.tsx` and
+`swap.tsx`) is rebuilt without its source from the live demo at
+`uiarc.dev/components/control-center`: its published structure, styles and documented
+keyboard and motion behavior were read from the page, and its animations sampled while
+interacting, on 2026-10-10. Differences: corners stop at 10px instead of 30 and 22, the active
+accents are the foreground rather than `--accent`, it uses `popover`, `switch` and `button`
+from Arc and Hugeicons, the panel grows to hold a detail instead of having one fixed height,
+there is no text size meter, Focus picks what a session is for (Session, Backtest, Research)
+rather than a mode, the Notifications detail chooses kinds (alerts, chat mentions) rather than
+channels, the third tile is Streaming, the volume icon deafens, and the details have no
+notes or people footers.
 
 Install more items with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`, then format.
 Components use CSS modules and the semantic tokens from `foundation.css`, which the root layout
@@ -91,7 +115,7 @@ Each change is marked with a `Dexera:` comment in the source.
 - `blocks/login-centered`: `continueAction` renders the next step (the terminal link) above
   Sign out on the signed-in card. A new account's welcome reads "Your account is ready."
   without repeating the address.
-- `command-palette` (the terminal's market search): `filters` renders controls under the search
+- `command-palette` (the market search, `components/market-search`): `filters` renders controls under the search
   row, `CommandItem.trailing` adds content at the row's end, `resultsLabel`, `emptyTitle` and
   `emptyDescription` replace the command wording, and `className` with the
   `--command-row-height`, `--command-icon-size`, `--command-label-width` and
@@ -142,6 +166,32 @@ Each change is marked with a `Dexera:` comment in the source.
   `mention` on the handle (`insertText` types through it). `onSend` returning `false` refuses
   the draft, which stays in the box; `ChatThread` no longer passes its `onSend` promise to the
   composer, which never read it.
+- `notification-center`: the caller owns the list (`notifications` is no longer copied into
+  state), so it updates while open; `onMarkAllRead` and `onClearRead` replace the per-item calls
+  for the bulk actions; an item's `icon` replaces the tone's icon (a market's logo) and
+  `preview` its fallback text; `side` and `align` place the panel; `emptyDescription` sets the
+  empty list's text; `anchor` opens the panel beside an element (the account, whose menu opens
+  it) instead of a bell of its own, returning focus to that element's button on close. The
+  empty Unread view has no "View all updates" button; the All tab beside it does the same. The
+  footer (the read count and Clear read) is gone: the toolbar holds Clear all read (All view
+  only) beside Mark all read, each named by `aria-label` since narrow screens hide their text.
+  An
+  item's `sensitive` marks its text `data-sensitive`, blurred while streaming.
+  Corners follow the 10px rule (the trigger, count, close, view switch, items and their
+  actions).
+- `user-menu`: an item's `detail` shows a short state at the row's end (an unread count, "Focus
+  on") and joins the item's accessible name. While the panel animates out after a choice, its
+  pointer handlers no longer move focus into it, which used to take focus from the panel the
+  choice opened under the pointer (the collapsed sidebar's notifications and control center)
+  and close it at once. Escape closes the open menu wherever focus is, even when another layer
+  still closing (a popover's exit) claims the key first; before, an Escape that did not reach
+  the menu left the phone's sheet open over the page. The email is marked `data-sensitive`
+  (blurred while streaming) and has no `title`, whose tooltip would show it unblurred.
+- `toast-stack`: the action and close buttons' pill corners became `--radius-control` and
+  `--radius-small`. A toast's `icon` replaces its type's icon (an alert's shows its market's
+  logo), and such a toast centers its copy and close on it.
+- `select`: the menu's corner reads `--radius-control` instead of 2px more.
+- `switch`: the track's corners read `--radius-control`.
 - `popover`: `PopoverAnchor` (Radix's `Popover.Anchor`) anchors the panel to an element that is
   not its trigger, such as the message toolbar whose button opens the reaction picker.
 - `scroll-area`: `scrollbars="none"` draws no scrollbars; the area still scrolls and keeps its
@@ -153,10 +203,33 @@ Each change is marked with a `Dexera:` comment in the source.
   `checked` becomes a `menuitemcheckbox` with a check at its end. The highlight follows
   checkbox items too. `onCloseAutoFocus` lets a pick send focus elsewhere instead of the
   trigger, such as back to the text it changed.
+- `hover-card`: a trigger can hold controls, such as an Alerts row with its Edit, Copy and
+  Restart buttons. Pressing one puts the card away until the pointer leaves, a click on one
+  does not open the card, and keyboard focus on one opens it as focus on the trigger does.
 - `tooltip`: a compact dark bubble (`--surface-raised` with a thin light edge mixed from `--foreground`, `--foreground`
-  text at `--text-xs`, `--radius-small` corners) replaces upstream's larger inverted one.
-- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`: their `lucide-react` import now reads
-  from `lib/icons.tsx`, which maps the same names to free Hugeicons. `lucide-react` is not a
+  text at `--text-xs`, `--radius-small` corners) replaces upstream's larger inverted one. Other props and the ref
+  pass to the trigger, so a button with a tooltip can also open a menu (the Alerts toolbar's "..." button). Pressing
+  the trigger, or a menu, popover or dialog opening from it (`aria-expanded`), hides the tooltip; it stays hidden while
+  that layer is open and when focus returns from it, until the pointer enters the trigger again or Tab moves focus.
+- `date-picker`: the calendar is a Radix popover (`@radix-ui/react-popover`) in a portal, placed
+  under the field (or above it when there is no room), instead of a box positioned absolutely
+  inside the field. A dialog's scrolling body no longer clips it, and Escape closes only the
+  calendar, not the dialog around it. Radix closes it on a press or focus outside, replacing
+  upstream's document listener and blur check; pressing the trigger still toggles it. Focus
+  moves to the day from the popover's open hook, since the portal mounts after the open render.
+- `time-picker`: the same change for its list of times, as wide as the field. Focus stays on the
+  trigger, which drives the list from the keyboard, and the list centers on the chosen time
+  from the popover's open hook as well as before paint. It takes `minTime` and `maxTime`
+  ("HH:mm") and leaves out the times outside them.
+- `time-picker`, `calendar`, `date-picker`, `lib/use-today.ts`: their own "HH:mm" and day helpers
+  (`pad`, `toMinutes`, `startOfDay`, `monthStart`, `sameDay`, `dateKey`, `fromKey`) are replaced
+  by the app's `lib/time.ts` (`clockTime`, `minutesOf`, `startOfDay`, `monthStart`, `sameDay`,
+  `dayKey`, `fromDayKey`, `DAY_MS`), so pickers and forms count times and days one way. The
+  calendar no longer re-exports `addDays`, `addMonths`, `sameDay` and `startOfDay`, which nothing
+  imported.
+- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`, `toast-stack`, `notification-center`, `select`, `date-picker`, `calendar`, `time-picker`: their `lucide-react` import now reads
+  from `lib/icons.tsx`, which maps the same names to free Hugeicons (`Bell` is Hugeicons' `BellIcon`; `CheckCheck`,
+  `CircleCheck`, `CircleDot` and `MessageCircle` were added for the notification center, `CalendarDays` for the date picker, `Clock3` for the time picker). `lucide-react` is not a
   dependency.
 
 ## Hugeicons (icons)

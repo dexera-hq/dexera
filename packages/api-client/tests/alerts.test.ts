@@ -1,0 +1,258 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  ALERT_CONDITIONS,
+  ALERT_FREQUENCIES,
+  ALERT_METRICS,
+  type AlertRequest,
+  type ApiTransport,
+  ApiUnavailableError,
+  clearNotifications,
+  createAlert,
+  deleteAlert,
+  deleteAlerts,
+  deleteNotification,
+  editAlert,
+  getNotifications,
+  isAlertEvent,
+  isAlertId,
+  isAlertNotification,
+  isAlertRequest,
+  isAlertSelection,
+  isMentionNotification,
+  isNotification,
+  isNotificationKinds,
+  isNotificationKindsUpdate,
+  isNotificationList,
+  isOneOf,
+  markNotification,
+  markNotifications,
+  openAlertStream,
+  readEventStream,
+  restartAlert,
+  restartAlerts,
+} from "../src/index";
+
+const TOKEN = "t".repeat(43);
+const ALERT = "5d0c2b7e-3a41-4f6b-9a2e-8c1d7f3b6e90";
+const request: AlertRequest = {
+  instrument: "BTC-PERP",
+  metric: "price",
+  condition: "crossing_up",
+  level: 50_010,
+  frequency: "once",
+};
+const alert = {
+  id: ALERT,
+  ...request,
+  status: "active",
+  side: "below",
+  trigger_count: 0,
+  created_at: 1_800_000_000_000,
+  updated_at: 1_800_000_000_000,
+};
+const notification = {
+  kind: "alert",
+  id: 4,
+  alert: ALERT,
+  instrument: "BTC-PERP",
+  metric: "price",
+  condition: "crossing_up",
+  level: 50_010,
+  value: 50_012.5,
+  created_at: 1_800_000_000_500,
+  read: false,
+};
+
+const mention = {
+  kind: "mention",
+  id: 5,
+  room: "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d",
+  room_name: "Lobby",
+  message: 12,
+  author: { name: "maya_chen" },
+  excerpt: "@ada look at this",
+  created_at: 1_800_000_000_900,
+  read: false,
+};
+
+function respond(status: number, body: unknown, seen: Request[] = []): ApiTransport {
+  return {
+    baseUrl: "https://api.internal",
+    fetch: async (request) => {
+      seen.push(request);
+      const isStream = typeof body === "string";
+      return new Response(body === undefined ? null : isStream ? body : JSON.stringify(body), {
+        status,
+        headers: {
+          "content-type": isStream ? "text/event-stream; charset=utf-8" : "application/json",
+        },
+      });
+    },
+  };
+}
+
+test("alert requests and enums follow the contract", () => {
+  assert.ok(isAlertRequest(request));
+  assert.ok(isAlertRequest({ ...request, expires_at: 1_800_000_000_000, message: "Breakout" }));
+  assert.ok(!isAlertRequest({ ...request, level: "50010" }));
+  assert.ok(!isAlertRequest({ ...request, message: "a".repeat(201) }));
+  assert.ok(!isAlertRequest({ ...request, owner: "someone" }));
+  assert.ok(isAlertId(ALERT));
+  assert.ok(!isAlertId(ALERT.toUpperCase()));
+  assert.deepEqual(ALERT_METRICS, ["price", "change_24h", "volume_24h"]);
+  assert.deepEqual(ALERT_CONDITIONS, [
+    "crossing",
+    "crossing_up",
+    "crossing_down",
+    "above",
+    "below",
+  ]);
+  assert.deepEqual(ALERT_FREQUENCIES, ["once", "every_time"]);
+  assert.ok(isOneOf(ALERT_METRICS, "change_24h"));
+  assert.ok(!isOneOf(ALERT_METRICS, "Price"));
+  assert.ok(!isOneOf(ALERT_FREQUENCIES, undefined));
+});
+
+test("alert changes carry the session, the alert and the body", async () => {
+  const seen: Request[] = [];
+  const created = await createAlert(respond(201, alert, seen), TOKEN, request);
+  assert.ok(created.ok);
+  assert.equal(created.data.side, "below");
+  assert.equal(seen[0]?.method, "POST");
+  assert.equal(seen[0]?.headers.get("authorization"), `Bearer ${TOKEN}`);
+  assert.deepEqual(await seen[0]?.json(), request);
+
+  const edited = await editAlert(respond(200, alert, seen), TOKEN, ALERT, request);
+  assert.ok(edited.ok);
+  assert.equal(seen[1]?.method, "PUT");
+  assert.equal(seen[1]?.url, `https://api.internal/v1/alerts/${ALERT}`);
+
+  const restarted = await restartAlert(respond(200, alert, seen), TOKEN, ALERT);
+  assert.ok(restarted.ok);
+  assert.equal(seen[2]?.method, "POST");
+  assert.equal(seen[2]?.url, `https://api.internal/v1/alerts/${ALERT}/restart`);
+
+  const expired = await restartAlert(
+    respond(409, {
+      error: { code: "alert_expired", message: "This alert's expiration has passed." },
+    }),
+    TOKEN,
+    ALERT,
+  );
+  assert.ok(!expired.ok);
+  assert.equal(expired.error.code, "alert_expired");
+
+  const deleted = await deleteAlert(respond(204, undefined, seen), TOKEN, ALERT);
+  assert.ok(deleted.ok);
+  assert.equal(seen[3]?.method, "DELETE");
+
+  await assert.rejects(
+    createAlert(respond(201, { ...alert, status: "paused" }), TOKEN, request),
+    ApiUnavailableError,
+  );
+});
+
+test("notifications are a union told apart by kind", () => {
+  assert.ok(isNotification(notification) && isAlertNotification(notification));
+  assert.ok(isNotification(mention) && isMentionNotification(mention));
+  assert.ok(!isMentionNotification(notification));
+  // Each kind is held to its own fields, and an unknown kind is refused.
+  assert.ok(!isNotification({ ...mention, kind: "alert" }));
+  assert.ok(!isNotification({ ...notification, kind: "mention" }));
+  assert.ok(!isNotification({ ...mention, kind: "reply" }));
+  assert.ok(!isNotification({ ...notification, kind: undefined }));
+  assert.ok(!isNotification({ ...mention, excerpt: "" }));
+  assert.ok(!isNotification({ ...mention, excerpt: "a".repeat(141) }));
+  assert.ok(isNotification({ ...mention, excerpt: "…".repeat(140) }));
+  assert.ok(!isNotification({ ...mention, message: 0 }));
+  assert.ok(!isNotification({ ...mention, author: { name: "" } }));
+  const list = { notifications: [mention, notification], unread: { alert: 1, mention: 1 } };
+  assert.ok(isNotificationList(list));
+  assert.ok(!isNotificationList({ ...list, unread: 2 }));
+  assert.ok(!isNotificationList({ ...list, unread: { alert: 1 } }));
+});
+
+test("notifications are listed, marked and cleared one by one or all at once", async () => {
+  const seen: Request[] = [];
+  const page = await getNotifications(
+    respond(200, { notifications: [mention, notification], unread: { alert: 1, mention: 1 } }),
+    TOKEN,
+  );
+  assert.ok(page.ok);
+  assert.deepEqual(page.data.unread, { alert: 1, mention: 1 });
+  const [first] = page.data.notifications;
+  // The kind narrows the union to its fields.
+  assert.equal(first?.kind === "mention" ? first.room_name : first?.instrument, "Lobby");
+  await markNotification(respond(204, undefined, seen), TOKEN, 4, { read: true });
+  await markNotifications(respond(204, undefined, seen), TOKEN, { read: true, kinds: ["alert"] });
+  await deleteNotification(respond(204, undefined, seen), TOKEN, 4);
+  await clearNotifications(respond(204, undefined, seen), TOKEN, { kinds: ["alert", "mention"] });
+  assert.deepEqual(
+    seen.map((request) => `${request.method} ${new URL(request.url).pathname}`),
+    [
+      "PATCH /v1/notifications/4",
+      "PATCH /v1/notifications",
+      "DELETE /v1/notifications/4",
+      "POST /v1/notifications/clear",
+    ],
+  );
+  assert.deepEqual(await seen[0]?.json(), { read: true });
+  assert.deepEqual(await seen[3]?.json(), { kinds: ["alert", "mention"] });
+  // Acting on all names the kinds, so ones the person turned off stay as they are.
+  assert.equal(isNotificationKindsUpdate({ read: true }), false);
+  assert.equal(isNotificationKindsUpdate({ read: true, kinds: [] }), false);
+  assert.equal(isNotificationKinds({ kinds: ["bogus"] }), false);
+  assert.equal(isNotificationKinds({ kinds: ["mention"] }), true);
+});
+
+test("alert streams yield validated events from the cursor", async () => {
+  const body = [
+    "retry: 2000\n\n",
+    `data: ${JSON.stringify({ type: "alerts", alerts: [alert] })}\n\n`,
+    `data: ${JSON.stringify({ type: "notification", notification })}\n\n`,
+    `data: ${JSON.stringify({ type: "notification", notification: mention })}\n\n`,
+    'data: {"type":"heartbeat"}\n\n',
+  ].join("");
+  const seen: Request[] = [];
+  const result = await openAlertStream(respond(200, body, seen), TOKEN, { after: 3 });
+  assert.ok(result.ok);
+  assert.equal(seen[0]?.url, "https://api.internal/v1/alerts/stream?after=3");
+  // Before any notification, the cursor is left out.
+  await openAlertStream(respond(200, "", seen), TOKEN, { after: undefined });
+  assert.equal(seen[1]?.url, "https://api.internal/v1/alerts/stream");
+  const events = [];
+  for await (const event of readEventStream(result.data, isAlertEvent)) events.push(event);
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ["alerts", "notification", "notification", "heartbeat"],
+  );
+});
+
+test("selected alerts are restarted and deleted together", async () => {
+  const selection = { alerts: [ALERT] };
+  assert.ok(isAlertSelection(selection));
+  assert.ok(!isAlertSelection({ alerts: [] }));
+  assert.ok(!isAlertSelection({ alerts: Array.from({ length: 101 }, () => ALERT) }));
+  assert.ok(!isAlertSelection({ alerts: [ALERT.toUpperCase()] }));
+  assert.ok(!isAlertSelection({ alerts: [ALERT], all: true }));
+
+  const seen: Request[] = [];
+  const restarted = await restartAlerts(respond(200, { alerts: [alert] }, seen), TOKEN, selection);
+  assert.ok(restarted.ok);
+  assert.equal(restarted.data.alerts[0]?.status, "active");
+  const deleted = await deleteAlerts(respond(204, undefined, seen), TOKEN, selection);
+  assert.ok(deleted.ok);
+  assert.deepEqual(
+    seen.map((request) => `${request.method} ${new URL(request.url).pathname}`),
+    ["POST /v1/alerts/restart", "POST /v1/alerts/delete"],
+  );
+  assert.equal(seen[0]?.headers.get("authorization"), `Bearer ${TOKEN}`);
+  assert.deepEqual(await seen[0]?.json(), selection);
+  assert.deepEqual(await seen[1]?.json(), selection);
+
+  await assert.rejects(
+    restartAlerts(respond(200, { alerts: [{ ...alert, status: "paused" }] }), TOKEN, selection),
+    ApiUnavailableError,
+  );
+});

@@ -1,6 +1,7 @@
 //! Persistence for email codes, accounts, password sign-in attempts and sessions: the
 //! `AuthStore` port, its records and an in-memory adapter for tests. The D1 adapter lives in
-//! `worker_entry`. Record ids, including chat rooms' and profile pictures', are defined here.
+//! `worker_entry`. Record ids, including chat rooms', alerts' and profile pictures', are defined
+//! here.
 
 use std::{error::Error, fmt, sync::Mutex};
 
@@ -13,6 +14,7 @@ use crate::{
         password::PasswordHash,
     },
     clock::Timestamp,
+    schema::named_schema,
 };
 
 macro_rules! record_id {
@@ -60,6 +62,10 @@ record_id!(
     RoomId
 );
 record_id!(
+    /// Identifies an alert. Clients name alerts by it in paths.
+    AlertId
+);
+record_id!(
     /// Identifies one uploaded profile picture, which is stored under it. A new upload gets a
     /// new id, so a picture's address never changes what it shows.
     AvatarId
@@ -83,10 +89,18 @@ macro_rules! public_id {
                 serializer.collect_str(self)
             }
         }
+
+        /// Ids in request bodies take the same form as in paths; anything else is malformed.
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let value = <String as serde::Deserialize>::deserialize(deserializer)?;
+                Self::parse(&value).ok_or_else(|| serde::de::Error::custom("malformed id"))
+            }
+        }
     )*};
 }
 
-public_id!(RoomId, AvatarId);
+public_id!(RoomId, AvatarId, AlertId);
 
 /// Ids of records the chat simulation makes, the same on every run.
 macro_rules! derived_id {
@@ -105,6 +119,108 @@ macro_rules! derived_id {
 }
 
 derived_id!(AccountId, RoomId);
+
+/// Numbers that storage counts up and clients see as integers: serialized as one, and refused
+/// below `$min` wherever they are read, from a body, a query or a path.
+macro_rules! serial {
+    ($(#[$meta:meta])* $name:ident, $min:literal, $description:literal) => {
+        $(#[$meta])*
+        #[derive(
+            Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize,
+            serde::Deserialize,
+        )]
+        #[serde(try_from = "i64", into = "i64")]
+        pub struct $name(i64);
+
+        impl $name {
+            pub const MIN: i64 = $min;
+            /// The first value storage gives out.
+            pub const FIRST: Self = Self($min);
+
+            /// The value storage gives out after this one.
+            pub const fn next(self) -> Self {
+                Self(self.0.saturating_add(1))
+            }
+
+            pub const fn new(value: i64) -> Option<Self> {
+                if value >= Self::MIN { Some(Self(value)) } else { None }
+            }
+
+            /// A value from a request path: digits only, at least `MIN`. Anything else names
+            /// nothing.
+            pub fn parse(value: &str) -> Option<Self> {
+                if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+                    return None;
+                }
+                value.parse().ok().and_then(Self::new)
+            }
+
+            /// Rebuilds a value read from storage, which only holds values this type allowed.
+            #[cfg_attr(
+                not(target_arch = "wasm32"),
+                allow(dead_code, reason = "used by the D1 adapter")
+            )]
+            pub(crate) fn from_stored(value: i64) -> StoreResult<Self> {
+                Self::new(value).ok_or(StoreError)
+            }
+
+            pub const fn get(self) -> i64 {
+                self.0
+            }
+        }
+
+        impl TryFrom<i64> for $name {
+            type Error = String;
+
+            fn try_from(value: i64) -> Result<Self, Self::Error> {
+                Self::new(value).ok_or_else(|| format!("below {}", Self::MIN))
+            }
+        }
+
+        impl From<$name> for i64 {
+            fn from(value: $name) -> Self {
+                value.0
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                self.0.fmt(formatter)
+            }
+        }
+
+        named_schema!(
+            $name,
+            utoipa::openapi::ObjectBuilder::new()
+                .schema_type(utoipa::openapi::Type::Integer)
+                .format(Some(utoipa::openapi::SchemaFormat::KnownFormat(
+                    utoipa::openapi::KnownFormat::Int64
+                )))
+                .minimum(Some($min))
+                .description(Some($description))
+        );
+    };
+}
+
+serial!(
+    /// Identifies a chat message, in the order messages are posted.
+    MessageId,
+    1,
+    "Increases with each message posted, in any room."
+);
+serial!(
+    /// Identifies a notification, in the order notifications are made.
+    NotificationId,
+    1,
+    "Increases with every notification of any kind; the alert stream resumes after one."
+);
+serial!(
+    /// A count of the changes to what it versions: a room's messages, or an alert. Writes can
+    /// require the one they were computed from, and streams resume after one.
+    Revision,
+    0,
+    "Increases with every change; 0 before the first."
+);
 
 impl AccountId {
     /// The first 12 hexadecimal digits (48 bits) of the id, uppercased: a stable tag for names
@@ -460,6 +576,19 @@ impl MemoryStore {
     pub fn account(&self, id: AccountId) -> Option<AccountRecord> {
         self.lock()
             .account_where(|account| account.id == id)
+            .map(|account| account.record.clone())
+    }
+
+    /// The account whose username has this key (`Username::key`), as chat looks up who a message
+    /// mentions.
+    pub fn account_named(&self, key: &str) -> Option<AccountRecord> {
+        self.lock()
+            .account_where(|account| {
+                account
+                    .username
+                    .as_ref()
+                    .is_some_and(|name| name.key() == key)
+            })
             .map(|account| account.record.clone())
     }
 

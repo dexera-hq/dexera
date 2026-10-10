@@ -2,12 +2,12 @@
 
 import type { ChatRoom } from "@dexera/api-client";
 import { Add01Icon, LockIcon, Login01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { useMemo } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { type CommandItem, CommandPalette } from "@/components/arc/command-palette/command-palette";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
+import { Icon } from "@/components/icon/icon";
 import { DeleteButton } from "@/components/rare/delete-button/delete-button";
 import styles from "./rooms.module.css";
 
@@ -53,13 +53,7 @@ export function RoomSearch({
         label: room.name,
         group: room.visibility === "private" ? PRIVATE : PUBLIC,
         keywords: [room.visibility],
-        icon: (
-          <HugeiconsIcon
-            icon={room.visibility === "private" ? LockIcon : UserGroupIcon}
-            size={16}
-            strokeWidth={1.75}
-          />
-        ),
+        icon: <Icon icon={room.visibility === "private" ? LockIcon : UserGroupIcon} />,
         action: room.owned ? (
           <DeleteButton
             size="sm"
@@ -100,11 +94,11 @@ export function RoomSearch({
           filters={
             <div className={styles.searchActions}>
               <Button type="button" variant="secondary" size="sm" onClick={onCreate}>
-                <HugeiconsIcon icon={Add01Icon} size={16} strokeWidth={1.75} aria-hidden />
+                <Icon icon={Add01Icon} />
                 Create room
               </Button>
               <Button type="button" variant="ghost" size="sm" onClick={onJoin}>
-                <HugeiconsIcon icon={Login01Icon} size={16} strokeWidth={1.75} aria-hidden />
+                <Icon icon={Login01Icon} />
                 Join private room
               </Button>
               {deleteError && (

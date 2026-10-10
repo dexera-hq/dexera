@@ -1,5 +1,5 @@
-//! Cloudflare Worker adapters: D1 storage (auth and chat), R2 picture storage, Resend delivery,
-//! timers, provider selection and the fetch/scheduled events.
+//! Cloudflare Worker adapters: D1 storage (auth, chat, alerts and notifications), R2 picture
+//! storage, Resend delivery, timers, provider selection and the fetch/scheduled events.
 
 use std::{cell::OnceCell, future::Future, sync::Arc, time::Duration};
 
@@ -18,6 +18,10 @@ use worker::{
 
 use crate::{
     AppState, Services,
+    alerts::{
+        AlertCondition, AlertFrequency, AlertMetric, AlertServices, AlertSide, AlertStatus,
+        store::{AlertDefinition, AlertRecord, AlertStore, Restart},
+    },
     auth::{
         self,
         credentials::{
@@ -28,7 +32,7 @@ use crate::{
     },
     avatar::{image::AvatarImage, store::PictureStore},
     chat::{
-        self, ChatServices, ChatSimulation, Reaction, RoomName,
+        self, AuthorName, ChatServices, ChatSimulation, Mentions, Reaction, RoomName, author_name,
         store::{
             ChatStore, CreatedRoom, MessageChange, MessageRange, MessageRecord, NewMessage,
             NewRoom, ReactionCount, ReplyRecord, RoomActivity, RoomRecord, StoredRoom, Typist,
@@ -41,7 +45,7 @@ use crate::{
         Providers, Setting,
     },
     mail::{Email, LogMailer, MailError, Mailer, resend_payload},
-    market::MarketData,
+    market::{InstrumentId, MarketData},
     mock::{
         assistant::MockAssistant,
         chat::{
@@ -49,11 +53,19 @@ use crate::{
         },
         market::MockMarket,
     },
+    notifications::{
+        self,
+        store::{
+            AlertNotice, MentionNotice, Notice, NotificationKind, NotificationPage,
+            NotificationRecord, NotificationStore, Notifications, UnreadCounts,
+        },
+    },
     router,
     store::{
-        AccountId, AccountRecord, ActiveCode, AttemptLimits, AuthStore, AvatarId, CodeActivity,
-        CodeId, CodeLimits, Login, NewAccount, NewEmailCode, NewSession, Registered, RequestWindow,
-        RoomId, SessionRecord, StoreError, StoreResult,
+        AccountId, AccountRecord, ActiveCode, AlertId, AttemptLimits, AuthStore, AvatarId,
+        CodeActivity, CodeId, CodeLimits, Login, MessageId, NewAccount, NewEmailCode, NewSession,
+        NotificationId, Registered, RequestWindow, Revision, RoomId, SessionRecord, StoreError,
+        StoreResult,
     },
     telemetry,
 };
@@ -88,6 +100,12 @@ async fn scheduled(_event: ScheduledEvent, env: Env, _context: ScheduleContext) 
                     Err(_) => tracing::error!("stale_chat_cleanup_failed"),
                 }
             }
+            if let Some(store) = notification_store(&env) {
+                match notifications::delete_stale(&store, services.clock.now()).await {
+                    Ok(()) => tracing::info!("stale_notifications_deleted"),
+                    Err(_) => tracing::error!("stale_notification_cleanup_failed"),
+                }
+            }
         }
         Err(error) => tracing::error!(reason = %error, "api_unconfigured"),
     }
@@ -101,6 +119,21 @@ fn chat_services(env: &Env) -> Option<ChatServices> {
         timer: Arc::new(WorkerTimer),
         simulation: None,
     })
+}
+
+/// Alerts over the same D1 database as auth, paced by Worker timers.
+fn alert_services(env: &Env) -> Option<AlertServices> {
+    let database = env.d1(DATABASE_BINDING).ok()?;
+    Some(AlertServices {
+        store: Arc::new(D1Store(SendWrapper(database))),
+        timer: Arc::new(WorkerTimer),
+    })
+}
+
+/// The notifications alerts and chat write, over the same D1 database.
+fn notification_store(env: &Env) -> Option<Arc<dyn NotificationStore>> {
+    let database = env.d1(DATABASE_BINDING).ok()?;
+    Some(Arc::new(D1Store(SendWrapper(database))))
 }
 
 /// The chat simulation over the same D1 database, writing pictures to R2. Local only, as
@@ -143,7 +176,8 @@ fn app(env: &Env) -> axum::Router {
 fn state_from(env: &Env) -> AppState {
     let providers = Providers::from_settings(|setting| setting_value(env, setting));
     let mut state = match services(env) {
-        // Chat and pictures need accounts, so they are configured with auth.
+        // Chat, alerts, notifications and pictures need accounts, so they are configured with
+        // auth.
         Ok(services) => {
             let pictures: Option<Arc<dyn PictureStore>> = match env.bucket(PICTURES_BINDING) {
                 Ok(bucket) => Some(Arc::new(R2Pictures(SendWrapper(bucket)))),
@@ -164,6 +198,12 @@ fn state_from(env: &Env) -> AppState {
             if let Some(mut chat) = chat_services(env) {
                 chat.simulation = simulation;
                 state = state.with_chat(chat);
+            }
+            if let Some(alerts) = alert_services(env) {
+                state = state.with_alerts(alerts);
+            }
+            if let Some(store) = notification_store(env) {
+                state = state.with_notifications(store);
             }
             if let Some(pictures) = pictures {
                 state = state.with_pictures(pictures);
@@ -963,7 +1003,7 @@ impl MessageRow {
     fn into_record(self) -> StoreResult<MessageRecord> {
         let reply = match (self.reply_id, self.reply_author_id) {
             (Some(id), Some(author)) => Some(ReplyRecord {
-                id,
+                id: MessageId::from_stored(id)?,
                 author: AccountId::from_stored(&author)?,
                 author_name: self.reply_author_name.map(Username::from_stored),
                 author_avatar: avatar(self.reply_author_avatar)?,
@@ -980,8 +1020,8 @@ impl MessageRow {
             None => Vec::new(),
         };
         Ok(MessageRecord {
-            id: self.id,
-            revision: self.revision,
+            id: MessageId::from_stored(self.id)?,
+            revision: Revision::from_stored(self.revision)?,
             author: AccountId::from_stored(&self.author_id)?,
             author_name: self.author_name.map(Username::from_stored),
             author_avatar: avatar(self.author_avatar)?,
@@ -1021,9 +1061,9 @@ struct RevisionRow {
     revision: i64,
 }
 
-/// Millisecond ids and counts stay far below 2^53, so the conversion is exact.
-fn number(value: i64) -> JsValue {
-    JsValue::from_f64(value as f64)
+/// Milliseconds, ids, revisions and counts stay far below 2^53, so the conversion is exact.
+fn number(value: impl Into<i64>) -> JsValue {
+    JsValue::from_f64(value.into() as f64)
 }
 
 /// Columns of a room as `RoomRow` reads them; the private flag comes from the digest.
@@ -1074,12 +1114,62 @@ const TOUCH_REPLIES: &str = "UPDATE chat_messages SET revision = \
        AND EXISTS (SELECT 1 FROM chat_messages AS parent \
                    WHERE parent.id = ?2 AND parent.author_id = ?3)";
 
+/// Notifies the people a new message mentions. The message is the newest live one in room `?1`
+/// by `?3` at `?4` with body `?5`, inserted just before in the same batch. Should that insert be
+/// refused, the newest match is an identical earlier post, and a message that already has
+/// mentions gets none again, so nothing is stored twice. Each account whose username key is in
+/// the JSON array `?6`, other than the author, that can read the room (it is public, or they own
+/// or joined it) gets a notification copying the room's name, the author's name (`?8` without a
+/// username) and picture, and the excerpt `?7`, tagged with the mention kind `?9`. A simulated
+/// post passes its claim as `?2` and lands only with it.
+const NOTIFY_MENTIONS: &str = "INSERT INTO notifications \
+       (owner_id, kind, room_id, message_id, author_name, author_avatar, room_name, excerpt, \
+        created_at) \
+     SELECT mentioned.id, ?9, m.room_id, m.id, COALESCE(author.username, ?8), \
+       author.avatar_id, r.name, ?7, m.created_at \
+     FROM (SELECT id, room_id, author_id, created_at FROM chat_messages \
+           WHERE room_id = ?1 AND author_id = ?3 AND created_at = ?4 AND body = ?5 \
+             AND deleted_at IS NULL \
+           ORDER BY id DESC LIMIT 1) AS m \
+     JOIN chat_rooms AS r ON r.id = m.room_id \
+     LEFT JOIN accounts AS author ON author.id = m.author_id \
+     JOIN accounts AS mentioned ON mentioned.username_key IN (SELECT value FROM json_each(?6)) \
+     WHERE mentioned.id != m.author_id \
+       AND (r.password_digest IS NULL OR r.owner_id = mentioned.id OR EXISTS ( \
+         SELECT 1 FROM chat_members \
+         WHERE chat_members.room_id = r.id AND chat_members.account_id = mentioned.id)) \
+       AND NOT EXISTS (SELECT 1 FROM notifications WHERE message_id = m.id) \
+       AND (?2 IS NULL OR EXISTS ( \
+         SELECT 1 FROM chat_simulation WHERE room_id = ?1 AND claim = ?2))";
+
+/// The values `NOTIFY_MENTIONS` binds for a message by `author` in `room` at `at`.
+fn mention_values(
+    room: &JsValue,
+    claim: &JsValue,
+    author: AccountId,
+    at: Timestamp,
+    body: &str,
+    mentions: &Mentions,
+) -> Vec<JsValue> {
+    vec![
+        room.clone(),
+        claim.clone(),
+        text(&author.to_string()),
+        time(at),
+        text(body),
+        text(&serde_json::Value::from(mentions.keys.clone()).to_string()),
+        text(&mentions.excerpt),
+        text(author_name(None, &author).as_str()),
+        text(NotificationKind::Mention.as_str()),
+    ]
+}
+
 impl D1Store {
     /// Why an author's change to message `id` changed nothing.
     async fn unchanged(
         &self,
         room: &JsValue,
-        id: i64,
+        id: MessageId,
         author: AccountId,
     ) -> StoreResult<MessageChange> {
         let row = self
@@ -1191,15 +1281,16 @@ impl ChatStore for D1Store {
     }
 
     async fn delete_room(&self, room: RoomId, owner: AccountId) -> StoreResult<bool> {
-        // The schema's ON DELETE CASCADE removes the room's members and messages with it in the
-        // same statement; D1 enforces foreign keys.
+        // The schema's ON DELETE CASCADE removes the room's members, messages and mentions with
+        // it in the same statement; D1 enforces foreign keys, and counts the rows they remove
+        // as changes, so any change means the room went.
         self.changes(
             "delete_chat_room",
             "DELETE FROM chat_rooms WHERE id = ?1 AND owner_id = ?2",
             vec![text(&room.to_string()), text(&owner.to_string())],
         )
         .await
-        .map(|changes| changes == 1)
+        .map(|changes| changes > 0)
     }
 
     async fn add_member(
@@ -1274,31 +1365,52 @@ impl ChatStore for D1Store {
         &self,
         message: &NewMessage,
         limit: &WindowLimit,
-    ) -> StoreResult<Option<i64>> {
-        Ok(self
-            .first::<IdRow>(
-                "insert_chat_message",
-                concat!(
-                    "INSERT INTO chat_messages \
-                       (room_id, author_id, body, reply_to, created_at, revision) \
-                     SELECT ?1, ?2, ?3, ?4, ?5, ",
-                    next_revision!(),
-                    " WHERE (SELECT COUNT(*) FROM chat_messages \
-                            WHERE author_id = ?2 AND created_at >= ?6) < ?7 \
-                     RETURNING id"
+        mentions: Option<&Mentions>,
+    ) -> StoreResult<Option<MessageId>> {
+        let room = text(&message.room.to_string());
+        let mut statements = vec![(
+            concat!(
+                "INSERT INTO chat_messages \
+                   (room_id, author_id, body, reply_to, created_at, revision) \
+                 SELECT ?1, ?2, ?3, ?4, ?5, ",
+                next_revision!(),
+                " WHERE (SELECT COUNT(*) FROM chat_messages \
+                        WHERE author_id = ?2 AND created_at >= ?6) < ?7 \
+                 RETURNING id"
+            ),
+            vec![
+                room.clone(),
+                text(&message.author.to_string()),
+                text(&message.body),
+                message.reply_to.map_or(JsValue::NULL, number),
+                time(message.created_at),
+                time(limit.window_start),
+                JsValue::from(limit.max),
+            ],
+        )];
+        // One transaction: the mentions are stored only with the message.
+        if let Some(mentions) = mentions {
+            statements.push((
+                NOTIFY_MENTIONS,
+                mention_values(
+                    &room,
+                    &JsValue::NULL,
+                    message.author,
+                    message.created_at,
+                    &message.body,
+                    mentions,
                 ),
-                vec![
-                    text(&message.room.to_string()),
-                    text(&message.author.to_string()),
-                    text(&message.body),
-                    message.reply_to.map_or(JsValue::NULL, number),
-                    time(message.created_at),
-                    time(limit.window_start),
-                    JsValue::from(limit.max),
-                ],
-            )
-            .await?
-            .map(|row| row.id))
+            ));
+        }
+        let results = self.batch("insert_chat_message", statements).await?;
+        results
+            .first()
+            .ok_or(StoreError)?
+            .results::<IdRow>()
+            .map_err(failed("insert_chat_message"))?
+            .first()
+            .map(|row| MessageId::from_stored(row.id))
+            .transpose()
     }
 
     async fn messages(
@@ -1353,7 +1465,7 @@ impl ChatStore for D1Store {
     async fn message(
         &self,
         room: RoomId,
-        id: i64,
+        id: MessageId,
         viewer: AccountId,
     ) -> StoreResult<Option<MessageRecord>> {
         self.first::<MessageRow>(
@@ -1373,7 +1485,7 @@ impl ChatStore for D1Store {
     async fn edit_message(
         &self,
         room: RoomId,
-        id: i64,
+        id: MessageId,
         author: AccountId,
         body: &str,
         now: Timestamp,
@@ -1412,12 +1524,12 @@ impl ChatStore for D1Store {
     async fn delete_message(
         &self,
         room: RoomId,
-        id: i64,
+        id: MessageId,
         author: AccountId,
         now: Timestamp,
     ) -> StoreResult<MessageChange> {
         let room = text(&room.to_string());
-        // One transaction: the reactions go only with the message they belong to.
+        // One transaction: the reactions and mentions go only with the message they belong to.
         let results = self
             .batch(
                 "delete_chat_message",
@@ -1443,6 +1555,12 @@ impl ChatStore for D1Store {
                         vec![number(id)],
                     ),
                     (
+                        "DELETE FROM notifications WHERE message_id = ?1 AND EXISTS ( \
+                           SELECT 1 FROM chat_messages \
+                           WHERE id = ?1 AND deleted_at IS NOT NULL)",
+                        vec![number(id)],
+                    ),
+                    (
                         TOUCH_REPLIES,
                         vec![room.clone(), number(id), text(&author.to_string())],
                     ),
@@ -1458,7 +1576,7 @@ impl ChatStore for D1Store {
     async fn set_reaction(
         &self,
         room: RoomId,
-        id: i64,
+        id: MessageId,
         account: AccountId,
         reaction: Reaction,
         on: bool,
@@ -1594,7 +1712,9 @@ impl ChatStore for D1Store {
             .results::<RevisionRow>()
             .map_err(failed("chat_activity"))?
             .first()
-            .map_or(0, |row| row.revision);
+            .map_or(Ok(Revision::FIRST), |row| {
+                Revision::from_stored(row.revision)
+            })?;
         let typists = typing
             .results::<TypistRow>()
             .map_err(failed("chat_activity"))?
@@ -1626,6 +1746,545 @@ impl ChatStore for D1Store {
                     vec![time(now)],
                 ),
             ],
+        )
+        .await
+        .map(drop)
+    }
+}
+
+/// An alert row; enums are their wire names.
+#[derive(Deserialize)]
+struct AlertRow {
+    id: String,
+    owner_id: String,
+    instrument: String,
+    metric: String,
+    condition: String,
+    level: f64,
+    frequency: String,
+    expires_at: Option<i64>,
+    message: Option<String>,
+    status: String,
+    side: Option<String>,
+    trigger_count: u32,
+    last_triggered_at: Option<i64>,
+    last_value: Option<f64>,
+    revision: i64,
+    created_at: i64,
+    updated_at: i64,
+}
+
+/// A stored wire name, which only this adapter writes.
+fn stored<T>(value: &str, parse: fn(&str) -> Option<T>) -> StoreResult<T> {
+    parse(value).ok_or(StoreError)
+}
+
+impl AlertRow {
+    fn into_record(self) -> StoreResult<AlertRecord> {
+        Ok(AlertRecord {
+            id: AlertId::from_stored(&self.id)?,
+            owner: AccountId::from_stored(&self.owner_id)?,
+            definition: AlertDefinition {
+                instrument: stored(&self.instrument, InstrumentId::parse)?,
+                metric: stored(&self.metric, AlertMetric::parse)?,
+                condition: stored(&self.condition, AlertCondition::parse)?,
+                level: self.level,
+                frequency: stored(&self.frequency, AlertFrequency::parse)?,
+                expires_at: self.expires_at.map(Timestamp::from_unix_ms),
+                message: self.message,
+            },
+            status: stored(&self.status, AlertStatus::parse)?,
+            side: self
+                .side
+                .map(|side| stored(&side, AlertSide::parse))
+                .transpose()?,
+            trigger_count: self.trigger_count,
+            last_triggered_at: self.last_triggered_at.map(Timestamp::from_unix_ms),
+            last_value: self.last_value,
+            revision: Revision::from_stored(self.revision)?,
+            created_at: Timestamp::from_unix_ms(self.created_at),
+            updated_at: Timestamp::from_unix_ms(self.updated_at),
+        })
+    }
+}
+
+/// A notification row: the columns of its `kind` are set, the others null.
+#[derive(Deserialize)]
+struct NotificationRow {
+    id: i64,
+    kind: String,
+    alert_id: Option<String>,
+    instrument: Option<String>,
+    metric: Option<String>,
+    condition: Option<String>,
+    level: Option<f64>,
+    value: Option<f64>,
+    message: Option<String>,
+    room_id: Option<String>,
+    message_id: Option<i64>,
+    author_name: Option<String>,
+    author_avatar: Option<String>,
+    room_name: Option<String>,
+    excerpt: Option<String>,
+    created_at: i64,
+    read_at: Option<i64>,
+}
+
+/// A column its kind always sets.
+fn required<T>(value: Option<T>) -> StoreResult<T> {
+    value.ok_or_else(|| {
+        tracing::error!(operation = "notifications", "d1_unreadable");
+        StoreError
+    })
+}
+
+impl NotificationRow {
+    /// The record. Reads select only the kinds this version knows (`known_kinds`).
+    fn into_record(self) -> StoreResult<NotificationRecord> {
+        let notice = match stored(&self.kind, NotificationKind::parse)? {
+            NotificationKind::Alert => Notice::Alert(AlertNotice {
+                alert: self
+                    .alert_id
+                    .as_deref()
+                    .map(AlertId::from_stored)
+                    .transpose()?,
+                instrument: stored(&required(self.instrument)?, InstrumentId::parse)?,
+                metric: stored(&required(self.metric)?, AlertMetric::parse)?,
+                condition: stored(&required(self.condition)?, AlertCondition::parse)?,
+                level: required(self.level)?,
+                value: required(self.value)?,
+                message: self.message,
+            }),
+            NotificationKind::Mention => Notice::Mention(MentionNotice {
+                room: RoomId::from_stored(&required(self.room_id)?)?,
+                room_name: RoomName::from_stored(required(self.room_name)?),
+                message: MessageId::from_stored(required(self.message_id)?)?,
+                author_name: AuthorName::trusted(required(self.author_name)?),
+                author_avatar: avatar(self.author_avatar)?,
+                excerpt: required(self.excerpt)?,
+            }),
+        };
+        Ok(NotificationRecord {
+            id: NotificationId::from_stored(self.id)?,
+            notice,
+            created_at: Timestamp::from_unix_ms(self.created_at),
+            read: self.read_at.is_some(),
+        })
+    }
+}
+
+/// `kinds` as a JSON array of wire names, for `kind IN (SELECT value FROM json_each(?))`.
+fn kinds(kinds: &[NotificationKind]) -> JsValue {
+    let names: serde_json::Value = kinds.iter().map(|kind| kind.as_str()).collect();
+    text(&names.to_string())
+}
+
+/// Every kind this version knows. Reads select only these, so a row written by a newer version
+/// is passed over by every read, and a stream's cursor never waits on it.
+fn known_kinds() -> JsValue {
+    kinds(NotificationKind::ALL)
+}
+
+#[derive(Deserialize)]
+struct KindCountRow {
+    kind: String,
+    count: u32,
+}
+
+/// Columns of an alert as `AlertRow` reads them.
+macro_rules! alert_columns {
+    () => {
+        "id, owner_id, instrument, metric, condition, level, frequency, expires_at, message, \
+         status, side, trigger_count, last_triggered_at, last_value, revision, created_at, \
+         updated_at"
+    };
+}
+
+/// Columns of a notification as `NotificationRow` reads them.
+macro_rules! notification_columns {
+    () => {
+        "id, kind, alert_id, instrument, metric, condition, level, value, message, room_id, \
+         message_id, author_name, author_avatar, room_name, excerpt, created_at, read_at"
+    };
+}
+
+/// The owner's (`?1`) alerts, newest first.
+const OWNER_ALERTS: &str = concat!(
+    "SELECT ",
+    alert_columns!(),
+    " FROM alerts WHERE owner_id = ?1 ORDER BY created_at DESC, id"
+);
+
+fn alert_records(rows: Vec<AlertRow>) -> StoreResult<Vec<AlertRecord>> {
+    rows.into_iter().map(AlertRow::into_record).collect()
+}
+
+fn notification_records(rows: Vec<NotificationRow>) -> StoreResult<Vec<NotificationRecord>> {
+    rows.into_iter().map(NotificationRow::into_record).collect()
+}
+
+fn optional_time(value: Option<Timestamp>) -> JsValue {
+    value.map_or(JsValue::NULL, time)
+}
+
+fn optional_number(value: Option<f64>) -> JsValue {
+    value.map_or(JsValue::NULL, JsValue::from_f64)
+}
+
+#[async_trait]
+impl AlertStore for D1Store {
+    async fn alerts(&self, owner: AccountId) -> StoreResult<Vec<AlertRecord>> {
+        alert_records(
+            self.all("alerts", OWNER_ALERTS, vec![text(&owner.to_string())])
+                .await?,
+        )
+    }
+
+    async fn alert(&self, owner: AccountId, id: AlertId) -> StoreResult<Option<AlertRecord>> {
+        self.first::<AlertRow>(
+            "alert",
+            concat!(
+                "SELECT ",
+                alert_columns!(),
+                " FROM alerts WHERE id = ?1 AND owner_id = ?2"
+            ),
+            vec![text(&id.to_string()), text(&owner.to_string())],
+        )
+        .await?
+        .map(AlertRow::into_record)
+        .transpose()
+    }
+
+    async fn insert_alert(&self, alert: &AlertRecord, max: u32) -> StoreResult<bool> {
+        let definition = &alert.definition;
+        // One statement, so the count and the insert are atomic in D1.
+        self.changes(
+            "insert_alert",
+            concat!(
+                "INSERT INTO alerts (",
+                alert_columns!(),
+                ") SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17 \
+                 WHERE (SELECT COUNT(*) FROM alerts WHERE owner_id = ?2) < ?18"
+            ),
+            vec![
+                text(&alert.id.to_string()),
+                text(&alert.owner.to_string()),
+                text(definition.instrument.as_str()),
+                text(definition.metric.as_str()),
+                text(definition.condition.as_str()),
+                JsValue::from_f64(definition.level),
+                text(definition.frequency.as_str()),
+                optional_time(definition.expires_at),
+                optional_text(definition.message.as_deref()),
+                text(alert.status.as_str()),
+                optional_text(alert.side.map(AlertSide::as_str)),
+                JsValue::from(alert.trigger_count),
+                optional_time(alert.last_triggered_at),
+                optional_number(alert.last_value),
+                number(alert.revision),
+                time(alert.created_at),
+                time(alert.updated_at),
+                JsValue::from(max),
+            ],
+        )
+        .await
+        .map(|changes| changes == 1)
+    }
+
+    async fn update_alert(
+        &self,
+        alert: &AlertRecord,
+        notification: Option<&AlertNotice>,
+    ) -> StoreResult<bool> {
+        // The write names itself, and the notification is stored only if this write is the one
+        // the alert now carries, in the same transaction. The definition is the one the
+        // revision was read with, so only the evaluation state is written.
+        let claim = uuid::Uuid::new_v4().to_string();
+        let mut statements = vec![(
+            "UPDATE alerts SET status = ?3, side = ?4, trigger_count = ?5, \
+               last_triggered_at = ?6, last_value = ?7, updated_at = ?8, claim = ?9, \
+               revision = revision + 1 \
+             WHERE id = ?1 AND owner_id = ?2 AND revision = ?10",
+            vec![
+                text(&alert.id.to_string()),
+                text(&alert.owner.to_string()),
+                text(alert.status.as_str()),
+                optional_text(alert.side.map(AlertSide::as_str)),
+                JsValue::from(alert.trigger_count),
+                optional_time(alert.last_triggered_at),
+                optional_number(alert.last_value),
+                time(alert.updated_at),
+                text(&claim),
+                number(alert.revision),
+            ],
+        )];
+        if let Some(notice) = notification {
+            statements.push((
+                "INSERT INTO notifications (owner_id, kind, alert_id, instrument, metric, \
+                   condition, level, value, message, created_at) \
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 \
+                 WHERE EXISTS (SELECT 1 FROM alerts WHERE id = ?11 AND claim = ?12)",
+                vec![
+                    text(&alert.owner.to_string()),
+                    text(NotificationKind::Alert.as_str()),
+                    optional_text(notice.alert.map(|id| id.to_string()).as_deref()),
+                    text(notice.instrument.as_str()),
+                    text(notice.metric.as_str()),
+                    text(notice.condition.as_str()),
+                    JsValue::from_f64(notice.level),
+                    JsValue::from_f64(notice.value),
+                    optional_text(notice.message.as_deref()),
+                    time(alert.updated_at),
+                    text(&alert.id.to_string()),
+                    text(&claim),
+                ],
+            ));
+        }
+        let results = self.batch("update_alert", statements).await?;
+        Ok(Self::changed(&results, 0, "update_alert")? == 1)
+    }
+
+    async fn edit_alert(
+        &self,
+        owner: AccountId,
+        id: AlertId,
+        definition: &AlertDefinition,
+        side: Option<AlertSide>,
+        now: Timestamp,
+    ) -> StoreResult<bool> {
+        self.changes(
+            "edit_alert",
+            "UPDATE alerts SET instrument = ?3, metric = ?4, condition = ?5, level = ?6, \
+               frequency = ?7, expires_at = ?8, message = ?9, status = ?10, side = ?11, \
+               updated_at = ?12, revision = revision + 1 \
+             WHERE id = ?1 AND owner_id = ?2",
+            vec![
+                text(&id.to_string()),
+                text(&owner.to_string()),
+                text(definition.instrument.as_str()),
+                text(definition.metric.as_str()),
+                text(definition.condition.as_str()),
+                JsValue::from_f64(definition.level),
+                text(definition.frequency.as_str()),
+                optional_time(definition.expires_at),
+                optional_text(definition.message.as_deref()),
+                text(AlertStatus::Active.as_str()),
+                optional_text(side.map(AlertSide::as_str)),
+                time(now),
+            ],
+        )
+        .await
+        .map(|changes| changes == 1)
+    }
+
+    async fn delete_alert(&self, owner: AccountId, id: AlertId) -> StoreResult<bool> {
+        // The schema's ON DELETE SET NULL keeps the alert's notifications without it. D1 counts
+        // the rows it changes that way too, so any change means the alert went.
+        self.changes(
+            "delete_alert",
+            "DELETE FROM alerts WHERE id = ?1 AND owner_id = ?2",
+            vec![text(&id.to_string()), text(&owner.to_string())],
+        )
+        .await
+        .map(|changes| changes > 0)
+    }
+
+    async fn restart_alerts(
+        &self,
+        owner: AccountId,
+        restarts: &[Restart],
+        now: Timestamp,
+    ) -> StoreResult<()> {
+        let restarts: serde_json::Value = restarts
+            .iter()
+            .map(|restart| {
+                serde_json::json!({
+                    "id": restart.id.to_string(),
+                    "revision": restart.revision,
+                    "side": restart.side.map(AlertSide::as_str),
+                })
+            })
+            .collect();
+        // One statement, so every restart lands or none does. Each requires the revision its
+        // side was computed from, so an alert edited meanwhile keeps the edit.
+        self.changes(
+            "restart_alerts",
+            "UPDATE alerts SET status = ?3, side = json_extract(restart.value, '$.side'), \
+               updated_at = ?4, revision = alerts.revision + 1 \
+             FROM json_each(?2) AS restart \
+             WHERE alerts.owner_id = ?1 \
+               AND alerts.id = json_extract(restart.value, '$.id') \
+               AND alerts.revision = json_extract(restart.value, '$.revision')",
+            vec![
+                text(&owner.to_string()),
+                text(&restarts.to_string()),
+                text(AlertStatus::Active.as_str()),
+                time(now),
+            ],
+        )
+        .await
+        .map(drop)
+    }
+
+    async fn delete_alerts(&self, owner: AccountId, ids: &[AlertId]) -> StoreResult<()> {
+        let ids: serde_json::Value = ids.iter().map(ToString::to_string).collect();
+        // One statement. The schema's ON DELETE SET NULL keeps their notifications without
+        // them; nothing here reads the change count, which D1 inflates with those rows.
+        self.changes(
+            "delete_alerts",
+            "DELETE FROM alerts WHERE owner_id = ?1 AND id IN (SELECT value FROM json_each(?2))",
+            vec![text(&owner.to_string()), text(&ids.to_string())],
+        )
+        .await
+        .map(drop)
+    }
+
+    async fn watch(
+        &self,
+        owner: AccountId,
+        after: Option<NotificationId>,
+        limit: u32,
+    ) -> StoreResult<(Vec<AlertRecord>, Vec<NotificationRecord>)> {
+        let owner = text(&owner.to_string());
+        // Two indexed reads in one round trip; streams make this every second.
+        let results = self
+            .batch(
+                "watch_alerts",
+                vec![
+                    (OWNER_ALERTS, vec![owner.clone()]),
+                    (
+                        concat!(
+                            "SELECT ",
+                            notification_columns!(),
+                            " FROM notifications \
+                             WHERE owner_id = ?1 AND (?2 IS NULL OR id > ?2) \
+                               AND kind IN (SELECT value FROM json_each(?4)) \
+                             ORDER BY id LIMIT ?3"
+                        ),
+                        vec![
+                            owner,
+                            after.map_or(JsValue::NULL, number),
+                            JsValue::from(limit),
+                            known_kinds(),
+                        ],
+                    ),
+                ],
+            )
+            .await?;
+        let [alerts, notifications] = results.as_slice() else {
+            return Err(StoreError);
+        };
+        Ok((
+            alert_records(alerts.results().map_err(failed("watch_alerts"))?)?,
+            notification_records(notifications.results().map_err(failed("watch_alerts"))?)?,
+        ))
+    }
+}
+
+#[async_trait]
+impl NotificationStore for D1Store {
+    async fn notifications(&self, owner: AccountId, limit: u32) -> StoreResult<NotificationPage> {
+        let owner = text(&owner.to_string());
+        let results = self
+            .batch(
+                "notifications",
+                vec![
+                    (
+                        concat!(
+                            "SELECT ",
+                            notification_columns!(),
+                            " FROM notifications \
+                             WHERE owner_id = ?1 AND kind IN (SELECT value FROM json_each(?3)) \
+                             ORDER BY id DESC LIMIT ?2"
+                        ),
+                        vec![owner.clone(), JsValue::from(limit), known_kinds()],
+                    ),
+                    (
+                        "SELECT kind, COUNT(*) AS count FROM notifications \
+                         WHERE owner_id = ?1 AND read_at IS NULL GROUP BY kind",
+                        vec![owner],
+                    ),
+                ],
+            )
+            .await?;
+        let [page, unread] = results.as_slice() else {
+            return Err(StoreError);
+        };
+        let mut counts = UnreadCounts::default();
+        for row in unread
+            .results::<KindCountRow>()
+            .map_err(failed("notifications"))?
+        {
+            if let Some(kind) = NotificationKind::parse(&row.kind) {
+                *counts.of(kind) = row.count;
+            }
+        }
+        Ok(NotificationPage {
+            notifications: notification_records(page.results().map_err(failed("notifications"))?)?,
+            unread: counts,
+        })
+    }
+
+    async fn mark_read(
+        &self,
+        owner: AccountId,
+        which: Notifications<'_>,
+        read: bool,
+        now: Timestamp,
+    ) -> StoreResult<bool> {
+        let read_at = if read { time(now) } else { JsValue::NULL };
+        let owner = text(&owner.to_string());
+        match which {
+            // Rows already marked keep their time.
+            Notifications::Of(of) => self
+                .changes(
+                    "mark_notifications",
+                    "UPDATE notifications SET read_at = ?2 \
+                     WHERE owner_id = ?1 AND (read_at IS NULL) = (?2 IS NOT NULL) \
+                       AND kind IN (SELECT value FROM json_each(?3))",
+                    vec![owner, read_at, kinds(of)],
+                )
+                .await
+                .map(|_| true),
+            Notifications::One(id) => self
+                .changes(
+                    "mark_notification",
+                    "UPDATE notifications \
+                     SET read_at = CASE WHEN ?3 IS NULL THEN NULL ELSE COALESCE(read_at, ?3) END \
+                     WHERE owner_id = ?1 AND id = ?2",
+                    vec![owner, number(id), read_at],
+                )
+                .await
+                .map(|changes| changes == 1),
+        }
+    }
+
+    async fn delete_notification(&self, owner: AccountId, id: NotificationId) -> StoreResult<bool> {
+        self.changes(
+            "delete_notification",
+            "DELETE FROM notifications WHERE owner_id = ?1 AND id = ?2",
+            vec![text(&owner.to_string()), number(id)],
+        )
+        .await
+        .map(|changes| changes == 1)
+    }
+
+    async fn delete_read(&self, owner: AccountId, of: &[NotificationKind]) -> StoreResult<()> {
+        self.changes(
+            "delete_read_notifications",
+            "DELETE FROM notifications WHERE owner_id = ?1 AND read_at IS NOT NULL \
+               AND kind IN (SELECT value FROM json_each(?2))",
+            vec![text(&owner.to_string()), kinds(of)],
+        )
+        .await
+        .map(drop)
+    }
+
+    async fn delete_stale(&self, created_before: Timestamp) -> StoreResult<()> {
+        self.changes(
+            "delete_stale_notifications",
+            "DELETE FROM notifications WHERE created_at < ?1",
+            vec![time(created_before)],
         )
         .await
         .map(drop)
@@ -1901,6 +2560,12 @@ impl SimulationStore for D1Store {
                             time(*at),
                         ],
                     ));
+                    if let Some(mentions) = Mentions::of(body) {
+                        statements.push((
+                            NOTIFY_MENTIONS,
+                            mention_values(&room_value, &claim, *author, *at, body, &mentions),
+                        ));
+                    }
                 }
                 Event::Edit {
                     author,

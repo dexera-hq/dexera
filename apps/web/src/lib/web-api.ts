@@ -1,8 +1,11 @@
 import {
+  type AlertId,
   type AvatarId,
   type EmailCodeAccepted,
   isEmailCodeAccepted,
   isSessionResponse,
+  type MessageId,
+  type NotificationId,
   type Reaction,
   type RoomId,
   type SessionResponse,
@@ -43,15 +46,33 @@ export const WEB_API = {
   /** GET `?before`: `RoomMessagePage`. POST `RoomMessageRequest`: `RoomMessage` with 201. */
   chatMessages: (room: RoomId) => `/api/chat/rooms/${room}/messages` as const,
   /** PATCH `RoomMessageEdit`: `RoomMessage`. DELETE: 204. For the person's own message. */
-  chatMessage: (room: RoomId, message: number) =>
+  chatMessage: (room: RoomId, message: MessageId) =>
     `/api/chat/rooms/${room}/messages/${message}` as const,
   /** PUT adds the person's reaction, DELETE removes it: `RoomMessage`. */
-  chatReaction: (room: RoomId, message: number, reaction: Reaction) =>
+  chatReaction: (room: RoomId, message: MessageId, reaction: Reaction) =>
     `/api/chat/rooms/${room}/messages/${message}/reactions/${reaction}` as const,
   /** PUT shows the person typing for a few seconds, DELETE stops: 204. */
   chatTyping: (room: RoomId) => `/api/chat/rooms/${room}/typing` as const,
   /** GET `?after` (a revision): an event stream of `RoomEvent`. */
   chatStream: (room: RoomId) => `/api/chat/rooms/${room}/stream` as const,
+  /** GET: `AlertList`. POST `AlertRequest`: `Alert` with 201. */
+  alerts: "/api/alerts",
+  /** POST `AlertSelection`: `AlertList`, every listed alert after the stopped ones restart. */
+  alertsRestart: "/api/alerts/restart",
+  /** POST `AlertSelection`: 204, the listed alerts deleted. */
+  alertsDelete: "/api/alerts/delete",
+  /** PUT `AlertRequest`: `Alert` (edited and armed). DELETE: 204. */
+  alert: (alert: AlertId) => `/api/alerts/${alert}` as const,
+  /** POST: `Alert`, restarted. */
+  alertRestart: (alert: AlertId) => `/api/alerts/${alert}/restart` as const,
+  /** GET `?after` (a notification id, left out for none): an event stream of `AlertEvent`. */
+  alertStream: "/api/alerts/stream",
+  /** GET: `NotificationList`. PATCH `NotificationKindsUpdate` marks those kinds: 204. */
+  notifications: "/api/notifications",
+  /** POST `NotificationKinds`: 204, the read ones of those kinds deleted. */
+  notificationsClear: "/api/notifications/clear",
+  /** PATCH `NotificationUpdate`: 204. DELETE: 204. */
+  notification: (notification: NotificationId) => `/api/notifications/${notification}` as const,
 } as const;
 
 /** `POST /api/auth/code` succeeded with 202. */

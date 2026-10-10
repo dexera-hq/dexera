@@ -356,6 +356,19 @@
   }
 }
 
+/* Dexera: an item's state at its end, such as an unread count. */
+.detail {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: var(--radius-small);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
 .keys {
   display: inline-flex;
   flex: none;

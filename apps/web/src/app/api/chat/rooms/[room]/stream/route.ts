@@ -1,7 +1,7 @@
 import { openRoomStream } from "@dexera/api-client";
 import { apiTransport } from "@/lib/server/api";
 import { type RoomContext, roomParam, unknownRoom } from "@/lib/server/chat";
-import { apiRoute, integerParam, onlyParams } from "@/lib/server/request";
+import { apiRoute, cursorParam } from "@/lib/server/request";
 import { eventStream, failureResponse, invalidRequest } from "@/lib/server/responses";
 import { withSession } from "@/lib/server/session";
 
@@ -12,11 +12,9 @@ export const runtime = "nodejs";
 export const GET = apiRoute<RoomContext>(
   { event: "chat_stream_unavailable", domain: "chat" },
   async (request, context) => {
-    const url = new URL(request.url);
-    const after = integerParam(url.searchParams.get("after"), 0, Number.MAX_SAFE_INTEGER);
-    if (!onlyParams(url, ["after"]) || after === null || after === undefined) {
-      return invalidRequest();
-    }
+    // A revision; 0 before any was seen.
+    const after = cursorParam(new URL(request.url), 0);
+    if (after === null || after === undefined) return invalidRequest();
     const room = await roomParam(context);
     if (!room) return unknownRoom();
     return withSession(async (token) => {

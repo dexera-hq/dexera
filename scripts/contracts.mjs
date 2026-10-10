@@ -55,8 +55,17 @@ export function validatorSource(document) {
   const definitions = JSON.parse(
     JSON.stringify(document.components.schemas).replaceAll("#/components/schemas/", "#/$defs/"),
   );
+  // Ajv refuses a discriminator's `mapping` and reads the tag values from each branch instead,
+  // where the contract also states them; its strict types want the object type it implies.
+  for (const schema of Object.values(definitions)) {
+    if (!schema.discriminator) continue;
+    delete schema.discriminator.mapping;
+    schema.type ??= "object";
+  }
   const ajv = new Ajv({
     strict: true,
+    // Unions tagged by a property (`Notification` by `kind`) pick their branch by it.
+    discriminator: true,
     // utoipa annotates number widths; ranges are already expressed with minimum/maximum.
     formats: { int32: true, int64: true, double: true },
     code: { source: true, esm: true, lines: true },
@@ -97,7 +106,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       { cwd: root, encoding: "utf8" },
     ),
   );
-  const types = astToString(await openapiTS(document));
+  // openapi-typescript annotates the schemas it is given (discriminator tags); keep the
+  // committed document as Rust wrote it.
+  const types = astToString(await openapiTS(structuredClone(document)));
   const declarations = schemaNames(document)
     .map(
       (name) =>

@@ -1,9 +1,8 @@
 import { setRoomTyping } from "@dexera/api-client";
-import { NextResponse } from "next/server";
 import { apiTransport } from "@/lib/server/api";
 import { type RoomContext, roomParam, unknownRoom } from "@/lib/server/chat";
 import { apiRoute } from "@/lib/server/request";
-import { failureResponse, noStore } from "@/lib/server/responses";
+import { emptyResponse } from "@/lib/server/responses";
 import { withSession } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
@@ -20,8 +19,7 @@ const typing = (on: boolean) =>
         const result = await setRoomTyping(await apiTransport(), token, room, on, {
           signal: request.signal,
         });
-        if (!result.ok) return failureResponse(result);
-        return new NextResponse(null, { status: 204, headers: noStore });
+        return emptyResponse(result);
       });
     },
   );
