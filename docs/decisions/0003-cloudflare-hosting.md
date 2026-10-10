@@ -1,6 +1,6 @@
 # ADR 0003: Host on Cloudflare Workers
 
-Owner: Dexera maintainers | Reviewed: 2026-10-08
+Owner: Dexera maintainers | Reviewed: 2026-10-10
 
 Status: accepted on 2026-10-08 by the owner's request that everything run on Cloudflare and
 redeploy automatically when main changes. Supersedes the native Axum/Tokio process in
@@ -29,7 +29,8 @@ Storage, mail and time sit behind traits, so routes stay testable without Worker
 target forbids threads, `std::time` and runtime code generation: telemetry uses `web-time`,
 logs go to `console.log`, and response validators are compiled when contracts are generated.
 
-KV, Queues, R2 and Durable Objects are not used yet. Add them with the first workflow that
+R2 holds profile pictures ([ADR 0009](0009-r2-profile-pictures.md)). KV, Queues and Durable
+Objects are not used yet. Add them with the first workflow that
 needs them. Always-on strategy automation does not fit a request-scoped Worker; its runtime
 (Durable Objects, Queues, Containers or another host) stays an open decision.
 

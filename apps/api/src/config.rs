@@ -18,6 +18,7 @@ pub enum Setting {
     ResendApiKey,
     MarketData,
     Assistant,
+    ChatSimulation,
 }
 
 impl Setting {
@@ -33,6 +34,7 @@ impl Setting {
             Self::ResendApiKey => "RESEND_API_KEY",
             Self::MarketData => "MARKET_DATA",
             Self::Assistant => "ASSISTANT",
+            Self::ChatSimulation => "CHAT_SIMULATION",
         }
     }
 
@@ -44,18 +46,22 @@ impl Setting {
 
 /// The D1 binding declared in `apps/api/wrangler.jsonc`.
 pub const DATABASE_BINDING: &str = "DB";
+/// The R2 bucket binding for profile pictures, declared in `apps/api/wrangler.jsonc`.
+pub const PICTURES_BINDING: &str = "PICTURES";
 
 /// The only environment that may print sign-in codes instead of emailing them, or use mock
 /// providers.
 pub const LOCAL_ENVIRONMENT: &str = "local";
 
 /// The variables local development runs with; the dev runner adds a random `AUTH_SECRET`.
-/// Codes go to the log, and market data and the assistant come from the mock providers.
-pub const LOCAL_SETTINGS: [(Setting, &str); 4] = [
+/// Codes go to the log, market data and the assistant come from the mock providers, and
+/// simulated people chat in simulated rooms.
+pub const LOCAL_SETTINGS: [(Setting, &str); 5] = [
     (Setting::Environment, LOCAL_ENVIRONMENT),
     (Setting::EmailDelivery, EmailDelivery::LOG),
     (Setting::MarketData, Provider::MOCK),
     (Setting::Assistant, Provider::MOCK),
+    (Setting::ChatSimulation, Provider::MOCK),
 ];
 
 /// Resend API keys start with this.
@@ -74,6 +80,7 @@ pub fn manifest() -> Value {
     };
     json!({
         "database_binding": DATABASE_BINDING,
+        "pictures_binding": PICTURES_BINDING,
         "variables": names(false),
         "secrets": names(true),
         "local": LOCAL_SETTINGS
@@ -134,7 +141,7 @@ impl Config {
     }
 }
 
-/// Which adapter serves a provider-backed domain (market data, assistant).
+/// Which adapter serves a provider-backed domain (market data, assistant, chat simulation).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provider {
     /// Deterministic simulation from `crate::mock`. Accepted only in the local environment.
@@ -166,6 +173,8 @@ pub struct Providers {
     pub market: Result<Option<Provider>, ConfigError>,
     /// The assistant reads its evidence from market data, so it needs a market provider.
     pub assistant: Result<Option<Provider>, ConfigError>,
+    /// Simulated people chatting in simulated rooms. Only a mock exists.
+    pub chat_simulation: Result<Option<Provider>, ConfigError>,
 }
 
 impl Providers {
@@ -178,7 +187,11 @@ impl Providers {
             )),
             assistant => assistant,
         };
-        Self { market, assistant }
+        Self {
+            market,
+            assistant,
+            chat_simulation: Provider::from_settings(&read, Setting::ChatSimulation),
+        }
     }
 }
 
@@ -392,6 +405,17 @@ mod tests {
             "ASSISTANT needs MARKET_DATA"
         );
         assert_eq!(providers(&[]).assistant, Ok(None));
+        assert_eq!(providers(&[]).chat_simulation, Ok(None));
+        assert_eq!(
+            providers(&[
+                (Setting::Environment, "production"),
+                (Setting::ChatSimulation, Provider::MOCK)
+            ])
+            .chat_simulation
+            .unwrap_err()
+            .to_string(),
+            "CHAT_SIMULATION=mock is only allowed when DEXERA_ENVIRONMENT=local"
+        );
     }
 
     #[test]
@@ -424,6 +448,7 @@ mod tests {
         let providers = Providers::from_settings(reader(&settings));
         assert_eq!(providers.market, Ok(Some(Provider::Mock)));
         assert_eq!(providers.assistant, Ok(Some(Provider::Mock)));
+        assert_eq!(providers.chat_simulation, Ok(Some(Provider::Mock)));
     }
 
     #[test]

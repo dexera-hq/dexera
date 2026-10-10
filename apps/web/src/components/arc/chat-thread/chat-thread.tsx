@@ -36,6 +36,12 @@ import {
   X,
 } from "../lib/icons";
 import { motionTokens } from "../lib/motion-tokens";
+import {
+  type Mention,
+  MentionInput,
+  type MentionInputHandle,
+  type MentionPerson,
+} from "../mention-input/mention-input";
 import styles from "./chat-thread.module.css";
 import { type ChatPart, partsText, partTokens, trimParts } from "./parts";
 import { type ChatToken, TokenField, type TokenFieldHandle } from "./token-field";
@@ -348,8 +354,9 @@ function Count({ value, reduced }: { value: number; reduced: boolean }) {
   );
 }
 
-/** Three dots that breathe in sequence. Reduced motion shows them still. */
-function TypingDots() {
+/** Three dots that breathe in sequence. Reduced motion shows them still. Dexera: exported for
+ *  the chat room's typing indicator. */
+export function TypingDots() {
   return (
     <span className={styles.dots} aria-hidden="true">
       <i />
@@ -386,7 +393,8 @@ function useAutoHeight(mirror: RefObject<HTMLElement | null>, maxHeight: number,
 type Pending = { id: string; file: File; url?: string };
 
 export interface ChatComposerProps {
-  onSend: (draft: ChatDraft) => void;
+  /** Dexera: returning `false` refuses the draft, which stays in the box to be fixed. */
+  onSend: (draft: ChatDraft) => void | false;
   placeholder?: string;
   allowAttachments?: boolean;
   accept?: string;
@@ -407,6 +415,14 @@ export interface ChatComposerProps {
   /** Dexera: while true and `onStop` is set, the send button becomes a stop button. */
   busy?: boolean;
   onStop?: () => void;
+  /** Dexera: the plain text whenever it changes, including when sending empties it. */
+  onTextChange?: (text: string) => void;
+  /** Dexera: runs first for every key in the plain text box; preventing its default skips the
+   *  composer's own handling, such as sending on Enter. */
+  onKeyDown?: (event: ReactKeyboardEvent<HTMLTextAreaElement>, text: string) => void;
+  /** Dexera: people the plain text box suggests after @ (Arc's `mention-input`); the sent text
+   *  spells each mention as `@name`. Not combined with `tokens`. */
+  people?: MentionPerson[];
 }
 
 export interface ChatComposerHandle {
@@ -415,6 +431,10 @@ export interface ChatComposerHandle {
   toggleToken: (id: string) => void;
   /** Dexera: empties the draft, its text, tokens and files, without sending it. */
   clear: () => void;
+  /** Dexera: inserts text at the caret of the plain text box and focuses it. */
+  insertText: (text: string) => void;
+  /** Dexera: with `people`, inserts a person as a whole mention at the caret. */
+  mention: (person: MentionPerson) => void;
 }
 
 /** Dexera: a button that looks like the composer's attach button, for the stacked toolbar's
@@ -449,6 +469,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     onTokensChange,
     busy = false,
     onStop,
+    onTextChange,
+    onKeyDown: onKeyDownProp,
+    people,
   },
   ref,
 ) {
@@ -463,6 +486,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
   const pickerRef = useRef<HTMLInputElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
   const tokenFieldRef = useRef<TokenFieldHandle>(null);
+  const mentionRef = useRef<MentionInputHandle>(null);
+  const [mentions, setMentions] = useState<Mention[]>([]);
   const tokenIds = useRef<string[]>([]);
   const height = useAutoHeight(mirrorRef, 6 * 22 + 18, reduced);
   // Dexera: with tokens, the text is the parts with each token spelled as its label.
@@ -480,18 +505,42 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     filesRef.current.forEach((entry) => entry.url && URL.revokeObjectURL(entry.url));
   useEffect(() => revokeFiles, []);
 
+  // Dexera: every change to the plain text goes through here, so `onTextChange` hears it.
+  const changeText = (next: string) => {
+    setText(next);
+    onTextChange?.(next);
+  };
+
   const clear = () => {
     revokeFiles();
     filesRef.current = [];
     setFiles([]);
-    setText("");
+    changeText("");
+    setMentions([]);
     tokenFieldRef.current?.clear();
   };
 
   useImperativeHandle(ref, () => ({
-    focus: () => (tokens ? tokenFieldRef.current?.focus() : areaRef.current?.focus()),
+    focus: () =>
+      tokens
+        ? tokenFieldRef.current?.focus()
+        : people
+          ? mentionRef.current?.focus()
+          : areaRef.current?.focus(),
     toggleToken: (id) => tokenFieldRef.current?.toggle(id),
     clear,
+    insertText: (insert) => {
+      if (people) return mentionRef.current?.insert(insert);
+      const area = areaRef.current;
+      const start = area?.selectionStart ?? text.length;
+      const end = area?.selectionEnd ?? text.length;
+      changeText(text.slice(0, start) + insert + text.slice(end));
+      requestAnimationFrame(() => {
+        area?.focus();
+        area?.setSelectionRange(start + insert.length, start + insert.length);
+      });
+    },
+    mention: (person) => mentionRef.current?.mention(person),
   }));
 
   const add = (list: FileList | File[] | null) => {
@@ -515,18 +564,22 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
 
   const send = () => {
     if (!ready) return;
-    onSend({
+    const accepted = onSend({
       text: value.trim(),
       files: files.map((entry) => entry.file),
       ...(tokens ? { parts: trimParts(parts) } : {}),
     });
+    if (accepted === false) return;
     clear();
     setSent((count) => count + 1);
     if (tokens) tokenFieldRef.current?.focus();
+    else if (people) mentionRef.current?.focus();
     else areaRef.current?.focus();
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    onKeyDownProp?.(event, text);
+    if (event.defaultPrevented) return;
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       send();
@@ -596,6 +649,26 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
         }}
       />
     </motion.div>
+  ) : people ? (
+    // Dexera: with people, Arc's mention input is the text box; it sizes itself and sends on Enter.
+    <MentionInput
+      ref={mentionRef}
+      bare
+      className={styles.mentionField}
+      value={{ text, mentions }}
+      onChange={(next) => {
+        setMentions(next.mentions);
+        changeText(next.text);
+      }}
+      people={people}
+      maxRows={6}
+      placeholder={placeholder}
+      aria-label={placeholder}
+      disabled={disabled}
+      submitOnEnter
+      onSubmit={send}
+      onKeyDown={(event) => onKeyDownProp?.(event, text)}
+    />
   ) : (
     <motion.div className={styles.field} style={{ height }}>
       <div ref={mirrorRef} className={styles.mirror} aria-hidden="true">
@@ -610,7 +683,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
         placeholder={placeholder}
         disabled={disabled}
         aria-label={placeholder}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => changeText(event.target.value)}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
@@ -954,8 +1027,9 @@ export const ChatThread = forwardRef<ChatThreadHandle, ChatThreadProps>(function
   const counter = useRef(0);
   const send = (draft: ChatDraft) => {
     stick.current = true;
-    const result = onSend?.(draft);
-    if (controlled) return result;
+    // Dexera: the composer reads only a refusal from `onSend`, so the thread's promise is not passed on.
+    void onSend?.(draft);
+    if (controlled) return;
     const attachments: ChatAttachment[] = draft.files.map((file, index) => ({
       id: `local-file-${++counter.current}-${index}`,
       name: file.name,

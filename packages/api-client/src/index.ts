@@ -1,7 +1,12 @@
 import type {
+  AccountAvatar,
   AssistantEvent,
   AssistantRequest,
+  AvatarId,
+  AvatarUpload,
   CandleSeries,
+  ChatRoom,
+  CreateRoomRequest,
   EmailCodeAccepted,
   EmailCodeRequest,
   ErrorBody,
@@ -10,7 +15,18 @@ import type {
   InstrumentId,
   InstrumentList,
   Interval,
+  JoinRoomRequest,
   MarketEvent,
+  PasswordSessionRequest,
+  Reaction,
+  RegistrationRequest,
+  RoomDirectory,
+  RoomEvent,
+  RoomId,
+  RoomMessage,
+  RoomMessageEdit,
+  RoomMessagePage,
+  RoomMessageRequest,
   SessionCreated,
   SessionRequest,
   SessionResponse,
@@ -19,16 +35,31 @@ import type {
 import { API_ENUMS } from "./generated/contract";
 import type { operations, paths } from "./generated/openapi";
 import {
+  validateAccountAvatar,
   validateAssistantEvent,
   validateAssistantRequest,
+  validateAvatarId,
+  validateAvatarUpload,
   validateCandleSeries,
+  validateChatRoom,
+  validateCreateRoomRequest,
   validateEmailCodeAccepted,
   validateEmailCodeRequest,
   validateErrorResponse,
   validateHealthResponse,
   validateInstrumentId,
   validateInstrumentList,
+  validateJoinRoomRequest,
   validateMarketEvent,
+  validatePasswordSessionRequest,
+  validateRegistrationRequest,
+  validateRoomDirectory,
+  validateRoomEvent,
+  validateRoomId,
+  validateRoomMessage,
+  validateRoomMessageEdit,
+  validateRoomMessagePage,
+  validateRoomMessageRequest,
   validateSessionCreated,
   validateSessionRequest,
   validateSessionResponse,
@@ -39,6 +70,9 @@ export * from "./generated/contract";
 
 /** Every candle interval the API accepts, shortest first. */
 export const INTERVALS = API_ENUMS.Interval;
+
+/** Every reaction people can add under a chat message, in the order pickers offer them. */
+export const REACTIONS = API_ENUMS.Reaction;
 
 /** The API reads the visitor's IP address from this header for per-client rate limits. */
 const CLIENT_HEADER = "x-dexera-client" satisfies keyof NonNullable<
@@ -85,6 +119,9 @@ type Guard<T> = (value: unknown) => value is T;
 // Contract guards for values that cross a trust boundary outside this client.
 export const isEmailCodeRequest: Guard<EmailCodeRequest> = validateEmailCodeRequest;
 export const isSessionRequest: Guard<SessionRequest> = validateSessionRequest;
+export const isRegistrationRequest: Guard<RegistrationRequest> = validateRegistrationRequest;
+export const isPasswordSessionRequest: Guard<PasswordSessionRequest> =
+  validatePasswordSessionRequest;
 export const isSessionResponse: Guard<SessionResponse> = validateSessionResponse;
 export const isSessionToken: Guard<SessionToken> = validateSessionToken;
 export const isEmailCodeAccepted: Guard<EmailCodeAccepted> = validateEmailCodeAccepted;
@@ -96,6 +133,19 @@ export const isAssistantEvent: Guard<AssistantEvent> = validateAssistantEvent;
 export const isInstrumentList: Guard<InstrumentList> = validateInstrumentList;
 export const isCandleSeries: Guard<CandleSeries> = validateCandleSeries;
 export const isHealthResponse: Guard<HealthResponse> = validateHealthResponse;
+export const isRoomId: Guard<RoomId> = validateRoomId;
+export const isAvatarId: Guard<AvatarId> = validateAvatarId;
+export const isAvatarUpload: Guard<AvatarUpload> = validateAvatarUpload;
+export const isAccountAvatar: Guard<AccountAvatar> = validateAccountAvatar;
+export const isCreateRoomRequest: Guard<CreateRoomRequest> = validateCreateRoomRequest;
+export const isJoinRoomRequest: Guard<JoinRoomRequest> = validateJoinRoomRequest;
+export const isRoomMessageRequest: Guard<RoomMessageRequest> = validateRoomMessageRequest;
+export const isRoomMessageEdit: Guard<RoomMessageEdit> = validateRoomMessageEdit;
+export const isRoomDirectory: Guard<RoomDirectory> = validateRoomDirectory;
+export const isChatRoom: Guard<ChatRoom> = validateChatRoom;
+export const isRoomMessagePage: Guard<RoomMessagePage> = validateRoomMessagePage;
+export const isRoomMessage: Guard<RoomMessage> = validateRoomMessage;
+export const isRoomEvent: Guard<RoomEvent> = validateRoomEvent;
 
 export function isInterval(value: unknown): value is Interval {
   return INTERVALS.some((interval) => interval === value);
@@ -110,7 +160,7 @@ export function parseHealthResponse(value: unknown): HealthResponse {
   return parse(isHealthResponse, value, "health response");
 }
 
-type Method = "GET" | "POST" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export type Query = Record<string, string | number | undefined>;
 
@@ -139,6 +189,15 @@ export function withTimeout(
 /** How long a request may take, body included, unless the caller sets its own bound. */
 const REQUEST_TIMEOUT_MS = 10_000;
 
+/** The contract's path with each `{name}` replaced by its encoded parameter. */
+export function fillPath(path: keyof paths, params: Record<string, string> = {}): string {
+  return path.replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = params[name];
+    if (value === undefined) throw new Error(`Missing path parameter ${name}.`);
+    return encodeURIComponent(value);
+  });
+}
+
 async function send(
   transport: ApiTransport,
   method: Method,
@@ -149,16 +208,19 @@ async function send(
     headers = {},
     body,
     query = {},
+    params,
     accept = "application/json",
   }: RequestOptions & {
     timeoutMs?: number | null;
     headers?: Record<string, string>;
     body?: unknown;
     query?: Query;
+    /** Values for the path's `{name}` segments. */
+    params?: Record<string, string>;
     accept?: string;
   },
 ): Promise<Response> {
-  const url = new URL(path, transport.baseUrl);
+  const url = new URL(fillPath(path, params), transport.baseUrl);
   url.search = queryParams(query).toString();
   const request = new Request(url, {
     method,
@@ -216,7 +278,10 @@ export async function getHealth(
   return parseHealthResponse(await json(response));
 }
 
-/** Emails a sign-in code. `client` is the visitor IP, used only for rate limiting. */
+/**
+ * Emails a code to sign in, or to confirm a sign up (with `username`, which is checked first).
+ * `client` is the visitor IP, used only for rate limiting.
+ */
 export async function requestEmailCode(
   transport: ApiTransport,
   { client, ...body }: EmailCodeRequest & { client?: string | undefined },
@@ -244,6 +309,40 @@ export async function createSession(
   return result(
     response,
     201 satisfies Status<"create_session">,
+    validateSessionCreated,
+    "session response",
+  );
+}
+
+/** Signs up: the emailed code proves the address, and the account gets the username and password. */
+export async function register(
+  transport: ApiTransport,
+  body: RegistrationRequest,
+  options: RequestOptions = {},
+): Promise<ApiResult<SessionCreated>> {
+  const response = await send(transport, "POST", "/v1/auth/accounts", { ...options, body });
+  return result(
+    response,
+    201 satisfies Status<"register">,
+    validateSessionCreated,
+    "session response",
+  );
+}
+
+/** Signs in with a username or address and a password. `client` is as for codes. */
+export async function createPasswordSession(
+  transport: ApiTransport,
+  { client, ...body }: PasswordSessionRequest & { client?: string | undefined },
+  options: RequestOptions = {},
+): Promise<ApiResult<SessionCreated>> {
+  const response = await send(transport, "POST", "/v1/auth/password-session", {
+    ...options,
+    headers: client ? { [CLIENT_HEADER]: client } : {},
+    body,
+  });
+  return result(
+    response,
+    201 satisfies Status<"create_password_session">,
     validateSessionCreated,
     "session response",
   );
@@ -326,7 +425,12 @@ async function openStream(
   {
     signal,
     ...options
-  }: RequestOptions & { headers?: Record<string, string>; body?: unknown; query?: Query },
+  }: RequestOptions & {
+    headers?: Record<string, string>;
+    body?: unknown;
+    query?: Query;
+    params?: Record<string, string>;
+  },
 ): Promise<ApiResult<ReadableStream<Uint8Array>>> {
   const connecting = new AbortController();
   const timer = setTimeout(() => connecting.abort(), STREAM_CONNECT_TIMEOUT_MS);
@@ -381,6 +485,279 @@ export function requestAssistantReply(
     ...options,
     headers: bearer(token),
     body,
+  });
+}
+
+/** Public rooms, private rooms the person is in, and the name they chat as. */
+export async function getChatRooms(
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+): Promise<ApiResult<RoomDirectory>> {
+  const response = await send(transport, "GET", "/v1/chat/rooms", {
+    ...options,
+    headers: bearer(token),
+  });
+  return result(
+    response,
+    200 satisfies Status<"list_rooms">,
+    validateRoomDirectory,
+    "room directory",
+  );
+}
+
+/** Creates a room; a password makes it private. */
+export async function createChatRoom(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: CreateRoomRequest,
+  options: RequestOptions = {},
+): Promise<ApiResult<ChatRoom>> {
+  const response = await send(transport, "POST", "/v1/chat/rooms", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  return result(response, 201 satisfies Status<"create_room">, validateChatRoom, "room");
+}
+
+/** Deletes a room the person created, with its members and messages. */
+export async function deleteChatRoom(
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, "DELETE", "/v1/chat/rooms/{room}", {
+    ...options,
+    headers: bearer(token),
+    params: { room },
+  });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(response, 204 satisfies Status<"delete_room">, empty, "room response");
+}
+
+/** Joins a room by its name and password. */
+export async function joinChatRoom(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: JoinRoomRequest,
+  options: RequestOptions = {},
+): Promise<ApiResult<ChatRoom>> {
+  const response = await send(transport, "POST", "/v1/chat/memberships", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  return result(response, 200 satisfies Status<"join_room">, validateChatRoom, "room");
+}
+
+/** Sets the account's profile picture; the API checks its type and size. */
+export async function uploadAvatar(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: AvatarUpload,
+  options: RequestOptions = {},
+): Promise<ApiResult<AccountAvatar>> {
+  const response = await send(transport, "PUT", "/v1/account/avatar", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  return result(
+    response,
+    200 satisfies Status<"upload_avatar">,
+    validateAccountAvatar,
+    "picture response",
+  );
+}
+
+export async function deleteAvatar(
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, "DELETE", "/v1/account/avatar", {
+    ...options,
+    headers: bearer(token),
+  });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(response, 204 satisfies Status<"delete_avatar">, empty, "picture response");
+}
+
+/** The image types the API serves pictures as. */
+export const AVATAR_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+export type AvatarType = (typeof AVATAR_TYPES)[number];
+
+/** A profile picture's bytes and type, and the headers to serve it with. */
+export type AvatarImage = { type: AvatarType; bytes: ArrayBuffer; headers: Headers };
+
+/** Passed on with a picture: caching, and the guards that keep it an image. */
+const AVATAR_HEADERS = ["cache-control", "content-security-policy", "x-content-type-options"];
+
+/** A profile picture. Anything but one of `AVATAR_TYPES` breaks the contract. */
+export async function getAvatar(
+  transport: ApiTransport,
+  token: SessionToken,
+  avatar: AvatarId,
+  options: RequestOptions = {},
+): Promise<ApiResult<AvatarImage>> {
+  const response = await send(transport, "GET", "/v1/avatars/{avatar}", {
+    ...options,
+    headers: bearer(token),
+    params: { avatar },
+    accept: AVATAR_TYPES.join(", "),
+  });
+  if (response.status === (200 satisfies Status<"get_avatar">)) {
+    const type = AVATAR_TYPES.find((item) => item === response.headers.get("content-type"));
+    if (!type) {
+      await response.body?.cancel();
+      throw new ApiUnavailableError("The API returned a picture of an unknown type.");
+    }
+    const headers = new Headers();
+    for (const name of AVATAR_HEADERS) {
+      const value = response.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    return { ok: true, status: 200, data: { type, bytes: await response.arrayBuffer(), headers } };
+  }
+  return result(response, 200, (_: unknown): _ is AvatarImage => false, "picture");
+}
+
+export type RoomMessagesQuery = QueryOf<"room_messages">;
+
+/** A page of the room's messages, oldest first. */
+export async function getRoomMessages(
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  query: RoomMessagesQuery,
+  options: RequestOptions = {},
+): Promise<ApiResult<RoomMessagePage>> {
+  const response = await send(transport, "GET", "/v1/chat/rooms/{room}/messages", {
+    ...options,
+    headers: bearer(token),
+    params: { room },
+    query,
+  });
+  return result(
+    response,
+    200 satisfies Status<"room_messages">,
+    validateRoomMessagePage,
+    "message page",
+  );
+}
+
+export async function postRoomMessage(
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  body: RoomMessageRequest,
+  options: RequestOptions = {},
+): Promise<ApiResult<RoomMessage>> {
+  const response = await send(transport, "POST", "/v1/chat/rooms/{room}/messages", {
+    ...options,
+    headers: bearer(token),
+    params: { room },
+    body,
+  });
+  return result(response, 201 satisfies Status<"post_message">, validateRoomMessage, "message");
+}
+
+/** Replaces the text of a message the person wrote. */
+export async function editRoomMessage(
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  message: number,
+  body: RoomMessageEdit,
+  options: RequestOptions = {},
+): Promise<ApiResult<RoomMessage>> {
+  const response = await send(transport, "PATCH", "/v1/chat/rooms/{room}/messages/{message}", {
+    ...options,
+    headers: bearer(token),
+    params: { room, message: String(message) },
+    body,
+  });
+  return result(response, 200 satisfies Status<"edit_message">, validateRoomMessage, "message");
+}
+
+/** Deletes a message the person wrote. */
+export async function deleteRoomMessage(
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  message: number,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, "DELETE", "/v1/chat/rooms/{room}/messages/{message}", {
+    ...options,
+    headers: bearer(token),
+    params: { room, message: String(message) },
+  });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(response, 204 satisfies Status<"delete_message">, empty, "message response");
+}
+
+/** Adds (`on`) or removes the person's reaction, and returns the message as they now see it. */
+export async function setRoomReaction(
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  message: number,
+  reaction: Reaction,
+  on: boolean,
+  options: RequestOptions = {},
+): Promise<ApiResult<RoomMessage>> {
+  const response = await send(
+    transport,
+    on ? "PUT" : "DELETE",
+    "/v1/chat/rooms/{room}/messages/{message}/reactions/{reaction}",
+    {
+      ...options,
+      headers: bearer(token),
+      params: { room, message: String(message), reaction },
+    },
+  );
+  const ok = on
+    ? (200 satisfies Status<"add_reaction">)
+    : (200 satisfies Status<"remove_reaction">);
+  return result(response, ok, validateRoomMessage, "message");
+}
+
+/** Shows the person typing in the room for `API_LIMITS.room_typing_seconds` (`on`), or stops. */
+export async function setRoomTyping(
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  on: boolean,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, on ? "PUT" : "DELETE", "/v1/chat/rooms/{room}/typing", {
+    ...options,
+    headers: bearer(token),
+    params: { room },
+  });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  const ok = on ? (204 satisfies Status<"start_typing">) : (204 satisfies Status<"stop_typing">);
+  return result(response, ok, empty, "typing response");
+}
+
+export type RoomStreamQuery = QueryOf<"room_stream">;
+
+/** A room's new messages; read them with `readEventStream(body, isRoomEvent)`. */
+export function openRoomStream(
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  query: RoomStreamQuery,
+  options: RequestOptions = {},
+): Promise<ApiResult<ReadableStream<Uint8Array>>> {
+  return openStream(transport, "GET", "/v1/chat/rooms/{room}/stream", {
+    ...options,
+    headers: bearer(token),
+    params: { room },
+    query,
   });
 }
 

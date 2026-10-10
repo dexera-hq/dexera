@@ -34,6 +34,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/account/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets the account's profile picture, replacing any previous one. The picture is a PNG, JPEG
+         *     or WebP image of at most 64 KiB, sent as base64; it gets a new id each time.
+         */
+        put: operations["upload_avatar"];
+        post?: never;
+        /** Removes the account's profile picture; their messages show their initials again. */
+        delete: operations["delete_avatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assistant/replies": {
         parameters: {
             query?: never;
@@ -54,6 +75,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signs up: the latest code sent to the address proves it, and the account is created with
+         *     the username and password. An account made before usernames existed gets them instead.
+         */
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/email-codes": {
         parameters: {
             query?: never;
@@ -63,8 +104,31 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sends a six digit sign-in code to the address. New addresses get an account on verification. */
+        /**
+         * Sends a six digit code to the address, to sign in or to confirm a sign up. When signing up,
+         *     the username is checked first.
+         */
         post: operations["request_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/password-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signs in with a username or email address and the account's password. Any mismatch gets
+         *     the same refusal, and attempts are limited per username or address and per client.
+         */
+        post: operations["create_password_session"];
         delete?: never;
         options?: never;
         head?: never;
@@ -81,10 +145,190 @@ export interface paths {
         /** Returns the account for a bearer session token. */
         get: operations["current_session"];
         put?: never;
-        /** Verifies the latest code for the address and starts a 30 day session. */
+        /**
+         * Signs in with the latest code sent to the address and starts a 30 day session. The code
+         *     only signs in to an existing account; sign up creates accounts.
+         */
         post: operations["create_session"];
         /** Ends the session. Unknown tokens are treated as already signed out. */
         delete: operations["delete_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/avatars/{avatar}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A profile picture's image. Its id changes with every upload, so it can be cached for good;
+         *     it is served as an image only (`nosniff` and a sandboxing policy). Requires a session.
+         */
+        get: operations["get_avatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/memberships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Joins a room by its exact name. A private room also needs its password, and joining makes
+         *     the person a member; a public room needs none. Any mismatch gets the same refusal. Lookups
+         *     are limited per account, and password checks per room.
+         */
+        post: operations["join_room"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the rooms the person can open. */
+        get: operations["list_rooms"];
+        put?: never;
+        /** Creates a room owned by the person. With a password it is private. */
+        post: operations["create_room"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/rooms/{room}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a room the person created, with its members and messages. */
+        delete: operations["delete_room"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/rooms/{room}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page of the room's messages, oldest first: the newest, or those before `before`. */
+        get: operations["room_messages"];
+        put?: never;
+        /**
+         * Posts a plain-text message to the room, optionally as a reply to one of its messages. Rate
+         *     limited per account. The person stops showing as typing.
+         */
+        post: operations["post_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/rooms/{room}/messages/{message}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a message the person wrote, with its reactions. */
+        delete: operations["delete_message"];
+        options?: never;
+        head?: never;
+        /** Replaces the text of a message the person wrote, and marks it edited. */
+        patch: operations["edit_message"];
+        trace?: never;
+    };
+    "/v1/chat/rooms/{room}/messages/{message}/reactions/{reaction}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Adds the person's reaction to a message. Adding it again changes nothing. */
+        put: operations["add_reaction"];
+        post?: never;
+        /**
+         * Removes the person's reaction from a message. Removing one they did not add changes
+         *     nothing.
+         */
+        delete: operations["remove_reaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/rooms/{room}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Streams the room's changes after revision `after` as server-sent events, as they happen: new,
+         *     edited and reacted-to messages, deletions, and who else is typing. The stream ends after ten
+         *     minutes, on a storage error, at the session's expiry, or within fifteen seconds once the
+         *     session ends or the person can no longer open the room (it was deleted); clients reconnect
+         *     from the last revision.
+         */
+        get: operations["room_stream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/rooms/{room}/typing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Shows the person typing in the room to the others there for the next six seconds. */
+        put: operations["start_typing"];
+        post?: never;
+        /** Stops showing the person typing in the room. */
+        delete: operations["stop_typing"];
         options?: never;
         head?: never;
         patch?: never;
@@ -149,8 +393,16 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Account: {
+            avatar?: components["schemas"]["AvatarId"] | null;
             email: components["schemas"]["EmailAddress"];
+            username?: components["schemas"]["Username"] | null;
         };
+        AccountAvatar: {
+            /** @description The picture the account now shows. */
+            avatar: components["schemas"]["AvatarId"];
+        };
+        /** @description An account password. Never trimmed. */
+        AccountPassword: string;
         /** @enum {string} */
         ApiService: "dexera-api";
         /**
@@ -203,6 +455,12 @@ export interface components {
             /** @description Oldest first, ending with the person's question. */
             messages: components["schemas"]["ChatMessage"][];
         };
+        /** @description A profile picture. Its image is at GET /v1/avatars/{avatar} and never changes. */
+        AvatarId: string;
+        AvatarUpload: {
+            /** @description A PNG, JPEG or WebP image of at most 64 KiB, as standard base64. */
+            image: string;
+        };
         /** @description One OHLCV bar. `volume` is in the base asset. */
         Candle: {
             /** Format: double */
@@ -225,12 +483,30 @@ export interface components {
             interval: components["schemas"]["Interval"];
             source: components["schemas"]["DataSource"];
         };
+        ChatAuthor: {
+            avatar?: components["schemas"]["AvatarId"] | null;
+            /** @description True when the signed-in person wrote the message. */
+            mine: boolean;
+            /**
+             * @description The author's username. An account made before usernames existed shows a generated name
+             *     with a space, such as `Trader 3F9A1C2B77D0`, which no username can take. Names tell
+             *     authors apart.
+             */
+            name: string;
+        };
         ChatMessage: {
             content: string;
             role: components["schemas"]["ChatRole"];
         };
         /** @enum {string} */
         ChatRole: "user" | "assistant";
+        ChatRoom: {
+            id: components["schemas"]["RoomId"];
+            name: components["schemas"]["RoomName"];
+            /** @description True for the room's creator. */
+            owned: boolean;
+            visibility: components["schemas"]["RoomVisibility"];
+        };
         /** @description A piece of evidence the reply cites as `[id]`. */
         Citation: {
             /** Format: int32 */
@@ -243,6 +519,10 @@ export interface components {
             title: string;
             /** @description The source's page. Only `https` links are sent; the API drops any other. */
             url?: string | null;
+        };
+        CreateRoomRequest: {
+            name: components["schemas"]["RoomName"];
+            password?: components["schemas"]["RoomPassword"] | null;
         };
         /**
          * @description Where market data came from. Every response names it so the interface can say so.
@@ -260,6 +540,7 @@ export interface components {
         };
         EmailCodeRequest: {
             email: components["schemas"]["EmailAddress"];
+            username?: components["schemas"]["Username"] | null;
         };
         ErrorBody: {
             code: components["schemas"]["ErrorCode"];
@@ -272,7 +553,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "invalid_request" | "invalid_email" | "invalid_code" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unavailable";
+        ErrorCode: "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -315,6 +596,10 @@ export interface components {
          * @enum {string}
          */
         Interval: "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+        JoinRoomRequest: {
+            name: components["schemas"]["RoomName"];
+            password?: components["schemas"]["RoomPassword"] | null;
+        };
         /** @description One server-sent event of `GET /v1/market/stream`. */
         MarketEvent: (components["schemas"]["MarketUpdate"] & {
             /** @enum {string} */
@@ -334,9 +619,118 @@ export interface components {
             closed?: components["schemas"]["Candle"] | null;
             ticker: components["schemas"]["Ticker"];
         };
+        PasswordSessionRequest: {
+            /** @description The account's username or email address. */
+            login: string;
+            password: components["schemas"]["AccountPassword"];
+        };
+        /**
+         * @description A reaction someone adds under a message, shown as 👍 ❤️ 😂 😮 😢 🔥 🚀 👀.
+         * @enum {string}
+         */
+        Reaction: "like" | "love" | "laugh" | "wow" | "sad" | "fire" | "rocket" | "eyes";
+        RegistrationRequest: {
+            code: components["schemas"]["EmailCode"];
+            email: components["schemas"]["EmailAddress"];
+            password: components["schemas"]["AccountPassword"];
+            username: components["schemas"]["Username"];
+        };
+        /** @description What the room picker shows: the rooms the person can open. */
+        RoomDirectory: {
+            /** @description Private rooms the person created or joined first, then public rooms, each by name. */
+            rooms: components["schemas"]["ChatRoom"][];
+        };
+        /** @description One server-sent event of a room's stream. */
+        RoomEvent: {
+            message: components["schemas"]["RoomMessage"];
+            /** @enum {string} */
+            type: "message";
+        } | {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            revision: number;
+            /** @enum {string} */
+            type: "deleted";
+        } | {
+            people: string[];
+            /** @enum {string} */
+            type: "typing";
+        } | {
+            /** @enum {string} */
+            type: "heartbeat";
+        } | {
+            error: components["schemas"]["ErrorBody"];
+            /** @enum {string} */
+            type: "error";
+        };
+        /** @example 0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d */
+        RoomId: string;
+        RoomMessage: {
+            author: components["schemas"]["ChatAuthor"];
+            /** @description Plain text. */
+            body: string;
+            edited_at_ms?: components["schemas"]["Timestamp"] | null;
+            /**
+             * Format: int64
+             * @description Increases with each message; history pages by it.
+             */
+            id: number;
+            /** @description Each kind of reaction once, in the order they were first added. */
+            reactions: components["schemas"]["RoomReaction"][];
+            reply?: components["schemas"]["RoomReply"] | null;
+            /**
+             * Format: int64
+             * @description The room's revision of the message's latest change. Streams resume after the highest
+             *     revision a client has seen.
+             */
+            revision: number;
+            sent_at_ms: components["schemas"]["Timestamp"];
+        };
+        RoomMessageEdit: {
+            /** @description The new text. Trimmed before it is stored. */
+            body: string;
+        };
+        RoomMessagePage: {
+            /** @description True when older messages exist; request them with `before` set to the first id. */
+            has_more: boolean;
+            /** @description Oldest first. */
+            messages: components["schemas"]["RoomMessage"][];
+        };
+        RoomMessageRequest: {
+            /** @description Trimmed before it is stored. */
+            body: string;
+            /**
+             * Format: int64
+             * @description The id of a message in the same room this one replies to.
+             */
+            reply_to?: number | null;
+        };
+        /** @description Letters, digits, spaces and . _ - ' only. Unique across rooms, ignoring case. */
+        RoomName: string;
+        /** @description A private room's password. Never trimmed. */
+        RoomPassword: string;
+        /** @description How many people added one reaction to a message. */
+        RoomReaction: {
+            /** Format: int32 */
+            count: number;
+            /** @description True when the signed-in person is one of them. */
+            mine: boolean;
+            reaction: components["schemas"]["Reaction"];
+        };
+        /** @description The message a reply answers. */
+        RoomReply: {
+            author: components["schemas"]["ChatAuthor"];
+            /** @description The start of its text. Absent once it is deleted. */
+            excerpt?: string | null;
+            /** Format: int64 */
+            id: number;
+        };
+        /** @enum {string} */
+        RoomVisibility: "public" | "private";
         SessionCreated: {
             account: components["schemas"]["Account"];
-            /** @description True when this sign in created the account. */
+            /** @description True when this request created the account (sign up). */
             account_created: boolean;
             expires_at_ms: components["schemas"]["Timestamp"];
             token: components["schemas"]["SessionToken"];
@@ -391,6 +785,11 @@ export interface components {
         ToolName: "market_candles" | "market_ticker" | "news_search" | "account_data";
         /** @enum {string} */
         ToolStatus: "completed" | "failed";
+        /**
+         * @description Letters, digits and underscores. Unique across accounts, ignoring case.
+         * @example maya_chen
+         */
+        Username: string;
     };
     responses: never;
     parameters: never;
@@ -449,6 +848,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    upload_avatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvatarUpload"];
+            };
+        };
+        responses: {
+            /** @description The picture was saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountAvatar"];
+                };
+            };
+            /** @description Malformed request, or not a PNG, JPEG or WebP image within the size limit */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pictures are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_avatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account shows no picture */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pictures are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -513,6 +999,75 @@ export interface operations {
             };
         };
     };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description The account was created and signed in */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionCreated"];
+                };
+            };
+            /** @description Malformed request, username or password */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Wrong, expired or used code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The username is taken, or the address already has an account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Attempt limit reached for this code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     request_code: {
         parameters: {
             query?: never;
@@ -538,8 +1093,17 @@ export interface operations {
                     "application/json": components["schemas"]["EmailCodeAccepted"];
                 };
             };
-            /** @description Malformed request or email address */
+            /** @description Malformed request, email address or username */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The username is taken */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -557,6 +1121,69 @@ export interface operations {
                 };
             };
             /** @description Email delivery or storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_password_session: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Visitor IP address set by the web application */
+                "x-dexera-client"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionCreated"];
+                };
+            };
+            /** @description Malformed request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No account matches that username or address and password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Storage is unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -645,6 +1272,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description The code was right, but no account uses the address */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Attempt limit reached for this code */
             429: {
                 headers: {
@@ -691,6 +1327,840 @@ export interface operations {
                 };
             };
             /** @description Storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_avatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The picture */
+                avatar: components["schemas"]["AvatarId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image: PNG, JPEG or WebP, as its Content-Type says */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": number[];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such picture, or it was replaced or removed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pictures are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    join_room: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinRoomRequest"];
+            };
+        };
+        responses: {
+            /** @description The person can open the room */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatRoom"];
+                };
+            };
+            /** @description Malformed request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No room matches that name and password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many attempts to join, by the person or at the room */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_rooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public rooms, and private rooms the person is in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomDirectory"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_room: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRoomRequest"];
+            };
+        };
+        responses: {
+            /** @description The room was created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatRoom"];
+                };
+            };
+            /** @description Malformed request, room name or password */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The name is taken, or the person has the most rooms allowed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many rooms looked up by name */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_room: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room */
+                room: components["schemas"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The room was deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Someone else created the room */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such room, or a private room the person is not in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    room_messages: {
+        parameters: {
+            query?: {
+                /** @description Only messages older than this id, to page back through history. */
+                before?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The room */
+                room: components["schemas"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Messages, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMessagePage"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such room, or a private room the person is not in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    post_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room */
+                room: components["schemas"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description The message was posted */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMessage"];
+                };
+            };
+            /** @description Malformed request, or an empty or long message */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such room, a private room the person is not in, or no such message to reply to */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many messages */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room */
+                room: components["schemas"]["RoomId"];
+                /** @description The message */
+                message: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message was deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Someone else wrote the message */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such room or message, or a private room the person is not in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    edit_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room */
+                room: components["schemas"]["RoomId"];
+                /** @description The message */
+                message: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomMessageEdit"];
+            };
+        };
+        responses: {
+            /** @description The edited message */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMessage"];
+                };
+            };
+            /** @description Malformed request, or an empty or long message */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Someone else wrote the message */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such room or message, or a private room the person is not in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_reaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room */
+                room: components["schemas"]["RoomId"];
+                /** @description The message */
+                message: number;
+                /** @description The reaction */
+                reaction: components["schemas"]["Reaction"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message with the reaction */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMessage"];
+                };
+            };
+            /** @description Unknown reaction */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such room or message, or a private room the person is not in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_reaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room */
+                room: components["schemas"]["RoomId"];
+                /** @description The message */
+                message: number;
+                /** @description The reaction */
+                reaction: components["schemas"]["Reaction"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message without the reaction */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMessage"];
+                };
+            };
+            /** @description Unknown reaction */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such room or message, or a private room the person is not in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    room_stream: {
+        parameters: {
+            query: {
+                /** @description The highest message revision already seen, or 0 for none. */
+                after: number;
+            };
+            header?: never;
+            path: {
+                /** @description The room */
+                room: components["schemas"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An event stream; each `data:` line is one RoomEvent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["RoomEvent"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such room, or a private room the person is not in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_typing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room */
+                room: components["schemas"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person shows as typing */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such room, or a private room the person is not in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    stop_typing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room */
+                room: components["schemas"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person no longer shows as typing */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such room, or a private room the person is not in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -1,5 +1,10 @@
-import { type Query, queryParams, withTimeout } from "@dexera/api-client";
-import { errorMessage } from "./web-api";
+import {
+  type ErrorCode,
+  isErrorResponse,
+  type Query,
+  queryParams,
+  withTimeout,
+} from "@dexera/api-client";
 
 /** Shown when a web route cannot be reached or answers with something unexpected. */
 export const UNREACHABLE = "We couldn't reach Dexera. Check your connection and try again.";
@@ -10,15 +15,34 @@ export class RequestFailed extends Error {
     /** Safe to show to people. */
     message: string,
     readonly status: number,
+    /** The error's code, when the route answered with one. */
+    readonly code?: ErrorCode,
   ) {
     super(message);
     this.name = "RequestFailed";
   }
 }
 
+/** The failure for an error response's body, in its own words when it has them. */
+function failure(body: unknown, status: number): RequestFailed {
+  return isErrorResponse(body)
+    ? new RequestFailed(body.error.message, status, body.error.code)
+    : new RequestFailed(UNREACHABLE, status);
+}
+
 /** True when a request failed for want of a live session: the person must sign in again. */
 export function isSignedOut(error: unknown): boolean {
   return error instanceof RequestFailed && error.status === 401;
+}
+
+/** The failed request's error code, when its route answered with one. */
+export function errorCode(error: unknown): ErrorCode | undefined {
+  return error instanceof RequestFailed ? error.code : undefined;
+}
+
+/** True when the route refused the request itself (a 4xx), so sending it again will not help. */
+export function isRefused(error: unknown): error is RequestFailed {
+  return error instanceof RequestFailed && error.status >= 400 && error.status < 500;
 }
 
 /** The message to show for a failed request: the route's own, or a generic one. */
@@ -30,7 +54,7 @@ export function failureMessage(error: unknown, fallback = UNREACHABLE): string {
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export type WebRequest = {
-  method?: "GET" | "POST" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** Sent as a JSON body. */
   json?: unknown;
   /** The caller's own abort. */
@@ -102,7 +126,12 @@ export async function webJson<T>(
   const response = await webFetch(path, request);
   const body = await readJson(response, request.signal);
   if (response.status === expect && guard(body)) return body;
-  throw new RequestFailed(errorMessage(body) ?? UNREACHABLE, response.status);
+  throw failure(body, response.status);
+}
+
+/** Requests a route that answers 204 with no body. Anything else throws `RequestFailed`. */
+export async function webEmpty(path: string, request: WebRequest = {}): Promise<void> {
+  await webJson(path, (body): body is null => body === null, { ...request, expect: 204 });
 }
 
 /** Opens a route's event stream; read it with `readEventStream` and the event's guard. */
@@ -123,5 +152,5 @@ export async function webStream(
     throw new RequestFailed(UNREACHABLE, 502);
   }
   const body = await readJson(response, request.signal);
-  throw new RequestFailed(errorMessage(body) ?? UNREACHABLE, response.status);
+  throw failure(body, response.status);
 }

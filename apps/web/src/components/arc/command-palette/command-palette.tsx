@@ -18,6 +18,8 @@ export interface CommandItem {
   icon?: ReactNode;
   shortcut?: string /** Dexera: content at the row's end, such as a market's type and venue. */;
   trailing?: ReactNode;
+  /** Dexera: a control at the row's end, such as a delete button. It sits beside the row's option, not inside it, so pressing it does not choose the row. */
+  action?: ReactNode;
 }
 export interface CommandPaletteProps {
   items: CommandItem[];
@@ -113,6 +115,13 @@ export function CommandPalette({
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus({ preventScroll: true });
   }, [autoFocus]);
+
+  // Dexera: when the row holding focus leaves the results (its action deleted it), focus returns to the search field instead of the page.
+  useLayoutEffect(() => {
+    const row = document.activeElement?.closest<HTMLElement>("[data-row]");
+    if (!row || !listRef.current?.contains(row)) return;
+    if (!filtered.some((item) => item.id === row.dataset.row)) inputRef.current?.focus();
+  }, [filtered]);
 
   useEffect(() => {
     const focusShortcut = (event: KeyboardEvent) => {
@@ -357,15 +366,12 @@ export function CommandPalette({
                       </span>
                       <AnimatePresence mode="popLayout" initial={false} custom={glide}>
                         {entries.map(({ item, index }) => (
-                          <motion.button
+                          // Dexera: each row wraps its option, so an action can sit beside it.
+                          <motion.div
                             layout={glide ? "position" : false}
                             key={item.id}
-                            id={`${inputId}-${item.id}`}
-                            className={`${styles.result} ${index === safeActiveIndex ? styles.activeResult : ""}`}
-                            type="button"
-                            role="option"
-                            aria-selected={index === safeActiveIndex}
-                            onClick={() => choose(item)}
+                            data-row={item.id}
+                            className={styles.row}
                             onPointerMove={(event) => {
                               // Ignore the synthetic moves browsers send while the list scrolls under a still pointer.
                               if (
@@ -389,20 +395,32 @@ export function CommandPalette({
                                 : { default: enter, layout: motionTokens.spring.smooth }
                             }
                           >
-                            <span className={styles.itemIcon} aria-hidden="true">
-                              {item.icon ?? <CommandIcon width={16} height={16} />}
-                            </span>
-                            <span className={styles.resultCopy}>
-                              <strong>{item.label}</strong>
-                              {item.description && <small>{item.description}</small>}
-                            </span>
-                            {item.trailing ? (
-                              <span className={styles.trailing}>{item.trailing}</span>
+                            <button
+                              id={`${inputId}-${item.id}`}
+                              className={`${styles.result} ${item.action ? styles.resultWithAction : ""} ${index === safeActiveIndex ? styles.activeResult : ""}`}
+                              type="button"
+                              role="option"
+                              aria-selected={index === safeActiveIndex}
+                              onClick={() => choose(item)}
+                            >
+                              <span className={styles.itemIcon} aria-hidden="true">
+                                {item.icon ?? <CommandIcon width={16} height={16} />}
+                              </span>
+                              <span className={styles.resultCopy}>
+                                <strong>{item.label}</strong>
+                                {item.description && <small>{item.description}</small>}
+                              </span>
+                              {item.trailing ? (
+                                <span className={styles.trailing}>{item.trailing}</span>
+                              ) : null}
+                              {item.shortcut && (
+                                <kbd className={styles.shortcut}>{item.shortcut}</kbd>
+                              )}
+                            </button>
+                            {item.action ? (
+                              <span className={styles.rowAction}>{item.action}</span>
                             ) : null}
-                            {item.shortcut && (
-                              <kbd className={styles.shortcut}>{item.shortcut}</kbd>
-                            )}
-                          </motion.button>
+                          </motion.div>
                         ))}
                       </AnimatePresence>
                     </motion.div>

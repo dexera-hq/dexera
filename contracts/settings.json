@@ -3,10 +3,12 @@
   "database_binding": "DB",
   "local": {
     "ASSISTANT": "mock",
+    "CHAT_SIMULATION": "mock",
     "DEXERA_ENVIRONMENT": "local",
     "EMAIL_DELIVERY": "log",
     "MARKET_DATA": "mock"
   },
+  "pictures_binding": "PICTURES",
   "resend_api_key_prefix": "re_",
   "secrets": [
     "AUTH_SECRET",
@@ -17,6 +19,7 @@
     "EMAIL_DELIVERY",
     "EMAIL_FROM",
     "MARKET_DATA",
-    "ASSISTANT"
+    "ASSISTANT",
+    "CHAT_SIMULATION"
   ]
 }

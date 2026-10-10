@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Terminal } from "@/features/terminal/terminal";
-import { displayName } from "@/lib/account";
+import { accountPortrait } from "@/lib/account";
 import { ROUTES } from "@/lib/routes";
 import { requireAccount } from "@/lib/server/account";
 import { instrumentCatalog } from "@/lib/server/market";
@@ -32,7 +32,7 @@ export default async function TerminalRoute({
   ]);
   return (
     <Terminal
-      account={{ name: displayName(account.email) }}
+      account={accountPortrait(account)}
       catalog={catalog}
       initialInstrument={instrument}
       initialInterval={interval}

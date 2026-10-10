@@ -11,7 +11,7 @@ import {
 } from "react";
 import type { ChartBar, TradingChartHandle } from "@/components/trading-chart/trading-chart";
 import { goToLogin } from "@/lib/login";
-import { failureMessage, isSignedOut, RequestFailed } from "@/lib/web-client";
+import { failureMessage, isRefused, isSignedOut, RequestFailed } from "@/lib/web-client";
 import { fetchCandles, marketEvents } from "./api";
 
 /** Candles loaded first, and per page when scrolling back. */
@@ -95,7 +95,8 @@ export function overlay(
   return stored.filter((bar) => bar.time < first.time).concat(fresh);
 }
 
-function sleep(ms: number, signal: AbortSignal) {
+/** Waits `ms`, or less when `signal` aborts first. */
+export function sleep(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, ms);
     signal.addEventListener(
@@ -210,7 +211,7 @@ export function useMarket(
           // The session ended: sign in again and come back.
           if (isSignedOut(error)) return goToLogin();
           // A 4xx will not fix itself by retrying (for example, an unknown instrument).
-          if (error instanceof RequestFailed && error.status >= 400 && error.status < 500) {
+          if (isRefused(error)) {
             setStatus({ kind: "error", message: error.message });
             return;
           }

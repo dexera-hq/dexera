@@ -29,12 +29,14 @@ export function resultResponse<T>(result: ApiResult<T>, status = 200) {
 }
 
 /** The API domain a route serves; an outage is reported in that domain's words. */
-export type Domain = "auth" | "market" | "assistant";
+export type Domain = "auth" | "market" | "assistant" | "chat" | "pictures";
 
 const OUTAGES = {
   auth: API_ERRORS.auth_unavailable,
   market: API_ERRORS.market_data_unavailable,
   assistant: API_ERRORS.assistant_unavailable,
+  chat: API_ERRORS.chat_unavailable,
+  pictures: API_ERRORS.pictures_unavailable,
 } satisfies Record<Domain, { status: number; error: ErrorBody }>;
 
 /** The domain's outage response, logged as `event` when one is given. */

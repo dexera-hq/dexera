@@ -1,18 +1,45 @@
+import type { ErrorCode } from "@dexera/api-client";
 import type {
   LoginCodeResult,
+  LoginField,
+  LoginRegistration,
   LoginVerifyResult,
 } from "@/components/arc/blocks/login-centered/login-centered";
-import { isCodeSent, isSignedIn, WEB_API } from "@/lib/web-api";
-import { failureMessage, webJson } from "@/lib/web-client";
+import { displayName } from "@/lib/account";
+import { isCodeSent, isSignedIn, type SignedIn, WEB_API } from "@/lib/web-api";
+import { errorCode, failureMessage, webJson } from "@/lib/web-client";
+
+/** The sign-up field each error code concerns; others show on the current step. */
+const FIELDS: Partial<Record<ErrorCode, LoginField>> = {
+  invalid_email: "email",
+  invalid_username: "username",
+  username_taken: "username",
+  invalid_password: "password",
+};
 
 /** The route's user-safe message, or a generic one for anything unexpected. */
-const failure = (error: unknown) => ({ ok: false, message: failureMessage(error) }) as const;
+function failure(error: unknown) {
+  const code = errorCode(error);
+  const field = code && FIELDS[code];
+  return { ok: false, message: failureMessage(error), ...(field ? { field } : {}) } as const;
+}
 
-export async function requestCode(email: string): Promise<LoginCodeResult> {
+const signedIn = ({ session, account_created }: SignedIn): LoginVerifyResult => ({
+  ok: true,
+  account: displayName(session.account),
+  created: account_created,
+});
+
+/** Sends a code to sign in, or with `username` to confirm a sign up (the name is checked first). */
+export async function requestCode(
+  email: string,
+  _mode: unknown,
+  username?: string,
+): Promise<LoginCodeResult> {
   try {
     const sent = await webJson(WEB_API.authCode, isCodeSent, {
       method: "POST",
-      json: { email },
+      json: username === undefined ? { email } : { email, username },
       expect: 202,
     });
     return {
@@ -27,11 +54,46 @@ export async function requestCode(email: string): Promise<LoginCodeResult> {
 
 export async function verifyCode(email: string, code: string): Promise<LoginVerifyResult> {
   try {
-    const signedIn = await webJson(WEB_API.authSession, isSignedIn, {
-      method: "POST",
-      json: { email, code },
-    });
-    return { ok: true, email: signedIn.session.account.email, created: signedIn.account_created };
+    return signedIn(
+      await webJson(WEB_API.authSession, isSignedIn, { method: "POST", json: { email, code } }),
+    );
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/**
+ * Signs up. An address that already has an account signs in to it instead: a refused sign up
+ * leaves the code unspent, and the code proves the address either way.
+ */
+export async function register(
+  details: LoginRegistration,
+  code: string,
+): Promise<LoginVerifyResult> {
+  try {
+    return signedIn(
+      await webJson(WEB_API.authRegistration, isSignedIn, {
+        method: "POST",
+        json: { ...details, code },
+      }),
+    );
+  } catch (error) {
+    if (errorCode(error) === "account_exists") return verifyCode(details.email, code);
+    return failure(error);
+  }
+}
+
+export async function signInWithPassword(
+  login: string,
+  password: string,
+): Promise<LoginVerifyResult> {
+  try {
+    return signedIn(
+      await webJson(WEB_API.authPassword, isSignedIn, {
+        method: "POST",
+        json: { login, password },
+      }),
+    );
   } catch (error) {
     return failure(error);
   }

@@ -5,6 +5,7 @@ import {
   API_DIRECTORY,
   API_SETTINGS,
   apiDatabase,
+  apiPictures,
   readJsonc,
   siteUrl,
   WEB_DIRECTORY,
@@ -30,7 +31,7 @@ test("committed Worker configs parse and keep the API private", () => {
   assert.equal(siteUrl(web), "https://usedexera.com");
 });
 
-test("the API config sets only variables the API reads, and binds its database", () => {
+test("the API config sets only variables the API reads, and binds its storage", () => {
   const api = workerConfig(API_DIRECTORY);
   for (const name of Object.keys(api.vars)) {
     assert(API_SETTINGS.variables.includes(name), `${name} is not an API variable`);
@@ -39,6 +40,8 @@ test("the API config sets only variables the API reads, and binds its database",
     assert.equal(api.vars[name], undefined, `${name} is a secret, not a variable`);
   }
   assert.equal(apiDatabase(api).binding, API_SETTINGS.database_binding);
+  assert.equal(apiPictures(api).binding, API_SETTINGS.pictures_binding);
+  assert.equal(apiPictures(api).bucket_name, "dexera-pictures");
 });
 
 test("the web Worker declares every binding its code reads", () => {

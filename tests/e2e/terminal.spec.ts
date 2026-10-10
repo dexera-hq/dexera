@@ -1,18 +1,5 @@
-import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, fitsViewport, hydrated, latestCode, test } from "./fixtures";
-
-const address = (label: string) =>
-  `${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
-
-/** Signs a new account in through the web routes; the session cookie lands in the context. */
-async function signIn(request: APIRequestContext, baseURL: string, label: string) {
-  const email = address(label);
-  const headers = { Origin: baseURL };
-  expect((await request.post("/api/auth/code", { data: { email }, headers })).status()).toBe(202);
-  const code = await latestCode(email);
-  const session = await request.post("/api/auth/session", { data: { email, code }, headers });
-  expect(session.status()).toBe(200);
-}
+import type { Page } from "@playwright/test";
+import { expect, fitsViewport, hydrated, signUp, test } from "./fixtures";
 
 async function openTerminal(page: Page, query = "") {
   await page.goto(`/dashboard/terminal${query}`);
@@ -22,15 +9,19 @@ async function openTerminal(page: Page, query = "") {
   await expect(page.getByRole("figure").locator("canvas").first()).toBeVisible();
 }
 
-test("the dashboard requires sign in and returns to the page afterwards", async ({ page }) => {
+test("the dashboard requires sign in and returns to the page afterwards", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  // Signed up in another context, so this page is still signed out.
+  const account = await signUp(request, baseURL, "gate");
   await page.goto("/dashboard/terminal?instrument=ETH-PERP&interval=4h");
   await expect(page).toHaveURL(/\/login\?next=%2Fdashboard/);
   await hydrated(page);
-  const email = address("gate");
-  await page.getByRole("textbox", { name: "Email" }).fill(email);
-  await page.getByRole("button", { name: "Send code" }).click();
-  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await page.keyboard.type(await latestCode(email));
+  await page.getByRole("textbox", { name: "Username or email" }).fill(account.username);
+  await page.getByLabel("Password").fill(account.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/terminal/);
   await expect(page.getByRole("status").getByText("Live prices")).toBeVisible();
 
@@ -42,7 +33,7 @@ test("the dashboard requires sign in and returns to the page afterwards", async 
 });
 
 test("signing out of the dashboard returns to sign in", async ({ page, baseURL }, testInfo) => {
-  await signIn(page.request, baseURL ?? "", "leave");
+  await signUp(page.request, baseURL, "leave");
   await openTerminal(page);
   if (testInfo.project.name.startsWith("mobile")) {
     await page
@@ -65,7 +56,7 @@ test("the terminal charts simulated market data and streams live updates", async
   page,
   baseURL,
 }, testInfo) => {
-  await signIn(page.request, baseURL ?? "", "chart");
+  await signUp(page.request, baseURL, "chart");
   await openTerminal(page);
   await expect(page).toHaveURL(/instrument=BTC-PERP&interval=1h/);
   const price = page.locator("header p[data-value]");
@@ -106,7 +97,7 @@ test("the assistant answers with cited evidence and declines signals", async ({
   page,
   baseURL,
 }, testInfo) => {
-  await signIn(page.request, baseURL ?? "", "assistant");
+  const account = await signUp(page.request, baseURL, "assistant");
   await openTerminal(page, "?instrument=ETH-PERP&interval=1h");
   // The signed-in account sits in the sidebar (desktop) or the top bar (phones).
   await expect(
@@ -163,7 +154,7 @@ test("the assistant answers with cited evidence and declines signals", async ({
   // A finished reply winks, then comes to rest.
   await expect(avatar).toHaveAttribute("data-state", "idle", { timeout: 10_000 });
   // The person's messages carry their avatar.
-  await expect(page.getByRole("log").getByRole("img", { name: /^assistant-/ })).toBeVisible();
+  await expect(page.getByRole("log").getByRole("img", { name: account.username })).toBeVisible();
   // Each [n] is a compact marker; hovering it (tapping on phones) shows the source in a card.
   const reveal = (name: RegExp) => {
     const marker = page.getByRole("button", { name }).first();
@@ -221,7 +212,7 @@ test("the dashboard opens on the terminal with section navigation", async ({
   page,
   baseURL,
 }, testInfo) => {
-  await signIn(page.request, baseURL ?? "", "nav");
+  await signUp(page.request, baseURL, "nav");
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/dashboard\/terminal/);
   await hydrated(page);
@@ -284,7 +275,7 @@ test("terminal routes validate input, require a session and refuse cross-site re
 
   // Signed in, malformed and unknown markets are refused. The browser sends the Secure
   // session cookie; Playwright's request client does not over local http.
-  await signIn(request, baseURL ?? "", "routes");
+  await signUp(request, baseURL, "routes");
   await page.goto("/login");
   const statuses = await page.evaluate(async () => {
     const status = async (path: string) => {

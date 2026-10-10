@@ -1,6 +1,6 @@
 # Frontend
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-10-10
 
 Use Next App Router and server components by default; put interaction in small client components.
 Keep Rust-owned behavior behind the shared API client. Route handlers validate shape and origin,
@@ -13,21 +13,33 @@ an isolated feature. Choose state tooling when the first real interaction shows 
 
 ## Routes
 
-| Route                            | Purpose                                                           |
-| -------------------------------- | ----------------------------------------------------------------- |
-| `/`                              | Waitlist landing page. The form validates but stores nothing yet. |
-| `/login`                         | Email code sign in and sign up (Arc `login-centered`); `?next=`   |
-| `/sign-in`                       | Permanent redirect to `/login`                                    |
-| `/status`                        | API readiness check through the web proxy                         |
-| `POST /api/auth/code`            | Sends a sign-in code                                              |
-| `POST, DELETE /api/auth/session` | Verifies a code and sets the session cookie, or signs out         |
-| `GET /api/health`                | API readiness (`/readyz`)                                         |
-| `/dashboard`                     | Redirects to the first dashboard section, the terminal            |
-| `/dashboard/terminal`            | Trading terminal: chart and tool panel (`?instrument&interval`)   |
-| `GET /api/market/instruments`    | Instrument catalog (all market routes need the session cookie)    |
-| `GET /api/market/candles`        | Candle history, validated query                                   |
-| `GET /api/market/stream`         | Live updates; the API's event stream passed through               |
-| `POST /api/assistant`            | Streamed assistant reply for the session cookie's account         |
+| Route                                                                        | Purpose                                                                       |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `/`                                                                          | Waitlist landing page. The form validates but stores nothing yet.             |
+| `/login`                                                                     | Sign in (password or email code) and sign up (Arc `login-centered`); `?next=` |
+| `/sign-in`                                                                   | Permanent redirect to `/login`                                                |
+| `/status`                                                                    | API readiness check through the web proxy                                     |
+| `POST /api/auth/code`                                                        | Sends a code to sign in, or to confirm a sign up (checks the username)        |
+| `POST /api/auth/registration`                                                | Signs up with the code, a username and a password; sets the cookie            |
+| `POST /api/auth/password`                                                    | Signs in with a username or address and a password; sets the cookie           |
+| `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                |
+| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture (no UI yet)                       |
+| `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                            |
+| `GET /api/health`                                                            | API readiness (`/readyz`)                                                     |
+| `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                        |
+| `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)               |
+| `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                |
+| `GET /api/market/candles`                                                    | Candle history, validated query                                               |
+| `GET /api/market/stream`                                                     | Live updates; the API's event stream passed through                           |
+| `POST /api/assistant`                                                        | Streamed assistant reply for the session cookie's account                     |
+| `GET, POST /api/chat/rooms`                                                  | Room directory, or create a room                                              |
+| `DELETE /api/chat/rooms/[room]`                                              | Deletes a room the person created                                             |
+| `POST /api/chat/memberships`                                                 | Join a room by name and password                                              |
+| `GET, POST /api/chat/rooms/[room]/messages`                                  | A page of messages, or post one                                               |
+| `PATCH, DELETE /api/chat/rooms/[room]/messages/[message]`                    | Edit or delete the person's own message                                       |
+| `PUT, DELETE /api/chat/rooms/[room]/messages/[message]/reactions/[reaction]` | Add or remove a reaction                                                      |
+| `PUT, DELETE /api/chat/rooms/[room]/typing`                                  | Show the person typing, or stop                                               |
+| `GET /api/chat/rooms/[room]/stream`                                          | Changes and typing; the API's event stream passed through                     |
 
 Page paths are named once in `src/lib/routes.ts` (`ROUTES`); links, redirects and the sign-in
 return path read them. `src/lib/web-api.ts` is the contract of the API routes: their paths,
@@ -37,7 +49,8 @@ give up after one shared timeout unless they set `timeoutMs`; streams run until 
 the caller aborts, and the API client bounds its own requests the same way. Errors use the
 Rust API's `ErrorResponse` shape, so one guard reads errors from either. Handlers validate
 request bodies with the guards generated from the Rust contract (`isEmailCodeRequest`,
-`isSessionRequest`, `isAssistantRequest`), and read its limits and error responses from
+`isSessionRequest`, `isAssistantRequest`, the chat request guards), and read its limits and
+error responses from
 `API_LIMITS` and `API_ERRORS`, rather than restating them.
 
 `src/lib/server/api.ts` picks the API transport: `DEXERA_API_ORIGIN` locally, otherwise the
@@ -46,7 +59,12 @@ request bodies with the guards generated from the Rust contract (`isEmailCodeReq
 into a logged, user-safe 503 in its domain's wording (unlogged when the visitor left);
 state-changing routes set `sameOrigin`, which first requires an `Origin` matching the `Host`
 header. `withJson` bounds and validates bodies, `withSession` answers 401 without a session,
-and `resultResponse` passes the API's answer on. The session token lives in the
+and `resultResponse` passes the API's answer on. Dynamic chat routes check their `[room]`
+segment with `isRoomId` and answer a malformed one as the API answers a room the person cannot
+open (`API_ERRORS.unknown_room`). `RequestFailed` carries the error's `code`, so forms can put
+an error beside the field it concerns. In `lib/web-client.ts`, `errorCode` reads that code from
+any failure, `isRefused` tells a 4xx (retrying will not help) from a transient failure, and
+`webEmpty` requests a route that answers 204. The session token lives in the
 `__Host-dexera_session` HttpOnly cookie; scripts never see it, and the server accepts only
 values matching the contract's `SessionToken`.
 
@@ -65,7 +83,10 @@ URL, so for a request without a session it renders no page and `LoginRedirect` s
 browser to sign in with the current URL. `/login` returns to `next` after a successful sign in
 (immediately when already signed in); `safeNext` in `src/lib/login.ts` accepts only dashboard
 paths on this site. If a session ends while a page is open, the next market or assistant
-request answers 401 and the page goes to sign in, returning afterwards.
+request answers 401 and the page goes to sign in, returning afterwards; an open chat stream
+ends within 15 seconds and its reconnect does the same. Signing up with an address that already
+has an account signs in to that account with the same code (`register` in
+`features/auth/api.ts`), since a refused sign up leaves the code unspent.
 
 ## Trading terminal
 
@@ -73,7 +94,7 @@ request answers 401 and the page goes to sign in, returning afterwards.
 interval control, a warning badge while the stream reconnects, and on the right the last price
 and 24 hour statistics) over the chart, beside a full-height tabbed tool panel (`side-panel.tsx`). Each tab
 is one component; panels stay mounted so switching keeps their state. The first tab is the
-assistant chat. Add a tab by appending to the `tabs` list in `terminal.tsx`.
+assistant chat; the second, Chat, is chat between people. Add a tab by appending to the `tabs` list in `terminal.tsx`.
 
 - The market button shows the asset's logo and a Cmd K (Ctrl K) hint, and opens
   `instrument-picker.tsx`, a market search in a dialog (Arc `command-palette`) filtered by type
@@ -120,6 +141,66 @@ assistant chat. Add a tab by appending to the `tabs` list in `terminal.tsx`.
   button is an up-right arrow that becomes Stop while a reply
   streams. The log uses `ScrollArea`'s thin scrollbar. New conversation, at the panel's top
   right, stops any reply and clears the turns and the draft; nothing is stored server-side.
+- Chat (`rooms-chat.tsx`) has a room switcher at its top, drawn like the market selector, that
+  names the open room and opens the room search (`room-search.tsx`): an Arc command palette in
+  a dialog, like the market search, listing the person's private rooms and then public rooms, filtered by name; private rooms of
+  others are never listed. Rooms the person created end with Rare UI's delete button (the
+  palette's `action` slot, beside the row's option rather than inside it): the bin opens a
+  confirm and a cancel in place (Escape closes only the confirmation), confirming deletes the
+  room, and the row leaves the search once it is gone, focus returning to the search field (a
+  failure shows above the results; a room already gone counts as deleted), and the room closes
+  if it was open. Others in a deleted room see it gone when their stream's
+  next heartbeat ends it (up to 15 seconds).
+  Create room and Join private room sit above the results and open Arc dialogs
+  (`room-dialogs.tsx`). Creating a room asks for a name, with a Private checkbox (Arc checkbox)
+  opposite the Create room button that reveals a password field; errors sit beside the field
+  they concern. With no room joined, the panel says "No room joined" and the room switcher is
+  the way in. A room (`room-conversation.tsx`, messages in `room-message.tsx`)
+  lays messages out like Discord: plain text on the left with no bubble, everyone's own included.
+  The messages rest on the bottom of the log, so a room's first message appears just over the
+  composer and later ones push it up.
+  A run of messages by one author (`startsRun` in `rooms.ts`; a reply or a gap of seven minutes
+  starts a new one) opens with their Arc avatar (their
+  profile picture, or the initials of their username when they have none), username and time;
+  the rest of the run sits under it, each time shown in the avatar's column on hover. A reply
+  shows the message it answers on a line above (jumping to it when shown, or saying it was
+  deleted), `@username` mentions are set apart, edited messages say so, and reactions sit under
+  the text as chips that toggle the person's own. A reaction shows at once; if saving it fails
+  it is taken back, unless the stream brought a newer copy of the message meanwhile
+  (`restoreMessage` in `rooms.ts`). Hovering a message (tapping on touch, or
+  focusing it; arrow keys move between messages) shows Arc's floating button group on its top
+  edge: Add reaction (an Arc popover of eight reactions anchored to the toolbar), Reply and Copy
+  text for every message, Mention for someone else's, Edit for the person's own, and beside the
+  toolbar Rare UI's delete button on the person's own.
+  While its reaction picker is open, the message keeps the toolbar however the pointer crosses
+  other messages.
+  Editing turns the person's own text into a full-width field in place, as in Discord, with
+  "Escape to cancel · Enter to save" under it (Arc's inline edit with Dexera's `hint` actions;
+  the up arrow in an empty composer edits the person's last message, and leaving the field
+  saves it). The edit shows at once and, if it fails, rolls back, gives the server's reason and
+  offers Try again. One rule in `rooms.ts` covers sending and editing: `messageText` trims the
+  text as the API stores it, and `messageError` refuses an empty or too-long message, counting
+  code points as the API does. A message too long to send stays in the composer, with why,
+  rather than being cut. Deleting asks in place: the bin opens a confirm and a cancel; a message already
+  deleted from another tab counts as deleted (`useRoom`'s `remove`).
+  Replying puts a bar over the composer; who else is typing shows at the composer's top left
+  with Arc's typing dots, and the composer tells the room while the person types (renewed every
+  three seconds, stopped when the draft empties or is sent). The composer's text box is Arc's
+  mention input: typing @ suggests whoever is typing, then the authors of the loaded messages,
+  most recent first, with their pictures and when they last wrote (`mentionCandidates` in
+  `rooms.ts`); choosing one, or Mention on a message, inserts `@username` as one token. Someone
+  who has not written in the loaded messages or is not typing is not suggested yet; the room has
+  no member list.
+  `use-room.ts` loads the newest 50, then streams every change from the last revision the
+  history or stream delivered (never the person's own change, which could skip others' made just
+  before it) with jittered backoff (a Reconnecting badge meanwhile): new and changed messages
+  replace older copies by revision, deletions remove them, and changes to messages older than
+  those loaded wait for their page (`rooms.ts`). Reactions show at once and settle to the
+  server's count. Earlier pages load on request. A failed send stays above the composer with Try
+  again; a failed action shows above it with Dismiss; a room that
+  can no longer be opened offers Choose another room. The design is in
+  [the chat plan](../plans/active/chat-rooms.md). Names and pictures are not edited in the chat;
+  a settings page will set them (the picture routes already exist).
 - Every event is validated in the browser with the contract's guards (`readEventStream`).
 - `components/trading-chart` wraps Lightweight Charts behind Dexera's own `ChartBar` props
   ([ADR 0007](../decisions/0007-interim-chart-library.md)), with colors read from the tokens.
@@ -177,7 +258,9 @@ ffmpeg -i source.mp4 -an -filter_complex "[0:v]split[a][b];[b]reverse,trim=start
 ## Verification
 
 Run TypeScript and build checks. The browser smoke suite covers desktop and a reduced-motion
-phone: landing playback and waitlist states, the full email code sign in with cookie flags,
-wrong codes, rate limits, delivery failure, cross-site refusal, sign out, the status page, and
+phone: landing playback and waitlist states, sign up with a username and password and its
+cookie flags, sign in with a password (username or address) and with an emailed code, wrong
+codes and passwords, a taken username, a code for an address without an account, rate limits,
+delivery failure, cross-site refusal, sign out, the status page, and
 the terminal (chart, live updates, interval and market changes, cited assistant replies, the
 declined signal request and the terminal routes' validation). No wallet library is selected.

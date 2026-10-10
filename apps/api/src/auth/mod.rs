@@ -1,10 +1,16 @@
-//! Passwordless email code sign in with server-side sessions.
+//! Sign up, sign in with an email code or a password, and server-side sessions.
 //!
-//! Codes and session tokens are stored only as digests. Codes are bound to one address,
-//! expire after ten minutes, allow five attempts and are rate limited per address and client.
-//! Limits are enforced by the store in the same atomic step that stores the code.
+//! Signing up takes an address, a unique username and a password, and an emailed code proves
+//! the address before the account exists. People then sign in with a code sent to their
+//! address, or with their username or address and password.
+//!
+//! Codes and session tokens are stored only as digests and passwords only as Argon2id hashes.
+//! Codes are bound to one address, expire after ten minutes, allow five attempts and are rate
+//! limited per address and client. Password attempts are limited per username or address and
+//! per client. Limits are enforced by the store in the same atomic step that counts a request.
 
 pub mod credentials;
+pub mod password;
 
 use std::time::Duration;
 
@@ -22,11 +28,16 @@ use crate::{
     error::{ApiError, ErrorResponse},
     mail::sign_in_code_email,
     store::{
-        CodeActivity, CodeId, CodeLimits, NewEmailCode, NewSession, RequestWindow, SessionRecord,
+        AccountId, AccountRecord, AttemptLimits, AvatarId, CodeActivity, CodeId, CodeLimits, Login,
+        NewAccount, NewEmailCode, NewSession, Registered, RequestWindow, SessionRecord,
         StoreResult,
     },
 };
-use credentials::{ClientDigest, CodeDigest, EmailAddress, EmailCode, SessionToken};
+use credentials::{
+    ClientDigest, CodeDigest, EmailAddress, EmailCode, LoginDigest, SessionToken, TokenDigest,
+    Username,
+};
+use password::{AccountPassword, PasswordHash};
 
 /// Internal header the web application sets to the visitor's IP address.
 /// The API is reachable only through the web Worker's service binding.
@@ -39,7 +50,12 @@ pub const MAX_CODES_PER_EMAIL: u32 = 5;
 pub const MAX_CODES_PER_CLIENT: u32 = 20;
 pub const MAX_CODE_ATTEMPTS: u32 = 5;
 pub const SESSION_TTL: Duration = Duration::from_secs(30 * 24 * 60 * 60);
-/// Codes outlive every rate-limit window by this long before the daily cleanup removes them.
+/// Password sign-in attempts are counted over this window.
+pub const PASSWORD_WINDOW: Duration = Duration::from_secs(15 * 60);
+pub const MAX_PASSWORD_ATTEMPTS_PER_LOGIN: u32 = 10;
+pub const MAX_PASSWORD_ATTEMPTS_PER_CLIENT: u32 = 30;
+/// Codes and password attempts outlive every rate-limit window by this long before the daily
+/// cleanup removes them.
 pub const CODE_RETENTION: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -48,6 +64,11 @@ pub struct EmailCodeRequest {
     // Parsed by the handler so a malformed address gets its own error code.
     #[schema(value_type = EmailAddress)]
     email: String,
+    /// When signing up, the username to create: a malformed or taken name is refused before
+    /// any email is sent.
+    #[serde(default)]
+    #[schema(value_type = Option<Username>)]
+    username: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -67,9 +88,49 @@ pub struct SessionRequest {
     code: String,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RegistrationRequest {
+    #[schema(value_type = EmailAddress)]
+    email: String,
+    #[schema(value_type = EmailCode)]
+    code: String,
+    #[schema(value_type = Username)]
+    username: String,
+    #[schema(value_type = AccountPassword)]
+    password: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PasswordSessionRequest {
+    /// The account's username or email address.
+    #[schema(min_length = 1, max_length = 254)]
+    login: String,
+    #[schema(value_type = AccountPassword)]
+    password: String,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Account {
     email: EmailAddress,
+    /// Absent only for an account made before sign up asked for a username; signing up again
+    /// with its address adds one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    username: Option<Username>,
+    /// The account's profile picture, if it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    avatar: Option<AvatarId>,
+}
+
+impl From<AccountRecord> for Account {
+    fn from(account: AccountRecord) -> Self {
+        Self {
+            email: account.email,
+            username: account.username,
+            avatar: account.avatar,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -77,7 +138,7 @@ pub struct SessionCreated {
     token: SessionToken,
     expires_at_ms: Timestamp,
     account: Account,
-    /// True when this sign in created the account.
+    /// True when this request created the account (sign up).
     account_created: bool,
 }
 
@@ -87,7 +148,8 @@ pub struct SessionResponse {
     expires_at_ms: Timestamp,
 }
 
-/// Sends a six digit sign-in code to the address. New addresses get an account on verification.
+/// Sends a six digit code to the address, to sign in or to confirm a sign up. When signing up,
+/// the username is checked first.
 #[utoipa::path(
     post,
     path = "/v1/auth/email-codes",
@@ -96,7 +158,8 @@ pub struct SessionResponse {
     params(("x-dexera-client" = Option<String>, Header, description = "Visitor IP address set by the web application")),
     responses(
         (status = 202, description = "A code was sent", body = EmailCodeAccepted),
-        (status = 400, description = "Malformed request or email address", body = ErrorResponse),
+        (status = 400, description = "Malformed request, email address or username", body = ErrorResponse),
+        (status = 409, description = "The username is taken", body = ErrorResponse),
         (status = 429, description = "Too many codes requested", body = ErrorResponse),
         (status = 503, description = "Email delivery or storage is unavailable", body = ErrorResponse)
     )
@@ -108,12 +171,17 @@ pub async fn request_code(
 ) -> Result<(StatusCode, Json<EmailCodeAccepted>), ApiError> {
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
     let email = EmailAddress::parse(&body.email).ok_or(ApiError::InvalidEmail)?;
+    let username = body
+        .username
+        .as_deref()
+        .map(|name| Username::parse(name).ok_or(ApiError::InvalidUsername))
+        .transpose()?;
     let services = state.services()?;
+    if let Some(username) = &username {
+        ensure_available(services, username).await?;
+    }
     let now = services.clock.now();
-    let client = headers
-        .get(CLIENT_HEADER)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| ClientDigest::new(&services.secret, value));
+    let client = client_digest(services, &headers);
 
     let id = CodeId::new();
     let code = EmailCode::generate()?;
@@ -155,7 +223,8 @@ pub async fn request_code(
     ))
 }
 
-/// Verifies the latest code for the address and starts a 30 day session.
+/// Signs in with the latest code sent to the address and starts a 30 day session. The code
+/// only signs in to an existing account; sign up creates accounts.
 #[utoipa::path(
     post,
     path = "/v1/auth/session",
@@ -165,6 +234,7 @@ pub async fn request_code(
         (status = 201, description = "Signed in", body = SessionCreated),
         (status = 400, description = "Malformed request", body = ErrorResponse),
         (status = 401, description = "Wrong, expired or used code", body = ErrorResponse),
+        (status = 404, description = "The code was right, but no account uses the address", body = ErrorResponse),
         (status = 429, description = "Attempt limit reached for this code", body = ErrorResponse),
         (status = 503, description = "Storage is unavailable", body = ErrorResponse)
     )
@@ -178,10 +248,160 @@ pub async fn create_session(
     let code = EmailCode::parse(&body.code).ok_or(ApiError::InvalidCode)?;
     let services = state.services()?;
     let now = services.clock.now();
+    let id = check_code(services, &email, &code, now).await?;
+    use_code(services, id, now).await?;
+    // The code proved the address, so saying it has no account reveals nothing new.
+    let account = services
+        .store
+        .account_by_email(&email)
+        .await?
+        .ok_or(ApiError::NoAccount)?;
+    start_session(services, account, false, "email_code").await
+}
 
+/// Signs up: the latest code sent to the address proves it, and the account is created with
+/// the username and password. An account made before usernames existed gets them instead.
+#[utoipa::path(
+    post,
+    path = "/v1/auth/accounts",
+    tag = "auth",
+    request_body = RegistrationRequest,
+    responses(
+        (status = 201, description = "The account was created and signed in", body = SessionCreated),
+        (status = 400, description = "Malformed request, username or password", body = ErrorResponse),
+        (status = 401, description = "Wrong, expired or used code", body = ErrorResponse),
+        (status = 409, description = "The username is taken, or the address already has an account", body = ErrorResponse),
+        (status = 429, description = "Attempt limit reached for this code", body = ErrorResponse),
+        (status = 503, description = "Storage is unavailable", body = ErrorResponse)
+    )
+)]
+pub async fn register(
+    State(state): State<AppState>,
+    body: Result<Json<RegistrationRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<SessionCreated>), ApiError> {
+    let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
+    let email = EmailAddress::parse(&body.email).ok_or(ApiError::InvalidEmail)?;
+    let code = EmailCode::parse(&body.code).ok_or(ApiError::InvalidCode)?;
+    let username = Username::parse(&body.username).ok_or(ApiError::InvalidUsername)?;
+    let password = AccountPassword::parse(&body.password).ok_or(ApiError::InvalidPassword)?;
+    let services = state.services()?;
+    // A taken name is refused before the code is checked, so no attempt is spent on it.
+    ensure_available(services, &username).await?;
+    let now = services.clock.now();
+    let id = check_code(services, &email, &code, now).await?;
+    let hash = PasswordHash::new(&password)?;
+    // The code is spent in the same step that stores the account, so a refusal leaves it
+    // usable: with a name taken meanwhile the person can choose another, and an address that
+    // already has an account can sign in with it.
+    let registered = services
+        .store
+        .register_account(
+            &NewAccount {
+                id: AccountId::new(),
+                email,
+                username,
+                password: hash,
+                created_at: now,
+            },
+            id,
+            now,
+        )
+        .await?;
+    let (account, created) = match registered {
+        Registered::Created(account) => (account, true),
+        Registered::Completed(account) => (account, false),
+        // The code proved the address, so saying it has an account reveals nothing new.
+        Registered::EmailTaken => return Err(ApiError::AccountExists),
+        Registered::UsernameTaken => return Err(ApiError::UsernameTaken),
+        Registered::CodeUsed => return Err(ApiError::InvalidCode),
+    };
+    start_session(services, account, created, "sign_up").await
+}
+
+/// Signs in with a username or email address and the account's password. Any mismatch gets
+/// the same refusal, and attempts are limited per username or address and per client.
+#[utoipa::path(
+    post,
+    path = "/v1/auth/password-session",
+    tag = "auth",
+    request_body = PasswordSessionRequest,
+    params(("x-dexera-client" = Option<String>, Header, description = "Visitor IP address set by the web application")),
+    responses(
+        (status = 201, description = "Signed in", body = SessionCreated),
+        (status = 400, description = "Malformed request", body = ErrorResponse),
+        (status = 401, description = "No account matches that username or address and password", body = ErrorResponse),
+        (status = 429, description = "Too many attempts", body = ErrorResponse),
+        (status = 503, description = "Storage is unavailable", body = ErrorResponse)
+    )
+)]
+pub async fn create_password_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Result<Json<PasswordSessionRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<SessionCreated>), ApiError> {
+    let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
+    let services = state.services()?;
+    let (Some(login), Some(password)) = (
+        Login::parse(&body.login),
+        AccountPassword::parse(&body.password),
+    ) else {
+        // Nothing that could match: refused without counting an attempt or hashing.
+        return Err(ApiError::InvalidCredentials);
+    };
+    let now = services.clock.now();
+    let limits = AttemptLimits {
+        window_start: now - PASSWORD_WINDOW,
+        max_per_login: MAX_PASSWORD_ATTEMPTS_PER_LOGIN,
+        max_per_client: MAX_PASSWORD_ATTEMPTS_PER_CLIENT,
+    };
+    // Counted before the password is checked, so every guess spends an attempt.
+    if !services
+        .store
+        .reserve_password_attempt(
+            &LoginDigest::new(&services.secret, &login.key()),
+            client_digest(services, &headers).as_ref(),
+            now,
+            &limits,
+        )
+        .await?
+    {
+        tracing::warn!("password_sign_in_rate_limited");
+        return Err(ApiError::SignInRateLimited {
+            retry_after: PASSWORD_WINDOW,
+        });
+    }
+    let found = services.store.password_account(&login).await?;
+    let Some((account, Some(hash))) = found else {
+        // An unknown name or an account without a password costs the same as a wrong one.
+        PasswordHash::check_nothing(&password);
+        tracing::info!("password_sign_in_refused");
+        return Err(ApiError::InvalidCredentials);
+    };
+    if !hash.matches(&password) {
+        tracing::info!("password_sign_in_refused");
+        return Err(ApiError::InvalidCredentials);
+    }
+    start_session(services, account, false, "password").await
+}
+
+/// Refuses a username that another account has, or one reserved for Dexera.
+async fn ensure_available(services: &Services, username: &Username) -> Result<(), ApiError> {
+    if username.is_reserved() || services.store.username_taken(&username.key()).await? {
+        return Err(ApiError::UsernameTaken);
+    }
+    Ok(())
+}
+
+/// Checks the newest code for the address, spending one of its attempts, and returns its id.
+async fn check_code(
+    services: &Services,
+    email: &EmailAddress,
+    code: &EmailCode,
+    now: Timestamp,
+) -> Result<CodeId, ApiError> {
     let active = services
         .store
-        .latest_active_code(&email, now)
+        .latest_active_code(email, now)
         .await?
         .ok_or(ApiError::InvalidCode)?;
     if !services
@@ -193,16 +413,30 @@ pub async fn create_session(
     }
     if !active
         .digest
-        .matches(&services.secret, &active.id, &email, &code)
+        .matches(&services.secret, &active.id, email, code)
     {
         tracing::info!("email_code_mismatch");
         return Err(ApiError::InvalidCode);
     }
-    if !services.store.consume_code(active.id, now).await? {
-        return Err(ApiError::InvalidCode);
-    }
+    Ok(active.id)
+}
 
-    let (account, account_created) = services.store.find_or_create_account(&email, now).await?;
+/// Marks a checked code used; a concurrent request that used it first wins.
+async fn use_code(services: &Services, id: CodeId, now: Timestamp) -> Result<(), ApiError> {
+    if services.store.consume_code(id, now).await? {
+        Ok(())
+    } else {
+        Err(ApiError::InvalidCode)
+    }
+}
+
+async fn start_session(
+    services: &Services,
+    account: AccountRecord,
+    account_created: bool,
+    method: &'static str,
+) -> Result<(StatusCode, Json<SessionCreated>), ApiError> {
+    let now = services.clock.now();
     let token = SessionToken::generate()?;
     let expires_at = now + SESSION_TTL;
     services
@@ -214,18 +448,23 @@ pub async fn create_session(
             expires_at,
         })
         .await?;
-    tracing::info!(account_created, "session_created");
+    tracing::info!(account_created, method, "session_created");
     Ok((
         StatusCode::CREATED,
         Json(SessionCreated {
             token,
             expires_at_ms: expires_at,
-            account: Account {
-                email: account.email,
-            },
+            account: account.into(),
             account_created,
         }),
     ))
+}
+
+fn client_digest(services: &Services, headers: &HeaderMap) -> Option<ClientDigest> {
+    headers
+        .get(CLIENT_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| ClientDigest::new(&services.secret, value))
 }
 
 /// Returns the account for a bearer session token.
@@ -246,9 +485,7 @@ pub async fn current_session(
 ) -> Result<Json<SessionResponse>, ApiError> {
     let session = authenticate(&state, &headers).await?;
     Ok(Json(SessionResponse {
-        account: Account {
-            email: session.account.email,
-        },
+        account: session.account.into(),
         expires_at_ms: session.expires_at,
     }))
 }
@@ -280,16 +517,23 @@ pub(crate) async fn authenticate(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<SessionRecord, ApiError> {
-    let token = bearer_token(headers).ok_or(ApiError::Unauthenticated)?;
+    let token = session_digest(headers).ok_or(ApiError::Unauthenticated)?;
     let services = state.services()?;
     services
         .store
-        .session(&token.digest(), services.clock.now())
+        .session(&token, services.clock.now())
         .await?
         .ok_or(ApiError::Unauthenticated)
 }
 
-/// Removes codes past their retention and expired sessions. Run by the daily cron.
+/// The request's bearer token as sessions are stored, for a stream that checks its session
+/// again as it runs.
+pub(crate) fn session_digest(headers: &HeaderMap) -> Option<TokenDigest> {
+    bearer_token(headers).map(|token| token.digest())
+}
+
+/// Removes codes and password attempts past their retention and expired sessions. Run by the
+/// daily cron.
 pub async fn delete_stale(services: &Services) -> StoreResult<()> {
     let now = services.clock.now();
     services.store.delete_stale(now - CODE_RETENTION, now).await

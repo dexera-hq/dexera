@@ -1,6 +1,6 @@
 # Open decisions
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-10-10
 
 | Decision                       | Evidence required before choosing                                                               |
 | ------------------------------ | ----------------------------------------------------------------------------------------------- |
@@ -22,6 +22,9 @@ Hosting on Cloudflare Workers with D1 ([ADR 0003](0003-cloudflare-hosting.md)), 
 ([ADR 0004](0004-ui-library.md)) and email code sign in ([ADR 0005](0005-email-code-auth.md))
 were decided on 2026-10-08. Mock providers inside the API ([ADR 0006](0006-mock-providers.md))
 and Lightweight Charts as the interim chart renderer ([ADR 0007](0007-interim-chart-library.md))
-were decided on 2026-10-09. R2, Queues, KV, Python and Hyperliquid remain candidates. No job
+were decided on 2026-10-09. Usernames with password sign in
+([ADR 0008](0008-usernames-and-passwords.md)) and R2 for profile pictures
+([ADR 0009](0009-r2-profile-pictures.md)) were decided on 2026-10-10. Queues, KV, Python and
+Hyperliquid remain candidates. No job
 queue, vendor SDK or infrastructure resource is created speculatively. Add a numbered ADR when
 a concrete workflow resolves a row.

@@ -23,6 +23,8 @@ first start compiles the Rust Worker to wasm and can take a few minutes.
 Ports are derived from the canonical checkout path. The runner rejects occupied or invalid ports
 instead of reusing another process. Override with `DEXERA_WEB_PORT` and `DEXERA_API_PORT`. Each
 worktree has its own dependencies, build output, local database and artifact directory.
+Ctrl+C, SIGTERM or closing the terminal (SIGHUP, which is what reaches the runner when pnpm exits
+on Ctrl+C first) stops both services' process groups, so no Worker or Next server outlives it.
 
 The runner exports `DEXERA_API_ORIGIN` to Next and writes API, web and migration logs plus run
 metadata under `.artifacts/`. It also streams API and web output to its terminal through

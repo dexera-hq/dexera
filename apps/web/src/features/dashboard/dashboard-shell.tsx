@@ -1,5 +1,6 @@
 "use client";
 
+import type { Account as AccountRecord } from "@dexera/api-client";
 import { Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
@@ -10,7 +11,7 @@ import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { UserMenu } from "@/components/arc/user-menu/user-menu";
 import { HookSidebar } from "@/components/rare/hook-sidebar/hook-sidebar";
 import { Wordmark } from "@/components/wordmark/wordmark";
-import { displayName } from "@/lib/account";
+import { accountPortrait } from "@/lib/account";
 import { isWithin, ROUTES } from "@/lib/routes";
 import { signOut } from "@/lib/sign-out";
 import { rememberSidebar } from "@/lib/ui-preferences";
@@ -18,8 +19,8 @@ import styles from "./dashboard.module.css";
 import { NAV_ITEMS } from "./nav";
 
 type Props = {
-  /** The signed-in email; the layout redirects signed-out visitors to sign in. */
-  account: string;
+  /** The signed-in account; the layout redirects signed-out visitors to sign in. */
+  account: AccountRecord;
   /** From the preference cookie, so the first render matches the browser. */
   initiallyCollapsed: boolean;
   children: ReactNode;
@@ -137,11 +138,11 @@ function Navigation({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
   );
 }
 
-function Account({ account, collapsed }: { account: string; collapsed: boolean }) {
+function Account({ account, collapsed }: { account: AccountRecord; collapsed: boolean }) {
   const router = useRouter();
   return (
     <UserMenu
-      user={{ name: displayName(account), email: account }}
+      user={{ ...accountPortrait(account), email: account.email }}
       showName={!collapsed}
       showTheme={false}
       align="start"

@@ -1,6 +1,6 @@
 # Product context
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-10-10
 
 ## Intended product
 
@@ -48,6 +48,13 @@ The owner's request on 2026-10-08 adds: hosting on Cloudflare with automatic dep
 landing page that does not store sign-ups yet; and email code sign in and sign up sent through
 Resend from `send.usedexera.com`. See ADRs [0003](../decisions/0003-cloudflare-hosting.md),
 [0004](../decisions/0004-ui-library.md) and [0005](../decisions/0005-email-code-auth.md).
+
+The owner's requests on 2026-10-10 add chat rooms between people beside Era, sign up with a
+unique username and a password, sign in with an email code or a username or address and
+password, and profile pictures stored in R2; changing names and pictures moves to a settings
+page later. See [ADR 0008](../decisions/0008-usernames-and-passwords.md),
+[ADR 0009](../decisions/0009-r2-profile-pictures.md) and
+[the plan](../plans/active/usernames-passwords-pictures.md).
 
 ## Sources read on 2026-10-01
 

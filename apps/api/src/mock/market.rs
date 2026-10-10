@@ -227,6 +227,32 @@ const PROFILES: [Profile; 14] = [
     },
 ];
 
+/// A simulated price as people quote it in chat.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Quote {
+    pub price: f64,
+    /// Change over the previous 24 hours, in percent.
+    pub change: f64,
+}
+
+/// The asset's simulated spot price at a whole second (its perpetual's when it has no spot
+/// market), so the chat simulation quotes what the terminal shows. None for an unknown asset.
+pub(crate) fn quote(symbol: &str, second: i64) -> Option<Quote> {
+    let profile = PROFILES
+        .iter()
+        .filter(|profile| profile.asset.symbol == symbol)
+        .min_by_key(|profile| profile.kind != InstrumentKind::Spot)?;
+    let series = Series {
+        profile,
+        seed: seed(profile.id().as_str()),
+    };
+    let price = series.price(second);
+    Some(Quote {
+        price: series.round(price),
+        change: (price / series.price(second - DAY_SECONDS) - 1.0) * 100.0,
+    })
+}
+
 /// One simulated instrument: its profile and derived seeds.
 #[derive(Clone, Copy)]
 struct Series {

@@ -1,29 +1,63 @@
 import type { Page } from "@playwright/test";
-import { codeCount, expect, fitsViewport, hydrated, latestCode, test } from "./fixtures";
+import {
+  codeCount,
+  expect,
+  fitsViewport,
+  hydrated,
+  latestCode,
+  newAccount,
+  signUp,
+  test,
+} from "./fixtures";
 
 const SESSION_COOKIE = "__Host-dexera_session";
 
-function address(project: string, label: string) {
-  return `${label}-${project}-${Date.now()}@example.com`;
-}
-
+/** Opens sign in on its email code step and asks for a code. */
 async function requestCode(page: Page, email: string) {
   await page.goto("/login");
   await hydrated(page);
-  await page.getByRole("textbox", { name: "Email" }).fill(email);
+  await page.getByRole("button", { name: "Email me a code instead" }).click();
+  await leftPasswordStep(page);
+  await page.getByRole("textbox", { name: "Email", exact: true }).fill(email);
   await page.getByRole("button", { name: "Send code" }).click();
-  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  // The expiry comes from the API's response, not from copy in the block.
-  await expect(page.getByText("The code expires in 10 minutes.").first()).toBeVisible();
 }
 
-test("a new account signs in with an emailed code and signs out", async ({
+/** Waits for the password step to finish leaving, so its fields are not matched. */
+async function leftPasswordStep(page: Page) {
+  await expect(page.getByRole("textbox", { name: "Username or email" })).toHaveCount(0);
+}
+
+/** Fills sign up's form and continues to the code step. */
+async function startSignUp(page: Page, account: ReturnType<typeof newAccount>) {
+  await page.goto("/login");
+  await hydrated(page);
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await leftPasswordStep(page);
+  await page.getByRole("textbox", { name: "Email", exact: true }).fill(account.email);
+  await page.getByRole("textbox", { name: "Username" }).fill(account.username);
+  await page.getByLabel("Password").fill(account.password);
+  await page.getByRole("button", { name: "Create account" }).click();
+}
+
+async function signOut(page: Page) {
+  await hydrated(page);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Dexera" })).toBeVisible();
+}
+
+test("a new account signs up with a username and password, then signs in each way", async ({
   page,
   context,
 }, testInfo) => {
-  const email = address(testInfo.project.name, "new");
-  await requestCode(page, email.toUpperCase());
-  await page.keyboard.type(await latestCode(email));
+  // The code step waits out the resend cooldown of the sign-up code.
+  test.setTimeout(90_000);
+  const account = newAccount(testInfo.project.name.slice(0, 6));
+  await startSignUp(page, { ...account, email: account.email.toUpperCase() });
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  // The expiry comes from the API's response, not from copy in the block.
+  await expect(page.getByText("The code expires in 10 minutes.").first()).toBeVisible();
+  await page.keyboard.type(await latestCode(account.email));
   await expect(page.getByRole("heading", { name: "Welcome to Dexera" })).toBeVisible();
   await expect(page.getByText("Your account is ready.", { exact: true })).toBeVisible();
 
@@ -32,25 +66,58 @@ test("a new account signs in with an emailed code and signs out", async ({
   expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
   expect(await page.evaluate(() => document.cookie), "Scripts cannot read the token").toBe("");
   expect(await fitsViewport(page)).toBe(true);
-  await testInfo.attach("signed-in", { body: await page.screenshot(), contentType: "image/png" });
+  await testInfo.attach("signed-up", { body: await page.screenshot(), contentType: "image/png" });
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
-  // The address was typed in capitals and is stored normalized.
-  await expect(page.getByText(email).first()).toBeVisible();
-
-  await hydrated(page);
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to Dexera" })).toBeVisible();
+  await expect(page.getByText(account.username).first()).toBeVisible();
+  await signOut(page);
   expect((await context.cookies()).some((entry) => entry.name === SESSION_COOKIE)).toBe(false);
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Sign in to Dexera" })).toBeVisible();
+
+  // A wrong password is refused; the username in other capitals and the right one sign in.
+  await page.getByRole("textbox", { name: "Username or email" }).fill(account.username);
+  await page.getByLabel("Password").fill("wrong password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText("That username, email or password is wrong.").first()).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "Username or email" })
+    .fill(account.username.toUpperCase());
+  await page.getByLabel("Password").fill(account.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await expect(page.locator("dd", { hasText: "Password" })).toBeVisible();
+  await signOut(page);
+
+  // The address with the password works too.
+  await page.getByRole("textbox", { name: "Username or email" }).fill(account.email);
+  await page.getByLabel("Password").fill(account.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await signOut(page);
+
+  // And so does an emailed code, once the sign-up code's resend cooldown has passed.
+  await page.getByRole("button", { name: "Email me a code instead" }).click();
+  await leftPasswordStep(page);
+  await page.getByRole("textbox", { name: "Email", exact: true }).fill(account.email);
+  const sent = codeCount(account.email);
+  await expect(async () => {
+    await page.getByRole("button", { name: "Send code" }).click();
+    await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 45_000, intervals: [5_000] });
+  await page.keyboard.type(await latestCode(account.email, sent));
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await expect(page.locator("dd", { hasText: "Email code" })).toBeVisible();
 });
 
-test("a wrong code is rejected and the right one still works", async ({ page }, testInfo) => {
-  const email = address(testInfo.project.name, "wrong");
-  await requestCode(page, email);
-  const code = await latestCode(email);
+test("a wrong code is rejected and the right one still creates the account", async ({
+  page,
+}, testInfo) => {
+  const account = newAccount(`w${testInfo.project.name.slice(0, 5)}`);
+  await startSignUp(page, account);
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  const code = await latestCode(account.email);
   await page.keyboard.type(String((Number(code) + 1) % 1_000_000).padStart(6, "0"));
   await expect(
     page
@@ -61,9 +128,65 @@ test("a wrong code is rejected and the right one still works", async ({ page }, 
   await expect(page.getByRole("heading", { name: "Welcome to Dexera" })).toBeVisible();
 });
 
-test("a second request within the cooldown is refused", async ({ page }, testInfo) => {
-  const email = address(testInfo.project.name, "limit");
+test("sign up refuses a taken username before sending a code", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const taken = await signUp(request, baseURL, "taken");
+  const account = { ...newAccount("second"), username: taken.username.toUpperCase() };
+  await startSignUp(page, account);
+  await expect(page.getByText("That username is taken. Choose another.").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  expect(codeCount(account.email)).toBe(0);
+  // Rules the browser can check are shown before anything is sent.
+  await page.getByRole("textbox", { name: "Username" }).fill("no spaces");
+  await page.getByLabel("Password").fill("short");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(
+    page.getByText("Use 3 to 20 letters, numbers or underscores.").first(),
+  ).toBeVisible();
+  await expect(page.getByText("Use at least 8 characters.").first()).toBeVisible();
+  expect(codeCount(account.email)).toBe(0);
+});
+
+test("signing up with an address that has an account signs in to it", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  // The sign-up form's code waits out the resend cooldown of the first account's code.
+  test.setTimeout(90_000);
+  const existing = await signUp(request, baseURL, "again");
+  const sent = codeCount(existing.email);
+  await startSignUp(page, { ...newAccount("again2"), email: existing.email });
+  await expect(async () => {
+    if (await page.getByRole("heading", { name: "Check your email" }).isVisible()) return;
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 45_000, intervals: [5_000] });
+  // The code proves the address, so it signs in to the account already there, by its name.
+  await page.keyboard.type(await latestCode(existing.email, sent));
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await expect(page.getByText(existing.username).first()).toBeVisible();
+});
+
+test("an emailed code signs in only to an existing account", async ({ page }, testInfo) => {
+  const { email } = newAccount(`n${testInfo.project.name.slice(0, 5)}`);
   await requestCode(page, email);
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await page.keyboard.type(await latestCode(email));
+  await expect(
+    page.getByText("No account uses this email yet. Sign up to create one.").first(),
+  ).toBeVisible();
+});
+
+test("a second request within the cooldown is refused", async ({ page }, testInfo) => {
+  const { email } = newAccount(`l${testInfo.project.name.slice(0, 5)}`);
+  await requestCode(page, email);
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await latestCode(email);
   const sent = codeCount(email);
   const response = await page.request.post("/api/auth/code", {
@@ -80,7 +203,7 @@ test("parallel code requests for one address send a single code", async ({
   request,
   baseURL,
 }, testInfo) => {
-  const email = address(testInfo.project.name, "parallel");
+  const { email } = newAccount(`p${testInfo.project.name.slice(0, 5)}`);
   const origin = new URL(baseURL ?? "http://127.0.0.1").origin;
   const responses = await Promise.all(
     Array.from({ length: 8 }, () =>
@@ -105,14 +228,11 @@ test("sign in shows the server message when sending fails", async ({ page }) => 
       }),
     }),
   );
-  await page.goto("/login");
-  await hydrated(page);
-  await page.getByRole("textbox", { name: "Email" }).fill("person@example.com");
-  await page.getByRole("button", { name: "Send code" }).click();
+  await requestCode(page, "person@example.com");
   await expect(
     page.getByText("We couldn't send the email. Try again in a moment.").first(),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Sign in to Dexera" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in with email" })).toBeVisible();
 });
 
 test("auth routes refuse cross-site and malformed requests", async ({ request, baseURL }) => {
@@ -126,11 +246,23 @@ test("auth routes refuse cross-site and malformed requests", async ({ request, b
     data: { email: "person@example.com", code: "123456" },
   });
   expect(noOrigin.status()).toBe(403);
+  for (const path of ["/api/auth/password", "/api/auth/registration"]) {
+    const forged = await request.post(path, {
+      data: { login: "someone", password: "correct horse battery" },
+      headers: { Origin: "https://attacker.example" },
+    });
+    expect(forged.status(), path).toBe(403);
+  }
   const malformed = await request.post("/api/auth/code", {
     data: { address: "person@example.com" },
     headers: { Origin: origin },
   });
   expect(malformed.status()).toBe(400);
+  const noPassword = await request.post("/api/auth/password", {
+    data: { login: "someone" },
+    headers: { Origin: origin },
+  });
+  expect(noPassword.status()).toBe(400);
   const signedOut = await request.delete("/api/auth/session", { headers: { Origin: origin } });
   expect(signedOut.status()).toBe(204);
 });

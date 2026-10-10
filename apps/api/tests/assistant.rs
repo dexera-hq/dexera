@@ -47,7 +47,7 @@ async fn reply(app: &TestApp, token: &str, body: &Value) -> (Vec<Value>, String,
 #[tokio::test]
 async fn replies_cite_every_reference_and_end_with_done() {
     let app = TestApp::new();
-    let token = app.sign_in("reader@example.com").await;
+    let token = app.sign_up("reader@example.com").await;
     for prompt in [
         "Summarize the market",
         "Any news?",
@@ -79,7 +79,7 @@ async fn replies_cite_every_reference_and_end_with_done() {
 #[tokio::test]
 async fn replies_reason_and_call_tools_before_answering() {
     let app = TestApp::new();
-    let token = app.sign_in("thinker@example.com").await;
+    let token = app.sign_up("thinker@example.com").await;
     let response = app.send(ask(Some(&token), &question("Any news?"))).await;
     let (_, events) = events(response, usize::MAX).await;
     let kinds: Vec<&str> = events
@@ -126,7 +126,7 @@ async fn replies_reason_and_call_tools_before_answering() {
 #[tokio::test]
 async fn signal_requests_are_declined_with_evidence() {
     let app = TestApp::new();
-    let token = app.sign_in("trader@example.com").await;
+    let token = app.sign_up("trader@example.com").await;
     let (citations, text, _) = reply(&app, &token, &question("Should I buy now?")).await;
     assert!(text.starts_with("I can't tell you whether to buy or sell."));
     assert!(citations.iter().any(|citation| citation["kind"] == "news"));
@@ -135,7 +135,7 @@ async fn signal_requests_are_declined_with_evidence() {
 #[tokio::test]
 async fn attached_account_data_is_read_and_cited_after_the_market() {
     let app = TestApp::new();
-    let token = app.sign_in("holder@example.com").await;
+    let token = app.sign_up("holder@example.com").await;
     let mut body = question("Summarize the market");
     body["attachments"] = json!(["portfolio", "latest_trade"]);
     let response = app.send(ask(Some(&token), &body)).await;
@@ -176,7 +176,7 @@ async fn attached_account_data_is_read_and_cited_after_the_market() {
     assert_eq!(holdings(&text).len(), 2, "{text}");
     let (_, again, _) = reply(&app, &token, &body).await;
     assert_eq!(holdings(&again), holdings(&text));
-    let other = app.sign_in("neighbour@example.com").await;
+    let other = app.sign_up("neighbour@example.com").await;
     let (_, theirs, _) = reply(&app, &other, &body).await;
     assert_ne!(holdings(&theirs), holdings(&text));
 }
@@ -196,7 +196,7 @@ async fn the_assistant_requires_a_session() {
 #[tokio::test]
 async fn malformed_conversations_are_rejected() {
     let app = TestApp::new();
-    let token = app.sign_in("strict@example.com").await;
+    let token = app.sign_up("strict@example.com").await;
     let message = json!({ "role": "user", "content": "x".repeat(MAX_MESSAGE_CHARS) });
     let cases = [
         json!({ "messages": [], "context": { "instrument": "BTC-PERP", "interval": "1h" } }),
@@ -244,7 +244,7 @@ async fn malformed_conversations_are_rejected() {
 #[tokio::test]
 async fn the_assistant_is_unavailable_without_a_provider() {
     let app = TestApp::without_providers();
-    let token = app.sign_in("early@example.com").await;
+    let token = app.sign_up("early@example.com").await;
     let (status, body) = app.request_json(ask(Some(&token), &question("Hi"))).await;
     assert_eq!(status, 503);
     assert_eq!(

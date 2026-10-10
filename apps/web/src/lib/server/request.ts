@@ -1,11 +1,32 @@
 import { API_LIMITS } from "@dexera/api-client";
 import { type Domain, forbidden, invalidRequest, unavailableResponse } from "./responses";
 
-type Handler = (request: Request) => Promise<Response>;
+/** A route handler; dynamic routes also receive their segments as `context.params`. */
+type Handler<Context> = (request: Request, context: Context) => Promise<Response>;
+
+/**
+ * An integer query parameter within [min, max]: undefined when absent, null when malformed or
+ * out of range.
+ */
+export function integerParam(
+  value: string | null,
+  min: number,
+  max: number,
+): number | null | undefined {
+  if (value === null) return undefined;
+  if (!/^\d{1,16}$/.test(value)) return null;
+  const number = Number(value);
+  return number >= min && number <= max ? number : null;
+}
+
+/** True when the query holds no parameter outside `names`. */
+export function onlyParams(url: URL, names: readonly string[]): boolean {
+  return [...url.searchParams.keys()].every((name) => names.includes(name));
+}
 
 /**
  * True when a state-changing request comes from this site. Browsers always send Origin on
- * POST and DELETE; it must name the host the browser connected to (the Host header, not
+ * POST, PUT and DELETE; it must name the host the browser connected to (the Host header, not
  * Next's internal request URL).
  */
 export function isSameOrigin(request: Request): boolean {
@@ -30,14 +51,14 @@ export function clientAddress(request: Request): string | undefined {
  * outage and goes unlogged. State-changing routes set `sameOrigin`, which refuses cross-site
  * requests first.
  */
-export function apiRoute(
+export function apiRoute<Context = unknown>(
   { event, domain, sameOrigin = false }: { event: string; domain: Domain; sameOrigin?: boolean },
-  handler: Handler,
-): Handler {
-  return async (request) => {
+  handler: Handler<Context>,
+): Handler<Context> {
+  return async (request, context) => {
     if (sameOrigin && !isSameOrigin(request)) return forbidden();
     try {
-      return await handler(request);
+      return await handler(request, context);
     } catch {
       return unavailableResponse(domain, request.signal.aborted ? undefined : event);
     }

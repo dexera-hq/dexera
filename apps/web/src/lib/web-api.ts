@@ -1,9 +1,10 @@
 import {
+  type AvatarId,
   type EmailCodeAccepted,
-  type ErrorBody,
   isEmailCodeAccepted,
-  isErrorResponse,
   isSessionResponse,
+  type Reaction,
+  type RoomId,
   type SessionResponse,
 } from "@dexera/api-client";
 
@@ -12,8 +13,18 @@ import {
  * browser. Errors use the Rust API's `ErrorResponse` shape so one guard reads both.
  */
 export const WEB_API = {
+  /** POST `EmailCodeRequest`: `EmailCodeAccepted` with 202. */
   authCode: "/api/auth/code",
+  /** POST `SessionRequest` (sign in with a code): `SignedIn`. DELETE signs out. */
   authSession: "/api/auth/session",
+  /** POST `RegistrationRequest` (sign up): `SignedIn`. */
+  authRegistration: "/api/auth/registration",
+  /** POST `PasswordSessionRequest`: `SignedIn`. */
+  authPassword: "/api/auth/password",
+  /** PUT `AvatarUpload`: `AccountAvatar`. DELETE: 204. */
+  accountAvatar: "/api/account/avatar",
+  /** GET: the picture's image (PNG, JPEG or WebP). Never changes, so it caches for good. */
+  avatarImage: (avatar: AvatarId) => `/api/avatars/${avatar}` as const,
   health: "/api/health",
   /** GET: `InstrumentList`. */
   marketInstruments: "/api/market/instruments",
@@ -23,22 +34,35 @@ export const WEB_API = {
   marketStream: "/api/market/stream",
   /** POST `AssistantRequest` with the session cookie: an event stream of `AssistantEvent`. */
   assistant: "/api/assistant",
+  /** GET: `RoomDirectory`. POST `CreateRoomRequest`: `ChatRoom` with 201. */
+  chatRooms: "/api/chat/rooms",
+  /** DELETE: 204, for a room the person created. */
+  chatRoom: (room: RoomId) => `/api/chat/rooms/${room}` as const,
+  /** POST `JoinRoomRequest`: `ChatRoom`. */
+  chatMemberships: "/api/chat/memberships",
+  /** GET `?before`: `RoomMessagePage`. POST `RoomMessageRequest`: `RoomMessage` with 201. */
+  chatMessages: (room: RoomId) => `/api/chat/rooms/${room}/messages` as const,
+  /** PATCH `RoomMessageEdit`: `RoomMessage`. DELETE: 204. For the person's own message. */
+  chatMessage: (room: RoomId, message: number) =>
+    `/api/chat/rooms/${room}/messages/${message}` as const,
+  /** PUT adds the person's reaction, DELETE removes it: `RoomMessage`. */
+  chatReaction: (room: RoomId, message: number, reaction: Reaction) =>
+    `/api/chat/rooms/${room}/messages/${message}/reactions/${reaction}` as const,
+  /** PUT shows the person typing for a few seconds, DELETE stops: 204. */
+  chatTyping: (room: RoomId) => `/api/chat/rooms/${room}/typing` as const,
+  /** GET `?after` (a revision): an event stream of `RoomEvent`. */
+  chatStream: (room: RoomId) => `/api/chat/rooms/${room}/stream` as const,
 } as const;
 
 /** `POST /api/auth/code` succeeded with 202. */
 export type CodeSent = EmailCodeAccepted;
 export const isCodeSent = isEmailCodeAccepted;
 
-/** `POST /api/auth/session` succeeded with 200. The token stays in the HttpOnly cookie. */
+/** A sign up or sign in succeeded with 200. The token stays in the HttpOnly cookie. */
 export type SignedIn = { session: SessionResponse; account_created: boolean };
 
 export function isSignedIn(value: unknown): value is SignedIn {
   if (typeof value !== "object" || value === null) return false;
   const { session, account_created } = value as Partial<Record<keyof SignedIn, unknown>>;
   return typeof account_created === "boolean" && isSessionResponse(session);
-}
-
-/** The user-safe message of an error body, if the body is one. */
-export function errorMessage(value: unknown): ErrorBody["message"] | undefined {
-  return isErrorResponse(value) ? value.error.message : undefined;
 }

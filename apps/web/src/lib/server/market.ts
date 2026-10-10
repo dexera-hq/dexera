@@ -8,30 +8,23 @@ import {
 } from "@dexera/api-client";
 import { apiTransport } from "./api";
 import { logEvent } from "./log";
+import { integerParam, onlyParams } from "./request";
 import { sessionToken } from "./session";
 
 /** Query parameters a market route may accept beyond the instrument and interval. */
 type Optional = Exclude<keyof CandleQuery, "instrument" | "interval">;
-
-function integer(value: string | null, min: number, max: number): number | null | undefined {
-  if (value === null) return undefined;
-  if (!/^\d{1,16}$/.test(value)) return null;
-  const number = Number(value);
-  return number >= min && number <= max ? number : null;
-}
 
 /**
  * Reads market query parameters with the contract's guards and limits. Returns undefined for
  * anything malformed or unexpected, so only well-formed queries reach the API.
  */
 export function marketQuery(url: URL, allowed: readonly Optional[] = []): CandleQuery | undefined {
-  const names = new Set<string>(["instrument", "interval", ...allowed]);
-  for (const name of url.searchParams.keys()) if (!names.has(name)) return undefined;
+  if (!onlyParams(url, ["instrument", "interval", ...allowed])) return undefined;
   const instrument = url.searchParams.get("instrument");
   const interval = url.searchParams.get("interval");
   if (!isInstrumentId(instrument) || !isInterval(interval)) return undefined;
-  const limit = integer(url.searchParams.get("limit"), 1, API_LIMITS.candles);
-  const before = integer(url.searchParams.get("before_ms"), 0, Number.MAX_SAFE_INTEGER);
+  const limit = integerParam(url.searchParams.get("limit"), 1, API_LIMITS.candles);
+  const before = integerParam(url.searchParams.get("before_ms"), 0, Number.MAX_SAFE_INTEGER);
   if (limit === null || before === null) return undefined;
   return { instrument, interval, limit, before_ms: before };
 }

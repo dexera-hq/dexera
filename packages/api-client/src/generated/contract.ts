@@ -4,16 +4,23 @@ import type { components } from "./openapi";
 type Schemas = components["schemas"];
 
 export type Account = Schemas["Account"];
+export type AccountAvatar = Schemas["AccountAvatar"];
+export type AccountPassword = Schemas["AccountPassword"];
 export type ApiService = Schemas["ApiService"];
 export type AssistantAttachment = Schemas["AssistantAttachment"];
 export type AssistantContext = Schemas["AssistantContext"];
 export type AssistantEvent = Schemas["AssistantEvent"];
 export type AssistantRequest = Schemas["AssistantRequest"];
+export type AvatarId = Schemas["AvatarId"];
+export type AvatarUpload = Schemas["AvatarUpload"];
 export type Candle = Schemas["Candle"];
 export type CandleSeries = Schemas["CandleSeries"];
+export type ChatAuthor = Schemas["ChatAuthor"];
 export type ChatMessage = Schemas["ChatMessage"];
 export type ChatRole = Schemas["ChatRole"];
+export type ChatRoom = Schemas["ChatRoom"];
 export type Citation = Schemas["Citation"];
+export type CreateRoomRequest = Schemas["CreateRoomRequest"];
 export type DataSource = Schemas["DataSource"];
 export type EmailAddress = Schemas["EmailAddress"];
 export type EmailCode = Schemas["EmailCode"];
@@ -30,8 +37,24 @@ export type InstrumentId = Schemas["InstrumentId"];
 export type InstrumentKind = Schemas["InstrumentKind"];
 export type InstrumentList = Schemas["InstrumentList"];
 export type Interval = Schemas["Interval"];
+export type JoinRoomRequest = Schemas["JoinRoomRequest"];
 export type MarketEvent = Schemas["MarketEvent"];
 export type MarketUpdate = Schemas["MarketUpdate"];
+export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
+export type Reaction = Schemas["Reaction"];
+export type RegistrationRequest = Schemas["RegistrationRequest"];
+export type RoomDirectory = Schemas["RoomDirectory"];
+export type RoomEvent = Schemas["RoomEvent"];
+export type RoomId = Schemas["RoomId"];
+export type RoomMessage = Schemas["RoomMessage"];
+export type RoomMessageEdit = Schemas["RoomMessageEdit"];
+export type RoomMessagePage = Schemas["RoomMessagePage"];
+export type RoomMessageRequest = Schemas["RoomMessageRequest"];
+export type RoomName = Schemas["RoomName"];
+export type RoomPassword = Schemas["RoomPassword"];
+export type RoomReaction = Schemas["RoomReaction"];
+export type RoomReply = Schemas["RoomReply"];
+export type RoomVisibility = Schemas["RoomVisibility"];
 export type SessionCreated = Schemas["SessionCreated"];
 export type SessionRequest = Schemas["SessionRequest"];
 export type SessionResponse = Schemas["SessionResponse"];
@@ -41,6 +64,7 @@ export type Timestamp = Schemas["Timestamp"];
 export type ToolCall = Schemas["ToolCall"];
 export type ToolName = Schemas["ToolName"];
 export type ToolStatus = Schemas["ToolStatus"];
+export type Username = Schemas["Username"];
 
 /** Every value of each enum schema, in the order the API declares them. */
 export const API_ENUMS = {
@@ -64,11 +88,28 @@ export const API_ENUMS = {
     "invalid_request",
     "invalid_email",
     "invalid_code",
+    "invalid_username",
+    "invalid_password",
+    "username_taken",
+    "account_exists",
+    "no_account",
+    "invalid_credentials",
     "too_many_attempts",
     "rate_limited",
     "email_unavailable",
     "unauthenticated",
     "unknown_instrument",
+    "invalid_room_name",
+    "invalid_room_password",
+    "room_name_taken",
+    "room_limit_reached",
+    "unknown_room",
+    "room_not_owned",
+    "unknown_message",
+    "message_not_owned",
+    "room_join_refused",
+    "invalid_avatar",
+    "unknown_avatar",
     "unavailable"
   ],
   "EvidenceKind": [
@@ -92,6 +133,20 @@ export const API_ENUMS = {
     "4h",
     "1d"
   ],
+  "Reaction": [
+    "like",
+    "love",
+    "laugh",
+    "wow",
+    "sad",
+    "fire",
+    "rocket",
+    "eyes"
+  ],
+  "RoomVisibility": [
+    "public",
+    "private"
+  ],
   "ToolName": [
     "market_candles",
     "market_ticker",
@@ -103,7 +158,7 @@ export const API_ENUMS = {
     "failed"
   ]
 } as const satisfies {
-  [Name in "ApiService" | "AssistantAttachment" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
+  [Name in "ApiService" | "AssistantAttachment" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "Reaction" | "RoomVisibility" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
 };
 
 /** Limits the API enforces, for clients to respect before sending. */
@@ -111,9 +166,22 @@ export const API_LIMITS = {
   "assistant_body_bytes": 262144,
   "assistant_message_chars": 2000,
   "assistant_messages": 20,
+  "avatar_body_bytes": 88408,
+  "avatar_bytes": 65536,
   "body_bytes": 4096,
   "candles": 1000,
-  "default_candles": 300
+  "default_candles": 300,
+  "password_max_chars": 128,
+  "password_min_chars": 8,
+  "room_message_body_bytes": 8192,
+  "room_message_chars": 1000,
+  "room_name_max_chars": 40,
+  "room_name_min_chars": 3,
+  "room_password_max_chars": 64,
+  "room_password_min_chars": 6,
+  "room_typing_seconds": 6,
+  "username_max_chars": 20,
+  "username_min_chars": 3
 } as const;
 
 /** Error responses the web application answers with itself, as the API would. */
@@ -132,6 +200,13 @@ export const API_ERRORS = {
     },
     "status": 503
   },
+  "chat_unavailable": {
+    "error": {
+      "code": "unavailable",
+      "message": "Chat is unavailable right now. Try again later."
+    },
+    "status": 503
+  },
   "invalid_request": {
     "error": {
       "code": "invalid_request",
@@ -146,12 +221,40 @@ export const API_ERRORS = {
     },
     "status": 503
   },
+  "pictures_unavailable": {
+    "error": {
+      "code": "unavailable",
+      "message": "Pictures are unavailable right now. Try again later."
+    },
+    "status": 503
+  },
   "unauthenticated": {
     "error": {
       "code": "unauthenticated",
       "message": "Sign in to continue."
     },
     "status": 401
+  },
+  "unknown_avatar": {
+    "error": {
+      "code": "unknown_avatar",
+      "message": "That picture is no longer available."
+    },
+    "status": 404
+  },
+  "unknown_message": {
+    "error": {
+      "code": "unknown_message",
+      "message": "That message doesn't exist or was deleted."
+    },
+    "status": 404
+  },
+  "unknown_room": {
+    "error": {
+      "code": "unknown_room",
+      "message": "That room doesn't exist, or you haven't joined it."
+    },
+    "status": 404
   }
 } as const satisfies Record<
   string,

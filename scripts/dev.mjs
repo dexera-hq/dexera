@@ -49,8 +49,8 @@ const apiConfig = resolve(API_DIRECTORY, "wrangler.jsonc");
 // Development keeps its local D1 between runs; each production smoke run starts empty.
 const d1State = production ? resolve(directory, "d1") : resolve(API_DIRECTORY, ".wrangler/state");
 // The API's local settings (`LOCAL_SETTINGS` in apps/api/src/config.rs): codes are written to
-// api.log instead of being emailed, and market data and the assistant come from the mock
-// providers. A developer can override them, for example to send through Resend, in the
+// api.log instead of being emailed, market data and the assistant come from the mock
+// providers, and simulated people chat in simulated public rooms. A developer can override them, for example to send through Resend, in the
 // ignored apps/api/.dev.vars.
 const apiVariables = resolve(directory, "api.env");
 writeFileSync(
@@ -73,15 +73,17 @@ const echo = (name) => (raw) => {
   const line = formatLine(name, raw);
   if (line !== undefined) console.log(line);
 };
+// Ctrl+C under `pnpm dev` makes pnpm exit at once, which closes the terminal session and sends
+// this runner SIGHUP; every signal therefore stops the services, and a closed terminal's write
+// errors must not end the runner before they are stopped.
 let receivedSignal;
 const onSignal = (signal) => {
-  receivedSignal = signal;
+  receivedSignal ??= signal;
   abort.abort();
 };
-const onInterrupt = () => onSignal("SIGINT");
-const onTerminate = () => onSignal("SIGTERM");
-process.once("SIGINT", onInterrupt);
-process.once("SIGTERM", onTerminate);
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
+for (const signal of SIGNALS) process.on(signal, onSignal);
+for (const stream of [process.stdout, process.stderr]) stream.on("error", () => {});
 
 try {
   await Promise.all([assertPortAvailable(ports.api), assertPortAvailable(ports.web)]);
@@ -193,6 +195,5 @@ try {
   metadata.stoppedAt = new Date().toISOString();
   metadata.signal = receivedSignal;
   writeMetadata(directory, metadata);
-  process.removeListener("SIGINT", onInterrupt);
-  process.removeListener("SIGTERM", onTerminate);
+  for (const signal of SIGNALS) process.removeListener(signal, onSignal);
 }

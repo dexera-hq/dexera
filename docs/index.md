@@ -1,6 +1,6 @@
 # Documentation map
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-10-10
 
 ## Product and decisions
 
@@ -12,6 +12,8 @@ Owner: Dexera maintainers | Reviewed: 2026-10-09
 - [Email code sign in](decisions/0005-email-code-auth.md)
 - [Mock providers inside the API](decisions/0006-mock-providers.md)
 - [Lightweight Charts as the interim chart renderer](decisions/0007-interim-chart-library.md)
+- [Usernames and password sign in](decisions/0008-usernames-and-passwords.md)
+- [R2 for profile pictures](decisions/0009-r2-profile-pictures.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -32,6 +34,8 @@ Owner: Dexera maintainers | Reviewed: 2026-10-09
 - [Plan guide and template](plans/README.md)
 - [Active: Cloudflare, landing page and sign in](plans/active/cloudflare-landing-auth.md)
 - [Active: Trading terminal](plans/active/trading-terminal.md)
+- [Active: Chat rooms between people](plans/active/chat-rooms.md)
+- [Active: Usernames, passwords and pictures in R2](plans/active/usernames-passwords-pictures.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
 - [Technical debt](plans/tech-debt.md)
