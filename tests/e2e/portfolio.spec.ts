@@ -1,0 +1,242 @@
+import { readFileSync } from "node:fs";
+import { expect, fitsViewport, signUp, test } from "./fixtures";
+
+const fixture = JSON.parse(
+  readFileSync(new URL("../../apps/web/public/demo/portfolio-v1.json", import.meta.url), "utf8"),
+);
+const source = "**/demo/portfolio-v1.json";
+
+test("portfolio periods, history filters, sorting and trade details agree on desktop and phone", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "port");
+  if (testInfo.project.name.startsWith("mobile"))
+    await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard/portfolio");
+  await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
+  await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Open positions" }).getByRole("row")).toHaveCount(4);
+  const history = page.getByRole("table", { name: "Closed trades" });
+  await expect(history.getByRole("row")).toHaveCount(12);
+  const firstChange = await page.getByTestId("period-change").innerText();
+  await page
+    .getByRole("group", { name: "Performance period" })
+    .getByRole("button", { name: "7 days" })
+    .click();
+  await expect(history.getByRole("row")).toHaveCount(6);
+  await expect(page.getByTestId("period-change")).not.toHaveText(firstChange);
+  const period = page.getByRole("group", { name: "Performance period" });
+  await period.getByRole("button", { name: "7 days" }).focus();
+  await page.keyboard.press("End");
+  await expect(period.getByRole("button", { name: "All time" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(history.getByRole("row")).toHaveCount(19);
+  await page
+    .getByRole("group", { name: "Chart metric" })
+    .getByRole("button", { name: "Drawdown" })
+    .click();
+  const chart = page.getByRole("figure", { name: "Portfolio drawdown" });
+  await chart.getByRole("slider").focus();
+  await page.keyboard.press("End");
+  await expect(chart.getByRole("slider")).toHaveAttribute("aria-valuetext", /Oct 11.*%/);
+  await page
+    .getByRole("group", { name: "Chart metric" })
+    .getByRole("button", { name: "Equity", exact: true })
+    .click();
+
+  await page.getByRole("searchbox", { name: "Search trades" }).fill("BTC");
+  await page
+    .getByRole("group", { name: "Trade side" })
+    .getByRole("button", { name: "Short", exact: true })
+    .click();
+  await page
+    .getByRole("group", { name: "Trade result" })
+    .getByRole("button", { name: "Losses", exact: true })
+    .click();
+  await expect(history.getByRole("row")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "View BTC trade DEMO-016" })).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search trades" }).fill("unknown asset");
+  await expect(page.getByRole("heading", { name: "No matching trades" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters", exact: true }).first().click();
+  await expect(history.getByRole("row")).toHaveCount(19);
+  await history.getByRole("button", { name: /^Sort by Net result/ }).click();
+  await expect(history.getByRole("columnheader", { name: /Net result/ })).toHaveAttribute(
+    "aria-sort",
+    "ascending",
+  );
+  const trade = page.getByRole("button", { name: "View BTC trade DEMO-016" });
+  await trade.focus();
+  await page.keyboard.press("Enter");
+  const detail = page.getByRole("dialog", { name: "BTC short trade" });
+  await expect(detail).toBeVisible();
+  await expect(detail.getByText("DEMO-016 · Demo data · USD perpetual")).toBeVisible();
+  await expect(detail.getByText("Entry fee", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Exit fee", { exact: true })).toBeVisible();
+  await expect(detail.getByText("-$214.42", { exact: true })).toHaveCount(2);
+  await expect
+    .poll(() =>
+      detail.evaluate((node) => {
+        const bounds = node.getBoundingClientRect();
+        return bounds.left >= 0 && Math.abs(bounds.right - window.innerWidth) < 1;
+      }),
+    )
+    .toBe(true);
+  await testInfo.attach("portfolio-trade-detail", {
+    body: await page.screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+  await page.keyboard.press("Escape");
+  await expect(detail).toBeHidden();
+  await expect(trade).toBeFocused();
+  await page.getByRole("button", { name: "30 days", exact: true }).click();
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    expect(await fitsViewport(page), `Portfolio fits ${width}px`).toBe(true);
+  }
+  await page.setViewportSize({
+    width: testInfo.project.name.startsWith("mobile") ? 390 : 1440,
+    height: 1000,
+  });
+  // Fresh values avoid capturing an odometer between digits. Also verify the actual SVG
+  // finishes drawing, beyond the screen-reader chart data already checked above.
+  await page.reload();
+  const equity = page.getByRole("figure", { name: "Portfolio equity" });
+  await expect(equity.locator("path").first()).toHaveAttribute("d", /^M.+L/);
+  await expect
+    .poll(async () =>
+      equity
+        .locator("clipPath rect")
+        .evaluate((rect) => Number(rect.getAttribute("width")) / rect.closest("svg")!.clientWidth),
+    )
+    .toBeGreaterThan(0.999);
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+    document.documentElement.dataset.accent = "blue";
+  });
+  await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
+  await testInfo.attach("portfolio-light", {
+    body: await page.screenshot({
+      fullPage: testInfo.project.name.startsWith("mobile"),
+      animations: "disabled",
+    }),
+    contentType: "image/png",
+  });
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+    document.documentElement.dataset.accent = "neutral";
+  });
+  await page.setViewportSize({
+    width: testInfo.project.name.startsWith("mobile") ? 390 : 1440,
+    height: 1000,
+  });
+  expect(await fitsViewport(page), "Final dark viewport fits").toBe(true);
+  await testInfo.attach("portfolio-dark", {
+    body: await page.screenshot({
+      fullPage: testInfo.project.name.startsWith("mobile"),
+      animations: "disabled",
+    }),
+    contentType: "image/png",
+  });
+});
+
+test("portfolio loading, unavailable source, malformed source and retry are usable without debug controls", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "pstate");
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let attempts = 0;
+  await page.route(source, async (route) => {
+    attempts += 1;
+    if (attempts === 1) {
+      await gate;
+      await route.fulfill({ status: 503, body: "Unavailable" });
+    } else if (attempts === 2) await route.fulfill({ json: { version: 1 } });
+    else await route.fulfill({ json: fixture });
+  });
+  await page.goto("/dashboard/portfolio");
+  await expect(page.getByRole("region", { name: "Loading portfolio" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Loading portfolio" })).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  release();
+  await expect(page.getByText("Demo data is unavailable")).toBeVisible();
+  await page.getByRole("button", { name: "Retry loading" }).click();
+  await expect(page.getByText("Demo data is unavailable")).toBeVisible();
+  await page.getByRole("button", { name: "Retry loading" }).click();
+  await expect(page.getByRole("table", { name: "Closed trades" })).toBeVisible();
+  expect(attempts).toBe(3);
+});
+
+test("empty portfolio, no closed trades, no open positions and long notes remain readable", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "pempty");
+  await page.setViewportSize({ width: 390, height: 844 });
+  let body = { ...fixture, points: [], trades: [] };
+  await page.route(source, (route) => route.fulfill({ json: body }));
+  await page.goto("/dashboard/portfolio");
+  await expect(page.getByRole("heading", { name: "No portfolio records yet" })).toBeVisible();
+  body = { ...fixture, trades: [] };
+  await page.getByRole("button", { name: "Reload demo" }).click();
+  await expect(page.getByRole("heading", { name: "No open positions" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "No closed trades in this period" }),
+  ).toBeVisible();
+  await expect(page.getByText("Not available", { exact: true })).toBeVisible();
+  body = {
+    ...fixture,
+    trades: fixture.trades
+      .filter((trade: { exit: unknown }) => trade.exit)
+      .map((trade: object) => ({
+        ...trade,
+        note: "Long demo note: ".repeat(25),
+      })),
+  };
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "No open positions" })).toBeVisible();
+  await page
+    .getByRole("button", { name: /^View .* trade/ })
+    .first()
+    .click();
+  await expect(page.getByRole("dialog").getByText(/Long demo note:/)).toBeVisible();
+  await expect
+    .poll(() =>
+      page.getByRole("dialog").evaluate((node) => {
+        const bounds = node.getBoundingClientRect();
+        return bounds.left >= 0 && Math.abs(bounds.right - window.innerWidth) < 1;
+      }),
+    )
+    .toBe(true);
+  expect(await fitsViewport(page)).toBe(true);
+  await testInfo.attach("portfolio-long-note", {
+    body: await page.screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+});
+
+test("portfolio requires a session and participates in dashboard navigation", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  await page.goto("/dashboard/portfolio");
+  await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fportfolio/);
+  await signUp(page.request, baseURL, "pnav");
+  await page.goto("/dashboard/terminal");
+  if (testInfo.project.name.startsWith("mobile"))
+    await page.getByRole("button", { name: "Open navigation" }).click();
+  await page
+    .getByRole("link", { name: "Portfolio", exact: true })
+    .filter({ visible: true })
+    .click();
+  await expect(page).toHaveURL(/\/dashboard\/portfolio/);
+  await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
+});

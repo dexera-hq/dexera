@@ -1,0 +1,327 @@
+/* Keep Dexera geometry in the light-theme review as well as the default dark theme. */
+.page,
+.tradeDrawer {
+  --radius-control: 10px;
+  --radius-surface: 10px;
+  --radius-small: 6px;
+}
+.page {
+  --control-height-sm: 44px;
+  display: grid;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
+  padding: var(--space-8);
+  color: var(--foreground);
+}
+.page > *,
+.section > *,
+.performance > * {
+  min-width: 0;
+}
+.page h1,
+.page h2,
+.detail h3,
+.page p,
+.detail p {
+  margin: 0;
+}
+.page h1 {
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: 500;
+  letter-spacing: var(--tracking-display);
+}
+.page h2 {
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+.page p,
+.detail p {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+.titleRow,
+.periodRow,
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+.titleRow {
+  justify-content: flex-start;
+  gap: var(--space-3);
+}
+.pageHeader,
+.sectionHeader > div,
+.periodRow > div:first-child {
+  display: grid;
+  gap: var(--space-2);
+}
+.periodRow {
+  padding-top: var(--space-2);
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.performance {
+  display: grid;
+  grid-template-columns: minmax(0, 2.25fr) minmax(240px, 1fr);
+  gap: var(--space-4);
+}
+.chartPanel,
+.statistics {
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.chartPanel {
+  display: grid;
+  gap: var(--space-4);
+}
+.page .change {
+  color: var(--foreground);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.change span {
+  margin-left: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.drawdown {
+  display: flex;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-4);
+  margin: 0;
+}
+.drawdown dt,
+.statList dt,
+.detailList dt {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.drawdown dd {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+}
+.statistics > p {
+  margin-top: var(--space-2);
+}
+.statList {
+  margin: var(--space-6) 0;
+  display: grid;
+  gap: var(--space-4);
+}
+.statList > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.statList > div:first-child {
+  display: grid;
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.statList dd {
+  margin: 0;
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+}
+.statList .winRate {
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+}
+.statList span {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.page .caption,
+.detail .caption {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+}
+.section {
+  display: grid;
+  gap: var(--space-4);
+}
+.count {
+  margin-left: var(--space-2);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.asset {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--foreground);
+}
+.asset img {
+  border-radius: var(--radius-pill);
+  flex: none;
+}
+.tradeButton {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  max-width: 100%;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.tradeId {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tradeButton:hover .asset {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+.filters {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: center;
+}
+.search {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+.mobileLabel {
+  display: none;
+}
+.conventions {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-2);
+}
+.conventions summary {
+  display: list-item;
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.conventions > div {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 85ch;
+  padding-block: var(--space-3);
+}
+.loading {
+  display: grid;
+  gap: var(--space-6);
+}
+.detail {
+  display: grid;
+  gap: var(--space-6);
+  overflow-wrap: anywhere;
+}
+.detail h3 {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  margin-bottom: var(--space-2);
+}
+.detail .detailResult {
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: var(--space-2);
+}
+.detailList {
+  display: grid;
+  margin: 0;
+}
+.detailList > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.detailList dd {
+  margin: 0;
+  text-align: right;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 1200px) {
+  .page {
+    padding: var(--space-6);
+  }
+  .performance {
+    grid-template-columns: minmax(0, 1.8fr) minmax(220px, 1fr);
+  }
+}
+@media (max-width: 1100px) {
+  .metrics {
+    grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .page {
+    padding: var(--space-6) var(--space-4);
+  }
+  .metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .performance {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chartPanel,
+  .statistics {
+    padding: var(--space-4);
+  }
+  .search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .periodRow {
+    align-items: flex-start;
+  }
+}
+@media (max-width: 620px) {
+  .mobileLabel {
+    display: inline;
+    color: var(--text-muted);
+  }
+  .tradeButton {
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+}

@@ -1,0 +1,801 @@
+{
+  "version": 1,
+  "source": "demo",
+  "currency": "USD",
+  "initialBalanceCents": 2500000,
+  "points": [
+    {
+      "date": "2026-08-12",
+      "prices": {
+        "BTC": 6000000,
+        "ETH": 240000,
+        "SOL": 13200
+      }
+    },
+    {
+      "date": "2026-08-13",
+      "prices": {
+        "BTC": 6024000,
+        "ETH": 242200,
+        "SOL": 13340
+      }
+    },
+    {
+      "date": "2026-08-14",
+      "prices": {
+        "BTC": 6048000,
+        "ETH": 244400,
+        "SOL": 13480
+      }
+    },
+    {
+      "date": "2026-08-15",
+      "prices": {
+        "BTC": 6072000,
+        "ETH": 246600,
+        "SOL": 13620
+      }
+    },
+    {
+      "date": "2026-08-16",
+      "prices": {
+        "BTC": 6096000,
+        "ETH": 248800,
+        "SOL": 13760
+      }
+    },
+    {
+      "date": "2026-08-17",
+      "prices": {
+        "BTC": 6120000,
+        "ETH": 251000,
+        "SOL": 13900
+      }
+    },
+    {
+      "date": "2026-08-18",
+      "prices": {
+        "BTC": 6112000,
+        "ETH": 250000,
+        "SOL": 13820
+      }
+    },
+    {
+      "date": "2026-08-19",
+      "prices": {
+        "BTC": 6104000,
+        "ETH": 249000,
+        "SOL": 13740
+      }
+    },
+    {
+      "date": "2026-08-20",
+      "prices": {
+        "BTC": 6096000,
+        "ETH": 248000,
+        "SOL": 13660
+      }
+    },
+    {
+      "date": "2026-08-21",
+      "prices": {
+        "BTC": 6088000,
+        "ETH": 247000,
+        "SOL": 13580
+      }
+    },
+    {
+      "date": "2026-08-22",
+      "prices": {
+        "BTC": 6080000,
+        "ETH": 246000,
+        "SOL": 13500
+      }
+    },
+    {
+      "date": "2026-08-23",
+      "prices": {
+        "BTC": 6138000,
+        "ETH": 250600,
+        "SOL": 13840
+      }
+    },
+    {
+      "date": "2026-08-24",
+      "prices": {
+        "BTC": 6196000,
+        "ETH": 255200,
+        "SOL": 14180
+      }
+    },
+    {
+      "date": "2026-08-25",
+      "prices": {
+        "BTC": 6254000,
+        "ETH": 259800,
+        "SOL": 14520
+      }
+    },
+    {
+      "date": "2026-08-26",
+      "prices": {
+        "BTC": 6312000,
+        "ETH": 264400,
+        "SOL": 14860
+      }
+    },
+    {
+      "date": "2026-08-27",
+      "prices": {
+        "BTC": 6370000,
+        "ETH": 269000,
+        "SOL": 15200
+      }
+    },
+    {
+      "date": "2026-08-28",
+      "prices": {
+        "BTC": 6336000,
+        "ETH": 267200,
+        "SOL": 15000
+      }
+    },
+    {
+      "date": "2026-08-29",
+      "prices": {
+        "BTC": 6302000,
+        "ETH": 265400,
+        "SOL": 14800
+      }
+    },
+    {
+      "date": "2026-08-30",
+      "prices": {
+        "BTC": 6268000,
+        "ETH": 263600,
+        "SOL": 14600
+      }
+    },
+    {
+      "date": "2026-08-31",
+      "prices": {
+        "BTC": 6234000,
+        "ETH": 261800,
+        "SOL": 14400
+      }
+    },
+    {
+      "date": "2026-09-01",
+      "prices": {
+        "BTC": 6200000,
+        "ETH": 260000,
+        "SOL": 14200
+      }
+    },
+    {
+      "date": "2026-09-02",
+      "prices": {
+        "BTC": 6256000,
+        "ETH": 262800,
+        "SOL": 14520
+      }
+    },
+    {
+      "date": "2026-09-03",
+      "prices": {
+        "BTC": 6312000,
+        "ETH": 265600,
+        "SOL": 14840
+      }
+    },
+    {
+      "date": "2026-09-04",
+      "prices": {
+        "BTC": 6368000,
+        "ETH": 268400,
+        "SOL": 15160
+      }
+    },
+    {
+      "date": "2026-09-05",
+      "prices": {
+        "BTC": 6424000,
+        "ETH": 271200,
+        "SOL": 15480
+      }
+    },
+    {
+      "date": "2026-09-06",
+      "prices": {
+        "BTC": 6480000,
+        "ETH": 274000,
+        "SOL": 15800
+      }
+    },
+    {
+      "date": "2026-09-07",
+      "prices": {
+        "BTC": 6446000,
+        "ETH": 271800,
+        "SOL": 15620
+      }
+    },
+    {
+      "date": "2026-09-08",
+      "prices": {
+        "BTC": 6412000,
+        "ETH": 269600,
+        "SOL": 15440
+      }
+    },
+    {
+      "date": "2026-09-09",
+      "prices": {
+        "BTC": 6378000,
+        "ETH": 267400,
+        "SOL": 15260
+      }
+    },
+    {
+      "date": "2026-09-10",
+      "prices": {
+        "BTC": 6344000,
+        "ETH": 265200,
+        "SOL": 15080
+      }
+    },
+    {
+      "date": "2026-09-11",
+      "prices": {
+        "BTC": 6310000,
+        "ETH": 263000,
+        "SOL": 14900
+      }
+    },
+    {
+      "date": "2026-09-12",
+      "prices": {
+        "BTC": 6362000,
+        "ETH": 267000,
+        "SOL": 15180
+      }
+    },
+    {
+      "date": "2026-09-13",
+      "prices": {
+        "BTC": 6414000,
+        "ETH": 271000,
+        "SOL": 15460
+      }
+    },
+    {
+      "date": "2026-09-14",
+      "prices": {
+        "BTC": 6466000,
+        "ETH": 275000,
+        "SOL": 15740
+      }
+    },
+    {
+      "date": "2026-09-15",
+      "prices": {
+        "BTC": 6518000,
+        "ETH": 279000,
+        "SOL": 16020
+      }
+    },
+    {
+      "date": "2026-09-16",
+      "prices": {
+        "BTC": 6570000,
+        "ETH": 283000,
+        "SOL": 16300
+      }
+    },
+    {
+      "date": "2026-09-17",
+      "prices": {
+        "BTC": 6544000,
+        "ETH": 281800,
+        "SOL": 16160
+      }
+    },
+    {
+      "date": "2026-09-18",
+      "prices": {
+        "BTC": 6518000,
+        "ETH": 280600,
+        "SOL": 16020
+      }
+    },
+    {
+      "date": "2026-09-19",
+      "prices": {
+        "BTC": 6492000,
+        "ETH": 279400,
+        "SOL": 15880
+      }
+    },
+    {
+      "date": "2026-09-20",
+      "prices": {
+        "BTC": 6466000,
+        "ETH": 278200,
+        "SOL": 15740
+      }
+    },
+    {
+      "date": "2026-09-21",
+      "prices": {
+        "BTC": 6440000,
+        "ETH": 277000,
+        "SOL": 15600
+      }
+    },
+    {
+      "date": "2026-09-22",
+      "prices": {
+        "BTC": 6476000,
+        "ETH": 279800,
+        "SOL": 15900
+      }
+    },
+    {
+      "date": "2026-09-23",
+      "prices": {
+        "BTC": 6512000,
+        "ETH": 282600,
+        "SOL": 16200
+      }
+    },
+    {
+      "date": "2026-09-24",
+      "prices": {
+        "BTC": 6548000,
+        "ETH": 285400,
+        "SOL": 16500
+      }
+    },
+    {
+      "date": "2026-09-25",
+      "prices": {
+        "BTC": 6584000,
+        "ETH": 288200,
+        "SOL": 16800
+      }
+    },
+    {
+      "date": "2026-09-26",
+      "prices": {
+        "BTC": 6620000,
+        "ETH": 291000,
+        "SOL": 17100
+      }
+    },
+    {
+      "date": "2026-09-27",
+      "prices": {
+        "BTC": 6596000,
+        "ETH": 288800,
+        "SOL": 16980
+      }
+    },
+    {
+      "date": "2026-09-28",
+      "prices": {
+        "BTC": 6572000,
+        "ETH": 286600,
+        "SOL": 16860
+      }
+    },
+    {
+      "date": "2026-09-29",
+      "prices": {
+        "BTC": 6548000,
+        "ETH": 284400,
+        "SOL": 16740
+      }
+    },
+    {
+      "date": "2026-09-30",
+      "prices": {
+        "BTC": 6524000,
+        "ETH": 282200,
+        "SOL": 16620
+      }
+    },
+    {
+      "date": "2026-10-01",
+      "prices": {
+        "BTC": 6500000,
+        "ETH": 280000,
+        "SOL": 16500
+      }
+    },
+    {
+      "date": "2026-10-02",
+      "prices": {
+        "BTC": 6548000,
+        "ETH": 283400,
+        "SOL": 16820
+      }
+    },
+    {
+      "date": "2026-10-03",
+      "prices": {
+        "BTC": 6596000,
+        "ETH": 286800,
+        "SOL": 17140
+      }
+    },
+    {
+      "date": "2026-10-04",
+      "prices": {
+        "BTC": 6644000,
+        "ETH": 290200,
+        "SOL": 17460
+      }
+    },
+    {
+      "date": "2026-10-05",
+      "prices": {
+        "BTC": 6692000,
+        "ETH": 293600,
+        "SOL": 17780
+      }
+    },
+    {
+      "date": "2026-10-06",
+      "prices": {
+        "BTC": 6740000,
+        "ETH": 297000,
+        "SOL": 18100
+      }
+    },
+    {
+      "date": "2026-10-07",
+      "prices": {
+        "BTC": 6768000,
+        "ETH": 299200,
+        "SOL": 17960
+      }
+    },
+    {
+      "date": "2026-10-08",
+      "prices": {
+        "BTC": 6796000,
+        "ETH": 301400,
+        "SOL": 17820
+      }
+    },
+    {
+      "date": "2026-10-09",
+      "prices": {
+        "BTC": 6824000,
+        "ETH": 303600,
+        "SOL": 17680
+      }
+    },
+    {
+      "date": "2026-10-10",
+      "prices": {
+        "BTC": 6852000,
+        "ETH": 305800,
+        "SOL": 17540
+      }
+    },
+    {
+      "date": "2026-10-11",
+      "prices": {
+        "BTC": 6880000,
+        "ETH": 308000,
+        "SOL": 17400
+      }
+    }
+  ],
+  "trades": [
+    {
+      "id": "DEMO-001",
+      "asset": "BTC",
+      "side": "long",
+      "quantityMicros": 220000,
+      "entryDate": "2026-08-13",
+      "entryPriceCents": 6024000,
+      "entryFeeCents": 663,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-08-17",
+        "priceCents": 6120000,
+        "feeCents": 673
+      }
+    },
+    {
+      "id": "DEMO-002",
+      "asset": "ETH",
+      "side": "long",
+      "quantityMicros": 3000000,
+      "entryDate": "2026-08-15",
+      "entryPriceCents": 246600,
+      "entryFeeCents": 370,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-08-20",
+        "priceCents": 248000,
+        "feeCents": 372
+      }
+    },
+    {
+      "id": "DEMO-003",
+      "asset": "SOL",
+      "side": "short",
+      "quantityMicros": 45000000,
+      "entryDate": "2026-08-19",
+      "entryPriceCents": 13740,
+      "entryFeeCents": 309,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-08-24",
+        "priceCents": 14180,
+        "feeCents": 319
+      }
+    },
+    {
+      "id": "DEMO-004",
+      "asset": "BTC",
+      "side": "long",
+      "quantityMicros": 180000,
+      "entryDate": "2026-08-23",
+      "entryPriceCents": 6138000,
+      "entryFeeCents": 552,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-08-27",
+        "priceCents": 6370000,
+        "feeCents": 573
+      }
+    },
+    {
+      "id": "DEMO-005",
+      "asset": "ETH",
+      "side": "short",
+      "quantityMicros": 2000000,
+      "entryDate": "2026-08-28",
+      "entryPriceCents": 267200,
+      "entryFeeCents": 267,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-09-01",
+        "priceCents": 260000,
+        "feeCents": 260
+      }
+    },
+    {
+      "id": "DEMO-006",
+      "asset": "SOL",
+      "side": "long",
+      "quantityMicros": 40000000,
+      "entryDate": "2026-08-31",
+      "entryPriceCents": 14400,
+      "entryFeeCents": 288,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-09-06",
+        "priceCents": 15800,
+        "feeCents": 316
+      }
+    },
+    {
+      "id": "DEMO-007",
+      "asset": "BTC",
+      "side": "long",
+      "quantityMicros": 200000,
+      "entryDate": "2026-09-04",
+      "entryPriceCents": 6368000,
+      "entryFeeCents": 637,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-09-10",
+        "priceCents": 6344000,
+        "feeCents": 634
+      }
+    },
+    {
+      "id": "DEMO-008",
+      "asset": "ETH",
+      "side": "long",
+      "quantityMicros": 2500000,
+      "entryDate": "2026-09-08",
+      "entryPriceCents": 269600,
+      "entryFeeCents": 337,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-09-16",
+        "priceCents": 283000,
+        "feeCents": 354
+      }
+    },
+    {
+      "id": "DEMO-009",
+      "asset": "SOL",
+      "side": "long",
+      "quantityMicros": 35000000,
+      "entryDate": "2026-09-11",
+      "entryPriceCents": 14900,
+      "entryFeeCents": 261,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-09-15",
+        "priceCents": 16020,
+        "feeCents": 280
+      }
+    },
+    {
+      "id": "DEMO-010",
+      "asset": "BTC",
+      "side": "short",
+      "quantityMicros": 150000,
+      "entryDate": "2026-09-17",
+      "entryPriceCents": 6544000,
+      "entryFeeCents": 491,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-09-21",
+        "priceCents": 6440000,
+        "feeCents": 483
+      }
+    },
+    {
+      "id": "DEMO-011",
+      "asset": "ETH",
+      "side": "long",
+      "quantityMicros": 2000000,
+      "entryDate": "2026-09-20",
+      "entryPriceCents": 278200,
+      "entryFeeCents": 278,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-09-26",
+        "priceCents": 291000,
+        "feeCents": 291
+      }
+    },
+    {
+      "id": "DEMO-012",
+      "asset": "SOL",
+      "side": "short",
+      "quantityMicros": 30000000,
+      "entryDate": "2026-09-24",
+      "entryPriceCents": 16500,
+      "entryFeeCents": 248,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-09-29",
+        "priceCents": 16740,
+        "feeCents": 251
+      }
+    },
+    {
+      "id": "DEMO-013",
+      "asset": "BTC",
+      "side": "long",
+      "quantityMicros": 200000,
+      "entryDate": "2026-09-27",
+      "entryPriceCents": 6596000,
+      "entryFeeCents": 660,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-10-01",
+        "priceCents": 6500000,
+        "feeCents": 650
+      }
+    },
+    {
+      "id": "DEMO-014",
+      "asset": "ETH",
+      "side": "long",
+      "quantityMicros": 2500000,
+      "entryDate": "2026-09-30",
+      "entryPriceCents": 282200,
+      "entryFeeCents": 353,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-10-05",
+        "priceCents": 293600,
+        "feeCents": 367
+      }
+    },
+    {
+      "id": "DEMO-015",
+      "asset": "SOL",
+      "side": "long",
+      "quantityMicros": 25000000,
+      "entryDate": "2026-10-02",
+      "entryPriceCents": 16820,
+      "entryFeeCents": 210,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-10-06",
+        "priceCents": 18100,
+        "feeCents": 226
+      }
+    },
+    {
+      "id": "DEMO-016",
+      "asset": "BTC",
+      "side": "short",
+      "quantityMicros": 120000,
+      "entryDate": "2026-10-03",
+      "entryPriceCents": 6596000,
+      "entryFeeCents": 396,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-10-07",
+        "priceCents": 6768000,
+        "feeCents": 406
+      }
+    },
+    {
+      "id": "DEMO-017",
+      "asset": "ETH",
+      "side": "long",
+      "quantityMicros": 2000000,
+      "entryDate": "2026-10-05",
+      "entryPriceCents": 293600,
+      "entryFeeCents": 294,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-10-09",
+        "priceCents": 303600,
+        "feeCents": 304
+      }
+    },
+    {
+      "id": "DEMO-018",
+      "asset": "SOL",
+      "side": "short",
+      "quantityMicros": 30000000,
+      "entryDate": "2026-10-06",
+      "entryPriceCents": 18100,
+      "entryFeeCents": 272,
+      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "exit": {
+        "date": "2026-10-10",
+        "priceCents": 17540,
+        "feeCents": 263
+      }
+    },
+    {
+      "id": "DEMO-019",
+      "asset": "BTC",
+      "side": "long",
+      "quantityMicros": 240000,
+      "entryDate": "2026-10-06",
+      "entryPriceCents": 6740000,
+      "entryFeeCents": 809,
+      "note": "An open demo position marked at the latest daily price.",
+      "exit": null
+    },
+    {
+      "id": "DEMO-020",
+      "asset": "ETH",
+      "side": "long",
+      "quantityMicros": 3000000,
+      "entryDate": "2026-10-04",
+      "entryPriceCents": 290200,
+      "entryFeeCents": 435,
+      "note": "An open demo position marked at the latest daily price.",
+      "exit": null
+    },
+    {
+      "id": "DEMO-021",
+      "asset": "SOL",
+      "side": "short",
+      "quantityMicros": 40000000,
+      "entryDate": "2026-10-08",
+      "entryPriceCents": 17820,
+      "entryFeeCents": 356,
+      "note": "An open demo position marked at the latest daily price.",
+      "exit": null
+    }
+  ]
+}

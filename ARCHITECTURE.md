@@ -1,6 +1,6 @@
 # Architecture
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 ## Current runtime
 
@@ -41,13 +41,17 @@ relative imports, re-exports, literal dynamic imports and `require` calls. Nonli
 loads are rejected. Compiler checks handle unresolved imports; Next checks server/client use.
 
 `features/waitlist`, `features/auth`, `features/status`, `features/dashboard` (the shell and
-sidebar) and `features/terminal` compose pages; `app/` mounts them, and `app/dashboard/layout`
+sidebar), `features/terminal` and `features/portfolio` compose pages; `app/` mounts them, and `app/dashboard/layout`
 wraps every dashboard section in the shell. Arc registry UI and shared pieces such as the
 wordmark and the `trading-chart` wrapper live in `components/`. `lib/` holds browser-safe
 modules: `routes.ts` (every page path), `web-api.ts` (the app's own API routes and their
 types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`; `lib/server/` holds
 the server-only helpers (API transport, session cookie, route wrappers, origin and body
 checks). Wire contracts generated from Rust live in `packages/api-client/`.
+
+Portfolio is currently a [demonstration](docs/product/portfolio-demo.md) over a public fictional
+fixture, with bounded client loading and UI-only projections. It introduces no API or storage.
+Real portfolio records and authoritative accounting must live in Rust when that domain is built.
 
 The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `Mailer`,
 `Clock`, `Timer`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1, Resend,

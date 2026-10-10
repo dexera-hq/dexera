@@ -1,6 +1,6 @@
 # Frontend
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 Use Next App Router and server components by default; put interaction in small client components.
 Keep Rust-owned behavior behind the shared API client. Route handlers validate shape and origin,
@@ -28,6 +28,7 @@ an isolated feature. Choose state tooling when the first real interaction shows 
 | `GET /api/health`                                                            | API readiness (`/readyz`)                                                     |
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                        |
 | `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)               |
+| `/dashboard/portfolio`                                                       | Fictional portfolio, period performance, positions and trade details          |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                               |
 | `GET /api/market/stream`                                                     | Live updates; the API's event stream passed through                           |
@@ -87,6 +88,15 @@ request answers 401 and the page goes to sign in, returning afterwards; an open 
 ends within 15 seconds and its reconnect does the same. Signing up with an address that already
 has an account signs in to that account with the same code (`register` in
 `features/auth/api.ts`), since a refused sign up leaves the code unspent.
+
+## Portfolio demo
+
+`/dashboard/portfolio` composes `features/portfolio` in the existing authenticated shell.
+Its versioned public fixture, bounded loader, demo arithmetic, period controls, history
+filters and trade drawer are described in [Portfolio demonstration](../product/portfolio-demo.md).
+Arc's line chart, metric cards and sortable tables provide responsive, keyboard-accessible
+data views. Failure, loading and empty states use Arc and are tested through fixture responses.
+This presentation demo creates no API routes or financial backend behavior.
 
 ## Trading terminal
 

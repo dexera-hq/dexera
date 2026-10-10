@@ -1,6 +1,6 @@
 # Quality status
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 This document distinguishes current evidence from future product evidence. The commands and
 results for the Cloudflare, landing page and sign in work are recorded in
@@ -27,3 +27,18 @@ from this repository yet, and Argon2id's CPU time has been measured only in loca
 Future tests should target financial arithmetic/state transitions, owner isolation, no duplicate
 orders, deterministic replay, no future-data leakage, sandboxing and failure recovery according
 to [the product sources](../product/context.md). Do not add passing placeholder tests for these.
+
+## Portfolio demonstration (2026-10-11)
+
+The [Portfolio demo](../product/portfolio-demo.md) has seven arithmetic/validation tests,
+including independent reconciliation of every daily observation, and four browser scenarios
+on desktop and reduced-motion phones. They cover periods, composite filters, sorting, detail
+fees, keyboard focus, authenticated navigation, loading, malformed/unavailable sources, retry,
+empty records, absent positions/trades and long notes. Widths 390, 768, 1024 and 1440px and
+light/blue and dark/neutral are checked. The full command record is in the
+[plan](../plans/completed/portfolio-demo.md). Repository checks and production builds pass, and
+the full local browser suite passes all 52 tests (desktop and phone emulation).
+
+This is evidence for an interface over fictional records. Real portfolio accounting, imports,
+deduplication, owner isolation and live-source freshness remain unimplemented. No API contract
+or database migration is added by this screen.

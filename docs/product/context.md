@@ -1,6 +1,6 @@
 # Product context
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 ## Intended product
 
@@ -55,6 +55,11 @@ password, and profile pictures stored in R2; changing names and pictures moves t
 page later. See [ADR 0008](../decisions/0008-usernames-and-passwords.md),
 [ADR 0009](../decisions/0009-r2-profile-pictures.md) and
 [the plan](../plans/active/usernames-passwords-pictures.md).
+
+The owner's request on 2026-10-11 adds a read-only Portfolio demonstration: coherent fictional
+records, equity and drawdown, realized/unrealized P&L, open positions, filtered history and
+trade details. [Demo conventions](portfolio-demo.md) define its scope and calculations.
+Real portfolio imports, wallet/DEX connections and authoritative accounting remain future work.
 
 ## Sources read on 2026-10-01
 

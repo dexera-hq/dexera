@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -68,6 +68,34 @@ imports once. Dexera's own components and pages follow the same pattern; there i
 Geist and Inter load from the `@fontsource-variable` packages, so builds fetch no remote fonts.
 
 ### Deliberate changes
+
+Portfolio added these free Arc items on 2026-10-11 using
+`pnpm exec shadcn add @uiarc/metric-card @uiarc/line-chart @uiarc/sortable-data-table` from
+`apps/web`. `animated-counter` is a registry dependency. Existing shared files were preserved.
+
+| Item                  | Registry response SHA-256 (first 16) | Use                         |
+| --------------------- | ------------------------------------ | --------------------------- |
+| `metric-card`         | `e068e8a22452ccee`                   | Portfolio overview          |
+| `animated-counter`    | `01046ee4db66aa33`                   | Exact metric values         |
+| `line-chart`          | `a72f88f0719d76ff`                   | Equity and drawdown         |
+| `sortable-data-table` | `23e37213b102763f`                   | Positions and closed trades |
+
+Portfolio also composes the existing badge, segmented control, input, drawer, alert, skeleton,
+empty state and button. Adaptations to the new items:
+
+- `metric-card` forwards optional `prefix` and `decimals` to the counter for exact USD cents.
+  It starts at the actual balance instead of rolling from zero, removes the resting shadow,
+  keeps changes neutral and uses token radii. `--counter-text-size` controls the counter's
+  size with the existing type scale; metric cards use `--text-2xl`.
+- `animated-counter` uses the foreground token for its alpha mask instead of a raw black.
+- `line-chart` keeps shared keyboard focus (removes `outline: none`), uses token radii,
+  a plain loading surface and 44px legend touch targets. Portfolio supplies a monochrome
+  series and linear interpolation so the line never suggests an unobserved rounded peak.
+  `includeZero` defaults to true; equity opts out to show its observed range. The chart clips
+  gliding/hidden tooltips so a viewport resize cannot enlarge the page.
+- `sortable-data-table` imports the existing Hugeicons mapping. Its mobile sorting targets
+  are at least 44px and wrapped record fields have readable spacing. Column renderers add
+  mobile labels for prices, size and fees. The CLI's `lucide-react` dependency was removed.
 
 Each change is marked with a `Dexera:` comment in the source.
 
