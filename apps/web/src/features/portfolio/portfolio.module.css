@@ -17,6 +17,7 @@
 }
 .page > *,
 .section > *,
+.chartPanel > *,
 .performance > * {
   min-width: 0;
 }

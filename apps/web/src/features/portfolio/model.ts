@@ -216,6 +216,13 @@ const moneyFormat = new Intl.NumberFormat("en-US", {
 });
 export const money = (cents: number) => moneyFormat.format(cents / 100);
 export const signedMoney = (cents: number) => `${cents > 0 ? "+" : ""}${money(cents)}`;
+const compactMoneyFormat = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+export const compactMoney = (cents: number) => compactMoneyFormat.format(cents / 100);
 export const percent = (value: number) => `${value.toFixed(2)}%`;
 export const quantity = (micros: number) =>
   new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 }).format(micros / 1_000_000);

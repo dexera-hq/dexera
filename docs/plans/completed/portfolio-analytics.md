@@ -11,7 +11,8 @@ wallet integration or forecasting is in scope.
 
 ## Acceptance
 
-- KPI selection reveals a chart and an asset/side breakdown, with a keyboard return path.
+- Three non-interactive KPI cards remain above Performance, whose selector combines Equity,
+  Realized, Unrealized and Drawdown. This replaces the initial KPI drilldown after owner feedback.
 - A realized P&L waterfall reconciles gross winning/losing results, fees and net P&L;
   selecting a movement reveals its trades and can open the existing trade drawer.
 - Asset performance has synchronized dates, shared/independent scales and actionable trade links.
@@ -72,5 +73,46 @@ wallet integration or forecasting is in scope.
 ## Remaining boundaries
 
 Daily fictional data and source/account isolation remain as described in the product document.
-No full non-Portfolio smoke rerun, remote CI, publication, wallet or deployment is claimed.
+No remote CI, publication, wallet or deployment is claimed.
 The selected block interactions are adapted; the UI is not a pixel-identical Pro-source copy.
+
+## Follow-up: one Performance chart and bounded page scrolling
+
+The owner found the three expanded KPI views redundant with the overview. Removed their
+buttons, arrows, expanded panels, focus-return state and unused asset/side breakdown code.
+The existing cards and sparklines stay visible. Performance now selects all four measures,
+with cumulative period-net results for Realized, daily marked results for Unrealized and
+percentage formatting only for Drawdown. Trade-contributor and asset-history actions remain.
+
+The empty scrolling region was reproduced before the fix. At a 900px viewport height, the
+desktop document was 3,452px tall at 1024px width and 2,500px tall at 1440px width even though
+the dashboard already had its own scroll container. Absolute screen-reader labels in the
+chart, exposure table and search field used the document body as their positioning context
+and escaped that container. Giving the dashboard content `position: relative` kept those
+labels accessible inside the container and reduced document height to 900px at both widths.
+No global overflow suppression or arbitrary page height was added.
+
+- Baseline regression: two failures reproduced the document overflow in
+  `.artifacts/e2e-2026-10-10T20-46-24.156Z-22139/`. A separate browser diagnostic confirmed the
+  containing-block change removed it before changing the stylesheet.
+- `pnpm --filter @dexera/web build` and `pnpm check`: passed.
+- `pnpm smoke --workers=2`: 54 passed, two failed in the new keyboard test. It programmatically
+  focused an unselected segment while arrows use the selected segment's index. Corrected the
+  test to start from the selected, tabbable segment and move left through Unrealized and
+  Realized. No production-code change was needed. All 44 non-Portfolio scenarios passed.
+  Artifacts: `.artifacts/e2e-2026-10-10T20-50-16.835Z-23212/`.
+- `pnpm smoke tests/e2e/portfolio.spec.ts tests/e2e/portfolio-scroll.spec.ts --workers=2`:
+  all 12 passed after the keyboard-test correction, on the same production build.
+- The phone screenshot exposed a separate narrow-layout issue: the four-segment control's
+  intrinsic width exceeded Performance's inner grid width. Allowing that grid child to shrink
+  keeps the selector inside the panel, with Arc's existing horizontal track on narrow screens.
+  The browser test now checks panel contents against its padded bounds as well as page width.
+  Rebuilt and repeated the targeted suite: all 12 passed. Final artifacts:
+  `.artifacts/e2e-2026-10-10T20-55-58.061Z-25128/`. Final format and documentation checks pass.
+- Visually inspected the static KPI row, consolidated Performance selector and the final
+  visible trade at the bottom of desktop and phone screenshots. Arc token, type, copy and
+  focus sweeps passed for the changed UI.
+- The scroll regression checks the actual last section at 390, 768, 1024 and 1440px, all three
+  periods, empty search results, restored results and the collapsed sidebar.
+- Restarted the owned preview at `127.0.0.1:22847` with its existing D1 directory. Health,
+  test-account sign-in and authenticated Portfolio return 200; no sign-in redirect remains.

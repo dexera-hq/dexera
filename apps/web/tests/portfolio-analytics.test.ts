@@ -5,7 +5,6 @@ import {
   assetCurves,
   exposure,
   pnlMovements,
-  resultBreakdown,
   tradeStats,
 } from "../src/features/portfolio/analytics";
 import { type DemoTrade, parseDemoPortfolio, portfolioView } from "../src/features/portfolio/model";
@@ -47,7 +46,7 @@ test("profit factor and payoff use net results, including a gross win turned int
   assert.equal(bridge[1]!.trades.length, 1);
 });
 
-test("waterfall, dimensions and daily asset curves reconcile to each selected period", () => {
+test("waterfall and daily asset curves reconcile to each selected period", () => {
   for (const period of ["7d", "30d", "all"] as const) {
     const view = portfolioView(data, period)!;
     const bridge = pnlMovements(view.closed);
@@ -59,17 +58,6 @@ test("waterfall, dimensions and daily asset curves reconcile to each selected pe
     assert.equal(bridge[1]!.from, bridge[0]!.to);
     assert.equal(bridge[2]!.from, bridge[1]!.to);
     assert.equal(bridge[2]!.to, bridge[3]!.to);
-    for (const dimension of ["asset", "side"] as const) {
-      const groups = resultBreakdown(view.closed, dimension);
-      assert.equal(
-        groups.reduce((sum, group) => sum + group.realizedCents, 0),
-        view.realizedCents,
-      );
-      assert.equal(
-        groups.reduce((sum, group) => sum + group.count, 0),
-        view.closed.length,
-      );
-    }
     const curves = assetCurves(view);
     for (const [index, point] of view.curve.entries()) {
       assert.equal(

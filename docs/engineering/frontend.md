@@ -78,6 +78,9 @@ the server renders the same width. Phones get a top bar with the account and a n
 drawer. The account uses Arc's `user-menu`; signing out returns to `/login`. Add a section by
 creating `app/dashboard/<section>/page.tsx`, its path in `ROUTES` and an entry in
 `features/dashboard/nav.ts`; `/dashboard` opens the first entry.
+The content scroll container establishes a positioning context so absolute accessibility
+labels stay inside it. Otherwise those invisible labels can expand the document below the
+viewport-height desktop shell, creating a second scrollbar with an empty page below it.
 The dashboard is signed-in only. Each page calls `requireAccount(<its path and query>)`, which
 redirects a signed-out request to `/login?next=...` on the server. The layout cannot read the
 URL, so for a request without a session it renders no page and `LoginRedirect` sends the
@@ -95,8 +98,9 @@ has an account signs in to that account with the same code (`register` in
 Its versioned public fixture, bounded loader, demo arithmetic, period controls, history
 filters and trade drawer are described in [Portfolio demonstration](../product/portfolio-demo.md).
 Arc's line chart, metric cards and sortable tables provide responsive, keyboard-accessible
-data views. `metric-overview.tsx` adds expandable charts and asset/side breakdowns using the
-free Arc sparkline. `trade-analytics.tsx` composes the P&L waterfall, synchronized asset charts,
+data views. `metric-overview.tsx` contains three non-interactive summaries using the free Arc
+sparkline. Performance selects equity, cumulative realized P&L, daily unrealized P&L or
+drawdown through one segmented control. `trade-analytics.tsx` composes the P&L waterfall, synchronized asset charts,
 closed-trade statistics and current notional exposure. `analytics.ts` keeps their presentation
 calculations pure, sharing the existing period boundary and trade fee conventions.
 Failure, loading and empty states use Arc and are tested through fixture responses.

@@ -10,8 +10,9 @@ import { LineChart } from "@/components/arc/line-chart/line-chart";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Skeleton } from "@/components/arc/skeleton/skeleton";
 import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
-import { type Metric, MetricOverview } from "./metric-overview";
+import { MetricOverview } from "./metric-overview";
 import {
+  compactMoney,
   type DemoPortfolio,
   type DemoTrade,
   dayLabel,
@@ -49,8 +50,11 @@ const OUTCOMES = [
 ];
 const CHARTS = [
   { value: "equity", label: "Equity" },
+  { value: "realized", label: "Realized" },
+  { value: "unrealized", label: "Unrealized" },
   { value: "drawdown", label: "Drawdown" },
 ];
+type ChartMetric = "equity" | "realized" | "unrealized" | "drawdown";
 type SourceState =
   | { status: "loading" }
   | { status: "error" }
@@ -127,8 +131,7 @@ function PortfolioLoading() {
 
 function PortfolioData({ data }: { data: DemoPortfolio }) {
   const [period, setPeriod] = useState<Period>("30d");
-  const [chart, setChart] = useState("equity");
-  const [metric, setMetric] = useState<Metric | null>(null);
+  const [chart, setChart] = useState<ChartMetric>("equity");
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [side, setSide] = useState<"all" | Side>("all");
@@ -145,13 +148,30 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
     setOutcome("all");
   };
   const drawdown = chart === "drawdown";
+  const chartLabel = {
+    equity: "Equity",
+    realized: "Realized P&L",
+    unrealized: "Unrealized P&L",
+    drawdown: "Drawdown",
+  }[chart];
+  const chartValue = {
+    equity: signedMoney(view.changeCents),
+    realized: signedMoney(view.realizedCents),
+    unrealized: signedMoney(view.current.unrealizedCents),
+    drawdown: percent(view.curve.at(-1)!.drawdownPct),
+  }[chart];
   const chartData = useMemo(
     () =>
       view.curve.map((point) => ({
         key: point.date,
         label: `${dayLabel(point.date)}, 2026 · UTC`,
         axisLabel: dayLabel(point.date),
-        values: { equity: point.equityCents, drawdown: point.drawdownPct },
+        values: {
+          equity: point.equityCents,
+          realized: point.realizedCents - view.start.realizedCents,
+          unrealized: point.unrealizedCents,
+          drawdown: point.drawdownPct,
+        },
       })),
     [view],
   );
@@ -173,62 +193,58 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
       <p role="status" className={styles.srOnly}>
         {range}. {view.closed.length} closed trades. Portfolio loaded.
       </p>
-      <MetricOverview view={view} selected={metric} onSelect={setMetric} />
-      {!metric && (
-        <div className={styles.performance}>
-          <section className={styles.chartPanel} aria-labelledby="performance-heading">
-            <div className={styles.sectionHeader}>
-              <h2 id="performance-heading">Performance</h2>
-              <SegmentedControl
-                options={CHARTS}
-                value={chart}
-                onValueChange={setChart}
-                label="Chart metric"
-              />
-            </div>
-            <p className={styles.change} data-testid="period-change">
-              {signedMoney(view.changeCents)}{" "}
+      <MetricOverview view={view} />
+      <div className={styles.performance}>
+        <section className={styles.chartPanel} aria-labelledby="performance-heading">
+          <div className={styles.sectionHeader}>
+            <h2 id="performance-heading">Performance</h2>
+            <SegmentedControl
+              options={CHARTS}
+              value={chart}
+              onValueChange={(value) => setChart(value as ChartMetric)}
+              label="Chart metric"
+            />
+          </div>
+          <p className={styles.change} data-testid="period-change">
+            {chartValue}{" "}
+            {chart === "equity" && (
               <span>
                 {view.changePct > 0 ? "+" : ""}
                 {percent(view.changePct)}
               </span>
-            </p>
-            <LineChart
-              data={chartData}
-              series={[
-                {
-                  key: chart,
-                  label: drawdown ? "Drawdown" : "Equity",
-                  color: "var(--foreground)",
-                  area: true,
-                },
-              ]}
-              label={drawdown ? "Portfolio drawdown" : "Portfolio equity"}
-              height={240}
-              includeZero={drawdown}
-              curve="linear"
-              legend={false}
-              formatValue={drawdown ? percent : money}
-              formatTick={
-                drawdown
-                  ? (value) => `${value.toFixed(1)}%`
-                  : (value) => `$${(value / 100_000).toFixed(1)}k`
-              }
-            />
-            <dl className={styles.drawdown}>
-              <div>
-                <dt>Current drawdown</dt>
-                <dd>{percent(view.curve.at(-1)!.drawdownPct)}</dd>
-              </div>
-              <div>
-                <dt>Max drawdown</dt>
-                <dd>{percent(view.maxDrawdownPct)}</dd>
-              </div>
-            </dl>
-          </section>
-          <TradeStatistics view={view} />
-        </div>
-      )}
+            )}
+          </p>
+          <LineChart
+            data={chartData}
+            series={[
+              {
+                key: chart,
+                label: chartLabel,
+                color: "var(--foreground)",
+                area: true,
+              },
+            ]}
+            label={`Portfolio ${chartLabel.toLowerCase()}`}
+            height={240}
+            includeZero={chart !== "equity"}
+            curve="linear"
+            legend={false}
+            formatValue={drawdown ? percent : money}
+            formatTick={drawdown ? (value) => `${value.toFixed(1)}%` : compactMoney}
+          />
+          <dl className={styles.drawdown}>
+            <div>
+              <dt>Current drawdown</dt>
+              <dd>{percent(view.curve.at(-1)!.drawdownPct)}</dd>
+            </div>
+            <div>
+              <dt>Max drawdown</dt>
+              <dd>{percent(view.maxDrawdownPct)}</dd>
+            </div>
+          </dl>
+        </section>
+        <TradeStatistics view={view} />
+      </div>
       <PnlBreakdown
         view={view}
         onOpenTrade={(trade, element) => {

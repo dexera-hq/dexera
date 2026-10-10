@@ -23,9 +23,13 @@ The owner's requested presentation omits the Demo data badge and trade-detail la
 
 ## Analytics and interaction
 
-The three overview cards open into a full-width chart and balance breakdown. Realized and
-unrealized results can be grouped by asset or side. Escape or Back to overview returns focus
-to the selected card. The ordinary performance chart and trade statistics return with it.
+The three overview cards are non-interactive summaries with decorative sparklines. Performance
+switches between Equity, Realized, Unrealized and Drawdown without replacing the overview or
+trade statistics. All four charts use the selected period and support keyboard date selection.
+Realized P&L starts at zero at the period boundary and accumulates closed results after fees;
+unrealized P&L shows each daily snapshot's open marked result. Dollar axes and tooltips remain
+separate from drawdown percentages. The headline shows period change for Equity and the last
+observation for the other measures.
 
 The P&L waterfall shows gross profits, gross losses, fees and net realized P&L for the selected
 period. Selecting a bar lists its trades, ordered by absolute contribution; each opens the

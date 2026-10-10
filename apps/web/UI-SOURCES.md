@@ -108,8 +108,9 @@ No new dependency was added.
 At the owner's explicit request, these public Pro previews inform feature-owned compositions:
 
 - [KPI drilldown](https://uiarc.dev/components/blocks/kpi-drilldown): three monetary cards
-  expand to a chart and asset/side table, then return focus. Uses free metric-card, sparkline,
-  line-chart, button and segmented-control. Escape always closes the detail.
+  initially expanded into charts and asset/side tables. The owner's follow-up removes that
+  redundant drilldown: free metric-card and sparkline now stay non-interactive; line-chart
+  and segmented-control combine Equity, Realized, Unrealized and Drawdown in Performance.
 - [MRR waterfall](https://uiarc.dev/components/blocks/mrr-waterfall): a four-movement P&L bridge
   with floating bars, period transitions, roving keyboard selection and contributing trades.
   SVG geometry belongs to Portfolio; the totals come from its ledger projection.

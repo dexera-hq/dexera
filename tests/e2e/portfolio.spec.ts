@@ -6,29 +6,59 @@ const fixture = JSON.parse(
 );
 const source = "**/demo/portfolio-v1.json";
 
-test("portfolio analytics drill into trades and keep chart dates, scales and keyboard focus coherent", async ({
+test("portfolio keeps KPIs static and combines performance metrics with trade analytics", async ({
   page,
   baseURL,
 }, testInfo) => {
   await signUp(page.request, baseURL, "panalytics");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/dashboard/portfolio");
-  const metric = page.getByRole("button", { name: "Explore Realized P&L" });
-  await metric.click();
-  const detail = page.getByRole("region", { name: "Realized P&L details" });
-  await expect(detail.getByRole("button", { name: "Back to overview" })).toBeFocused();
+  const metrics = page.getByRole("region", { name: "Portfolio metrics" });
+  await expect(metrics.getByRole("article")).toHaveCount(3);
+  await expect(metrics.getByRole("button")).toHaveCount(0);
+  await expect(metrics.getByRole("link")).toHaveCount(0);
+  const performance = page.getByRole("region", { name: "Performance", exact: true });
+  const chartMetric = performance.getByRole("group", { name: "Chart metric" });
+  await expect(chartMetric.getByRole("button")).toHaveCount(4);
+  for (const [metric, chartName, endingValue] of [
+    ["Equity", "Portfolio equity", /Equity \$28,653\.32/],
+    ["Realized", "Portfolio realized p&l", /Realized P&L \$1,564\.85/],
+    ["Unrealized", "Portfolio unrealized p&l", /Unrealized P&L \$1,038\.00/],
+    ["Drawdown", "Portfolio drawdown", /Drawdown -?[\d.]+%/],
+  ] as const) {
+    await chartMetric.getByRole("button", { name: metric, exact: true }).click();
+    const chart = performance.getByRole("figure", { name: chartName, exact: true });
+    await chart.getByRole("slider").focus();
+    await page.keyboard.press("End");
+    await expect(chart.getByRole("slider")).toHaveAttribute("aria-valuetext", endingValue);
+    await expect(chart.getByRole("slider")).toHaveAttribute("aria-valuetext", /Oct 11/);
+    await expect(metrics.getByRole("article")).toHaveCount(3);
+    await expect(
+      page.getByRole("heading", { name: "Closed trade stats", exact: true }),
+    ).toBeVisible();
+  }
+  await chartMetric.getByRole("button", { name: "Drawdown", exact: true }).focus();
+  await page.keyboard.press("ArrowLeft");
   await expect(
-    detail.getByRole("table", { name: "Realized P&L breakdown" }).getByRole("row"),
-  ).toHaveCount(4);
-  await detail.getByRole("button", { name: "Side", exact: true }).click();
-  await expect(
-    detail.getByRole("table", { name: "Realized P&L breakdown" }).getByRole("row"),
-  ).toHaveCount(3);
+    chartMetric.getByRole("button", { name: "Unrealized", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowLeft");
+  const realized = performance.getByRole("figure", { name: "Portfolio realized p&l" });
+  await realized.getByRole("slider").focus();
+  await page.keyboard.press("Home");
+  await expect(realized.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /Sep 11.*Realized P&L \$0\.00/,
+  );
   await page.getByRole("button", { name: "7 days", exact: true }).click();
-  await expect(detail.getByText("5 trades · net of fees", { exact: true })).toBeVisible();
-  await detail.getByRole("button", { name: "Back to overview" }).focus();
-  await page.keyboard.press("Escape");
-  await expect(metric).toBeFocused();
+  await expect(metrics.getByText("5 trades · net of fees", { exact: true })).toBeVisible();
+  await expect(realized.getByRole("table").getByRole("row")).toHaveCount(9);
+  await realized.getByRole("slider").focus();
+  await page.keyboard.press("Home");
+  await expect(realized.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    /Oct 4.*Realized P&L \$0\.00/,
+  );
   await page.getByRole("button", { name: "30 days", exact: true }).click();
   const movements = page.getByRole("radiogroup", { name: "P&L movements" });
   await movements.getByRole("radio", { name: /^Gross losses/ }).click();
@@ -68,6 +98,21 @@ test("portfolio analytics drill into trades and keep chart dates, scales and key
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     expect(await fitsViewport(page), `Analytics fit ${width}px`).toBe(true);
+    await expect
+      .poll(() =>
+        performance.evaluate((panel) => {
+          const bounds = panel.getBoundingClientRect();
+          const style = getComputedStyle(panel);
+          return [...panel.children].every((child) => {
+            const childBounds = child.getBoundingClientRect();
+            return (
+              childBounds.left >= bounds.left + Number.parseFloat(style.paddingLeft) &&
+              childBounds.right <= bounds.right - Number.parseFloat(style.paddingRight)
+            );
+          });
+        }),
+      )
+      .toBe(true);
   }
   await page.setViewportSize({
     width: testInfo.project.name.startsWith("mobile") ? 390 : 1440,
@@ -90,15 +135,9 @@ test("portfolio analytics drill into trades and keep chart dates, scales and key
       .screenshot({ animations: "disabled" }),
     contentType: "image/png",
   });
-  await page.getByRole("button", { name: "Explore Unrealized P&L" }).click();
-  await expect(page.getByRole("region", { name: "Unrealized P&L details" })).toBeVisible();
-  await page.getByRole("button", { name: "Back to overview" }).click();
-  await page.getByRole("button", { name: "Explore Portfolio value" }).click();
-  await expect(
-    page.getByRole("table", { name: "Portfolio value breakdown" }).getByText("Cash balance"),
-  ).toBeVisible();
+  await performance.scrollIntoViewIfNeeded();
   expect(await fitsViewport(page)).toBe(true);
-  await testInfo.attach("portfolio-kpi-detail", {
+  await testInfo.attach("portfolio-performance", {
     body: await page.screenshot({ animations: "disabled" }),
     contentType: "image/png",
   });

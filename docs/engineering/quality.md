@@ -31,19 +31,23 @@ to [the product sources](../product/context.md). Do not add passing placeholder 
 ## Portfolio demonstration (2026-10-11)
 
 The [Portfolio demo](../product/portfolio-demo.md) has eleven arithmetic/validation tests,
-including independent reconciliation of every daily observation, and five browser scenarios
+including independent reconciliation of every daily observation, and six browser scenarios
 on desktop and reduced-motion phones. They cover periods, composite filters, sorting, detail
 fees, keyboard focus, authenticated navigation, loading, malformed/unavailable sources, retry,
 empty records, absent positions/trades and long notes. Widths 390, 768, 1024 and 1440px and
 light/blue and dark/neutral are checked. The full command record is in the
 [plan](../plans/completed/portfolio-demo.md). Repository checks and production builds pass, and
 the original full local browser suite passed all 52 tests (desktop and phone emulation).
-The [analytics extension](../plans/completed/portfolio-analytics.md) passes `pnpm check`, the
-Next production build and all 10 targeted Portfolio browser tests. It adds net profit-factor
+The [analytics extension](../plans/completed/portfolio-analytics.md) and its follow-up pass
+`pnpm check`, the Next production build and all 12 targeted Portfolio browser tests. They add net profit-factor
 and payoff calculations, gross-to-net waterfall reconciliation, hedge-preserving exposure,
-dimension totals, shared chart dates, KPI keyboard return and contributor-to-trade navigation.
-Screenshots cover the new blocks and both existing themes. The full non-Portfolio browser
-suite was not repeated for this frontend-only extension.
+asset totals, shared chart dates and contributor-to-trade navigation.
+Screenshots cover the new blocks and both existing themes. The follow-up verifies non-interactive
+KPIs, all four Performance metrics and their units, and scrolling to the last section across
+periods, filters, widths and sidebar states. The full smoke run also passed all 44 non-Portfolio
+tests after the shared dashboard scroll-container fix. Two new Portfolio test failures came
+from focusing an unselected segment before testing arrows; after correcting the keyboard
+setup, the 12 Portfolio cases passed on the same application build.
 
 This is evidence for an interface over fictional records. Real portfolio accounting, imports,
 deduplication, owner isolation and live-source freshness remain unimplemented. No API contract

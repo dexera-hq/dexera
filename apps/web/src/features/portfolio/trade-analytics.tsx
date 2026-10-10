@@ -7,8 +7,8 @@ import { motionTokens } from "@/components/arc/motion-tokens";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { assetCurves, exposure, type PortfolioView, pnlMovements, tradeStats } from "./analytics";
 import styles from "./analytics.module.css";
-import { compactMoney } from "./metric-overview";
 import {
+  compactMoney,
   type DemoTrade,
   dayLabel,
   grossPnl,

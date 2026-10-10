@@ -1,7 +1,6 @@
 import { ASSETS, type DemoTrade, grossPnl, netPnl, type portfolioView, tradeFees } from "./model";
 
 export type PortfolioView = NonNullable<ReturnType<typeof portfolioView>>;
-export type BreakdownDimension = "asset" | "side";
 
 export function tradeStats(trades: DemoTrade[]) {
   const closed = trades.filter((trade) => trade.exit);
@@ -76,22 +75,6 @@ export function pnlMovements(trades: DemoTrade[]) {
       trades: trades.filter((trade) => trade.exit),
     },
   ];
-}
-
-export function resultBreakdown(trades: DemoTrade[], dimension: BreakdownDimension) {
-  const groups = dimension === "asset" ? ASSETS : (["long", "short"] as const);
-  return groups.map((key) => {
-    const matching = trades.filter((trade) => trade[dimension] === key);
-    const stats = tradeStats(matching);
-    return {
-      key,
-      label: key === "long" ? "Long" : key === "short" ? "Short" : key,
-      ...stats,
-      winRate: stats.count
-        ? (matching.filter((trade) => trade.exit && netPnl(trade) > 0).length / stats.count) * 100
-        : null,
-    };
-  });
 }
 
 export function assetCurves(view: PortfolioView) {

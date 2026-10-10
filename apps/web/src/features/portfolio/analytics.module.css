@@ -52,27 +52,6 @@
   height: 100%;
   padding-bottom: 82px;
 }
-.metric article > div:first-child {
-  padding-right: var(--space-4);
-}
-.metricTrigger {
-  position: absolute;
-  inset: 0;
-  border: 1px solid transparent;
-  border-radius: inherit;
-  background: transparent;
-  cursor: pointer;
-}
-.metricTrigger:hover {
-  border-color: var(--border-strong);
-  background: color-mix(in oklab, var(--foreground) 2%, transparent);
-}
-.openIcon {
-  position: absolute;
-  top: var(--space-6);
-  right: var(--space-6);
-  color: var(--text-muted);
-}
 .spark {
   position: absolute;
   inset-inline: var(--space-6);
@@ -85,15 +64,6 @@
 }
 .spark svg {
   max-height: 42px;
-}
-.drilldown {
-  display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(240px, 1fr);
-  gap: var(--space-6);
-  align-items: start;
-}
-.breakdown {
-  min-width: 0;
 }
 .table {
   width: 100%;
@@ -383,7 +353,6 @@
   white-space: nowrap;
 }
 @media (max-width: 1100px) {
-  .drilldown,
   .waterfallLayout {
     grid-template-columns: minmax(0, 1fr);
   }
