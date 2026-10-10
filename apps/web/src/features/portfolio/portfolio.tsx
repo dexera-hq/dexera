@@ -77,18 +77,14 @@ export function Portfolio() {
   };
   return (
     <main className={styles.page}>
-      <header className={styles.pageHeader}>
-        <div className={styles.titleRow}>
-          <h1>Portfolio</h1>
-          <Badge>Demo data</Badge>
-        </div>
-        <p>A fictional portfolio. Explore your performance and the trades behind it.</p>
+      <header className={styles.titleRow}>
+        <h1>Portfolio</h1>
+        <Badge>Demo data</Badge>
       </header>
       {source.status === "loading" ? (
         <PortfolioLoading />
       ) : source.status === "error" ? (
         <Alert tone="warning" title="Demo data is unavailable">
-          <p>We couldn’t load the portfolio. Check your connection and retry.</p>
           <Button variant="secondary" onClick={retry}>
             Retry loading
           </Button>
@@ -202,28 +198,25 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
         <MoneyMetric
           label="Portfolio value"
           cents={view.current.equityCents}
-          context={`As of ${dayLabel(view.current.date)}, 2026 · UTC`}
+          context={`${dayLabel(view.current.date)}, 2026 · UTC`}
         />
         <MoneyMetric
           label="Realized P&L"
           cents={view.realizedCents}
-          context={`${view.closed.length} closed trades in period · net of fees`}
+          context={`${view.closed.length} trades · net of fees`}
           signed
         />
         <MoneyMetric
           label="Unrealized P&L"
           cents={view.current.unrealizedCents}
-          context={`${view.positions.length} open positions · current snapshot`}
+          context={`${view.positions.length} open positions`}
           signed
         />
       </section>
       <div className={styles.performance}>
         <section className={styles.chartPanel} aria-labelledby="performance-heading">
           <div className={styles.sectionHeader}>
-            <div>
-              <h2 id="performance-heading">Performance</h2>
-              <p>Change in portfolio value</p>
-            </div>
+            <h2 id="performance-heading">Performance</h2>
             <SegmentedControl
               options={CHARTS}
               value={chart}
@@ -270,13 +263,9 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
               <dd>{percent(view.maxDrawdownPct)}</dd>
             </div>
           </dl>
-          <p className={styles.caption}>
-            Drawdown measures the drop from the highest daily equity in this period.
-          </p>
         </section>
         <section className={styles.statistics} aria-labelledby="statistics-heading">
           <h2 id="statistics-heading">Closed trade stats</h2>
-          <p>{view.closed.length} trades in this period</p>
           <dl className={styles.statList}>
             <div>
               <dt>Win rate</dt>
@@ -305,19 +294,13 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
               <dd>{money(view.feesCents)}</dd>
             </div>
           </dl>
-          <p className={styles.caption}>
-            Wins, losses and averages use each closed trade’s result after entry and exit fees.
-          </p>
         </section>
       </div>
       <section aria-labelledby="positions-heading" className={styles.section}>
         <div className={styles.sectionHeader}>
-          <div>
-            <h2 id="positions-heading">
-              Open positions <span className={styles.count}>{view.positions.length}</span>
-            </h2>
-            <p>Current snapshot · USD perpetuals · P&L before entry fees</p>
-          </div>
+          <h2 id="positions-heading">
+            Open positions <span className={styles.count}>{view.positions.length}</span>
+          </h2>
         </div>
         {view.positions.length ? (
           <SortableDataTable
@@ -375,18 +358,10 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
             description="Every position in this demo has been closed. Their results are in trade history."
           />
         )}
-        <p className={styles.caption}>
-          Cash balance {money(view.current.cashCents)} + unrealized P&L{" "}
-          {signedMoney(view.current.unrealizedCents)} = portfolio value{" "}
-          {money(view.current.equityCents)}.
-        </p>
       </section>
       <section aria-labelledby="history-heading" className={styles.section}>
         <div className={styles.sectionHeader}>
-          <div>
-            <h2 id="history-heading">Trade history</h2>
-            <p>Closed in the selected period. Open a trade to see its result.</p>
-          </div>
+          <h2 id="history-heading">Trade history</h2>
         </div>
         <div className={styles.filters}>
           <div className={styles.search}>
@@ -419,7 +394,7 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
           )}
         </div>
         <p role="status" className={styles.caption}>
-          {filtered.length} of {view.closed.length} trades · Filtered net result{" "}
+          {filtered.length} of {view.closed.length} trades · Net P&L{" "}
           {signedMoney(filtered.reduce((sum, trade) => sum + netPnl(trade), 0))}
         </p>
         {filtered.length ? (
@@ -521,30 +496,6 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
           />
         )}
       </section>
-      <details className={styles.conventions}>
-        <summary>How this demo is calculated</summary>
-        <div>
-          <p>
-            The account starts with {money(data.initialBalanceCents)}. All positions are linear USD
-            perpetuals. There are no deposits, withdrawals, funding payments or liquidation events.
-          </p>
-          <p>
-            Realized P&L is the net result of trades closed after the period’s opening observation
-            and through its ending observation. Unrealized P&L is the current mark-to-market result
-            before entry fees. Open positions and portfolio value always show the latest snapshot.
-          </p>
-          <p>
-            Entry fees reduce cash when a trade opens. A closed trade’s result includes both fees,
-            once. Daily equity equals cash plus unrealized P&L. Period change includes realized P&L,
-            the change in unrealized P&L and the change in fees on open positions.
-          </p>
-          <p>
-            Prices and trades are fictional, fixed as of {view.current.date} at 00:00 UTC. Drawdown
-            uses daily observations within the selected period; it does not measure intraday losses.
-            History filters only change the trade list and filtered total.
-          </p>
-        </div>
-      </details>
       <Drawer
         open={selected !== null}
         onOpenChange={(open) => {
@@ -583,7 +534,6 @@ function TradeDetail({ trade }: { trade: DemoTrade }) {
       <div>
         <h3>Net result</h3>
         <p className={styles.detailResult}>{signedMoney(netPnl(trade))}</p>
-        <p>After entry and exit fees</p>
       </div>
       <dl className={styles.detailList}>
         <div>
@@ -633,14 +583,12 @@ function TradeDetail({ trade }: { trade: DemoTrade }) {
           <dd>{signedMoney(netPnl(trade))}</dd>
         </div>
       </dl>
-      <section>
-        <h3>Trade note</h3>
-        <p>{trade.note}</p>
-      </section>
-      <p className={styles.caption}>
-        Result = {trade.side === "long" ? "(exit − entry)" : "(entry − exit)"} × size − entry fee −
-        exit fee. Funding and slippage are zero in this demo.
-      </p>
+      {trade.note && (
+        <section>
+          <h3>Trade note</h3>
+          <p>{trade.note}</p>
+        </section>
+      )}
     </div>
   );
 }

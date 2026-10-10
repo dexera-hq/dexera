@@ -16,6 +16,10 @@ and result filters compose and show a filtered net total. They do not change the
 Tables sort on underlying numbers/dates. Each trade opens an Arc drawer with its prices,
 dates, size, gross result, fees and net result; closing it returns keyboard focus.
 
+The screen keeps labels, dates, counts and fee context concise. Calculation explanations and
+demo methodology live in this document, without a page footer or educational captions. Trade
+notes appear only when populated; the fixture has no placeholder notes.
+
 ## Calculation conventions (demo version 1)
 
 - Initial cash is $25,000.00. Positions are linear USD perpetuals. No transfers, funding,

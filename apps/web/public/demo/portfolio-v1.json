@@ -502,7 +502,7 @@
       "entryDate": "2026-08-13",
       "entryPriceCents": 6024000,
       "entryFeeCents": 663,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-08-17",
         "priceCents": 6120000,
@@ -517,7 +517,7 @@
       "entryDate": "2026-08-15",
       "entryPriceCents": 246600,
       "entryFeeCents": 370,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-08-20",
         "priceCents": 248000,
@@ -532,7 +532,7 @@
       "entryDate": "2026-08-19",
       "entryPriceCents": 13740,
       "entryFeeCents": 309,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-08-24",
         "priceCents": 14180,
@@ -547,7 +547,7 @@
       "entryDate": "2026-08-23",
       "entryPriceCents": 6138000,
       "entryFeeCents": 552,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-08-27",
         "priceCents": 6370000,
@@ -562,7 +562,7 @@
       "entryDate": "2026-08-28",
       "entryPriceCents": 267200,
       "entryFeeCents": 267,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-09-01",
         "priceCents": 260000,
@@ -577,7 +577,7 @@
       "entryDate": "2026-08-31",
       "entryPriceCents": 14400,
       "entryFeeCents": 288,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-09-06",
         "priceCents": 15800,
@@ -592,7 +592,7 @@
       "entryDate": "2026-09-04",
       "entryPriceCents": 6368000,
       "entryFeeCents": 637,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-09-10",
         "priceCents": 6344000,
@@ -607,7 +607,7 @@
       "entryDate": "2026-09-08",
       "entryPriceCents": 269600,
       "entryFeeCents": 337,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-09-16",
         "priceCents": 283000,
@@ -622,7 +622,7 @@
       "entryDate": "2026-09-11",
       "entryPriceCents": 14900,
       "entryFeeCents": 261,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-09-15",
         "priceCents": 16020,
@@ -637,7 +637,7 @@
       "entryDate": "2026-09-17",
       "entryPriceCents": 6544000,
       "entryFeeCents": 491,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-09-21",
         "priceCents": 6440000,
@@ -652,7 +652,7 @@
       "entryDate": "2026-09-20",
       "entryPriceCents": 278200,
       "entryFeeCents": 278,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-09-26",
         "priceCents": 291000,
@@ -667,7 +667,7 @@
       "entryDate": "2026-09-24",
       "entryPriceCents": 16500,
       "entryFeeCents": 248,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-09-29",
         "priceCents": 16740,
@@ -682,7 +682,7 @@
       "entryDate": "2026-09-27",
       "entryPriceCents": 6596000,
       "entryFeeCents": 660,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-10-01",
         "priceCents": 6500000,
@@ -697,7 +697,7 @@
       "entryDate": "2026-09-30",
       "entryPriceCents": 282200,
       "entryFeeCents": 353,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-10-05",
         "priceCents": 293600,
@@ -712,7 +712,7 @@
       "entryDate": "2026-10-02",
       "entryPriceCents": 16820,
       "entryFeeCents": 210,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-10-06",
         "priceCents": 18100,
@@ -727,7 +727,7 @@
       "entryDate": "2026-10-03",
       "entryPriceCents": 6596000,
       "entryFeeCents": 396,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-10-07",
         "priceCents": 6768000,
@@ -742,7 +742,7 @@
       "entryDate": "2026-10-05",
       "entryPriceCents": 293600,
       "entryFeeCents": 294,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-10-09",
         "priceCents": 303600,
@@ -757,7 +757,7 @@
       "entryDate": "2026-10-06",
       "entryPriceCents": 18100,
       "entryFeeCents": 272,
-      "note": "A fictional trade for exploring performance. The recorded size stays constant from entry to exit.",
+      "note": "",
       "exit": {
         "date": "2026-10-10",
         "priceCents": 17540,
@@ -772,7 +772,7 @@
       "entryDate": "2026-10-06",
       "entryPriceCents": 6740000,
       "entryFeeCents": 809,
-      "note": "An open demo position marked at the latest daily price.",
+      "note": "",
       "exit": null
     },
     {
@@ -783,7 +783,7 @@
       "entryDate": "2026-10-04",
       "entryPriceCents": 290200,
       "entryFeeCents": 435,
-      "note": "An open demo position marked at the latest daily price.",
+      "note": "",
       "exit": null
     },
     {
@@ -794,7 +794,7 @@
       "entryDate": "2026-10-08",
       "entryPriceCents": 17820,
       "entryFeeCents": 356,
-      "note": "An open demo position marked at the latest daily price.",
+      "note": "",
       "exit": null
     }
   ]

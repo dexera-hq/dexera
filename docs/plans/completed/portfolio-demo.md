@@ -123,3 +123,18 @@ remain Rust backend work, as recorded in the product conventions and quality sta
 
 Browser coverage uses Chromium, including reduced-motion phone emulation; it is not physical
 device testing or a complete accessibility audit. No remote CI, merge or deployment is claimed.
+
+## Copy cleanup (2026-10-11)
+
+Removed the calculation disclosure and its footer divider, cash reconciliation sentence,
+drawdown/statistics explanations, redundant section subtitles and trade-detail formula.
+Metric captions now keep only dates, counts and fee context. Placeholder demo notes are blank,
+and the drawer shows notes only when populated. Calculation conventions remain in the product
+documentation. No financial projection changed.
+
+`pnpm --filter @dexera/web typecheck`, Biome on the affected feature and fixture, `pnpm check:docs`,
+`git diff --check` and `pnpm --filter @dexera/web build` passed. Existing Portfolio smoke scenarios
+passed all eight desktop/mobile cases, including error/retry, empty states and populated notes:
+`.artifacts/e2e-2026-10-10T18-57-20.945Z-468/`. No new tests were added for this copy-only change.
+The Arc review and screenshots confirm concise copy, retained labels/focus/states and no page
+overflow at the four covered widths. The local preview was restarted on the same ports and D1.
