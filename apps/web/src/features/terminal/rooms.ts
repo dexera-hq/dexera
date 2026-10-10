@@ -1,18 +1,17 @@
 import {
   API_LIMITS,
   type ChatRoom,
+  type MessageId,
   type Reaction,
   type RoomId,
   type RoomMessage,
 } from "@dexera/api-client";
+import { charCount, overLimit } from "@/lib/text";
 
 /** Words single spaced, as the API stores names. */
 export function tidyName(value: string): string {
   return value.trim().split(/\s+/).filter(Boolean).join(" ");
 }
-
-/** How many characters the API counts in `value`: code points, not UTF-16 units. */
-const charCount = (value: string) => Array.from(value).length;
 
 /** "Use 3 to 40 characters." when `value` is outside the limits; otherwise undefined. */
 export function lengthError(value: string, min: number, max: number): string | undefined {
@@ -20,17 +19,11 @@ export function lengthError(value: string, min: number, max: number): string | u
   return count < min || count > max ? `Use ${min} to ${max} characters.` : undefined;
 }
 
-/** Message text as the API stores it: trimmed, with any lone surrogate (which its JSON parser
- *  rejects) replaced. */
-export function messageText(text: string): string {
-  return text.toWellFormed().trim();
-}
-
-/** Why `messageText` can't be sent or saved, as the API would refuse it; otherwise null. */
+/** Why a message's `cleanText` can't be sent or saved, as the API would refuse it; otherwise
+ *  null. */
 export function messageError(body: string): string | null {
   if (!body) return "A message can't be empty. Delete it instead.";
-  const max = API_LIMITS.room_message_chars;
-  return charCount(body) > max ? `Keep it to ${max} characters.` : null;
+  return overLimit(body, API_LIMITS.room_message_chars);
 }
 
 /** `rooms` with `room` added or replaced, private rooms first, then by name, as the API lists
@@ -90,7 +83,7 @@ export function restoreMessage(list: readonly RoomMessage[], before: RoomMessage
 }
 
 /** `list` without the message `id`. */
-export function withoutMessage(list: readonly RoomMessage[], id: number): RoomMessage[] {
+export function withoutMessage(list: readonly RoomMessage[], id: MessageId): RoomMessage[] {
   return list.filter((message) => message.id !== id);
 }
 

@@ -55,6 +55,132 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the person's alerts, newest first. */
+        get: operations["list_alerts"];
+        put?: never;
+        /** Creates an armed alert. */
+        post: operations["create_alert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deletes the listed alerts of the person's at once; their notifications stay. Ids of no alert
+         *     of the person's are ignored.
+         */
+        post: operations["delete_alerts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restarts the listed alerts of the person's that triggered or expired, each from its value's
+         *     current side, as `POST /v1/alerts/{alert}/restart` does, in one write. Alerts whose
+         *     expiration has passed, alerts already running and alerts on an instrument no longer listed
+         *     are left as they are; ids of no alert of the person's are left out. Every value is read
+         *     before anything is written, so a market data outage changes nothing.
+         */
+        post: operations["restart_alerts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Streams the person's alerts and notifications as server-sent events, evaluating their armed
+         *     alerts every second: the alerts first and whenever they change, then each notification after
+         *     `after`, of every kind. Notifications flow while market data is down; alerts on a market
+         *     that cannot be read wait for it. The stream ends after ten minutes, on a failure, at the session's expiry, or within
+         *     fifteen seconds once the session ends; clients reconnect from the last notification.
+         */
+        get: operations["alert_stream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/{alert}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replaces an alert's definition and arms it again, whether it was running, triggered or
+         *     expired. Its trigger history stays.
+         */
+        put: operations["edit_alert"];
+        post?: never;
+        /** Deletes an alert. Its notifications stay. */
+        delete: operations["delete_alert"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alerts/{alert}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restarts an alert that triggered or expired, from the value's current side. An alert whose
+         *     expiration has passed must be edited instead; a running alert is returned unchanged, and so is
+         *     one edited while its value was read, since the edit already armed it.
+         */
+        post: operations["restart_alert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assistant/replies": {
         parameters: {
             query?: never;
@@ -245,7 +371,8 @@ export interface paths {
         put?: never;
         /**
          * Posts a plain-text message to the room, optionally as a reply to one of its messages. Rate
-         *     limited per account. The person stops showing as typing.
+         *     limited per account. The person stops showing as typing, and each person the message
+         *     mentions who can read the room gets a notification.
          */
         post: operations["post_message"];
         delete?: never;
@@ -264,7 +391,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Deletes a message the person wrote, with its reactions. */
+        /**
+         * Deletes a message the person wrote, with its reactions and the notifications its mentions
+         *     left.
+         */
         delete: operations["delete_message"];
         options?: never;
         head?: never;
@@ -388,6 +518,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the newest notifications of every kind and counts the unread ones of each. */
+        get: operations["list_notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Marks every notification of the listed kinds read or unread. */
+        patch: operations["mark_notifications"];
+        trace?: never;
+    };
+    "/v1/notifications/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deletes the notifications of the listed kinds already read. */
+        post: operations["clear_notifications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/{notification}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes one notification. */
+        delete: operations["delete_notification"];
+        options?: never;
+        head?: never;
+        /** Marks one notification read or unread. */
+        patch: operations["mark_notification"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -403,6 +586,118 @@ export interface components {
         };
         /** @description An account password. Never trimmed. */
         AccountPassword: string;
+        /** @description An alert as its owner sees it. */
+        Alert: {
+            condition: components["schemas"]["AlertCondition"];
+            created_at: components["schemas"]["Timestamp"];
+            expires_at?: components["schemas"]["Timestamp"] | null;
+            frequency: components["schemas"]["AlertFrequency"];
+            id: components["schemas"]["AlertId"];
+            instrument: components["schemas"]["InstrumentId"];
+            last_triggered_at?: components["schemas"]["Timestamp"] | null;
+            /**
+             * Format: double
+             * @description The value that last triggered the alert.
+             */
+            last_value?: number | null;
+            /** Format: double */
+            level: number;
+            /** @description The person's own words, shown when the alert triggers. */
+            message?: string | null;
+            metric: components["schemas"]["AlertMetric"];
+            side?: components["schemas"]["AlertSide"] | null;
+            /** @description `expired` as soon as the expiration passes, even before a stream records it. */
+            status: components["schemas"]["AlertStatus"];
+            /** Format: int32 */
+            trigger_count: number;
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description When the watched value triggers the alert, relative to its level.
+         * @enum {string}
+         */
+        AlertCondition: "crossing" | "crossing_up" | "crossing_down" | "above" | "below";
+        /** @description One server-sent event of `GET /v1/alerts/stream`. */
+        AlertEvent: {
+            alerts: components["schemas"]["Alert"][];
+            /** @enum {string} */
+            type: "alerts";
+        } | {
+            notification: components["schemas"]["Notification"];
+            /** @enum {string} */
+            type: "notification";
+        } | {
+            /** @enum {string} */
+            type: "heartbeat";
+        } | {
+            error: components["schemas"]["ErrorBody"];
+            /** @enum {string} */
+            type: "error";
+        };
+        /** @enum {string} */
+        AlertFrequency: "once" | "every_time";
+        /** @example 5d0c2b7e-3a41-4f6b-9a2e-8c1d7f3b6e90 */
+        AlertId: string;
+        AlertList: {
+            /** @description Newest first. */
+            alerts: components["schemas"]["Alert"][];
+        };
+        /**
+         * @description The value an alert watches, read from the instrument's ticker.
+         * @enum {string}
+         */
+        AlertMetric: "price" | "change_24h" | "volume_24h";
+        /** @description An alert triggered. */
+        AlertNotification: {
+            alert?: components["schemas"]["AlertId"] | null;
+            condition: components["schemas"]["AlertCondition"];
+            created_at: components["schemas"]["Timestamp"];
+            id: components["schemas"]["NotificationId"];
+            instrument: components["schemas"]["InstrumentId"];
+            /**
+             * @description The `kind` of an alert's notification. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "alert";
+            /** Format: double */
+            level: number;
+            message?: string | null;
+            metric: components["schemas"]["AlertMetric"];
+            read: boolean;
+            /**
+             * Format: double
+             * @description The value that triggered the alert.
+             */
+            value: number;
+        };
+        /** @description What an alert watches and when it fires. Creating and editing take the same fields. */
+        AlertRequest: {
+            condition: components["schemas"]["AlertCondition"];
+            expires_at?: components["schemas"]["Timestamp"] | null;
+            frequency: components["schemas"]["AlertFrequency"];
+            instrument: components["schemas"]["InstrumentId"];
+            /**
+             * Format: double
+             * @description Above zero for price and volume (at most 10^12); for the 24 hour change, a percentage
+             *     from -100 to 10,000.
+             */
+            level: number;
+            /** @description Trimmed; empty means none. One line. */
+            message?: string | null;
+            metric: components["schemas"]["AlertMetric"];
+        };
+        /** @description Alerts of the person's to act on together. */
+        AlertSelection: {
+            /** @description Ids repeated count once; ids of no alert of the person's are ignored. */
+            alerts: components["schemas"]["AlertId"][];
+        };
+        /**
+         * @description Where a value was last seen relative to an alert's level.
+         * @enum {string}
+         */
+        AlertSide: "above" | "below";
+        /** @enum {string} */
+        AlertStatus: "active" | "triggered" | "expired";
         /** @enum {string} */
         ApiService: "dexera-api";
         /**
@@ -455,6 +750,8 @@ export interface components {
             /** @description Oldest first, ending with the person's question. */
             messages: components["schemas"]["ChatMessage"][];
         };
+        /** @description The author's username. An account made before usernames existed shows a generated name with a space, such as `Trader 3F9A1C2B77D0`, which no username can take. Names tell authors apart. */
+        AuthorName: string;
         /** @description A profile picture. Its image is at GET /v1/avatars/{avatar} and never changes. */
         AvatarId: string;
         AvatarUpload: {
@@ -487,12 +784,7 @@ export interface components {
             avatar?: components["schemas"]["AvatarId"] | null;
             /** @description True when the signed-in person wrote the message. */
             mine: boolean;
-            /**
-             * @description The author's username. An account made before usernames existed shows a generated name
-             *     with a space, such as `Trader 3F9A1C2B77D0`, which no username can take. Names tell
-             *     authors apart.
-             */
-            name: string;
+            name: components["schemas"]["AuthorName"];
         };
         ChatMessage: {
             content: string;
@@ -553,7 +845,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "unavailable";
+        ErrorCode: "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -619,6 +911,81 @@ export interface components {
             closed?: components["schemas"]["Candle"] | null;
             ticker: components["schemas"]["Ticker"];
         };
+        /** @description Who mentioned the person, as they appeared when they posted. */
+        MentionAuthor: {
+            avatar?: components["schemas"]["AvatarId"] | null;
+            name: components["schemas"]["AuthorName"];
+        };
+        /** @description Someone mentioned the person (`@username`) in a chat message, in a room the person can read. */
+        MentionNotification: {
+            author: components["schemas"]["MentionAuthor"];
+            created_at: components["schemas"]["Timestamp"];
+            /**
+             * @description The message as one line: runs of whitespace become single spaces, and a longer message
+             *     is cut with a trailing `…`.
+             */
+            excerpt: string;
+            id: components["schemas"]["NotificationId"];
+            /**
+             * @description The `kind` of a mention. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "mention";
+            /** @description The message, in the room's history. */
+            message: components["schemas"]["MessageId"];
+            read: boolean;
+            room: components["schemas"]["RoomId"];
+            room_name: components["schemas"]["RoomName"];
+        };
+        /**
+         * Format: int64
+         * @description Increases with each message posted, in any room.
+         */
+        MessageId: number;
+        /**
+         * @description A notification, as the notification center lists it and the alert stream sends it. `kind`
+         *     tells which.
+         */
+        Notification: components["schemas"]["AlertNotification"] | components["schemas"]["MentionNotification"];
+        /** @description Unread notifications of each kind, over all of the person's, including any past the page. */
+        NotificationCounts: {
+            /** Format: int32 */
+            alert: number;
+            /** Format: int32 */
+            mention: number;
+        };
+        /**
+         * Format: int64
+         * @description Increases with every notification of any kind; the alert stream resumes after one.
+         */
+        NotificationId: number;
+        /**
+         * @description Which kind of notification a record is, as payloads tag it and storage keeps it.
+         * @enum {string}
+         */
+        NotificationKind: "alert" | "mention";
+        /**
+         * @description Kinds of notification to act on together: the ones the person sees, so those they turned off
+         *     stay as they are.
+         */
+        NotificationKinds: {
+            /** @description Kinds repeated count once. */
+            kinds: components["schemas"]["NotificationKind"][];
+        };
+        /** @description Marks every notification of the listed kinds read or unread. */
+        NotificationKindsUpdate: {
+            /** @description Kinds repeated count once. */
+            kinds: components["schemas"]["NotificationKind"][];
+            read: boolean;
+        };
+        NotificationList: {
+            /** @description Newest first, every kind. */
+            notifications: components["schemas"]["Notification"][];
+            unread: components["schemas"]["NotificationCounts"];
+        };
+        NotificationUpdate: {
+            read: boolean;
+        };
         PasswordSessionRequest: {
             /** @description The account's username or email address. */
             login: string;
@@ -635,6 +1002,11 @@ export interface components {
             password: components["schemas"]["AccountPassword"];
             username: components["schemas"]["Username"];
         };
+        /**
+         * Format: int64
+         * @description Increases with every change; 0 before the first.
+         */
+        Revision: number;
         /** @description What the room picker shows: the rooms the person can open. */
         RoomDirectory: {
             /** @description Private rooms the person created or joined first, then public rooms, each by name. */
@@ -646,14 +1018,12 @@ export interface components {
             /** @enum {string} */
             type: "message";
         } | {
-            /** Format: int64 */
-            id: number;
-            /** Format: int64 */
-            revision: number;
+            id: components["schemas"]["MessageId"];
+            revision: components["schemas"]["Revision"];
             /** @enum {string} */
             type: "deleted";
         } | {
-            people: string[];
+            people: components["schemas"]["AuthorName"][];
             /** @enum {string} */
             type: "typing";
         } | {
@@ -671,20 +1041,16 @@ export interface components {
             /** @description Plain text. */
             body: string;
             edited_at_ms?: components["schemas"]["Timestamp"] | null;
-            /**
-             * Format: int64
-             * @description Increases with each message; history pages by it.
-             */
-            id: number;
+            /** @description History pages by it. */
+            id: components["schemas"]["MessageId"];
             /** @description Each kind of reaction once, in the order they were first added. */
             reactions: components["schemas"]["RoomReaction"][];
             reply?: components["schemas"]["RoomReply"] | null;
             /**
-             * Format: int64
              * @description The room's revision of the message's latest change. Streams resume after the highest
              *     revision a client has seen.
              */
-            revision: number;
+            revision: components["schemas"]["Revision"];
             sent_at_ms: components["schemas"]["Timestamp"];
         };
         RoomMessageEdit: {
@@ -700,11 +1066,7 @@ export interface components {
         RoomMessageRequest: {
             /** @description Trimmed before it is stored. */
             body: string;
-            /**
-             * Format: int64
-             * @description The id of a message in the same room this one replies to.
-             */
-            reply_to?: number | null;
+            reply_to?: components["schemas"]["MessageId"] | null;
         };
         /** @description Letters, digits, spaces and . _ - ' only. Unique across rooms, ignoring case. */
         RoomName: string;
@@ -723,8 +1085,7 @@ export interface components {
             author: components["schemas"]["ChatAuthor"];
             /** @description The start of its text. Absent once it is deleted. */
             excerpt?: string | null;
-            /** Format: int64 */
-            id: number;
+            id: components["schemas"]["MessageId"];
         };
         /** @enum {string} */
         RoomVisibility: "public" | "private";
@@ -929,6 +1290,433 @@ export interface operations {
                 };
             };
             /** @description Pictures are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_alerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person's alerts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertList"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alerts are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_alert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRequest"];
+            };
+        };
+        responses: {
+            /** @description The alert was created and is running */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            /** @description Malformed request, level, expiration or message */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unknown instrument */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The person has the most alerts allowed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alerts or market data are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_alerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertSelection"];
+            };
+        };
+        responses: {
+            /** @description None of the listed alerts of the person's remain */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed request, no ids or too many */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alerts are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restart_alerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertSelection"];
+            };
+        };
+        responses: {
+            /** @description Every listed alert of the person's as it now stands, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertList"];
+                };
+            };
+            /** @description Malformed request, no ids or too many */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alerts or market data are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    alert_stream: {
+        parameters: {
+            query?: {
+                /** @description The highest notification id already seen; left out when none was. */
+                after?: components["schemas"]["NotificationId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An event stream; each `data:` line is one AlertEvent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["AlertEvent"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alerts are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    edit_alert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The alert */
+                alert: components["schemas"]["AlertId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRequest"];
+            };
+        };
+        responses: {
+            /** @description The alert as saved, running */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            /** @description Malformed request, level, expiration or message */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such alert of the person's, or unknown instrument */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alerts or market data are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_alert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The alert */
+                alert: components["schemas"]["AlertId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alert was deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such alert of the person's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alerts are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restart_alert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The alert */
+                alert: components["schemas"]["AlertId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alert, running */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such alert of the person's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The alert's expiration has passed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alerts or market data are unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -1624,7 +2412,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only messages older than this id, to page back through history. */
-                before?: number;
+                before?: components["schemas"]["MessageId"];
             };
             header?: never;
             path: {
@@ -1762,7 +2550,7 @@ export interface operations {
                 /** @description The room */
                 room: components["schemas"]["RoomId"];
                 /** @description The message */
-                message: number;
+                message: components["schemas"]["MessageId"];
             };
             cookie?: never;
         };
@@ -1821,7 +2609,7 @@ export interface operations {
                 /** @description The room */
                 room: components["schemas"]["RoomId"];
                 /** @description The message */
-                message: number;
+                message: components["schemas"]["MessageId"];
             };
             cookie?: never;
         };
@@ -1895,7 +2683,7 @@ export interface operations {
                 /** @description The room */
                 room: components["schemas"]["RoomId"];
                 /** @description The message */
-                message: number;
+                message: components["schemas"]["MessageId"];
                 /** @description The reaction */
                 reaction: components["schemas"]["Reaction"];
             };
@@ -1958,7 +2746,7 @@ export interface operations {
                 /** @description The room */
                 room: components["schemas"]["RoomId"];
                 /** @description The message */
-                message: number;
+                message: components["schemas"]["MessageId"];
                 /** @description The reaction */
                 reaction: components["schemas"]["Reaction"];
             };
@@ -2017,7 +2805,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description The highest message revision already seen, or 0 for none. */
-                after: number;
+                after: components["schemas"]["Revision"];
             };
             header?: never;
             path: {
@@ -2321,6 +3109,251 @@ export interface operations {
                 };
             };
             /** @description No market data provider is available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_notifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest notifications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationList"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Notifications are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_notifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationKindsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Every notification of the kinds was marked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed request, no kinds or too many */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Notifications are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clear_notifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationKinds"];
+            };
+        };
+        responses: {
+            /** @description Read notifications of the kinds were deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed request, no kinds or too many */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Notifications are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_notification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The notification */
+                notification: components["schemas"]["NotificationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The notification was deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such notification of the person's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Notifications are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_notification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The notification */
+                notification: components["schemas"]["NotificationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationUpdate"];
+            };
+        };
+        responses: {
+            /** @description The notification was marked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such notification of the person's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Notifications are unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

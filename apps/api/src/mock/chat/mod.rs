@@ -33,11 +33,11 @@ use crate::{
     auth::credentials::Username,
     avatar::{image::AvatarImage, store::PictureStore},
     chat::{
-        ChatSimulation, Reaction, author_name,
+        AuthorName, ChatSimulation, Reaction, author_name,
         store::{ChatStore, MessageRange, MessageRecord},
     },
     clock::Timestamp,
-    store::{AccountId, AuthStore, AvatarId, RoomId, StoreResult},
+    store::{AccountId, AuthStore, AvatarId, MessageId, RoomId, StoreResult},
 };
 use content::{
     ACKS, ASSET_REPLIES, GREETING_REPLIES, MENTION_REPLIES, PEOPLE, QUESTION_REPLIES, ROOMS,
@@ -74,7 +74,7 @@ const MAX_TYPING: usize = 3;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     /// A stored message, such as a real person's.
-    Message(i64),
+    Message(MessageId),
     /// A simulated line, by its author and time; no simulated person says two lines at once.
     Said { author: AccountId, at: Timestamp },
 }
@@ -151,7 +151,7 @@ pub trait SimulationStore: Send + Sync {
     /// Stores the events in order, each at the room's next revision, and marks the room played
     /// to `to`, unless it has been played past `from` since that was read: then nothing changes
     /// and the result is false. Events naming a message or person that does not exist do
-    /// nothing.
+    /// nothing. Posts notify the people they mention (`chat::Mentions`), as real posts do.
     async fn play(
         &self,
         room: RoomId,
@@ -372,7 +372,7 @@ impl MockChat {
         }
     }
 
-    async fn play(&self, room: RoomId, now: Timestamp) -> StoreResult<Vec<String>> {
+    async fn play(&self, room: RoomId, now: Timestamp) -> StoreResult<Vec<AuthorName>> {
         let world = self.seed_world(now).await?;
         let Some(index) = world.rooms.iter().position(|id| *id == Some(room)) else {
             return Ok(Vec::new());
@@ -433,7 +433,7 @@ impl ChatSimulation for MockChat {
         }
     }
 
-    async fn advance(&self, room: RoomId, now: Timestamp) -> Vec<String> {
+    async fn advance(&self, room: RoomId, now: Timestamp) -> Vec<AuthorName> {
         self.play(room, now).await.unwrap_or_else(|_| {
             tracing::error!("chat_simulation_unavailable");
             Vec::new()
@@ -493,11 +493,11 @@ impl Play<'_> {
     }
 
     /// Who is typing at `now`: anyone about to say a line.
-    fn typing(&self, now: i64) -> Vec<String> {
-        let mut names: Vec<String> = Vec::new();
+    fn typing(&self, now: i64) -> Vec<AuthorName> {
+        let mut names: Vec<AuthorName> = Vec::new();
         for said in self.between(now, now + 30_000) {
             if said.typing_from.is_some_and(|from| from <= now) {
-                let name = PEOPLE[said.person].username.to_owned();
+                let name = AuthorName::trusted(PEOPLE[said.person].username.to_owned());
                 if !names.contains(&name) {
                     names.push(name);
                 }
@@ -711,7 +711,7 @@ impl Play<'_> {
         let room = self.room();
         let regulars = self.regulars();
         for message in self.real {
-            let message_seed = hash(self.seed(), message.id);
+            let message_seed = hash(self.seed(), message.id.get());
             let draw = |key: i64| unit(message_seed, key);
             let posted = message.created_at.unix_ms();
             let awake_now: Vec<usize> = regulars
@@ -769,7 +769,7 @@ impl Play<'_> {
             };
             if let Some((person, template, reply_to)) = answer {
                 let asset = asset.or(room.asset).unwrap_or("BTC");
-                let filled = template.replace("{name}", &name);
+                let filled = template.replace("{name}", name.as_str());
                 let body = render(&filled, PEOPLE[person].voice, asset, posted, &[]);
                 let typing = typing_ms(&PEOPLE[person], &body);
                 let at = posted + 2_500 + (draw(5) * 6_000.0) as i64 + typing;

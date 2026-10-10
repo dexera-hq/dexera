@@ -9,7 +9,7 @@ import {
   News01Icon,
   Wallet01Icon,
 } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import type { IconSvgElement } from "@hugeicons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   ChainOfThought,
@@ -35,7 +35,9 @@ import { Avatar } from "@/components/arc/avatar/avatar";
 import { Button } from "@/components/arc/button/button";
 import { ChatComposer, type ChatComposerHandle } from "@/components/arc/chat-thread/chat-thread";
 import { BloubAvatar, type LookPoint } from "@/components/bloub/bloub-avatar";
+import { Icon } from "@/components/icon/icon";
 import { SITE } from "@/lib/site";
+import { formatTime } from "@/lib/time";
 import styles from "./assistant.module.css";
 import {
   ATTACHMENT_TOKENS,
@@ -46,7 +48,6 @@ import {
 } from "./assistant-attachments";
 import { settledMood, useReplyMood } from "./assistant-mood";
 import { ReplyText } from "./assistant-reply";
-import { formatTime } from "./format";
 import { isThinking, type Reply, type ToolStep } from "./reply";
 import { type Turn, useAssistant } from "./use-assistant";
 
@@ -100,7 +101,7 @@ export function AssistantChat({ context, marketLabel, account }: Props) {
             composer.current?.clear();
           }}
         >
-          <HugeiconsIcon icon={BubbleChatAddIcon} size={16} strokeWidth={1.75} aria-hidden />
+          <Icon icon={BubbleChatAddIcon} />
           New conversation
         </Button>
       </div>

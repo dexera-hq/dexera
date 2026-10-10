@@ -30,3 +30,46 @@ macro_rules! named_schema {
 }
 
 pub(crate) use named_schema;
+
+/// An enum that travels and is stored as its variants' wire names, with `ALL` (declaration
+/// order), `as_str` and `parse`.
+macro_rules! wire_enum {
+    (
+        $(#[$meta:meta])*
+        $name:ident { $($(#[$variant_meta:meta])* $variant:ident = $wire:tt),* $(,)? }
+    ) => {
+        $(#[$meta])*
+        #[derive(
+            Debug,
+            Clone,
+            Copy,
+            PartialEq,
+            Eq,
+            Hash,
+            serde::Serialize,
+            serde::Deserialize,
+            utoipa::ToSchema,
+            strum::VariantArray,
+        )]
+        pub enum $name {
+            $($(#[$variant_meta])* #[serde(rename = $wire)] $variant),*
+        }
+
+        impl $name {
+            pub const ALL: &[Self] = <Self as strum::VariantArray>::VARIANTS;
+
+            /// The wire name, in paths, payloads and storage.
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $wire),*
+                }
+            }
+
+            pub fn parse(value: &str) -> Option<Self> {
+                Self::ALL.iter().copied().find(|item| item.as_str() == value)
+            }
+        }
+    };
+}
+
+pub(crate) use wire_enum;

@@ -19,6 +19,22 @@ export function integerParam(
   return number >= min && number <= max ? number : null;
 }
 
+/** A path segment naming a serial id (a message or a notification): a positive safe integer, or
+ *  undefined for anything else, which names nothing, as the API answers. */
+export function serialParam(value: string): number | undefined {
+  const id = Number(value);
+  return /^[1-9][0-9]*$/.test(value) && Number.isSafeInteger(id) ? id : undefined;
+}
+
+/**
+ * A stream's `after` cursor, the only parameter it takes, from `min` up: undefined when absent,
+ * null when malformed, out of range or beside another parameter.
+ */
+export function cursorParam(url: URL, min: number): number | null | undefined {
+  const after = integerParam(url.searchParams.get("after"), min, Number.MAX_SAFE_INTEGER);
+  return onlyParams(url, ["after"]) ? after : null;
+}
+
 /** True when the query holds no parameter outside `names`. */
 export function onlyParams(url: URL, names: readonly string[]): boolean {
   return [...url.searchParams.keys()].every((name) => names.includes(name));

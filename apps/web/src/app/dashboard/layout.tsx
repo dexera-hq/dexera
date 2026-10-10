@@ -1,10 +1,15 @@
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
-import { DashboardShell } from "@/features/dashboard/dashboard-shell";
 import { LoginRedirect } from "@/features/dashboard/login-redirect";
 import { SessionUnavailable } from "@/features/dashboard/session-unavailable";
 import { sessionState } from "@/lib/server/account";
-import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from "@/lib/ui-preferences";
+import {
+  CONTROLS_COOKIE,
+  parseControls,
+  SIDEBAR_COLLAPSED,
+  SIDEBAR_COOKIE,
+} from "@/lib/ui-preferences";
+import { DashboardFrame } from "./dashboard-frame";
 
 /**
  * Signed-in only. Each page redirects signed-out visitors on the server with its full path
@@ -17,11 +22,12 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   if (session.kind === "unavailable") return <SessionUnavailable />;
   if (session.kind === "signed-out") return <LoginRedirect />;
   return (
-    <DashboardShell
+    <DashboardFrame
       account={session.account}
       initiallyCollapsed={store.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED}
+      initialControls={parseControls(store.get(CONTROLS_COOKIE)?.value)}
     >
       {children}
-    </DashboardShell>
+    </DashboardFrame>
   );
 }

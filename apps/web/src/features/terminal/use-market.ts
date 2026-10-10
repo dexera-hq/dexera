@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { ChartBar, TradingChartHandle } from "@/components/trading-chart/trading-chart";
 import { goToLogin } from "@/lib/login";
+import { sleep } from "@/lib/sleep";
 import { failureMessage, isRefused, isSignedOut, RequestFailed } from "@/lib/web-client";
 import { fetchCandles, marketEvents } from "./api";
 
@@ -93,21 +94,6 @@ export function overlay(
   if (!first) return stored.slice();
   if (!last || first.time > last.time) return null;
   return stored.filter((bar) => bar.time < first.time).concat(fresh);
-}
-
-/** Waits `ms`, or less when `signal` aborts first. */
-export function sleep(ms: number, signal: AbortSignal) {
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
-  });
 }
 
 /**

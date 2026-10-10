@@ -67,3 +67,14 @@ ol {
   background: var(--foreground);
   color: var(--background);
 }
+
+/* Streaming (the control center) blurs private details, such as an email address or a
+   balance, wherever they are marked `data-sensitive`, for screen sharing. */
+[data-streaming] [data-sensitive] {
+  filter: blur(6px);
+  user-select: none;
+}
+
+[data-sensitive] {
+  transition: filter var(--duration-standard) var(--ease-standard);
+}

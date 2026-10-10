@@ -13,6 +13,13 @@ use web_time::{SystemTime, UNIX_EPOCH};
 
 use crate::schema::named_schema;
 
+pub const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// `count` days, for retention periods and limits.
+pub const fn days(count: u64) -> Duration {
+    Duration::from_secs(count * DAY.as_secs())
+}
+
 /// A point in time as Unix milliseconds. Arithmetic saturates rather than overflowing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]

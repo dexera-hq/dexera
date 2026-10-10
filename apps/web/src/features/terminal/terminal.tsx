@@ -1,17 +1,23 @@
 "use client";
 
-import { API_ERRORS, type Instrument, type InstrumentList } from "@dexera/api-client";
+import {
+  API_ERRORS,
+  type Instrument,
+  type InstrumentId,
+  type InstrumentList,
+} from "@dexera/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
 import { TradingChart, type TradingChartHandle } from "@/components/trading-chart/trading-chart";
+import { marketName } from "@/lib/market-format";
 import { SITE } from "@/lib/site";
 import { failureMessage } from "@/lib/web-client";
 import { fetchInstruments } from "./api";
 import { AssistantChat } from "./assistant-chat";
-import { DEFAULT_INTERVAL, isTerminalInterval, marketName, type TerminalInterval } from "./format";
+import { DEFAULT_INTERVAL, isTerminalInterval, type TerminalInterval } from "./format";
 import { MarketHeader } from "./market-header";
 import { RoomsChat } from "./rooms-chat";
 import { type PanelTab, SidePanel } from "./side-panel";
@@ -19,6 +25,13 @@ import styles from "./terminal.module.css";
 import { useMarket } from "./use-market";
 
 type Account = { name: string; avatarSrc?: string };
+
+/** What a tool tab from outside the terminal can read: the chart's market and its price. */
+export type ToolContext = {
+  instrument: Instrument;
+  /** The latest price from the live ticker, read on demand so ticks re-render nothing. */
+  currentPrice: () => number | undefined;
+};
 
 type Props = {
   /** The signed-in person, for their side of the assistant conversation. */
@@ -28,6 +41,8 @@ type Props = {
   /** From the URL; ignored unless valid. */
   initialInstrument: string | null;
   initialInterval: string | null;
+  /** More tool tabs after Era and Chat, such as Alerts. */
+  tools?: (context: ToolContext) => PanelTab[];
 };
 
 /** The trading terminal: a chart of the selected market and a tabbed tool panel beside it. */
@@ -36,6 +51,7 @@ export function Terminal({
   catalog: serverCatalog,
   initialInstrument,
   initialInterval,
+  tools,
 }: Props) {
   const [catalog, setCatalog] = useState(serverCatalog);
   if (!catalog) return <CatalogUnavailable onLoaded={setCatalog} />;
@@ -56,6 +72,7 @@ export function Terminal({
       instruments={catalog.instruments}
       initialInstrument={catalog.instruments.find((item) => item.id === initialInstrument) ?? first}
       initialInterval={isTerminalInterval(initialInterval) ? initialInterval : DEFAULT_INTERVAL}
+      tools={tools}
     />
   );
 }
@@ -65,19 +82,23 @@ function Workspace({
   instruments,
   initialInstrument,
   initialInterval,
+  tools,
 }: {
   account: Account;
   instruments: readonly Instrument[];
   initialInstrument: Instrument;
   initialInterval: TerminalInterval;
+  tools: Props["tools"];
 }) {
   const [instrument, setInstrument] = useState(initialInstrument);
   const [interval, setInterval] = useState(initialInterval);
   const chart = useRef<TradingChartHandle>(null);
   const market = useMarket(instrument.id, interval, chart);
   const label = marketName(instrument);
+  const { ticker } = market;
+  const currentPrice = useCallback(() => ticker.get()?.last, [ticker]);
   const changeInstrument = useCallback(
-    (id: string) => {
+    (id: InstrumentId) => {
       const next = instruments.find((item) => item.id === id);
       if (next) setInstrument(next);
     },
@@ -107,8 +128,9 @@ function Workspace({
       },
       // People chat with each other here; rooms are independent of the market on screen.
       { id: "chat", label: "Chat", content: <RoomsChat /> },
+      ...(tools?.({ instrument, currentPrice }) ?? []),
     ],
-    [instrument.id, interval, label, account],
+    [instrument, interval, label, account, tools, currentPrice],
   );
 
   return (
