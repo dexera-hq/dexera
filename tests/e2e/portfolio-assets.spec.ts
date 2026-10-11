@@ -19,6 +19,10 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
   const cards = panel.getByRole("listitem");
   await expect(cards).toHaveCount(8);
   await expect(panel.getByRole("button", { name: "Choose assets, 8 of 8" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Independent", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await slider.focus();
   await page.keyboard.press("Home");
   await expect(slider).toHaveAttribute(
@@ -82,7 +86,7 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
     .filter({ has: page.getByRole("heading", { name: "SOL", exact: true }) })
     .locator('path[data-series="asset"]');
   const before = await assetPath.getAttribute("d");
-  await panel.getByRole("button", { name: "Independent", exact: true }).click();
+  await panel.getByRole("button", { name: "Shared scale", exact: true }).click();
   const paths = await assetPath.evaluate(async (path) => {
     const frames: string[] = [];
     for (let i = 0; i < 45; i++) {
@@ -127,7 +131,7 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
     await page.getByRole("button", { name: period, exact: true }).click();
   await expect(slider).toHaveAttribute("aria-valuetext", end!);
   await panel.getByRole("button", { name: "P&L", exact: true }).click();
-  await panel.getByRole("button", { name: "Shared scale", exact: true }).click();
+  await panel.getByRole("button", { name: "Independent", exact: true }).click();
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1100 });
     await expect.poll(() => fitsViewport(page)).toBe(true);

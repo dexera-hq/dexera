@@ -142,7 +142,8 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
   keyboard focus ring remains visible. No other registry source changes.
   An asset picker enforces one to eight visible panels without inventing fixture records.
   Four columns become two below a 640px container, with 104/92/76px plots and 44px touch controls.
-  Feature-owned step lines preserve closing dates and negative results. The total's ghost line
+  Feature-owned step lines preserve closing dates and negative results. Independent scales are
+  the default to make each asset's variations visible. The total's ghost line
   fits its own scale; the legend makes this explicit. Sorting and trend readouts use seven-day
   dollar P&L instead of misleading percentage growth from zero. A zero-net round trip is not
   dimmed as flat. Dimmed text uses foreground-based tokens to remain readable in both themes.

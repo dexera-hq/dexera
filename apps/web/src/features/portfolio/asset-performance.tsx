@@ -81,7 +81,7 @@ export function AssetPerformance({
   view: PortfolioView;
   onFilter: (asset: string) => void;
 }) {
-  const [scale, setScale] = useState("shared");
+  const [scale, setScale] = useState("independent");
   const [sort, setSort] = useState("pnl");
   const [dim, setDim] = useState(true);
   const [selected, setSelected] = useState<string[] | null>(null);

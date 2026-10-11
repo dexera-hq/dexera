@@ -64,7 +64,8 @@ large loss is not hidden behind small winners. Selection persists across period 
 Four columns fit wide containers; phones show two, with labels and controls wrapping.
 
 Each curve shows cumulative net realized P&L, starting at zero at the period boundary and
-stepping on closing dates. Shared scales compare size; independent scales compare shape.
+stepping on closing dates. Independent scales are the default so each asset's variations stay
+visible. Shared scales compare size; independent scales compare shape.
 Lines, areas, dots and axis labels spring together when scales change. The dashed portfolio
 line uses its own scale and includes all assets, even those not selected, as does the Total
 readout. It is context for the overall shape, not another amount on the asset's y axis.

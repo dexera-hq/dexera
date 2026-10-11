@@ -92,6 +92,16 @@ days. The product document records the updated reconciled totals.
 - The running preview returns the eight-asset JSON with HTTP 200. Refreshed its existing
   in-app browser tab and confirmed Assets 8/8 and all five additional curves.
 
+## Independent scale default
+
+Independent scales now initialize the asset charts so smaller P&L variations remain visible.
+Updated the existing browser scenario to assert that initial selection and exercise the
+animated transition to shared scales and back. `pnpm format:check`, `pnpm typecheck`,
+`pnpm --filter @dexera/web build` and
+`DEXERA_API_PORT=23846 DEXERA_WEB_PORT=23847 pnpm smoke tests/e2e/portfolio-assets.spec.ts --workers=2`
+pass (four browser cases across desktop and phone). Restarted and refreshed the production
+preview on port 22847; its Independent control is selected.
+
 ## Remaining limits
 
 This remains a presentation over the existing fictional fixture. No backend, authoritative
