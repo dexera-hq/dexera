@@ -584,6 +584,9 @@ dev server saw Cmd K open the market search over the volume's settings popover, 
 holding 200 drawings show its tools off ("Rectangle: up to 200 drawings") and still hold 200 after
 a press, and Join refuse a 70-character password beside the field without a request. The faster
 frames (shapes, ticks) rest on reading the code and the cache's unit test, not a measurement.
+`pnpm check` and `pnpm build` passed; the first smoke run failed once on the phone project, where
+a new storage poll read `settings` of a store not yet written and threw instead of retrying. With
+the polls reading it optionally, smoke on two workers passed (67 passed, one skipped).
 
 ## Remaining risks
 

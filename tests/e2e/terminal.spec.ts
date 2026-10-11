@@ -131,7 +131,7 @@ test("the chart switches views, configures indicators, and keeps drawings across
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // Stored once the changes settle.
   await expect
-    .poll(async () => (await stored()).settings.indicators.at(-1))
+    .poll(async () => (await stored()).settings?.indicators.at(-1))
     .toMatchObject({ type: "rsi", options: { length: 21 } });
 
   // A rectangle dragged on the plot; the tool returns to the cursor, and the drawing's toolbar
@@ -153,7 +153,7 @@ test("the chart switches views, configures indicators, and keeps drawings across
     exact: true,
   });
   await expect(removeRectangle).toBeHidden();
-  await expect.poll(async () => (await stored()).drawings["BTC-PERP"]).toHaveLength(1);
+  await expect.poll(async () => (await stored()).drawings?.["BTC-PERP"]).toHaveLength(1);
 
   // Clicking it brings up its floating toolbar, which opens its settings: here, an empty rectangle.
   await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.4);
