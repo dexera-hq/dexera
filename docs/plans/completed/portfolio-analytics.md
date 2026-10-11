@@ -207,3 +207,18 @@ or pixel identity is not claimed.
 - Restarted the owned preview on `127.0.0.1:22847` with its existing D1 directory. Health,
   existing-account password sign-in and authenticated Portfolio return 200; the Portfolio
   heading is present without an auth redirect. Final formatting, docs and diff checks pass.
+
+### PR 139 CI animation sampling repair
+
+GitHub Actions [run 38123364973](https://github.com/dexera-hq/dexera/actions/runs/38123364973)
+failed only the desktop waterfall animation assertion: all 50 measurements had the same
+height. Its retained trace shows roughly one second between dispatching the period click and
+resolving the bar for measurement. Sampling after the awaited click could miss the transition.
+
+The test now arms a one-shot capture listener before the real Playwright click and records
+the same 50 animation frames in the browser. The varied-height and reduced-motion assertions
+are unchanged; the recording handles are disposed afterward. No application behavior changes.
+`pnpm typecheck` and `pnpm exec biome check tests/e2e/portfolio-waterfall.spec.ts` pass.
+`CI=true DEXERA_API_PORT=23846 DEXERA_WEB_PORT=23847 pnpm smoke tests/e2e/portfolio-waterfall.spec.ts --workers=2`
+passes all four desktop/phone cases without retries. Artifacts:
+`.artifacts/e2e-2026-10-11T08-21-44.498Z-95842/`.

@@ -80,18 +80,32 @@ test("P&L waterfall previews, selects, converts units and opens its contributing
   await expect(chart.getByText("+$3.7K", { exact: true })).toBeVisible();
 
   // The original period filter drives the bridge; changing it morphs the existing bars.
-  await page.getByRole("button", { name: "7 days", exact: true }).click();
-  const samples = await chart
-    .locator("rect[data-total]")
-    .first()
-    .evaluate(async (bar) => {
-      const heights: number[] = [];
-      for (let frame = 0; frame < 50; frame++) {
-        await new Promise(requestAnimationFrame);
-        heights.push(bar.getBoundingClientRect().height);
-      }
-      return heights;
-    });
+  const period = page.getByRole("button", { name: "7 days", exact: true });
+  const bar = (await chart.locator("rect[data-total]").first().elementHandle())!;
+  // Start sampling with the click, before a slow runner can miss the transition.
+  const recording = await period.evaluateHandle(
+    (button, bar) => ({
+      samples: new Promise<number[]>((resolve) => {
+        button.addEventListener(
+          "click",
+          async () => {
+            const heights: number[] = [];
+            for (let frame = 0; frame < 50; frame++) {
+              await new Promise(requestAnimationFrame);
+              heights.push(bar.getBoundingClientRect().height);
+            }
+            resolve(heights);
+          },
+          { once: true, capture: true },
+        );
+      }),
+    }),
+    bar,
+  );
+  await period.click();
+  const samples = await recording.evaluate((recording) => recording.samples);
+  await recording.dispose();
+  await bar.dispose();
   if (!isMobile)
     expect(new Set(samples.map((height) => height.toFixed(2))).size).toBeGreaterThan(2);
   else expect(Math.max(...samples.slice(4)) - Math.min(...samples.slice(4))).toBeLessThan(0.01);
