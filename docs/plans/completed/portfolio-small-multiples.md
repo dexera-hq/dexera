@@ -26,8 +26,8 @@ Keep the other Portfolio sections and accounting conventions intact.
 
 Implemented in `asset-performance.tsx`, its CSS module and pure data helpers. The demo loader
 now accepts a catalog of at most 32 fully marked symbols instead of fixing it to three. Its
-chronology, safe integer, fee, equity and provenance checks remain in place. The checked-in
-fixture is unchanged. The initial eight rank by absolute P&L; sorting never replaces the
+chronology, safe integer, fee, equity and provenance checks remain in place. The initial
+implementation kept the fixture unchanged. The initial eight rank by absolute P&L; sorting never replaces the
 selection. The dim state excludes zero-net round trips and keeps faded text readable.
 
 The public preview DOM and documented interaction contract were read. A combined DOM
@@ -71,6 +71,26 @@ the Pro preview was not measured. No gated source was accessed.
   directory. Health, the existing test account's password sign-in and authenticated Portfolio
   return HTTP 200; the Portfolio heading is present with no authentication redirect.
   The app panel open request was queued; browser test screenshots are the visual evidence.
+
+## Eight-asset fixture follow-up
+
+Added BNB, AAVE, AVAX, LINK and UNI at the owner's request, with daily marks across the same
+61 dates and four closed trades each. The original 21 executions and BTC/ETH/SOL marks are
+unchanged. The eight panels now appear by default with positive, negative and recently flat
+results. There are 38 closed trades in all, 26 in the selected 30-day period and nine in seven
+days. The product document records the updated reconciled totals.
+
+- `pnpm check`: passed, including all 51 web unit tests and independent daily reconciliation.
+  Log: `.artifacts/portfolio-eight-assets-check.log`.
+- `DEXERA_API_PORT=23846 DEXERA_WEB_PORT=23847 pnpm smoke tests/e2e/portfolio-assets.spec.ts tests/e2e/portfolio.spec.ts tests/e2e/portfolio-scroll.spec.ts tests/e2e/portfolio-waterfall.spec.ts --workers=2`:
+  all 22 passed, with no skipped or flaky cases. Artifacts:
+  `.artifacts/e2e-2026-10-11T07-40-20.525Z-79865/`.
+  Tests use the existing production application build with the updated public JSON fixture.
+- Inspected the eight-panel dark desktop and light phone screenshots: four and two columns,
+  respectively. The nine-asset override continues to exercise the selection cap, and tests
+  still cover hover, touch, keyboard, scale/sort transitions, empty data and source failures.
+- The running preview returns the eight-asset JSON with HTTP 200. Refreshed its existing
+  in-app browser tab and confirmed Assets 8/8 and all five additional curves.
 
 ## Remaining limits
 

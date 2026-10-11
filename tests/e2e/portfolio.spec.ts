@@ -21,8 +21,8 @@ test("portfolio keeps KPIs static and combines performance metrics with trade an
   const chartMetric = performance.getByRole("tablist", { name: "Chart metric" });
   await expect(chartMetric.getByRole("tab")).toHaveCount(4);
   for (const [metric, chartName, endingValue] of [
-    ["Equity", "Portfolio equity", /Equity \$28,653\.32/],
-    ["Realized", "Portfolio realized p&l", /Realized P&L \$1,564\.85/],
+    ["Equity", "Portfolio equity", /Equity \$30,501\.93/],
+    ["Realized", "Portfolio realized p&l", /Realized P&L \$2,495\.57/],
     ["Unrealized", "Portfolio unrealized p&l", /Unrealized P&L \$1,038\.00/],
     ["Drawdown", "Portfolio drawdown", /Drawdown -?[\d.]+%/],
   ] as const) {
@@ -52,7 +52,7 @@ test("portfolio keeps KPIs static and combines performance metrics with trade an
     /Sep 11.*Realized P&L \$0\.00/,
   );
   await page.getByRole("button", { name: "7 days", exact: true }).click();
-  await expect(metrics.getByText("5 trades · net of fees", { exact: true })).toBeVisible();
+  await expect(metrics.getByText("9 trades · net of fees", { exact: true })).toBeVisible();
   await expect(realized.getByRole("table").getByRole("row")).toHaveCount(9);
   await realized.getByRole("slider").focus();
   await page.keyboard.press("Home");
@@ -76,7 +76,10 @@ test("portfolio keeps KPIs static and combines performance metrics with trade an
   const date = page.getByRole("slider", { name: "Asset performance date" });
   await date.focus();
   await page.keyboard.press("Home");
-  await expect(date).toHaveAttribute("aria-valuetext", "Sep 11. BTC $0.00. ETH $0.00. SOL $0.00");
+  await expect(date).toHaveAttribute(
+    "aria-valuetext",
+    "Sep 11. AAVE $0.00. AVAX $0.00. BNB $0.00. BTC $0.00. ETH $0.00. LINK $0.00. SOL $0.00. UNI $0.00",
+  );
   await page.keyboard.press("End");
   await expect(date).toHaveAttribute("aria-valuetext", /^Oct 11/);
   await page.getByRole("button", { name: "Independent", exact: true }).click();
@@ -167,7 +170,7 @@ test("Performance compares equal periods and explains unavailable history", asyn
   await page.keyboard.press("End");
   await expect(realized.getByRole("slider")).toHaveAttribute(
     "aria-valuetext",
-    /Oct 11.*Previous: Sep 11.*Realized P&L \$1,564\.85.*Previous period \$1,066\.47/,
+    /Oct 11.*Previous: Sep 11.*Realized P&L \$2,495\.57.*Previous period \$1,984\.36/,
   );
   await page.getByRole("button", { name: "7 days", exact: true }).click();
   await realized.getByRole("slider").focus();
@@ -185,7 +188,7 @@ test("Performance compares equal periods and explains unavailable history", asyn
   await page.getByRole("button", { name: "30 days", exact: true }).click();
   await expect(compare).toBeChecked();
   for (const [metric, chartName, value] of [
-    ["Equity", "equity", /Previous period \$25,895\.49/],
+    ["Equity", "equity", /Previous period \$26,813\.38/],
     ["Unrealized", "unrealized p&l", /Previous period -?\$[\d,.]+/],
     ["Drawdown", "drawdown", /Previous period -?[\d.]+%/],
   ] as const) {
@@ -268,13 +271,13 @@ test("portfolio periods, history filters, sorting and trade details agree on des
   await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Open positions" }).getByRole("row")).toHaveCount(4);
   const history = page.getByRole("table", { name: "Closed trades" });
-  await expect(history.getByRole("row")).toHaveCount(12);
+  await expect(history.getByRole("row")).toHaveCount(27);
   const firstChange = await page.getByTestId("period-change").innerText();
   await page
     .getByRole("group", { name: "Performance period" })
     .getByRole("button", { name: "7 days" })
     .click();
-  await expect(history.getByRole("row")).toHaveCount(6);
+  await expect(history.getByRole("row")).toHaveCount(10);
   await expect(page.getByTestId("period-change")).not.toHaveText(firstChange);
   const period = page.getByRole("group", { name: "Performance period" });
   await period.getByRole("button", { name: "7 days" }).focus();
@@ -283,7 +286,7 @@ test("portfolio periods, history filters, sorting and trade details agree on des
     "aria-pressed",
     "true",
   );
-  await expect(history.getByRole("row")).toHaveCount(19);
+  await expect(history.getByRole("row")).toHaveCount(39);
   await page
     .getByRole("tablist", { name: "Chart metric" })
     .getByRole("tab", { name: "Drawdown" })
@@ -311,7 +314,7 @@ test("portfolio periods, history filters, sorting and trade details agree on des
   await page.getByRole("searchbox", { name: "Search trades" }).fill("unknown asset");
   await expect(page.getByRole("heading", { name: "No matching trades" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters", exact: true }).first().click();
-  await expect(history.getByRole("row")).toHaveCount(19);
+  await expect(history.getByRole("row")).toHaveCount(39);
   await history.getByRole("button", { name: /^Sort by Net result/ }).click();
   await expect(history.getByRole("columnheader", { name: /Net result/ })).toHaveAttribute(
     "aria-sort",

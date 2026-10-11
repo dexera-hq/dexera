@@ -6,8 +6,9 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 `/dashboard/portfolio` requires an account and appears beside Terminal in the dashboard.
 It shows a fictional USD perpetual portfolio, fixed at 00:00 UTC on
-October 11, 2026. Its 61 daily observations start on August 12. There are 18 closed trades
-and three open positions. No wallet, DEX or real balances are connected.
+October 11, 2026. Its 61 daily observations start on August 12. There are 38 closed trades
+across BTC, ETH, SOL, BNB, AAVE, AVAX, LINK and UNI, and three open positions.
+No wallet, DEX or real balances are connected.
 
 The period selects 7 days, 30 days or all history. It changes performance, drawdown, realized
 P&L, closed-trade statistics and history together. Current portfolio value, open positions
@@ -124,9 +125,9 @@ funding, stops, liquidation and intraday excursion metrics are not inferred from
 - Wins have positive net P&L, losses negative net P&L. Flat trades stay in the win-rate
   denominator and neither average. Empty statistics say Not available, No wins or No losses.
 
-Ending equity is $28,653.32 = $27,615.32 cash + $1,038.00 unrealized P&L. All-time net closed
-P&L is $2,631.32 and open entry fees are $16.00. Over 30 days, realized P&L is $1,564.85 across
-11 closed trades and equity changes by $2,757.83.
+Ending equity is $30,501.93 = $29,463.93 cash + $1,038.00 unrealized P&L. All-time net closed
+P&L is $4,479.93 and open entry fees are $16.00. Over 30 days, realized P&L is $2,495.57 across
+26 closed trades and equity changes by $3,688.55.
 
 ## Boundaries and failure states
 
@@ -136,8 +137,10 @@ contains presentation-only projections. Runtime validation checks version, prove
 chronology, bounded amounts, duplicate IDs, complete marks and positive equity. The catalog
 accepts up to 32 uppercase alphanumeric symbols (1–12 characters), with the exact same keys and
 positive bounded marks on every day. Every trade must refer to that catalog. The checked-in
-fixture still contains only BTC, ETH and SOL; eight is a display cap, not fabricated holdings. The asset
-load is cancellable, with a 10-second deadline and 100 KB limit. Failure offers Retry loading;
+fixture includes eight assets so the full small-multiples grid appears by default. Each of the
+five added assets has four closed trades with matching daily marks and 0.05% fees per side.
+Their mixed results include UNI with no closes in the last seven days, exercising flat-trend
+dimming. The asset load is cancellable, with a 10-second deadline and 100 KB limit. Failure offers Retry loading;
 an empty source offers Reload portfolio. Tests intercept the asset, without product debug controls.
 
 This interface demonstration introduces no authoritative portfolio service or market provider.

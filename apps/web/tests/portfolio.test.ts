@@ -93,7 +93,7 @@ test("every demo observation reconciles executions, paid fees, cash and marked p
 test("periods share one end value, use exclusive opening boundaries, and compute peak drawdown", () => {
   const data = fixture();
   const all = portfolioView(data, "all")!;
-  assert.equal(all.closed.length, 18);
+  assert.equal(all.closed.length, 38);
   assert.equal(all.positions.length, 3);
   assert.ok(all.maxDrawdownPct < 0);
   assert.equal(portfolioView(small, "all")!.maxDrawdownPct, -0.1);
@@ -167,7 +167,7 @@ test("search, side and net outcome filters compose without changing portfolio to
   assert.ok(found.every((t) => t.asset === "BTC" && t.side === "short" && netPnl(t) < 0));
   assert.equal(filterTrades(closed, "no such asset", "all", "all").length, 0);
   assert.equal(filterTrades(closed, "demo-001", "all", "all")[0]!.id, "DEMO-001");
-  assert.equal(filterTrades(closed, "", "all", "all").length, 18);
+  assert.equal(filterTrades(closed, "", "all", "all").length, 38);
 });
 
 test("the runtime boundary rejects bad provenance, duplicate records, invalid dates, unsafe amounts and gaps", () => {

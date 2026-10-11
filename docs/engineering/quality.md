@@ -71,7 +71,11 @@ readings, horizontal touch scrubbing and vertical page scrolling. Frame samples 
 and sort animation with normal motion, and immediate changes with reduced motion. The existing
 source failure/retry, drawer, Performance and bottom-of-page regression cases continue to pass.
 Screenshots cover three and eight panels, both themes and responsive containment at 320–1440px.
-The fixture remains unchanged; new catalog validation requires bounded, complete daily marks.
+Catalog validation requires bounded, complete daily marks. The subsequent eight-asset fixture
+adds BNB, AAVE, AVAX, LINK and UNI with 20 closed trades; `pnpm check` and the same 22 browser
+cases pass with all eight panels displayed by default. Expected totals, trade counts and
+comparison values match the expanded source. The ninth-asset case still verifies the cap and
+selection persistence. Dark desktop and light phone screenshots cover the expanded fixture.
 
 This is evidence for an interface over fictional records. Real portfolio accounting, imports,
 deduplication, owner isolation and live-source freshness remain unimplemented. No API contract

@@ -17,11 +17,14 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
   await panel.scrollIntoViewIfNeeded();
   const slider = panel.getByRole("slider", { name: "Asset performance date" });
   const cards = panel.getByRole("listitem");
-  await expect(cards).toHaveCount(3);
-  await expect(panel.getByRole("button", { name: "Choose assets, 3 of 8" })).toBeVisible();
+  await expect(cards).toHaveCount(8);
+  await expect(panel.getByRole("button", { name: "Choose assets, 8 of 8" })).toBeVisible();
   await slider.focus();
   await page.keyboard.press("Home");
-  await expect(slider).toHaveAttribute("aria-valuetext", "Sep 11. BTC $0.00. ETH $0.00. SOL $0.00");
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    "Sep 11. AAVE $0.00. AVAX $0.00. BNB $0.00. BTC $0.00. ETH $0.00. LINK $0.00. SOL $0.00. UNI $0.00",
+  );
   await page.keyboard.press("PageUp");
   await expect(slider).toHaveAttribute("aria-valuetext", /^Sep 18/);
   await expect(panel.getByRole("status")).toContainText("Total");
@@ -96,7 +99,7 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
     .getByRole("button", { name: "Name", exact: true })
     .click();
   const positions = await cards
-    .filter({ has: page.getByRole("heading", { name: "ETH", exact: true }) })
+    .filter({ has: page.getByRole("heading", { name: "AAVE", exact: true }) })
     .evaluate(async (card) => {
       const frames: number[] = [];
       for (let i = 0; i < 45; i++) {
@@ -108,7 +111,16 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
   if (isMobile)
     expect(Math.max(...positions.slice(4)) - Math.min(...positions.slice(4))).toBeLessThan(0.01);
   else expect(new Set(positions.map((left) => left.toFixed(2))).size).toBeGreaterThan(2);
-  await expect(cards.getByRole("heading", { level: 3 })).toHaveText(["BTC", "ETH", "SOL"]);
+  await expect(cards.getByRole("heading", { level: 3 })).toHaveText([
+    "AAVE",
+    "AVAX",
+    "BNB",
+    "BTC",
+    "ETH",
+    "LINK",
+    "SOL",
+    "UNI",
+  ]);
   await panel.getByRole("button", { name: "7d P&L", exact: true }).click();
   await expect(panel.getByRole("status")).toHaveText("Sorted by 7d P&L.");
   for (const period of ["7 days", "All time", "30 days"])
@@ -150,7 +162,7 @@ test("asset selection enforces eight, preserves selection across periods and han
   isMobile,
 }, testInfo) => {
   const data = structuredClone(fixture);
-  const extra = ["ADA", "AVAX", "DOT", "LINK", "XRP", "VERYLONGCOIN"];
+  const extra = ["VERYLONGCOIN"];
   for (const [i, point] of data.points.entries())
     for (const asset of extra) point.prices[asset] = 10_000 + i * 100;
   for (const [i, asset] of extra.entries())
@@ -158,7 +170,7 @@ test("asset selection enforces eight, preserves selection across periods and han
       id: `DEMO-${String(90 + i).padStart(3, "0")}`,
       asset,
       side: i === 0 ? "short" : "long",
-      quantityMicros: 1_000_000,
+      quantityMicros: 100_000_000,
       entryDate: data.points[31].date,
       entryPriceCents: data.points[31].prices[asset],
       entryFeeCents: 1,
@@ -190,8 +202,10 @@ test("asset selection enforces eight, preserves selection across periods and han
   await expect(cards.getByRole("heading", { name: "BTC", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "30 days", exact: true }).click();
   await panel.getByRole("button", { name: "Name", exact: true }).click();
-  const negative = cards.filter({ has: page.getByRole("heading", { name: "ADA", exact: true }) });
-  await expect(negative).toContainText("-$28.02");
+  const negative = cards.filter({
+    has: page.getByRole("heading", { name: "VERYLONGCOIN", exact: true }),
+  });
+  await expect(negative).toContainText("-$2,800.02");
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1100 });
     await expect.poll(() => fitsViewport(page)).toBe(true);

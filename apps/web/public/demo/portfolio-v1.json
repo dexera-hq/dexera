@@ -9,7 +9,12 @@
       "prices": {
         "BTC": 6000000,
         "ETH": 240000,
-        "SOL": 13200
+        "SOL": 13200,
+        "BNB": 53000,
+        "AAVE": 12500,
+        "AVAX": 2400,
+        "LINK": 1080,
+        "UNI": 580
       }
     },
     {
@@ -17,7 +22,12 @@
       "prices": {
         "BTC": 6024000,
         "ETH": 242200,
-        "SOL": 13340
+        "SOL": 13340,
+        "BNB": 53240,
+        "AAVE": 12680,
+        "AVAX": 2440,
+        "LINK": 1092,
+        "UNI": 592
       }
     },
     {
@@ -25,7 +35,12 @@
       "prices": {
         "BTC": 6048000,
         "ETH": 244400,
-        "SOL": 13480
+        "SOL": 13480,
+        "BNB": 53480,
+        "AAVE": 12860,
+        "AVAX": 2480,
+        "LINK": 1104,
+        "UNI": 604
       }
     },
     {
@@ -33,7 +48,12 @@
       "prices": {
         "BTC": 6072000,
         "ETH": 246600,
-        "SOL": 13620
+        "SOL": 13620,
+        "BNB": 53720,
+        "AAVE": 13040,
+        "AVAX": 2520,
+        "LINK": 1116,
+        "UNI": 616
       }
     },
     {
@@ -41,7 +61,12 @@
       "prices": {
         "BTC": 6096000,
         "ETH": 248800,
-        "SOL": 13760
+        "SOL": 13760,
+        "BNB": 53960,
+        "AAVE": 13220,
+        "AVAX": 2560,
+        "LINK": 1128,
+        "UNI": 628
       }
     },
     {
@@ -49,7 +74,12 @@
       "prices": {
         "BTC": 6120000,
         "ETH": 251000,
-        "SOL": 13900
+        "SOL": 13900,
+        "BNB": 54200,
+        "AAVE": 13400,
+        "AVAX": 2600,
+        "LINK": 1140,
+        "UNI": 640
       }
     },
     {
@@ -57,7 +87,12 @@
       "prices": {
         "BTC": 6112000,
         "ETH": 250000,
-        "SOL": 13820
+        "SOL": 13820,
+        "BNB": 54060,
+        "AAVE": 13300,
+        "AVAX": 2580,
+        "LINK": 1132,
+        "UNI": 634
       }
     },
     {
@@ -65,7 +100,12 @@
       "prices": {
         "BTC": 6104000,
         "ETH": 249000,
-        "SOL": 13740
+        "SOL": 13740,
+        "BNB": 53920,
+        "AAVE": 13200,
+        "AVAX": 2560,
+        "LINK": 1124,
+        "UNI": 628
       }
     },
     {
@@ -73,7 +113,12 @@
       "prices": {
         "BTC": 6096000,
         "ETH": 248000,
-        "SOL": 13660
+        "SOL": 13660,
+        "BNB": 53780,
+        "AAVE": 13100,
+        "AVAX": 2540,
+        "LINK": 1116,
+        "UNI": 622
       }
     },
     {
@@ -81,7 +126,12 @@
       "prices": {
         "BTC": 6088000,
         "ETH": 247000,
-        "SOL": 13580
+        "SOL": 13580,
+        "BNB": 53640,
+        "AAVE": 13000,
+        "AVAX": 2520,
+        "LINK": 1108,
+        "UNI": 616
       }
     },
     {
@@ -89,7 +139,12 @@
       "prices": {
         "BTC": 6080000,
         "ETH": 246000,
-        "SOL": 13500
+        "SOL": 13500,
+        "BNB": 53500,
+        "AAVE": 12900,
+        "AVAX": 2500,
+        "LINK": 1100,
+        "UNI": 610
       }
     },
     {
@@ -97,7 +152,12 @@
       "prices": {
         "BTC": 6138000,
         "ETH": 250600,
-        "SOL": 13840
+        "SOL": 13840,
+        "BNB": 53960,
+        "AAVE": 13220,
+        "AVAX": 2580,
+        "LINK": 1124,
+        "UNI": 628
       }
     },
     {
@@ -105,7 +165,12 @@
       "prices": {
         "BTC": 6196000,
         "ETH": 255200,
-        "SOL": 14180
+        "SOL": 14180,
+        "BNB": 54420,
+        "AAVE": 13540,
+        "AVAX": 2660,
+        "LINK": 1148,
+        "UNI": 646
       }
     },
     {
@@ -113,7 +178,12 @@
       "prices": {
         "BTC": 6254000,
         "ETH": 259800,
-        "SOL": 14520
+        "SOL": 14520,
+        "BNB": 54880,
+        "AAVE": 13860,
+        "AVAX": 2740,
+        "LINK": 1172,
+        "UNI": 664
       }
     },
     {
@@ -121,7 +191,12 @@
       "prices": {
         "BTC": 6312000,
         "ETH": 264400,
-        "SOL": 14860
+        "SOL": 14860,
+        "BNB": 55340,
+        "AAVE": 14180,
+        "AVAX": 2820,
+        "LINK": 1196,
+        "UNI": 682
       }
     },
     {
@@ -129,7 +204,12 @@
       "prices": {
         "BTC": 6370000,
         "ETH": 269000,
-        "SOL": 15200
+        "SOL": 15200,
+        "BNB": 55800,
+        "AAVE": 14500,
+        "AVAX": 2900,
+        "LINK": 1220,
+        "UNI": 700
       }
     },
     {
@@ -137,7 +217,12 @@
       "prices": {
         "BTC": 6336000,
         "ETH": 267200,
-        "SOL": 15000
+        "SOL": 15000,
+        "BNB": 55940,
+        "AAVE": 14440,
+        "AVAX": 2860,
+        "LINK": 1232,
+        "UNI": 694
       }
     },
     {
@@ -145,7 +230,12 @@
       "prices": {
         "BTC": 6302000,
         "ETH": 265400,
-        "SOL": 14800
+        "SOL": 14800,
+        "BNB": 56080,
+        "AAVE": 14380,
+        "AVAX": 2820,
+        "LINK": 1244,
+        "UNI": 688
       }
     },
     {
@@ -153,7 +243,12 @@
       "prices": {
         "BTC": 6268000,
         "ETH": 263600,
-        "SOL": 14600
+        "SOL": 14600,
+        "BNB": 56220,
+        "AAVE": 14320,
+        "AVAX": 2780,
+        "LINK": 1256,
+        "UNI": 682
       }
     },
     {
@@ -161,7 +256,12 @@
       "prices": {
         "BTC": 6234000,
         "ETH": 261800,
-        "SOL": 14400
+        "SOL": 14400,
+        "BNB": 56360,
+        "AAVE": 14260,
+        "AVAX": 2740,
+        "LINK": 1268,
+        "UNI": 676
       }
     },
     {
@@ -169,7 +269,12 @@
       "prices": {
         "BTC": 6200000,
         "ETH": 260000,
-        "SOL": 14200
+        "SOL": 14200,
+        "BNB": 56500,
+        "AAVE": 14200,
+        "AVAX": 2700,
+        "LINK": 1280,
+        "UNI": 670
       }
     },
     {
@@ -177,7 +282,12 @@
       "prices": {
         "BTC": 6256000,
         "ETH": 262800,
-        "SOL": 14520
+        "SOL": 14520,
+        "BNB": 56200,
+        "AAVE": 14460,
+        "AVAX": 2760,
+        "LINK": 1262,
+        "UNI": 682
       }
     },
     {
@@ -185,7 +295,12 @@
       "prices": {
         "BTC": 6312000,
         "ETH": 265600,
-        "SOL": 14840
+        "SOL": 14840,
+        "BNB": 55900,
+        "AAVE": 14720,
+        "AVAX": 2820,
+        "LINK": 1244,
+        "UNI": 694
       }
     },
     {
@@ -193,7 +308,12 @@
       "prices": {
         "BTC": 6368000,
         "ETH": 268400,
-        "SOL": 15160
+        "SOL": 15160,
+        "BNB": 55600,
+        "AAVE": 14980,
+        "AVAX": 2880,
+        "LINK": 1226,
+        "UNI": 706
       }
     },
     {
@@ -201,7 +321,12 @@
       "prices": {
         "BTC": 6424000,
         "ETH": 271200,
-        "SOL": 15480
+        "SOL": 15480,
+        "BNB": 55300,
+        "AAVE": 15240,
+        "AVAX": 2940,
+        "LINK": 1208,
+        "UNI": 718
       }
     },
     {
@@ -209,7 +334,12 @@
       "prices": {
         "BTC": 6480000,
         "ETH": 274000,
-        "SOL": 15800
+        "SOL": 15800,
+        "BNB": 55000,
+        "AAVE": 15500,
+        "AVAX": 3000,
+        "LINK": 1190,
+        "UNI": 730
       }
     },
     {
@@ -217,7 +347,12 @@
       "prices": {
         "BTC": 6446000,
         "ETH": 271800,
-        "SOL": 15620
+        "SOL": 15620,
+        "BNB": 55360,
+        "AAVE": 15360,
+        "AVAX": 2960,
+        "LINK": 1202,
+        "UNI": 722
       }
     },
     {
@@ -225,7 +360,12 @@
       "prices": {
         "BTC": 6412000,
         "ETH": 269600,
-        "SOL": 15440
+        "SOL": 15440,
+        "BNB": 55720,
+        "AAVE": 15220,
+        "AVAX": 2920,
+        "LINK": 1214,
+        "UNI": 714
       }
     },
     {
@@ -233,7 +373,12 @@
       "prices": {
         "BTC": 6378000,
         "ETH": 267400,
-        "SOL": 15260
+        "SOL": 15260,
+        "BNB": 56080,
+        "AAVE": 15080,
+        "AVAX": 2880,
+        "LINK": 1226,
+        "UNI": 706
       }
     },
     {
@@ -241,7 +386,12 @@
       "prices": {
         "BTC": 6344000,
         "ETH": 265200,
-        "SOL": 15080
+        "SOL": 15080,
+        "BNB": 56440,
+        "AAVE": 14940,
+        "AVAX": 2840,
+        "LINK": 1238,
+        "UNI": 698
       }
     },
     {
@@ -249,7 +399,12 @@
       "prices": {
         "BTC": 6310000,
         "ETH": 263000,
-        "SOL": 14900
+        "SOL": 14900,
+        "BNB": 56800,
+        "AAVE": 14800,
+        "AVAX": 2800,
+        "LINK": 1250,
+        "UNI": 690
       }
     },
     {
@@ -257,7 +412,12 @@
       "prices": {
         "BTC": 6362000,
         "ETH": 267000,
-        "SOL": 15180
+        "SOL": 15180,
+        "BNB": 57080,
+        "AAVE": 15080,
+        "AVAX": 2880,
+        "LINK": 1266,
+        "UNI": 704
       }
     },
     {
@@ -265,7 +425,12 @@
       "prices": {
         "BTC": 6414000,
         "ETH": 271000,
-        "SOL": 15460
+        "SOL": 15460,
+        "BNB": 57360,
+        "AAVE": 15360,
+        "AVAX": 2960,
+        "LINK": 1282,
+        "UNI": 718
       }
     },
     {
@@ -273,7 +438,12 @@
       "prices": {
         "BTC": 6466000,
         "ETH": 275000,
-        "SOL": 15740
+        "SOL": 15740,
+        "BNB": 57640,
+        "AAVE": 15640,
+        "AVAX": 3040,
+        "LINK": 1298,
+        "UNI": 732
       }
     },
     {
@@ -281,7 +451,12 @@
       "prices": {
         "BTC": 6518000,
         "ETH": 279000,
-        "SOL": 16020
+        "SOL": 16020,
+        "BNB": 57920,
+        "AAVE": 15920,
+        "AVAX": 3120,
+        "LINK": 1314,
+        "UNI": 746
       }
     },
     {
@@ -289,7 +464,12 @@
       "prices": {
         "BTC": 6570000,
         "ETH": 283000,
-        "SOL": 16300
+        "SOL": 16300,
+        "BNB": 58200,
+        "AAVE": 16200,
+        "AVAX": 3200,
+        "LINK": 1330,
+        "UNI": 760
       }
     },
     {
@@ -297,7 +477,12 @@
       "prices": {
         "BTC": 6544000,
         "ETH": 281800,
-        "SOL": 16160
+        "SOL": 16160,
+        "BNB": 58060,
+        "AAVE": 16120,
+        "AVAX": 3180,
+        "LINK": 1320,
+        "UNI": 752
       }
     },
     {
@@ -305,7 +490,12 @@
       "prices": {
         "BTC": 6518000,
         "ETH": 280600,
-        "SOL": 16020
+        "SOL": 16020,
+        "BNB": 57920,
+        "AAVE": 16040,
+        "AVAX": 3160,
+        "LINK": 1310,
+        "UNI": 744
       }
     },
     {
@@ -313,7 +503,12 @@
       "prices": {
         "BTC": 6492000,
         "ETH": 279400,
-        "SOL": 15880
+        "SOL": 15880,
+        "BNB": 57780,
+        "AAVE": 15960,
+        "AVAX": 3140,
+        "LINK": 1300,
+        "UNI": 736
       }
     },
     {
@@ -321,7 +516,12 @@
       "prices": {
         "BTC": 6466000,
         "ETH": 278200,
-        "SOL": 15740
+        "SOL": 15740,
+        "BNB": 57640,
+        "AAVE": 15880,
+        "AVAX": 3120,
+        "LINK": 1290,
+        "UNI": 728
       }
     },
     {
@@ -329,7 +529,12 @@
       "prices": {
         "BTC": 6440000,
         "ETH": 277000,
-        "SOL": 15600
+        "SOL": 15600,
+        "BNB": 57500,
+        "AAVE": 15800,
+        "AVAX": 3100,
+        "LINK": 1280,
+        "UNI": 720
       }
     },
     {
@@ -337,7 +542,12 @@
       "prices": {
         "BTC": 6476000,
         "ETH": 279800,
-        "SOL": 15900
+        "SOL": 15900,
+        "BNB": 57800,
+        "AAVE": 16060,
+        "AVAX": 3180,
+        "LINK": 1302,
+        "UNI": 734
       }
     },
     {
@@ -345,7 +555,12 @@
       "prices": {
         "BTC": 6512000,
         "ETH": 282600,
-        "SOL": 16200
+        "SOL": 16200,
+        "BNB": 58100,
+        "AAVE": 16320,
+        "AVAX": 3260,
+        "LINK": 1324,
+        "UNI": 748
       }
     },
     {
@@ -353,7 +568,12 @@
       "prices": {
         "BTC": 6548000,
         "ETH": 285400,
-        "SOL": 16500
+        "SOL": 16500,
+        "BNB": 58400,
+        "AAVE": 16580,
+        "AVAX": 3340,
+        "LINK": 1346,
+        "UNI": 762
       }
     },
     {
@@ -361,7 +581,12 @@
       "prices": {
         "BTC": 6584000,
         "ETH": 288200,
-        "SOL": 16800
+        "SOL": 16800,
+        "BNB": 58700,
+        "AAVE": 16840,
+        "AVAX": 3420,
+        "LINK": 1368,
+        "UNI": 776
       }
     },
     {
@@ -369,7 +594,12 @@
       "prices": {
         "BTC": 6620000,
         "ETH": 291000,
-        "SOL": 17100
+        "SOL": 17100,
+        "BNB": 59000,
+        "AAVE": 17100,
+        "AVAX": 3500,
+        "LINK": 1390,
+        "UNI": 790
       }
     },
     {
@@ -377,7 +607,12 @@
       "prices": {
         "BTC": 6596000,
         "ETH": 288800,
-        "SOL": 16980
+        "SOL": 16980,
+        "BNB": 58760,
+        "AAVE": 16980,
+        "AVAX": 3440,
+        "LINK": 1376,
+        "UNI": 782
       }
     },
     {
@@ -385,7 +620,12 @@
       "prices": {
         "BTC": 6572000,
         "ETH": 286600,
-        "SOL": 16860
+        "SOL": 16860,
+        "BNB": 58520,
+        "AAVE": 16860,
+        "AVAX": 3380,
+        "LINK": 1362,
+        "UNI": 774
       }
     },
     {
@@ -393,7 +633,12 @@
       "prices": {
         "BTC": 6548000,
         "ETH": 284400,
-        "SOL": 16740
+        "SOL": 16740,
+        "BNB": 58280,
+        "AAVE": 16740,
+        "AVAX": 3320,
+        "LINK": 1348,
+        "UNI": 766
       }
     },
     {
@@ -401,7 +646,12 @@
       "prices": {
         "BTC": 6524000,
         "ETH": 282200,
-        "SOL": 16620
+        "SOL": 16620,
+        "BNB": 58040,
+        "AAVE": 16620,
+        "AVAX": 3260,
+        "LINK": 1334,
+        "UNI": 758
       }
     },
     {
@@ -409,7 +659,12 @@
       "prices": {
         "BTC": 6500000,
         "ETH": 280000,
-        "SOL": 16500
+        "SOL": 16500,
+        "BNB": 57800,
+        "AAVE": 16500,
+        "AVAX": 3200,
+        "LINK": 1320,
+        "UNI": 750
       }
     },
     {
@@ -417,7 +672,12 @@
       "prices": {
         "BTC": 6548000,
         "ETH": 283400,
-        "SOL": 16820
+        "SOL": 16820,
+        "BNB": 58240,
+        "AAVE": 16780,
+        "AVAX": 3280,
+        "LINK": 1340,
+        "UNI": 762
       }
     },
     {
@@ -425,7 +685,12 @@
       "prices": {
         "BTC": 6596000,
         "ETH": 286800,
-        "SOL": 17140
+        "SOL": 17140,
+        "BNB": 58680,
+        "AAVE": 17060,
+        "AVAX": 3360,
+        "LINK": 1360,
+        "UNI": 774
       }
     },
     {
@@ -433,7 +698,12 @@
       "prices": {
         "BTC": 6644000,
         "ETH": 290200,
-        "SOL": 17460
+        "SOL": 17460,
+        "BNB": 59120,
+        "AAVE": 17340,
+        "AVAX": 3440,
+        "LINK": 1380,
+        "UNI": 786
       }
     },
     {
@@ -441,7 +711,12 @@
       "prices": {
         "BTC": 6692000,
         "ETH": 293600,
-        "SOL": 17780
+        "SOL": 17780,
+        "BNB": 59560,
+        "AAVE": 17620,
+        "AVAX": 3520,
+        "LINK": 1400,
+        "UNI": 798
       }
     },
     {
@@ -449,7 +724,12 @@
       "prices": {
         "BTC": 6740000,
         "ETH": 297000,
-        "SOL": 18100
+        "SOL": 18100,
+        "BNB": 60000,
+        "AAVE": 17900,
+        "AVAX": 3600,
+        "LINK": 1420,
+        "UNI": 810
       }
     },
     {
@@ -457,7 +737,12 @@
       "prices": {
         "BTC": 6768000,
         "ETH": 299200,
-        "SOL": 17960
+        "SOL": 17960,
+        "BNB": 60200,
+        "AAVE": 18040,
+        "AVAX": 3560,
+        "LINK": 1428,
+        "UNI": 804
       }
     },
     {
@@ -465,7 +750,12 @@
       "prices": {
         "BTC": 6796000,
         "ETH": 301400,
-        "SOL": 17820
+        "SOL": 17820,
+        "BNB": 60400,
+        "AAVE": 18180,
+        "AVAX": 3520,
+        "LINK": 1436,
+        "UNI": 798
       }
     },
     {
@@ -473,7 +763,12 @@
       "prices": {
         "BTC": 6824000,
         "ETH": 303600,
-        "SOL": 17680
+        "SOL": 17680,
+        "BNB": 60600,
+        "AAVE": 18320,
+        "AVAX": 3480,
+        "LINK": 1444,
+        "UNI": 792
       }
     },
     {
@@ -481,7 +776,12 @@
       "prices": {
         "BTC": 6852000,
         "ETH": 305800,
-        "SOL": 17540
+        "SOL": 17540,
+        "BNB": 60800,
+        "AAVE": 18460,
+        "AVAX": 3440,
+        "LINK": 1452,
+        "UNI": 786
       }
     },
     {
@@ -489,7 +789,12 @@
       "prices": {
         "BTC": 6880000,
         "ETH": 308000,
-        "SOL": 17400
+        "SOL": 17400,
+        "BNB": 61000,
+        "AAVE": 18600,
+        "AVAX": 3400,
+        "LINK": 1460,
+        "UNI": 780
       }
     }
   ],
@@ -796,6 +1101,306 @@
       "entryFeeCents": 356,
       "note": "",
       "exit": null
+    },
+    {
+      "id": "DEMO-022",
+      "asset": "BNB",
+      "side": "long",
+      "quantityMicros": 12000000,
+      "entryDate": "2026-08-18",
+      "entryPriceCents": 54060,
+      "entryFeeCents": 324,
+      "note": "",
+      "exit": {
+        "date": "2026-08-25",
+        "priceCents": 54880,
+        "feeCents": 329
+      }
+    },
+    {
+      "id": "DEMO-023",
+      "asset": "BNB",
+      "side": "long",
+      "quantityMicros": 15000000,
+      "entryDate": "2026-09-12",
+      "entryPriceCents": 57080,
+      "entryFeeCents": 428,
+      "note": "",
+      "exit": {
+        "date": "2026-09-17",
+        "priceCents": 58060,
+        "feeCents": 435
+      }
+    },
+    {
+      "id": "DEMO-024",
+      "asset": "BNB",
+      "side": "short",
+      "quantityMicros": 12000000,
+      "entryDate": "2026-09-21",
+      "entryPriceCents": 57500,
+      "entryFeeCents": 345,
+      "note": "",
+      "exit": {
+        "date": "2026-09-27",
+        "priceCents": 58760,
+        "feeCents": 353
+      }
+    },
+    {
+      "id": "DEMO-025",
+      "asset": "BNB",
+      "side": "long",
+      "quantityMicros": 10000000,
+      "entryDate": "2026-10-02",
+      "entryPriceCents": 58240,
+      "entryFeeCents": 291,
+      "note": "",
+      "exit": {
+        "date": "2026-10-10",
+        "priceCents": 60800,
+        "feeCents": 304
+      }
+    },
+    {
+      "id": "DEMO-026",
+      "asset": "AAVE",
+      "side": "long",
+      "quantityMicros": 30000000,
+      "entryDate": "2026-08-22",
+      "entryPriceCents": 12900,
+      "entryFeeCents": 194,
+      "note": "",
+      "exit": {
+        "date": "2026-08-30",
+        "priceCents": 14320,
+        "feeCents": 215
+      }
+    },
+    {
+      "id": "DEMO-027",
+      "asset": "AAVE",
+      "side": "long",
+      "quantityMicros": 35000000,
+      "entryDate": "2026-09-13",
+      "entryPriceCents": 15360,
+      "entryFeeCents": 269,
+      "note": "",
+      "exit": {
+        "date": "2026-09-19",
+        "priceCents": 15960,
+        "feeCents": 279
+      }
+    },
+    {
+      "id": "DEMO-028",
+      "asset": "AAVE",
+      "side": "long",
+      "quantityMicros": 30000000,
+      "entryDate": "2026-09-23",
+      "entryPriceCents": 16320,
+      "entryFeeCents": 245,
+      "note": "",
+      "exit": {
+        "date": "2026-09-30",
+        "priceCents": 16620,
+        "feeCents": 249
+      }
+    },
+    {
+      "id": "DEMO-029",
+      "asset": "AAVE",
+      "side": "long",
+      "quantityMicros": 25000000,
+      "entryDate": "2026-10-04",
+      "entryPriceCents": 17340,
+      "entryFeeCents": 217,
+      "note": "",
+      "exit": {
+        "date": "2026-10-09",
+        "priceCents": 18320,
+        "feeCents": 229
+      }
+    },
+    {
+      "id": "DEMO-030",
+      "asset": "AVAX",
+      "side": "long",
+      "quantityMicros": 75000000,
+      "entryDate": "2026-08-20",
+      "entryPriceCents": 2540,
+      "entryFeeCents": 95,
+      "note": "",
+      "exit": {
+        "date": "2026-08-27",
+        "priceCents": 2900,
+        "feeCents": 109
+      }
+    },
+    {
+      "id": "DEMO-031",
+      "asset": "AVAX",
+      "side": "long",
+      "quantityMicros": 100000000,
+      "entryDate": "2026-09-12",
+      "entryPriceCents": 2880,
+      "entryFeeCents": 144,
+      "note": "",
+      "exit": {
+        "date": "2026-09-16",
+        "priceCents": 3200,
+        "feeCents": 160
+      }
+    },
+    {
+      "id": "DEMO-032",
+      "asset": "AVAX",
+      "side": "short",
+      "quantityMicros": 100000000,
+      "entryDate": "2026-09-20",
+      "entryPriceCents": 3120,
+      "entryFeeCents": 156,
+      "note": "",
+      "exit": {
+        "date": "2026-09-25",
+        "priceCents": 3420,
+        "feeCents": 171
+      }
+    },
+    {
+      "id": "DEMO-033",
+      "asset": "AVAX",
+      "side": "long",
+      "quantityMicros": 90000000,
+      "entryDate": "2026-10-01",
+      "entryPriceCents": 3200,
+      "entryFeeCents": 144,
+      "note": "",
+      "exit": {
+        "date": "2026-10-05",
+        "priceCents": 3520,
+        "feeCents": 158
+      }
+    },
+    {
+      "id": "DEMO-034",
+      "asset": "LINK",
+      "side": "long",
+      "quantityMicros": 100000000,
+      "entryDate": "2026-08-24",
+      "entryPriceCents": 1148,
+      "entryFeeCents": 57,
+      "note": "",
+      "exit": {
+        "date": "2026-09-02",
+        "priceCents": 1262,
+        "feeCents": 63
+      }
+    },
+    {
+      "id": "DEMO-035",
+      "asset": "LINK",
+      "side": "long",
+      "quantityMicros": 100000000,
+      "entryDate": "2026-09-14",
+      "entryPriceCents": 1298,
+      "entryFeeCents": 65,
+      "note": "",
+      "exit": {
+        "date": "2026-09-20",
+        "priceCents": 1290,
+        "feeCents": 65
+      }
+    },
+    {
+      "id": "DEMO-036",
+      "asset": "LINK",
+      "side": "short",
+      "quantityMicros": 100000000,
+      "entryDate": "2026-09-22",
+      "entryPriceCents": 1302,
+      "entryFeeCents": 65,
+      "note": "",
+      "exit": {
+        "date": "2026-09-29",
+        "priceCents": 1348,
+        "feeCents": 67
+      }
+    },
+    {
+      "id": "DEMO-037",
+      "asset": "LINK",
+      "side": "short",
+      "quantityMicros": 100000000,
+      "entryDate": "2026-10-05",
+      "entryPriceCents": 1400,
+      "entryFeeCents": 70,
+      "note": "",
+      "exit": {
+        "date": "2026-10-11",
+        "priceCents": 1460,
+        "feeCents": 73
+      }
+    },
+    {
+      "id": "DEMO-038",
+      "asset": "UNI",
+      "side": "long",
+      "quantityMicros": 100000000,
+      "entryDate": "2026-08-17",
+      "entryPriceCents": 640,
+      "entryFeeCents": 32,
+      "note": "",
+      "exit": {
+        "date": "2026-08-25",
+        "priceCents": 664,
+        "feeCents": 33
+      }
+    },
+    {
+      "id": "DEMO-039",
+      "asset": "UNI",
+      "side": "long",
+      "quantityMicros": 100000000,
+      "entryDate": "2026-09-13",
+      "entryPriceCents": 718,
+      "entryFeeCents": 36,
+      "note": "",
+      "exit": {
+        "date": "2026-09-18",
+        "priceCents": 744,
+        "feeCents": 37
+      }
+    },
+    {
+      "id": "DEMO-040",
+      "asset": "UNI",
+      "side": "short",
+      "quantityMicros": 100000000,
+      "entryDate": "2026-09-19",
+      "entryPriceCents": 736,
+      "entryFeeCents": 37,
+      "note": "",
+      "exit": {
+        "date": "2026-09-24",
+        "priceCents": 762,
+        "feeCents": 38
+      }
+    },
+    {
+      "id": "DEMO-041",
+      "asset": "UNI",
+      "side": "long",
+      "quantityMicros": 100000000,
+      "entryDate": "2026-09-27",
+      "entryPriceCents": 782,
+      "entryFeeCents": 39,
+      "note": "",
+      "exit": {
+        "date": "2026-10-03",
+        "priceCents": 774,
+        "feeCents": 39
+      }
     }
   ]
 }

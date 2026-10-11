@@ -20,7 +20,7 @@ test("P&L waterfall previews, selects, converts units and opens its contributing
   const fees = movements.getByRole("radio", { name: /^Fees/ });
   await panel.scrollIntoViewIfNeeded();
   await expect(profits).toBeChecked();
-  await expect(profits).toHaveAttribute("aria-label", "Gross profits, +$2,112.00, 8 trades");
+  await expect(profits).toHaveAttribute("aria-label", "Gross profits, +$3,694.00, 16 trades");
   await expect(
     panel.getByRole("region", { name: "Gross profits trades", exact: true }),
   ).toBeVisible();
@@ -59,7 +59,7 @@ test("P&L waterfall previews, selects, converts units and opens its contributing
   await page.keyboard.press("ArrowRight");
   await expect(fees).toBeFocused();
   await expect(fees).toBeChecked();
-  await expect(panel.getByRole("status")).toHaveText("Fees. -$76.75. 11 trades.");
+  await expect(panel.getByRole("status")).toHaveText("Fees. -$128.83. 26 trades.");
   await page.keyboard.press("End");
   await expect(movements.getByRole("radio", { name: /^Net P&L/ })).toBeChecked();
   await page.keyboard.press("ArrowRight");
@@ -69,15 +69,15 @@ test("P&L waterfall previews, selects, converts units and opens its contributing
   await expect(profits).toBeChecked();
   await panel.getByRole("button", { name: "% of equity", exact: true }).click();
   const chart = panel.getByRole("img", { name: /^P&L waterfall/ });
-  await expect(chart.getByText("+8.16%", { exact: true })).toBeVisible();
+  await expect(chart.getByText("+13.78%", { exact: true })).toBeVisible();
   await expect(panel.getByRole("table").getByRole("row", { name: /^Net P&L/ })).toContainText(
-    "+$1,564.85",
+    "+$2,495.57",
   );
   await expect(panel.getByRole("table").getByRole("row", { name: /^Net P&L/ })).toContainText(
-    "6.04%",
+    "9.31%",
   );
   await panel.getByRole("button", { name: "USD", exact: true }).click();
-  await expect(chart.getByText("+$2.1K", { exact: true })).toBeVisible();
+  await expect(chart.getByText("+$3.7K", { exact: true })).toBeVisible();
 
   // The original period filter drives the bridge; changing it morphs the existing bars.
   await page.getByRole("button", { name: "7 days", exact: true }).click();
@@ -95,13 +95,13 @@ test("P&L waterfall previews, selects, converts units and opens its contributing
   if (!isMobile)
     expect(new Set(samples.map((height) => height.toFixed(2))).size).toBeGreaterThan(2);
   else expect(Math.max(...samples.slice(4)) - Math.min(...samples.slice(4))).toBeLessThan(0.01);
-  await expect(profits).toHaveAttribute("aria-label", "Gross profits, +$973.00, 4 trades");
+  await expect(profits).toHaveAttribute("aria-label", "Gross profits, +$1,762.00, 7 trades");
   for (const period of ["All time", "30 days", "7 days", "30 days"]) {
     await page.getByRole("button", { name: period, exact: true }).click();
   }
   await panel.scrollIntoViewIfNeeded();
-  await expect(chart.getByText("+$2.1K", { exact: true })).toBeVisible();
-  await expect(profits).toHaveAttribute("aria-label", "Gross profits, +$2,112.00, 8 trades");
+  await expect(chart.getByText("+$3.7K", { exact: true })).toBeVisible();
+  await expect(profits).toHaveAttribute("aria-label", "Gross profits, +$3,694.00, 16 trades");
 
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
@@ -121,8 +121,8 @@ test("P&L waterfall previews, selects, converts units and opens its contributing
   await page.setViewportSize({ width: isMobile ? 390 : 1440, height: 1100 });
   await panel.scrollIntoViewIfNeeded();
   await panel.getByRole("heading", { name: "P&L breakdown", exact: true }).click();
-  await expect(chart.getByText("-$470.4", { exact: true })).toBeVisible();
-  await expect(chart.getByText("-$76.8", { exact: true })).toBeVisible();
+  await expect(chart.getByText("-$1.1K", { exact: true })).toBeVisible();
+  await expect(chart.getByText("-$128.8", { exact: true })).toBeVisible();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await testInfo.attach("pnl-waterfall-dark", {
     body: await panel.screenshot(),
