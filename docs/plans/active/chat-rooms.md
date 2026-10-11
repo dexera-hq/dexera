@@ -186,6 +186,21 @@ unreleased migrations for two tables. All are fixed as described above.
 | `pnpm check`, `pnpm build`                  | Passed                                                                                                                                                                                                                |
 | `pnpm smoke`                                | 44 passed on desktop and phone, including signing up with an address that has an account, on a fresh local D1                                                                                                         |
 
+## Evidence (2026-10-12, deterministic simulation smoke test)
+
+PR #140's CI run `38161307583` passed the static checks, unit tests and build, but the
+desktop simulation smoke test timed out waiting for spontaneous typing. Two-minute scenes
+can be quiet, so activity within that window is not guaranteed. The smoke test now mentions
+the seeded `mira_k` account, checks live typing, and waits for the reply to this visitor's
+message rather than counting unrelated posts. Background scene generation remains covered
+by the simulation's deterministic Rust tests.
+
+- `pnpm build`: passed.
+- `cargo test -p dexera-api --locked mock::chat::tests`: 7 passed.
+- `pnpm smoke tests/e2e/chat-actions.spec.ts --grep 'simulated people'` with `CI=true` and
+  isolated local ports: 2 passed, desktop and mobile.
+- `pnpm exec biome check tests/e2e/chat-actions.spec.ts`: passed.
+
 ## Remaining risks
 
 - Each open stream still makes one cheap D1 round trip a second, growing with viewers rather
