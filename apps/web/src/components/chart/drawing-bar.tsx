@@ -114,9 +114,8 @@ function DrawingActions({
   };
   const bar = useRef<HTMLDivElement>(null);
   const colors = useChartColors();
-  const name = tool.name.toLowerCase();
   // Each panel's button, by its label: the panel's focus goes back to it as it closes.
-  const panelLabel: Record<Panel, string> = { color: "Color", settings: `${tool.name} settings` };
+  const panelLabel: Record<Panel, string> = { color: "Color", settings: "Settings" };
   // The panel closes first, so it plays its exit rather than leaving with the bar.
   const leave = (action: () => void) => {
     setPanel(null);
@@ -158,13 +157,13 @@ function DrawingActions({
     {
       id: "hide",
       // Only a shown drawing can be selected, so this hides it.
-      label: `${visibilityAction(false)} ${name}`,
+      label: visibilityAction(false),
       icon: <Icon icon={visibilityIcon(false)} />,
       onSelect: () => leave(() => onChange({ hidden: true })),
     },
     {
       id: "remove",
-      label: `Remove ${name}`,
+      label: "Remove",
       icon: <Icon icon={Delete02Icon} />,
       onSelect: () => leave(onRemove),
     },

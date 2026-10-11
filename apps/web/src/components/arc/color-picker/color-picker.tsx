@@ -40,8 +40,8 @@ export interface ColorSwatch {
 /**
  * A color field whose swatch grows into a full picker. Pick saturation and brightness on the area, hue and opacity on the sliders, or type a value
  * in hex, RGB, HSL, or OKLCH; the format button morphs the text between them. The eyedropper appears where the browser supports it, saved
- * swatches can be added, applied, dragged or moved with Alt and the arrow keys, and removed with Delete. A contrast readout compares the color with
- * the background it will sit on. Arrow keys move every thumb, Shift takes bigger steps, and Escape closes the panel.
+ * swatches can be added, applied, dragged or moved with Alt and the arrow keys, and removed with Delete. Arrow keys move every thumb, Shift takes
+ * bigger steps, and Escape closes the panel.
  */
 export interface ColorPickerProps {
   /** Any color the picker can read: hex, rgb(), hsl(), or oklch(). */
@@ -49,8 +49,6 @@ export interface ColorPickerProps {
   defaultValue?: string;
   /** Receives the color as hex, with two alpha digits when it is not opaque. */
   onValueChange?: (hex: string) => void;
-  /** The background the color will sit on, for the contrast readout. */
-  background?: string;
   /** Name shown on the swatch, such as "Accent". */
   label?: string;
   swatches?: ColorSwatch[];
@@ -242,17 +240,6 @@ export function parseColor(input: string, hue = 0): Hsva | null {
   return null;
 }
 
-/** WCAG contrast of a color, composited over the background, against that background. */
-function contrast(hsva: Hsva, background: Rgba) {
-  const fg = hsvToRgb(hsva);
-  const mix = (c: number, bg: number) => c * fg.a + bg * (1 - fg.a);
-  const lum = (r: number, g: number, b: number) =>
-    0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
-  const a = lum(mix(fg.r, background.r), mix(fg.g, background.g), mix(fg.b, background.b)),
-    b = lum(background.r, background.g, background.b);
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-}
-
 const formats: ColorFormat[] = ["hex", "rgb", "hsl", "oklch"];
 const formatNames: Record<ColorFormat, string> = {
   hex: "Hex",
@@ -427,7 +414,6 @@ export function ColorPicker({
   value,
   defaultValue = "#2F6BFF",
   onValueChange,
-  background = "#FFFFFF",
   label = "Color",
   swatches: swatchesProp,
   defaultSwatches,
@@ -483,8 +469,6 @@ export function ColorPicker({
   const css = `rgb(${byte(rgb.r)} ${byte(rgb.g)} ${byte(rgb.b)} / ${round(hsva.a, 3)})`;
   const opaque = `rgb(${byte(rgb.r)} ${byte(rgb.g)} ${byte(rgb.b)})`;
   const pure = `hsl(${hsva.h} 100% 50%)`;
-  const bg = parseColor(background);
-  const ratio = contrast(hsva, bg ? hsvToRgb(bg) : { r: 1, g: 1, b: 1, a: 1 });
   const text = format(hsva, kind);
 
   function commit(next: Hsva) {
@@ -704,16 +688,12 @@ export function ColorPicker({
     swatchRefs.current.get(swatches[target]!.id)?.focus({ preventScroll: true });
   }
 
-  const ratioValue = useFollow(ratio, reduced);
-  const ratioText = useTransform(ratioValue, (v) => v.toFixed(2));
   const swatchTab = swatches.some((entry) => entry.id === focusSwatch)
     ? focusSwatch
     : swatches[0]?.id;
   const style: CSSProperties = {
-    "--picker-color": css,
     "--picker-opaque": opaque,
     "--picker-hue": pure,
-    "--picker-bg": background,
   };
 
   return (
@@ -889,18 +869,6 @@ export function ColorPicker({
               <p id={`${uid}-error`} className={styles.error} aria-live="polite">
                 {invalid ? "Enter a hex, RGB, HSL, or OKLCH color" : ""}
               </p>
-
-              <div className={styles.contrast}>
-                <span className={styles.sample} aria-hidden="true">
-                  Aa
-                </span>
-                <span className={styles.ratio}>
-                  <motion.span>{ratioText}</motion.span>:1
-                </span>
-                <span className={styles.against}>against background</span>
-                {/* Dexera: the ratio without its WCAG grade (AAA, AA, AA large, Fails). */}
-                <span className={styles.srOnly}>{`Contrast ${ratio.toFixed(2)} to 1`}</span>
-              </div>
 
               <div className={styles.swatches}>
                 <button

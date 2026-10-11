@@ -4,7 +4,6 @@ import type { ComponentProps, RefObject } from "react";
 import { CommandPalette } from "@/components/arc/command-palette/command-palette";
 import { DialogContent } from "@/components/arc/dialog/dialog";
 import { focusOnClose } from "@/lib/focus";
-import { useShortcut } from "@/lib/shortcut";
 import styles from "./command-dialog.module.css";
 
 /**
@@ -18,13 +17,12 @@ export function CommandDialog({
   returnFocus,
   className,
   ...palette
-}: Omit<ComponentProps<typeof CommandPalette>, "autoFocus" | "resetOnSelect" | "shortcut"> & {
+}: Omit<ComponentProps<typeof CommandPalette>, "autoFocus" | "resetOnSelect"> & {
   title: string;
   dialogClassName?: string;
   /** Where focus goes as it closes, for a dialog opened without a `DialogTrigger`. */
   returnFocus?: RefObject<HTMLElement | null>;
 }) {
-  const shortcut = useShortcut("K");
   return (
     <DialogContent
       title={title}
@@ -42,7 +40,6 @@ export function CommandDialog({
         className={`${styles.palette} ${className ?? ""}`}
         autoFocus
         resetOnSelect={false}
-        shortcut={shortcut}
       />
     </DialogContent>
   );

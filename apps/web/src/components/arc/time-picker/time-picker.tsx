@@ -9,6 +9,7 @@ import { clockTime, minutesOf } from "@/lib/time";
 // Dexera: Hugeicons replace lucide-react (see UI-SOURCES.md).
 import { ChevronDown, Clock3 } from "../lib/icons";
 import { motionTokens } from "../lib/motion-tokens";
+import { ScrollArea } from "../scroll-area/scroll-area";
 import styles from "./time-picker.module.css";
 
 export interface TimePickerProps {
@@ -81,6 +82,8 @@ export function TimePicker({
   const valueId = `${id}-value`;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  // The scroll area's viewport, which holds the options.
+  const listRef = useRef<HTMLDivElement>(null);
   const centerOnOpen = useRef(false);
   const [internal, setInternal] = useState(defaultValue);
   const [open, setOpen] = useState(false);
@@ -109,7 +112,7 @@ export function TimePicker({
     if (!open || activeIndex < 0) return;
     // Scroll only the menu, never the page: the selected time opens centered, arrow keys then keep the highlight in view.
     const option = optionRefs.current[activeIndex];
-    const menu = option?.parentElement;
+    const menu = listRef.current;
     if (!option || !menu) return;
     const top = option.offsetTop;
     const bottom = top + option.offsetHeight;
@@ -242,27 +245,37 @@ export function TimePicker({
                       transition: { duration: motionTokens.duration.instant, ease: standard },
                     }}
                   >
-                    {options.map((option, index) => (
-                      <button
-                        ref={(node) => {
-                          optionRefs.current[index] = node;
-                        }}
-                        id={`${id}-option-${index}`}
-                        type="button"
-                        role="option"
-                        aria-selected={option === selected}
-                        data-active={activeIndex === index || undefined}
-                        className={styles.option}
-                        key={option}
-                        onPointerMove={() => {
-                          if (activeIndex !== index) setActiveIndex(index);
-                        }}
-                        onClick={() => choose(option)}
-                      >
-                        {display(option)}
-                        {option === selected && <span className={styles.dot} aria-hidden="true" />}
-                      </button>
-                    ))}
+                    {/* Dexera: the options scroll in Arc's scroll area with the thin overlay bar. */}
+                    <ScrollArea
+                      viewportRef={listRef}
+                      viewportClassName={styles.options}
+                      fade={0}
+                      focusable={false}
+                    >
+                      {options.map((option, index) => (
+                        <button
+                          ref={(node) => {
+                            optionRefs.current[index] = node;
+                          }}
+                          id={`${id}-option-${index}`}
+                          type="button"
+                          role="option"
+                          aria-selected={option === selected}
+                          data-active={activeIndex === index || undefined}
+                          className={styles.option}
+                          key={option}
+                          onPointerMove={() => {
+                            if (activeIndex !== index) setActiveIndex(index);
+                          }}
+                          onClick={() => choose(option)}
+                        >
+                          {display(option)}
+                          {option === selected && (
+                            <span className={styles.dot} aria-hidden="true" />
+                          )}
+                        </button>
+                      ))}
+                    </ScrollArea>
                   </motion.div>
                 </PopoverPrimitive.Content>
               </PopoverPrimitive.Portal>

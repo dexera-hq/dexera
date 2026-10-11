@@ -2,6 +2,7 @@
 // interaction. It is plain TypeScript; the React component in `chart.tsx` drives it.
 import { formatPrice } from "@/lib/market-format";
 import { clamp } from "@/lib/scale";
+import { isShortcut, UNDO_KEY } from "@/lib/shortcut";
 import type { DrawingTool, Shape } from "./drawings/drawing-tool";
 import { type Frame, hairline, LINE_WIDTH, labelBox, rule } from "./frame";
 import { formatValue, STUDY_PRECISION } from "./indicators/format";
@@ -2074,6 +2075,13 @@ export class ChartEngine {
       event.preventDefault();
       return;
     }
+    if (isShortcut(event, UNDO_KEY)) {
+      // Shift with it is redo elsewhere, which the chart does not have.
+      if (event.shiftKey || this.history.length === 0) return;
+      this.undo();
+      event.preventDefault();
+      return;
+    }
     switch (event.key) {
       case "Escape":
         if (this.draft) this.cancelDraft();
@@ -2085,14 +2093,6 @@ export class ChartEngine {
       case "Backspace":
         if (!this.selected) return;
         this.removeDrawing(this.selected);
-        break;
-      case "z":
-      case "Z":
-        // Shift with it is redo elsewhere, which the chart does not have.
-        if (!(event.metaKey || event.ctrlKey) || event.shiftKey || this.history.length === 0) {
-          return;
-        }
-        this.undo();
         break;
       default:
         return;

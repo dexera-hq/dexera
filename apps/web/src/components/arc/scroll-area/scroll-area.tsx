@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import type {
   CSSProperties,
   HTMLAttributes,
@@ -42,8 +43,6 @@ export interface ScrollAreaProps extends Omit<HTMLAttributes<HTMLDivElement>, "o
   /** "auto" shows scrollbars while scrolling or hovering; "always" keeps them visible when content overflows.
    *  Dexera: "none" draws no scrollbars; the area still scrolls and keeps its edge fades. */
   scrollbars?: "auto" | "always" | "none";
-  /** Dexera: "thin" draws a 3px thumb (5px under the pointer) for dense panels. Defaults to "regular". */
-  scrollbarSize?: "regular" | "thin";
   /** How long scrollbars linger after scrolling stops, in ms. */
   hideDelay?: number;
   /** Maximum height of the viewport, for vertical areas that should grow with their content. */
@@ -57,6 +56,11 @@ export interface ScrollAreaProps extends Omit<HTMLAttributes<HTMLDivElement>, "o
   viewportClassName?: string;
   viewportStyle?: CSSProperties;
   viewportRef?: Ref<HTMLDivElement>;
+  /** Dexera: false keeps the viewport out of the tab order, for content whose own controls take focus (a list of
+   *  options, a dialog's body), so Tab and a dialog's first focus skip it. Defaults to true. */
+  focusable?: boolean;
+  /** Dexera: the viewport is Motion's scroll container, so layout animations inside it account for its scroll. */
+  layoutScroll?: boolean;
   onScroll?: (event: UIEvent<HTMLDivElement>) => void;
   /** Called when content starts or stops extending past an edge. */
   onEdgeChange?: (edges: ScrollAreaEdges) => void;
@@ -70,7 +74,6 @@ export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function S
     orientation = "vertical",
     fade = 28,
     scrollbars = "auto",
-    scrollbarSize = "regular",
     hideDelay = 900,
     maxHeight,
     snap,
@@ -79,6 +82,8 @@ export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function S
     viewportClassName,
     viewportStyle,
     viewportRef,
+    focusable = true,
+    layoutScroll = false,
     onScroll,
     onEdgeChange,
     className,
@@ -290,21 +295,21 @@ export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function S
       className={[styles.root, className].filter(Boolean).join(" ")}
       data-orientation={orientation}
       data-scrollbars={scrollbars}
-      data-scrollbar-size={scrollbarSize}
       {...rest}
     >
-      <div
+      <motion.div
         ref={viewport}
+        layoutScroll={layoutScroll}
         className={[styles.viewport, viewportClassName].filter(Boolean).join(" ")}
         data-fade={fade > 0 ? orientation : undefined}
         style={{ maxHeight, scrollSnapType: snap, ...viewportStyle }}
-        tabIndex={0}
+        tabIndex={focusable ? 0 : undefined}
         role={label ? "region" : undefined}
         aria-label={label}
         onScroll={handleScroll}
       >
         {children}
-      </div>
+      </motion.div>
       {vertical && scrollbars !== "none" && bar("y")}
       {horizontal && scrollbars !== "none" && bar("x")}
     </div>

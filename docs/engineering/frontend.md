@@ -159,8 +159,10 @@ or another feature's through `tools`.
   it left, and `focusOnClose` returns focus as a layer without a trigger closes (the room
   search, the room forms, the drawing toolbar's panel, a message's reaction picker), unless focus
   has moved on already.
-- `lib/shortcut.ts` (`useShortcut`) writes a shortcut's hint with the platform's modifier (⌘ on
-  Apple devices, Ctrl elsewhere), for the market button, the palette and the chart's Undo tip.
+- `lib/shortcut.ts` holds the app's shortcuts: their keys (`SEARCH_KEY`, `UNDO_KEY`), the test
+  for a press (`isShortcut`, Cmd or Ctrl with the key) and their hint with the platform's
+  modifier (`useShortcut`, ⌘ on Apple devices and Ctrl elsewhere), for the market button and the
+  chart's Undo tip. Search fields show no shortcut hint.
 - `components/command-dialog` is a search as a dialog's whole content: Arc's `command-palette`,
   focused on open, inside a `flush` Arc `dialog` that is its surface, so the palette drops its
   own frame. Escape with a query clears it before closing, and a pick leaves the results as they
@@ -369,7 +371,10 @@ plugin shares (`options-form.tsx`); floating controls pop in and out with `usePo
   outline is off on the plot, which takes focus whenever a tool is picked. A `CommandDialog` is
   the indicator picker (searched, grouped by category), and an indicator's legend name
   or a drawing's toolbar opens a popover whose form is built from the plugin's options (inputs,
-  selects and checkboxes, without a title for drawings). Colors are picked only from the
+  selects and checkboxes, without a title for drawings). The drawing toolbar's tips are generic
+  (Color, Settings, Hide, Remove); the group's name carries the tool. An indicator's legend row
+  takes the pointer along its length, so its hover actions stay shown over its values and the
+  gaps between them. Colors are picked only from the
   drawing toolbar for now: its color dot opens Arc's `color-picker` in place in a popover, with
   the chart's theme and kept swatches (`chart-colors.tsx`); indicators keep the line color they
   were given. Quick successive changes to one drawing, such as a dragged color, undo as one
@@ -466,7 +471,11 @@ the assistant's avatar (`--assistant` blue shading to `--assistant-highlight` cy
 `--attachment-portfolio`), on its chip's icon and border only; and asset logos, which keep their brand colors. Corners stop at 10px
 (`--radius-control`, the tool tabs' radius): use `--radius-control` or `--radius-small`, and keep
 `--radius-pill` for true circles such as avatars. Every style is a
-CSS module on those tokens; `src/app/globals.css` only resets elements. There is no Tailwind: port
+CSS module on those tokens; `src/app/globals.css` only resets elements. Anything that scrolls uses
+Arc's `ScrollArea`, the app's one thin overlay scrollbar: the conversations, the dashboard's page,
+dialogs and drawers, the command palettes' results, the alerts and notifications lists and the
+time picker's list. What still scrolls natively (the document on a phone or a public page, the
+phone's account sheet) gets the same thin, muted thumb from `globals.css`. There is no Tailwind: port
 a Tailwind-based registry component to a CSS module ([ADR 0004](../decisions/0004-ui-library.md)).
 Product name and description come from `src/lib/site.ts`. Copy is sentence case with no eyebrow labels and no em dashes.
 

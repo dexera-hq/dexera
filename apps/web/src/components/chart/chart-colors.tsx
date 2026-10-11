@@ -55,7 +55,6 @@ export function ChartColorPicker({
     <ColorPicker
       value={chartColor(theme, value)}
       onValueChange={(hex) => onChange(storedColor(theme, hex))}
-      background={theme.background}
       swatches={swatches.map(
         (color): ColorSwatch => ({ id: String(color), color: chartColor(theme, color) }),
       )}

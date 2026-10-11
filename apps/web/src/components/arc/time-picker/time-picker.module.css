@@ -98,17 +98,24 @@
 /* Dexera: Radix places it (see time-picker.tsx), as wide as the field. */
 .menu {
   z-index: 80;
+  /* Dexera: the scroll area inside scrolls the options; the menu is its frame. */
+  display: flex;
+  flex-direction: column;
   width: var(--radix-popover-trigger-width);
   max-height: 250px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
-  padding: 5px;
   background: var(--surface-raised);
   box-shadow: var(--shadow-floating);
   transform-origin: var(--radix-popover-content-transform-origin);
   will-change: transform, opacity;
+}
+/* The options' offsets, which keep the highlighted one in view, are measured from here. */
+.options {
+  position: relative;
+  padding: 5px;
+  overscroll-behavior: contain;
 }
 /* Arrow keys move the highlight often, so it changes almost instantly. The dot marks the chosen time, so only one row is ever highlighted. */
 .option {

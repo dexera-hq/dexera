@@ -84,6 +84,13 @@
     0 0 2px var(--background);
 }
 
+/* An indicator's row takes the pointer along its whole length, values and gaps included, so its
+   actions stay shown from the name to the last one. The price row stays click-through. */
+.indicatorRow {
+  justify-self: start;
+  pointer-events: auto;
+}
+
 .legendItem {
   display: inline-flex;
   gap: 3px;
