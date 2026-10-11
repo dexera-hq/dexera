@@ -186,6 +186,21 @@ unreleased migrations for two tables. All are fixed as described above.
 | `pnpm check`, `pnpm build`                  | Passed                                                                                                                                                                                                                |
 | `pnpm smoke`                                | 44 passed on desktop and phone, including signing up with an address that has an account, on a fresh local D1                                                                                                         |
 
+## Evidence (2026-10-11, PR 139 CI repair)
+
+GitHub Actions [run 38124683980](https://github.com/dexera-hq/dexera/actions/runs/38124683980)
+passed the portfolio animation regression but failed the desktop simulation test while
+waiting 120 seconds for typing. Natural scenes depend on time, awake participants and a
+probability draw; they do not promise a message within that window. The test now sends a
+unique mention to `mira_k`, which the existing simulation always answers, checks typing with
+100 ms polling, and requires the streamed reply to quote that exact message. The initial
+history, reaction picker and mention dismissal checks remain. No application code changes.
+
+- `pnpm exec biome check tests/e2e/chat-actions.spec.ts` and `pnpm typecheck`: passed.
+- `CI=true DEXERA_API_PORT=23846 DEXERA_WEB_PORT=23847 pnpm smoke tests/e2e/chat-actions.spec.ts --workers=2`:
+  all four desktop/phone cases passed without retries. Artifacts:
+  `.artifacts/e2e-2026-10-11T13-15-16.899Z-2227/`.
+
 ## Remaining risks
 
 - Each open stream still makes one cheap D1 round trip a second, growing with viewers rather

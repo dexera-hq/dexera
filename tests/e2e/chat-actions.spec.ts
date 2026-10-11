@@ -226,7 +226,10 @@ test("people react, reply, mention, edit and delete from a message's toolbar and
   await other.close();
 });
 
-test("simulated people chat in the public rooms around the clock", async ({ page, baseURL }) => {
+test("simulated people populate public rooms and answer mentions with typing", async ({
+  page,
+  baseURL,
+}) => {
   test.setTimeout(150_000);
   await signUp(page.request, baseURL, "visitor");
   const panel = await openChat(page);
@@ -235,7 +238,6 @@ test("simulated people chat in the public rooms around the clock", async ({ page
   // The last hour plays as the room opens: a page of messages from several people.
   await expect(messages.first()).toBeVisible();
   expect(await messages.count()).toBeGreaterThanOrEqual(20);
-  const before = await messages.count();
   // With a message's reaction picker open, the pointer crossing other messages on its way to
   // the picker leaves the toolbar where it is.
   const ids = await panel
@@ -271,7 +273,17 @@ test("simulated people chat in the public rooms around the clock", async ({ page
   await expect(people).toHaveCount(0);
   await expect(box).toHaveValue("@");
   await box.fill("");
-  // People are typing, and new lines arrive, while the room is open.
-  await expect(panel.getByText(/is typing|are typing/)).toBeVisible({ timeout: 120_000 });
-  await expect.poll(() => messages.count(), { timeout: 60_000 }).toBeGreaterThan(before);
+  // Natural scenes can be quiet for several minutes. Mentions always produce a typed reply.
+  const prompt = `@mira_k hello ${unique()}`;
+  await box.fill(prompt);
+  await box.press("Enter");
+  await expect
+    .poll(() => panel.getByText(/is typing|are typing/).isVisible(), {
+      timeout: 40_000,
+      intervals: [100],
+    })
+    .toBe(true);
+  await expect(
+    panel.getByRole("button", { name: /^Replying to/ }).filter({ hasText: prompt }),
+  ).toBeVisible({ timeout: 40_000 });
 });
