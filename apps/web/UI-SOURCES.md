@@ -134,9 +134,20 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
   for assistive technology without enlarging document overflow. Reduced motion jumps to the
   final values. MRR-specific ratios and account movements are replaced with ledger contributions;
   percentage values use starting equity, never net P&L as a denominator. No dependency added.
-- [Small multiples](https://uiarc.dev/components/blocks/small-multiples): three asset panels
-  with a shared cursor, scale modes, sorted panels and links to the trade history. Realized
-  results use step lines, a common zero baseline and no misleading percentage growth from zero.
+- [Small multiples](https://uiarc.dev/components/blocks/small-multiples): `asset-performance.tsx` adapts the grid, synchronized
+  crosshair, animated rescaling, FLIP sorting, total context line and flat-trend switch.
+  Free Arc segmented-control, popover, checkbox, button and animated-counter are reused.
+  The free `switch` was installed with `pnpm exec shadcn add @uiarc/switch` from `apps/web`;
+  its Radix dependency is pinned to 1.3.8. Its local `outline: none` is removed so the shared
+  keyboard focus ring remains visible. No other registry source changes.
+  An asset picker enforces one to eight visible panels without inventing fixture records.
+  Four columns become two below a 640px container, with 104/92/76px plots and 44px touch controls.
+  Feature-owned step lines preserve closing dates and negative results. The total's ghost line
+  fits its own scale; the legend makes this explicit. Sorting and trend readouts use seven-day
+  dollar P&L instead of misleading percentage growth from zero. A zero-net round trip is not
+  dimmed as flat. Dimmed text uses foreground-based tokens to remain readable in both themes.
+  Pointer hover, touch scrubbing and keyboard movement share a spring cursor; an accessible
+  table and live region provide equivalent readings. Existing trade-history actions remain.
 
 The previews were interacted with through native Chrome (KPI expansion/dimension switch,
 waterfall movement/period switch, small-multiple sort/scale). Public documentation for all ten
@@ -147,6 +158,10 @@ were blank; reference interaction verification used the accessibility tree.
 The Metrics dashboard follow-up also exercised metric tabs, Compare, the 7-day range and
 the mobile preview through native Chrome. Arc MCP confirmed the Pro item remains gated and
 the installed line-chart is a suitable free primitive; no new registry item was needed.
+The Small multiples follow-up used the in-app browser's native accessibility controls to verify
+Shared/Independent, Growth sorting, flat dimming and Home crosshair synchronization, plus visible
+screenshots. DOM screenshot/CDP calls timed out; the native wrapper recovered the observed state.
+Motion was additionally checked on the local implementation through frame samples.
 
 - `blocks/login-centered`: `onRequestCode`, `onVerifyCode` and `onSignOut` connect the email
   code steps to the real API (the upstream simulation remains when they are omitted);

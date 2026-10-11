@@ -75,7 +75,8 @@ test("every demo observation reconciles executions, paid fees, cash and marked p
     for (const t of data.trades) {
       if (t.entryDate > point.date) continue;
       cash -= t.entryFeeCents;
-      const price = t.exit && t.exit.date <= point.date ? t.exit.priceCents : point.prices[t.asset];
+      const price =
+        t.exit && t.exit.date <= point.date ? t.exit.priceCents : point.prices[t.asset]!;
       const pnl =
         Math.round(((price - t.entryPriceCents) * t.quantityMicros) / 1_000_000) *
         (t.side === "long" ? 1 : -1);
@@ -102,10 +103,10 @@ test("periods share one end value, use exclusive opening boundaries, and compute
       {
         ...trade,
         entryDate: data.points[29]!.date,
-        entryPriceCents: data.points[29]!.prices.BTC,
+        entryPriceCents: data.points[29]!.prices.BTC!,
         exit: {
           date: data.points[30]!.date,
-          priceCents: data.points[30]!.prices.BTC,
+          priceCents: data.points[30]!.prices.BTC!,
           feeCents: 100,
         },
       },
@@ -187,4 +188,53 @@ test("the runtime boundary rejects bad provenance, duplicate records, invalid da
     { ...small, trades: [{ ...trade, entryFeeCents: 1_000_000 }] },
   ];
   for (const item of invalid) assert.throws(() => parseDemoPortfolio(item));
+});
+
+test("a bounded asset catalog accepts new fully marked assets and rejects missing or changing marks", () => {
+  const expanded: DemoPortfolio = {
+    ...small,
+    points: small.points.map((point, index) => ({
+      ...point,
+      prices: { ...point.prices, AVAX: index === 2 ? 2200 : 2000 },
+    })),
+    trades: [
+      ...small.trades,
+      {
+        ...trade,
+        id: "DEMO-002",
+        asset: "AVAX",
+        entryPriceCents: 2000,
+        exit: { ...trade.exit!, priceCents: 2200 },
+      },
+    ],
+  };
+  assert.equal(parseDemoPortfolio(expanded).trades.length, 2);
+  const view = portfolioView(expanded, "all")!;
+  assert.deepEqual(view.assets, ["AVAX", "BTC", "ETH", "SOL"]);
+  assert.equal(view.realizedCents, 800);
+  for (const invalid of [
+    { ...expanded, trades: [...expanded.trades, { ...trade, id: "DEMO-003", asset: "UNKNOWN" }] },
+    {
+      ...expanded,
+      points: expanded.points.map((p, i) =>
+        i === 1 ? { ...p, prices: { BTC: 10000, ETH: 1, SOL: 1 } } : p,
+      ),
+    },
+    {
+      ...expanded,
+      points: expanded.points.map((p) => ({ ...p, prices: { ...p.prices, "BAD-NAME": 1 } })),
+    },
+    {
+      ...expanded,
+      points: expanded.points.map((p) => ({ ...p, prices: { ...p.prices, AVAX: 0 } })),
+    },
+    {
+      ...expanded,
+      points: expanded.points.map((p) => ({
+        ...p,
+        prices: Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`A${i}`, 1])),
+      })),
+    },
+  ])
+    assert.throws(() => parseDemoPortfolio(invalid));
 });

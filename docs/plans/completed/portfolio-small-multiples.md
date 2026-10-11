@@ -1,0 +1,79 @@
+# Portfolio asset small multiples
+
+Owner: Dexera maintainers | Reviewed: 2026-10-11
+
+## Objective
+
+Adapt the public [Arc Small multiples preview](https://uiarc.dev/components/blocks/small-multiples)
+for Realized P&L by asset, including synchronized scrubbing, scale transitions, animated sorting,
+the portfolio context line and flat-trend dimming. Support choosing at most eight assets.
+Keep the other Portfolio sections and accounting conventions intact.
+
+## Completed scope and acceptance
+
+- Inspect the public preview, MCP documentation and existing frontend boundaries.
+- Compose the installed Arc controls and free switch with feature-owned chart geometry.
+- Keep all series on one date, preserve negative values and zero baselines, and report recent
+  change in dollars rather than growth from a zero or negative P&L baseline.
+- Accept a bounded, fully marked asset catalog in the existing demo loader, without adding
+  invented assets to the fixture. Derive selection from that catalog and enforce the eight cap.
+- Verify mouse, touch, keyboard, reduced motion, shared and independent scales, sorting,
+  selection limits, empty/negative data, failure recovery and 320–1440px containment.
+- Update product, frontend, source and quality documentation; record actual commands and
+  remaining limitations here before marking complete.
+
+## Evidence
+
+Implemented in `asset-performance.tsx`, its CSS module and pure data helpers. The demo loader
+now accepts a catalog of at most 32 fully marked symbols instead of fixing it to three. Its
+chronology, safe integer, fee, equity and provenance checks remain in place. The checked-in
+fixture is unchanged. The initial eight rank by absolute P&L; sorting never replaces the
+selection. The dim state excludes zero-net round trips and keeps faded text readable.
+
+The public preview DOM and documented interaction contract were read. A combined DOM
+interaction/screenshot call timed out, but recovering the tab through the native accessibility
+wrapper confirmed that Shared had applied. Native controls then verified Independent, Growth,
+the dim switch and Home moving every panel to October 2024. Native screenshots showed the
+layout and controls. A later CDP pointer command also timed out; exact pointer timing against
+the Pro preview was not measured. No gated source was accessed.
+
+- Installed the free Arc switch via `pnpm exec shadcn add @uiarc/switch --yes`, then pinned
+  `@radix-ui/react-switch` to 1.3.8. Removed its local focus outline override so foundation
+  keyboard focus remains visible. Reused the installed segmented control, popover, checkbox,
+  button, animated counter and motion tokens.
+- First typecheck found three test-fixture mark lookups that needed non-null assertions after
+  opening the catalog type; the fixture validation already proves these marks exist. Fixed
+  them without changing arithmetic expectations.
+- `pnpm test:web`: all 51 tests pass, including new catalog-validation, capped-selection,
+  negative-domain and zero-net-round-trip cases.
+- First full targeted browser run: 19 passed, three failed. Tapping a chart after keyboard
+  focus cleared the selected date on blur; blur now clears only when focus moves outside the
+  charts. The touch coordinate also needed to refer to the chart's left edge at phone width.
+  A Flat-count selector matched both cards and the accessible table; scoped it to the cards.
+  Artifacts: `.artifacts/e2e-2026-10-11T07-14-17.365Z-68069/`.
+- The next four small-multiple cases passed:
+  `.artifacts/e2e-2026-10-11T07-18-02.235Z-68755/`. Visual review then aligned the compact Total
+  counter, rounded chart domains and preserved text contrast while dimming. Additional browser
+  checks sample actual FLIP positions and exercise horizontal and vertical touch gestures.
+- Final `pnpm --filter @dexera/web build`: passed.
+- Final `pnpm check`: passed, including formatting, docs/import/contract checks, TypeScript,
+  harness/client/web tests and Rust clippy/tests. Log:
+  `.artifacts/portfolio-small-multiples-check.log`.
+- Final command:
+  `DEXERA_API_PORT=23846 DEXERA_WEB_PORT=23847 pnpm smoke tests/e2e/portfolio-assets.spec.ts tests/e2e/portfolio.spec.ts tests/e2e/portfolio-scroll.spec.ts tests/e2e/portfolio-waterfall.spec.ts --workers=2`.
+  All 22 passed, no skipped or flaky cases; no uncaught browser errors or failed requests.
+  Artifacts: `.artifacts/e2e-2026-10-11T07-22-18.752Z-70745/`.
+- Inspected final dark desktop, light phone and eight-panel screenshots. Arc token, copy,
+  focus and motion checks pass; chart axis labels retain compact 9–10px sizing for the small
+  plot gutter. Overview KPI cards, Performance and the P&L waterfall stay unchanged.
+
+- Restarted the owned production preview on `127.0.0.1:22847`, preserving its local D1
+  directory. Health, the existing test account's password sign-in and authenticated Portfolio
+  return HTTP 200; the Portfolio heading is present with no authentication redirect.
+  The app panel open request was queued; browser test screenshots are the visual evidence.
+
+## Remaining limits
+
+This remains a presentation over the existing fictional fixture. No backend, authoritative
+accounting, API contract or execution authority was added. Browser tests use local Chromium
+and phone emulation; no physical-device or deployment result is claimed.

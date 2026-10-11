@@ -105,8 +105,11 @@ checkbox and line chart with feature-owned Radix tabs on the installed dependenc
 `performance.ts` projects a complete preceding window for comparison, with independent realized
 baselines and drawdown peaks. `pnl-breakdown.tsx` composes Arc counters and segmented control with
 a responsive SVG bridge, mouse preview, roving keyboard selection and animated trade contributors.
-`trade-analytics.tsx` contains synchronized asset charts, closed-trade statistics and current
-notional exposure. `analytics.ts` keeps their presentation
+`asset-performance.tsx` composes Arc segmented controls, switch, popover, checkbox and counter
+with feature-owned SVG small multiples. It shares cursor motion values across up to eight
+selected assets; scale springs drive paths, dots and ticks together. `asset-performance-data.ts`
+contains bounded selection, recent-change and domain helpers. `trade-analytics.tsx` contains
+closed-trade statistics and current notional exposure. `analytics.ts` keeps their presentation
 calculations pure, sharing the existing period boundary and trade fee conventions.
 Failure, loading and empty states use Arc and are tested through fixture responses.
 This presentation demo creates no API routes or financial backend behavior.

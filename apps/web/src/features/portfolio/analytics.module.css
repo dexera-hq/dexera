@@ -132,63 +132,6 @@
 .panel .empty {
   padding-block: var(--space-6);
 }
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-.controls + * {
-  margin-top: var(--space-4);
-}
-.assetCharts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: var(--space-5);
-  border-radius: var(--radius-small);
-}
-.assetPanel {
-  min-width: 0;
-  padding: var(--space-4);
-  border-left: 1px solid var(--border-subtle);
-}
-.assetPanel:first-child {
-  border-left: 0;
-}
-.assetPanel strong {
-  font-size: var(--text-sm);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.assetPlot {
-  width: 100%;
-  height: auto;
-  display: block;
-  margin-block: var(--space-4);
-  overflow: visible;
-  touch-action: pan-y;
-}
-.assetLine {
-  fill: none;
-  stroke: var(--foreground);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-}
-.dot {
-  fill: var(--foreground);
-}
-.axis {
-  fill: var(--text-muted);
-  font-size: 11px;
-  font-family: var(--font-body);
-}
-.assetActions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-.assetActions button {
-  justify-self: center;
-}
 .exposureLayout {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr);
@@ -232,21 +175,6 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-@media (max-width: 1100px) {
-  .assetCharts {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .assetPanel {
-    border-left: 0;
-    border-top: 1px solid var(--border-subtle);
-  }
-  .assetPanel:first-child {
-    border-top: 0;
-  }
-  .assetPlot {
-    max-height: 160px;
-  }
-}
 @media (max-width: 760px) {
   .panel {
     padding: var(--space-4);
@@ -262,12 +190,6 @@
     width: 130px;
     right: var(--space-6);
     left: auto;
-  }
-  .assetActions {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .assetActions button {
-    justify-self: stretch;
   }
   .table th,
   .table td {

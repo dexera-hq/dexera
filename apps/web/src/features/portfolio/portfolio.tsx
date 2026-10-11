@@ -9,6 +9,7 @@ import { Input } from "@/components/arc/input/input";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Skeleton } from "@/components/arc/skeleton/skeleton";
 import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
+import { AssetPerformance } from "./asset-performance";
 import { MetricOverview } from "./metric-overview";
 import {
   type DemoPortfolio,
@@ -31,7 +32,7 @@ import { PerformanceChart } from "./performance-chart";
 import { PnlBreakdown } from "./pnl-breakdown";
 import styles from "./portfolio.module.css";
 import { loadPortfolioDemo } from "./source";
-import { AssetPerformance, Exposure, TradeStatistics } from "./trade-analytics";
+import { Exposure, TradeStatistics } from "./trade-analytics";
 
 const PERIODS = [
   { value: "7d", label: "7 days" },

@@ -111,3 +111,39 @@ test("empty, flat, winners-only and losers-only samples keep undefined ratios ex
   assert.equal(noPositions.grossCents, 0);
   assert.ok(noPositions.assets.every((asset) => asset.share === 0));
 });
+
+test("asset selection caps at eight and retains large losses; flat excludes a round trip", async () => {
+  const { visibleAssets, recentAssetChange, assetDomain } = await import(
+    "../src/features/portfolio/asset-performance-data"
+  );
+  const sample = assetCurves(portfolioView(data, "all")!)[0]!;
+  const series = Array.from({ length: 10 }, (_, index) => ({
+    ...sample,
+    asset: `ASSET${index}`,
+    realizedCents: index === 9 ? -100_000 : index * 100,
+  }));
+  const selected = visibleAssets(series, null);
+  assert.equal(selected.length, 8);
+  assert.equal(selected[0], "ASSET9");
+  assert.ok(!selected.includes("ASSET0"));
+  assert.deepEqual(visibleAssets(series, ["ASSET0", "ASSET0", "MISSING", "ASSET1"]), [
+    "ASSET0",
+    "ASSET1",
+  ]);
+  assert.equal(
+    visibleAssets(
+      series,
+      series.map((s) => s.asset),
+    ).length,
+    8,
+  );
+  assert.deepEqual(recentAssetChange([0, 100, 0]), { cents: 0, flat: false, days: 2 });
+  assert.deepEqual(recentAssetChange([100, 0, 0, 0, 0, 0, 0, 0, 0]), {
+    cents: 0,
+    flat: true,
+    days: 7,
+  });
+  assert.deepEqual(recentAssetChange([0, -100, -300]), { cents: -300, flat: false, days: 2 });
+  assert.ok(assetDomain([0, -300]).low <= -300);
+  assert.ok(assetDomain([0, 0]).high > assetDomain([0, 0]).low);
+});

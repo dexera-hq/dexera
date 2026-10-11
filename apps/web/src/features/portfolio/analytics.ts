@@ -1,4 +1,4 @@
-import { ASSETS, type DemoTrade, grossPnl, netPnl, type portfolioView, tradeFees } from "./model";
+import { type DemoTrade, grossPnl, netPnl, type portfolioView, tradeFees } from "./model";
 
 export type PortfolioView = NonNullable<ReturnType<typeof portfolioView>>;
 
@@ -78,7 +78,7 @@ export function pnlMovements(trades: DemoTrade[]) {
 }
 
 export function assetCurves(view: PortfolioView) {
-  return ASSETS.map((asset) => {
+  return view.assets.map((asset) => {
     const trades = view.closed.filter((trade) => trade.asset === asset);
     return {
       asset,
@@ -105,7 +105,7 @@ export function exposure(view: PortfolioView) {
     shortCents,
     grossCents,
     netCents: longCents - shortCents,
-    assets: ASSETS.map((asset) => {
+    assets: view.assets.map((asset) => {
       const notionalCents = view.positions
         .filter((position) => position.asset === asset)
         .reduce((sum, position) => sum + position.notionalCents, 0);

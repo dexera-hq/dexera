@@ -57,10 +57,25 @@ motion updates immediately. Below an 800px container the list moves under the ch
 scrollable at a bounded height. Each trade opens the existing drawer and receives focus again
 on close. A small gross gain still appears in gross profits when fees make its net result a loss.
 
-Asset charts show cumulative net realized P&L, starting at zero at the period boundary.
-Steps occur on closing dates. A shared scale is the default; independent scales compare
-shapes. Sorting by P&L or name keeps every panel on the same date. One keyboard cursor and
-pointer/touch scrubbing read all assets together. Asset actions filter and focus trade history.
+Asset charts adapt the public Arc Small multiples preview. The Assets popover selects one to
+eight panels from the available catalog. The initial selection ranks absolute period P&L, so a
+large loss is not hidden behind small winners. Selection persists across period and sort changes.
+Four columns fit wide containers; phones show two, with labels and controls wrapping.
+
+Each curve shows cumulative net realized P&L, starting at zero at the period boundary and
+stepping on closing dates. Shared scales compare size; independent scales compare shape.
+Lines, areas, dots and axis labels spring together when scales change. The dashed portfolio
+line uses its own scale and includes all assets, even those not selected, as does the Total
+readout. It is context for the overall shape, not another amount on the asset's y axis.
+
+P&L, 7d P&L and Name reorder stable panels with an animation. The recent change is in dollars
+for the latest seven days available in the selected period; no growth percentage divides by a
+zero or negative cumulative result. Flat means every daily value in that window is unchanged,
+not merely that its endpoints match. The dim switch fades flat content while preserving labels
+and dividers. Hover, touch tap/drag and one keyboard cursor read all selected assets together.
+Arrows move a day, Page up/down a week, Home/End reach the endpoints, and Escape returns to the
+latest values. Reduced motion updates immediately; an accessible table and live announcements
+carry the same values. View trades filters and focuses the existing trade history.
 
 Open exposure uses current marks and position sizes, independent of the selected performance
 period. Gross notional is long plus short notional; net notional is long minus short. Asset
@@ -118,7 +133,10 @@ P&L is $2,631.32 and open entry fees are $16.00. Over 30 days, realized P&L is $
 `apps/web/public/demo/portfolio-v1.json` is the single deterministic source of executions and
 daily marks. The public asset contains no personal information. `features/portfolio/model.ts`
 contains presentation-only projections. Runtime validation checks version, provenance,
-chronology, bounded amounts, duplicate IDs, complete marks and positive equity. The asset
+chronology, bounded amounts, duplicate IDs, complete marks and positive equity. The catalog
+accepts up to 32 uppercase alphanumeric symbols (1–12 characters), with the exact same keys and
+positive bounded marks on every day. Every trade must refer to that catalog. The checked-in
+fixture still contains only BTC, ETH and SOL; eight is a display cap, not fabricated holdings. The asset
 load is cancellable, with a 10-second deadline and 100 KB limit. Failure offers Retry loading;
 an empty source offers Reload portfolio. Tests intercept the asset, without product debug controls.
 

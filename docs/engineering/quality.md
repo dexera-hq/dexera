@@ -63,6 +63,16 @@ animated bar geometry with ordinary motion and immediate updates with reduced mo
 and losing-only bridges stay finite and contain the expected contributions. Screenshots cover
 dark and light themes, and containment checks include 320, 390, 768, 1024 and 1440px.
 
+The [Small multiples follow-up](../plans/completed/portfolio-small-multiples.md) passes
+`pnpm check` (51 web unit tests), the production web build and all 22 targeted Portfolio browser
+cases. Tests exercise eight selected assets from nine, selection persistence and both limits,
+negative and flat results, shared/independent geometry, synchronized mouse/touch/keyboard
+readings, horizontal touch scrubbing and vertical page scrolling. Frame samples verify scale
+and sort animation with normal motion, and immediate changes with reduced motion. The existing
+source failure/retry, drawer, Performance and bottom-of-page regression cases continue to pass.
+Screenshots cover three and eight panels, both themes and responsive containment at 320–1440px.
+The fixture remains unchanged; new catalog validation requires bounded, complete daily marks.
+
 This is evidence for an interface over fictional records. Real portfolio accounting, imports,
 deduplication, owner isolation and live-source freshness remain unimplemented. No API contract
 or database migration is added by this screen.

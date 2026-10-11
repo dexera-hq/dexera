@@ -1,6 +1,5 @@
 /** Presentation-only arithmetic for the public demo. Authoritative portfolio accounting belongs in Rust. */
-export const ASSETS = ["BTC", "ETH", "SOL"] as const;
-export type Asset = (typeof ASSETS)[number];
+export type Asset = string;
 export type Side = "long" | "short";
 export type Period = "7d" | "30d" | "all";
 export type Outcome = "all" | "wins" | "losses";
@@ -54,14 +53,24 @@ export function parseDemoPortfolio(value: unknown): DemoPortfolio {
   )
     return invalid();
   const dates = new Map<string, Record<string, unknown>>();
+  let assets: string[] | undefined;
   let previous: string | undefined;
   for (const point of value.points) {
     if (
       !object(point) ||
       !date(point.date) ||
       !object(point.prices) ||
-      !ASSETS.every((asset) => integer((point.prices as Record<string, unknown>)[asset], 1)) ||
       (previous && Date.parse(point.date) - Date.parse(previous) !== 86_400_000)
+    )
+      return invalid();
+    const symbols = Object.keys(point.prices);
+    assets ??= symbols;
+    if (
+      !symbols.length ||
+      symbols.length > 32 ||
+      symbols.length !== assets.length ||
+      !symbols.every((asset) => /^[A-Z][A-Z0-9]{0,11}$/.test(asset)) ||
+      !assets.every((asset) => integer((point.prices as Record<string, unknown>)[asset], 1))
     )
       return invalid();
     dates.set(point.date, point.prices);
@@ -74,7 +83,8 @@ export function parseDemoPortfolio(value: unknown): DemoPortfolio {
       typeof trade.id !== "string" ||
       !/^DEMO-\d{3}$/.test(trade.id) ||
       ids.has(trade.id) ||
-      !ASSETS.includes(trade.asset as Asset) ||
+      typeof trade.asset !== "string" ||
+      !assets?.includes(trade.asset) ||
       !["long", "short"].includes(trade.side as string) ||
       !integer(trade.quantityMicros, 1, 100_000_000) ||
       !date(trade.entryDate) ||
@@ -131,7 +141,7 @@ export function snapshotAt(data: DemoPortfolio, point: DemoPoint) {
   const realizedCents = closed.reduce((sum, trade) => sum + netPnl(trade), 0);
   const openFeesCents = open.reduce((sum, trade) => sum + trade.entryFeeCents, 0);
   const unrealizedCents = open.reduce(
-    (sum, trade) => sum + grossPnl(trade, point.prices[trade.asset]),
+    (sum, trade) => sum + grossPnl(trade, point.prices[trade.asset]!),
     0,
   );
   const cashCents = data.initialBalanceCents + realizedCents - openFeesCents;
@@ -171,11 +181,12 @@ export function portfolioView(data: DemoPortfolio, period: Period) {
     .filter((trade) => !trade.exit)
     .map((trade) => ({
       ...trade,
-      markPriceCents: last.prices[trade.asset],
-      unrealizedCents: grossPnl(trade, last.prices[trade.asset]),
-      notionalCents: Math.round((last.prices[trade.asset] * trade.quantityMicros) / 1_000_000),
+      markPriceCents: last.prices[trade.asset]!,
+      unrealizedCents: grossPnl(trade, last.prices[trade.asset]!),
+      notionalCents: Math.round((last.prices[trade.asset]! * trade.quantityMicros) / 1_000_000),
     }));
   return {
+    assets: Object.keys(last.prices).sort(),
     start,
     current,
     curve,
