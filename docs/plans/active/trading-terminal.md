@@ -1,18 +1,19 @@
 # Trading terminal
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 ## Objective
 
 From the owner's request on 2026-10-09: build the first dashboard item, the trading terminal,
 inside a dashboard with a sidebar (`/dashboard/terminal`).
-The main component is a trading chart (TradingView Lightweight Charts for now, an own component
-later); beside it is a container of tabs, each a component, the first being an AI chat. The
+The main component is a trading chart (TradingView Lightweight Charts at first, Dexera's own
+since 2026-10-11); beside it is a container of tabs, each a component, the first being an AI chat. The
 backend answers and streams mock data, and everything in the frontend is wired to it. The mock
 system must be fast, efficient and able to mock every route and later connected service.
 
 Out of scope: real market data, news or model providers, orders, wallets, drawings and
-indicators, per-account limits and entitlements for the assistant.
+indicators (since added by the [own chart](own-chart.md)), per-account limits and entitlements
+for the assistant.
 
 ## Decisions
 
@@ -24,8 +25,9 @@ indicators, per-account limits and entitlements for the assistant.
 - Live data and replies are server-sent events; Next passes the API's stream through and the
   browser validates each event with the generated guards. WebSockets would not pass through
   Next route handlers or need Durable Objects.
-- Lightweight Charts sits behind Dexera's own `TradingChart` props
-  ([ADR 0007](../../decisions/0007-interim-chart-library.md)).
+- Lightweight Charts sat behind Dexera's own `TradingChart` props
+  ([ADR 0007](../../decisions/0007-interim-chart-library.md)); since 2026-10-11 Dexera's own
+  canvas chart replaces it ([ADR 0010](../../decisions/0010-own-chart.md), [plan](own-chart.md)).
 - The dashboard is signed-in only: pages redirect to `/login?next=<path>` on the server, the
   layout falls back to a client redirect with the current URL, and sign in returns to `next`
   (dashboard paths only, so it is not an open redirect). The market and assistant routes

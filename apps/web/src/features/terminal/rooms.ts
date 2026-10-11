@@ -8,6 +8,14 @@ import {
 } from "@dexera/api-client";
 import { charCount, overLimit } from "@/lib/text";
 
+/** A message's element id in the conversation, which a reply's preview jumps to. */
+export function messageElementId(id: MessageId): string {
+  return `message-${id}`;
+}
+
+/** Finds any message's element: on it, or around a control inside it. */
+export const MESSAGE_SELECTOR = '[id^="message-"]';
+
 /** Words single spaced, as the API stores names. */
 export function tidyName(value: string): string {
   return value.trim().split(/\s+/).filter(Boolean).join(" ");

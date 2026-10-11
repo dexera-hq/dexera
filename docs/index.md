@@ -1,6 +1,6 @@
 # Documentation map
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 ## Product and decisions
 
@@ -11,9 +11,10 @@ Owner: Dexera maintainers | Reviewed: 2026-10-10
 - [Arc as the primary UI library](decisions/0004-ui-library.md)
 - [Email code sign in](decisions/0005-email-code-auth.md)
 - [Mock providers inside the API](decisions/0006-mock-providers.md)
-- [Lightweight Charts as the interim chart renderer](decisions/0007-interim-chart-library.md)
+- [Lightweight Charts as the interim chart renderer](decisions/0007-interim-chart-library.md) (superseded)
 - [Usernames and password sign in](decisions/0008-usernames-and-passwords.md)
 - [R2 for profile pictures](decisions/0009-r2-profile-pictures.md)
+- [Dexera's own canvas chart](decisions/0010-own-chart.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -37,6 +38,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-10
 - [Active: Chat rooms between people](plans/active/chat-rooms.md)
 - [Active: Usernames, passwords and pictures in R2](plans/active/usernames-passwords-pictures.md)
 - [Active: Alerts, notifications and the control center](plans/active/alerts.md)
+- [Active: Dexera's own chart](plans/active/own-chart.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
 - [Technical debt](plans/tech-debt.md)

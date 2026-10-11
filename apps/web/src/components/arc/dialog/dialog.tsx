@@ -141,6 +141,8 @@ export function DialogContent({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className={`${styles.overlay} ${styles.keyframes}`} />
         <DialogPrimitive.Content
+          // Dexera: says the layer is modal, which Radix leaves to aria-hidden on the rest of the page.
+          aria-modal="true"
           {...props}
           onPointerDownOutside={pressOutside}
           className={`${classes} ${styles.keyframes}`}
@@ -168,6 +170,8 @@ export function DialogContent({
             />
           </DialogPrimitive.Overlay>
           <DialogPrimitive.Content
+            // Dexera: says the layer is modal, which Radix leaves to aria-hidden on the rest of the page.
+            aria-modal="true"
             {...props}
             onPointerDownOutside={pressOutside}
             asChild

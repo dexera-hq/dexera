@@ -8,7 +8,7 @@ import {
   useMotionValue,
   useReducedMotion,
 } from "motion/react";
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { motionTokens } from "../lib/motion-tokens";
 import styles from "./skeleton.module.css";
 
@@ -111,7 +111,7 @@ export function Skeleton({
         {Array.from({ length: count }, (_, index) => (
           <span
             className={styles.line}
-            style={{ "--index": index + (avatar ? 1 : 0) } as CSSProperties}
+            style={{ "--index": index + (avatar ? 1 : 0) }}
             key={index}
           />
         ))}

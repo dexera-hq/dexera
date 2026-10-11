@@ -1,6 +1,5 @@
 "use client";
 
-import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import type { TargetAndTransition } from "motion/react";
 import {
   AnimatePresence,
@@ -10,7 +9,7 @@ import {
   useMotionValue,
   useReducedMotion,
 } from "motion/react";
-import type { CSSProperties, FocusEvent, KeyboardEvent, ReactElement, ReactNode } from "react";
+import type { CSSProperties, FocusEvent, KeyboardEvent, ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motionTokens } from "../lib/motion-tokens";
 import { Tooltip } from "../tooltip/tooltip";
@@ -33,10 +32,16 @@ export interface FloatingButtonGroupAction {
   disabled?: boolean;
   /** Marks an action that switches a mode on, such as Present. Sets aria-pressed and keeps a quiet tint while on. */
   pressed?: boolean;
+  /** Dexera: marks an action that opens a panel of its own, such as a color picker in a popover. Sets aria-haspopup and
+   *  aria-expanded (which keeps its tooltip away while the panel is open) and the pressed tint while open. */
+  expanded?: boolean;
   /** A shortcut hint shown in the tooltip, such as "⌘Z". The component does not bind the key. */
   shortcut?: string;
   /** Other labels this item can switch to, such as ["Copied"] for Share. The button keeps the width of the widest, so a label change never moves anything. */
   reserveLabels?: readonly string[];
+  /** Dexera: a small control at the button's end, such as the arrow that opens a menu of related actions. It shows while
+   *  the button is hovered or has keyboard focus, while its menu is open, and always on touch screens. */
+  adornment?: ReactNode;
 }
 
 export interface FloatingButtonGroupSeparator {
@@ -62,6 +67,9 @@ export interface FloatingButtonGroupProps {
   onAction?: (id: string) => void;
   className?: string;
   style?: CSSProperties;
+  /** Dexera: content at the tray's start, before the buttons and outside their keyboard order, such as the grip that drags a
+   *  floating toolbar. It shares the tray, so it takes the group's size (`--fbg-h`) and surface. */
+  leading?: ReactNode;
 }
 
 const isAction = (item: FloatingButtonGroupItem): item is FloatingButtonGroupAction =>
@@ -155,33 +163,6 @@ function TipContent({ label, shortcut }: { label: string; shortcut?: string }) {
   );
 }
 
-/** Side tooltips for a column. The library Tooltip opens above or below, which would cover the neighbouring button. */
-function SideTip({
-  side,
-  content,
-  children,
-}: {
-  side: "left" | "right";
-  content: ReactNode;
-  children: ReactElement;
-}) {
-  return (
-    <TooltipPrimitive.Root>
-      <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
-      <TooltipPrimitive.Portal>
-        <TooltipPrimitive.Content
-          className={styles.sideTip}
-          side={side}
-          sideOffset={10}
-          collisionPadding={12}
-        >
-          {content}
-        </TooltipPrimitive.Content>
-      </TooltipPrimitive.Portal>
-    </TooltipPrimitive.Root>
-  );
-}
-
 /**
  * Separate soft buttons in a quiet tray. One shared highlight morphs, in position and size, to whichever button the pointer
  * or keyboard focus is on, fades when the pointer leaves the tray, and settles darker in place while a button is pressed.
@@ -198,6 +179,7 @@ export function FloatingButtonGroup({
   onAction,
   className,
   style,
+  leading,
 }: FloatingButtonGroupProps) {
   const reduced = useReducedMotion() ?? false;
   const tray = useRef<HTMLDivElement>(null);
@@ -378,7 +360,7 @@ export function FloatingButtonGroup({
     .filter(Boolean)
     .join(" ");
 
-  const group = (
+  return (
     <div
       ref={tray}
       className={classes}
@@ -396,6 +378,7 @@ export function FloatingButtonGroup({
         style={{ x, y, width, height, opacity, scale }}
         aria-hidden="true"
       />
+      {leading}
       {items.map((item, position) => {
         if (!isAction(item))
           return (
@@ -413,8 +396,10 @@ export function FloatingButtonGroup({
           onSelect,
           disabled = false,
           pressed,
+          expanded,
           shortcut,
           reserveLabels = [],
+          adornment,
         } = item;
         const iconOnly = !!icon && (item.iconOnly ?? groupIconOnly);
         const button = (
@@ -431,6 +416,8 @@ export function FloatingButtonGroup({
             data-icon-only={iconOnly ? "" : undefined}
             aria-label={itemLabel}
             aria-pressed={pressed === undefined ? undefined : pressed}
+            aria-haspopup={expanded === undefined ? undefined : "dialog"}
+            aria-expanded={expanded}
             aria-disabled={disabled || undefined}
             tabIndex={stop === id ? 0 : -1}
             onPointerMove={(event) => {
@@ -476,28 +463,26 @@ export function FloatingButtonGroup({
             />
           </button>
         );
-        // Tooltips render no wrapper element, so every button stays a direct child of the tray and measures against it.
-        if (!iconOnly && !shortcut) return <Fragment key={id}>{button}</Fragment>;
-        const tip = <TipContent label={itemLabel} shortcut={shortcut} />;
-        return side === "top" || side === "bottom" ? (
-          <Tooltip key={id} side={side} content={tip}>
-            {button}
-          </Tooltip>
-        ) : (
-          <SideTip key={id} side={side} content={tip}>
-            {button}
-          </SideTip>
+        // Tooltips render no wrapper element, so a tooltip never moves a button out of the tray.
+        // Dexera: every side uses the app's Tooltip, so a column's tips look like all the others.
+        const control =
+          !iconOnly && !shortcut ? (
+            button
+          ) : (
+            <Tooltip side={side} content={<TipContent label={itemLabel} shortcut={shortcut} />}>
+              {button}
+            </Tooltip>
+          );
+        // Dexera: an adorned button shares a wrapper with its adornment; the highlight still measures the button itself.
+        if (!adornment) return <Fragment key={id}>{control}</Fragment>;
+        return (
+          <span key={id} className={styles.adorned}>
+            {control}
+            <span className={styles.adornment}>{adornment}</span>
+          </span>
         );
       })}
     </div>
-  );
-
-  return side === "left" || side === "right" ? (
-    <TooltipPrimitive.Provider delayDuration={250} skipDelayDuration={300} disableHoverableContent>
-      {group}
-    </TooltipPrimitive.Provider>
-  ) : (
-    group
   );
 }
 

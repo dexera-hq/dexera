@@ -7,6 +7,7 @@ import { Button } from "@/components/arc/button/button";
 import { Checkbox } from "@/components/arc/checkbox/checkbox";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { Input } from "@/components/arc/input/input";
+import { focusOnClose } from "@/lib/focus";
 import { goToLogin } from "@/lib/login";
 import { errorCode, failureMessage, isSignedOut } from "@/lib/web-client";
 import { createRoom, joinRoom } from "./api";
@@ -24,8 +25,9 @@ type Opened = {
 };
 
 /**
- * A dialog holding one form: it submits once at a time, shows each error beside the field it
- * concerns (by the error's code) or above the button, and starts fresh each time it opens.
+ * A dialog holding one form: it submits once at a time and shows each error beside the field it
+ * concerns (by the error's code) or above the button. It keeps what it shows as it closes, so it
+ * fades out unchanged; the caller mounts it afresh for each opening (a new `key`).
  */
 function FormDialog<T>({
   open,
@@ -63,49 +65,89 @@ function FormDialog<T>({
     setPending(true);
     try {
       const result = await action();
-      setErrors({});
+      // Still pending as it closes, so the button keeps its spinner through the exit.
       onOpenChange(false);
       onDone(result);
     } catch (error) {
+      setPending(false);
       if (isSignedOut(error)) return goToLogin();
       const code = errorCode(error);
       const field = code && fieldOf[code];
       setErrors({ [field ?? "form"]: failureMessage(error) });
-    } finally {
-      setPending(false);
     }
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) setErrors({});
-        onOpenChange(next);
-      }}
-    >
-      {/* Opened from the room search, which has closed by then, so focus goes to its trigger. */}
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* Opened from the room search, which has closed by then: focus goes back to the room
+          switcher, unless something else has taken it. */}
       <DialogContent
         title={title}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          returnFocus.current?.focus();
-        }}
+        onCloseAutoFocus={(event) => focusOnClose(event, returnFocus.current)}
       >
-        {open && (
-          <form className={styles.form} onSubmit={(event) => void onSubmit(event)} noValidate>
-            {children(errors)}
-            {errors.form && <Alert tone="danger" title={errors.form} />}
-            <div className={styles.formActions}>
-              {options && <div className={styles.formOptions}>{options}</div>}
-              <Button type="submit" size="sm" loading={pending}>
-                {submit}
-              </Button>
-            </div>
-          </form>
-        )}
+        <form className={styles.form} onSubmit={(event) => void onSubmit(event)} noValidate>
+          {children(errors)}
+          {errors.form && <Alert tone="danger" title={errors.form} />}
+          <div className={styles.formActions}>
+            {options && <div className={styles.formOptions}>{options}</div>}
+            <Button type="submit" size="sm" loading={pending}>
+              {submit}
+            </Button>
+          </div>
+        </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type FieldProps = { value: string; onChange: (value: string) => void; error?: string };
+
+/** Why a room name is outside the API's limits, which no room's name is either. */
+const roomNameError = (name: string) =>
+  lengthError(tidyName(name), API_LIMITS.room_name_min_chars, API_LIMITS.room_name_max_chars);
+
+/** Why a password is outside the API's limits, which no room's password is either. */
+const roomPasswordError = (password: string) =>
+  lengthError(password, API_LIMITS.room_password_min_chars, API_LIMITS.room_password_max_chars);
+
+/**
+ * A room's name, as both forms ask for it. Twice the limit can be typed, so a name over it says
+ * so rather than being cut short.
+ */
+function RoomNameInput({ value, onChange, error }: FieldProps) {
+  return (
+    <Input
+      label="Room name"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      maxLength={API_LIMITS.room_name_max_chars * 2}
+      autoComplete="off"
+      error={error}
+      autoFocus
+    />
+  );
+}
+
+/**
+ * A private room's password: a new one when creating, the room's own when joining. Twice the limit
+ * can be typed, as for the name.
+ */
+function RoomPasswordInput({
+  value,
+  onChange,
+  error,
+  autoComplete,
+}: FieldProps & { autoComplete: "new-password" | "current-password" }) {
+  return (
+    <Input
+      label="Password"
+      type="password"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      maxLength={API_LIMITS.room_password_max_chars * 2}
+      autoComplete={autoComplete}
+      error={error}
+    />
   );
 }
 
@@ -136,49 +178,24 @@ export function CreateRoomDialog({
       }}
       validate={() => {
         const errors: Errors = {};
-        const nameError = lengthError(
-          tidyName(name),
-          API_LIMITS.room_name_min_chars,
-          API_LIMITS.room_name_max_chars,
-        );
+        const nameError = roomNameError(name);
         if (nameError) errors.name = nameError;
-        const passwordError =
-          isPrivate &&
-          lengthError(
-            password,
-            API_LIMITS.room_password_min_chars,
-            API_LIMITS.room_password_max_chars,
-          );
+        const passwordError = isPrivate && roomPasswordError(password);
         if (passwordError) errors.password = passwordError;
         return errors;
       }}
       action={() => createRoom({ name: tidyName(name), ...(isPrivate ? { password } : {}) })}
-      onDone={(room) => {
-        setName("");
-        setPassword("");
-        setIsPrivate(false);
-        onCreated(room);
-      }}
+      onDone={onCreated}
     >
       {(errors) => (
         <>
-          <Input
-            label="Room name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={API_LIMITS.room_name_max_chars * 2}
-            autoComplete="off"
-            error={errors.name}
-            autoFocus
-          />
+          <RoomNameInput value={name} onChange={setName} error={errors.name} />
           {isPrivate && (
-            <Input
-              label="Password"
-              type="password"
+            <RoomPasswordInput
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="new-password"
+              onChange={setPassword}
               error={errors.password}
+              autoComplete="new-password"
             />
           )}
         </>
@@ -201,37 +218,26 @@ export function JoinRoomDialog({
       submit="Join room"
       fieldOf={{}}
       validate={() => {
+        // The API refuses a join without saying why, but a value outside the limits matches no
+        // room, so it says so beside its field.
         const errors: Errors = {};
-        if (!tidyName(name)) errors.name = "Enter the room's name.";
-        if (!password) errors.password = "Enter the room's password.";
+        const nameError = tidyName(name) ? roomNameError(name) : "Enter the room's name.";
+        if (nameError) errors.name = nameError;
+        const passwordError = password ? roomPasswordError(password) : "Enter the room's password.";
+        if (passwordError) errors.password = passwordError;
         return errors;
       }}
       action={() => joinRoom({ name: tidyName(name), password })}
-      onDone={(room) => {
-        setName("");
-        setPassword("");
-        onJoined(room);
-      }}
+      onDone={onJoined}
     >
       {(errors) => (
         <>
-          <Input
-            label="Room name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={API_LIMITS.room_name_max_chars * 2}
-            autoComplete="off"
-            error={errors.name}
-            autoFocus
-          />
-          <Input
-            label="Password"
-            type="password"
+          <RoomNameInput value={name} onChange={setName} error={errors.name} />
+          <RoomPasswordInput
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            maxLength={API_LIMITS.room_password_max_chars}
-            autoComplete="current-password"
+            onChange={setPassword}
             error={errors.password}
+            autoComplete="current-password"
           />
         </>
       )}

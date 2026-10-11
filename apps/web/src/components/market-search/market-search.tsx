@@ -7,8 +7,8 @@ import {
   isOneOf,
 } from "@dexera/api-client";
 import { useId, useMemo, useState } from "react";
-import { type CommandItem, CommandPalette } from "@/components/arc/command-palette/command-palette";
-import { DialogContent } from "@/components/arc/dialog/dialog";
+import type { CommandItem } from "@/components/arc/command-palette/command-palette";
+import { CommandDialog } from "@/components/command-dialog/command-dialog";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { GooeyNav } from "@/components/rare/gooey-nav/gooey-nav";
 import { marketName } from "@/lib/market-format";
@@ -62,7 +62,7 @@ export function MarketSearchContent({
           label: item.id,
           description: describe(item),
           group: GROUP[item.kind],
-          keywords: [item.base, item.name, item.quote, item.kind, marketName(item)],
+          keywords: [item.base, item.quote, marketName(item)],
           icon: <MarketLogo base={item.base} />,
           trailing: <span className={styles.kind}>{item.kind}</span>,
         })),
@@ -70,30 +70,29 @@ export function MarketSearchContent({
   );
 
   return (
-    <DialogContent title="Market search" className={styles.dialog} flush>
-      <CommandPalette
-        className={styles.palette}
-        items={items}
-        label="Search markets"
-        placeholder="Symbol or asset name"
-        resultsLabel="Markets"
-        emptyTitle="No matching markets"
-        emptyDescription="Try another symbol, or clear the filters."
-        autoFocus
-        onSelect={(item) => onSelect(item.id)}
-        filters={
-          <GooeyNav
-            label="Market type"
-            semantics="radios"
-            idPrefix={kindsId}
-            items={KINDS}
-            value={kind}
-            onValueChange={(value) => {
-              if (isOneOf(KIND_FILTERS, value)) setKind(value);
-            }}
-          />
-        }
-      />
-    </DialogContent>
+    <CommandDialog
+      title="Market search"
+      dialogClassName={styles.dialog}
+      className={styles.palette}
+      items={items}
+      label="Search markets"
+      placeholder="Symbol or asset name"
+      resultsLabel="Markets"
+      emptyTitle="No matching markets"
+      emptyDescription="Try another symbol, or clear the filters."
+      onSelect={(item) => onSelect(item.id)}
+      filters={
+        <GooeyNav
+          label="Market type"
+          semantics="radios"
+          idPrefix={kindsId}
+          items={KINDS}
+          value={kind}
+          onValueChange={(value) => {
+            if (isOneOf(KIND_FILTERS, value)) setKind(value);
+          }}
+        />
+      }
+    />
   );
 }

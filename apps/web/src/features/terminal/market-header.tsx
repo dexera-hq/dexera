@@ -1,16 +1,22 @@
 "use client";
 
-import type { Instrument, InstrumentId } from "@dexera/api-client";
+import type { Instrument, InstrumentId, Ticker } from "@dexera/api-client";
 import { ArrowDownRight01Icon, ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
 import { Badge } from "@/components/arc/badge/badge";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Icon } from "@/components/icon/icon";
 import { AnimatedCounter } from "@/components/rare/animated-counter/animated-counter";
 import { change24h, formatPrice, formatVolume } from "@/lib/market-format";
-import { isTerminalInterval, TERMINAL_INTERVALS, type TerminalInterval } from "./format";
+import { useStoreValue, type ValueStore } from "@/lib/value-store";
+import {
+  isTerminalInterval,
+  TERMINAL_INTERVALS,
+  TERMINAL_TITLE,
+  type TerminalInterval,
+} from "./format";
 import { InstrumentPicker } from "./instrument-picker";
 import styles from "./terminal.module.css";
-import { type Connection, type TickerFeed, useTicker } from "./use-market";
+import type { Connection } from "./use-market";
 
 const intervalOptions = TERMINAL_INTERVALS.map((value) => ({ value, label: value }));
 
@@ -27,7 +33,7 @@ type Props = {
   interval: TerminalInterval;
   onIntervalChange: (interval: TerminalInterval) => void;
   /** Read inside `Quote` only, so a tick re-renders the price and nothing else. */
-  ticker: TickerFeed;
+  ticker: ValueStore<Ticker>;
   connection: Connection;
 };
 
@@ -42,7 +48,7 @@ export function MarketHeader({
 }: Props) {
   return (
     <header className={styles.header}>
-      <h1 className={styles.srOnly}>Trading terminal</h1>
+      <h1 className={styles.srOnly}>{TERMINAL_TITLE}</h1>
       <div className={styles.market}>
         <InstrumentPicker
           instruments={instruments}
@@ -77,8 +83,8 @@ export function MarketHeader({
 }
 
 /** The last price, 24 hour change and statistics; the only part re-rendered on each tick. */
-function Quote({ feed, instrument }: { feed: TickerFeed; instrument: Instrument }) {
-  const ticker = useTicker(feed);
+function Quote({ feed, instrument }: { feed: ValueStore<Ticker>; instrument: Instrument }) {
+  const ticker = useStoreValue(feed);
   const change = ticker ? change24h(ticker) : 0;
   const decimals = instrument.price_decimals;
   return (

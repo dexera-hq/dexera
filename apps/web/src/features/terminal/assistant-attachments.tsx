@@ -9,7 +9,7 @@ import {
   Task01Icon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
-import { type CSSProperties, Fragment, useRef } from "react";
+import { Fragment, useRef } from "react";
 import {
   ChatComposerTool,
   type ChatPart,
@@ -118,7 +118,7 @@ export function AttachMenu({
 function AttachmentChip({ kind }: { kind: AssistantAttachment }) {
   const { label, icon, hue } = ATTACHMENTS[kind];
   return (
-    <span className={styles.chip} style={{ "--chip-hue": hue } as CSSProperties}>
+    <span className={styles.chip} style={{ "--chip-hue": hue }}>
       <Icon icon={icon} size={13} strokeWidth={2} className={styles.chipIcon} />
       {label}
     </span>

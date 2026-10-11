@@ -29,6 +29,7 @@ import {
   Message01Icon,
   Moon02Icon,
   PencilEdit02Icon,
+  PipetteIcon,
   PlusSignIcon,
   RecordIcon,
   RotateClockwiseIcon,
@@ -92,6 +93,7 @@ export const Monitor = icon(ComputerIcon, "Monitor");
 export const Moon = icon(Moon02Icon, "Moon");
 export const Paperclip = icon(Attachment01Icon, "Paperclip");
 export const Pencil = icon(PencilEdit02Icon, "Pencil");
+export const Pipette = icon(PipetteIcon, "Pipette");
 export const Plus = icon(PlusSignIcon, "Plus");
 export const RotateCw = icon(RotateClockwiseIcon, "RotateCw");
 export const Search = icon(Search01Icon, "Search");

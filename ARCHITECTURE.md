@@ -1,6 +1,6 @@
 # Architecture
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 ## Current runtime
 
@@ -48,7 +48,7 @@ center) compose pages; `app/` mounts them. `app/dashboard/layout` wraps every da
 in the shell through `dashboard-frame.tsx`, which puts the alerts provider around it, adds the
 account menu's Notifications and Control center entries and wraps the account with their panels; `app/dashboard/terminal/terminal-with-tools.tsx`
 gives the terminal its Alerts tab the same way, so the features never import each other. Arc registry UI and shared pieces such as the
-wordmark, `icon` (every Hugeicons glyph at Arc's stroke), the `trading-chart` wrapper, `market-logo` and `market-search` live in `components/`. `lib/` holds browser-safe
+wordmark, `icon` (every Hugeicons glyph at Arc's stroke), the `chart` (Dexera's canvas chart: its engine and a registry of view, indicator and drawing tool plugins), `market-logo` and `market-search` live in `components/`. `lib/` holds browser-safe
 modules: `routes.ts` (every page path), `web-api.ts` (the app's own API routes and their
 types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `market-format.ts` (market names, prices, the 24 hour change),
 `time.ts` (clock, relative and picked times, the millisecond units), `text.ts` (text as the API counts and stores it),
@@ -102,7 +102,8 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0004](docs/decisions/0004-ui-library.md): Arc first, Hugeicons, black and white theme.
 - [ADR 0005](docs/decisions/0005-email-code-auth.md): email code sign in and server sessions.
 - [ADR 0006](docs/decisions/0006-mock-providers.md): mock providers inside the API.
-- [ADR 0007](docs/decisions/0007-interim-chart-library.md): Lightweight Charts as the interim renderer.
+- [ADR 0007](docs/decisions/0007-interim-chart-library.md): Lightweight Charts as the interim renderer (superseded).
+- [ADR 0010](docs/decisions/0010-own-chart.md): Dexera's own canvas chart.
 - [ADR 0008](docs/decisions/0008-usernames-and-passwords.md): usernames and password sign in.
 - [ADR 0009](docs/decisions/0009-r2-profile-pictures.md): R2 for profile pictures.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.

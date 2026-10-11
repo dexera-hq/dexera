@@ -54,7 +54,8 @@ export function shortAge(timeMs: number, nowMs: number): string {
   return `${Math.floor(elapsed / DAY_MS)}d`;
 }
 
-const pad = (value: number) => String(value).padStart(2, "0");
+/** `value` in two digits, as clocks show hours, minutes and seconds. */
+export const pad = (value: number) => String(value).padStart(2, "0");
 
 // Times of day are "HH:mm" strings, as time pickers offer and forms keep them.
 

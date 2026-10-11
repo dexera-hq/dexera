@@ -214,6 +214,8 @@ export function DrawerContent({
           data-contained={container ? "" : undefined}
         />
         <DialogPrimitive.Content
+          // Dexera: says the layer is modal, which Radix leaves to aria-hidden on the rest of the page.
+          aria-modal="true"
           {...props}
           onInteractOutside={onInteractOutside}
           data-side={side}
@@ -251,6 +253,8 @@ export function DrawerContent({
             />
           </DialogPrimitive.Overlay>
           <DialogPrimitive.Content
+            // Dexera: says the layer is modal, which Radix leaves to aria-hidden on the rest of the page.
+            aria-modal="true"
             {...props}
             asChild
             forceMount

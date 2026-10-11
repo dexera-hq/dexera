@@ -1,22 +1,16 @@
-/* Doubled for specificity over the dialog's own width. */
-.dialog.dialog {
-  width: min(calc(100vw - var(--space-8)), 720px);
+.dialog {
+  --command-dialog-width: 720px;
 }
 
-/* The dialog is the surface; the palette inside it drops its own frame. */
-.palette.palette {
+.palette {
   --command-row-height: 48px;
   --command-icon-size: 28px;
   --command-label-width: 7.5rem;
   --command-results-height: min(60dvh, 480px);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 
 /* The asset name reads at body size beside the symbol, as in a symbol search. */
-.palette small {
+.palette [data-row] small {
   color: var(--text-secondary);
   font-size: var(--text-sm);
 }
@@ -26,7 +20,7 @@
 }
 
 @media (max-width: 480px) {
-  .palette.palette {
+  .palette {
     --command-label-width: 5.5rem;
   }
 
