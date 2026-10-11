@@ -140,10 +140,17 @@ entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-inp
   its option button and the action beside it, since a button cannot contain another, and
   `--command-action-width` reserves its space. `resetOnSelect={false}` keeps the query and
   results after a pick, for a palette that closes on select (`components/command-dialog`), so it
-  does not show the cleared list as it leaves. `shortcut` replaces the hard-coded `⌘ K` hint,
-  so a dialog off Apple devices reads "Ctrl K" (`lib/shortcut.ts`). When the row holding focus leaves the results
+  does not show the cleared list as it leaves. The search row drops upstream's `⌘ K` hint, and
+  `CommandItem.shortcut` with its row hint is removed (nothing set it): every palette here is a
+  dialog that focuses its field on open, and the app's search shortcut (`SEARCH_KEY` and
+  `isShortcut` in `lib/shortcut.ts`) still focuses it. The results scroll in a `scroll-area`
+  whose viewport caps them at `--command-results-height`, and the list's frame follows that
+  viewport's height. A description its row cuts short shows in full in a tooltip on hover (Arc
+  `tooltip`, only while the text is clipped). When the row holding focus leaves the results
   (its action deleted it), focus returns to the search field. Upstream's stylesheet left a
   bare `.activeResult` selector that disabled the empty state's styles; it is removed.
+- `dialog`, `drawer`: the dialog's content and the drawer's body scroll in a `scroll-area`
+  (out of the tab order) instead of their own `overflow: auto`, so their bar is the app's.
 - `dialog`: `flush` drops the body padding for content with its own, such as the palette.
 - `dialog`, `drawer`: the content sets `aria-modal="true"`, which Radix leaves to `aria-hidden`
   on the rest of the page, so a shortcut can tell an open modal from a popover (also a
@@ -197,7 +204,8 @@ entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-inp
   `mention` on the handle (`insertText` types through it). `onSend` returning `false` refuses
   the draft, which stays in the box; `ChatThread` no longer passes its `onSend` promise to the
   composer, which never read it.
-- `notification-center`: the caller owns the list (`notifications` is no longer copied into
+- `notification-center`: the list scrolls in a `scroll-area` with the app's bar, where upstream
+  hid its scrollbar. The caller owns the list (`notifications` is no longer copied into
   state), so it updates while open; `onMarkAllRead` and `onClearRead` replace the per-item calls
   for the bulk actions; an item's `icon` replaces the tone's icon (a market's logo) and
   `preview` its fallback text; `side` and `align` place the panel; `emptyDescription` sets the
@@ -226,10 +234,13 @@ entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-inp
 - `switch`: the track's corners read `--radius-control`.
 - `popover`: `PopoverAnchor` (Radix's `Popover.Anchor`) anchors the panel to an element that is
   not its trigger, such as the message toolbar whose button opens the reaction picker.
-- `scroll-area`: `scrollbars="none"` draws no scrollbars; the area still scrolls and keeps its
-  edge fades. The AI Elements suggestions' `scroll` layout uses it. `scrollbarSize="thin"` draws
-  a 3px thumb (5px under the pointer, against 5px and 7px) in a 9px hit area, for dense panels
-  such as the assistant's conversation.
+- `scroll-area`: the app's one scrollbar, so every scrolling surface uses it. It has one size: a
+  3px thumb (5px under the pointer) in a 9px hit area, where upstream drew 5px and 7px in 11px.
+  `scrollbars="none"` draws no scrollbars; the area still scrolls and keeps its edge fades (the
+  AI Elements suggestions' `scroll` layout). `focusable={false}` keeps the viewport out of the
+  tab order for content whose own controls take focus (so a dialog's first focus skips it), and
+  `layoutScroll` makes the viewport, now a `motion.div`, Motion's scroll container for layout
+  animations inside it (the palette's gliding rows).
 - `dropdown-menu`: `trigger` replaces the labelled trigger with your own button (then `label`
   names the menu), `side`, `align` and `disabled` place and turn off the menu, and an item with
   `checked` becomes a `menuitemcheckbox` with a check at its end. The highlight follows
@@ -256,7 +267,8 @@ entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-inp
 - `time-picker`: the same change for its list of times, as wide as the field. Focus stays on the
   trigger, which drives the list from the keyboard, and the list centers on the chosen time
   from the popover's open hook as well as before paint. It takes `minTime` and `maxTime`
-  ("HH:mm") and leaves out the times outside them.
+  ("HH:mm") and leaves out the times outside them. The list scrolls in a thin `scroll-area`
+  inside the menu's frame.
 - `time-picker`, `calendar`, `date-picker`, `lib/use-today.ts`: their own "HH:mm" and day helpers
   (`pad`, `toMinutes`, `startOfDay`, `monthStart`, `sameDay`, `dateKey`, `fromKey`) are replaced
   by the app's `lib/time.ts` (`clockTime`, `minutesOf`, `startOfDay`, `monthStart`, `sameDay`,
@@ -265,8 +277,8 @@ entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-inp
   imported.
 - `color-picker`: `inline` shows the panel in place and always open, without its swatch trigger, for a layer of the
   host's own such as a popover; Done calls `onDone`, and the host's surface replaces the panel's. The chart's drawing
-  toolbar uses it. The contrast readout keeps its ratio but drops the WCAG grade (AAA, AA, AA large, Fails),
-  which says nothing useful about a line on a chart. Hygiene: clamping to 0 to 1 (`fraction`) is built on the
+  toolbar uses it. The contrast readout ("Aa 4.19:1 against background") and the `background`
+  prop that fed it are removed: a ratio against the background says nothing useful about a line on a chart. Hygiene: clamping to 0 to 1 (`fraction`) is built on the
   app's `clamp` (`lib/scale.ts`), a lifted and a cancelled pointer share one `release`, and the trigger and the
   panel's head share one `ColorLabel` (chip, name and hex) instead of repeating its markup. `isEditingColor(target)` tells a host whose layer closes on Escape that the
   person is editing a typed value (the input carries `data-color-draft`), so the drawing toolbar's

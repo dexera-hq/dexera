@@ -14,8 +14,11 @@
   height: fit-content;
   max-height: calc(100vh - var(--space-8));
   max-height: calc(100dvh - var(--space-8));
+  /* Dexera: the scroll area inside scrolls, so the frame is a column it can shrink in. */
+  display: flex;
+  flex-direction: column;
   margin: auto;
-  overflow: auto;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--surface-raised);

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { Drawer, DrawerContent, DrawerTrigger } from "@/components/arc/drawer/drawer";
+import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { UserMenu, type UserMenuItem } from "@/components/arc/user-menu/user-menu";
 import { Icon } from "@/components/icon/icon";
@@ -100,7 +101,16 @@ export function DashboardShell({
         </div>
       </header>
 
-      <div className={styles.content}>{children}</div>
+      {/* The page scrolls in Arc's scroll area with the thin overlay bar; on a phone the document does. */}
+      <ScrollArea
+        className={styles.content}
+        viewportClassName={styles.contentViewport}
+        orientation="both"
+        fade={0}
+        focusable={false}
+      >
+        {children}
+      </ScrollArea>
     </div>
   );
 }

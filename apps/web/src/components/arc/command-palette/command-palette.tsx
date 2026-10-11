@@ -4,9 +4,12 @@ import type { Transition, ValueAnimationTransition, Variants } from "motion/reac
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from "motion/react";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isShortcut, SEARCH_KEY } from "@/lib/shortcut";
 // Dexera: Hugeicons replace lucide-react (see UI-SOURCES.md).
 import { Command as CommandIcon, Search, X } from "../lib/icons";
 import { motionTokens } from "../lib/motion-tokens";
+import { ScrollArea } from "../scroll-area/scroll-area";
+import { Tooltip } from "../tooltip/tooltip";
 import styles from "./command-palette.module.css";
 
 export interface CommandItem {
@@ -17,7 +20,6 @@ export interface CommandItem {
   /** Dexera: read only, so a caller passes a constant list without copying it. */
   keywords?: readonly string[];
   icon?: ReactNode;
-  shortcut?: string;
   /** Dexera: content at the row's end, such as a market's type. */
   trailing?: ReactNode;
   /** Dexera: a control at the row's end, such as a delete button. It sits beside the row's option, not inside it, so pressing it does not choose the row. */
@@ -38,8 +40,6 @@ export interface CommandPaletteProps {
   /** Dexera: copy for the empty state. */
   emptyTitle?: string;
   emptyDescription?: string;
-  /** Dexera: the hint for the Cmd/Ctrl K that focuses the field, such as "Ctrl K" off Apple devices. */
-  shortcut?: string;
   /** Dexera: false for a palette that closes on select, so it leaves showing what was picked rather than the cleared list. */
   resetOnSelect?: boolean;
   /** Dexera: sizing hooks (`--command-row-height`, `--command-icon-size`, `--command-label-width`, `--command-results-height`) are read from this class. */
@@ -60,6 +60,21 @@ const rowExit: Variants = {
   exit: (glide: boolean) => ({ opacity: 0, transition: glide ? leave : { duration: 0 } }),
 };
 
+/** Dexera: a description its row cuts short shows in full in a tooltip on hover. */
+function Description({ text }: { text: string }) {
+  // A state ref, so the observer follows the node when the tooltip's wrapper remounts it.
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    if (!node || !text) return;
+    const observer = new ResizeObserver(() => setCut(node.scrollWidth > node.clientWidth));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [node, text]);
+  const description = <small ref={setNode}>{text}</small>;
+  return cut ? <Tooltip content={text}>{description}</Tooltip> : description;
+}
+
 export function CommandPalette({
   items,
   placeholder = "Search commands",
@@ -68,7 +83,6 @@ export function CommandPalette({
   label = "Command palette",
   autoFocus = false,
   resetOnSelect = true,
-  shortcut = "⌘ K",
   filters,
   resultsLabel = "Command results",
   emptyTitle = "No matching actions",
@@ -82,6 +96,7 @@ export function CommandPalette({
   const reduced = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const pointer = useRef(false);
   const lastPointer = useRef({ x: -1, y: -1 });
   const highlightShown = useRef(false);
@@ -137,8 +152,9 @@ export function CommandPalette({
   }, [filtered]);
 
   useEffect(() => {
+    // Dexera: the app's search shortcut, bound in one place (`lib/shortcut.ts`), with no hint in the search row.
     const focusShortcut = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      if (isShortcut(event, SEARCH_KEY)) {
         event.preventDefault();
         inputRef.current?.focus();
       }
@@ -148,8 +164,9 @@ export function CommandPalette({
   }, []);
 
   // The results frame follows the list height, so filtering closes or opens the gap instead of snapping.
+  // Dexera: measured on the scroll area's viewport, which caps the list at its scroll height.
   useLayoutEffect(() => {
-    const list = listRef.current;
+    const list = scrollRef.current;
     if (!list) return;
     const observer = new ResizeObserver(([entry]) =>
       setListHeight(Math.round(entry?.borderBoxSize?.[0]?.blockSize ?? list.offsetHeight)),
@@ -320,7 +337,6 @@ export function CommandPalette({
             Esc
           </button>
         ) : null}
-        <kbd className={styles.commandKey}>{shortcut}</kbd>
       </div>
       {filters ? <div className={styles.filters}>{filters}</div> : null}
       <motion.div
@@ -329,144 +345,149 @@ export function CommandPalette({
         animate={{ height: listHeight }}
         transition={reduced ? { duration: 0 } : motionTokens.spring.smooth}
       >
-        <motion.div
-          ref={listRef}
+        {/* Dexera: the list scrolls in Arc's scroll area with the thin overlay bar, as the chat does. */}
+        <ScrollArea
+          viewportRef={scrollRef}
           layoutScroll
-          id={`${inputId}-results`}
-          className={styles.results}
-          role="listbox"
-          aria-label={resultsLabel}
+          viewportClassName={styles.resultsViewport}
+          fade={0}
+          focusable={false}
         >
-          <motion.span
-            className={styles.highlight}
-            style={{ y: highlightY, height: highlightHeight, opacity: highlightOpacity }}
-            aria-hidden="true"
-          />
-          {/* Results leave before the empty state arrives, so the frame makes one height change instead of two. */}
-          <AnimatePresence mode="wait" initial={false}>
-            {filtered.length ? (
-              <motion.div
-                key="results"
-                initial={reduced ? false : { opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={
-                  reduced
-                    ? { opacity: 0, transition: { duration: 0 } }
-                    : { opacity: 0, transition: leave }
-                }
-                transition={enter}
-              >
-                {/* Filtered-out rows pop out of the flow as they fade, so the rest glide up and the frame starts closing on the same keystroke. */}
-                <AnimatePresence mode="popLayout" initial={false} custom={glide}>
-                  {groupedItems.map(([group, entries]) => (
-                    <motion.div
-                      layout={glide ? "position" : false}
-                      className={styles.group}
-                      role="group"
-                      aria-label={group}
-                      key={group}
-                      variants={rowExit}
-                      initial={reduced ? false : { opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit="exit"
-                      transition={
-                        reduced
-                          ? { duration: 0 }
-                          : { default: enter, layout: motionTokens.spring.smooth }
-                      }
-                    >
-                      <span className={styles.groupHeading} aria-hidden="true">
-                        {group}
-                      </span>
-                      <AnimatePresence mode="popLayout" initial={false} custom={glide}>
-                        {entries.map(({ item, index }) => (
-                          // Dexera: each row wraps its option, so an action can sit beside it.
-                          <motion.div
-                            layout={glide ? "position" : false}
-                            key={item.id}
-                            data-row={item.id}
-                            className={styles.row}
-                            onPointerMove={(event) => {
-                              // Ignore the synthetic moves browsers send while the list scrolls under a still pointer.
-                              if (
-                                event.clientX === lastPointer.current.x &&
-                                event.clientY === lastPointer.current.y
-                              )
-                                return;
-                              lastPointer.current = { x: event.clientX, y: event.clientY };
-                              if (index !== safeActiveIndex) {
-                                pointer.current = true;
-                                setActiveIndex(index);
+          <div
+            ref={listRef}
+            id={`${inputId}-results`}
+            className={styles.results}
+            role="listbox"
+            aria-label={resultsLabel}
+          >
+            <motion.span
+              className={styles.highlight}
+              style={{ y: highlightY, height: highlightHeight, opacity: highlightOpacity }}
+              aria-hidden="true"
+            />
+            {/* Results leave before the empty state arrives, so the frame makes one height change instead of two. */}
+            <AnimatePresence mode="wait" initial={false}>
+              {filtered.length ? (
+                <motion.div
+                  key="results"
+                  initial={reduced ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={
+                    reduced
+                      ? { opacity: 0, transition: { duration: 0 } }
+                      : { opacity: 0, transition: leave }
+                  }
+                  transition={enter}
+                >
+                  {/* Filtered-out rows pop out of the flow as they fade, so the rest glide up and the frame starts closing on the same keystroke. */}
+                  <AnimatePresence mode="popLayout" initial={false} custom={glide}>
+                    {groupedItems.map(([group, entries]) => (
+                      <motion.div
+                        layout={glide ? "position" : false}
+                        className={styles.group}
+                        role="group"
+                        aria-label={group}
+                        key={group}
+                        variants={rowExit}
+                        initial={reduced ? false : { opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit="exit"
+                        transition={
+                          reduced
+                            ? { duration: 0 }
+                            : { default: enter, layout: motionTokens.spring.smooth }
+                        }
+                      >
+                        <span className={styles.groupHeading} aria-hidden="true">
+                          {group}
+                        </span>
+                        <AnimatePresence mode="popLayout" initial={false} custom={glide}>
+                          {entries.map(({ item, index }) => (
+                            // Dexera: each row wraps its option, so an action can sit beside it.
+                            <motion.div
+                              layout={glide ? "position" : false}
+                              key={item.id}
+                              data-row={item.id}
+                              className={styles.row}
+                              onPointerMove={(event) => {
+                                // Ignore the synthetic moves browsers send while the list scrolls under a still pointer.
+                                if (
+                                  event.clientX === lastPointer.current.x &&
+                                  event.clientY === lastPointer.current.y
+                                )
+                                  return;
+                                lastPointer.current = { x: event.clientX, y: event.clientY };
+                                if (index !== safeActiveIndex) {
+                                  pointer.current = true;
+                                  setActiveIndex(index);
+                                }
+                              }}
+                              variants={rowExit}
+                              initial={reduced ? false : { opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              exit="exit"
+                              transition={
+                                reduced
+                                  ? { duration: 0 }
+                                  : { default: enter, layout: motionTokens.spring.smooth }
                               }
-                            }}
-                            variants={rowExit}
-                            initial={reduced ? false : { opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit="exit"
-                            transition={
-                              reduced
-                                ? { duration: 0 }
-                                : { default: enter, layout: motionTokens.spring.smooth }
-                            }
-                          >
-                            <button
-                              id={`${inputId}-${item.id}`}
-                              className={`${styles.result} ${item.action ? styles.resultWithAction : ""} ${index === safeActiveIndex ? styles.activeResult : ""}`}
-                              type="button"
-                              role="option"
-                              aria-selected={index === safeActiveIndex}
-                              onClick={() => choose(item)}
                             >
-                              <span className={styles.itemIcon} aria-hidden="true">
-                                {item.icon ?? <CommandIcon width={16} height={16} />}
-                              </span>
-                              <span className={styles.resultCopy}>
-                                <strong>{item.label}</strong>
-                                {item.description && <small>{item.description}</small>}
-                              </span>
-                              {item.trailing ? (
-                                <span className={styles.trailing}>{item.trailing}</span>
+                              <button
+                                id={`${inputId}-${item.id}`}
+                                className={`${styles.result} ${item.action ? styles.resultWithAction : ""} ${index === safeActiveIndex ? styles.activeResult : ""}`}
+                                type="button"
+                                role="option"
+                                aria-selected={index === safeActiveIndex}
+                                onClick={() => choose(item)}
+                              >
+                                <span className={styles.itemIcon} aria-hidden="true">
+                                  {item.icon ?? <CommandIcon width={16} height={16} />}
+                                </span>
+                                <span className={styles.resultCopy}>
+                                  <strong>{item.label}</strong>
+                                  {item.description && <Description text={item.description} />}
+                                </span>
+                                {item.trailing ? (
+                                  <span className={styles.trailing}>{item.trailing}</span>
+                                ) : null}
+                              </button>
+                              {item.action ? (
+                                <span className={styles.rowAction}>{item.action}</span>
                               ) : null}
-                              {item.shortcut && (
-                                <kbd className={styles.shortcut}>{item.shortcut}</kbd>
-                              )}
-                            </button>
-                            {item.action ? (
-                              <span className={styles.rowAction}>{item.action}</span>
-                            ) : null}
-                          </motion.div>
-                        ))}
-                      </AnimatePresence>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="empty"
-                className={styles.empty}
-                initial={
-                  reduced
-                    ? false
-                    : { opacity: 0, y: 6, filter: `blur(${motionTokens.blur.subtle}px)` }
-                }
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                exit={
-                  reduced
-                    ? { opacity: 0, transition: { duration: 0 } }
-                    : { opacity: 0, y: -4, transition: leave }
-                }
-                transition={enter}
-              >
-                <span>
-                  <Search width={20} height={20} aria-hidden="true" />
-                </span>
-                <strong>{emptyTitle}</strong>
-                <small>{emptyDescription}</small>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.div>
+                            </motion.div>
+                          ))}
+                        </AnimatePresence>
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="empty"
+                  className={styles.empty}
+                  initial={
+                    reduced
+                      ? false
+                      : { opacity: 0, y: 6, filter: `blur(${motionTokens.blur.subtle}px)` }
+                  }
+                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                  exit={
+                    reduced
+                      ? { opacity: 0, transition: { duration: 0 } }
+                      : { opacity: 0, y: -4, transition: leave }
+                  }
+                  transition={enter}
+                >
+                  <span>
+                    <Search width={20} height={20} aria-hidden="true" />
+                  </span>
+                  <strong>{emptyTitle}</strong>
+                  <small>{emptyDescription}</small>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </ScrollArea>
       </motion.div>
     </motion.div>
   );

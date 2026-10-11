@@ -102,6 +102,7 @@ test("the terminal charts simulated market data and streams live updates", async
 test("the chart switches views, configures indicators, and keeps drawings across a reload", async ({
   page,
   baseURL,
+  isMobile,
 }, testInfo) => {
   await signUp(page.request, baseURL, "draw");
   await openTerminal(page);
@@ -116,6 +117,21 @@ test("the chart switches views, configures indicators, and keeps drawings across
   await expect(line).toHaveAttribute("aria-pressed", "true");
   await figure.getByRole("button", { name: "Indicators" }).click();
   const picker = page.getByRole("dialog", { name: "Indicators" });
+  // The search field shows no shortcut hint.
+  await expect(picker.locator("kbd")).toHaveCount(0);
+  // The results scroll under the app's thin overlay bar rather than the platform's.
+  const results = picker.getByRole("listbox", { name: "Indicators" });
+  await expect(results.locator("..")).toHaveCSS("scrollbar-width", "none");
+  // A description its row cuts short shows in full on hover.
+  if (!isMobile) {
+    const profile =
+      "Volume traded at each price across the bars in view, with its point of control.";
+    await picker.getByText(profile, { exact: true }).hover();
+    await expect(page.getByRole("tooltip")).toContainText(profile);
+    // Radix lets the pointer travel toward the tooltip, so leaving takes a few moves.
+    await page.mouse.move(0, 0, { steps: 5 });
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+  }
   await picker.getByRole("combobox", { name: "Search indicators" }).fill("rsi");
   await picker.getByRole("option", { name: /Relative strength index/ }).click();
   await expect(picker).toBeHidden();
@@ -134,6 +150,25 @@ test("the chart switches views, configures indicators, and keeps drawings across
     .poll(async () => (await stored()).settings?.indicators.at(-1))
     .toMatchObject({ type: "rsi", options: { length: 21 } });
 
+  // A row's hover actions show over its values too, and stay shown between the two actions.
+  // Touch has none: the settings panel holds them.
+  if (!isMobile) {
+    const hideRsi = figure.getByRole("button", { name: "Hide RSI 21" });
+    const removeRsi = figure.getByRole("button", { name: "Remove RSI 21" });
+    await hideRsi.locator("..").locator("span").last().hover();
+    await expect(removeRsi).toHaveCSS("opacity", "1");
+    const [hideBox, removeBox] = await Promise.all([
+      hideRsi.boundingBox(),
+      removeRsi.boundingBox(),
+    ]);
+    if (!hideBox || !removeBox) throw new Error("The legend's actions have no box.");
+    await page.mouse.move(
+      (hideBox.x + hideBox.width + removeBox.x) / 2,
+      removeBox.y + removeBox.height / 2,
+    );
+    await expect(removeRsi).toHaveCSS("opacity", "1");
+  }
+
   // A rectangle dragged on the plot; the tool returns to the cursor, and the drawing's toolbar
   // waits for a click on it.
   await plot.scrollIntoViewIfNeeded();
@@ -148,17 +183,16 @@ test("the chart switches views, configures indicators, and keeps drawings across
   await page.mouse.up();
   const cursor = figure.getByRole("button", { name: "Cursor", exact: true });
   await expect(cursor).toHaveAttribute("aria-pressed", "true");
-  const removeRectangle = figure.getByRole("button", {
-    name: "Remove rectangle",
-    exact: true,
-  });
+  // The toolbar's group names the tool; its buttons read generic labels.
+  const drawingBar = figure.getByRole("toolbar", { name: "Rectangle actions" });
+  const removeRectangle = drawingBar.getByRole("button", { name: "Remove", exact: true });
   await expect(removeRectangle).toBeHidden();
   await expect.poll(async () => (await stored()).drawings?.["BTC-PERP"]).toHaveLength(1);
 
   // Clicking it brings up its floating toolbar, which opens its settings: here, an empty rectangle.
   await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.4);
   await expect(removeRectangle).toBeVisible();
-  await figure.getByRole("button", { name: "Rectangle settings" }).click();
+  await drawingBar.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("checkbox", { name: "Fill" }).click();
   await expect
     .poll(async () => (await stored()).drawings["BTC-PERP"]?.[0]?.options.fill)
@@ -168,8 +202,10 @@ test("the chart switches views, configures indicators, and keeps drawings across
 
   // The toolbar's color opens Arc's picker in place: a typed hex is the drawing's own color, and
   // a palette swatch is stored as its index, so it follows the theme.
-  await figure.getByRole("button", { name: "Color", exact: true }).click();
+  await drawingBar.getByRole("button", { name: "Color", exact: true }).click();
   const hexField = page.getByRole("textbox", { name: "Color in Hex" });
+  // No contrast readout: a ratio against the background says nothing about a line on a chart.
+  await expect(page.getByText("against background")).toHaveCount(0);
   await hexField.fill("#12ab34");
   await hexField.press("Enter");
   const color = async () => (await stored()).drawings["BTC-PERP"]?.[0]?.color;
@@ -184,7 +220,7 @@ test("the chart switches views, configures indicators, and keeps drawings across
   await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
 
   // Hiding it puts its toolbar away; the toolbox shows every hidden drawing again.
-  await figure.getByRole("button", { name: "Hide rectangle" }).click();
+  await drawingBar.getByRole("button", { name: "Hide", exact: true }).click();
   await expect(removeRectangle).toBeHidden();
   const hidden = async () => (await stored()).drawings["BTC-PERP"]?.[0]?.hidden;
   await expect.poll(hidden).toBe(true);

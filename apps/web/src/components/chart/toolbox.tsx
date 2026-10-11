@@ -14,7 +14,7 @@ import {
   type FloatingButtonGroupItem,
 } from "@/components/arc/floating-button-group/floating-button-group";
 import { Icon } from "@/components/icon/icon";
-import { useShortcut } from "@/lib/shortcut";
+import { UNDO_KEY, useShortcut } from "@/lib/shortcut";
 import styles from "./chart.module.css";
 import { type ChartRegistry, type DrawingCategory, drawingCategories } from "./registry";
 import { drawingsFull, MAX_DRAWINGS } from "./settings";
@@ -105,7 +105,7 @@ export function Toolbox({
 
   const hasDrawings = drawings.length > 0;
   const someHidden = drawings.some((item) => item.hidden);
-  const undoShortcut = useShortcut("Z");
+  const undoShortcut = useShortcut(UNDO_KEY);
   const items: FloatingButtonGroupItem[] = [
     {
       id: CURSOR,

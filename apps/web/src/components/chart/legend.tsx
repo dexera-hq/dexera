@@ -86,7 +86,11 @@ export function Legend({
         const toggle = () => actions.change(config.id, { hidden: !row.hidden });
         const remove = () => actions.remove(config.id);
         return (
-          <div key={row.id} className={styles.legendRow} data-hidden={row.hidden || undefined}>
+          <div
+            key={row.id}
+            className={`${styles.legendRow} ${styles.indicatorRow}`}
+            data-hidden={row.hidden || undefined}
+          >
             <Popover
               open={open === config.id}
               onOpenChange={(next) => setOpen(next ? config.id : null)}

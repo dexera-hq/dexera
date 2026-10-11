@@ -7,6 +7,7 @@ import { LOGO_ASSETS, logoPath } from "../src/components/market-logo/market-logo
 import { clip, sourceHref } from "../src/features/terminal/format";
 import { applyEvent, isThinking, type Reply } from "../src/features/terminal/reply";
 import { continuesFrom, overlay } from "../src/features/terminal/use-market";
+import { isShortcut, SEARCH_KEY } from "../src/lib/shortcut";
 import { ValueStore } from "../src/lib/value-store";
 
 const bar = (minute: number, close = 1): ChartBar => ({
@@ -150,4 +151,13 @@ test("every logo asset has a file and every file is listed", () => {
   const listed = [...LOGO_ASSETS].map((base) => logoPath(base)?.split("/").at(-1)).sort();
   assert.deepEqual(listed, files);
   assert.equal(logoPath("NOPE"), null);
+});
+
+test("a shortcut is its key with Cmd or Ctrl, in either case, and nothing else", () => {
+  const press = (key: string, modifiers: Partial<KeyboardEvent> = {}) =>
+    ({ key, metaKey: false, ctrlKey: false, ...modifiers }) as KeyboardEvent;
+  assert.equal(isShortcut(press("k", { metaKey: true }), SEARCH_KEY), true);
+  assert.equal(isShortcut(press("K", { ctrlKey: true }), SEARCH_KEY), true);
+  assert.equal(isShortcut(press("k"), SEARCH_KEY), false);
+  assert.equal(isShortcut(press("j", { metaKey: true }), SEARCH_KEY), false);
 });

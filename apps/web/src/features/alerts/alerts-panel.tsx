@@ -299,7 +299,7 @@ export function AlertsPanel({
               />
             )
           ) : (
-            <ScrollArea className={styles.list} scrollbarSize="thin">
+            <ScrollArea className={styles.list} focusable={false}>
               {alerts === null ? (
                 !problem && <LoadingRows />
               ) : (

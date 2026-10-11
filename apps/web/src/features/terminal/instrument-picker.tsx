@@ -6,7 +6,7 @@ import { Dialog, DialogTrigger } from "@/components/arc/dialog/dialog";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { MarketSearchContent } from "@/components/market-search/market-search";
 import { marketName } from "@/lib/market-format";
-import { useShortcut } from "@/lib/shortcut";
+import { isShortcut, SEARCH_KEY, useShortcut } from "@/lib/shortcut";
 import styles from "./instrument-picker.module.css";
 import selector from "./selector.module.css";
 
@@ -24,11 +24,11 @@ const OPEN_MODAL = '[aria-modal="true"]:not([data-state="closed"])';
  */
 export function InstrumentPicker({ instruments, instrument, onInstrumentChange }: Props) {
   const [open, setOpen] = useState(false);
-  const shortcut = useShortcut("K");
+  const shortcut = useShortcut(SEARCH_KEY);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+      if (!isShortcut(event, SEARCH_KEY)) return;
       // An open modal keeps the keyboard; a search inside it takes the shortcut itself. Popovers
       // (dialogs too, but not modal) and a modal on its way out let the search open.
       if (document.querySelector(OPEN_MODAL)) return;
