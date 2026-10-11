@@ -1,0 +1,12 @@
+/* Doubled for specificity over the dialog's own width. */
+.dialog.dialog {
+  width: min(calc(100vw - var(--space-8)), var(--command-dialog-width, 560px));
+}
+
+/* The dialog is the surface; the palette inside it drops its own frame. */
+.palette.palette {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}

@@ -8,9 +8,10 @@ use dexera_api::{
     auth::{SESSION_TTL, credentials::EmailAddress},
     chat::{
         JOIN_WINDOW, MAX_JOIN_ATTEMPTS, MAX_MESSAGES_PER_WINDOW, MAX_OWNED_ROOMS,
-        MAX_PASSWORD_GUESSES_PER_ROOM, MAX_STREAM_POLLS, MESSAGE_WINDOW, TYPING_TTL,
+        MAX_PASSWORD_GUESSES_PER_ROOM, MESSAGE_WINDOW, TYPING_TTL,
     },
     router,
+    sse::{HEARTBEAT_POLLS, MAX_POLLS},
 };
 use serde_json::{Value, json};
 use support::{START, TestApp, events};
@@ -121,6 +122,19 @@ impl<'a> Person<'a> {
             .unwrap()
             .iter()
             .map(|room| room["name"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// The person's mention notifications, newest first.
+    async fn mentions(&self) -> Vec<Value> {
+        let (status, page) = self.get("/v1/notifications").await;
+        assert_eq!(status, 200, "{page}");
+        page["notifications"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|notification| notification["kind"] == "mention")
+            .cloned()
             .collect()
     }
 
@@ -442,7 +456,7 @@ async fn streams_send_new_messages_in_order_then_heartbeats() {
     // A quiet stream opens with a heartbeat, and ends after its bounded number of reads.
     let (_, quiet) = events(bob.stream(&room, 3).await, usize::MAX).await;
     assert_eq!(quiet[0], json!({ "type": "heartbeat" }));
-    assert_eq!(quiet.len(), MAX_STREAM_POLLS.div_ceil(15));
+    assert_eq!(quiet.len(), MAX_POLLS.div_ceil(HEARTBEAT_POLLS));
     assert_eq!(bob.stream(&room, -1).await.status(), 400);
 }
 
@@ -791,6 +805,101 @@ async fn others_see_who_is_typing_until_it_lapses_or_they_post() {
 }
 
 #[tokio::test]
+async fn mentions_notify_the_people_who_can_read_the_room() {
+    let app = TestApp::new();
+    let ada = Person::new(&app, "ada@example.com").await;
+    let bob = Person::new(&app, "bob@example.com").await;
+    let carol = Person::new(&app, "carol@example.com").await;
+    let (_, room) = ada.create("Night desk", Some("correct horse")).await;
+    let room = id(&room);
+    assert_eq!(bob.join("Night desk", "correct horse").await.0, 200);
+
+    // A member is told, someone outside the private room is not, and the author never is.
+    let (status, posted) = ada
+        .say(&room, "@BOB and @carol, @ada here: @bob again")
+        .await;
+    assert_eq!(status, 201);
+    let mentions = bob.mentions().await;
+    assert_eq!(mentions.len(), 1, "named twice, told once");
+    let mention = &mentions[0];
+    assert_eq!(mention["room"], room.as_str());
+    assert_eq!(mention["room_name"], "Night desk");
+    assert_eq!(mention["message"], posted["id"]);
+    assert_eq!(mention["author"]["name"], "ada");
+    assert_eq!(mention["excerpt"], "@BOB and @carol, @ada here: @bob again");
+    assert!(carol.mentions().await.is_empty());
+    assert!(ada.mentions().await.is_empty());
+
+    // In a public room everyone signed in can read, so everyone named is told.
+    let (_, public) = carol.create("Lobby", None).await;
+    let public = id(&public);
+    let (_, hello) = bob.say(&public, "gm @carol").await;
+    assert_eq!(carol.mentions().await.len(), 1);
+    // Edits notify nobody, however many names they add.
+    assert_eq!(
+        bob.edit(&public, hello["id"].as_i64().unwrap(), "gm @carol @ada")
+            .await
+            .0,
+        200
+    );
+    assert!(ada.mentions().await.is_empty());
+
+    // Ten distinct names at most notify; the rest are ignored, real or not.
+    let crowd: Vec<String> = (0..10).map(|n| format!("@nobody_{n}")).collect();
+    bob.say(&public, &format!("{} @ada", crowd.join(" "))).await;
+    assert!(ada.mentions().await.is_empty());
+
+    // Deleting the message takes its notifications with it.
+    let (_, ping) = ada.say(&public, "@carol ping").await;
+    assert_eq!(carol.mentions().await.len(), 2);
+    assert_eq!(
+        carol.unsay(&public, ping["id"].as_i64().unwrap()).await.0,
+        403
+    );
+    assert_eq!(
+        ada.unsay(&public, ping["id"].as_i64().unwrap()).await.0,
+        204
+    );
+    let left = carol.mentions().await;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0]["message"], hello["id"]);
+
+    // So does deleting the room.
+    assert_eq!(ada.delete(&room).await.0, 204);
+    assert!(bob.mentions().await.is_empty());
+    assert_eq!(carol.mentions().await.len(), 1);
+}
+
+#[tokio::test]
+async fn mentions_copy_who_wrote_them_as_they_were() {
+    let app = TestApp::new();
+    let ada = Person::new(&app, "ada@example.com").await;
+    let (_, room) = ada.create("Lobby", None).await;
+    let room = id(&room);
+    // An account made before usernames existed is named as everywhere else in chat.
+    let email = "early@example.com";
+    app.store
+        .insert_account_without_username(&EmailAddress::parse(email).unwrap());
+    let early = Person {
+        app: &app,
+        token: app.sign_in_with_code(email).await,
+    };
+    let long = format!("@ada {}", "lorem ipsum ".repeat(20));
+    let (status, posted) = early.say(&room, &long).await;
+    assert_eq!(status, 201);
+    let mentions = ada.mentions().await;
+    assert_eq!(mentions.len(), 1);
+    let name = mentions[0]["author"]["name"].as_str().unwrap();
+    assert_eq!(name, posted["author"]["name"].as_str().unwrap());
+    assert!(name.starts_with("Trader "), "{name}");
+    let excerpt = mentions[0]["excerpt"].as_str().unwrap();
+    assert_eq!(excerpt.chars().count(), 140);
+    assert!(excerpt.ends_with('…'), "{excerpt}");
+    // Nobody can mention someone who has no username.
+    assert!(early.mentions().await.is_empty());
+}
+
+#[tokio::test]
 async fn simulated_people_chat_around_the_clock_and_answer_real_people() {
     let app = TestApp::simulated();
     let ada = Person::new(&app, "ada@example.com").await;
@@ -870,6 +979,13 @@ async fn simulated_people_chat_around_the_clock_and_answer_real_people() {
         .collect();
     let unique: std::collections::HashSet<&(i64, &str)> = said.iter().collect();
     assert_eq!(unique.len(), said.len());
+    // Simulated people mention each other, and are told like anyone.
+    assert!(
+        later
+            .iter()
+            .any(|message| message["body"].as_str().unwrap().contains('@'))
+    );
+    assert!(app.notifications.count() > 0);
 
     // Mentioning someone gets an answer to that message.
     let (_, asked) = ada.say(&lobby, "@mira_k you around?").await;

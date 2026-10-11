@@ -5,7 +5,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-10
 `apps/api` is a Rust crate compiled to WebAssembly and deployed as the private `dexera-api`
 Cloudflare Worker ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). One axum router serves
 both the Worker entry (`src/worker_entry.rs`, wasm only) and native tests. Storage
-(`AuthStore`, `ChatStore`, `PictureStore`), email (`Mailer`), time (`Clock`, `Timer`) and
+(`AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `PictureStore`), email (`Mailer`), time (`Clock`, `Timer`) and
 providers (`MarketData`, `Assistant`) are traits: D1, R2, Resend, `Date.now()`, `setTimeout`
 and the configured providers in the Worker; memory, a recording mailer, a fixed clock that
 sleeping advances and the mock providers in tests.
@@ -14,7 +14,10 @@ Values are typed where they enter. `auth::credentials` holds `EmailAddress`, `Us
 `EmailCode`, `SessionToken` and `RoomPassword`, and `auth::password` holds `AccountPassword`
 and its Argon2id `PasswordHash` (parsed once; codes, tokens and passwords redact their `Debug`
 output), with the digests that represent them at rest. `store` holds record ids (`CodeId`,
-`AccountId`, `RoomId`, `AvatarId`), `Login` (a username or an address) and records;
+`AccountId`, `RoomId`, `AlertId`, `AvatarId`), the serial numbers storage counts up (`MessageId`
+and `NotificationId` from 1, `Revision` from 0; named in the contract and refused below their
+minimum in bodies, queries and paths), `Login` (a username or an address) and records;
+`chat::AuthorName` is how a person appears as an author, in messages, typing lists and mentions;
 `clock::Timestamp` is Unix milliseconds with `Duration` arithmetic; auth limits are `Duration`
 constants in `auth`. `config::Config` and `config::Providers` read every `Setting` through one
 function, so the Worker entry only supplies the lookup and the parsing is tested natively.
@@ -47,6 +50,15 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `PUT, DELETE /v1/chat/rooms/{room}/messages/{message}/reactions/{reaction}` | Adds or removes the person's reaction                                      |
 | `PUT, DELETE /v1/chat/rooms/{room}/typing`                                  | Shows the person typing for 6 seconds, or stops (204)                      |
 | `GET /v1/chat/rooms/{room}/stream`                                          | SSE: changes after revision `after`, who is typing, heartbeats; 10 minutes |
+| `GET, POST /v1/alerts`                                                      | The person's alerts, newest first; or create one (201), armed              |
+| `PUT, DELETE /v1/alerts/{alert}`                                            | Replace an alert's definition and restart it; or delete it (204)           |
+| `POST /v1/alerts/{alert}/restart`                                           | Restart a triggered or expired alert; 409 once its expiration passed       |
+| `POST /v1/alerts/restart`                                                   | Restart the listed stopped alerts in one write; every listed alert         |
+| `POST /v1/alerts/delete`                                                    | Delete the listed alerts in one statement (204)                            |
+| `GET /v1/alerts/stream`                                                     | SSE: evaluates alerts each second; alerts, notifications after `after`     |
+| `GET, PATCH /v1/notifications`                                              | The newest 50, unread per kind; mark every one of the listed kinds (204)   |
+| `POST /v1/notifications/clear`                                              | Delete the read notifications of the listed kinds (204)                    |
+| `PATCH, DELETE /v1/notifications/{notification}`                            | Mark one read or unread, or delete it (204)                                |
 
 Errors share one shape: `{ "error": { "code", "message", "retry_after_seconds"? } }`; messages
 are safe to show to people. The responses the web application answers with itself (invalid
@@ -152,18 +164,106 @@ statement that stores them. People appear under their username (a generated
 their email, with their account's profile picture; message queries join the accounts table for
 both.
 Authors edit and delete their own messages (others get 403 `message_not_owned`); a deleted
-message keeps its row with an empty body so streams can report it. Replies name a message in
+message keeps its row with an empty body so streams can report it. A new message notifies the
+people it mentions who can read the room ([notifications](#notifications)). Replies name a message in
 the same room; anyone who can open a room adds reactions from a fixed set of eight. Every change
 gives the message the room's next revision (replies to an edited or deleted message get one
 too, so their preview updates). A room's stream reads the room's latest revision and who else
 is typing once a second, in one D1 round trip of two indexed reads, and runs the full message
 query only when the revision moved past the client's. Typing marks last 6 seconds (clients
-renew them) and list people in the order they started, so renewing never reorders them. A
-stream sends a heartbeat every 15 quiet reads and, every 15 reads, checks that its session is
-still live and the person can still open the room; it ends then, or at the session's expiry,
-so signing out or deleting the room stops it within 15 seconds. The daily cron deletes join
+renew them) and list people in the order they started, so renewing never reorders them. The
+room and alert streams share one polling loop (`sse::polling`): a read each second for at most
+600 reads, a heartbeat on the first quiet read and every 15 after, and every 15 reads (from the
+first) a check that it may go on, here that its session is still live and the person can still
+open the room; it ends then, or at the session's expiry, so signing out or deleting the room
+stops it within 15 seconds. The daily cron deletes join
 attempts past their window and lapsed typing marks. The
 design and its limits are in [the chat plan](../plans/active/chat-rooms.md).
+
+## Alerts
+
+`alerts` serves alerts over the `AlertStore` port (D1 in the Worker, memory in tests) and
+records each trigger as a [notification](#notifications). It is configured with the auth
+services; without it the routes answer 503 in alerts' words, and creating, restarting and
+editing also need market data. The stream opens without it, so notifications still arrive;
+armed alerts then only expire. Every store operation names the owner, so another
+account's alert answers 404 like an unknown id. An alert watches a ticker value (`price`, `change_24h` in percent, `volume_24h`
+in the base asset) against a level with a condition (`crossing`, `crossing_up`,
+`crossing_down`, `above`, `below`) and fires `once` (then `triggered`) or `every_time` (at most
+once a minute: a move that would fire it again within the minute is held back, its side left
+as it was, so it fires once the minute is up if the value is still there), until an optional expiration at most 365 days ahead. Messages are trimmed, one
+line, at most 200 characters. An account keeps at most 100 alerts, counted in the insert.
+
+Each alert stores the side of its level the value was last seen on. Crossings are armed from
+the current side, read from the ticker when the alert is created, edited or restarted; greater
+and less than start without a side, so a value already past the level fires at once. A value
+equal to the level keeps the previous side. `evaluate` is a pure function of the alert, the
+value and the time, tested natively. Saving an edit restarts the alert: it writes only the
+definition and what arming sets (`AlertStore::edit_alert`), so a trigger a stream records
+meanwhile keeps its place in the history, and it moves the revision past any stream's pending
+write. Restarting writes through `restart_alerts` with the revision it read, so an alert edited
+meanwhile keeps the edit; restarting one whose expiration passed answers 409 `alert_expired`. Lists report `expired` as soon as an expiration
+passes, before a stream records it.
+
+The bulk routes take an `AlertSelection` of 1 to 100 ids (repeats count once; an empty, longer
+or malformed list is 400) and ignore ids of no alert of the person's. `POST /v1/alerts/restart`
+reads the person's alerts, leaves running ones and those past their expiration as they are,
+reads each instrument's ticker once, and only then writes every restart in one D1 statement
+(`AlertStore::restart_alerts`), each requiring the revision its side was computed from, so a
+market data outage changes nothing and an alert edited meanwhile keeps the edit. An alert on an
+instrument that is no longer listed stays stopped. It answers with every listed alert of the
+person's as it now stands. `POST /v1/alerts/delete` deletes the listed alerts in one statement
+(`AlertStore::delete_alerts`); their notifications stay without them, and since it answers 204
+whatever it matched, D1's change count (which includes the `ON DELETE SET NULL` rows) is never
+read. Both are static paths, which the router matches before `/v1/alerts/{alert}`.
+
+The alert stream reads the account's alerts and the notifications after its cursor in one D1
+batch each second, reads the tickers of the instruments armed alerts watch at once, and writes
+only when a value changes side or an alert expires. A ticker that cannot be read, or an
+instrument no longer listed, holds back only its own alerts that second; the stream does not
+end for it. A write (`AlertStore::update_alert`, which writes only the evaluation state)
+requires the revision it was computed from, and the notification is inserted in the same batch only if the alert carries that
+write's claim, so two streams for one account record a trigger once. Every stream sends every
+notification after its cursor, of every kind, and the alerts whenever their revisions or
+statuses change. It checks its session every 15 reads and ends at the session's expiry or after
+ten minutes. Notifications copy the alert's definition and the triggering value, so they read
+the same after the alert is edited or deleted (`alert_id` is then null). Nothing evaluates while
+no stream is open; see [the plan](../plans/active/alerts.md).
+
+## Notifications
+
+`notifications` owns the notification center: the records, the `NotificationStore` port that
+lists, marks and deletes them (D1 in the Worker, memory in tests; without it the routes answer
+503 in its words) and the routes. Two domains write into its one `notifications` table
+(migration `0004`), each in the transaction of the change that causes it: an alert's trigger
+(`AlertStore::update_alert`) and a chat message's mentions (`ChatStore::insert_message_within`
+and the simulation's `play`). Both kinds share one increasing sequence of ids, so the alert
+stream, which reads new notifications with the alerts in its one batch, sends every kind to every
+open tab; it resumes after `after`, a notification id, or from the start without one. Stored
+kinds are `notifications::store::NotificationKind`, bound into its SQL rather than written
+there; reads select only the kinds this version knows, so a row of a newer kind is passed over
+rather than stalling a stream's cursor or filling a page. On the wire `Notification` is a union told apart by `kind` (`AlertNotification`,
+`MentionNotification`; an OpenAPI discriminator, compiled into the validators), and the list
+counts unread notifications of each kind over all of the owner's. Which kinds a person sees is
+the client's choice, so marking all read (`PATCH /v1/notifications`, a `NotificationKindsUpdate`)
+and clearing the read ones (`POST /v1/notifications/clear`, a `NotificationKinds`) name the
+kinds they act on: one or two, repeats counting once; kinds the person turned off stay as they
+are. Every operation names the owner, and the daily cron deletes notifications
+older than 30 days.
+
+A new message mentions someone with `@username`: an `@` at the start or after a character that
+is not a letter, digit or underscore, then 3 to 20 letters, digits or underscores, ended by such
+a character or the end (`chat::Mentions`). Names match usernames ignoring case, as they are
+unique; at most 10 distinct names per message count, and later ones are ignored. Each mentioned
+account that can read the room (any account for a public room; its owner or a member for a
+private one, the rule of `accessible_room`), other than the author, gets one notification. It
+copies the room's name, the author's name (`chat::author_name`) and picture id and the message
+as one line of at most 140 characters, so it reads the same later; a picture the author has
+since replaced is no longer served. The D1 adapter stores the mentions in the message's batch,
+finding the message it just inserted by room, author, time and text, and stores none for a
+message that already has some. Edits do not notify. Deleting the message deletes its mentions
+in the same batch, and deleting a room deletes every mention in it (foreign key cascade). The
+memory adapters share one `MemoryNotificationStore`, so tests see the same behavior.
 
 ## Accounts and pictures
 

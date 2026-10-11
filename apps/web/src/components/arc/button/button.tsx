@@ -25,6 +25,8 @@ export interface ButtonProps
   variant?: ButtonVariant;
   size?: ButtonSize;
   loading?: boolean;
+  /** Dexera: with `disabled`, the button stays focusable and is announced as unavailable, so a tooltip saying why still reaches the keyboard. */
+  focusableWhenDisabled?: boolean;
 }
 
 /** Icon buttons press a little deeper, wide buttons a little less, so every size reads as the same push. */
@@ -167,6 +169,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     size = "md",
     loading = false,
     disabled,
+    focusableWhenDisabled = false,
     children,
     onClick,
     ...props
@@ -193,6 +196,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     (popup !== undefined && popup !== false && popup !== "false") ||
     props.role === "combobox" ||
     (props as Record<string, unknown>)["data-state"] !== undefined;
+  // Dexera: a disabled button that stays focusable is off through aria-disabled and data-disabled instead.
+  const off = Boolean(disabled) && focusableWhenDisabled;
   const inert =
     disabled || loading || props["aria-disabled"] === true || props["aria-disabled"] === "true";
   const classes = [styles.button, styles[variant], styles[size], className]
@@ -204,7 +209,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={setRefs}
       tabIndex={props.tabIndex ?? 0}
       className={classes}
-      disabled={disabled}
+      disabled={off ? undefined : disabled}
+      data-disabled={off || undefined}
       aria-busy={loading || undefined}
       custom={buttonRef}
       variants={pressVariants}
@@ -212,8 +218,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       transition={motionTokens.spring.snappy}
       {...props}
       // Loading keeps the button focusable (a disabled button would drop keyboard focus mid-action) and swallows presses instead.
-      aria-disabled={loading || props["aria-disabled"] || undefined}
-      onClick={loading ? (event) => event.preventDefault() : onClick}
+      aria-disabled={loading || off || props["aria-disabled"] || undefined}
+      onClick={loading || off ? (event) => event.preventDefault() : onClick}
     >
       <AnimatePresence initial={false}>
         {loading ? (

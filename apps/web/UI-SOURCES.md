@@ -47,6 +47,15 @@ registry item and its dependencies before installing it, and record it here.
 | `popover`               | `5bfaa4af94c78364` | `popover/`                         |
 | `mention-input`         | `b2a9bfc61e00144b` | `mention-input/`                   |
 | `inline-edit`           | `7040d60275c468ae` | `inline-edit/`                     |
+| `toast-stack`           | `77a9ed73a6fc7a4f` | `toast-stack/`                     |
+| `notification-center`   | `f0e63cd57d4a5db9` | `notification-center/`             |
+| `select`                | `7c70286e13eb3932` | `select/`                          |
+| `switch`                | `bc3b514941718cf6` | `switch/`                          |
+| `date-picker`           | `aaff3c9e6cce6e44` | `date-picker/`                     |
+| `calendar`              | `32e08f588540031c` | `calendar/`, `lib/use-today.ts`    |
+| `time-picker`           | `1ead4f69820e5c33` | `time-picker/`                     |
+| `color-picker`          | `546e651df3a4615e` | `color-picker/`                    |
+| `text-morph`            | `13b71d8e9977f731` | `text-morph/`                      |
 
 The second group was installed on 2026-10-09 for the trading terminal, with
 `@radix-ui/react-tabs` 1.1.22, `@radix-ui/react-dialog` 1.2.0 and `@radix-ui/react-tooltip`
@@ -62,7 +71,27 @@ was removed the same way. The CLI stopped to ask about overwriting `tooltip`, wh
 Dexera's changes, so the floating button group's two files were written from its registry item
 and `tooltip` kept; `@radix-ui/react-popover` 1.2.0 was already pinned. Arc's sidebar blocks are Pro, so the dashboard
 sidebar is Dexera's own CSS module on Arc tokens, composed with `tooltip`, `drawer` and
-`user-menu`.
+`user-menu`. For alerts, `toast-stack`, `notification-center` and `select` (again, for the alert
+form) were added on 2026-10-10 with `@radix-ui/react-select` 2.3.8 pinned and the
+`lucide-react` the CLI added removed. The CLI stopped to ask about overwriting `avatar`, so
+`notification-center`'s files and then `switch`'s (with `@radix-ui/react-switch` 1.2.6 pinned)
+were written from their registry items. `date-picker` (with `calendar`, which it imports) and
+`time-picker` were added on 2026-10-10 for the alert form's expiration; the `lucide-react` the CLI added was
+removed, and `@radix-ui/react-popover` 1.2.0 was already pinned. `color-picker` and the
+`text-morph` it imports were added on 2026-10-11 for chart colors, written from their registry
+items (the CLI would have asked to overwrite the shared motion tokens); its `lucide-react`
+dependency was not added and `motion` was already pinned. Arc's control center is Pro, so Dexera's
+(`features/alerts/control-center.tsx`, with `session-dial.tsx`, `level-meter.tsx` and
+`swap.tsx`) is rebuilt without its source from the live demo at
+`uiarc.dev/components/control-center`: its published structure, styles and documented
+keyboard and motion behavior were read from the page, and its animations sampled while
+interacting, on 2026-10-10. Differences: corners stop at 10px instead of 30 and 22, the active
+accents are the foreground rather than `--accent`, it uses `popover`, `switch` and `button`
+from Arc and Hugeicons, the panel grows to hold a detail instead of having one fixed height,
+there is no text size meter, Focus picks what a session is for (Session, Backtest, Research)
+rather than a mode, the Notifications detail chooses kinds (alerts, chat mentions) rather than
+channels, the third tile is Streaming, the volume icon deafens, and the details have no
+notes or people footers.
 
 `signup-form` and `password-field` were installed on 2026-10-11 with
 `pnpm exec shadcn add @uiarc/signup-form @uiarc/login-centered`. Existing adapted
@@ -75,7 +104,17 @@ Geist and Inter load from the `@fontsource-variable` packages, so builds fetch n
 
 ### Deliberate changes
 
-Each change is marked with a `Dexera:` comment in the source.
+Each change is marked with a `Dexera:` comment in the source, except two kinds recorded here
+instead: the removed custom property casts below, which `src/types/css-custom-properties.d.ts`
+stands for, and corners moved onto the radius tokens, recorded in the "Corners stop at 10px"
+entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-input`,
+`notification-center`).
+
+- Every component: styles that set CSS custom properties (`"--i"`, `"--index"`, `"--picker-color"`)
+  no longer cast to `CSSProperties`; `src/types/css-custom-properties.d.ts` types `--*` keys for
+  the whole app. Upstream's casts compiled the same, so a fresh install may bring them back
+  harmlessly. This covers `calendar`, `color-picker`, `dropdown-menu`, `notification-center`,
+  `skeleton`, `user-menu`, the `login-centered` block and rare's `delete-button`.
 
 - `blocks/signup-form`: its form content is controlled by `login-centered`, which owns
   pending requests, field validation, email confirmation and success. The full-name field
@@ -137,22 +176,38 @@ it fails to load. The prompt and verification evidence are in the
 - `blocks/login-centered`: `continueAction` renders the next step (the terminal link) above
   Sign out on the signed-in card. A new account's welcome reads "Your account is ready."
   without repeating the address.
-- `command-palette` (the terminal's market search): `filters` renders controls under the search
-  row, `CommandItem.trailing` adds content at the row's end, `resultsLabel`, `emptyTitle` and
+- `command-palette` (the market search, `components/market-search`): `filters` renders controls under the search
+  row, `CommandItem.trailing` adds content at the row's end, `CommandItem.keywords` is read only
+  (an indicator's constant list passes as is), `resultsLabel`, `emptyTitle` and
   `emptyDescription` replace the command wording, and `className` with the
   `--command-row-height`, `--command-icon-size`, `--command-label-width` and
   `--command-results-height` variables sizes rows and the list. `CommandItem.action` puts a
   control (the room search's delete button) at the row's end: each row is now a `div` holding
   its option button and the action beside it, since a button cannot contain another, and
-  `--command-action-width` reserves its space. When the row holding focus leaves the results
+  `--command-action-width` reserves its space. `resetOnSelect={false}` keeps the query and
+  results after a pick, for a palette that closes on select (`components/command-dialog`), so it
+  does not show the cleared list as it leaves. `shortcut` replaces the hard-coded `⌘ K` hint,
+  so a dialog off Apple devices reads "Ctrl K" (`lib/shortcut.ts`). When the row holding focus leaves the results
   (its action deleted it), focus returns to the search field. Upstream's stylesheet left a
   bare `.activeResult` selector that disabled the empty state's styles; it is removed.
 - `dialog`: `flush` drops the body padding for content with its own, such as the palette.
+- `dialog`, `drawer`: the content sets `aria-modal="true"`, which Radix leaves to `aria-hidden`
+  on the rest of the page, so a shortcut can tell an open modal from a popover (also a
+  `dialog`): Cmd K opens the market search over a popover, not over a modal.
+- `foundation.css`, `checkbox`: `--checkbox-size` (the square, 18px, which the checkbox now reads)
+  and `--checkbox-inset` (how far the square sits in from its control-height hit area) let a
+  layout line the square up with other fields, as the chart's settings and the room form do.
+- `button`: `focusableWhenDisabled` keeps a `disabled` button focusable, off through
+  `aria-disabled` and `data-disabled` (styled as `:disabled`) with presses swallowed, as loading
+  already does, so a tooltip saying why it is off still reaches the keyboard (the chart's
+  Indicators button at the limit).
 - Corners stop at 10px. `theme.css` sets `--radius-control`, `--radius-panel` and
   `--radius-surface` to 10px and adds `--radius-small` (6px). Pill radii on elements that are
   not circles became `--radius-control` (buttons, the chat composer, suggestions, the user menu
   trigger, icon buttons) or `--radius-small` (badges, reactions, citation markers), and fixed
-  radii above 10px in `chat-thread` and `drawer` read the tokens. Circles (avatars, logos, status
+  radii above 10px in `chat-thread`, `drawer` and `color-picker` (its trigger, icon buttons,
+  saturation area and fields, and the opening clip's corner, which grows from
+  `--radius-control` to `--radius-panel`) read the tokens. Circles (avatars, logos, status
   dots, spinners) and thin handles keep `--radius-pill`.
 - `chat-thread`: `ChatComposer` adds a `stacked` layout (the text on its own row above a toolbar
   at the end of the box: a plus to attach, then send with an up-right arrow) with a `tools` slot
@@ -188,6 +243,33 @@ it fails to load. The prompt and verification evidence are in the
   `mention` on the handle (`insertText` types through it). `onSend` returning `false` refuses
   the draft, which stays in the box; `ChatThread` no longer passes its `onSend` promise to the
   composer, which never read it.
+- `notification-center`: the caller owns the list (`notifications` is no longer copied into
+  state), so it updates while open; `onMarkAllRead` and `onClearRead` replace the per-item calls
+  for the bulk actions; an item's `icon` replaces the tone's icon (a market's logo) and
+  `preview` its fallback text; `side` and `align` place the panel; `emptyDescription` sets the
+  empty list's text; `anchor` opens the panel beside an element (the account, whose menu opens
+  it) instead of a bell of its own, returning focus to that element's button on close. The
+  empty Unread view has no "View all updates" button; the All tab beside it does the same. The
+  footer (the read count and Clear read) is gone: the toolbar holds Clear all read (All view
+  only) beside Mark all read, each named by `aria-label` since narrow screens hide their text.
+  An
+  item's `sensitive` marks its text `data-sensitive`, blurred while streaming.
+  Corners follow the 10px rule (the trigger, count, close, view switch, items and their
+  actions).
+- `user-menu`: an item's `detail` shows a short state at the row's end (an unread count, "Focus
+  on") and joins the item's accessible name. While the panel animates out after a choice, its
+  pointer handlers no longer move focus into it, which used to take focus from the panel the
+  choice opened under the pointer (the collapsed sidebar's notifications and control center)
+  and close it at once. Escape closes the open menu wherever focus is, even when another layer
+  still closing (a popover's exit) claims the key first; before, an Escape that did not reach
+  the menu left the phone's sheet open over the page. The email is marked `data-sensitive`
+  (blurred while streaming) and has no `title`, whose tooltip would show it unblurred.
+- `toast-stack`: the action and close buttons' pill corners became `--radius-control` and
+  `--radius-small`. A toast's `icon` replaces its type's icon (an alert's shows its market's
+  logo), and such a toast centers its copy and close on it.
+- `select`: the menu's corner reads `--radius-control` instead of 2px more. `options` is read only, so a
+  caller passes a constant list (such as a chart option's choices) without copying it.
+- `switch`: the track's corners read `--radius-control`.
 - `popover`: `PopoverAnchor` (Radix's `Popover.Anchor`) anchors the panel to an element that is
   not its trigger, such as the message toolbar whose button opens the reaction picker.
 - `scroll-area`: `scrollbars="none"` draws no scrollbars; the area still scrolls and keeps its
@@ -198,11 +280,57 @@ it fails to load. The prompt and verification evidence are in the
   names the menu), `side`, `align` and `disabled` place and turn off the menu, and an item with
   `checked` becomes a `menuitemcheckbox` with a check at its end. The highlight follows
   checkbox items too. `onCloseAutoFocus` lets a pick send focus elsewhere instead of the
-  trigger, such as back to the text it changed.
+  trigger, such as back to the text it changed. A menu `value` makes its items one choice, Radix
+  radio items (`menuitemradio`) in a group with the item whose `value` (or label) matches
+  checked, ending in the same check as a `checked` item (the chart's tool categories). A pick
+  closes the menu in the same update as its change, and the menu keeps the items and value it
+  showed while open until its exit ends, so a check does not move as it fades.
+- `hover-card`: a trigger can hold controls, such as an Alerts row with its Edit, Copy and
+  Restart buttons. Pressing one puts the card away until the pointer leaves, a click on one
+  does not open the card, and keyboard focus on one opens it as focus on the trigger does.
 - `tooltip`: a compact dark bubble (`--surface-raised` with a thin light edge mixed from `--foreground`, `--foreground`
-  text at `--text-xs`, `--radius-small` corners) replaces upstream's larger inverted one.
-- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`: their `lucide-react` import now reads
-  from `lib/icons.tsx`, which maps the same names to free Hugeicons. `lucide-react` is not a
+  text at `--text-xs`, `--radius-small` corners) replaces upstream's larger inverted one. Other props and the ref
+  pass to the trigger, so a button with a tooltip can also open a menu (the Alerts toolbar's "..." button). Pressing
+  the trigger, or a menu, popover or dialog opening from it (`aria-expanded`), hides the tooltip; it stays hidden while
+  that layer is open and when focus returns from it, until the pointer enters the trigger again or Tab moves focus.
+- `date-picker`: the calendar is a Radix popover (`@radix-ui/react-popover`) in a portal, placed
+  under the field (or above it when there is no room), instead of a box positioned absolutely
+  inside the field. A dialog's scrolling body no longer clips it, and Escape closes only the
+  calendar, not the dialog around it. Radix closes it on a press or focus outside, replacing
+  upstream's document listener and blur check; pressing the trigger still toggles it. Focus
+  moves to the day from the popover's open hook, since the portal mounts after the open render.
+- `time-picker`: the same change for its list of times, as wide as the field. Focus stays on the
+  trigger, which drives the list from the keyboard, and the list centers on the chosen time
+  from the popover's open hook as well as before paint. It takes `minTime` and `maxTime`
+  ("HH:mm") and leaves out the times outside them.
+- `time-picker`, `calendar`, `date-picker`, `lib/use-today.ts`: their own "HH:mm" and day helpers
+  (`pad`, `toMinutes`, `startOfDay`, `monthStart`, `sameDay`, `dateKey`, `fromKey`) are replaced
+  by the app's `lib/time.ts` (`clockTime`, `minutesOf`, `startOfDay`, `monthStart`, `sameDay`,
+  `dayKey`, `fromDayKey`, `DAY_MS`), so pickers and forms count times and days one way. The
+  calendar no longer re-exports `addDays`, `addMonths`, `sameDay` and `startOfDay`, which nothing
+  imported.
+- `color-picker`: `inline` shows the panel in place and always open, without its swatch trigger, for a layer of the
+  host's own such as a popover; Done calls `onDone`, and the host's surface replaces the panel's. The chart's drawing
+  toolbar uses it. The contrast readout keeps its ratio but drops the WCAG grade (AAA, AA, AA large, Fails),
+  which says nothing useful about a line on a chart. Hygiene: clamping to 0 to 1 (`fraction`) is built on the
+  app's `clamp` (`lib/scale.ts`), a lifted and a cancelled pointer share one `release`, and the trigger and the
+  panel's head share one `ColorLabel` (chip, name and hex) instead of repeating its markup. `isEditingColor(target)` tells a host whose layer closes on Escape that the
+  person is editing a typed value (the input carries `data-color-draft`), so the drawing toolbar's
+  popover leaves that Escape to the picker, which drops what was typed, as upstream does.
+- `text-morph`: taking a new width at once (a label under reduced motion, or a resize) is one `snapWidth` instead of
+  two copies of the same three steps.
+- `floating-button-group`: side tooltips (a vertical group's) are the app's `tooltip` instead of the group's own
+  larger inverted bubble, so the chart toolbox's tips match every other tip. An action's optional `adornment` is a
+  small control at the button's end (see Charting). `leading` puts content at the tray's start, outside the buttons' keyboard order,
+  which the drawing toolbar uses for its drag grip, so the bar is the group's own small floating
+  tray rather than a copy of it. `expanded` marks an action that opens a panel (the drawing toolbar's
+  Color and settings, a message's reaction picker): `aria-haspopup` and `aria-expanded` instead
+  of a toggle's `aria-pressed`, which also keeps its tooltip away while the panel is open, with
+  the pressed tint meanwhile. A tip's shortcut hint reads `--text-muted`: upstream mixed it for Arc's
+  inverted bubble, which on the app's dark tooltip left it about 2.4:1.
+- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`, `toast-stack`, `notification-center`, `select`, `date-picker`, `calendar`, `time-picker`, `color-picker`: their `lucide-react` import now reads
+  from `lib/icons.tsx`, which maps the same names to free Hugeicons (`Bell` is Hugeicons' `BellIcon`; `CheckCheck`,
+  `CircleCheck`, `CircleDot` and `MessageCircle` were added for the notification center, `CalendarDays` for the date picker, `Clock3` for the time picker, `Pipette` for the color picker). `lucide-react` is not a
   dependency.
 
 ## Hugeicons (icons)
@@ -213,11 +341,27 @@ with `<HugeiconsIcon icon={Mail01Icon} size={16} strokeWidth={1.75} />`. Do not 
 
 ## Charting
 
-[TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) 5.2.1
-(Apache-2.0, copyright TradingView, Inc.) draws the terminal chart through
-`src/components/trading-chart/` ([ADR 0007](../../docs/decisions/0007-interim-chart-library.md)).
-It is an npm dependency, not registry source. Its licence asks for an attribution notice with a
-link to TradingView; the chart keeps the library's attribution logo enabled for that purpose.
+The terminal chart is Dexera's own canvas code in `src/components/chart/`
+([ADR 0010](../../docs/decisions/0010-own-chart.md)); no charting library or registry source is
+involved. Its toolbox and view switch are Arc's `floating-button-group` (vertical and icon only
+for the tools, with `pressed` for the active one; the `floating` small group, dragged by a grip
+in its `leading` slot, for the clicked drawing's actions). The chart uses every one of the
+group's Dexera changes (see Deliberate changes): the app's tooltips on every side (the toolbox's
+on the right, the drawing toolbar's below) with their muted shortcut hints (Cursor's Esc, Undo's
+Cmd/Ctrl Z), `leading` for the grip, `expanded` for the drawing toolbar's Color and settings, and
+`adornment`, a small control at the button's end shown on hover, keyboard focus, an open menu or
+a touch screen, for the arrow that opens a category's Arc `dropdown-menu` of tools. The arrow is its own Tab stop
+after its button, outside the group's arrow-key order, so a keyboard reaches the menu without the group's keys changing meaning.
+The indicator picker is Arc's `command-palette` in a `dialog`, through `components/command-dialog`
+as the market and room searches.
+Indicator and drawing settings are an Arc `popover` (anchored with `PopoverAnchor` for the
+drawing toolbar) holding a form of Arc `input`, `select` and `checkbox` built from each plugin's
+options; the drawing toolbar's color shows Arc's `color-picker` `inline` in that same popover
+(it holds one panel at a time, the color or the settings), the only place colors are picked for
+now. Indicators, Auto and the way to the latest price are Arc `button`s in `tooltip`s. All are used through their props. Tool, view and indicator icons
+are free Hugeicons. TradingView Lightweight Charts 5.2.1, which drew the chart
+before ([ADR 0007](../../docs/decisions/0007-interim-chart-library.md)), was removed on 2026-10-11
+with its attribution logo.
 
 ## Other registries
 

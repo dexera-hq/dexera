@@ -16,21 +16,29 @@ use axum::{
 };
 use dexera_api::{
     AppState, Services,
+    alerts::{AlertServices, store::MemoryAlertStore},
     avatar::store::MemoryPictureStore,
     chat::{ChatServices, store::MemoryChatStore},
     clock::{Clock, Timer, Timestamp},
     config::AuthSecret,
     mail::{Email, MailError, Mailer},
-    market::MarketData,
+    market::{
+        Candle, DataSource, Instrument, InstrumentId, InstrumentKind, Interval, MarketData,
+        MarketUpdate, ProviderError, Ticker,
+    },
     mock::{
         assistant::MockAssistant,
         chat::{MockChat, PictureSource},
         market::MockMarket,
     },
+    notifications::store::MemoryNotificationStore,
     router,
     store::MemoryStore,
 };
-use futures_util::future::BoxFuture;
+use futures_util::{
+    future::BoxFuture,
+    stream::{self, BoxStream},
+};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -120,11 +128,110 @@ impl PictureSource for PixelPictures {
     }
 }
 
+/// One perpetual whose price follows a script: each step holds from its offset after `START`
+/// until the next. Alert tests drive crossings with it.
+pub struct ScriptedMarket {
+    clock: Arc<FixedClock>,
+    steps: Mutex<Vec<(Duration, f64)>>,
+    unavailable: AtomicBool,
+}
+
+impl ScriptedMarket {
+    pub const INSTRUMENT: &str = "BTC-PERP";
+
+    pub fn new(clock: Arc<FixedClock>, price: f64) -> Self {
+        Self {
+            clock,
+            steps: Mutex::new(vec![(Duration::ZERO, price)]),
+            unavailable: AtomicBool::new(false),
+        }
+    }
+
+    /// Makes every subsequent ticker read fail, to exercise market data outages.
+    pub fn set_unavailable(&self, unavailable: bool) {
+        self.unavailable.store(unavailable, Ordering::SeqCst);
+    }
+
+    /// From `at` after `START`, the price is `price`.
+    pub fn set(&self, at: Duration, price: f64) {
+        let mut steps = self.steps.lock().unwrap();
+        steps.push((at, price));
+        steps.sort_by_key(|(at, _)| *at);
+    }
+
+    fn price(&self) -> f64 {
+        let elapsed = START.until(self.clock.now());
+        let steps = self.steps.lock().unwrap();
+        steps
+            .iter()
+            .take_while(|(at, _)| *at <= elapsed)
+            .last()
+            .map_or(steps[0].1, |(_, price)| *price)
+    }
+}
+
+#[async_trait]
+impl MarketData for ScriptedMarket {
+    fn source(&self) -> DataSource {
+        DataSource::Simulated
+    }
+
+    async fn instruments(&self) -> Result<Vec<Instrument>, ProviderError> {
+        Ok(vec![Instrument {
+            id: InstrumentId::parse(Self::INSTRUMENT).unwrap(),
+            base: "BTC".into(),
+            name: "Bitcoin".into(),
+            quote: "USDC".into(),
+            kind: InstrumentKind::Perpetual,
+            price_decimals: 1,
+            venue: "Simulated".into(),
+        }])
+    }
+
+    async fn candles(
+        &self,
+        _id: &InstrumentId,
+        _interval: Interval,
+        _before: Option<Timestamp>,
+        _limit: u32,
+    ) -> Result<Option<Vec<Candle>>, ProviderError> {
+        Ok(None)
+    }
+
+    async fn ticker(&self, id: &InstrumentId) -> Result<Option<Ticker>, ProviderError> {
+        if self.unavailable.load(Ordering::SeqCst) {
+            return Err(ProviderError);
+        }
+        if id.as_str() != Self::INSTRUMENT {
+            return Ok(None);
+        }
+        let last = self.price();
+        Ok(Some(Ticker {
+            time_ms: self.clock.now(),
+            last,
+            open_24h: 100.0,
+            high_24h: last.max(100.0),
+            low_24h: last.min(100.0),
+            volume_24h: 1_000.0,
+        }))
+    }
+
+    fn updates(
+        &self,
+        _id: &InstrumentId,
+        _interval: Interval,
+    ) -> BoxStream<'static, Result<MarketUpdate, ProviderError>> {
+        Box::pin(stream::empty())
+    }
+}
+
 pub struct TestApp {
     pub router: Router,
     session: Mutex<Option<String>>,
     pub store: Arc<MemoryStore>,
     pub chat: Arc<MemoryChatStore>,
+    pub alerts: Arc<MemoryAlertStore>,
+    pub notifications: Arc<MemoryNotificationStore>,
     pub pictures: Arc<MemoryPictureStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
@@ -133,6 +240,13 @@ pub struct TestApp {
 impl TestApp {
     pub fn new() -> Self {
         Self::build(true, false)
+    }
+
+    /// With `ScriptedMarket` as the only provider, priced at `price` until the test moves it.
+    pub fn scripted(price: f64) -> (Self, Arc<ScriptedMarket>) {
+        let clock = Arc::new(FixedClock::default());
+        let market = Arc::new(ScriptedMarket::new(clock.clone(), price));
+        (Self::assemble(clock, Some(market.clone()), false), market)
     }
 
     /// Auth and chat work, but no market data or assistant provider is configured.
@@ -146,13 +260,25 @@ impl TestApp {
     }
 
     fn build(providers: bool, simulated: bool) -> Self {
-        let store = Arc::new(MemoryStore::default());
-        let chat = Arc::new(MemoryChatStore::new(store.clone()));
-        let pictures = Arc::new(MemoryPictureStore::default());
-        let mailer = Arc::new(RecordingMailer::default());
         let clock = Arc::new(FixedClock::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
-        let market: Arc<dyn MarketData> = Arc::new(MockMarket::new(clock.clone(), timer.clone()));
+        let market: Arc<dyn MarketData> = Arc::new(MockMarket::new(clock.clone(), timer));
+        Self::assemble(clock, providers.then_some(market), simulated)
+    }
+
+    /// The app over memory stores. With a market, the mock assistant answers from it.
+    fn assemble(
+        clock: Arc<FixedClock>,
+        market: Option<Arc<dyn MarketData>>,
+        simulated: bool,
+    ) -> Self {
+        let store = Arc::new(MemoryStore::default());
+        let notifications = Arc::new(MemoryNotificationStore::default());
+        let chat = Arc::new(MemoryChatStore::new(store.clone(), notifications.clone()));
+        let alerts = Arc::new(MemoryAlertStore::new(notifications.clone()));
+        let pictures = Arc::new(MemoryPictureStore::default());
+        let mailer = Arc::new(RecordingMailer::default());
+        let timer = Arc::new(SteppingTimer(clock.clone()));
         let mut state = AppState::ready(Services {
             store: store.clone(),
             mailer: mailer.clone(),
@@ -172,8 +298,13 @@ impl TestApp {
                 )) as _
             }),
         })
+        .with_alerts(AlertServices {
+            store: alerts.clone(),
+            timer: timer.clone(),
+        })
+        .with_notifications(notifications.clone())
         .with_pictures(pictures.clone());
-        if providers {
+        if let Some(market) = market {
             state = state
                 .with_market(market.clone())
                 .with_assistant(Arc::new(MockAssistant::new(market, clock.clone(), timer)));
@@ -184,6 +315,8 @@ impl TestApp {
             session: Mutex::new(None),
             store,
             chat,
+            alerts,
+            notifications,
             pictures,
             mailer,
             clock,

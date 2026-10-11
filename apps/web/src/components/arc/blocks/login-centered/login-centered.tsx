@@ -23,7 +23,6 @@ import {
 } from "motion/react";
 import type { ReactNode } from "react";
 import {
-  type CSSProperties,
   type FormEvent,
   type PointerEvent,
   useCallback,
@@ -861,7 +860,7 @@ export function LoginCentered({
                   r={ring.r}
                   cx="0"
                   cy="0"
-                  style={{ "--k": ring.k } as CSSProperties}
+                  style={{ "--k": ring.k }}
                 />
               ))}
             </svg>

@@ -8,8 +8,8 @@ import {
   PlusSignIcon,
   Task01Icon,
 } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { type CSSProperties, Fragment, useRef } from "react";
+import type { IconSvgElement } from "@hugeicons/react";
+import { Fragment, useRef } from "react";
 import {
   ChatComposerTool,
   type ChatPart,
@@ -18,6 +18,8 @@ import {
   partsText,
 } from "@/components/arc/chat-thread/chat-thread";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
+import { Icon } from "@/components/icon/icon";
+import { keysOf } from "@/lib/records";
 import styles from "./assistant.module.css";
 
 /** Account data a question can carry, in menu order, each with its own hue (theme.css). */
@@ -39,7 +41,7 @@ const ATTACHMENTS: Record<
   portfolio: { label: "Portfolio", icon: PieChartIcon, hue: "var(--attachment-portfolio)" },
 };
 
-const KINDS = Object.keys(ATTACHMENTS) as AssistantAttachment[];
+const KINDS = keysOf(ATTACHMENTS);
 
 export const isAttachment = (id: string): id is AssistantAttachment =>
   Object.hasOwn(ATTACHMENTS, id);
@@ -93,14 +95,14 @@ export function AttachMenu({
       }}
       trigger={
         <ChatComposerTool aria-label="Attach">
-          <HugeiconsIcon icon={PlusSignIcon} size={18} strokeWidth={1.75} aria-hidden />
+          <Icon icon={PlusSignIcon} size={18} />
         </ChatComposerTool>
       }
       items={KINDS.map((kind) => {
         const { label, icon, hue } = ATTACHMENTS[kind];
         return {
           label,
-          icon: <HugeiconsIcon icon={icon} size={16} strokeWidth={1.75} style={{ color: hue }} />,
+          icon: <Icon icon={icon} style={{ color: hue }} />,
           checked: attached.includes(kind),
           onSelect: () => {
             picked.current = true;
@@ -116,14 +118,8 @@ export function AttachMenu({
 function AttachmentChip({ kind }: { kind: AssistantAttachment }) {
   const { label, icon, hue } = ATTACHMENTS[kind];
   return (
-    <span className={styles.chip} style={{ "--chip-hue": hue } as CSSProperties}>
-      <HugeiconsIcon
-        icon={icon}
-        size={13}
-        strokeWidth={2}
-        aria-hidden
-        className={styles.chipIcon}
-      />
+    <span className={styles.chip} style={{ "--chip-hue": hue }}>
+      <Icon icon={icon} size={13} strokeWidth={2} className={styles.chipIcon} />
       {label}
     </span>
   );

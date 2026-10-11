@@ -14,9 +14,11 @@ export interface CommandItem {
   label: string;
   description?: string;
   group?: string;
-  keywords?: string[];
+  /** Dexera: read only, so a caller passes a constant list without copying it. */
+  keywords?: readonly string[];
   icon?: ReactNode;
-  shortcut?: string /** Dexera: content at the row's end, such as a market's type and venue. */;
+  shortcut?: string;
+  /** Dexera: content at the row's end, such as a market's type. */
   trailing?: ReactNode;
   /** Dexera: a control at the row's end, such as a delete button. It sits beside the row's option, not inside it, so pressing it does not choose the row. */
   action?: ReactNode;
@@ -26,13 +28,22 @@ export interface CommandPaletteProps {
   placeholder?: string;
   onSelect?: (item: CommandItem) => void;
   onClose?: () => void;
-  label?: string /** Focus the search field on mount, for a palette that opens on demand. */;
+  label?: string;
+  /** Focus the search field on mount, for a palette that opens on demand. */
   autoFocus?: boolean;
-  /** Dexera: controls under the search row that narrow `items`, such as filter chips. */ filters?: ReactNode;
-  /** Dexera: accessible name of the results list. */ resultsLabel?: string;
-  /** Dexera: copy for the empty state. */ emptyTitle?: string;
+  /** Dexera: controls under the search row that narrow `items`, such as filter chips. */
+  filters?: ReactNode;
+  /** Dexera: accessible name of the results list. */
+  resultsLabel?: string;
+  /** Dexera: copy for the empty state. */
+  emptyTitle?: string;
   emptyDescription?: string;
-  /** Dexera: sizing hooks (`--command-row-height`, `--command-icon-size`, `--command-label-width`, `--command-results-height`) are read from this class. */ className?: string;
+  /** Dexera: the hint for the Cmd/Ctrl K that focuses the field, such as "Ctrl K" off Apple devices. */
+  shortcut?: string;
+  /** Dexera: false for a palette that closes on select, so it leaves showing what was picked rather than the cleared list. */
+  resetOnSelect?: boolean;
+  /** Dexera: sizing hooks (`--command-row-height`, `--command-icon-size`, `--command-label-width`, `--command-results-height`) are read from this class. */
+  className?: string;
 }
 
 const enter: Transition = {
@@ -56,6 +67,8 @@ export function CommandPalette({
   onClose,
   label = "Command palette",
   autoFocus = false,
+  resetOnSelect = true,
+  shortcut = "⌘ K",
   filters,
   resultsLabel = "Command results",
   emptyTitle = "No matching actions",
@@ -180,6 +193,7 @@ export function CommandPalette({
 
   function choose(item: CommandItem) {
     onSelect?.(item);
+    if (!resetOnSelect) return;
     setQuery("");
     setActiveIndex(null);
     inputRef.current?.focus();
@@ -306,7 +320,7 @@ export function CommandPalette({
             Esc
           </button>
         ) : null}
-        <kbd className={styles.commandKey}>⌘ K</kbd>
+        <kbd className={styles.commandKey}>{shortcut}</kbd>
       </div>
       {filters ? <div className={styles.filters}>{filters}</div> : null}
       <motion.div

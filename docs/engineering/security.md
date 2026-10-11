@@ -62,6 +62,20 @@ Password and email-code states still use the existing API. See the
   Streams check their session every 15 seconds and end at its expiry, so signing out stops
   them. People
   appear under their username, never their email address, and messages render as plain text.
+- Alerts and notifications require a session and are read, changed and streamed only for their
+  owner: every query names the owner, and another account's id answers 404 like an unknown one.
+  Alerts only notify; nothing they do reaches an execution path. Custom messages are one line
+  of at most 200 characters, rendered as plain text. Streaming blurs what is marked
+  `data-sensitive` (the email, alert messages, quoted chat) and keeps alert messages and what a
+  mention said out of toasts; blurring is for screen sharing, not access control, as the text
+  stays in the page. Each account keeps at most 100 alerts, an
+  every-time alert fires at most once a minute, and notifications are deleted after 30 days.
+- A chat message notifies the people it mentions only if they can read its room (any account
+  for a public room; the owner or a member for a private one), checked in the statement that
+  stores the notification, never its author, and at most 10 per message. The notification
+  carries the room's name and the start of the message, which the person could read anyway; a
+  mention of someone outside a private room stores nothing, so it reveals neither the room nor
+  the message. Deleting the message or the room deletes its mentions.
 - Profile pictures are accepted by the API only as PNG, JPEG or WebP of at most 64 KiB (by their
   leading bytes; never SVG), kept in a private R2 bucket, and served only to signed-in people
   through the web Worker, with their type sniffed again, `nosniff` and

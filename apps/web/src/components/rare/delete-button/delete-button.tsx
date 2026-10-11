@@ -12,7 +12,7 @@ import {
   useReducedMotion,
   useTransform,
 } from "motion/react";
-import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import styles from "./delete-button.module.css";
@@ -190,14 +190,12 @@ export function DeleteButton({
       data-size={size}
       data-variant={variant}
       className={[styles.root, className].filter(Boolean).join(" ")}
-      style={
-        {
-          "--delete-tile": `${metrics.tile}px`,
-          "--delete-circle": `${metrics.circle}px`,
-          "--delete-gap": `${metrics.gap}px`,
-          ...style,
-        } as CSSProperties
-      }
+      style={{
+        "--delete-tile": `${metrics.tile}px`,
+        "--delete-circle": `${metrics.circle}px`,
+        "--delete-gap": `${metrics.gap}px`,
+        ...style,
+      }}
       animate={{ width: open ? metrics.tile + panel : metrics.tile }}
       transition={timing(WIDTH)}
       {...props}

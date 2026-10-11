@@ -2,8 +2,7 @@
 
 import type { ChatRoom, RoomMessage } from "@dexera/api-client";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import {
   Conversation,
   ConversationContent,
@@ -19,11 +18,21 @@ import {
 } from "@/components/arc/chat-thread/chat-thread";
 import type { MentionPerson } from "@/components/arc/mention-input/mention-input";
 import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
+import { Icon } from "@/components/icon/icon";
+import { focusFell } from "@/lib/focus";
+import { cleanText } from "@/lib/text";
+import { formatTime } from "@/lib/time";
 import { WEB_API } from "@/lib/web-api";
 import { failureMessage } from "@/lib/web-client";
-import { formatTime } from "./format";
 import { type MessageActions, MessageView } from "./room-message";
-import { mentionCandidates, messageError, messageText, startsRun, typingLabel } from "./rooms";
+import {
+  MESSAGE_SELECTOR,
+  mentionCandidates,
+  messageElementId,
+  messageError,
+  startsRun,
+  typingLabel,
+} from "./rooms";
 import styles from "./rooms.module.css";
 import { useRoom } from "./use-room";
 
@@ -31,15 +40,18 @@ import { useRoom } from "./use-room";
  * One room's messages, live, with a composer, under `header` (the room switcher). Messages offer
  * their actions on hover or focus; replying puts a bar over the composer, and who else is typing
  * shows at its top left. `onGone` runs when the room no longer exists or admits the person.
+ * `returnFocus` (the switcher) takes focus from a control that leaves while the room loads again.
  */
 export function RoomConversation({
   room,
   header,
   onGone,
+  returnFocus,
 }: {
   room: ChatRoom;
   header: ReactNode;
   onGone: () => void;
+  returnFocus: RefObject<HTMLElement | null>;
 }) {
   const chat = useRoom(room.id);
   const [failed, setFailed] = useState<{ text: string; message: string } | null>(null);
@@ -52,6 +64,33 @@ export function RoomConversation({
   // The message whose reaction picker is open keeps its toolbar while the pointer crosses others
   // on the way to the picker.
   const pickingRef = useRef<number | null>(null);
+  const list = useRef<HTMLOListElement>(null);
+  // The earlier messages' button goes with the last page; focus it held goes to the oldest message.
+  const olderPressed = useRef(false);
+  useEffect(() => {
+    if (chat.hasMore || !olderPressed.current) return;
+    olderPressed.current = false;
+    if (focusFell()) {
+      list.current?.querySelector<HTMLElement>(MESSAGE_SELECTOR)?.focus();
+    }
+  }, [chat.hasMore]);
+  // A message the stream removes (deleted by its author, or from another tab) takes with it the
+  // states that pointed at it: its toolbar, its open picker, an edit, a reply to it.
+  useEffect(() => {
+    const present = new Set(chat.messages.map((message) => message.id));
+    const gone = (id: number | null | undefined) => id != null && !present.has(id);
+    if (gone(pickingRef.current)) {
+      pickingRef.current = null;
+      setPicking(null);
+    }
+    if (gone(editing)) setEditing(null);
+    if (gone(replying?.id)) setReplying(null);
+    if (gone(active)) {
+      setActive(null);
+      // Focus it held fell to the page; the composer takes it.
+      if (focusFell()) composer.current?.focus();
+    }
+  }, [chat.messages, active, editing, replying]);
   const ready = chat.status.kind === "ready";
   const { send: post, edit, remove, react } = chat;
 
@@ -91,13 +130,22 @@ export function RoomConversation({
       mention: (message) =>
         composer.current?.mention({ id: message.author.name, name: message.author.name }),
       edit: (message) => setEditing(message?.id ?? null),
-      save: (message, body) => edit(message.id, messageText(body)),
+      save: (message, body) => edit(message.id, cleanText(body)),
       remove: (message) => {
         setActionError(null);
-        remove(message.id).catch(failing("The message wasn't deleted."));
+        // Focus in the message (its delete confirm) goes to the composer once the message goes.
+        const held = document
+          .getElementById(messageElementId(message.id))
+          ?.contains(document.activeElement);
+        remove(message.id)
+          .then(() => {
+            setActive((current) => (current === message.id ? null : current));
+            if (held) composer.current?.focus();
+          })
+          .catch(failing("The message wasn't deleted."));
       },
       jump: (id) => {
-        const target = document.getElementById(`message-${id}`);
+        const target = document.getElementById(messageElementId(id));
         if (!target) return;
         target.scrollIntoView({ block: "center", behavior: "smooth" });
         target.dataset.flash = "";
@@ -148,7 +196,12 @@ export function RoomConversation({
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={chat.status.gone ? onGone : chat.retry}
+                onClick={() => {
+                  if (chat.status.kind === "error" && chat.status.gone) return onGone();
+                  // The alert leaves as the room loads again, with the composer still off.
+                  returnFocus.current?.focus();
+                  chat.retry();
+                }}
               >
                 {chat.status.gone ? "Choose another room" : "Try again"}
               </Button>
@@ -169,13 +222,16 @@ export function RoomConversation({
                   variant="ghost"
                   size="sm"
                   loading={chat.loadingOlder}
-                  onClick={() => void chat.loadOlder()}
+                  onClick={() => {
+                    olderPressed.current = true;
+                    void chat.loadOlder();
+                  }}
                 >
                   Load earlier messages
                 </Button>
               </div>
             )}
-            <ol className={styles.messages}>
+            <ol ref={list} className={styles.messages}>
               {chat.messages.map((message, index) => (
                 <MessageView
                   key={message.id}
@@ -201,12 +257,24 @@ export function RoomConversation({
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => void send(failed.text)}
+                onClick={() => {
+                  // The alert leaves as the message goes again, so focus goes to the composer.
+                  composer.current?.focus();
+                  void send(failed.text);
+                }}
               >
                 Try again
               </Button>
             ) : (
-              <Button type="button" variant="ghost" size="sm" onClick={() => setActionError(null)}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  composer.current?.focus();
+                  setActionError(null);
+                }}
+              >
                 Dismiss
               </Button>
             )}
@@ -236,7 +304,7 @@ export function RoomConversation({
                 composer.current?.focus();
               }}
             >
-              <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={1.75} aria-hidden />
+              <Icon icon={Cancel01Icon} size={14} />
             </Button>
           </div>
         )}
@@ -249,7 +317,7 @@ export function RoomConversation({
           people={people}
           onSend={(draft) => {
             // Text the API would refuse stays in the box, with why, to be shortened.
-            const body = messageText(draft.text);
+            const body = cleanText(draft.text);
             const problem = messageError(body);
             if (problem) {
               setActionError(problem);
@@ -271,9 +339,7 @@ export function RoomConversation({
               }
             }
           }}
-          className={[styles.composerInput, replying && styles.composerReplying]
-            .filter(Boolean)
-            .join(" ")}
+          className={styles.composerInput}
         />
       </div>
     </div>

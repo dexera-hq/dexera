@@ -1,6 +1,6 @@
 # Product context
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 ## Intended product
 
@@ -37,7 +37,7 @@ choices. The repository establishes a runnable foundation and development feedba
 No chart, wallet, market data, order, backtest or AI feature is implemented.
 
 The owner's request on 2026-10-09 adds the first dashboard item, the trading terminal: a chart
-(TradingView Lightweight Charts for now, an own component later) and a tabbed tool panel whose
+(at first TradingView Lightweight Charts; since 2026-10-11 Dexera's own canvas chart with drawings and indicators, [ADR 0010](../decisions/0010-own-chart.md)) and a tabbed tool panel whose
 first tab is the AI chat. The backend answers with mock data for now, and the frontend is wired
 to it. See ADRs [0006](../decisions/0006-mock-providers.md) and
 [0007](../decisions/0007-interim-chart-library.md). Real market data, news and model providers,
@@ -55,6 +55,15 @@ password, and profile pictures stored in R2; changing names and pictures moves t
 page later. See [ADR 0008](../decisions/0008-usernames-and-passwords.md),
 [ADR 0009](../decisions/0009-r2-profile-pictures.md) and
 [the plan](../plans/active/usernames-passwords-pictures.md).
+
+The owner's request on 2026-10-10 also adds Alerts beside Era and Chat: alerts on a market's
+price, 24 hour change or volume (crossing, crossing up or down, greater or less than a level),
+firing once or every time, with or without an expiration and with a custom message; Running and
+Triggered views with create, edit, copy, restart and delete, one at a time or all at once; toasts, a notification center beside
+the account (alert triggers and chat mentions) and a control center (Focus sessions, the kinds
+received, Streaming and the alert volume). Alerts are evaluated while a Dexera tab is open; evaluation
+with the app closed waits for the always-on runtime decision. See
+[the plan](../plans/active/alerts.md).
 
 ## Sources read on 2026-10-01
 

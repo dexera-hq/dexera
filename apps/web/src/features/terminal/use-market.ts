@@ -1,16 +1,20 @@
 "use client";
 
-import type { Candle, InstrumentId, Interval, MarketUpdate, Ticker } from "@dexera/api-client";
 import {
-  type RefObject,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import type { ChartBar, TradingChartHandle } from "@/components/trading-chart/trading-chart";
+  API_ERRORS,
+  type Candle,
+  type InstrumentId,
+  type Interval,
+  type MarketUpdate,
+  type Ticker,
+} from "@dexera/api-client";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import type { ChartHandle } from "@/components/chart/chart";
+import { upsertBar } from "@/components/chart/math";
+import type { ChartBar } from "@/components/chart/types";
 import { goToLogin } from "@/lib/login";
+import { reconnectDelay, sleep } from "@/lib/sleep";
+import { ValueStore } from "@/lib/value-store";
 import { failureMessage, isRefused, isSignedOut, RequestFailed } from "@/lib/web-client";
 import { fetchCandles, marketEvents } from "./api";
 
@@ -18,7 +22,6 @@ import { fetchCandles, marketEvents } from "./api";
 const PAGE = 300;
 /** Candles refetched when a stream starts, to fill in any that closed before it. */
 const CATCH_UP = 50;
-const MAX_RETRY_MS = 30_000;
 
 export type MarketStatus =
   | { kind: "loading" }
@@ -28,8 +31,12 @@ export type MarketStatus =
 /** Connecting until the first live update, then live; reconnecting while retrying. */
 export type Connection = "connecting" | "live" | "reconnecting";
 
+/** The API's candle times are milliseconds; the chart's are seconds. */
+const chartTime = (ms: number) => ms / 1000;
+const apiTime = (seconds: number) => seconds * 1000;
+
 const toBar = (candle: Candle): ChartBar => ({
-  time: candle.time_ms / 1000,
+  time: chartTime(candle.time_ms),
   open: candle.open,
   high: candle.high,
   low: candle.low,
@@ -37,36 +44,8 @@ const toBar = (candle: Candle): ChartBar => ({
   volume: candle.volume,
 });
 
-/**
- * The latest ticker, kept outside React state: a tick re-renders only the components that read
- * it with `useTicker`, not the page that owns the market.
- */
-export class TickerFeed {
-  private value: Ticker | null = null;
-  private readonly listeners = new Set<() => void>();
-
-  readonly get = (): Ticker | null => this.value;
-
-  readonly subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-
-  set(next: Ticker | null) {
-    if (next === this.value) return;
-    this.value = next;
-    for (const listener of this.listeners) listener();
-  }
-}
-
-const noTicker = () => null;
-
-/** The feed's latest ticker; the calling component re-renders on each tick. */
-export function useTicker(feed: TickerFeed): Ticker | null {
-  return useSyncExternalStore(feed.subscribe, feed.get, noTicker);
-}
+/** Where scrolling back through history stands, for the stream that is current. */
+type Paging = { loading: boolean; exhausted: boolean; signal?: AbortSignal };
 
 /**
  * Whether the bars stored before a stream started can be kept as they are, given its first
@@ -75,9 +54,8 @@ export function useTicker(feed: TickerFeed): Ticker | null {
  */
 export function continuesFrom(last: ChartBar | undefined, event: MarketUpdate): boolean {
   if (!last) return false;
-  const candle = event.candle.time_ms / 1000;
-  if (candle === last.time) return true;
-  return event.closed?.time_ms === last.time * 1000;
+  if (chartTime(event.candle.time_ms) === last.time) return true;
+  return event.closed?.time_ms === apiTime(last.time);
 }
 
 /**
@@ -95,45 +73,33 @@ export function overlay(
   return stored.filter((bar) => bar.time < first.time).concat(fresh);
 }
 
-/** Waits `ms`, or less when `signal` aborts first. */
-export function sleep(ms: number, signal: AbortSignal) {
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
-  });
-}
-
 /**
  * Candle history and live updates for one instrument and interval. History arrives as
  * `bars` (React state, replaced only when history changes); live updates go straight to the
- * chart through `chart`, and the ticker through `ticker` (read it with `useTicker`), so a tick
+ * chart through `chart`, and the ticker through `ticker` (read it with `useStoreValue`), so a tick
  * never re-renders the page. Streams reconnect with backoff. Each stream catches up on candles
  * that closed before its first event, which also covers time spent disconnected.
  */
 export function useMarket(
   instrument: InstrumentId,
   interval: Interval,
-  chart: RefObject<TradingChartHandle | null>,
+  chart: RefObject<ChartHandle | null>,
 ) {
   const [status, setStatus] = useState<MarketStatus>({ kind: "loading" });
   const [bars, setBars] = useState<readonly ChartBar[]>([]);
-  const [ticker] = useState(() => new TickerFeed());
+  // The latest ticker: a tick re-renders only what reads it with `useStoreValue`.
+  const [ticker] = useState(() => new ValueStore<Ticker>());
   const [connection, setConnection] = useState<Connection>("connecting");
   const [attempt, setAttempt] = useState(0);
   /** Every bar the chart shows, including live updates, oldest first. */
   const store = useRef<ChartBar[]>([]);
-  const paging = useRef({
-    loading: false,
-    exhausted: false,
-    signal: undefined as AbortSignal | undefined,
-  });
+  const paging = useRef<Paging>({ loading: false, exhausted: false });
+  // The chart takes the history at once, so a live bar right after extends it, not the last one.
+  const publish = useCallback(() => {
+    const snapshot = store.current.slice();
+    chart.current?.setBars(snapshot);
+    setBars(snapshot);
+  }, [chart]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -141,19 +107,17 @@ export function useMarket(
     store.current = [];
     paging.current = { loading: false, exhausted: false, signal };
     setStatus({ kind: "loading" });
-    setBars([]);
+    // Empty first, so the chart takes what follows as another series.
+    publish();
     ticker.set(null);
     setConnection("connecting");
 
-    const publish = () => setBars(store.current.slice());
+    /** The newest `limit` candles, as chart bars. */
+    const latest = async (limit: number) =>
+      (await fetchCandles({ instrument, interval, limit }, signal)).candles.map(toBar);
 
     const upsert = (bar: ChartBar) => {
-      const list = store.current;
-      const last = list.at(-1);
-      if (!last || bar.time > last.time) list.push(bar);
-      else if (bar.time === last.time) list[list.length - 1] = bar;
-      else return;
-      chart.current?.update(bar);
+      if (upsertBar(store.current, bar)) chart.current?.update(bar);
     };
 
     /**
@@ -162,11 +126,11 @@ export function useMarket(
      * ones (a long disconnect), the history is reloaded rather than drawn with a hole in it.
      */
     const catchUp = async () => {
-      const recent = await fetchCandles({ instrument, interval, limit: CATCH_UP }, signal);
-      let next = overlay(store.current, recent.candles.map(toBar));
+      // The store is read once the candles arrive: a page of older ones may have joined meanwhile.
+      const recent = await latest(CATCH_UP);
+      let next = overlay(store.current, recent);
       if (!next) {
-        const series = await fetchCandles({ instrument, interval, limit: PAGE }, signal);
-        next = series.candles.map(toBar);
+        next = await latest(PAGE);
         paging.current.exhausted = false;
       }
       store.current = next;
@@ -175,8 +139,7 @@ export function useMarket(
 
     void (async () => {
       try {
-        const series = await fetchCandles({ instrument, interval, limit: PAGE }, signal);
-        store.current = series.candles.map(toBar);
+        store.current = await latest(PAGE);
         publish();
         setStatus({ kind: "ready" });
       } catch (error) {
@@ -184,7 +147,7 @@ export function useMarket(
         if (!signal.aborted) {
           setStatus({
             kind: "error",
-            message: failureMessage(error, "Market data could not load."),
+            message: failureMessage(error, API_ERRORS.market_data_unavailable.error.message),
           });
         }
         return;
@@ -219,13 +182,12 @@ export function useMarket(
         }
         setConnection("reconnecting");
         // A stream that ended normally (its time limit) reconnects almost at once.
-        const wait = failures === 0 ? 250 : Math.min(MAX_RETRY_MS, 1000 * 2 ** (failures - 1));
-        await sleep(wait * (0.8 + Math.random() * 0.4), signal);
+        await sleep(reconnectDelay(failures), signal);
       }
     })();
 
     return () => controller.abort();
-  }, [instrument, interval, chart, attempt, ticker]);
+  }, [instrument, interval, chart, attempt, ticker, publish]);
 
   /** Prepends the previous page of history; called as the chart nears the oldest bar. */
   const loadOlder = useCallback(() => {
@@ -234,24 +196,26 @@ export function useMarket(
     if (page.loading || page.exhausted || !oldest || !page.signal || page.signal.aborted) return;
     page.loading = true;
     const signal = page.signal;
-    fetchCandles({ instrument, interval, limit: PAGE, before_ms: oldest.time * 1000 }, signal)
+    fetchCandles({ instrument, interval, limit: PAGE, before_ms: apiTime(oldest.time) }, signal)
       .then((series) => {
-        if (signal.aborted) return;
-        const first = store.current[0];
-        const older = series.candles.map(toBar).filter((bar) => !first || bar.time < first.time);
+        // Done first: the chart takes the page at once, and a view still near the start asks
+        // for the next one.
+        page.loading = false;
+        // A reload while it was in flight leaves it continuing bars no longer held.
+        if (signal.aborted || store.current[0]?.time !== oldest.time) return;
+        const older = series.candles.map(toBar).filter((bar) => bar.time < oldest.time);
         if (older.length === 0) {
           page.exhausted = true;
           return;
         }
         store.current = older.concat(store.current);
-        setBars(store.current.slice());
+        publish();
       })
       // A failed page is retried on the next scroll.
-      .catch(() => undefined)
-      .finally(() => {
+      .catch(() => {
         page.loading = false;
       });
-  }, [instrument, interval]);
+  }, [instrument, interval, publish]);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 

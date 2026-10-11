@@ -1,8 +1,16 @@
 "use client";
 
-import { API_LIMITS, type Reaction, type RoomId, type RoomMessage } from "@dexera/api-client";
+import {
+  API_LIMITS,
+  type MessageId,
+  type Reaction,
+  type Revision,
+  type RoomId,
+  type RoomMessage,
+} from "@dexera/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { goToLogin } from "@/lib/login";
+import { reconnectDelay, sleep } from "@/lib/sleep";
 import { errorCode, failureMessage, isRefused, isSignedOut, RequestFailed } from "@/lib/web-client";
 import {
   deleteRoomMessage,
@@ -15,9 +23,7 @@ import {
 } from "./api";
 import { applyMessage, mergeMessages, restoreMessage, withoutMessage, withReaction } from "./rooms";
 import type { Connection } from "./use-market";
-import { sleep } from "./use-market";
 
-const MAX_RETRY_MS = 30_000;
 /** Typing is renewed this often while the person types, inside the API's window. */
 const TYPING_RENEW_MS = (API_LIMITS.room_typing_seconds * 1000) / 2;
 
@@ -45,7 +51,7 @@ export function useRoom(room: RoomId) {
   latest.current = messages;
   // Where the stream resumes: the highest revision it or the history delivered. The person's
   // own changes do not move it: others may have changed things before them meanwhile.
-  const streamed = useRef(0);
+  const streamed = useRef<Revision>(0);
   const signalRef = useRef<AbortSignal | null>(null);
   const typingSent = useRef(0);
 
@@ -130,8 +136,7 @@ export function useRoom(room: RoomId) {
         setConnection("reconnecting");
         setTypingPeople([]);
         // A stream that ended normally (its time limit) reconnects almost at once.
-        const wait = failures === 0 ? 250 : Math.min(MAX_RETRY_MS, 1000 * 2 ** (failures - 1));
-        await sleep(wait * (0.8 + Math.random() * 0.4), signal);
+        await sleep(reconnectDelay(failures), signal);
       }
     })();
 
@@ -161,7 +166,7 @@ export function useRoom(room: RoomId) {
 
   /** Replaces the text of the person's own message. */
   const edit = useCallback(
-    async (id: number, body: string) => {
+    async (id: MessageId, body: string) => {
       const message = await guard(editRoomMessage(room, id, body));
       update((list) => mergeMessages(list, [message]));
     },
@@ -170,7 +175,7 @@ export function useRoom(room: RoomId) {
 
   /** Deletes the person's own message. One already gone, deleted from another tab, counts. */
   const remove = useCallback(
-    async (id: number) => {
+    async (id: MessageId) => {
       try {
         await guard(deleteRoomMessage(room, id));
       } catch (error) {
@@ -184,7 +189,7 @@ export function useRoom(room: RoomId) {
   /** Adds or removes the person's reaction: shown at once, then as the server counted it. A
    *  failure takes the guess back (`restoreMessage`). */
   const react = useCallback(
-    async (id: number, reaction: Reaction, on: boolean) => {
+    async (id: MessageId, reaction: Reaction, on: boolean) => {
       const before = latest.current.find((message) => message.id === id);
       if (!before) return;
       update((list) =>

@@ -1,6 +1,6 @@
 # Architecture
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 ## Current runtime
 
@@ -8,7 +8,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-10
 flowchart LR
   Browser --> Web["dexera-web Worker (Next.js via OpenNext)"]
   Web -->|"API service binding"| API["dexera-api Worker (Rust/axum, wasm)"]
-  API --> D1[(D1: accounts, codes, sessions, chat rooms)]
+  API --> D1[(D1: accounts, codes, sessions, chat rooms, alerts, notifications)]
   API --> R2[(R2: profile pictures)]
   API -->|HTTPS| Resend[Resend email]
   API -.->|"local only"| Mocks["Mock providers: market data, assistant, chat simulation"]
@@ -22,7 +22,9 @@ flowchart LR
 Both applications run on Cloudflare ([ADR 0003](docs/decisions/0003-cloudflare-hosting.md)).
 Next owns routing, rendering, browser interaction and the session cookie. Rust owns backend
 behavior: sign-in codes, accounts with usernames and password hashes, sessions, rate limits,
-email, profile pictures, market data, the assistant and chat rooms between people.
+email, profile pictures, market data, the assistant, chat rooms between people, alerts, which
+the account's alert stream evaluates against market data, and notifications of alert triggers
+and chat mentions, which that stream delivers.
 Market data and the assistant come from provider adapters; the only adapters today are local
 mocks, enabled per provider and refused outside local development, as is the chat simulation
 that fills public rooms with simulated people
@@ -41,15 +43,21 @@ relative imports, re-exports, literal dynamic imports and `require` calls. Nonli
 loads are rejected. Compiler checks handle unresolved imports; Next checks server/client use.
 
 `features/waitlist`, `features/auth`, `features/status`, `features/dashboard` (the shell and
-sidebar) and `features/terminal` compose pages; `app/` mounts them, and `app/dashboard/layout`
-wraps every dashboard section in the shell. Arc registry UI and shared pieces such as the
-wordmark and the `trading-chart` wrapper live in `components/`. `lib/` holds browser-safe
+sidebar), `features/terminal` and `features/alerts` (alerts, notifications and the control
+center) compose pages; `app/` mounts them. `app/dashboard/layout` wraps every dashboard section
+in the shell through `dashboard-frame.tsx`, which puts the alerts provider around it, adds the
+account menu's Notifications and Control center entries and wraps the account with their panels; `app/dashboard/terminal/terminal-with-tools.tsx`
+gives the terminal its Alerts tab the same way, so the features never import each other. Arc registry UI and shared pieces such as the
+wordmark, `icon` (every Hugeicons glyph at Arc's stroke), the `chart` (Dexera's canvas chart: its engine and a registry of view, indicator and drawing tool plugins), `market-logo` and `market-search` live in `components/`. `lib/` holds browser-safe
 modules: `routes.ts` (every page path), `web-api.ts` (the app's own API routes and their
-types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`; `lib/server/` holds
+types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `market-format.ts` (market names, prices, the 24 hour change),
+`time.ts` (clock, relative and picked times, the millisecond units), `text.ts` (text as the API counts and stores it),
+`scale.ts` (clamping and stepped values), `records.ts` (typed record keys and records built from a key list),
+`ui-preferences.ts` (the sidebar and control center cookies), `sleep.ts`; `lib/server/` holds
 the server-only helpers (API transport, session cookie, route wrappers, origin and body
 checks). Wire contracts generated from Rust live in `packages/api-client/`.
 
-The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `Mailer`,
+The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `Mailer`,
 `Clock`, `Timer`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1, Resend,
 Worker time and timers, and selects provider adapters (`mock`) from configuration. Credentials,
 ids and times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed
@@ -58,7 +66,11 @@ them. Each route is declared once, on its handler, and the router and the contra
 built from one list (`api!` in `lib.rs`). Limits, shared error responses and configuration
 names are Rust constants exported with the contract, so the web app and the scripts never
 restate them. Rust module visibility, strict Clippy on both targets and tests enforce the
-current boundaries. Split crates only when a dependency or isolation requirement benefits.
+current boundaries. `notifications` owns the notification records, their store port, wire
+shapes and routes, reusing alerts' value enums for the alert kind; `alerts` and `chat` each
+write their kind through their own store, in the transaction of the change that causes it, and
+the alert stream sends `notifications::Notification`. Alerts and chat never depend on each
+other. Split crates only when a dependency or isolation requirement benefits.
 
 ## Future domain map
 
@@ -75,7 +87,8 @@ current boundaries. Split crates only when a dependency or isolation requirement
 
 Identity has its first slice (accounts with a username and password confirmed by email,
 code or password sign in, sessions and profile pictures), and people can chat in
-public and private rooms ([plan](docs/plans/active/chat-rooms.md)). Market data (instruments,
+public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alerts on market
+values ([plan](docs/plans/active/alerts.md)). Market data (instruments,
 candles, live updates with provenance) and Intelligence (cited answers that refuse signals)
 have their first routes, served by mock providers. The rest of the map guides later
 implementation; it does not create empty services or frozen domain APIs. Untrusted
@@ -89,7 +102,8 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0004](docs/decisions/0004-ui-library.md): Arc first, Hugeicons, black and white theme.
 - [ADR 0005](docs/decisions/0005-email-code-auth.md): email code sign in and server sessions.
 - [ADR 0006](docs/decisions/0006-mock-providers.md): mock providers inside the API.
-- [ADR 0007](docs/decisions/0007-interim-chart-library.md): Lightweight Charts as the interim renderer.
+- [ADR 0007](docs/decisions/0007-interim-chart-library.md): Lightweight Charts as the interim renderer (superseded).
+- [ADR 0010](docs/decisions/0010-own-chart.md): Dexera's own canvas chart.
 - [ADR 0008](docs/decisions/0008-usernames-and-passwords.md): usernames and password sign in.
 - [ADR 0009](docs/decisions/0009-r2-profile-pictures.md): R2 for profile pictures.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.

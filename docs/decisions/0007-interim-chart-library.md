@@ -1,8 +1,9 @@
 # ADR 0007: Lightweight Charts as the interim chart renderer
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
-Status: accepted on 2026-10-09 as an interim choice; Dexera plans its own charting component.
+Status: superseded on 2026-10-11 by [ADR 0010](0010-own-chart.md), Dexera's own canvas chart.
+Accepted on 2026-10-09 as an interim choice; the library and its wrapper are removed.
 
 ## Decision
 

@@ -1,21 +1,22 @@
 "use client";
 
-import type { Instrument } from "@dexera/api-client";
+import type { Instrument, InstrumentId, Ticker } from "@dexera/api-client";
 import { ArrowDownRight01Icon, ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Badge } from "@/components/arc/badge/badge";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
+import { Icon } from "@/components/icon/icon";
 import { AnimatedCounter } from "@/components/rare/animated-counter/animated-counter";
+import { change24h, formatPrice, formatVolume } from "@/lib/market-format";
+import { useStoreValue, type ValueStore } from "@/lib/value-store";
 import {
-  formatPrice,
-  formatVolume,
   isTerminalInterval,
   TERMINAL_INTERVALS,
+  TERMINAL_TITLE,
   type TerminalInterval,
 } from "./format";
 import { InstrumentPicker } from "./instrument-picker";
 import styles from "./terminal.module.css";
-import { type Connection, type TickerFeed, useTicker } from "./use-market";
+import type { Connection } from "./use-market";
 
 const intervalOptions = TERMINAL_INTERVALS.map((value) => ({ value, label: value }));
 
@@ -28,11 +29,11 @@ const connectionLabel = {
 type Props = {
   instruments: readonly Instrument[];
   instrument: Instrument;
-  onInstrumentChange: (id: string) => void;
+  onInstrumentChange: (id: InstrumentId) => void;
   interval: TerminalInterval;
   onIntervalChange: (interval: TerminalInterval) => void;
   /** Read inside `Quote` only, so a tick re-renders the price and nothing else. */
-  ticker: TickerFeed;
+  ticker: ValueStore<Ticker>;
   connection: Connection;
 };
 
@@ -47,7 +48,7 @@ export function MarketHeader({
 }: Props) {
   return (
     <header className={styles.header}>
-      <h1 className={styles.srOnly}>Trading terminal</h1>
+      <h1 className={styles.srOnly}>{TERMINAL_TITLE}</h1>
       <div className={styles.market}>
         <InstrumentPicker
           instruments={instruments}
@@ -82,9 +83,9 @@ export function MarketHeader({
 }
 
 /** The last price, 24 hour change and statistics; the only part re-rendered on each tick. */
-function Quote({ feed, instrument }: { feed: TickerFeed; instrument: Instrument }) {
-  const ticker = useTicker(feed);
-  const change = ticker ? ticker.last / ticker.open_24h - 1 : 0;
+function Quote({ feed, instrument }: { feed: ValueStore<Ticker>; instrument: Instrument }) {
+  const ticker = useStoreValue(feed);
+  const change = ticker ? change24h(ticker) : 0;
   const decimals = instrument.price_decimals;
   return (
     <div className={styles.quote} aria-live="off">
@@ -95,11 +96,10 @@ function Quote({ feed, instrument }: { feed: TickerFeed; instrument: Instrument 
       </p>
       <p className={styles.change}>
         {ticker && (
-          <HugeiconsIcon
+          <Icon
             icon={change >= 0 ? ArrowUpRight01Icon : ArrowDownRight01Icon}
             size={14}
             strokeWidth={2}
-            aria-hidden="true"
           />
         )}
         <span className={styles.srOnly}>24 hour change </span>

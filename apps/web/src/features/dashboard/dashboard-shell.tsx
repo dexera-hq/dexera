@@ -2,13 +2,13 @@
 
 import type { Account as AccountRecord } from "@dexera/api-client";
 import { Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { Drawer, DrawerContent, DrawerTrigger } from "@/components/arc/drawer/drawer";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
-import { UserMenu } from "@/components/arc/user-menu/user-menu";
+import { UserMenu, type UserMenuItem } from "@/components/arc/user-menu/user-menu";
+import { Icon } from "@/components/icon/icon";
 import { HookSidebar } from "@/components/rare/hook-sidebar/hook-sidebar";
 import { Wordmark } from "@/components/wordmark/wordmark";
 import { accountPortrait } from "@/lib/account";
@@ -18,11 +18,21 @@ import { rememberSidebar } from "@/lib/ui-preferences";
 import styles from "./dashboard.module.css";
 import { NAV_ITEMS } from "./nav";
 
+/** When the shell trades the sidebar for the top bar; the stylesheet's breakpoint. */
+export const PHONE_LAYOUT = "(max-width: 900px)";
+
 type Props = {
   /** The signed-in account; the layout redirects signed-out visitors to sign in. */
   account: AccountRecord;
   /** From the preference cookie, so the first render matches the browser. */
   initiallyCollapsed: boolean;
+  /**
+   * Wraps the account in the sidebar and in the phone top bar, for panels its menu opens beside
+   * it, such as notifications.
+   */
+  wrapAccount?: (account: ReactNode, placement: "sidebar" | "topbar") => ReactNode;
+  /** More entries in the account menu, above Sign out. */
+  menuItems?: UserMenuItem[];
   children: ReactNode;
 };
 
@@ -30,7 +40,13 @@ type Props = {
  * The dashboard frame: a collapsible sidebar on wide screens, a top bar with a navigation
  * drawer on phones, and the active section beside or below it.
  */
-export function DashboardShell({ account, initiallyCollapsed, children }: Props) {
+export function DashboardShell({
+  account,
+  initiallyCollapsed,
+  wrapAccount = (account) => account,
+  menuItems,
+  children,
+}: Props) {
   const [collapsed, setCollapsed] = useState(initiallyCollapsed);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -54,29 +70,27 @@ export function DashboardShell({ account, initiallyCollapsed, children }: Props)
               aria-expanded={!collapsed}
               onClick={toggle}
             >
-              <HugeiconsIcon
-                icon={SidebarLeftIcon}
-                size={18}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
+              <Icon icon={SidebarLeftIcon} size={18} />
             </button>
           </Tooltip>
         </div>
         <Navigation collapsed={collapsed} />
         <div className={styles.sidebarFoot}>
-          <Account account={account} collapsed={collapsed} />
+          {wrapAccount(
+            <Account account={account} collapsed={collapsed} items={menuItems} />,
+            "sidebar",
+          )}
         </div>
       </aside>
 
       <header className={styles.topbar}>
         <Wordmark href={ROUTES.dashboard} />
         <div className={styles.topbarActions}>
-          <Account account={account} collapsed />
+          {wrapAccount(<Account account={account} collapsed items={menuItems} />, "topbar")}
           <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
             <DrawerTrigger asChild>
               <button type="button" className={styles.iconButton} aria-label="Open navigation">
-                <HugeiconsIcon icon={Menu01Icon} size={20} strokeWidth={1.75} aria-hidden="true" />
+                <Icon icon={Menu01Icon} size={20} />
               </button>
             </DrawerTrigger>
             <DrawerContent side="left" title="Dashboard" className={styles.drawer}>
@@ -109,7 +123,7 @@ function Navigation({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
         items={NAV_ITEMS.map((item) => ({
           href: item.href,
           label: item.label,
-          icon: <HugeiconsIcon icon={item.icon} size={18} strokeWidth={1.75} aria-hidden="true" />,
+          icon: <Icon icon={item.icon} size={18} />,
         }))}
       />
     );
@@ -127,7 +141,7 @@ function Navigation({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
                 aria-current={index === active ? "page" : undefined}
                 onClick={onNavigate}
               >
-                <HugeiconsIcon icon={item.icon} size={18} strokeWidth={1.75} aria-hidden="true" />
+                <Icon icon={item.icon} size={18} />
                 <span className={styles.srOnly}>{item.label}</span>
               </Link>
             </Tooltip>
@@ -138,7 +152,15 @@ function Navigation({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
   );
 }
 
-function Account({ account, collapsed }: { account: AccountRecord; collapsed: boolean }) {
+function Account({
+  account,
+  collapsed,
+  items,
+}: {
+  account: AccountRecord;
+  collapsed: boolean;
+  items: UserMenuItem[] | undefined;
+}) {
   const router = useRouter();
   return (
     <UserMenu
@@ -146,6 +168,7 @@ function Account({ account, collapsed }: { account: AccountRecord; collapsed: bo
       showName={!collapsed}
       showTheme={false}
       align="start"
+      {...(items ? { items } : {})}
       onSignOut={async () => {
         if (await signOut()) router.replace(ROUTES.login);
       }}

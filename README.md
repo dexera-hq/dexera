@@ -66,8 +66,7 @@ Start with [AGENTS.md](AGENTS.md), [ARCHITECTURE.md](ARCHITECTURE.md), or the
 
 The interface builds on [Arc](https://uiarc.dev), [Rare UI](https://rareui.com),
 [AI Elements](https://elements.ai-sdk.dev), [Hugeicons](https://hugeicons.com),
-[web3icons](https://github.com/0xa3k5/web3icons) and
-[TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/). The
+and [web3icons](https://github.com/0xa3k5/web3icons). The
 assistant's avatar is a port of [bloub](https://github.com/jeremy-prt/bloub) by Jérémy Perret,
 an SVG recreation of the x.ai bot avatar; Dexera is not affiliated with x.ai, and bloub's MIT
 licence covers its code, not the design it imitates. Licences and changes are listed in

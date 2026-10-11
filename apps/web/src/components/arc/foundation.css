@@ -78,6 +78,10 @@
   --control-height-sm: 2.25rem;
   --control-height-md: 2.75rem;
   --control-height-lg: 3.125rem;
+  /* Dexera: the checkbox's square, and how far it sits in from its control-height hit area, so a
+     layout can line the square up with the edges of other fields. */
+  --checkbox-size: 18px;
+  --checkbox-inset: calc((var(--control-height-md) - var(--checkbox-size)) / 2);
   --font-display: var(--font-geist, "Geist Variable"), sans-serif;
   --font-body: var(--font-inter, "Inter Variable"), sans-serif;
   --text-xs: 0.75rem;

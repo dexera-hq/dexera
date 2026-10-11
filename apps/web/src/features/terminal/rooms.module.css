@@ -49,13 +49,13 @@
 }
 
 /*
- * Options take the row's start, opposite the button. Arc's checkbox centers an 18px box in a
- * control-height hit area; the negative margin lines the box up with the fields' edge.
+ * Options take the row's start, opposite the button. Arc's checkbox centers its square in a
+ * control-height hit area; the negative margin lines the square up with the fields' edge.
  */
 .formOptions {
   flex: 1;
   min-width: 0;
-  margin-inline-start: calc((18px - var(--control-height-md)) / 2);
+  margin-inline-start: calc(var(--checkbox-inset) * -1);
 }
 
 /* The room switcher, and beside it whether the open room is reconnecting. */
@@ -71,62 +71,19 @@
   min-width: 0;
 }
 
-/* Sized and drawn like the market selector (instrument-picker.module.css). */
-.switcher {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  min-height: var(--control-height-sm);
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--foreground);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-standard);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .switcher:hover {
-    background: var(--surface-muted);
-  }
-}
-
-.switcherLabel {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .switcherChevron {
   flex: none;
   color: var(--text-muted);
 }
 
-/* The room search: the market search's frame, narrower, as room rows carry less. */
-.searchDialog.searchDialog {
-  width: min(calc(100vw - var(--space-8)), 560px);
-}
-
-/* The dialog is the surface; the palette inside it drops its own frame. */
-.palette.palette {
+/* The room search: shorter rows than the market search, as room rows carry less. */
+.palette {
   --command-row-height: 44px;
   --command-action-width: var(--control-height-sm);
   --command-results-height: min(60dvh, 420px);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 
-/* A square icon button at the end of a room the person created. */
+/* Create and join, under the search field. */
 .searchActions {
   display: flex;
   flex-wrap: wrap;
@@ -174,8 +131,12 @@
   column-gap: var(--space-3);
   padding: 2px var(--space-2);
   border-radius: var(--radius-control);
+  /* Arrow keys move focus between messages; the list keeps one of them in the tab order. The
+     log clips its edges, so the focus outline sits inside the row. */
+  --focus-outline-offset: -2px;
 }
 
+/* The first of a run; a reply starts its own, with the message it answers on a line above. */
 .first {
   margin-top: var(--space-4);
   padding-top: var(--space-1);
@@ -187,12 +148,6 @@
 
 .message[data-active] {
   background: var(--surface-muted);
-}
-
-/* Arrow keys move focus between messages; the list keeps one of them in the tab order. The
-   log clips its edges, so the focus outline sits inside the row. */
-.message {
-  --focus-outline-offset: -2px;
 }
 
 /* A message reached from a reply's preview flashes once. */
@@ -233,8 +188,11 @@
 .gutterTime {
   flex: none;
   color: var(--text-muted);
-  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.time {
+  font-size: var(--text-xs);
 }
 
 /* A follow-up's time sits in the avatar column, shown only while the message is hovered. A
@@ -269,20 +227,10 @@
 
 .mention {
   padding: 0 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   background: var(--accent-subtle);
   color: var(--foreground);
   font-weight: 500;
-}
-
-/* A reply starts its own run, with the message it answers on a line above. */
-.replying {
-  margin-top: var(--space-4);
-  padding-top: var(--space-1);
-}
-
-.replying:first-child {
-  margin-top: 0;
 }
 
 .replyLine {
@@ -302,7 +250,7 @@
   margin-bottom: -2px;
   border-top: 2px solid var(--border);
   border-left: 2px solid var(--border);
-  border-top-left-radius: 6px;
+  border-top-left-radius: var(--radius-small);
 }
 
 .replyButton {
@@ -361,7 +309,7 @@
   height: 24px;
   padding: 0 var(--space-2);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-small);
   background: var(--surface);
   color: var(--text-secondary);
   font: inherit;
@@ -380,7 +328,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .reaction:hover {
-    border-color: var(--border-strong, var(--accent));
+    border-color: var(--border-strong);
   }
 }
 
