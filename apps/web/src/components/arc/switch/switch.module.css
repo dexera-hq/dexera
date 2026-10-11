@@ -26,7 +26,7 @@
   height: 24px;
   align-items: center;
   padding: 3px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--control-track);
   isolation: isolate;
   transition: background-color var(--duration-fast) var(--ease-standard);

@@ -49,6 +49,8 @@ export interface UserMenuItem {
   label: string;
   icon?: ReactNode;
   keys?: string[];
+  /** Dexera: a short state at the row's end, such as an unread count; also read with the label. */
+  detail?: string;
   onSelect?: () => void;
 }
 
@@ -359,6 +361,10 @@ export function UserMenu({
   const [signingOut, setSigningOut] = useState(false);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const open = openProp ?? innerOpen;
+  // Dexera: a closing panel keeps its last handlers while it animates out; they read this so the
+  // pointer leaving it cannot pull focus back, away from whatever the chosen item opened.
+  const openRef = useRef(open);
+  openRef.current = open;
   const showStatus = statusProp !== undefined || onStatusChange !== undefined;
   const status = statusProp ?? innerStatus;
   const theme = themeProp ?? innerTheme;
@@ -414,6 +420,19 @@ export function UserMenu({
     });
     return () => cancelAnimationFrame(frame);
   }, [open, sheet]);
+
+  // Escape closes the menu wherever focus is: before it moves in, or after something else took it back to the trigger.
+  // Another layer still closing (a popover's exit) may claim the key first, so a handled Escape counts too.
+  useEffect(() => {
+    if (!open) return;
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (event.target instanceof Node && surfaceRef.current?.contains(event.target)) return;
+      close(true);
+    };
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  });
 
   // The panel is placed against the trigger and scales from the avatar's center, flipping above when there is no room below.
   useLayoutEffect(() => {
@@ -531,13 +550,13 @@ export function UserMenu({
 
   // Focus follows a mouse or pen, so the keyboard carries on from wherever the pointer left the highlight.
   function onItemPointerMove(event: PointerEvent<HTMLElement>) {
-    if (event.pointerType === "touch") return;
+    if (event.pointerType === "touch" || !openRef.current) return;
     if (document.activeElement !== event.currentTarget)
       event.currentTarget.focus({ preventScroll: true });
   }
   // The inline switches are not rows, so the pointer over them releases the highlight instead of dragging it along.
   function onListPointerMove(event: PointerEvent<HTMLElement>) {
-    if (event.pointerType === "touch" || !highlight) return;
+    if (event.pointerType === "touch" || !highlight || !openRef.current) return;
     const group =
       event.target instanceof HTMLElement
         ? event.target.closest<HTMLElement>('[data-stop="group"]')
@@ -547,7 +566,7 @@ export function UserMenu({
     surfaceRef.current?.focus({ preventScroll: true });
   }
   function onListPointerLeave(event: PointerEvent<HTMLElement>) {
-    if (event.pointerType === "touch") return;
+    if (event.pointerType === "touch" || !openRef.current) return;
     setHighlight(null);
     surfaceRef.current?.focus({ preventScroll: true });
   }
@@ -655,7 +674,8 @@ export function UserMenu({
             <span className={styles.name}>{user.name}</span>
             {user.plan && <span className={styles.plan}>{user.plan}</span>}
           </div>
-          <span className={styles.email} title={user.email}>
+          {/* Dexera: blurred while streaming, and no title, which a tooltip would show unblurred. */}
+          <span className={styles.email} data-sensitive>
             {user.email}
           </span>
         </div>
@@ -692,6 +712,7 @@ export function UserMenu({
                 className={styles.item}
                 data-stop="item"
                 data-label={item.label}
+                aria-label={item.detail ? `${item.label}, ${item.detail}` : undefined}
                 variants={row}
                 onPointerMove={onItemPointerMove}
                 onClick={() => {
@@ -703,6 +724,11 @@ export function UserMenu({
                   {item.icon}
                 </span>
                 <span className={styles.itemLabel}>{item.label}</span>
+                {item.detail && (
+                  <span className={styles.detail} aria-hidden="true">
+                    {item.detail}
+                  </span>
+                )}
                 {item.keys && <Keys keys={item.keys} />}
               </motion.button>
             ))}

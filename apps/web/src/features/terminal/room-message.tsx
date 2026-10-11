@@ -1,6 +1,6 @@
 "use client";
 
-import { REACTIONS, type Reaction, type RoomMessage } from "@dexera/api-client";
+import { type MessageId, REACTIONS, type Reaction, type RoomMessage } from "@dexera/api-client";
 import {
   ArrowTurnBackwardIcon,
   AtIcon,
@@ -9,7 +9,6 @@ import {
   SmilePlusIcon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -26,23 +25,20 @@ import {
 } from "@/components/arc/floating-button-group/floating-button-group";
 import { InlineEdit } from "@/components/arc/inline-edit/inline-edit";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/arc/popover/popover";
+import { Icon } from "@/components/icon/icon";
 import { DeleteButton } from "@/components/rare/delete-button/delete-button";
 import { avatarSrc } from "@/lib/account";
+import { formatTime } from "@/lib/time";
 import { failureMessage } from "@/lib/web-client";
-import { formatTime } from "./format";
 import { messageError, REACTION_EMOJI, REACTION_NAMES } from "./rooms";
 import styles from "./rooms.module.css";
-
-const icon = (glyph: typeof Copy01Icon) => (
-  <HugeiconsIcon icon={glyph} size={16} strokeWidth={1.75} aria-hidden />
-);
 
 /** What a message can ask of the conversation around it. */
 export type MessageActions = {
   /** The message the pointer or focus is on, which shows its toolbar; null for none. */
-  activate: (id: number | null) => void;
+  activate: (id: MessageId | null) => void;
   /** Opens or closes the reaction picker of the message. */
-  pick: (id: number | null) => void;
+  pick: (id: MessageId | null) => void;
   react: (message: RoomMessage, reaction: Reaction, on: boolean) => void;
   reply: (message: RoomMessage) => void;
   mention: (message: RoomMessage) => void;
@@ -53,7 +49,7 @@ export type MessageActions = {
   /** Deletes the person's message, once they have confirmed it. */
   remove: (message: RoomMessage) => void;
   /** Scrolls to a message shown in the list. */
-  jump: (id: number) => void;
+  jump: (id: MessageId) => void;
 };
 
 /**
@@ -251,7 +247,7 @@ function ReplyPreview({
   onJump,
 }: {
   reply: NonNullable<RoomMessage["reply"]>;
-  onJump: (id: number) => void;
+  onJump: (id: MessageId) => void;
 }) {
   // A reply outlives the message it answers, which then has no excerpt.
   const excerpt = reply.excerpt ?? null;
@@ -307,7 +303,7 @@ function MessageToolbar({
     {
       id: "react",
       label: "Add reaction",
-      icon: icon(SmilePlusIcon),
+      icon: <Icon icon={SmilePlusIcon} />,
       iconOnly: true,
       pressed: picking,
       onSelect: () => actions.pick(picking ? null : message.id),
@@ -315,7 +311,7 @@ function MessageToolbar({
     {
       id: "reply",
       label: "Reply",
-      icon: icon(ArrowTurnBackwardIcon),
+      icon: <Icon icon={ArrowTurnBackwardIcon} />,
       iconOnly: true,
       onSelect: () => actions.reply(message),
     },
@@ -323,14 +319,14 @@ function MessageToolbar({
       ? {
           id: "edit",
           label: "Edit",
-          icon: icon(PencilEdit02Icon),
+          icon: <Icon icon={PencilEdit02Icon} />,
           iconOnly: true,
           onSelect: () => actions.edit(message),
         }
       : {
           id: "mention",
           label: `Mention ${message.author.name}`,
-          icon: icon(AtIcon),
+          icon: <Icon icon={AtIcon} />,
           iconOnly: true,
           onSelect: () => actions.mention(message),
         },
@@ -338,7 +334,7 @@ function MessageToolbar({
       id: "copy",
       label: copied ? "Copied" : "Copy text",
       reserveLabels: ["Copy text", "Copied"],
-      icon: icon(copied ? Tick02Icon : Copy01Icon),
+      icon: <Icon icon={copied ? Tick02Icon : Copy01Icon} />,
       iconOnly: true,
       onSelect: copy,
     },

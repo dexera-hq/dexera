@@ -9,7 +9,14 @@ import {
   usePresence,
   useReducedMotion,
 } from "motion/react";
-import type { FocusEvent, HTMLAttributes, PointerEvent, ReactElement, ReactNode } from "react";
+import type {
+  FocusEvent,
+  HTMLAttributes,
+  MouseEvent,
+  PointerEvent,
+  ReactElement,
+  ReactNode,
+} from "react";
 import {
   forwardRef,
   useCallback,
@@ -31,6 +38,8 @@ const SKIP_WINDOW = 300;
 const INTENT = 80;
 /** How far the card starts toward its trigger, in px. */
 const TRAVEL = 4;
+/** Dexera: the controls a trigger can hold that keep their own clicks. */
+const CONTROLS = "a, button, input, select, textarea, [tabindex]";
 const enter = [...motionTokens.ease.enter] as [number, number, number, number];
 const standard = [...motionTokens.ease.standard] as [number, number, number, number];
 
@@ -218,6 +227,13 @@ export function HoverCard({
     timers.current.close = window.setTimeout(() => cards.close(id), closeDelay);
   };
   const mouse = (event: PointerEvent) => event.pointerType !== "touch";
+  /** Dexera: whether the event started on a control inside the trigger, such as a row's button. */
+  const onControl = (event: { target: EventTarget; currentTarget: Element }) => {
+    const control = event.target instanceof Element ? event.target.closest(CONTROLS) : null;
+    return (
+      control !== null && control !== event.currentTarget && event.currentTarget.contains(control)
+    );
+  };
 
   return (
     <PopoverPrimitive.Root
@@ -244,8 +260,14 @@ export function HoverCard({
         }}
         onPointerDown={(event: PointerEvent) => {
           pointerType.current = event.pointerType;
+          // Dexera: pressing a control inside the trigger puts the card away until the pointer leaves.
+          if (onControl(event)) {
+            dismissed.current = true;
+            hide();
+          }
         }}
-        onClick={() => {
+        onClick={(event: MouseEvent) => {
+          if (onControl(event)) return;
           // A tap toggles the card on touch; a click or Enter opens it without the wait.
           const isOpen = cards.get().id === id;
           if (pointerType.current === "touch") {
@@ -255,7 +277,8 @@ export function HoverCard({
           pointerType.current = "";
         }}
         onFocus={(event: FocusEvent<HTMLElement>) => {
-          if (!event.currentTarget.matches(":focus-visible")) return;
+          // Dexera: keyboard focus on a control inside the trigger opens it too.
+          if (!(event.target as Element).matches(":focus-visible")) return;
           inside.current.focus = true;
           show();
         }}

@@ -2,12 +2,23 @@
 
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type { ReactElement, ReactNode } from "react";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { motionTokens } from "../lib/motion-tokens";
 import styles from "./tooltip.module.css";
 
-export interface TooltipProps {
+/** Dexera: other props and the ref pass to the trigger, so a tooltip's button can itself be
+ *  another layer's trigger, such as a menu's (`<DropdownMenu trigger={<Tooltip>…</Tooltip>}>`). */
+export interface TooltipProps
+  extends Omit<ComponentPropsWithoutRef<typeof TooltipPrimitive.Trigger>, "content" | "children"> {
   content: ReactNode;
   children: ReactElement;
   side?: "top" | "bottom" | "left" | "right";
@@ -15,6 +26,8 @@ export interface TooltipProps {
 
 const DELAY = 250;
 const SKIP_WINDOW = 300;
+/** Dexera: how long after a layer closes a pointer enter still counts as the layer's doing. */
+const SETTLE = 200;
 
 /* Every Tooltip brings its own provider, so the skip window is shared here: while any tooltip is open, and briefly after the last one closes, the next opens without delay or travel. */
 let warm = false;
@@ -118,7 +131,13 @@ function TooltipText({ text }: { text: string }) {
   );
 }
 
-export function Tooltip({ content, children, side = "top" }: TooltipProps) {
+/** Whether the trigger has a menu, popover or dialog of its own open. */
+const expanded = (node: HTMLElement | null) => node?.getAttribute("aria-expanded") === "true";
+
+export const Tooltip = forwardRef<HTMLButtonElement, TooltipProps>(function Tooltip(
+  { content, children, side = "top", onPointerDown, onPointerEnter, onKeyDown, ...trigger },
+  ref,
+) {
   const isWarm = useSyncExternalStore(warmth.subscribe, warmth.get, () => false);
   // Controlled so the instant flag lands in the same render that mounts the content (Radix reports uncontrolled changes a frame late).
   const [open, setOpen] = useState(false);
@@ -128,17 +147,74 @@ export function Tooltip({ content, children, side = "top" }: TooltipProps) {
     warmth.opened();
     return warmth.closed;
   }, [open]);
+
+  // Dexera: pressing the trigger, or a layer opening from it, hides the tooltip. It stays hidden
+  // while the layer is open and when focus comes back from it, until the pointer enters the
+  // trigger again or the keyboard moves focus (Tab). A modal layer turns pointer events off while
+  // open, so closing it fires an enter on the trigger under a still pointer; that one is ignored.
+  const node = useRef<HTMLButtonElement | null>(null);
+  const hushed = useRef(false);
+  const closedAt = useRef(0);
+  const hush = useCallback(() => {
+    hushed.current = true;
+    setOpen(false);
+  }, []);
+  const setRef = useCallback(
+    (element: HTMLButtonElement | null) => {
+      node.current = element;
+      if (typeof ref === "function") ref(element);
+      else if (ref) ref.current = element;
+    },
+    [ref],
+  );
+  useEffect(() => {
+    const element = node.current;
+    if (!element) return;
+    const observer = new MutationObserver(() => {
+      if (expanded(element)) hush();
+      else closedAt.current = performance.now();
+    });
+    observer.observe(element, { attributes: true, attributeFilter: ["aria-expanded"] });
+    const onTab = (event: KeyboardEvent) => {
+      if (event.key === "Tab" && !expanded(element)) hushed.current = false;
+    };
+    document.addEventListener("keydown", onTab, true);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("keydown", onTab, true);
+    };
+  }, [hush]);
   return (
     <TooltipPrimitive.Provider delayDuration={DELAY} skipDelayDuration={0}>
       <TooltipPrimitive.Root
         open={open}
         delayDuration={isWarm ? 0 : DELAY}
         onOpenChange={(next) => {
+          if (next && hushed.current) return;
           if (next) setInstant(warmth.get());
           setOpen(next);
         }}
       >
-        <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
+        <TooltipPrimitive.Trigger
+          asChild
+          ref={setRef}
+          {...trigger}
+          onPointerDown={(event) => {
+            hush();
+            onPointerDown?.(event);
+          }}
+          onPointerEnter={(event) => {
+            if (!expanded(node.current) && performance.now() - closedAt.current > SETTLE)
+              hushed.current = false;
+            onPointerEnter?.(event);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") hush();
+            onKeyDown?.(event);
+          }}
+        >
+          {children}
+        </TooltipPrimitive.Trigger>
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Content
             className={styles.tooltip}
@@ -157,6 +233,6 @@ export function Tooltip({ content, children, side = "top" }: TooltipProps) {
       </TooltipPrimitive.Root>
     </TooltipPrimitive.Provider>
   );
-}
+});
 
 export default Tooltip;

@@ -107,6 +107,7 @@
 .sidebarFoot {
   display: flex;
   justify-content: flex-start;
+  min-width: 0;
   padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
 }
@@ -144,6 +145,7 @@
   border: 0;
 }
 
+/* PHONE_LAYOUT in dashboard-shell.tsx names this breakpoint. */
 @media (max-width: 900px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);

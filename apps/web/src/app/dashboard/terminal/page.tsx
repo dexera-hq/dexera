@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { Terminal } from "@/features/terminal/terminal";
 import { accountPortrait } from "@/lib/account";
 import { ROUTES } from "@/lib/routes";
 import { requireAccount } from "@/lib/server/account";
 import { instrumentCatalog } from "@/lib/server/market";
+import { TerminalWithTools } from "./terminal-with-tools";
 
 export const metadata: Metadata = {
   title: "Terminal",
@@ -31,7 +31,7 @@ export default async function TerminalRoute({
     instrumentCatalog(),
   ]);
   return (
-    <Terminal
+    <TerminalWithTools
       account={accountPortrait(account)}
       catalog={catalog}
       initialInstrument={instrument}

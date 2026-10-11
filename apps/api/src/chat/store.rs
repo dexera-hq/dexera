@@ -5,12 +5,15 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 
-use super::{Reaction, RoomName};
+use super::{Mentions, Reaction, RoomName, author_name};
 use crate::{
     auth::credentials::{EmailAddress, RoomPasswordDigest, Username},
     clock::Timestamp,
     mock::chat::{Event, SeedPerson, SeedRoom, Seeded, SimulationStore, Target},
-    store::{AccountId, AvatarId, MemoryStore, RoomId, StoreError, StoreResult},
+    notifications::store::{MemoryNotificationStore, MentionNotice, Notice},
+    store::{
+        AccountId, AvatarId, MemoryStore, MessageId, Revision, RoomId, StoreError, StoreResult,
+    },
 };
 
 /// A room as its viewer may see it.
@@ -55,14 +58,14 @@ pub struct NewMessage {
     pub author: AccountId,
     pub body: String,
     /// A message in the same room this one replies to.
-    pub reply_to: Option<i64>,
+    pub reply_to: Option<MessageId>,
     pub created_at: Timestamp,
 }
 
 /// The message a reply answers, as its author's name and picture and the start of its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplyRecord {
-    pub id: i64,
+    pub id: MessageId,
     pub author: AccountId,
     pub author_name: Option<Username>,
     pub author_avatar: Option<AvatarId>,
@@ -85,10 +88,10 @@ pub struct ReactionCount {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MessageRecord {
     /// Increases with every message in every room, so it orders and pages a room's messages.
-    pub id: i64,
+    pub id: MessageId,
     /// The room's revision of the message's latest change: its post, an edit, a reaction or its
     /// deletion. Streams send changes in revision order.
-    pub revision: i64,
+    pub revision: Revision,
     pub author: AccountId,
     /// Absent for an account made before usernames existed.
     pub author_name: Option<Username>,
@@ -107,9 +110,9 @@ pub struct MessageRecord {
 pub enum MessageRange {
     /// The newest messages not deleted, older than the id when one is given. Returned newest
     /// first.
-    Before(Option<i64>),
+    Before(Option<MessageId>),
     /// Messages changed after the revision, deleted ones included. Returned by revision.
-    Changed(i64),
+    Changed(Revision),
     /// Messages not deleted posted at or after the time. Returned oldest first.
     Since(Timestamp),
 }
@@ -135,7 +138,7 @@ pub struct Typist {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoomActivity {
     /// The room's latest revision, 0 before its first message.
-    pub revision: i64,
+    pub revision: Revision,
     /// People typing other than the viewer, in the order they started.
     pub typists: Vec<Typist>,
 }
@@ -165,7 +168,8 @@ pub trait ChatStore: Send + Sync {
         room: RoomId,
         viewer: AccountId,
     ) -> StoreResult<Option<RoomRecord>>;
-    /// Deletes the room with its members and messages if `owner` created it; false otherwise.
+    /// Deletes the room with its members, messages and the mentions they left if `owner`
+    /// created it; false otherwise.
     async fn delete_room(&self, room: RoomId, owner: AccountId) -> StoreResult<bool>;
     /// Adds the account to the room's members; joining twice changes nothing.
     async fn add_member(&self, room: RoomId, account: AccountId, now: Timestamp)
@@ -188,12 +192,15 @@ pub trait ChatStore: Send + Sync {
         limit: &WindowLimit,
     ) -> StoreResult<bool>;
     /// Stores the message, at the room's next revision, unless its author reached `limit`;
-    /// returns its id when stored.
+    /// returns its id when stored. With it, in the same transaction, each account `mentions`
+    /// names that can read the room, other than the author, gets a mention notification that
+    /// copies the room's name, the author's name and picture and the excerpt.
     async fn insert_message_within(
         &self,
         message: &NewMessage,
         limit: &WindowLimit,
-    ) -> StoreResult<Option<i64>>;
+        mentions: Option<&Mentions>,
+    ) -> StoreResult<Option<MessageId>>;
     /// The room's messages in `range`, as `viewer` sees them.
     async fn messages(
         &self,
@@ -206,24 +213,24 @@ pub trait ChatStore: Send + Sync {
     async fn message(
         &self,
         room: RoomId,
-        id: i64,
+        id: MessageId,
         viewer: AccountId,
     ) -> StoreResult<Option<MessageRecord>>;
     /// Replaces the text of `author`'s message and marks it edited, at the next revision.
     async fn edit_message(
         &self,
         room: RoomId,
-        id: i64,
+        id: MessageId,
         author: AccountId,
         body: &str,
         now: Timestamp,
     ) -> StoreResult<MessageChange>;
-    /// Deletes `author`'s message: its text and reactions go, and its row stays as a deletion
-    /// at the next revision, for streams.
+    /// Deletes `author`'s message: its text, reactions and the mention notifications it left
+    /// go, and its row stays as a deletion at the next revision, for streams.
     async fn delete_message(
         &self,
         room: RoomId,
-        id: i64,
+        id: MessageId,
         author: AccountId,
         now: Timestamp,
     ) -> StoreResult<MessageChange>;
@@ -232,7 +239,7 @@ pub trait ChatStore: Send + Sync {
     async fn set_reaction(
         &self,
         room: RoomId,
-        id: i64,
+        id: MessageId,
         account: AccountId,
         reaction: Reaction,
         on: bool,
@@ -269,8 +276,8 @@ pub trait ChatStore: Send + Sync {
 
 #[derive(Debug, Clone)]
 struct StoredMessage {
-    id: i64,
-    revision: i64,
+    id: MessageId,
+    revision: Revision,
     message: NewMessage,
     edited_at: Option<Timestamp>,
     deleted_at: Option<Timestamp>,
@@ -278,7 +285,7 @@ struct StoredMessage {
 
 #[derive(Debug, Clone, Copy)]
 struct StoredReaction {
-    message: i64,
+    message: MessageId,
     account: AccountId,
     reaction: Reaction,
 }
@@ -315,18 +322,21 @@ struct MemoryChat {
 }
 
 /// In-process store with the same semantics as the D1 adapter, for tests. It reads authors'
-/// usernames and pictures from the accounts store, as the D1 adapter joins the accounts table.
+/// usernames and pictures from the accounts store, as the D1 adapter joins the accounts table,
+/// and writes mentions into the shared notifications table.
 #[derive(Debug)]
 pub struct MemoryChatStore {
     state: Mutex<MemoryChat>,
     accounts: Arc<MemoryStore>,
+    notifications: Arc<MemoryNotificationStore>,
 }
 
 impl MemoryChatStore {
-    pub fn new(accounts: Arc<MemoryStore>) -> Self {
+    pub fn new(accounts: Arc<MemoryStore>, notifications: Arc<MemoryNotificationStore>) -> Self {
         Self {
             state: Mutex::default(),
             accounts,
+            notifications,
         }
     }
 
@@ -370,8 +380,11 @@ impl MemoryChat {
     }
 
     /// Stores a message at the room's next revision and returns its id.
-    fn push(&mut self, message: NewMessage) -> i64 {
-        let id = self.messages.last().map_or(1, |stored| stored.id + 1);
+    fn push(&mut self, message: NewMessage) -> MessageId {
+        let id = self
+            .messages
+            .last()
+            .map_or(MessageId::FIRST, |stored| stored.id.next());
         let revision = self.next_revision(message.room);
         self.messages.push(StoredMessage {
             id,
@@ -383,19 +396,23 @@ impl MemoryChat {
         id
     }
 
-    /// The room's next revision.
-    fn next_revision(&self, room: RoomId) -> i64 {
+    /// The room's latest revision, `Revision::FIRST` before its first message.
+    fn revision(&self, room: RoomId) -> Revision {
         self.messages
             .iter()
             .filter(|stored| stored.message.room == room)
             .map(|stored| stored.revision)
             .max()
-            .unwrap_or(0)
-            + 1
+            .unwrap_or(Revision::FIRST)
+    }
+
+    /// The room's next revision.
+    fn next_revision(&self, room: RoomId) -> Revision {
+        self.revision(room).next()
     }
 
     /// The index of a message of the room that is not deleted.
-    fn live(&self, room: RoomId, id: i64) -> Option<usize> {
+    fn live(&self, room: RoomId, id: MessageId) -> Option<usize> {
         self.messages.iter().position(|stored| {
             stored.id == id && stored.message.room == room && stored.deleted_at.is_none()
         })
@@ -403,7 +420,7 @@ impl MemoryChat {
 
     /// Gives each live reply to message `id` its own next revision, so streams send it again
     /// with what it now answers.
-    fn touch_replies(&mut self, id: i64) {
+    fn touch_replies(&mut self, id: MessageId) {
         let replies: Vec<usize> = (0..self.messages.len())
             .filter(|index| {
                 let stored = &self.messages[*index];
@@ -421,7 +438,7 @@ impl MemoryChat {
         self.messages[index].revision = revision;
     }
 
-    fn reactions(&self, message: i64, viewer: AccountId) -> Vec<ReactionCount> {
+    fn reactions(&self, message: MessageId, viewer: AccountId) -> Vec<ReactionCount> {
         let mut counts: Vec<ReactionCount> = Vec::new();
         for stored in self
             .reactions
@@ -449,6 +466,48 @@ impl MemoryChat {
 }
 
 impl MemoryChatStore {
+    /// Notifies the people a new message mentions who can read its room, other than its author.
+    /// Called with the chat locked, so the message and its mentions land together.
+    fn notify(&self, state: &MemoryChat, message: MessageId, mentions: &Mentions) {
+        let Some(stored) = state.messages.iter().find(|stored| stored.id == message) else {
+            return;
+        };
+        let Some(room) = state
+            .rooms
+            .iter()
+            .find(|room| room.id == stored.message.room)
+        else {
+            return;
+        };
+        let author = stored.message.author;
+        let profile = self.accounts.account(author);
+        for key in &mentions.keys {
+            let Some(mentioned) = self.accounts.account_named(key) else {
+                continue;
+            };
+            if mentioned.id == author || !state.visible(room, mentioned.id) {
+                continue;
+            }
+            self.notifications.insert(
+                mentioned.id,
+                Notice::Mention(MentionNotice {
+                    room: room.id,
+                    room_name: room.name.clone(),
+                    message,
+                    author_name: author_name(
+                        profile
+                            .as_ref()
+                            .and_then(|profile| profile.username.clone()),
+                        &author,
+                    ),
+                    author_avatar: profile.as_ref().and_then(|profile| profile.avatar),
+                    excerpt: mentions.excerpt.clone(),
+                }),
+                stored.message.created_at,
+            );
+        }
+    }
+
     /// The message as `viewer` sees it, with its author and reply read from the accounts store.
     fn record(
         &self,
@@ -560,7 +619,7 @@ impl ChatStore for MemoryChatStore {
             return Ok(false);
         }
         state.members.retain(|(id, _)| *id != room);
-        let gone: Vec<i64> = state
+        let gone: Vec<MessageId> = state
             .messages
             .iter()
             .filter(|stored| stored.message.room == room)
@@ -571,6 +630,7 @@ impl ChatStore for MemoryChatStore {
             .reactions
             .retain(|stored| !gone.contains(&stored.message));
         state.typing.retain(|mark| mark.room != room);
+        self.notifications.delete_mentions(room, None);
         Ok(true)
     }
 
@@ -644,7 +704,8 @@ impl ChatStore for MemoryChatStore {
         &self,
         message: &NewMessage,
         limit: &WindowLimit,
-    ) -> StoreResult<Option<i64>> {
+        mentions: Option<&Mentions>,
+    ) -> StoreResult<Option<MessageId>> {
         let mut state = self.available()?;
         let recent = count(
             state
@@ -657,7 +718,11 @@ impl ChatStore for MemoryChatStore {
         if recent >= limit.max {
             return Ok(None);
         }
-        Ok(Some(state.push(message.clone())))
+        let id = state.push(message.clone());
+        if let Some(mentions) = mentions {
+            self.notify(&state, id, mentions);
+        }
+        Ok(Some(id))
     }
 
     async fn messages(
@@ -703,7 +768,7 @@ impl ChatStore for MemoryChatStore {
     async fn message(
         &self,
         room: RoomId,
-        id: i64,
+        id: MessageId,
         viewer: AccountId,
     ) -> StoreResult<Option<MessageRecord>> {
         let state = self.available()?;
@@ -715,7 +780,7 @@ impl ChatStore for MemoryChatStore {
     async fn edit_message(
         &self,
         room: RoomId,
-        id: i64,
+        id: MessageId,
         author: AccountId,
         body: &str,
         now: Timestamp,
@@ -737,7 +802,7 @@ impl ChatStore for MemoryChatStore {
     async fn delete_message(
         &self,
         room: RoomId,
-        id: i64,
+        id: MessageId,
         author: AccountId,
         now: Timestamp,
     ) -> StoreResult<MessageChange> {
@@ -753,13 +818,14 @@ impl ChatStore for MemoryChatStore {
         state.touch(index);
         state.touch_replies(id);
         state.reactions.retain(|stored| stored.message != id);
+        self.notifications.delete_mentions(room, Some(id));
         Ok(MessageChange::Done)
     }
 
     async fn set_reaction(
         &self,
         room: RoomId,
-        id: i64,
+        id: MessageId,
         account: AccountId,
         reaction: Reaction,
         on: bool,
@@ -830,7 +896,7 @@ impl ChatStore for MemoryChatStore {
         max_typing: u32,
     ) -> StoreResult<RoomActivity> {
         let state = self.available()?;
-        let revision = state.next_revision(room) - 1;
+        let revision = state.revision(room);
         let mut marks: Vec<&TypingMark> = state
             .typing
             .iter()
@@ -970,13 +1036,16 @@ impl SimulationStore for MemoryChatStore {
                     let reply_to = reply_to
                         .and_then(|target| state.target(room, target))
                         .map(|index| state.messages[index].id);
-                    state.push(NewMessage {
+                    let id = state.push(NewMessage {
                         room,
                         author: *author,
                         body: body.clone(),
                         reply_to,
                         created_at: *at,
                     });
+                    if let Some(mentions) = Mentions::of(body) {
+                        self.notify(&state, id, &mentions);
+                    }
                 }
                 Event::Edit {
                     author,

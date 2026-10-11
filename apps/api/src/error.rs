@@ -55,6 +55,13 @@ enum ErrorCode {
     RoomJoinRefused,
     InvalidAvatar,
     UnknownAvatar,
+    InvalidAlertLevel,
+    InvalidAlertExpiry,
+    InvalidAlertMessage,
+    AlertLimitReached,
+    UnknownAlert,
+    AlertExpired,
+    UnknownNotification,
     Unavailable,
 }
 
@@ -99,6 +106,15 @@ pub enum ApiError {
     PicturesUnavailable,
     ChatRateLimited { retry_after: Duration },
     ChatUnavailable,
+    InvalidAlertLevel,
+    InvalidAlertExpiry,
+    InvalidAlertMessage,
+    AlertLimitReached,
+    UnknownAlert,
+    AlertExpired,
+    UnknownNotification,
+    AlertsUnavailable,
+    NotificationsUnavailable,
 }
 
 impl ApiError {
@@ -296,6 +312,60 @@ impl ApiError {
                 "Chat is unavailable right now. Try again later.",
                 None,
             ),
+            Self::InvalidAlertLevel => (
+                StatusCode::BAD_REQUEST,
+                ErrorCode::InvalidAlertLevel,
+                "Enter a level above zero, or a 24h change from -100% to 10,000%.",
+                None,
+            ),
+            Self::InvalidAlertExpiry => (
+                StatusCode::BAD_REQUEST,
+                ErrorCode::InvalidAlertExpiry,
+                "Choose an expiration within the next 365 days.",
+                None,
+            ),
+            Self::InvalidAlertMessage => (
+                StatusCode::BAD_REQUEST,
+                ErrorCode::InvalidAlertMessage,
+                "Messages are one line of up to 200 characters.",
+                None,
+            ),
+            Self::AlertLimitReached => (
+                StatusCode::CONFLICT,
+                ErrorCode::AlertLimitReached,
+                "You have the most alerts allowed. Delete one to add another.",
+                None,
+            ),
+            Self::UnknownAlert => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownAlert,
+                "That alert doesn't exist or was deleted.",
+                None,
+            ),
+            Self::AlertExpired => (
+                StatusCode::CONFLICT,
+                ErrorCode::AlertExpired,
+                "This alert's expiration has passed. Edit it to choose a new one.",
+                None,
+            ),
+            Self::UnknownNotification => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownNotification,
+                "That notification doesn't exist or was cleared.",
+                None,
+            ),
+            Self::AlertsUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "Alerts are unavailable right now. Try again later.",
+                None,
+            ),
+            Self::NotificationsUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "Notifications are unavailable right now. Try again later.",
+                None,
+            ),
         }
     }
 
@@ -313,6 +383,10 @@ impl ApiError {
             ("unknown_message", Self::UnknownMessage),
             ("unknown_avatar", Self::UnknownAvatar),
             ("pictures_unavailable", Self::PicturesUnavailable),
+            ("alerts_unavailable", Self::AlertsUnavailable),
+            ("unknown_alert", Self::UnknownAlert),
+            ("unknown_notification", Self::UnknownNotification),
+            ("notifications_unavailable", Self::NotificationsUnavailable),
         ]
         .into_iter()
         .map(|(name, error)| {

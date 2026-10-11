@@ -1,0 +1,71 @@
+"use client";
+
+import type { Account } from "@dexera/api-client";
+import { BellIcon, SlidersHorizontalIcon } from "@hugeicons/core-free-icons";
+import type { ReactNode } from "react";
+import { Icon } from "@/components/icon/icon";
+import { AccountPanels } from "@/features/alerts/account-panels";
+import { AlertsProvider, useAlerts } from "@/features/alerts/alerts-provider";
+import { DashboardShell, PHONE_LAYOUT } from "@/features/dashboard/dashboard-shell";
+import type { Controls } from "@/lib/ui-preferences";
+
+type Props = {
+  account: Account;
+  initiallyCollapsed: boolean;
+  initialControls: Controls;
+  children: ReactNode;
+};
+
+/**
+ * The dashboard shell with alerts around it: the provider keeps alerts and notifications
+ * current on every section, and the account menu opens the notifications and the control
+ * center beside the account, which shows the unread count on its picture (hidden, like the
+ * menu's, during a Focus session).
+ */
+export function DashboardFrame({ initialControls, ...props }: Props) {
+  return (
+    <AlertsProvider initialControls={initialControls}>
+      <Frame {...props} />
+    </AlertsProvider>
+  );
+}
+
+function Frame({ account, initiallyCollapsed, children }: Omit<Props, "initialControls">) {
+  const { badge, focused, controls, setOpenPanel } = useAlerts();
+  // The menu closes and focuses the account first, so the panel opens once that has settled,
+  // beside the account that is shown: the sidebar's, or the phone top bar's.
+  const open = (panel: "notifications" | "controls") =>
+    window.setTimeout(() =>
+      setOpenPanel({
+        panel,
+        placement: window.matchMedia(PHONE_LAYOUT).matches ? "topbar" : "sidebar",
+      }),
+    );
+  return (
+    <DashboardShell
+      account={account}
+      initiallyCollapsed={initiallyCollapsed}
+      wrapAccount={(menu, placement) => <AccountPanels placement={placement}>{menu}</AccountPanels>}
+      menuItems={[
+        {
+          label: "Notifications",
+          icon: <Icon icon={BellIcon} />,
+          ...(badge > 0 ? { detail: badge > 99 ? "99+" : String(badge) } : {}),
+          onSelect: () => open("notifications"),
+        },
+        {
+          label: "Control center",
+          icon: <Icon icon={SlidersHorizontalIcon} />,
+          ...(focused
+            ? { detail: "Focus on" }
+            : controls.notifications
+              ? {}
+              : { detail: "Paused" }),
+          onSelect: () => open("controls"),
+        },
+      ]}
+    >
+      {children}
+    </DashboardShell>
+  );
+}

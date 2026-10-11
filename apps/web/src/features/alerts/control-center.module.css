@@ -1,0 +1,638 @@
+/* The control center, on the model of Arc's: three tiles over the volume meter. A tile grows
+   into its detail over the panel, and the panel grows with it when the detail is taller.
+   Corners stop at 10px. */
+/* Wraps the account the panel opens beside. */
+.anchor {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+/* Around the dashboard: marks it while streaming without adding a box. */
+.contents {
+  display: contents;
+}
+
+/* Unread notifications, on the account's picture. It pops in, as when a Focus session ends. */
+.unread {
+  position: absolute;
+  top: 0;
+  left: 26px;
+  display: grid;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  place-items: center;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius-pill);
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+  animation: unread-pop var(--duration-spring) var(--ease-spring);
+}
+
+@keyframes unread-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+.panel.panel {
+  width: min(22.5rem, calc(100vw - 24px));
+  max-width: none;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.frame {
+  --detail-height: 24rem;
+  position: relative;
+  height: 18.25rem;
+  padding: 10px;
+  transition: height var(--duration-spring) var(--ease-spring);
+}
+
+.frame[data-detail] {
+  height: var(--detail-height);
+}
+
+/* Notifications' rows fit the panel as it is, so it covers the tiles without growing. */
+.frame[data-detail="notifications"] {
+  --detail-height: 18.25rem;
+}
+
+.grid {
+  display: grid;
+  height: 100%;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: 5.25rem 6.5rem minmax(0, 1fr);
+}
+
+.slot {
+  position: relative;
+  min-width: 0;
+}
+
+.slot[data-wide] {
+  grid-column: 1 / -1;
+}
+
+.tile {
+  position: absolute;
+  inset: 0;
+  background: var(--surface-muted);
+  transition: background-color var(--duration-standard) var(--ease-standard);
+}
+
+.tile[data-active] {
+  background: color-mix(in oklab, var(--foreground) 9%, var(--surface-muted));
+}
+
+.tileMain {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.slot[data-wide] .tileMain {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding-right: 56px;
+}
+
+.tileIcon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-resting);
+  transition:
+    background-color var(--duration-standard) var(--ease-standard),
+    color var(--duration-standard) var(--ease-standard);
+}
+
+.tile[data-active] .tileIcon,
+.tileIcon[data-active] {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.tileText {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.tileTitle {
+  display: grid;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-body);
+}
+
+.tileStatus {
+  display: grid;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-body);
+}
+
+.tileExpand,
+.close {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.tileExpand {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.slot[data-wide] .tileExpand {
+  top: calc(50% - 16px);
+  right: 14px;
+}
+
+.tileExpand:active {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tileMain:hover {
+    background: color-mix(in oklab, var(--foreground) 3%, transparent);
+  }
+
+  .tileExpand:hover {
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
+    color: var(--foreground);
+  }
+}
+
+/* Icons and text that swap with a blur stack their phases in one cell. */
+.swap {
+  display: inline-grid;
+  place-items: center;
+}
+
+.swapPhase {
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+}
+
+.roll {
+  display: inline-grid;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.rollPhase {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Meters: a label row, then the segments. */
+.meters {
+  display: grid;
+  grid-column: 1 / -1;
+  align-content: center;
+  gap: 14px;
+  padding: 4px 6px 6px;
+}
+
+.meter {
+  display: grid;
+  gap: 8px;
+}
+
+.meterHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+/* The volume's icon deafens: a round button on the label's line. */
+.meterButton {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  margin: -4px 0 -4px -6px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--foreground);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.meterButton[aria-pressed="true"] {
+  color: var(--text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .meterButton:hover {
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  }
+}
+
+.meterLabel {
+  flex: 1;
+  min-width: 0;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+}
+
+.meterValue {
+  min-width: 4ch;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.meterTrack {
+  position: relative;
+  height: 30px;
+  border-radius: var(--radius-small);
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+/* Deafened: the level stays for when it is undone, dimmed. */
+.segments[data-fill] {
+  transition: opacity var(--duration-standard) var(--ease-standard);
+}
+
+.meterTrack[data-muted] .segments[data-fill] {
+  opacity: 0.3;
+}
+
+.segments {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.segments > span {
+  flex: 1;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--foreground) 11%, transparent);
+}
+
+/* Lit segments alternate two whites, as on a hardware meter. */
+.segments[data-fill] > span {
+  background: var(--foreground);
+}
+
+.segments[data-fill] > span:nth-child(even) {
+  background: color-mix(in oklab, var(--foreground) 86%, transparent);
+}
+
+/* A detail grows from its tile over the panel; the scrim dims what stays behind. */
+.scrim {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: color-mix(in oklab, var(--surface-raised) 55%, transparent);
+}
+
+/* Its own height rather than the panel's, so it measures its final size while the panel grows. */
+.detail {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  height: calc(var(--detail-height) - 16px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-muted);
+}
+
+.detailHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 4px 14px;
+}
+
+.detailTitle {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-body);
+}
+
+.close {
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-resting);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .close:hover {
+    color: var(--foreground);
+  }
+}
+
+.detailBody {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 14px 14px;
+}
+
+.modes {
+  display: grid;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+.mode {
+  position: relative;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: inherit;
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.mode[aria-checked="true"] {
+  color: var(--foreground);
+}
+
+.modeHighlight {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-resting);
+}
+
+.modeLabel {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dial {
+  position: relative;
+  width: 164px;
+  height: 164px;
+  flex: none;
+  align-self: center;
+  /* Centered in the space between the presets and the actions. */
+  margin-block: auto;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.dial:active {
+  cursor: grabbing;
+}
+
+.dialSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.dialTick {
+  stroke: color-mix(in oklab, var(--foreground) 16%, transparent);
+  stroke-linecap: round;
+  stroke-width: 1.5;
+}
+
+.dialTick[data-major] {
+  stroke: color-mix(in oklab, var(--foreground) 36%, transparent);
+  stroke-width: 2;
+}
+
+.dialTrack {
+  fill: none;
+  stroke: color-mix(in oklab, var(--foreground) 8%, transparent);
+  stroke-width: 4;
+}
+
+/* The arc starts at twelve o'clock. */
+.dialArc {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-linecap: round;
+  stroke-width: 4;
+  transform: rotate(-90deg);
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.dialArm {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.dialKnob {
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 3px solid var(--foreground);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
+  translate: -50%;
+}
+
+.dialCenter {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.dialCount {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-display);
+  line-height: 1;
+}
+
+.dialUnit {
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  letter-spacing: var(--tracking-body);
+}
+
+.dialUntil {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.actions > * {
+  flex: 1;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+}
+
+.rowText {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.rowLabel {
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.rowDescription {
+  display: grid;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+}
+
+.kinds {
+  display: grid;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  transition: opacity var(--duration-standard) var(--ease-standard);
+}
+
+.kinds[data-muted] {
+  opacity: 0.45;
+}
+
+@media (max-width: 360px) {
+  .frame {
+    padding: 6px;
+  }
+
+  .grid {
+    gap: 6px;
+  }
+
+  .tileMain {
+    padding: 10px;
+  }
+
+  .tileExpand {
+    top: 6px;
+    right: 6px;
+  }
+
+  .dial {
+    width: 150px;
+    height: 150px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame,
+  .tile,
+  .tileIcon,
+  .kinds,
+  .mode,
+  .meterTrack {
+    transition-duration: 1ms;
+  }
+
+  .unread {
+    animation: none;
+  }
+}

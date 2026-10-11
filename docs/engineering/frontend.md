@@ -11,6 +11,13 @@ In production the app runs on a Cloudflare Worker through OpenNext; see
 Follow the [import map](../../ARCHITECTURE.md). Do not add a second state/router/UI system for
 an isolated feature. Choose state tooling when the first real interaction shows a need.
 
+Values the contract defines come from `@dexera/api-client`: its types (`InstrumentId`, `AlertId`,
+`NotificationId`, the notification variants) and its enums, which a select's string is checked
+against with `isOneOf` rather than a hand-written guard. Labels for an enum are a
+`satisfies Record<Enum, string>` map, so a new value fails to compile until it reads. Shared
+formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`, `records.ts`,
+`market-format.ts`); a feature adds its own only for what is specific to it.
+
 ## Routes
 
 | Route                                                                        | Purpose                                                                       |
@@ -41,6 +48,15 @@ an isolated feature. Choose state tooling when the first real interaction shows 
 | `PUT, DELETE /api/chat/rooms/[room]/messages/[message]/reactions/[reaction]` | Add or remove a reaction                                                      |
 | `PUT, DELETE /api/chat/rooms/[room]/typing`                                  | Show the person typing, or stop                                               |
 | `GET /api/chat/rooms/[room]/stream`                                          | Changes and typing; the API's event stream passed through                     |
+| `GET, POST /api/alerts`                                                      | The person's alerts, or create one                                            |
+| `PUT, DELETE /api/alerts/[alert]`                                            | Edit (and restart) or delete an alert                                         |
+| `POST /api/alerts/[alert]/restart`                                           | Restart a triggered or expired alert                                          |
+| `POST /api/alerts/restart`                                                   | Restart the listed stopped alerts; answers with every listed alert            |
+| `POST /api/alerts/delete`                                                    | Delete the listed alerts                                                      |
+| `GET /api/alerts/stream`                                                     | Alerts and notifications after `after`; the API's event stream passed through |
+| `GET, PATCH /api/notifications`                                              | Notifications and unread counts by kind; mark every one of the listed kinds   |
+| `POST /api/notifications/clear`                                              | Delete the read notifications of the listed kinds                             |
+| `PATCH, DELETE /api/notifications/[notification]`                            | Mark one read or unread, or delete it                                         |
 
 Page paths are named once in `src/lib/routes.ts` (`ROUTES`); links, redirects and the sign-in
 return path read them. `src/lib/web-api.ts` is the contract of the API routes: their paths,
@@ -75,7 +91,46 @@ Every dashboard section renders inside `features/dashboard`'s shell, mounted by
 `app/dashboard/layout.tsx`. Wide screens get a sidebar (wordmark, section links, account) that
 collapses to an icon rail with tooltips; the choice is kept in the `dexera_sidebar` cookie so
 the server renders the same width. Phones get a top bar with the account and a navigation
-drawer. The account uses Arc's `user-menu`; signing out returns to `/login`. Add a section by
+drawer. The account uses Arc's `user-menu`; signing out returns to `/login`. Its menu opens
+the notifications (with the unread count at the entry's end) and the control center ("Focus
+on" during a Focus session, "Paused" while notifications are paused), each a panel beside the
+account: to its right in the sidebar, below it in the phone top bar. The unread count also sits
+on the account's picture; both counts hide during a Focus session and pop back when it ends.
+The shell takes `wrapAccount` and `menuItems`, so `features/alerts` (`account-panels.tsx`)
+wraps the account without the features importing each other.
+
+Alerts run on every dashboard page: `AlertsProvider` (`features/alerts/alerts-provider.tsx`)
+loads the person's alerts, notifications (alert triggers and chat mentions) and the market
+catalog, then keeps them current from the alert stream (which also evaluates the alerts and
+sends every new notification), reconnecting with jittered backoff. Each new notification is a
+toast (Arc `toast-stack`; an alert's shows its market's logo and, under its title, only the person's message,
+when there is one; a mention's shows the info icon) and the chime (`chime.ts`, two sine notes from Web
+Audio at the alert volume), as `delivery` in `lib/ui-preferences.ts` decides: a kind turned off
+shows nowhere (no toast, chime, count or notification center entry), a pause holds toasts and
+the chime, a Focus session hides everything down to the counts until it ends, and deafening
+silences the chime. The notifications panel is Arc's `notification-center` block, controlled by
+the provider and anchored to the account: a trigger with the market's logo, what happened and
+the message, a mention with its author's picture, the room and what they wrote, read and
+dismissed for the account. Its toolbar marks all read, and in the All view also clears the read
+ones; both act only on the kinds the person receives, so mentions turned off keep their state
+until they are turned back on. There is no footer. The control center (`control-center.tsx`) rebuilds Arc's Pro control
+center from its live demo, whose source is not public: tiles that toggle a setting, and
+chevrons that grow a tile into its detail over the panel (shared motion layout ids; the panel
+grows to the detail's height, the grid behind is inert, Escape, Close or the scrim shrink it
+back and focus returns to the chevron). The Focus tile starts a trading Session of 90 minutes;
+its detail picks what the session is for (Session, Backtest or Research, each with its usual
+length) and the length on a dial (`session-dial.tsx`, 5 to 120 minutes, snapping to five),
+applied on Start or Update. The Notifications tile pauses toasts and the chime, and its detail
+chooses the kinds received (Alerts, Chat mentions). The Streaming tile blurs private details
+for screen sharing: the provider marks the document `data-streaming`, and `globals.css` blurs
+anything marked `data-sensitive` (the account's email, alert messages, notification texts that
+quote them or a chat; mark balances and other private figures the same way), while toasts
+leave out alert messages and what a mention said. Below, the alert volume meter
+(`level-meter.tsx`: a drag follows the pointer from where it was grabbed and gives way past
+either end, a tap jumps, keys step), which plays the chime on release; its icon deafens, and
+setting a volume undeafens. Status text and icons change with a short blur (`swap.tsx`). The
+settings are the `dexera_controls` cookie (`lib/ui-preferences.ts`), read
+on the server for the first render. Add a section by
 creating `app/dashboard/<section>/page.tsx`, its path in `ROUTES` and an entry in
 `features/dashboard/nav.ts`; `/dashboard` opens the first entry.
 The content scroll container establishes a positioning context so absolute accessibility
@@ -120,12 +175,17 @@ This presentation demo creates no API routes or financial backend behavior.
 interval control, a warning badge while the stream reconnects, and on the right the last price
 and 24 hour statistics) over the chart, beside a full-height tabbed tool panel (`side-panel.tsx`). Each tab
 is one component; panels stay mounted so switching keeps their state. The first tab is the
-assistant chat; the second, Chat, is chat between people. Add a tab by appending to the `tabs` list in `terminal.tsx`.
+assistant chat; the second, Chat, is chat between people; the third, Alerts, comes from
+`features/alerts` through the terminal's `tools` prop
+(`app/dashboard/terminal/terminal-with-tools.tsx`), which gives a tab the chart's market and a
+reader of its live price. Add a terminal tab by appending to the `tabs` list in `terminal.tsx`,
+or another feature's through `tools`.
 
 - The market button shows the asset's logo and a Cmd K (Ctrl K) hint, and opens
-  `instrument-picker.tsx`, a market search in a dialog (Arc `command-palette`) filtered by type
-  with Rare UI's `gooey-nav` as a radio group; the shortcut opens it anywhere on the page. Asset
-  logos (`market-logo.tsx`) are static SVGs in `public/assets/markets/`, with a monogram for
+  the market search (`components/market-search`, Arc `command-palette` in a dialog) filtered by
+  type with Rare UI's `gooey-nav` as a radio group, through `instrument-picker.tsx`; the shortcut
+  opens it anywhere on the page. The alert form opens the same search. Asset
+  logos (`components/market-logo`) are static SVGs in `public/assets/markets/`, with a monogram for
   assets that have none. Prices roll with Rare UI's `animated-counter`; the tool panel's tabs
   are `gooey-nav` with tab semantics.
 - The market header and the tool tabs share one bar height (`--terminal-bar`), and every
@@ -204,9 +264,9 @@ assistant chat; the second, Chat, is chat between people. Add a tab by appending
   "Escape to cancel · Enter to save" under it (Arc's inline edit with Dexera's `hint` actions;
   the up arrow in an empty composer edits the person's last message, and leaving the field
   saves it). The edit shows at once and, if it fails, rolls back, gives the server's reason and
-  offers Try again. One rule in `rooms.ts` covers sending and editing: `messageText` trims the
-  text as the API stores it, and `messageError` refuses an empty or too-long message, counting
-  code points as the API does. A message too long to send stays in the composer, with why,
+  offers Try again. One rule covers sending and editing: `cleanText` (`lib/text.ts`) trims the
+  text as the API stores it, and `messageError` in `rooms.ts` refuses an empty or too-long message, counting
+  code points as the API does. Alert messages go through the same `cleanText` and `overLimit`. A message too long to send stays in the composer, with why,
   rather than being cut. Deleting asks in place: the bin opens a confirm and a cancel; a message already
   deleted from another tab counts as deleted (`useRoom`'s `remove`).
   Replying puts a bar over the composer; who else is typing shows at the composer's top left
@@ -227,6 +287,35 @@ assistant chat; the second, Chat, is chat between people. Add a tab by appending
   can no longer be opened offers Choose another room. The design is in
   [the chat plan](../plans/active/chat-rooms.md). Names and pictures are not edited in the chat;
   a settings page will set them (the picture routes already exist).
+- Alerts (`alerts-panel.tsx`) shows Running and Triggered (triggered once or expired) in an
+  Arc segmented control with counts, beside two ghost icon buttons with tooltips: New alert, which starts on the chart's market at its live price, and the view's menu (Arc
+  `dropdown-menu`, "More actions"):
+  Delete all on Running; Restart all, Delete expired (when expired alerts sit beside triggered
+  ones) and Delete all on Triggered. Deleting several asks first in a dialog that names how
+  many, and deletes exactly those. Rows show the market's logo and name, the condition and level
+  ("Crossing up 50,010.0"), a status line (Active in `--success`, then, after a muted dot, "Expiring soon"
+  in `--warning` when it expires within a day, its underlined "soon" giving the time in a tooltip;
+  Expired muted; a triggered row none, since its view says so) and the message. Hovering a row
+  opens a card (Arc `hover-card`, to its left) with the instrument and status, the message, the
+  frequency, the expiration, when it was created and last triggered, the value that triggered
+  it and, for an every-time alert, how often. The row's icon buttons (Restart on a triggered or expired row, then Edit, Copy
+  and delete, Rare UI's delete button) wait for hover or focus with a mouse and always show on
+  touch; a restart in flight turns its arrows. The actions keep a slot of their resting width,
+  so the delete button's confirmation opens over the text instead of wrapping it. Restarting an alert whose expiration passed opens the editor, which asks for a new one.
+  Opening a view swaps its list at once and its rows rise in one after another (at most eight
+  wait their turn); a row that arrives or leaves later opens or closes its height, so the rows
+  around it slide instead of jumping, and the list and the empty state cross-fade. With reduced
+  motion rows only fade. A tooltip hides when its button is pressed or opens a menu, popover or
+  dialog, and stays hidden when focus comes back, until the next hover or Tab.
+  The form (`alert-dialog.tsx`, Arc `dialog`, `select`, `segmented-control`, `input`,
+  `date-picker`, `time-picker`) takes the market (a button that opens the market search), the
+  value watched (a select), the condition, the level (`50.01k` reads as 50,010), once or every
+  time, an expiration (a day, empty for never, and a time of day in 5 minute steps that waits for
+  the day) and a message. The level's placeholder is the market's current value, read from the
+  first update of its live stream; there is no hint under it, only Use current price for a price. Errors sit beside their field, refusals from the API
+  included; saving an edit says "Save and restart" for a stopped alert. An empty view fills the panel
+  with its message centered, as Chat's does, and a badge under the list says when the stream is
+  reconnecting.
 - Every event is validated in the browser with the contract's guards (`readEventStream`).
 - `components/trading-chart` wraps Lightweight Charts behind Dexera's own `ChartBar` props
   ([ADR 0007](../decisions/0007-interim-chart-library.md)), with colors read from the tokens.
@@ -246,7 +335,8 @@ pnpm exec shadcn add @uiarc/<id>
 ```
 
 Use another registry only for a specific pre-made component Arc lacks. Icons come only
-from free Hugeicons (`@hugeicons/react`, `@hugeicons/core-free-icons`). Record installed source,
+from free Hugeicons (`@hugeicons/react`, `@hugeicons/core-free-icons`), drawn with `Icon`
+(`components/icon`): Arc's 1.75 stroke, 16px unless sized, hidden from assistive technology. Record installed source,
 hashes and deliberate changes in [UI sources](../../apps/web/UI-SOURCES.md), and keep licence notices.
 Prefer documented props, composition and `className` over editing registry internals.
 
@@ -255,7 +345,7 @@ The theme is black and white: `<html data-theme="dark" data-accent="neutral">`, 
 `--foreground`, `--text-secondary`, `--border`, ...) rather than raw colors. The one exception is
 the assistant's avatar (`--assistant` blue shading to `--assistant-highlight` cyan, with
 `--assistant-eye`), so the AI's presence stands out; the chart's `--market-up` green and
-`--market-down` red candles; the hue of each kind of attached account data
+`--market-down` red candles; Arc's status tokens (`--success` for the alert stream's live dot); the hue of each kind of attached account data
 (`--attachment-trade`, `--attachment-positions`, `--attachment-orders`,
 `--attachment-portfolio`), on its chip's icon and border only; and asset logos, which keep their brand colors. Corners stop at 10px
 (`--radius-control`, the tool tabs' radius): use `--radius-control` or `--radius-small`, and keep
@@ -289,4 +379,9 @@ cookie flags, sign in with a password (username or address) and with an emailed 
 codes and passwords, a taken username, a code for an address without an account, rate limits,
 delivery failure, cross-site refusal, sign out, the status page, and
 the terminal (chart, live updates, interval and market changes, cited assistant replies, the
-declined signal request and the terminal routes' validation). No wallet library is selected.
+declined signal request and the terminal routes' validation), and alerts: a refused level,
+creating one that fires at once with its toast and notification, restarting, editing, copying,
+deleting, each view's menu (Restart all, the confirmation before Delete all, cancelling it), marking notifications read, Focus hiding toasts and counts across a reload until it
+ends, the control center's details (presets, kinds, pause, deafening, Streaming's blur), and a
+chat mention reaching the person mentioned until they turn mentions off. No wallet
+library is selected.

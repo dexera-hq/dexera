@@ -6,11 +6,24 @@ type Schemas = components["schemas"];
 export type Account = Schemas["Account"];
 export type AccountAvatar = Schemas["AccountAvatar"];
 export type AccountPassword = Schemas["AccountPassword"];
+export type Alert = Schemas["Alert"];
+export type AlertCondition = Schemas["AlertCondition"];
+export type AlertEvent = Schemas["AlertEvent"];
+export type AlertFrequency = Schemas["AlertFrequency"];
+export type AlertId = Schemas["AlertId"];
+export type AlertList = Schemas["AlertList"];
+export type AlertMetric = Schemas["AlertMetric"];
+export type AlertNotification = Schemas["AlertNotification"];
+export type AlertRequest = Schemas["AlertRequest"];
+export type AlertSelection = Schemas["AlertSelection"];
+export type AlertSide = Schemas["AlertSide"];
+export type AlertStatus = Schemas["AlertStatus"];
 export type ApiService = Schemas["ApiService"];
 export type AssistantAttachment = Schemas["AssistantAttachment"];
 export type AssistantContext = Schemas["AssistantContext"];
 export type AssistantEvent = Schemas["AssistantEvent"];
 export type AssistantRequest = Schemas["AssistantRequest"];
+export type AuthorName = Schemas["AuthorName"];
 export type AvatarId = Schemas["AvatarId"];
 export type AvatarUpload = Schemas["AvatarUpload"];
 export type Candle = Schemas["Candle"];
@@ -40,9 +53,21 @@ export type Interval = Schemas["Interval"];
 export type JoinRoomRequest = Schemas["JoinRoomRequest"];
 export type MarketEvent = Schemas["MarketEvent"];
 export type MarketUpdate = Schemas["MarketUpdate"];
+export type MentionAuthor = Schemas["MentionAuthor"];
+export type MentionNotification = Schemas["MentionNotification"];
+export type MessageId = Schemas["MessageId"];
+export type Notification = Schemas["Notification"];
+export type NotificationCounts = Schemas["NotificationCounts"];
+export type NotificationId = Schemas["NotificationId"];
+export type NotificationKind = Schemas["NotificationKind"];
+export type NotificationKinds = Schemas["NotificationKinds"];
+export type NotificationKindsUpdate = Schemas["NotificationKindsUpdate"];
+export type NotificationList = Schemas["NotificationList"];
+export type NotificationUpdate = Schemas["NotificationUpdate"];
 export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
 export type Reaction = Schemas["Reaction"];
 export type RegistrationRequest = Schemas["RegistrationRequest"];
+export type Revision = Schemas["Revision"];
 export type RoomDirectory = Schemas["RoomDirectory"];
 export type RoomEvent = Schemas["RoomEvent"];
 export type RoomId = Schemas["RoomId"];
@@ -68,6 +93,31 @@ export type Username = Schemas["Username"];
 
 /** Every value of each enum schema, in the order the API declares them. */
 export const API_ENUMS = {
+  "AlertCondition": [
+    "crossing",
+    "crossing_up",
+    "crossing_down",
+    "above",
+    "below"
+  ],
+  "AlertFrequency": [
+    "once",
+    "every_time"
+  ],
+  "AlertMetric": [
+    "price",
+    "change_24h",
+    "volume_24h"
+  ],
+  "AlertSide": [
+    "above",
+    "below"
+  ],
+  "AlertStatus": [
+    "active",
+    "triggered",
+    "expired"
+  ],
   "ApiService": [
     "dexera-api"
   ],
@@ -110,6 +160,13 @@ export const API_ENUMS = {
     "room_join_refused",
     "invalid_avatar",
     "unknown_avatar",
+    "invalid_alert_level",
+    "invalid_alert_expiry",
+    "invalid_alert_message",
+    "alert_limit_reached",
+    "unknown_alert",
+    "alert_expired",
+    "unknown_notification",
     "unavailable"
   ],
   "EvidenceKind": [
@@ -132,6 +189,10 @@ export const API_ENUMS = {
     "1h",
     "4h",
     "1d"
+  ],
+  "NotificationKind": [
+    "alert",
+    "mention"
   ],
   "Reaction": [
     "like",
@@ -158,11 +219,18 @@ export const API_ENUMS = {
     "failed"
   ]
 } as const satisfies {
-  [Name in "ApiService" | "AssistantAttachment" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "Reaction" | "RoomVisibility" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "Reaction" | "RoomVisibility" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
 };
 
 /** Limits the API enforces, for clients to respect before sending. */
 export const API_LIMITS = {
+  "alert_change_max": 10000,
+  "alert_change_min": -100,
+  "alert_expiry_days": 365,
+  "alert_level_max": 1000000000000,
+  "alert_message_chars": 200,
+  "alert_refire_seconds": 60,
+  "alerts": 100,
   "assistant_body_bytes": 262144,
   "assistant_message_chars": 2000,
   "assistant_messages": 20,
@@ -186,6 +254,13 @@ export const API_LIMITS = {
 
 /** Error responses the web application answers with itself, as the API would. */
 export const API_ERRORS = {
+  "alerts_unavailable": {
+    "error": {
+      "code": "unavailable",
+      "message": "Alerts are unavailable right now. Try again later."
+    },
+    "status": 503
+  },
   "assistant_unavailable": {
     "error": {
       "code": "unavailable",
@@ -221,6 +296,13 @@ export const API_ERRORS = {
     },
     "status": 503
   },
+  "notifications_unavailable": {
+    "error": {
+      "code": "unavailable",
+      "message": "Notifications are unavailable right now. Try again later."
+    },
+    "status": 503
+  },
   "pictures_unavailable": {
     "error": {
       "code": "unavailable",
@@ -235,6 +317,13 @@ export const API_ERRORS = {
     },
     "status": 401
   },
+  "unknown_alert": {
+    "error": {
+      "code": "unknown_alert",
+      "message": "That alert doesn't exist or was deleted."
+    },
+    "status": 404
+  },
   "unknown_avatar": {
     "error": {
       "code": "unknown_avatar",
@@ -246,6 +335,13 @@ export const API_ERRORS = {
     "error": {
       "code": "unknown_message",
       "message": "That message doesn't exist or was deleted."
+    },
+    "status": 404
+  },
+  "unknown_notification": {
+    "error": {
+      "code": "unknown_notification",
+      "message": "That notification doesn't exist or was cleared."
     },
     "status": 404
   },

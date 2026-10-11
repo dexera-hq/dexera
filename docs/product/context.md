@@ -61,6 +61,15 @@ records, equity and drawdown, realized/unrealized P&L, open positions, filtered 
 trade details. [Demo conventions](portfolio-demo.md) define its scope and calculations.
 Real portfolio imports, wallet/DEX connections and authoritative accounting remain future work.
 
+The owner's request on 2026-10-10 also adds Alerts beside Era and Chat: alerts on a market's
+price, 24 hour change or volume (crossing, crossing up or down, greater or less than a level),
+firing once or every time, with or without an expiration and with a custom message; Running and
+Triggered views with create, edit, copy, restart and delete, one at a time or all at once; toasts, a notification center beside
+the account (alert triggers and chat mentions) and a control center (Focus sessions, the kinds
+received, Streaming and the alert volume). Alerts are evaluated while a Dexera tab is open; evaluation
+with the app closed waits for the always-on runtime decision. See
+[the plan](../plans/active/alerts.md).
+
 ## Sources read on 2026-10-01
 
 | Notion page                                                                                     | Use                                            |

@@ -24,7 +24,7 @@ use utoipa::ToSchema;
 
 use crate::{
     AppState, Services,
-    clock::{Timestamp, whole_seconds},
+    clock::{DAY, Timestamp, days, whole_seconds},
     error::{ApiError, ErrorResponse},
     mail::sign_in_code_email,
     store::{
@@ -49,14 +49,14 @@ pub const RATE_WINDOW: Duration = Duration::from_secs(60 * 60);
 pub const MAX_CODES_PER_EMAIL: u32 = 5;
 pub const MAX_CODES_PER_CLIENT: u32 = 20;
 pub const MAX_CODE_ATTEMPTS: u32 = 5;
-pub const SESSION_TTL: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+pub const SESSION_TTL: Duration = days(30);
 /// Password sign-in attempts are counted over this window.
 pub const PASSWORD_WINDOW: Duration = Duration::from_secs(15 * 60);
 pub const MAX_PASSWORD_ATTEMPTS_PER_LOGIN: u32 = 10;
 pub const MAX_PASSWORD_ATTEMPTS_PER_CLIENT: u32 = 30;
 /// Codes and password attempts outlive every rate-limit window by this long before the daily
 /// cleanup removes them.
-pub const CODE_RETENTION: Duration = Duration::from_secs(24 * 60 * 60);
+pub const CODE_RETENTION: Duration = DAY;
 
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]

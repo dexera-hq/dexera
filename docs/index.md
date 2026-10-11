@@ -41,6 +41,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 - [Active: Trading terminal](plans/active/trading-terminal.md)
 - [Active: Chat rooms between people](plans/active/chat-rooms.md)
 - [Active: Usernames, passwords and pictures in R2](plans/active/usernames-passwords-pictures.md)
+- [Active: Alerts, notifications and the control center](plans/active/alerts.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
 - [Technical debt](plans/tech-debt.md)

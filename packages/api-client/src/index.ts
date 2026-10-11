@@ -1,5 +1,12 @@
 import type {
   AccountAvatar,
+  Alert,
+  AlertEvent,
+  AlertId,
+  AlertList,
+  AlertNotification,
+  AlertRequest,
+  AlertSelection,
   AssistantEvent,
   AssistantRequest,
   AvatarId,
@@ -17,6 +24,14 @@ import type {
   Interval,
   JoinRoomRequest,
   MarketEvent,
+  MentionNotification,
+  MessageId,
+  Notification,
+  NotificationId,
+  NotificationKinds,
+  NotificationKindsUpdate,
+  NotificationList,
+  NotificationUpdate,
   PasswordSessionRequest,
   Reaction,
   RegistrationRequest,
@@ -36,6 +51,13 @@ import { API_ENUMS } from "./generated/contract";
 import type { operations, paths } from "./generated/openapi";
 import {
   validateAccountAvatar,
+  validateAlert,
+  validateAlertEvent,
+  validateAlertId,
+  validateAlertList,
+  validateAlertNotification,
+  validateAlertRequest,
+  validateAlertSelection,
   validateAssistantEvent,
   validateAssistantRequest,
   validateAvatarId,
@@ -51,6 +73,12 @@ import {
   validateInstrumentList,
   validateJoinRoomRequest,
   validateMarketEvent,
+  validateMentionNotification,
+  validateNotification,
+  validateNotificationKinds,
+  validateNotificationKindsUpdate,
+  validateNotificationList,
+  validateNotificationUpdate,
   validatePasswordSessionRequest,
   validateRegistrationRequest,
   validateRoomDirectory,
@@ -73,6 +101,11 @@ export const INTERVALS = API_ENUMS.Interval;
 
 /** Every reaction people can add under a chat message, in the order pickers offer them. */
 export const REACTIONS = API_ENUMS.Reaction;
+
+/** The values an alert can watch, the conditions it fires on and how often it fires. */
+export const ALERT_METRICS = API_ENUMS.AlertMetric;
+export const ALERT_CONDITIONS = API_ENUMS.AlertCondition;
+export const ALERT_FREQUENCIES = API_ENUMS.AlertFrequency;
 
 /** The API reads the visitor's IP address from this header for per-client rate limits. */
 const CLIENT_HEADER = "x-dexera-client" satisfies keyof NonNullable<
@@ -138,6 +171,20 @@ export const isAvatarId: Guard<AvatarId> = validateAvatarId;
 export const isAvatarUpload: Guard<AvatarUpload> = validateAvatarUpload;
 export const isAccountAvatar: Guard<AccountAvatar> = validateAccountAvatar;
 export const isCreateRoomRequest: Guard<CreateRoomRequest> = validateCreateRoomRequest;
+export const isAlertId: Guard<AlertId> = validateAlertId;
+export const isAlertRequest: Guard<AlertRequest> = validateAlertRequest;
+export const isAlertSelection: Guard<AlertSelection> = validateAlertSelection;
+export const isAlert: Guard<Alert> = validateAlert;
+export const isAlertList: Guard<AlertList> = validateAlertList;
+export const isAlertEvent: Guard<AlertEvent> = validateAlertEvent;
+export const isNotification: Guard<Notification> = validateNotification;
+export const isAlertNotification: Guard<AlertNotification> = validateAlertNotification;
+export const isMentionNotification: Guard<MentionNotification> = validateMentionNotification;
+export const isNotificationList: Guard<NotificationList> = validateNotificationList;
+export const isNotificationUpdate: Guard<NotificationUpdate> = validateNotificationUpdate;
+export const isNotificationKinds: Guard<NotificationKinds> = validateNotificationKinds;
+export const isNotificationKindsUpdate: Guard<NotificationKindsUpdate> =
+  validateNotificationKindsUpdate;
 export const isJoinRoomRequest: Guard<JoinRoomRequest> = validateJoinRoomRequest;
 export const isRoomMessageRequest: Guard<RoomMessageRequest> = validateRoomMessageRequest;
 export const isRoomMessageEdit: Guard<RoomMessageEdit> = validateRoomMessageEdit;
@@ -147,8 +194,13 @@ export const isRoomMessagePage: Guard<RoomMessagePage> = validateRoomMessagePage
 export const isRoomMessage: Guard<RoomMessage> = validateRoomMessage;
 export const isRoomEvent: Guard<RoomEvent> = validateRoomEvent;
 
+/** Whether `value` is one of `values`, such as a member of one of the contract's enums. */
+export function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
+  return values.some((member) => member === value);
+}
+
 export function isInterval(value: unknown): value is Interval {
-  return INTERVALS.some((interval) => interval === value);
+  return isOneOf(INTERVALS, value);
 }
 
 function parse<T>(guard: Guard<T>, value: unknown, name: string): T {
@@ -669,7 +721,7 @@ export async function editRoomMessage(
   transport: ApiTransport,
   token: SessionToken,
   room: RoomId,
-  message: number,
+  message: MessageId,
   body: RoomMessageEdit,
   options: RequestOptions = {},
 ): Promise<ApiResult<RoomMessage>> {
@@ -687,7 +739,7 @@ export async function deleteRoomMessage(
   transport: ApiTransport,
   token: SessionToken,
   room: RoomId,
-  message: number,
+  message: MessageId,
   options: RequestOptions = {},
 ): Promise<ApiResult<undefined>> {
   const response = await send(transport, "DELETE", "/v1/chat/rooms/{room}/messages/{message}", {
@@ -704,7 +756,7 @@ export async function setRoomReaction(
   transport: ApiTransport,
   token: SessionToken,
   room: RoomId,
-  message: number,
+  message: MessageId,
   reaction: Reaction,
   on: boolean,
   options: RequestOptions = {},
@@ -759,6 +811,235 @@ export function openRoomStream(
     params: { room },
     query,
   });
+}
+
+/** The person's alerts, newest first. */
+export async function getAlerts(
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+): Promise<ApiResult<AlertList>> {
+  const response = await send(transport, "GET", "/v1/alerts", {
+    ...options,
+    headers: bearer(token),
+  });
+  return result(response, 200 satisfies Status<"list_alerts">, validateAlertList, "alert list");
+}
+
+/** Creates an alert, armed from the side of its level the value is on now. */
+export async function createAlert(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: AlertRequest,
+  options: RequestOptions = {},
+): Promise<ApiResult<Alert>> {
+  const response = await send(transport, "POST", "/v1/alerts", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  return result(response, 201 satisfies Status<"create_alert">, validateAlert, "alert");
+}
+
+/** Replaces an alert's definition and arms it again. */
+export async function editAlert(
+  transport: ApiTransport,
+  token: SessionToken,
+  alert: AlertId,
+  body: AlertRequest,
+  options: RequestOptions = {},
+): Promise<ApiResult<Alert>> {
+  const response = await send(transport, "PUT", "/v1/alerts/{alert}", {
+    ...options,
+    headers: bearer(token),
+    params: { alert },
+    body,
+  });
+  return result(response, 200 satisfies Status<"edit_alert">, validateAlert, "alert");
+}
+
+/** Restarts a triggered or expired alert; one whose expiration passed is refused. */
+export async function restartAlert(
+  transport: ApiTransport,
+  token: SessionToken,
+  alert: AlertId,
+  options: RequestOptions = {},
+): Promise<ApiResult<Alert>> {
+  const response = await send(transport, "POST", "/v1/alerts/{alert}/restart", {
+    ...options,
+    headers: bearer(token),
+    params: { alert },
+  });
+  return result(response, 200 satisfies Status<"restart_alert">, validateAlert, "alert");
+}
+
+/**
+ * Restarts the listed alerts that triggered or expired, in one write; those whose expiration
+ * passed stay. Returns every listed alert of the person's as it now stands, newest first.
+ */
+export async function restartAlerts(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: AlertSelection,
+  options: RequestOptions = {},
+): Promise<ApiResult<AlertList>> {
+  const response = await send(transport, "POST", "/v1/alerts/restart", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  return result(response, 200 satisfies Status<"restart_alerts">, validateAlertList, "alert list");
+}
+
+export async function deleteAlert(
+  transport: ApiTransport,
+  token: SessionToken,
+  alert: AlertId,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, "DELETE", "/v1/alerts/{alert}", {
+    ...options,
+    headers: bearer(token),
+    params: { alert },
+  });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(response, 204 satisfies Status<"delete_alert">, empty, "alert response");
+}
+
+/** Deletes the listed alerts of the person's at once; their notifications stay. */
+export async function deleteAlerts(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: AlertSelection,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, "POST", "/v1/alerts/delete", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(response, 204 satisfies Status<"delete_alerts">, empty, "alert response");
+}
+
+export type AlertStreamQuery = QueryOf<"alert_stream">;
+
+/** The person's alerts and notifications as they change; read with `isAlertEvent`. */
+export function openAlertStream(
+  transport: ApiTransport,
+  token: SessionToken,
+  query: AlertStreamQuery,
+  options: RequestOptions = {},
+): Promise<ApiResult<ReadableStream<Uint8Array>>> {
+  return openStream(transport, "GET", "/v1/alerts/stream", {
+    ...options,
+    headers: bearer(token),
+    query,
+  });
+}
+
+/** The newest notifications of every kind and the number unread of each. */
+export async function getNotifications(
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+): Promise<ApiResult<NotificationList>> {
+  const response = await send(transport, "GET", "/v1/notifications", {
+    ...options,
+    headers: bearer(token),
+  });
+  return result(
+    response,
+    200 satisfies Status<"list_notifications">,
+    validateNotificationList,
+    "notification list",
+  );
+}
+
+/** Marks one notification read or unread. */
+export async function markNotification(
+  transport: ApiTransport,
+  token: SessionToken,
+  notification: NotificationId,
+  body: NotificationUpdate,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, "PATCH", "/v1/notifications/{notification}", {
+    ...options,
+    headers: bearer(token),
+    params: { notification: String(notification) },
+    body,
+  });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(
+    response,
+    204 satisfies Status<"mark_notification">,
+    empty,
+    "notification response",
+  );
+}
+
+/** Marks every notification of the listed kinds read or unread; other kinds stay as they are. */
+export async function markNotifications(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: NotificationKindsUpdate,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, "PATCH", "/v1/notifications", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(
+    response,
+    204 satisfies Status<"mark_notifications">,
+    empty,
+    "notification response",
+  );
+}
+
+/** Deletes one notification. */
+export async function deleteNotification(
+  transport: ApiTransport,
+  token: SessionToken,
+  notification: NotificationId,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, "DELETE", "/v1/notifications/{notification}", {
+    ...options,
+    headers: bearer(token),
+    params: { notification: String(notification) },
+  });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(
+    response,
+    204 satisfies Status<"delete_notification">,
+    empty,
+    "notification response",
+  );
+}
+
+/** Deletes the read notifications of the listed kinds; other kinds stay as they are. */
+export async function clearNotifications(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: NotificationKinds,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, "POST", "/v1/notifications/clear", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(
+    response,
+    204 satisfies Status<"clear_notifications">,
+    empty,
+    "notification response",
+  );
 }
 
 /**

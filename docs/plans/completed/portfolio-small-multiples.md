@@ -102,6 +102,22 @@ animated transition to shared scales and back. `pnpm format:check`, `pnpm typech
 pass (four browser cases across desktop and phone). Restarted and refreshed the production
 preview on port 22847; its Independent control is selected.
 
+## PR 139 base integration
+
+Merged `origin/main` at `bd35710` to resolve PR 139's conflicts. Combined the Portfolio and
+Alerts architecture/product documentation, retained Select 2.3.8 and Switch 1.3.8, and
+regenerated the lockfile with `pnpm install --lockfile-only --ignore-scripts`. The shared
+switch keeps main's control-radius token and the Portfolio branch's visible keyboard focus.
+
+`pnpm install --frozen-lockfile --ignore-scripts`, `pnpm format:check`,
+`pnpm check:architecture`, `pnpm check:docs`, `pnpm typecheck`, `pnpm test:web` (66 tests),
+`pnpm build:api` and `pnpm --filter @dexera/web build` pass.
+`DEXERA_API_PORT=23846 DEXERA_WEB_PORT=23847 pnpm smoke tests/e2e/portfolio-assets.spec.ts tests/e2e/portfolio-scroll.spec.ts tests/e2e/alerts.spec.ts --grep 'asset |portfolio scrolling|the alert form|control center details|the account menu opens' --workers=2`
+passes 11 browser cases. The collapsed-sidebar case intentionally skips phones, which have
+no sidebar to collapse. No failed or flaky cases. Artifacts:
+`.artifacts/e2e-2026-10-11T08-00-10.770Z-88931/`. The production preview was restarted with the
+merged build and its existing local data.
+
 ## Remaining limits
 
 This remains a presentation over the existing fictional fixture. No backend, authoritative

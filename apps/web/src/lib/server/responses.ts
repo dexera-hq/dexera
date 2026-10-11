@@ -28,14 +28,33 @@ export function resultResponse<T>(result: ApiResult<T>, status = 200) {
   return result.ok ? json<T>(result.data, status) : failureResponse(result);
 }
 
+/** A 204 with nothing to cache. */
+export function noContent() {
+  return new NextResponse(null, { status: 204, headers: noStore });
+}
+
+/** The API's answer to a change that returns nothing: 204, or its documented error. */
+export function emptyResponse(result: ApiResult<undefined>) {
+  return result.ok ? noContent() : failureResponse(result);
+}
+
 /** The API domain a route serves; an outage is reported in that domain's words. */
-export type Domain = "auth" | "market" | "assistant" | "chat" | "pictures";
+export type Domain =
+  | "auth"
+  | "market"
+  | "assistant"
+  | "chat"
+  | "alerts"
+  | "notifications"
+  | "pictures";
 
 const OUTAGES = {
   auth: API_ERRORS.auth_unavailable,
   market: API_ERRORS.market_data_unavailable,
   assistant: API_ERRORS.assistant_unavailable,
   chat: API_ERRORS.chat_unavailable,
+  alerts: API_ERRORS.alerts_unavailable,
+  notifications: API_ERRORS.notifications_unavailable,
   pictures: API_ERRORS.pictures_unavailable,
 } satisfies Record<Domain, { status: number; error: ErrorBody }>;
 

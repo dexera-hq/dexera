@@ -2,11 +2,12 @@
 
 import type { Citation, EvidenceKind } from "@dexera/api-client";
 import { ChartCandlestickIcon, News01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Fragment, type ReactNode } from "react";
 import { HoverCard } from "@/components/arc/hover-card/hover-card";
+import { Icon } from "@/components/icon/icon";
+import { relativeTime } from "@/lib/time";
 import styles from "./assistant.module.css";
-import { formatAge, sourceHref } from "./format";
+import { sourceHref } from "./format";
 
 const KIND: Record<EvidenceKind, { label: string; icon: typeof News01Icon }> = {
   market_data: { label: "Market data", icon: ChartCandlestickIcon },
@@ -20,12 +21,12 @@ function SourceCard({ citation, now }: { citation: Citation; now: number }) {
   return (
     <div className={styles.card}>
       <p className={styles.cardKind}>
-        <HugeiconsIcon icon={kind.icon} size={14} strokeWidth={1.75} aria-hidden="true" />
+        <Icon icon={kind.icon} size={14} />
         {kind.label}
       </p>
       <p className={styles.cardTitle}>{citation.title}</p>
       <p className={styles.cardMeta}>
-        {citation.source}, {formatAge(citation.observed_at_ms, now)}
+        {citation.source}, {relativeTime(citation.observed_at_ms, now)}
       </p>
       {sourceHref(citation.url) && <p className={styles.cardMeta}>Select to open the source</p>}
     </div>

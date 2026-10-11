@@ -234,6 +234,13 @@ pub struct Ticker {
     pub volume_24h: f64,
 }
 
+impl Ticker {
+    /// The change over the last 24 hours as a ratio, 0.05 for 5%.
+    pub fn change_24h(&self) -> f64 {
+        self.last / self.open_24h - 1.0
+    }
+}
+
 /// A live update: the forming candle, the candle that just closed (once per interval), and
 /// the ticker.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
