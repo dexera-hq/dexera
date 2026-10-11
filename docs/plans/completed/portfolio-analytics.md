@@ -162,3 +162,48 @@ a disabled Compare control with an explanation. No previous observations are fab
 - Restarted the owned production preview on `127.0.0.1:22847` with its existing local D1
   directory. Health, existing test-account password sign-in and authenticated Portfolio return
   200; the Portfolio heading is present with no auth redirect. Final docs and diff checks pass.
+
+## Follow-up: MRR waterfall for P&L breakdown
+
+The owner requested the MRR waterfall's layout, hover and animation specifically for P&L
+breakdown. The block now has a net-result headline, three gross/fee summaries, an axis-labelled
+floating bridge and a trade contributor panel. The shared period selector remains authoritative;
+USD / % of equity switches the chart's units against the opening equity of that period.
+No accounting, other analytics, API, fixture data or execution authority changes.
+
+Installed free Arc animated-counter and segmented-control provide the numeric and unit-control
+motion. Feature-owned SVG geometry animates bars, connectors and labels, including its first
+appearance. Mouse hover previews details, click/tap pins them, and keyboard arrows wrap with
+Home/End support. Leaving the block restores the selected movement. Opening a previewed trade
+pins its movement before the drawer appears, retaining the focus-return target. Contributor
+rows preserve their keys while reordering and exiting rows leave the accessibility tree.
+
+The public Arc page and MCP documentation were inspected, including the period/unit controls,
+bar radio group, contributor list and accessible table. Closing the public promotional dialog
+revealed the preview in the in-app browser; subsequent fullscreen, screenshot and interaction
+calls timed out. Motion and responsive details therefore use the public documented behavior,
+with prior movement/period inspection above. No gated source was accessed and exact Pro-source
+or pixel identity is not claimed.
+
+- `pnpm --filter @dexera/web build` and `pnpm check`: passed. Arc token, copy, focus and
+  motion sweeps pass. New CSS uses container queries and semantic tokens; existing static
+  KPI cards and Performance are preserved.
+- The first smoke attempt found the default `21847` port occupied by an existing dev process.
+  It was left running; the isolated test stack used `DEXERA_API_PORT=23846` and
+  `DEXERA_WEB_PORT=23847` instead.
+- Initial browser run: all 14 existing Portfolio cases passed; four new cases failed on
+  measurement assertions. SVG height attributes include units, so sampling now measures
+  rendered geometry. An exact percentage selector also matched the axis; bar labels now keep
+  two decimals, distinguishing small fee contributions. Artifacts:
+  `.artifacts/e2e-2026-10-11T06-46-00.897Z-63439/`.
+- The next four waterfall cases passed, followed by the full targeted suite with an added
+  preview-to-drawer focus regression: all 18 passed. The command was
+  `DEXERA_API_PORT=23846 DEXERA_WEB_PORT=23847 pnpm smoke tests/e2e/portfolio.spec.ts tests/e2e/portfolio-scroll.spec.ts tests/e2e/portfolio-waterfall.spec.ts --workers=2`.
+- Tests exercise regular animation and reduced motion, mouse and touch selection, live
+  announcements, USD/equity units, repeated period changes, empty and negative bridges,
+  320–1440px containment and the existing bottom-of-page scrolling regression. Desktop and
+  phone captures cover both themes; no error or failed request was recorded.
+  Final artifacts: `.artifacts/e2e-2026-10-11T06-51-36.056Z-64661/`.
+- Restarted the owned preview on `127.0.0.1:22847` with its existing D1 directory. Health,
+  existing-account password sign-in and authenticated Portfolio return 200; the Portfolio
+  heading is present without an auth redirect. Final formatting, docs and diff checks pass.

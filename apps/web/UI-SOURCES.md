@@ -123,9 +123,17 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
   Period selection stays in the shared overview control. Web-traffic lists and the preview's
   simulated Export action are omitted from this trading chart. Compare uses actual prior
   fixture observations and is disabled when a full previous period is unavailable.
-- [MRR waterfall](https://uiarc.dev/components/blocks/mrr-waterfall): a four-movement P&L bridge
-  with floating bars, period transitions, roving keyboard selection and contributing trades.
-  SVG geometry belongs to Portfolio; the totals come from its ledger projection.
+- [MRR waterfall](https://uiarc.dev/components/blocks/mrr-waterfall): `pnl-breakdown.tsx` adapts
+  the headline/three-summary row, floating bridge, mouse preview and contributor panel to gross
+  profits, losses, fees and net P&L. Installed free animated-counter and segmented-control
+  provide rolling totals and USD / % of equity selection. Feature-owned SVG bars, connectors
+  and labels morph with the shared period filter; stable trade rows reorder through Motion.
+  Click/tap pins a movement, keyboard arrows and Home/End select it, and hover previews it until
+  the pointer leaves the block. Trades still open the existing Arc drawer. The detail panel
+  stacks below an 800px container; a clipped table preserves exact amounts and equity shares
+  for assistive technology without enlarging document overflow. Reduced motion jumps to the
+  final values. MRR-specific ratios and account movements are replaced with ledger contributions;
+  percentage values use starting equity, never net P&L as a denominator. No dependency added.
 - [Small multiples](https://uiarc.dev/components/blocks/small-multiples): three asset panels
   with a shared cursor, scale modes, sorted panels and links to the trade history. Realized
   results use step lines, a common zero baseline and no misleading percentage growth from zero.

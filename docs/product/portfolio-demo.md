@@ -43,10 +43,19 @@ The boundary observation is shared, but a trade closing on it belongs only to th
 period. Compare is disabled for all history or fewer than two full windows, with a short
 explanation. No missing prior values are filled with zero.
 
-The P&L waterfall shows gross profits, gross losses, fees and net realized P&L for the selected
-period. Selecting a bar lists its trades, ordered by absolute contribution; each opens the
-same trade drawer. Arrow keys, Home and End select bars. A trade with a small gross gain can
-appear in gross profits even when fees make its net result a loss.
+The P&L waterfall adapts the public Arc MRR waterfall preview to gross profits, gross losses,
+fees and net realized P&L. Its headline and three summaries reconcile to the selected period.
+The shared period filter morphs bars, connectors and value labels; totals roll and contributor
+rows animate to their new order. USD / % of equity changes the chart units only: the percentage
+denominator is the period's opening equity, while the headline and trade amounts stay in USD.
+
+Mouse hover previews a movement and its contributing trades. The preview remains available
+while moving into the list, and leaving the block restores the selected movement. Click or
+touch selects a bar; arrow keys, Home and End select and focus it. Selection has a polite
+announcement, and the chart has a text summary and a clipped, accessible data table. Reduced
+motion updates immediately. Below an 800px container the list moves under the chart; it stays
+scrollable at a bounded height. Each trade opens the existing drawer and receives focus again
+on close. A small gross gain still appears in gross profits when fees make its net result a loss.
 
 Asset charts show cumulative net realized P&L, starting at zero at the period boundary.
 Steps occur on closing dates. A shared scale is the default; independent scales compare

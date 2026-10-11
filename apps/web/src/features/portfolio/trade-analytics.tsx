@@ -1,23 +1,13 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { type KeyboardEvent, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useMemo, useState } from "react";
 import { Button } from "@/components/arc/button/button";
 import { motionTokens } from "@/components/arc/motion-tokens";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
-import { assetCurves, exposure, type PortfolioView, pnlMovements, tradeStats } from "./analytics";
+import { assetCurves, exposure, type PortfolioView, tradeStats } from "./analytics";
 import styles from "./analytics.module.css";
-import {
-  compactMoney,
-  type DemoTrade,
-  dayLabel,
-  grossPnl,
-  money,
-  netPnl,
-  percent,
-  signedMoney,
-  tradeFees,
-} from "./model";
+import { compactMoney, dayLabel, money, percent, signedMoney } from "./model";
 
 export function TradeStatistics({ view }: { view: PortfolioView }) {
   const stats = tradeStats(view.closed);
@@ -63,153 +53,6 @@ export function TradeStatistics({ view }: { view: PortfolioView }) {
           </div>
         ))}
       </dl>
-    </section>
-  );
-}
-
-type OpenTrade = (trade: DemoTrade, trigger: HTMLButtonElement) => void;
-export function PnlBreakdown({
-  view,
-  onOpenTrade,
-}: {
-  view: PortfolioView;
-  onOpenTrade: OpenTrade;
-}) {
-  const [active, setActive] = useState(3);
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const reduce = useReducedMotion();
-  const movements = useMemo(() => pnlMovements(view.closed), [view]);
-  const selected = movements[active]!;
-  const low = Math.min(0, ...movements.flatMap((item) => [item.from, item.to]));
-  const high = Math.max(1, ...movements.flatMap((item) => [item.from, item.to]));
-  const y = (value: number) => 18 + (1 - (value - low) / (high - low)) * 168;
-  const valueOf = (trade: DemoTrade) =>
-    selected.key === "fees"
-      ? -tradeFees(trade)
-      : selected.key === "net"
-        ? netPnl(trade)
-        : grossPnl(trade, trade.exit!.priceCents);
-  const trades = [...selected.trades].sort(
-    (a, b) => Math.abs(valueOf(b)) - Math.abs(valueOf(a)) || a.id.localeCompare(b.id),
-  );
-  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? 3
-          : ["ArrowRight", "ArrowDown"].includes(event.key)
-            ? (active + 1) % 4
-            : ["ArrowLeft", "ArrowUp"].includes(event.key)
-              ? (active + 3) % 4
-              : null;
-    if (next !== null) {
-      event.preventDefault();
-      setActive(next);
-      refs.current[next]?.focus();
-    }
-  };
-  return (
-    <section className={styles.panel} aria-labelledby="pnl-breakdown-heading">
-      <div className={styles.header}>
-        <h2 id="pnl-breakdown-heading">P&L breakdown</h2>
-        <span className={styles.meta}>{view.closed.length} closed trades</span>
-      </div>
-      <div className={styles.waterfallLayout}>
-        <div>
-          <p className={styles.total}>{signedMoney(view.realizedCents)}</p>
-          <div className={styles.waterfall}>
-            <svg viewBox="0 0 600 208" preserveAspectRatio="none" aria-hidden="true">
-              <line x1="0" x2="600" y1={y(0)} y2={y(0)} className={styles.baseline} />
-              {movements.map((item, index) => (
-                <g key={item.key}>
-                  <motion.rect
-                    initial={false}
-                    animate={{
-                      y: Math.min(y(item.from), y(item.to)),
-                      height: Math.max(2, Math.abs(y(item.to) - y(item.from))),
-                    }}
-                    transition={reduce ? { duration: 0 } : motionTokens.spring.snappy}
-                    x={index * 150 + 24}
-                    width="102"
-                    rx="4"
-                    className={styles.waterfallBar}
-                    data-active={index === active}
-                    data-negative={item.value < 0}
-                  />
-                  {index < 2 && (
-                    <line
-                      x1={index * 150 + 126}
-                      x2={(index + 1) * 150 + 24}
-                      y1={y(item.to)}
-                      y2={y(item.to)}
-                      className={styles.connector}
-                    />
-                  )}
-                </g>
-              ))}
-            </svg>
-            <div
-              role="radiogroup"
-              aria-label="P&L movements"
-              className={styles.movementButtons}
-              onKeyDown={onKey}
-            >
-              {movements.map((item, index) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={index === active}
-                  tabIndex={index === active ? 0 : -1}
-                  aria-label={`${item.label}, ${signedMoney(item.value)}`}
-                  ref={(node) => {
-                    refs.current[index] = node;
-                  }}
-                  onClick={() => setActive(index)}
-                >
-                  <span>{item.label}</span>
-                  <strong>{compactMoney(item.value)}</strong>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className={styles.contributors} aria-label={`${selected.label} trades`}>
-          <div className={styles.header}>
-            <h3>{selected.label}</h3>
-            <span className={styles.meta}>{trades.length} trades</span>
-          </div>
-          <p className={styles.subtotal} aria-live="polite">
-            {signedMoney(selected.value)}
-          </p>
-          {trades.length ? (
-            <ul className={styles.tradeList}>
-              {trades.map((trade) => (
-                <li key={trade.id}>
-                  <button
-                    type="button"
-                    onClick={(event) => onOpenTrade(trade, event.currentTarget)}
-                    aria-label={`Inspect ${trade.id} ${selected.label}`}
-                  >
-                    <span>
-                      <b>
-                        {trade.asset} <span className={styles.meta}>{trade.side}</span>
-                      </b>
-                      <small>
-                        {dayLabel(trade.exit!.date)} · {trade.id}
-                      </small>
-                    </span>
-                    <strong>{signedMoney(valueOf(trade))}</strong>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={styles.empty}>No trades</p>
-          )}
-        </div>
-      </div>
     </section>
   );
 }

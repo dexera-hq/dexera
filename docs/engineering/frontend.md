@@ -103,8 +103,10 @@ sparkline. `performance-chart.tsx` selects equity, cumulative realized P&L, dail
 or drawdown through four value tabs in the Metrics dashboard layout. It composes Arc's counter,
 checkbox and line chart with feature-owned Radix tabs on the installed dependency.
 `performance.ts` projects a complete preceding window for comparison, with independent realized
-baselines and drawdown peaks. `trade-analytics.tsx` composes the P&L waterfall, synchronized asset charts,
-closed-trade statistics and current notional exposure. `analytics.ts` keeps their presentation
+baselines and drawdown peaks. `pnl-breakdown.tsx` composes Arc counters and segmented control with
+a responsive SVG bridge, mouse preview, roving keyboard selection and animated trade contributors.
+`trade-analytics.tsx` contains synchronized asset charts, closed-trade statistics and current
+notional exposure. `analytics.ts` keeps their presentation
 calculations pure, sharing the existing period boundary and trade fee conventions.
 Failure, loading and empty states use Arc and are tested through fixture responses.
 This presentation demo creates no API routes or financial backend behavior.

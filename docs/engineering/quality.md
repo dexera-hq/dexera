@@ -56,6 +56,13 @@ wrapper: the first comparison test exposed their intrinsic width enlarging a 390
 to 595px. The wrapper fix preserves table semantics and passes the existing bottom-of-page
 scroll check with comparison enabled. Source failures, retry and empty states remain covered.
 
+The P&L waterfall follow-up passes `pnpm check`, the production web build and 18 targeted
+Portfolio browser tests. It verifies mouse preview and restoration, click/touch selection,
+keyboard wrapping, precise equity shares, trade-drawer focus (including a previewed trade),
+animated bar geometry with ordinary motion and immediate updates with reduced motion. Zero
+and losing-only bridges stay finite and contain the expected contributions. Screenshots cover
+dark and light themes, and containment checks include 320, 390, 768, 1024 and 1440px.
+
 This is evidence for an interface over fictional records. Real portfolio accounting, imports,
 deduplication, owner isolation and live-source freshness remain unimplemented. No API contract
 or database migration is added by this screen.

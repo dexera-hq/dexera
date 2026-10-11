@@ -32,12 +32,6 @@
   font-variant-numeric: tabular-nums;
   margin-block: var(--space-5);
 }
-.panel .subtotal {
-  color: var(--foreground);
-  font-size: var(--text-xl);
-  font-variant-numeric: tabular-nums;
-  margin-block: var(--space-3);
-}
 .metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -132,122 +126,8 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.waterfallLayout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.9fr) minmax(240px, 1fr);
-  gap: var(--space-6);
-  margin-top: var(--space-3);
-}
-.waterfallLayout > *,
 .exposureLayout > * {
   min-width: 0;
-}
-.waterfall {
-  position: relative;
-  padding-bottom: 60px;
-}
-.waterfall svg {
-  display: block;
-  width: 100%;
-  height: 208px;
-  overflow: visible;
-}
-.waterfallBar {
-  fill: var(--foreground);
-  opacity: 0.55;
-  transition: opacity var(--duration-fast);
-}
-.waterfallBar[data-active="true"] {
-  opacity: 1;
-}
-.waterfallBar[data-negative="true"] {
-  fill: var(--text-muted);
-}
-.movementButtons {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-1);
-}
-.movementButtons button {
-  padding: 212px var(--space-1) 0;
-  color: var(--text-secondary);
-  border: 0;
-  border-radius: var(--radius-small);
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-}
-.movementButtons button[aria-checked="true"] {
-  color: var(--foreground);
-  background: color-mix(in oklab, var(--foreground) 3%, transparent);
-}
-.movementButtons button span {
-  font-size: var(--text-xs);
-}
-.movementButtons button strong {
-  font-size: var(--text-sm);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.baseline {
-  stroke: var(--border);
-  stroke-width: 1;
-}
-.connector {
-  stroke: var(--text-muted);
-  stroke-dasharray: 3 3;
-  stroke-width: 1;
-}
-.contributors {
-  border-left: 1px solid var(--border-subtle);
-  padding-left: var(--space-6);
-}
-.tradeList {
-  max-height: 264px;
-  overflow: auto;
-  list-style: none;
-  margin: 0;
-  padding: 0 var(--space-1) 0 0;
-  scrollbar-width: thin;
-}
-.tradeList button {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  width: 100%;
-  min-height: 54px;
-  border: 0;
-  border-bottom: 1px solid var(--border-subtle);
-  padding-block: var(--space-3);
-  background: transparent;
-  color: var(--foreground);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.tradeList button:hover {
-  background: var(--surface-hover);
-}
-.tradeList button > span {
-  display: grid;
-  gap: var(--space-1);
-}
-.tradeList b,
-.tradeList strong {
-  font-size: var(--text-sm);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-.tradeList small {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
 }
 .panel .empty {
   padding-block: var(--space-6);
@@ -353,15 +233,6 @@
   white-space: nowrap;
 }
 @media (max-width: 1100px) {
-  .waterfallLayout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .contributors {
-    border-left: 0;
-    border-top: 1px solid var(--border-subtle);
-    padding-left: 0;
-    padding-top: var(--space-4);
-  }
   .assetCharts {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -401,10 +272,5 @@
   .table th,
   .table td {
     padding-inline: var(--space-1);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .waterfallBar {
-    transition: none;
   }
 }
