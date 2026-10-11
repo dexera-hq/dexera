@@ -24,6 +24,13 @@
   /* Market direction on the chart: candles that closed up are green, down are red. */
   --market-up: oklch(72% 0.16 158);
   --market-down: oklch(65% 0.2 25);
+  /* Indicator lines and drawing colors on the chart, muted so the candles stay the strongest
+     marks. Each new indicator takes the next; the chart's palette reads them in order. */
+  --chart-line-1: oklch(82% 0.11 85);
+  --chart-line-2: oklch(74% 0.1 240);
+  --chart-line-3: oklch(74% 0.12 305);
+  --chart-line-4: oklch(78% 0.09 195);
+  --chart-line-5: oklch(78% 0.1 55);
   /* Account data attached to a question: each kind keeps one hue for its chip's icon and border. */
   --attachment-trade: oklch(80% 0.14 75);
   --attachment-positions: oklch(72% 0.16 300);

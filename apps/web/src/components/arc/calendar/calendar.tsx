@@ -282,7 +282,7 @@ export function Calendar({
       key === handoff.to
         ? Math.min(260, 95 + 85 * Math.log(handoff.distance))
         : Math.max(20, 130 / handoff.distance);
-    return { "--number-delay": `${Math.round(delay)}ms` } as CSSProperties;
+    return { "--number-delay": `${Math.round(delay)}ms` };
   };
 
   const isDisabled = (date: Date) =>

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { CHART_STORAGE_KEY } from "../../apps/web/src/features/terminal/chart-storage";
 import { expect, fitsViewport, hydrated, signUp, test } from "./fixtures";
 
 async function openTerminal(page: Page, query = "") {
@@ -63,9 +64,14 @@ test("the terminal charts simulated market data and streams live updates", async
   // The stream can report live a moment before the first ticker arrives.
   await expect(price).toHaveAttribute("data-value", /\d{2},\d{3}\.\d/);
   const first = await price.getAttribute("data-value");
-  await expect(price).not.toHaveAttribute("data-value", first ?? "", { timeout: 5_000 });
+  await expect(price).not.toHaveAttribute("data-value", first ?? "", {
+    timeout: 5_000,
+  });
   expect(await fitsViewport(page)).toBe(true);
-  await testInfo.attach("terminal", { body: await page.screenshot(), contentType: "image/png" });
+  await testInfo.attach("terminal", {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
 
   const candles = page.waitForResponse(
     (response) =>
@@ -93,6 +99,362 @@ test("the terminal charts simulated market data and streams live updates", async
   ).toBeVisible();
 });
 
+test("the chart switches views, configures indicators, and keeps drawings across a reload", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "draw");
+  await openTerminal(page);
+  const figure = page.getByRole("figure");
+  const plot = figure.getByRole("application");
+  const stored = () =>
+    page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}"), CHART_STORAGE_KEY);
+
+  // The line view and an indicator in its own pane, picked by searching, both remembered.
+  const line = figure.getByRole("button", { name: "Line", exact: true });
+  await line.click();
+  await expect(line).toHaveAttribute("aria-pressed", "true");
+  await figure.getByRole("button", { name: "Indicators" }).click();
+  const picker = page.getByRole("dialog", { name: "Indicators" });
+  await picker.getByRole("combobox", { name: "Search indicators" }).fill("rsi");
+  await picker.getByRole("option", { name: /Relative strength index/ }).click();
+  await expect(picker).toBeHidden();
+  await expect(figure.getByText("RSI 14", { exact: true })).toBeVisible();
+
+  // Its settings come from the options it declares; a change applies at once.
+  await figure.getByRole("button", { name: "RSI 14 settings" }).click();
+  const length = page.getByRole("spinbutton", { name: "Length" });
+  await length.fill("21");
+  await expect(figure.getByText("RSI 21", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // The panel fades out before the plot takes presses again.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Stored once the changes settle.
+  await expect
+    .poll(async () => (await stored()).settings.indicators.at(-1))
+    .toMatchObject({ type: "rsi", options: { length: 21 } });
+
+  // A rectangle dragged on the plot; the tool returns to the cursor, and the drawing's toolbar
+  // waits for a click on it.
+  await plot.scrollIntoViewIfNeeded();
+  const box = await plot.boundingBox();
+  if (!box) throw new Error("The chart has no box.");
+  await figure.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5, {
+    steps: 6,
+  });
+  await page.mouse.up();
+  const cursor = figure.getByRole("button", { name: "Cursor", exact: true });
+  await expect(cursor).toHaveAttribute("aria-pressed", "true");
+  const removeRectangle = figure.getByRole("button", {
+    name: "Remove rectangle",
+    exact: true,
+  });
+  await expect(removeRectangle).toBeHidden();
+  await expect.poll(async () => (await stored()).drawings["BTC-PERP"]).toHaveLength(1);
+
+  // Clicking it brings up its floating toolbar, which opens its settings: here, an empty rectangle.
+  await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.4);
+  await expect(removeRectangle).toBeVisible();
+  await figure.getByRole("button", { name: "Rectangle settings" }).click();
+  await page.getByRole("checkbox", { name: "Fill" }).click();
+  await expect
+    .poll(async () => (await stored()).drawings["BTC-PERP"]?.[0]?.options.fill)
+    .toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // The toolbar's color opens Arc's picker in place: a typed hex is the drawing's own color, and
+  // a palette swatch is stored as its index, so it follows the theme.
+  await figure.getByRole("button", { name: "Color", exact: true }).click();
+  const hexField = page.getByRole("textbox", { name: "Color in Hex" });
+  await hexField.fill("#12ab34");
+  await hexField.press("Enter");
+  const color = async () => (await stored()).drawings["BTC-PERP"]?.[0]?.color;
+  await expect.poll(color).toBe("#12AB34");
+  await page.getByRole("listbox", { name: "Saved colors" }).getByRole("option").nth(1).click();
+  await expect.poll(color).toBe(1);
+  await page.getByRole("button", { name: "Done" }).click();
+  await testInfo.attach("chart", {
+    body: await figure.screenshot(),
+    contentType: "image/png",
+  });
+  await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
+
+  // Hiding it puts its toolbar away; the toolbox shows every hidden drawing again.
+  await figure.getByRole("button", { name: "Hide rectangle" }).click();
+  await expect(removeRectangle).toBeHidden();
+  const hidden = async () => (await stored()).drawings["BTC-PERP"]?.[0]?.hidden;
+  await expect.poll(hidden).toBe(true);
+  await figure.getByRole("button", { name: "Show drawings" }).click();
+  await expect.poll(hidden).toBeUndefined();
+
+  // A category's arrow opens its other tools; the one picked takes the category's button.
+  await figure.getByRole("button", { name: "Trend line", exact: true }).hover();
+  await figure.getByRole("button", { name: "Lines tools" }).click();
+  // One choice: the category's tools are radios, the shown one checked.
+  await expect(page.getByRole("menuitemradio", { name: "Trend line" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.getByRole("menuitemradio", { name: "Horizontal line" }).click();
+  await expect(
+    figure.getByRole("button", { name: "Horizontal line", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(async () => (await stored()).settings.categoryTools)
+    .toEqual({ Lines: "horizontal" });
+  await page.keyboard.press("Escape");
+  await expect(cursor).toHaveAttribute("aria-pressed", "true");
+
+  // Dragging back in time shows the way back to the latest price.
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.6, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  const latest = figure.getByRole("button", { name: "Go to the latest price" });
+  await expect(latest).toBeVisible();
+  await latest.click();
+  await expect(latest).toBeHidden();
+
+  await page.reload();
+  await hydrated(page);
+  await expect(page.getByRole("status").getByText("Live prices")).toBeVisible();
+  await expect(line).toHaveAttribute("aria-pressed", "true");
+  await expect(figure.getByText("RSI 21", { exact: true })).toBeVisible();
+  const remove = figure.getByRole("button", {
+    name: "Remove all drawings",
+    exact: true,
+  });
+  await expect(remove).not.toHaveAttribute("aria-disabled", "true");
+  await remove.click();
+  await expect(remove).toHaveAttribute("aria-disabled", "true");
+  await expect.poll(async () => (await stored()).drawings["BTC-PERP"]).toBeUndefined();
+});
+
+test("two terminal tabs keep each other's drawings", async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "tabs");
+  const other = await page.context().newPage();
+  await openTerminal(other);
+  await openTerminal(page);
+  const stored = () =>
+    other.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}"), CHART_STORAGE_KEY);
+  // This tab draws; the other, open since before, then changes a setting.
+  const figure = page.getByRole("figure");
+  const plot = figure.getByRole("application");
+  await plot.scrollIntoViewIfNeeded();
+  const box = await plot.boundingBox();
+  if (!box) throw new Error("The chart has no box.");
+  await figure.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.45, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await stored()).drawings?.["BTC-PERP"]?.length).toBe(1);
+  await other
+    .getByRole("figure")
+    .getByRole("button", { name: /^Magnet/ })
+    .click();
+  await expect.poll(async () => (await stored()).settings?.magnet).toBe(true);
+  expect((await stored()).drawings?.["BTC-PERP"]).toHaveLength(1);
+  // This tab takes the setting in and keeps its drawing's undo step.
+  await expect(figure.getByRole("button", { name: /^Magnet/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(figure.getByRole("button", { name: "Undo drawing" })).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+});
+
+test("presses that edit nothing leave the scale and the undo history as they were", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "press");
+  await openTerminal(page);
+  const figure = page.getByRole("figure");
+  const plot = figure.getByRole("application");
+  await plot.scrollIntoViewIfNeeded();
+  const box = await plot.boundingBox();
+  if (!box) throw new Error("The chart has no box.");
+  const at = (x: number, y: number) => ({
+    x: box.x + box.width * x,
+    y: box.y + box.height * y,
+  });
+
+  // A click on the price axis keeps the prices fitted to the view; a drag there takes over.
+  const auto = figure.getByRole("button", { name: "Auto", exact: true });
+  const axis = { x: box.x + box.width - 24, y: at(0, 0.4).y };
+  await page.mouse.click(axis.x, axis.y);
+  // The engine reports its view each frame, so two frames on the button would be showing.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  await expect(auto).toHaveCount(0);
+  await page.mouse.move(axis.x, axis.y);
+  await page.mouse.down();
+  await page.mouse.move(axis.x, axis.y + 40, { steps: 5 });
+  await page.mouse.up();
+  await expect(auto).toBeVisible();
+  await auto.click();
+  await expect(auto).toBeHidden();
+
+  // Undo while pressing a drawing undoes the drawing itself; the rest of the press moves nothing.
+  await figure.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.mouse.move(at(0.3, 0.3).x, at(0.3, 0.3).y);
+  await page.mouse.down();
+  await page.mouse.move(at(0.5, 0.5).x, at(0.5, 0.5).y, { steps: 6 });
+  await page.mouse.up();
+  const drawings = () =>
+    page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key) ?? "{}").drawings?.["BTC-PERP"]?.length ?? 0,
+      CHART_STORAGE_KEY,
+    );
+  await expect.poll(drawings).toBe(1);
+  const edge = at(0.3, 0.4);
+  await page.mouse.move(edge.x, edge.y);
+  await page.mouse.down();
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.mouse.move(edge.x + 40, edge.y + 20, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(drawings).toBe(0);
+  await expect(figure.getByRole("button", { name: "Undo drawing" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  /** Sends touches through the browser's input path, where it decides what a swipe scrolls. */
+  async function touchscreen(page: Page) {
+    const cdp = await page.context().newCDPSession(page);
+    // Chrome delivers touch moves with the next frame, so each touch waits for two before the next.
+    return async (
+      type: "touchStart" | "touchMove" | "touchEnd",
+      points: { x: number; y: number; id: number }[],
+    ) => {
+      await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+    };
+  }
+
+  test("fingers joining a drawing's move pinch the chart, and the move stays one undo step", async ({
+    page,
+    baseURL,
+  }) => {
+    await signUp(page.request, baseURL, "pinch");
+    await openTerminal(page);
+    const figure = page.getByRole("figure");
+    const plot = figure.getByRole("application");
+    const anchors = () =>
+      page.evaluate(
+        (key) =>
+          JSON.stringify(
+            JSON.parse(localStorage.getItem(key) ?? "{}").drawings?.["BTC-PERP"]?.[0]?.anchors,
+          ),
+        CHART_STORAGE_KEY,
+      );
+    await plot.scrollIntoViewIfNeeded();
+    const box = await plot.boundingBox();
+    if (!box) throw new Error("The chart has no box.");
+    const at = (x: number, y: number) => ({
+      x: box.x + box.width * x,
+      y: box.y + box.height * y,
+    });
+    const touch = await touchscreen(page);
+
+    await figure.getByRole("button", { name: "Rectangle", exact: true }).click();
+    await page.mouse.move(at(0.3, 0.3).x, at(0.3, 0.3).y);
+    await page.mouse.down();
+    await page.mouse.move(at(0.5, 0.5).x, at(0.5, 0.5).y, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(anchors).not.toBe(JSON.stringify(undefined));
+    const drawn = await anchors();
+
+    // One finger drags the rectangle by its edge, then a second joins and both lift.
+    const edge = { ...at(0.3, 0.4), id: 1 };
+    const moved = { ...at(0.38, 0.44), id: 1 };
+    const other = { ...at(0.85, 0.85), id: 2 };
+    await touch("touchStart", [edge]);
+    for (let step = 1; step <= 4; step += 1) {
+      const t = step / 4;
+      await touch("touchMove", [
+        { x: edge.x + (moved.x - edge.x) * t, y: edge.y + (moved.y - edge.y) * t, id: 1 },
+      ]);
+    }
+    await touch("touchStart", [moved, other]);
+    await touch("touchMove", [moved, { ...other, x: other.x - 40 }]);
+    await touch("touchEnd", []);
+    await expect.poll(anchors).not.toBe(drawn);
+
+    // A finger resting on it while a pinch starts moves nothing, so leaves nothing to undo.
+    await touch("touchStart", [moved]);
+    await touch("touchStart", [moved, other]);
+    await touch("touchMove", [moved, { ...other, x: other.x - 40 }]);
+    await touch("touchEnd", []);
+
+    // A third finger landing on it mid-pinch leaves the pinch to the first two and selects nothing.
+    await page.keyboard.press("Escape");
+    const toolbar = figure.getByRole("toolbar", { name: "Rectangle actions" });
+    await expect(toolbar).toBeHidden();
+    const third = { ...moved, id: 3 };
+    const first = { ...at(0.6, 0.85), id: 1 };
+    await touch("touchStart", [first]);
+    await touch("touchStart", [first, other]);
+    await touch("touchStart", [first, other, third]);
+    await touch("touchMove", [first, { ...other, x: other.x - 40 }, third]);
+    await touch("touchEnd", []);
+    await expect(toolbar).toBeHidden();
+
+    const undo = figure.getByRole("button", { name: "Undo drawing" });
+    await undo.click();
+    await expect.poll(anchors).toBe(drawn);
+    await undo.click();
+    await expect.poll(anchors).toBe(JSON.stringify(undefined));
+    await expect(undo).toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("an upward drag on the price axis scales the prices rather than scrolling the page", async ({
+    page,
+    baseURL,
+  }) => {
+    await signUp(page.request, baseURL, "axis");
+    await openTerminal(page);
+    const figure = page.getByRole("figure");
+    const plot = figure.getByRole("application");
+    await plot.scrollIntoViewIfNeeded();
+    const box = await plot.boundingBox();
+    if (!box) throw new Error("The chart has no box.");
+    const touch = await touchscreen(page);
+    const scrolled = await page.evaluate(() => window.scrollY);
+    // The axis runs down the plot's right edge.
+    const from = { x: box.x + box.width - 16, y: box.y + box.height * 0.6, id: 1 };
+    await touch("touchStart", [from]);
+    for (let step = 1; step <= 8; step += 1) {
+      await touch("touchMove", [{ ...from, y: from.y - step * 15 }]);
+    }
+    await touch("touchEnd", []);
+    await expect(figure.getByRole("button", { name: "Auto" })).toBeVisible();
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  });
+});
+
 test("the assistant answers with cited evidence and declines signals", async ({
   page,
   baseURL,
@@ -108,7 +470,9 @@ test("the assistant answers with cited evidence and declines signals", async ({
   await expect(page.getByRole("img", { name: "Era" })).toBeVisible();
   // The plus puts account data into the text as a chip at the caret, and the caret returns
   // after it; picking it again takes it out.
-  const draft = page.getByRole("textbox", { name: "Message Era about ETH perpetual" });
+  const draft = page.getByRole("textbox", {
+    name: "Message Era about ETH perpetual",
+  });
   const attach = async (item: string) => {
     await page.getByRole("button", { name: "Attach", exact: true }).click();
     await page.getByRole("menuitemcheckbox", { name: item }).click();
@@ -152,7 +516,9 @@ test("the assistant answers with cited evidence and declines signals", async ({
   await expect(page.getByText("From what you attached:")).toBeVisible();
   await expect(page.getByText(/Your portfolio is worth \$[\d,]+\.\d{2}/)).toBeVisible();
   // A finished reply winks, then comes to rest.
-  await expect(avatar).toHaveAttribute("data-state", "idle", { timeout: 10_000 });
+  await expect(avatar).toHaveAttribute("data-state", "idle", {
+    timeout: 10_000,
+  });
   // The person's messages carry their avatar.
   await expect(page.getByRole("log").getByRole("img", { name: account.username })).toBeVisible();
   // Each [n] is a compact marker; hovering it (tapping on phones) shows the source in a card.

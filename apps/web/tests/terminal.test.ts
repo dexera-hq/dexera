@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import test from "node:test";
 import type { AssistantEvent, Candle, Ticker } from "@dexera/api-client";
+import type { ChartBar } from "../src/components/chart/types";
 import { LOGO_ASSETS, logoPath } from "../src/components/market-logo/market-logos";
-import type { ChartBar } from "../src/components/trading-chart/trading-chart";
 import { clip, sourceHref } from "../src/features/terminal/format";
 import { applyEvent, isThinking, type Reply } from "../src/features/terminal/reply";
-import { continuesFrom, overlay, TickerFeed } from "../src/features/terminal/use-market";
+import { continuesFrom, overlay } from "../src/features/terminal/use-market";
+import { ValueStore } from "../src/lib/value-store";
 
 const bar = (minute: number, close = 1): ChartBar => ({
   time: minute * 60,
@@ -75,8 +76,8 @@ test("caught-up candles replace stored ones, and a gap asks for a reload", () =>
   assert.equal(overlay([], [bar(1)]), null);
 });
 
-test("the ticker feed notifies subscribers of new tickers only", () => {
-  const feed = new TickerFeed();
+test("a value store notifies subscribers of new values only, as the ticker feed uses it", () => {
+  const feed = new ValueStore<Ticker>();
   let calls = 0;
   const unsubscribe = feed.subscribe(() => calls++);
   feed.set(ticker);

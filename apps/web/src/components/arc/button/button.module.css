@@ -22,7 +22,8 @@
     opacity var(--duration-fast) var(--ease-standard),
     box-shadow var(--duration-fast) var(--ease-standard);
 }
-.button:disabled {
+/* Dexera: [data-disabled] is a disabled button kept focusable (focusableWhenDisabled), styled as :disabled. */
+.button:is(:disabled, [data-disabled]) {
   cursor: not-allowed;
   opacity: 0.52;
 }
@@ -82,48 +83,48 @@
   border-color: var(--border);
 }
 /* A disabled outlined button keeps its shape and fades only its label, so it still reads as a button that is off, not as plain text. */
-.secondary:disabled,
-.danger:disabled {
+.secondary:is(:disabled, [data-disabled]),
+.danger:is(:disabled, [data-disabled]) {
   opacity: 1;
   color: var(--text-muted);
   background: var(--surface-muted);
   border-color: var(--border);
 }
-.danger:disabled {
+.danger:is(:disabled, [data-disabled]) {
   color: color-mix(in oklab, var(--danger) 55%, var(--surface-muted));
 }
-.ghost:disabled {
+.ghost:is(:disabled, [data-disabled]) {
   opacity: 1;
   color: var(--text-muted);
 }
 @media (hover: hover) and (pointer: fine) {
-  .primary:hover:not(:disabled) {
+  .primary:hover:not(:disabled, [data-disabled]) {
     opacity: 0.91;
     box-shadow: var(--shadow-resting);
   }
-  .secondary:hover:not(:disabled) {
+  .secondary:hover:not(:disabled, [data-disabled]) {
     background: var(--surface-muted);
     box-shadow: var(--shadow-resting);
   }
-  .ghost:hover:not(:disabled) {
+  .ghost:hover:not(:disabled, [data-disabled]) {
     color: var(--foreground);
     background: var(--surface-muted);
   }
-  .danger:hover:not(:disabled) {
+  .danger:hover:not(:disabled, [data-disabled]) {
     border-color: var(--danger);
     background: var(--surface-muted);
   }
 }
 /* Color feedback on press, so touch and menu triggers (which never scale) still answer the finger. */
-.primary:active:not(:disabled) {
+.primary:active:not(:disabled, [data-disabled]) {
   opacity: 0.84;
 }
-.secondary:active:not(:disabled),
-.ghost:active:not(:disabled) {
+.secondary:active:not(:disabled, [data-disabled]),
+.ghost:active:not(:disabled, [data-disabled]) {
   color: var(--foreground);
   background: var(--surface-muted);
 }
-.danger:active:not(:disabled) {
+.danger:active:not(:disabled, [data-disabled]) {
   border-color: var(--danger);
   background: var(--surface-muted);
 }

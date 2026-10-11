@@ -6,22 +6,29 @@ import {
   type InstrumentId,
   type InstrumentList,
 } from "@dexera/api-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
-import { TradingChart, type TradingChartHandle } from "@/components/trading-chart/trading-chart";
+import { Chart, type ChartHandle } from "@/components/chart/chart";
+import { focusFell } from "@/lib/focus";
 import { marketName } from "@/lib/market-format";
 import { SITE } from "@/lib/site";
 import { failureMessage } from "@/lib/web-client";
 import { fetchInstruments } from "./api";
 import { AssistantChat } from "./assistant-chat";
-import { DEFAULT_INTERVAL, isTerminalInterval, type TerminalInterval } from "./format";
+import {
+  DEFAULT_INTERVAL,
+  isTerminalInterval,
+  TERMINAL_TITLE,
+  type TerminalInterval,
+} from "./format";
 import { MarketHeader } from "./market-header";
 import { RoomsChat } from "./rooms-chat";
 import { type PanelTab, SidePanel } from "./side-panel";
 import styles from "./terminal.module.css";
+import { useChartPreferences } from "./use-chart-preferences";
 import { useMarket } from "./use-market";
 
 type Account = { name: string; avatarSrc?: string };
@@ -54,7 +61,18 @@ export function Terminal({
   tools,
 }: Props) {
   const [catalog, setCatalog] = useState(serverCatalog);
-  if (!catalog) return <CatalogUnavailable onLoaded={setCatalog} />;
+  // Loaded by the person's Try again, whose button goes with the page it was on.
+  const [recovered, setRecovered] = useState(false);
+  if (!catalog) {
+    return (
+      <CatalogUnavailable
+        onLoaded={(next) => {
+          setCatalog(next);
+          setRecovered(true);
+        }}
+      />
+    );
+  }
   const first = catalog.instruments[0];
   if (!first) {
     return (
@@ -73,6 +91,7 @@ export function Terminal({
       initialInstrument={catalog.instruments.find((item) => item.id === initialInstrument) ?? first}
       initialInterval={isTerminalInterval(initialInterval) ? initialInterval : DEFAULT_INTERVAL}
       tools={tools}
+      focusChart={recovered}
     />
   );
 }
@@ -83,17 +102,24 @@ function Workspace({
   initialInstrument,
   initialInterval,
   tools,
+  focusChart,
 }: {
   account: Account;
   instruments: readonly Instrument[];
   initialInstrument: Instrument;
   initialInterval: TerminalInterval;
   tools: Props["tools"];
+  /** The plot takes focus as the workspace appears, from a control that went with the page before. */
+  focusChart: boolean;
 }) {
   const [instrument, setInstrument] = useState(initialInstrument);
   const [interval, setInterval] = useState(initialInterval);
-  const chart = useRef<TradingChartHandle>(null);
+  const chart = useRef<ChartHandle>(null);
+  useEffect(() => {
+    if (focusChart && focusFell()) chart.current?.focus();
+  }, [focusChart]);
   const market = useMarket(instrument.id, interval, chart);
+  const preferences = useChartPreferences(instrument.id);
   const label = marketName(instrument);
   const { ticker } = market;
   const currentPrice = useCallback(() => ticker.get()?.last, [ticker]);
@@ -142,16 +168,17 @@ function Workspace({
           onInstrumentChange={changeInstrument}
           interval={interval}
           onIntervalChange={setInterval}
-          ticker={market.ticker}
+          ticker={ticker}
           connection={market.connection}
         />
         <section className={styles.chartPane} aria-label={`${label} chart`}>
-          <TradingChart
+          <Chart
             ref={chart}
             bars={market.bars}
             precision={instrument.price_decimals}
-            label={`${label}, ${interval} candles`}
+            label={`${label}, ${interval}`}
             onReachStart={market.loadOlder}
+            {...preferences}
           />
           {market.status.kind === "loading" && (
             <div className={styles.chartOverlay}>
@@ -160,11 +187,15 @@ function Workspace({
           )}
           {market.status.kind === "error" && (
             <div className={styles.chartOverlay}>
-              <Alert tone="danger" title={market.status.message} className={styles.chartAlert}>
-                <Button type="button" variant="secondary" size="sm" onClick={market.retry}>
-                  Try again
-                </Button>
-              </Alert>
+              <RetryAlert
+                message={market.status.message}
+                onRetry={() => {
+                  // The alert leaves as the chart loads again, so focus goes to the plot.
+                  chart.current?.focus();
+                  market.retry();
+                }}
+                className={styles.chartAlert}
+              />
             </div>
           )}
         </section>
@@ -174,11 +205,32 @@ function Workspace({
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+/** A failure the person can try again, such as market data that did not load. */
+function RetryAlert({
+  message,
+  onRetry,
+  loading,
+  className,
+}: {
+  message: string;
+  onRetry: () => void;
+  loading?: boolean;
+  className?: string;
+}) {
+  return (
+    <Alert tone="danger" title={message} className={className}>
+      <Button type="button" variant="secondary" size="sm" loading={loading} onClick={onRetry}>
+        Try again
+      </Button>
+    </Alert>
+  );
+}
+
+function Shell({ children }: { children: ReactNode }) {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.srOnly}>Trading terminal</h1>
+        <h1 className={styles.srOnly}>{TERMINAL_TITLE}</h1>
       </header>
       <main className={styles.unavailable}>{children}</main>
     </div>
@@ -200,17 +252,7 @@ function CatalogUnavailable({ onLoaded }: { onLoaded: (catalog: InstrumentList) 
   };
   return (
     <Shell>
-      <Alert tone="danger" title={state.message}>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          loading={state.loading}
-          onClick={() => void retry()}
-        >
-          Try again
-        </Button>
-      </Alert>
+      <RetryAlert message={state.message} loading={state.loading} onRetry={() => void retry()} />
     </Shell>
   );
 }

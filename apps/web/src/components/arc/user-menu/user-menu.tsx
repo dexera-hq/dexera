@@ -2,15 +2,7 @@
 
 import type { PanInfo, Transition, Variants } from "motion/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type {
-  CSSProperties,
-  FocusEvent,
-  KeyboardEvent,
-  MouseEvent,
-  PointerEvent,
-  ReactNode,
-  Ref,
-} from "react";
+import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode, Ref } from "react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 // Dexera: Hugeicons replace lucide-react (see UI-SOURCES.md).
@@ -285,7 +277,7 @@ function Segmented<T extends string>({
         className={styles.segments}
         role="group"
         aria-label={label}
-        style={{ "--index": index, "--count": options.length } as CSSProperties}
+        style={{ "--index": index, "--count": options.length }}
       >
         <span className={styles.thumb} aria-hidden="true" />
         {options.map((option) => (

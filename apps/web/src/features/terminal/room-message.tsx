@@ -9,16 +9,8 @@ import {
   SmilePlusIcon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
-import {
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/arc/avatar/avatar";
-import { Button } from "@/components/arc/button/button";
 import {
   FloatingButtonGroup,
   type FloatingButtonGroupItem,
@@ -28,10 +20,20 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/arc/popover
 import { Icon } from "@/components/icon/icon";
 import { DeleteButton } from "@/components/rare/delete-button/delete-button";
 import { avatarSrc } from "@/lib/account";
+import { focusOnClose } from "@/lib/focus";
 import { formatTime } from "@/lib/time";
 import { failureMessage } from "@/lib/web-client";
-import { messageError, REACTION_EMOJI, REACTION_NAMES } from "./rooms";
+import {
+  MESSAGE_SELECTOR,
+  messageElementId,
+  messageError,
+  REACTION_EMOJI,
+  REACTION_NAMES,
+} from "./rooms";
 import styles from "./rooms.module.css";
+
+/** The toolbar button that opens the reaction picker, and the picker's own name. */
+const ADD_REACTION = "Add reaction";
 
 /** What a message can ask of the conversation around it. */
 export type MessageActions = {
@@ -90,11 +92,14 @@ export function MessageView({
   );
   const id = message.id;
 
+  // The pointer moves the toolbar between messages, unless the keyboard holds one.
+  const pointerLeads = (event: PointerEvent) =>
+    event.pointerType !== "touch" && !keyboardInMessage();
   const onPointerEnter = (event: PointerEvent) => {
-    if (event.pointerType !== "touch") actions.activate(id);
+    if (pointerLeads(event)) actions.activate(id);
   };
   const onPointerLeave = (event: PointerEvent) => {
-    if (event.pointerType !== "touch" && !picking) actions.activate(null);
+    if (pointerLeads(event)) actions.activate(null);
   };
   // Touch has no hover: a tap shows the toolbar.
   const onPointerUp = (event: PointerEvent) => {
@@ -116,12 +121,9 @@ export function MessageView({
 
   return (
     <li
-      id={`message-${id}`}
-      className={[styles.message, first && styles.first, message.reply && styles.replying]
-        .filter(Boolean)
-        .join(" ")}
+      id={messageElementId(id)}
+      className={[styles.message, first && styles.first].filter(Boolean).join(" ")}
       data-active={active || undefined}
-      data-mine={author.mine || undefined}
       tabIndex={focusable ? 0 : -1}
       onPointerEnter={onPointerEnter}
       onPointerMove={onPointerEnter}
@@ -131,7 +133,7 @@ export function MessageView({
       onBlur={(event) => {
         // Focus leaving for the composer, say, keeps the toolbar while the pointer is still here.
         const { currentTarget, relatedTarget } = event;
-        if (picking || currentTarget.contains(relatedTarget) || currentTarget.matches(":hover")) {
+        if (currentTarget.contains(relatedTarget) || currentTarget.matches(":hover")) {
           return;
         }
         actions.activate(null);
@@ -141,12 +143,7 @@ export function MessageView({
       {message.reply && <ReplyPreview reply={message.reply} onJump={actions.jump} />}
       {first ? (
         <>
-          <Avatar
-            name={author.name}
-            size="md"
-            className={styles.avatar}
-            {...avatarSrc(author.avatar)}
-          />
+          <Avatar name={author.name} className={styles.avatar} {...avatarSrc(author.avatar)} />
           <p className={styles.meta}>
             <span className={styles.author}>{author.name}</span>
             {author.mine && <span className={styles.srOnly}> (you)</span>}
@@ -204,7 +201,13 @@ export function MessageView({
                 aria-label={`${REACTION_NAMES[item.reaction]}, ${item.count} ${
                   item.count === 1 ? "reaction" : "reactions"
                 }${item.mine ? ", including yours" : ""}`}
-                onClick={() => actions.react(message, item.reaction, !item.mine)}
+                onClick={(event) => {
+                  // Taking back the only one removes the chip: focus goes to its message.
+                  if (item.mine && item.count === 1) {
+                    event.currentTarget.closest<HTMLElement>(MESSAGE_SELECTOR)?.focus();
+                  }
+                  actions.react(message, item.reaction, !item.mine);
+                }}
               >
                 <span aria-hidden>{REACTION_EMOJI[item.reaction]}</span>
                 <span aria-hidden className={styles.reactionCount}>
@@ -220,6 +223,14 @@ export function MessageView({
       )}
     </li>
   );
+}
+
+/** Whether keyboard focus is in a message (on it, or in its toolbar). */
+function keyboardInMessage() {
+  const focused = document.activeElement;
+  return focused instanceof HTMLElement && focused.matches(":focus-visible")
+    ? focused.closest(MESSAGE_SELECTOR) !== null
+    : false;
 }
 
 /** Plain text, with `@username` mentions set apart. Never rendered as HTML. */
@@ -302,17 +313,15 @@ function MessageToolbar({
   const items: FloatingButtonGroupItem[] = [
     {
       id: "react",
-      label: "Add reaction",
+      label: ADD_REACTION,
       icon: <Icon icon={SmilePlusIcon} />,
-      iconOnly: true,
-      pressed: picking,
+      expanded: picking,
       onSelect: () => actions.pick(picking ? null : message.id),
     },
     {
       id: "reply",
       label: "Reply",
       icon: <Icon icon={ArrowTurnBackwardIcon} />,
-      iconOnly: true,
       onSelect: () => actions.reply(message),
     },
     mine
@@ -320,22 +329,18 @@ function MessageToolbar({
           id: "edit",
           label: "Edit",
           icon: <Icon icon={PencilEdit02Icon} />,
-          iconOnly: true,
           onSelect: () => actions.edit(message),
         }
       : {
           id: "mention",
           label: `Mention ${message.author.name}`,
           icon: <Icon icon={AtIcon} />,
-          iconOnly: true,
           onSelect: () => actions.mention(message),
         },
     {
       id: "copy",
       label: copied ? "Copied" : "Copy text",
-      reserveLabels: ["Copy text", "Copied"],
       icon: <Icon icon={copied ? Tick02Icon : Copy01Icon} />,
-      iconOnly: true,
       onSelect: copy,
     },
   ];
@@ -354,13 +359,13 @@ function MessageToolbar({
             variant="floating"
             size="sm"
             items={items}
+            iconOnly
           />
           {mine && (
             // Deleting asks in place: the bin opens a confirm and a cancel beside it.
             <DeleteButton
               size="md"
               variant="floating"
-              label="Delete"
               confirmLabel="Delete for everyone"
               onConfirm={() => actions.remove(message)}
             />
@@ -371,12 +376,12 @@ function MessageToolbar({
         side="top"
         align="end"
         className={styles.picker}
-        aria-label="Add reaction"
-        onCloseAutoFocus={(event) => {
-          // Back to the toolbar, which the message keeps while it has focus.
-          event.preventDefault();
-          tray.current?.querySelector<HTMLElement>("button")?.focus();
-        }}
+        aria-label={ADD_REACTION}
+        // Back to the toolbar, which the message keeps while it has focus, unless an action in it
+        // (Reply, Edit) has sent focus on.
+        onCloseAutoFocus={(event) =>
+          focusOnClose(event, tray.current?.querySelector<HTMLElement>("button"))
+        }
       >
         <ReactionPicker
           message={message}
@@ -398,26 +403,31 @@ function ReactionPicker({
   message: RoomMessage;
   onPick: (reaction: Reaction, on: boolean) => void;
 }) {
+  // What the person had reacted with as the picker opened: a pick closes it, so the row keeps the
+  // state it was picked from while it fades out. Each opening mounts it afresh.
+  const [mine] = useState(
+    () => new Set(message.reactions.filter((item) => item.mine).map((item) => item.reaction)),
+  );
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
     event.preventDefault();
     const buttons = [...event.currentTarget.querySelectorAll("button")];
-    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const at = buttons.findIndex((button) => button === document.activeElement);
     buttons[(at + step + buttons.length) % buttons.length]?.focus();
   };
   return (
     <div className={styles.pickerRow} role="group" aria-label="Reactions" onKeyDown={onKeyDown}>
       {REACTIONS.map((reaction) => {
-        const mine = message.reactions.some((item) => item.reaction === reaction && item.mine);
+        const on = mine.has(reaction);
         return (
           <button
             key={reaction}
             type="button"
             className={styles.emoji}
             aria-label={REACTION_NAMES[reaction]}
-            aria-pressed={mine}
-            onClick={() => onPick(reaction, !mine)}
+            aria-pressed={on}
+            onClick={() => onPick(reaction, !on)}
           >
             <span aria-hidden>{REACTION_EMOJI[reaction]}</span>
           </button>

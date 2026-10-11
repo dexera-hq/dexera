@@ -15,7 +15,6 @@ import {
   type Variants,
 } from "motion/react";
 import {
-  type CSSProperties,
   type ReactNode,
   useEffect,
   useId,
@@ -554,7 +553,7 @@ export function NotificationCenter({
                     ]
                       .filter(Boolean)
                       .join(" ")}
-                    style={{ "--index": Math.min(index, 7) } as CSSProperties}
+                    style={{ "--index": Math.min(index, 7) }}
                   >
                     <div className={styles.itemMain}>
                       <NotificationVisual item={item} />
