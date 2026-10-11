@@ -1,8 +1,10 @@
 "use client";
 
 import type { Route } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import {
   LoginCentered,
   type LoginVerifyResult,
@@ -14,12 +16,13 @@ import { register, requestCode, signInWithPassword, signOut, verifyCode } from "
 import styles from "./sign-in.module.css";
 
 /**
- * Sign in with a username or email and a password, or with an emailed code; sign up with an
- * email, a username and a password, confirmed by a code. With `next` (a dashboard path), a
- * successful sign in goes there. Passkeys and single sign-on stay hidden until implemented.
+ * Arc's method chooser opens both modes. Email and password states use the existing API;
+ * passkey sign-up is an isolated UI preview, while passkey sign-in and SSO are unavailable. With `next`
+ * (a dashboard path), successful authentication goes there.
  */
 export function SignIn({ account, next }: { account: string | null; next: Route | null }) {
   const router = useRouter();
+  const [backgroundAvailable, setBackgroundAvailable] = useState(true);
   const continueTo = (result: LoginVerifyResult) => {
     if (result.ok && next) router.replace(next);
     return result;
@@ -27,10 +30,28 @@ export function SignIn({ account, next }: { account: string | null; next: Route 
   return (
     <LoginCentered
       fullScreen
+      className={styles.page}
+      background={
+        <div className={styles.background}>
+          {backgroundAvailable && (
+            <Image
+              src="/media/auth-mountains.webp"
+              alt=""
+              fill
+              sizes="100vw"
+              preload
+              unoptimized
+              className={styles.photograph}
+              onError={() => setBackgroundAvailable(false)}
+            />
+          )}
+        </div>
+      }
       productName={SITE.name}
       brand={<Wordmark href={ROUTES.home} />}
-      passkey={false}
-      providers={[]}
+      passkey
+      passkeySignupPreview
+      providers={["Google", "Apple", "GitHub"]}
       {...(account ? { initialAccount: account } : {})}
       onRequestCode={requestCode}
       onVerifyCode={async (email, code) => continueTo(await verifyCode(email, code))}

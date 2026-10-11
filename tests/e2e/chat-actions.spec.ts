@@ -226,16 +226,18 @@ test("people react, reply, mention, edit and delete from a message's toolbar and
   await other.close();
 });
 
-test("simulated people chat in the public rooms around the clock", async ({ page, baseURL }) => {
-  test.setTimeout(150_000);
-  await signUp(page.request, baseURL, "visitor");
+test("simulated people populate public rooms and answer mentions live", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const visitor = await signUp(page.request, baseURL, "visitor");
   const panel = await openChat(page);
   await enterRoom(page, panel, "Lobby");
   const messages = panel.getByRole("list").first().getByRole("listitem");
   // The last hour plays as the room opens: a page of messages from several people.
   await expect(messages.first()).toBeVisible();
   expect(await messages.count()).toBeGreaterThanOrEqual(20);
-  const before = await messages.count();
   // With a message's reaction picker open, the pointer crossing other messages on its way to
   // the picker leaves the toolbar where it is.
   const ids = await panel
@@ -270,8 +272,16 @@ test("simulated people chat in the public rooms around the clock", async ({ page
   await box.press("Escape");
   await expect(people).toHaveCount(0);
   await expect(box).toHaveValue("@");
-  await box.fill("");
-  // People are typing, and new lines arrive, while the room is open.
-  await expect(panel.getByText(/is typing|are typing/)).toBeVisible({ timeout: 120_000 });
-  await expect.poll(() => messages.count(), { timeout: 60_000 }).toBeGreaterThan(before);
+  // Scenes may be quiet for several minutes. Mentioning a seeded person guarantees a
+  // response, so live typing and delivery do not depend on the wall-clock scene.
+  const greeting = `@mira_k hello from ${visitor.username}`;
+  await box.fill(greeting);
+  await box.press("Enter");
+  await expect(panel.getByText(/is typing|are typing/)).toBeVisible({ timeout: 30_000 });
+  // Assert the reply to this visitor, rather than counting our own post or unrelated lines.
+  await expect(
+    panel.getByRole("button", {
+      name: new RegExp(`^Replying to @${visitor.username}.*${greeting}$`),
+    }),
+  ).toBeVisible({ timeout: 30_000 });
 });

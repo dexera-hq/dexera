@@ -1,3 +1,29 @@
+/* Arc's auth card geometry is scoped to this page; the workspace keeps its compact corners. */
+.page {
+  --radius-surface: 34px;
+  --radius-panel: 26px;
+  --radius-control: 18px;
+}
+
+.background {
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+}
+
+.photograph {
+  object-fit: cover;
+  object-position: center;
+}
+
+/* A neutral veil keeps page chrome legible in either theme without altering the photo. */
+.background::after {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--background) 42%, transparent);
+  content: "";
+}
+
 /* The primary next step on the signed-in card; a link because it navigates. */
 .continue {
   display: inline-flex;

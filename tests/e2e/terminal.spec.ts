@@ -20,8 +20,9 @@ test("the dashboard requires sign in and returns to the page afterwards", async 
   await page.goto("/dashboard/terminal?instrument=ETH-PERP&interval=4h");
   await expect(page).toHaveURL(/\/login\?next=%2Fdashboard/);
   await hydrated(page);
+  await page.getByRole("button", { name: "Use your password instead" }).click();
   await page.getByRole("textbox", { name: "Username or email" }).fill(account.username);
-  await page.getByLabel("Password").fill(account.password);
+  await page.getByLabel("Password", { exact: true }).fill(account.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/terminal/);
   await expect(page.getByRole("status").getByText("Live prices")).toBeVisible();

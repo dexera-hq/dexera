@@ -96,7 +96,7 @@
 .switchButton {
   position: relative;
   display: inline-grid;
-  min-height: var(--control-height-sm);
+  min-height: var(--control-height-md);
   align-items: center;
   justify-items: center;
   border: 0;
@@ -108,10 +108,13 @@
   font-weight: 500;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 4px;
+  transition: text-decoration-color var(--duration-fast) var(--ease-standard);
 }
 .switchButton:active {
-  background: var(--surface-muted);
+  text-decoration-color: currentColor;
 }
 
 .stage {
@@ -127,7 +130,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--surface);
-  box-shadow: var(--shadow-resting);
+  container: auth-card / inline-size;
 }
 /* Clips the leaving step while the height glides; steps carry their own padding. */
 .viewport {
@@ -147,7 +150,7 @@
   gap: var(--space-2);
   margin-bottom: var(--space-6);
 }
-.heading h2 {
+.heading h1 {
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-3xl);
@@ -222,7 +225,7 @@
 .textButton {
   position: relative;
   display: inline-flex;
-  min-height: var(--control-height-sm);
+  min-height: var(--control-height-md);
   align-items: center;
   justify-self: center;
   gap: var(--space-2);
@@ -254,7 +257,8 @@
 .inlineButton {
   border: 0;
   border-radius: 4px;
-  padding: 0;
+  min-height: var(--control-height-md);
+  padding: 0 var(--space-1);
   background: none;
   color: var(--foreground);
   font: inherit;
@@ -320,18 +324,6 @@
   font-size: var(--text-xs);
   line-height: var(--leading-body);
 }
-.status {
-  position: relative;
-  display: block;
-  min-width: 0;
-  flex: 1;
-}
-.status > span {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .legal {
   display: flex;
   flex: none;
@@ -363,7 +355,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .switchButton:hover {
-    background: var(--surface-muted);
+    text-decoration-color: currentColor;
   }
   .textButton:not([aria-disabled="true"]):hover {
     color: var(--foreground);
@@ -395,12 +387,12 @@
 }
 @container login-centered (max-width: 400px) {
   .stage {
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-4);
   }
   .step {
     padding-inline: var(--space-5);
   }
-  .heading h2 {
+  .heading h1 {
     font-size: var(--text-2xl);
   }
   .sso .ssoButton {
@@ -434,4 +426,61 @@ a.mark {
   color: inherit;
   text-decoration: none;
   border-radius: var(--radius-control);
+}
+
+/* Dexera: the feature supplies an original photo. Solid surface is the no-blur fallback. */
+.photoBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.photographic .card {
+  border-color: color-mix(in srgb, var(--foreground) 18%, var(--border));
+}
+.photographic .bar a {
+  min-height: var(--control-height-md);
+}
+.card[data-signup] {
+  width: min(100%, 432px);
+}
+.methodError {
+  margin: var(--space-4) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+.signupBack {
+  display: flex;
+  width: fit-content;
+  margin: 0 auto var(--space-6);
+}
+.previewNote {
+  margin: var(--space-5) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  text-align: center;
+  text-wrap: pretty;
+}
+.previewDetails dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.previewResend {
+  font-variant-numeric: tabular-nums;
+}
+@supports (backdrop-filter: blur(1px)) {
+  .photographic .card {
+    background: color-mix(in srgb, var(--surface) 84%, transparent);
+    backdrop-filter: blur(24px);
+  }
+}
+@container auth-card (max-width: 380px) {
+  .step {
+    padding: var(--space-6) var(--space-5);
+  }
+  .heading h1 {
+    font-size: var(--text-2xl);
+  }
 }

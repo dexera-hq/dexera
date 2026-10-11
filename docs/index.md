@@ -41,6 +41,9 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 - [Active: Dexera's own chart](plans/active/own-chart.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
+- [Completed authentication page redesign](plans/completed/auth-page-redesign.md)
+- [Completed authentication method chooser](plans/completed/auth-method-chooser.md)
+- [Completed passkey sign-up preview](plans/completed/passkey-signup-preview.md)
 - [Technical debt](plans/tech-debt.md)
 
 The repository records implementation decisions and evidence; Notion remains the product
