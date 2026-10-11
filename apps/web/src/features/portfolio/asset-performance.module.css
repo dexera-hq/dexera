@@ -56,7 +56,6 @@
 }
 .meta,
 .legend,
-.dates,
 .assetFooter {
   color: var(--text-muted);
   font-size: var(--text-xs);
@@ -74,7 +73,7 @@
   border-top: 1.5px solid var(--foreground);
 }
 .dashed {
-  border-top: 1.5px dashed var(--text-muted);
+  border-top: 1.5px dashed var(--portfolio-reference);
   margin-left: var(--space-2);
 }
 .charts {
@@ -106,6 +105,8 @@
   border-right: 0;
 }
 .assetContent[data-dimmed="true"] {
+  --portfolio-gain: color-mix(in oklab, var(--success) 35%, var(--foreground));
+  --portfolio-loss: color-mix(in oklab, var(--danger) 35%, var(--foreground));
   --text-muted: var(--foreground);
   --text-secondary: var(--foreground);
 }
@@ -141,77 +142,6 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-small);
   padding-inline: var(--space-1);
-}
-.plot {
-  position: relative;
-  display: flex;
-  height: 104px;
-}
-.plot svg {
-  display: block;
-  width: calc(100% - 42px);
-  height: 100%;
-  overflow: hidden;
-  touch-action: pan-y;
-  cursor: crosshair;
-}
-.line,
-.ghostLine,
-.baseline,
-.crosshair {
-  fill: none;
-  vector-effect: non-scaling-stroke;
-}
-.line {
-  stroke: var(--foreground);
-  stroke-width: 1.5;
-}
-.ghostLine {
-  stroke: var(--text-muted);
-  stroke-width: 1;
-  stroke-dasharray: 3 4;
-  opacity: 0.45;
-}
-.area {
-  fill: var(--foreground);
-  fill-opacity: 0.035;
-}
-.baseline {
-  stroke: var(--border);
-  stroke-width: 1;
-}
-.crosshair {
-  stroke: var(--text-muted);
-  stroke-width: 1;
-  stroke-dasharray: 2 3;
-}
-.dot {
-  fill: var(--foreground);
-  stroke: var(--surface);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-}
-.axis {
-  position: relative;
-  overflow: hidden;
-  width: 42px;
-  flex-shrink: 0;
-  font-size: 10px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.axis span {
-  position: absolute;
-  left: 6px;
-  transform: translateY(-50%);
-  white-space: nowrap;
-}
-.dates {
-  display: flex;
-  justify-content: space-between;
-  padding-right: 42px;
-  margin-top: var(--space-2);
-  font-size: 10px;
 }
 .assetFooter {
   gap: var(--space-1);
@@ -266,21 +196,8 @@
     align-items: flex-start;
     gap: var(--space-1);
   }
-  .plot {
-    height: 92px;
-  }
 }
 @container assets (max-width: 399px) {
-  .controls > [role="group"] {
-    flex: 1 1 100%;
-  }
-  .controls > [role="group"] > div {
-    flex: 1;
-  }
-  .controls button {
-    flex-grow: 1;
-    padding-inline: var(--space-2);
-  }
   .asset {
     padding-inline: var(--space-2);
   }
@@ -290,22 +207,6 @@
   .assetFooter {
     align-items: flex-start;
     flex-direction: column;
-  }
-  .plot {
-    height: 76px;
-  }
-  .plot svg {
-    width: calc(100% - 32px);
-  }
-  .axis {
-    width: 32px;
-    font-size: 9px;
-  }
-  .axis span {
-    left: 3px;
-  }
-  .dates {
-    padding-right: 32px;
   }
   .trend .meta {
     flex-basis: 100%;
@@ -317,7 +218,6 @@
   }
 }
 @media (pointer: coarse) {
-  .controls button,
   .heading button,
   .trades,
   .choices label {

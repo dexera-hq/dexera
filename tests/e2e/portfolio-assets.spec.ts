@@ -6,6 +6,58 @@ const fixture = JSON.parse(
 );
 const source = "**/demo/portfolio-v1.json";
 
+test("asset hover emphasizes one chart and restores flat-trend dimming without sticky touch", async ({
+  page,
+  baseURL,
+  isMobile,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signUp(page.request, baseURL, "phover");
+  await page.goto("/dashboard/portfolio");
+  const panel = page.getByRole("region", { name: "Realized P&L by asset", exact: true });
+  const cards = panel.getByRole("listitem");
+  const active = panel.locator('[data-asset][data-flat="true"]').first();
+  const other = panel.locator('[data-asset][data-flat="false"]').first();
+  const content = active.locator("div").first();
+  const otherContent = other.locator("div").first();
+  await expect(cards).toHaveCount(8);
+  await panel.scrollIntoViewIfNeeded();
+  await expect(content).toHaveCSS("opacity", "0.28");
+  await expect(otherContent).toHaveCSS("opacity", "1");
+  const chart = active.locator("figure svg");
+  if (isMobile) {
+    await chart.tap({ position: { x: 1, y: 20 } });
+    await expect(content).toHaveCSS("opacity", "0.28");
+    await expect(otherContent).toHaveCSS("opacity", "1");
+  } else {
+    await chart.hover({ position: { x: 1, y: 20 } });
+    await expect(content).toHaveCSS("opacity", "1");
+    await expect(otherContent).toHaveCSS("opacity", "0.28");
+    await expect(other.getByRole("button")).toHaveCSS("opacity", "1");
+    await testInfo.attach("asset-multiples-hover-dark", {
+      body: await panel.screenshot(),
+      contentType: "image/png",
+    });
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+    await testInfo.attach("asset-multiples-hover-light", {
+      body: await panel.screenshot(),
+      contentType: "image/png",
+    });
+    await other.locator("figure svg").hover();
+    await expect(otherContent).toHaveCSS("opacity", "1");
+    await expect(content).toHaveCSS("opacity", "0.28");
+    await panel.getByRole("heading", { level: 2 }).hover();
+    await expect(content).toHaveCSS("opacity", "0.28");
+    await expect(otherContent).toHaveCSS("opacity", "1");
+    await panel.getByRole("switch", { name: "Dim flat trends" }).uncheck();
+    await chart.hover();
+    await expect(otherContent).toHaveCSS("opacity", "0.28");
+    await panel.getByRole("heading", { level: 2 }).hover();
+    await expect(content).toHaveCSS("opacity", "1");
+    await expect(otherContent).toHaveCSS("opacity", "1");
+  }
+});
+
 test("asset small multiples synchronize mouse, touch and keyboard with animated scales and ordering", async ({
   page,
   baseURL,
@@ -34,15 +86,16 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
   await expect(panel.getByRole("status")).toContainText("Total");
   await page.keyboard.press("End");
   const end = await slider.getAttribute("aria-valuetext");
-  const svg = cards.first().locator("svg[viewBox='0 0 240 104']");
-  if (isMobile) await svg.tap({ position: { x: 2, y: 20 } });
-  else await svg.hover({ position: { x: 2, y: 20 } });
+  const svg = cards.first().locator("figure svg");
+  if (isMobile) await svg.tap({ position: { x: 1, y: 20 } });
+  else await svg.hover({ position: { x: 1, y: 20 } });
   await expect(slider).toHaveAttribute("aria-valuenow", "0");
-  const circles = panel.locator("ellipse");
+  const circles = panel.locator("figure circle");
+  await expect(circles).toHaveCount(16);
   await expect
     .poll(() =>
       circles.evaluateAll((nodes) =>
-        nodes.every((node) => Math.abs(Number(node.getAttribute("cx")) - 4) < 0.1),
+        nodes.every((node) => Math.abs(Number(node.getAttribute("cx"))) < 0.1),
       ),
     )
     .toBe(true);
@@ -51,12 +104,12 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
     const touch = await page.context().newCDPSession(page);
     await touch.send("Input.dispatchTouchEvent", {
       type: "touchStart",
-      touchPoints: [{ x: box.x + 2, y: box.y + 20 }],
+      touchPoints: [{ x: box.x + 1, y: box.y + 20 }],
     });
     for (let step = 1; step <= 6; step++)
       await touch.send("Input.dispatchTouchEvent", {
         type: "touchMove",
-        touchPoints: [{ x: box.x + 2 + ((box.width - 4) * step) / 6, y: box.y + 20 }],
+        touchPoints: [{ x: box.x + 1 + ((box.width - 2) * step) / 6, y: box.y + 20 }],
       });
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await expect(slider).toHaveAttribute("aria-valuenow", "30");
@@ -73,7 +126,7 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollBefore);
     await touch.detach();
-    await expect(svg).toHaveCSS("touch-action", "pan-y");
+    await expect(svg.locator("..")).toHaveCSS("touch-action", "pan-y");
   }
   if (!isMobile) {
     await panel.getByRole("heading", { level: 2 }).hover();
@@ -85,7 +138,12 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
   const assetPath = cards
     .filter({ has: page.getByRole("heading", { name: "SOL", exact: true }) })
     .locator('path[data-series="asset"]');
+  await expect(assetPath).toHaveAttribute("d", /^M[^HV]+H.+V/);
   const before = await assetPath.getAttribute("d");
+  const contextPath = cards
+    .filter({ has: page.getByRole("heading", { name: "SOL", exact: true }) })
+    .locator('path[data-series="portfolio"]');
+  const contextBefore = await contextPath.getAttribute("d");
   await panel.getByRole("button", { name: "Shared scale", exact: true }).click();
   const paths = await assetPath.evaluate(async (path) => {
     const frames: string[] = [];
@@ -96,6 +154,7 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
     return frames;
   });
   expect(paths.at(-1)).not.toBe(before);
+  await expect(contextPath).toHaveAttribute("d", contextBefore!);
   if (isMobile) expect(new Set(paths.slice(4)).size).toBe(1);
   else expect(new Set(paths).size).toBeGreaterThan(2);
   await panel
@@ -135,6 +194,19 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1100 });
     await expect.poll(() => fitsViewport(page)).toBe(true);
+    await expect
+      .poll(() =>
+        panel.locator("figure").evaluateAll((charts) =>
+          charts.every((chart) => {
+            const bounds = chart.getBoundingClientRect();
+            return [...chart.querySelectorAll("span")].every((label) => {
+              const r = label.getBoundingClientRect();
+              return r.width === 0 || (r.left >= bounds.left - 1 && r.right <= bounds.right + 1);
+            });
+          }),
+        ),
+      )
+      .toBe(true);
     await expect
       .poll(() =>
         panel.evaluate((node) => {
@@ -243,9 +315,7 @@ test("asset selection enforces eight, preserves selection across periods and han
   await expect(cards.getByText("Flat", { exact: true })).toHaveCount(8);
   await expect(panel.getByRole("button", { name: /^View .* trades$/ }).first()).toBeDisabled();
   const content = cards.first().locator("div").first();
-  await expect
-    .poll(async () => Number(await content.evaluate((node) => getComputedStyle(node).opacity)))
-    .toBeLessThan(1);
+  await expect(content).toHaveCSS("opacity", "0.28");
   await panel.getByRole("switch", { name: "Dim flat trends" }).uncheck();
   await expect(content).toHaveCSS("opacity", "1");
   await panel.getByRole("button", { name: "Choose assets, 8 of 8" }).click();

@@ -10,7 +10,8 @@ import SegmentedControl from "@/components/arc/segmented-control/segmented-contr
 import { Skeleton } from "@/components/arc/skeleton/skeleton";
 import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
 import { AssetPerformance } from "./asset-performance";
-import { MetricOverview } from "./metric-overview";
+import { pnlTone } from "./colors";
+import { EquityChange } from "./equity-change";
 import {
   type DemoPortfolio,
   type DemoTrade,
@@ -29,10 +30,10 @@ import {
 } from "./model";
 import { previousPerformance } from "./performance";
 import { PerformanceChart } from "./performance-chart";
-import { PnlBreakdown } from "./pnl-breakdown";
 import styles from "./portfolio.module.css";
 import { loadPortfolioDemo } from "./source";
 import { Exposure, TradeStatistics } from "./trade-analytics";
+import controls from "./view-controls.module.css";
 
 const PERIODS = [
   { value: "7d", label: "7 days" },
@@ -112,11 +113,7 @@ function PortfolioLoading() {
   return (
     <section aria-label="Loading portfolio" aria-busy="true" className={styles.loading}>
       <p role="status">Loading portfolio…</p>
-      <div className={styles.metrics}>
-        {[0, 1, 2].map((key) => (
-          <Skeleton key={key} lines={3} label="Loading portfolio metric" />
-        ))}
-      </div>
+      <Skeleton lines={1} label="Loading portfolio period" />
       <Skeleton lines={8} label="Loading performance chart" />
       <Skeleton lines={5} label="Loading positions and trades" />
     </section>
@@ -145,11 +142,9 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
   return (
     <>
       <div className={styles.periodRow}>
-        <div>
-          <h2>Overview</h2>
-          <p>{range} · USD</p>
-        </div>
+        <p>{range} · USD</p>
         <SegmentedControl
+          className={controls.segmented}
           options={PERIODS}
           value={period}
           onValueChange={(value) => setPeriod(value as Period)}
@@ -159,12 +154,12 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
       <p role="status" className={styles.srOnly}>
         {range}. {view.closed.length} closed trades. Portfolio loaded.
       </p>
-      <MetricOverview view={view} />
       <div className={styles.performance}>
         <PerformanceChart view={view} previous={previous} />
         <TradeStatistics view={view} />
       </div>
-      <PnlBreakdown
+      <EquityChange
+        data={data}
         view={view}
         onOpenTrade={(trade, element) => {
           trigger.current = element;
@@ -198,12 +193,18 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
               {
                 key: "unrealizedCents",
                 label: "Unrealized P&L",
-                render: (_, row) => signedMoney(row.unrealizedCents),
+                render: (_, row) => (
+                  <span data-pnl={pnlTone(row.unrealizedCents)}>
+                    {signedMoney(row.unrealizedCents)}
+                  </span>
+                ),
               },
               {
                 key: "side",
                 label: "Side",
-                render: (_, row) => (row.side === "long" ? "Long" : "Short"),
+                render: (_, row) => (
+                  <span data-side={row.side}>{row.side === "long" ? "Long" : "Short"}</span>
+                ),
               },
               {
                 key: "quantityMicros",
@@ -259,12 +260,14 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
             />
           </div>
           <SegmentedControl
+            className={controls.segmented}
             label="Trade side"
             options={SIDES}
             value={side}
             onValueChange={(value) => setSide(value as "all" | Side)}
           />
           <SegmentedControl
+            className={controls.segmented}
             label="Trade result"
             options={OUTCOMES}
             value={outcome}
@@ -314,7 +317,9 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
               {
                 key: "result",
                 label: "Net result",
-                render: (_, row) => <span>{signedMoney(row.result)}</span>,
+                render: (_, row) => (
+                  <span data-pnl={pnlTone(row.result)}>{signedMoney(row.result)}</span>
+                ),
               },
               {
                 key: "closedDate",
@@ -329,7 +334,9 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
               {
                 key: "side",
                 label: "Side",
-                render: (_, row) => (row.side === "long" ? "Long" : "Short"),
+                render: (_, row) => (
+                  <span data-side={row.side}>{row.side === "long" ? "Long" : "Short"}</span>
+                ),
               },
               {
                 key: "quantityMicros",
@@ -416,12 +423,14 @@ function TradeDetail({ trade }: { trade: DemoTrade }) {
     <div className={styles.detail}>
       <div>
         <h3>Net result</h3>
-        <p className={styles.detailResult}>{signedMoney(netPnl(trade))}</p>
+        <p className={styles.detailResult} data-pnl={pnlTone(netPnl(trade))}>
+          {signedMoney(netPnl(trade))}
+        </p>
       </div>
       <dl className={styles.detailList}>
         <div>
           <dt>Side</dt>
-          <dd>{trade.side === "long" ? "Long" : "Short"}</dd>
+          <dd data-side={trade.side}>{trade.side === "long" ? "Long" : "Short"}</dd>
         </div>
         <div>
           <dt>Size</dt>
@@ -447,23 +456,25 @@ function TradeDetail({ trade }: { trade: DemoTrade }) {
         </div>
         <div>
           <dt>Gross P&L</dt>
-          <dd>{signedMoney(grossPnl(trade, trade.exit.priceCents))}</dd>
+          <dd data-pnl={pnlTone(grossPnl(trade, trade.exit.priceCents))}>
+            {signedMoney(grossPnl(trade, trade.exit.priceCents))}
+          </dd>
         </div>
         <div>
           <dt>Entry fee</dt>
-          <dd>{money(trade.entryFeeCents)}</dd>
+          <dd data-tone={trade.entryFeeCents ? "cost" : undefined}>{money(trade.entryFeeCents)}</dd>
         </div>
         <div>
           <dt>Exit fee</dt>
-          <dd>{money(trade.exit.feeCents)}</dd>
+          <dd data-tone={trade.exit.feeCents ? "cost" : undefined}>{money(trade.exit.feeCents)}</dd>
         </div>
         <div>
           <dt>Total fees</dt>
-          <dd>{money(tradeFees(trade))}</dd>
+          <dd data-tone={tradeFees(trade) ? "cost" : undefined}>{money(tradeFees(trade))}</dd>
         </div>
         <div>
           <dt>Net result</dt>
-          <dd>{signedMoney(netPnl(trade))}</dd>
+          <dd data-pnl={pnlTone(netPnl(trade))}>{signedMoney(netPnl(trade))}</dd>
         </div>
       </dl>
       {trade.note && (

@@ -1,9 +1,9 @@
-/* Dexera: configurable token size and token-based alpha mask. */
+/* Dexera: configurable semantic color/size and token-based alpha mask. */
 .counter {
   position: relative;
   display: inline-flex;
   flex-direction: column;
-  color: var(--foreground);
+  color: var(--counter-color, var(--foreground));
   font-family: var(--font-display);
   font-size: var(--counter-text-size, var(--text-3xl));
   font-weight: 500;

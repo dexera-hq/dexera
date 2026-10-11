@@ -44,7 +44,7 @@ to it. See ADRs [0006](../decisions/0006-mock-providers.md) and
 orders and wallets are still not implemented.
 
 The owner's request on 2026-10-08 adds: hosting on Cloudflare with automatic deployment from
-`main`; Arc as the main UI library with a black and white theme and free Hugeicons; a waitlist
+`main`; Arc as the main UI library with neutral surfaces, meaningful data colors and free Hugeicons; a waitlist
 landing page that does not store sign-ups yet; and email code sign in and sign up sent through
 Resend from `send.usedexera.com`. See ADRs [0003](../decisions/0003-cloudflare-hosting.md),
 [0004](../decisions/0004-ui-library.md) and [0005](../decisions/0005-email-code-auth.md).

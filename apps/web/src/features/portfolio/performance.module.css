@@ -112,7 +112,7 @@
   border-top: 2px solid var(--foreground);
 }
 .legend .previous {
-  border-color: var(--text-muted);
+  border-color: var(--portfolio-reference);
   border-top-style: dashed;
 }
 @media (hover: hover) and (pointer: fine) {

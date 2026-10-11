@@ -6,20 +6,41 @@ const fixture = JSON.parse(
 );
 const source = "**/demo/portfolio-v1.json";
 
-test("portfolio keeps KPIs static and combines performance metrics with trade analytics", async ({
+test("portfolio starts with Performance and combines its metrics with trade analytics", async ({
   page,
   baseURL,
 }, testInfo) => {
   await signUp(page.request, baseURL, "panalytics");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/dashboard/portfolio");
-  const metrics = page.getByRole("region", { name: "Portfolio metrics" });
-  await expect(metrics.getByRole("article")).toHaveCount(3);
-  await expect(metrics.getByRole("button")).toHaveCount(0);
-  await expect(metrics.getByRole("link")).toHaveCount(0);
   const performance = page.getByRole("region", { name: "Performance", exact: true });
+  await expect(performance).toBeVisible();
+  await expect(page.getByRole("region", { name: "Portfolio metrics" })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("region").first()).toHaveAccessibleName(
+    "Performance",
+  );
+  await expect(
+    performance.getByRole("heading", { name: "Performance", exact: true }),
+  ).toBeInViewport();
   const chartMetric = performance.getByRole("tablist", { name: "Chart metric" });
   await expect(chartMetric.getByRole("tab")).toHaveCount(4);
+  await expect(page.getByRole("tablist")).toHaveCount(1);
+  for (const name of [
+    "Performance period",
+    "Equity chart units",
+    "Asset order",
+    "Asset chart scale",
+    "Trade side",
+    "Trade result",
+  ]) {
+    const control = page.getByRole("group", { name, exact: true });
+    await expect(control.locator('button[aria-pressed="true"]')).toHaveCount(1);
+    await expect(control.locator('button[tabindex="0"]')).toHaveCount(1);
+    await expect(control).toHaveCSS("border-radius", "18px");
+    await expect(control).toHaveCSS("height", "44px");
+    await expect(control.locator('button[aria-pressed="true"]')).toHaveCSS("height", "36px");
+    await expect(control.locator('button[aria-pressed="true"]')).toHaveCSS("border-radius", "14px");
+  }
   for (const [metric, chartName, endingValue] of [
     ["Equity", "Portfolio equity", /Equity \$30,501\.93/],
     ["Realized", "Portfolio realized p&l", /Realized P&L \$2,495\.57/],
@@ -32,12 +53,15 @@ test("portfolio keeps KPIs static and combines performance metrics with trade an
     await page.keyboard.press("End");
     await expect(chart.getByRole("slider")).toHaveAttribute("aria-valuetext", endingValue);
     await expect(chart.getByRole("slider")).toHaveAttribute("aria-valuetext", /Oct 11/);
-    await expect(metrics.getByRole("article")).toHaveCount(3);
     await expect(
       page.getByRole("heading", { name: "Closed trade stats", exact: true }),
     ).toBeVisible();
   }
   await chartMetric.getByRole("tab", { name: "Drawdown", exact: true }).focus();
+  await page.keyboard.press("Home");
+  await expect(chartMetric.getByRole("tab", { name: "Equity", exact: true })).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(chartMetric.getByRole("tab", { name: "Drawdown", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect(chartMetric.getByRole("tab", { name: "Unrealized", exact: true })).toHaveAttribute(
     "aria-selected",
@@ -52,7 +76,7 @@ test("portfolio keeps KPIs static and combines performance metrics with trade an
     /Sep 11.*Realized P&L \$0\.00/,
   );
   await page.getByRole("button", { name: "7 days", exact: true }).click();
-  await expect(metrics.getByText("9 trades · net of fees", { exact: true })).toBeVisible();
+  await expect(performance.getByText("9 closed trades", { exact: true })).toBeVisible();
   await expect(realized.getByRole("table").getByRole("row")).toHaveCount(9);
   await realized.getByRole("slider").focus();
   await page.keyboard.press("Home");
@@ -61,18 +85,18 @@ test("portfolio keeps KPIs static and combines performance metrics with trade an
     /Oct 4.*Realized P&L \$0\.00/,
   );
   await page.getByRole("button", { name: "30 days", exact: true }).click();
-  const movements = page.getByRole("radiogroup", { name: "P&L movements" });
-  await movements.getByRole("radio", { name: /^Gross losses/ }).click();
-  const inspect = page.getByRole("button", { name: /^Inspect .* Gross losses$/ }).first();
+  const movements = page.getByRole("radiogroup", { name: "Equity movements" });
+  await movements.getByRole("radio", { name: /^Realized gains/ }).click();
+  const inspect = page.getByRole("button", { name: /^Inspect .* Realized gains$/ }).first();
   await inspect.click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(inspect).toBeFocused();
-  await movements.getByRole("radio", { name: /^Gross losses/ }).focus();
+  await movements.getByRole("radio", { name: /^Realized gains/ }).focus();
   await page.keyboard.press("ArrowRight");
-  await expect(movements.getByRole("radio", { name: /^Fees/ })).toBeChecked();
+  await expect(movements.getByRole("radio", { name: /^Unrealized change/ })).toBeChecked();
   await page.keyboard.press("End");
-  await expect(movements.getByRole("radio", { name: /^Net P&L/ })).toBeChecked();
+  await expect(movements.getByRole("radio", { name: /^Ending equity/ })).toBeChecked();
   const date = page.getByRole("slider", { name: "Asset performance date" });
   await date.focus();
   await page.keyboard.press("Home");
@@ -122,7 +146,7 @@ test("portfolio keeps KPIs static and combines performance metrics with trade an
     width: testInfo.project.name.startsWith("mobile") ? 390 : 1440,
     height: 1100,
   });
-  await page.getByRole("heading", { name: "P&L breakdown", exact: true }).scrollIntoViewIfNeeded();
+  await page.getByRole("heading", { name: "Equity change", exact: true }).scrollIntoViewIfNeeded();
   await testInfo.attach("portfolio-analytics", {
     body: await page.screenshot({ animations: "disabled" }),
     contentType: "image/png",

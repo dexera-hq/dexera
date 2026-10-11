@@ -148,3 +148,163 @@ remain documented above. Updated existing browser assertions to match the reques
 Biome, documentation links, diff whitespace checks and the web production build (including
 TypeScript) passed. All eight Portfolio browser scenarios passed:
 `.artifacts/e2e-2026-10-10T19-20-57.894Z-1912/`. Refreshed the local preview with the new build.
+
+## Unified portfolio line charts (2026-10-11)
+
+Performance and asset small multiples now reuse the installed free Arc Line chart renderer.
+Equity, Unrealized and Drawdown use its bounded monotone smoothing; Realized and per-asset
+P&L hold values in steps until the next closing date. Local documented extensions preserve
+shared/independent scales, the separately scaled portfolio context and one synchronized date
+control. The former feature-owned SVG renderer and its chart styling were removed. No
+fixture, calculation, dependency or API changed; overview KPI sparklines remain static.
+
+Validation performed:
+
+- `pnpm typecheck`, `pnpm check` and `pnpm build` passed. The check includes 66 web tests.
+- `pnpm --filter @dexera/web build` and
+  `pnpm smoke tests/e2e/portfolio.spec.ts tests/e2e/portfolio-assets.spec.ts tests/e2e/portfolio-scroll.spec.ts --workers=2`
+  passed against the final application source: 18 desktop/mobile scenarios, including pointer,
+  touch and keyboard synchronization, animated scales and ordering, unchanged context scale,
+  comparison, error/retry, empty states and widths from 320 to 1440px.
+- Initial browser tests passed, but screenshot review caught clipped negative value ticks in
+  a compact 40px gutter. Restored Arc's 48px gutter and thinned dates for narrow plots; added
+  label-bounds assertions to the existing asset test, rebuilt and reran all 18 scenarios.
+- Final dark desktop, light mobile and Performance comparison captures were visually reviewed.
+  Report and captures: `.artifacts/e2e-2026-10-11T14-24-27.770Z-16020/`.
+- Arc review, Biome, documentation links and `git diff --check` passed. The black-and-white
+  product theme was checked in both modes; alternate accent colors are outside this design.
+
+Verification is local Chromium, including touch and reduced-motion emulation. Physical devices,
+remote CI and deployment were not exercised. The fictional-data boundary above still applies.
+
+## Semantic color follow-up (2026-10-11)
+
+Added the owner's requested meaningful colors across the existing portfolio: gain/loss amounts
+and curves, drawdown, fees, equity, comparison context, statistics, tables and the trade drawer.
+Long/short direction uses a separate blue/violet distinction, never a profit/loss assumption.
+Zero and unavailable results stay neutral; signs, labels and dashed references remain. The
+portfolio colors derive from Arc tokens in a scoped CSS module. Animated counters expose a
+semantic color variable with their original default. ADR 0004 and the project guidance record
+this explicit exception to the previous monochrome portfolio convention.
+
+`pnpm typecheck`, `pnpm check` and `pnpm --filter @dexera/web build` passed. Final browser check:
+`DEXERA_API_PORT=49960 DEXERA_WEB_PORT=49961 pnpm smoke tests/e2e/portfolio.spec.ts tests/e2e/portfolio-assets.spec.ts tests/e2e/portfolio-scroll.spec.ts tests/e2e/portfolio-waterfall.spec.ts --workers=2`
+passed all 22 scenarios. Alternate ports preserved the existing development preview. Dark
+and light captures, including phone layouts, were visually reviewed in
+`.artifacts/e2e-2026-10-11T15-28-51.929Z-20472/`.
+
+A Chromium computed-color/Canvas check of the seven colored text roles against the portfolio
+surface (including flat-trend opacity) initially found insufficient light-theme contrast for
+blue and dimmed amounts. Foreground mixing corrected these. Final minimum ratios are 4.92:1
+dark and 4.85:1 light; results are in `.artifacts/portfolio-color-contrast.json`. The check covers
+the product's neutral accent, not arbitrary user-selected accents or a full accessibility audit.
+Final formatting, documentation and diff checks passed. No financial calculations or API changed.
+
+## Long/short color follow-up (2026-10-12)
+
+At the owner's request, Long labels and exposure bars now use green; Short uses red across
+positions, history, contribution lists, exposure and the portaled trade drawer. P&L remains
+colored by its own result, so a winning short still has green P&L and a losing long red P&L.
+Only four CSS token references changed; equity and comparison colors are unchanged.
+
+Biome on both stylesheets, `pnpm typecheck`, `pnpm check:docs` and `git diff --check` passed.
+A Chromium computed-style check verified side labels, exposure bars and independent P&L
+colors in page/drawer contexts in both themes. No new tests or full browser-suite rerun were
+needed for this CSS-only adjustment; the earlier 22-scenario evidence predates this follow-up.
+
+## Consistent view selectors (2026-10-12)
+
+Arc MCP confirmed the free Segmented control API and keyboard/motion behavior. Six selectors
+already used the installed component: period, equity units, asset order, asset scale, trade
+side and trade result. Performance now uses the same component for Equity, Realized,
+Unrealized and Drawdown. Removed its feature-owned Radix tabs and underline; retained the
+four animated value summaries in a static definition list. The chart selector occupies the
+chart toolbar beside Compare, with native Arc scrolling on narrow widths. Binary settings
+and the waterfall's data-point selection keep their existing controls.
+
+No new dependencies or registry modifications. Updated the browser selectors to native
+pressed buttons and strengthened checks for all seven controls, one selected/tabbable option,
+Home/End navigation, visible keyboard selection under horizontal overflow, and summary layout.
+The existing waterfall navigation assertion was updated to the previously requested movement
+order (gains followed by unrealized change).
+
+Validation:
+
+- `pnpm typecheck`, `pnpm --filter @dexera/web build`, scoped Biome, `pnpm check:docs`,
+  Markdown formatting and `git diff --check` passed.
+- `DEXERA_API_PORT=49960 DEXERA_WEB_PORT=49961 pnpm smoke tests/e2e/portfolio.spec.ts tests/e2e/portfolio-assets.spec.ts tests/e2e/portfolio-waterfall.spec.ts tests/e2e/portfolio-scroll.spec.ts --workers=2`:
+  27 passed; the mouse-only hover regression intentionally skips the phone project. Coverage
+  includes desktop/mobile, responsive layouts, keyboard navigation, comparison availability,
+  filtering, trade drawers, loading/error/empty states and prior chart hover regressions.
+- Visually reviewed the Performance dark desktop and light phone captures in
+  `.artifacts/e2e-2026-10-11T19-40-57.023Z-57538/`. All four values remain readable; the narrow
+  selector scrolls within the panel and Compare wraps below it.
+
+## View-selector scope and radius correction (2026-10-12)
+
+The owner clarified that Performance must retain its four interactive value tabs. Restored
+the Radix tabs, sliding underline, chart title and responsive two-column layout, keeping the
+existing semantic colors and comparison behavior. The other six selectors continue to use
+Arc Segmented control. Their square appearance came from Portfolio's 10px control-radius
+override. A scoped feature CSS class restores Arc foundation's 1.125rem radius only for these
+selectors; Arc derives the inner selection radius itself.
+
+Validation:
+
+- Typecheck, web production build, scoped Biome, documentation checks and diff whitespace
+  checks passed.
+- The same four Portfolio browser suites passed: 27 passed, one mouse-only test skipped on
+  mobile. Checks confirm six native segmented controls with 18px outer / 14px inner radii,
+  four Performance tabs, keyboard selection, comparison, responsive layout and failure states.
+- Reviewed Performance captures in dark desktop and light mobile from
+  `.artifacts/e2e-2026-10-11T19-48-49.889Z-59355/`.
+- A full-page automated capture briefly omitted a segmented control's contents. Direct
+  Playwright CLI captures on the local development page confirmed that period and equity-unit
+  controls render their labels, selection and restored radii correctly:
+  `portfolio-rounded-period.png` and `portfolio-rounded-units.png` in the same artifact directory. Local account verification automatically
+  navigated on the last digit; an additional submit click timed out after successful navigation.
+
+## Match the live Segmented control reference (2026-10-12)
+
+A direct browser comparison with the public Arc preview found that restoring the radius alone
+was insufficient: Portfolio inherited 44px buttons (52px overall), while Arc uses 36px buttons
+inside a 44px frame. Dexera's dark theme also replaced Arc's surface and border contrasts.
+The scoped selector class now restores those dimensions and Arc foundation's neutral dark
+surface, muted surface, foreground and border tokens. The shared component source and spring
+motion remain unchanged; Performance retains its value tabs.
+
+Removed old asset-toolbar overrides that stretched segments, reduced their horizontal padding
+and forced a taller height on touch devices. The controls now use Arc's intrinsic sizing and
+native overflow behavior. The requested reference uses 36px individual buttons inside the
+44px frame, rather than the prior 44px individual touch targets.
+
+Compared live dark reference/local captures and the light mobile asset selector in
+`.artifacts/segmented-reference/`. An initial local capture still had stale HMR styles;
+reloading confirmed the new 44px frame and matching contrast. An initial browser run passed
+11 tests and exposed the remaining asset-toolbar touch height override; that override was
+removed before rerunning the affected suites.
+
+Final validation: web production build, typecheck, scoped Biome, documentation links,
+Markdown formatting and diff whitespace checks passed.
+`DEXERA_API_PORT=49960 DEXERA_WEB_PORT=49961 pnpm smoke tests/e2e/portfolio.spec.ts tests/e2e/portfolio-assets.spec.ts --workers=2`
+passed all 18 desktop/mobile tests, including the six selectors' exact 44px/36px dimensions,
+keyboard and filter behavior, responsive Performance layout and loading/error/empty states.
+
+## Remove duplicate overview cards (2026-10-12)
+
+At the owner's request, removed the Portfolio value, Realized P&L and Unrealized P&L overview
+cards and their decorative sparklines. Performance's existing four value tabs now provide the
+primary summary, directly below the date range and shared period selector. Removed the orphaned
+Overview heading, feature-only component/styles and metric loading placeholders. The reusable
+Arc metric-card and sparkline components remain installed.
+
+Validation:
+
+- Typecheck, web production build, scoped Biome, documentation links, Markdown formatting and
+  diff whitespace checks passed.
+- `DEXERA_API_PORT=49960 DEXERA_WEB_PORT=49961 pnpm smoke tests/e2e/portfolio.spec.ts tests/e2e/portfolio-scroll.spec.ts --workers=2`:
+  14 passed, covering desktop/mobile layout, Performance tabs and comparison, period/filter
+  behavior, scrolling, loading, error/retry and empty states.
+- Directly reviewed desktop and 390px mobile captures in
+  `.artifacts/portfolio-without-overview/`. Performance is the first analytics block and its
+  heading is visible in the initial viewport.

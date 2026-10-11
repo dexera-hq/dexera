@@ -6,20 +6,10 @@ import {
   ArrowUpRight01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  AnimatePresence,
-  animate,
-  type MotionValue,
-  motion,
-  useInView,
-  useMotionValue,
-  useReducedMotion,
-  useTransform,
-} from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   type CSSProperties,
   type KeyboardEvent,
-  type PointerEvent,
   useEffect,
   useId,
   useMemo,
@@ -30,6 +20,7 @@ import { AnimatedCounter } from "@/components/arc/animated-counter/animated-coun
 import { Button } from "@/components/arc/button/button";
 import { Checkbox } from "@/components/arc/checkbox/checkbox";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
+import { LineChart } from "@/components/arc/line-chart/line-chart";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/arc/popover/popover";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Switch } from "@/components/arc/switch/switch";
@@ -41,7 +32,9 @@ import {
   recentAssetChange,
   visibleAssets,
 } from "./asset-performance-data";
+import { pnlColor, pnlTone } from "./colors";
 import { compactMoney, dayLabel, signedMoney } from "./model";
+import controls from "./view-controls.module.css";
 
 const SORTS = [
   { value: "pnl", label: "P&L" },
@@ -52,18 +45,6 @@ const SCALES = [
   { value: "shared", label: "Shared scale" },
   { value: "independent", label: "Independent" },
 ];
-const x = (index: number, last: number) => 4 + (index / Math.max(1, last)) * 232;
-const y = (value: number, low: number, high: number) =>
-  96 - ((value - low) / Math.max(1, high - low)) * 88;
-function stepPath(values: number[], low: number, high: number) {
-  return values
-    .map((value, index) =>
-      index === 0
-        ? `M${x(index, values.length - 1)},${y(value, low, high)}`
-        : `H${x(index, values.length - 1)}V${y(value, low, high)}`,
-    )
-    .join("");
-}
 function Amount({ cents }: { cents: number }) {
   return (
     <AnimatedCounter
@@ -81,9 +62,20 @@ export function AssetPerformance({
   view: PortfolioView;
   onFilter: (asset: string) => void;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  const [plotHeight, setPlotHeight] = useState(104);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry!.contentRect.width;
+      setPlotHeight(width < 400 ? 76 : width < 640 ? 92 : 104);
+    });
+    observer.observe(panel.current!);
+    return () => observer.disconnect();
+  }, []);
   const [scale, setScale] = useState("independent");
   const [sort, setSort] = useState("pnl");
   const [dim, setDim] = useState(true);
+  const [hoveredAsset, setHoveredAsset] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[] | null>(null);
   const [cursor, setCursor] = useState<{ date: string; index: number } | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -91,6 +83,7 @@ export function AssetPerformance({
   const id = useId();
   const all = useMemo(() => assetCurves(view), [view]);
   const chosen = visibleAssets(all, selected);
+  const hovered = hoveredAsset && chosen.includes(hoveredAsset) ? hoveredAsset : null;
   const series = all
     .filter((s) => chosen.includes(s.asset))
     .sort(
@@ -111,18 +104,6 @@ export function AssetPerformance({
   );
   const shared = assetDomain(series.flatMap((s) => s.values));
   const ghost = assetDomain(total);
-  const cursorPosition = useMotionValue(index);
-  const wasActive = useRef(false);
-  useEffect(() => {
-    if (reduce || !active || !wasActive.current) cursorPosition.jump(index);
-    else
-      animate(cursorPosition, index, {
-        ...motionTokens.spring.smooth,
-        visualDuration: motionTokens.duration.fast,
-      });
-    wasActive.current = active;
-    return () => cursorPosition.stop();
-  }, [active, index, reduce, cursorPosition]);
   const select = (next: number, announce = false) => {
     const at = Math.max(0, Math.min(last, next));
     const nextDate = view.curve[at]!.date;
@@ -137,6 +118,7 @@ export function AssetPerformance({
     }
   };
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    setHoveredAsset(null);
     if (event.key === "Escape") {
       event.preventDefault();
       setCursor(null);
@@ -163,7 +145,7 @@ export function AssetPerformance({
     }
   };
   return (
-    <section className={styles.panel} aria-labelledby={`${id}-heading`}>
+    <section ref={panel} className={styles.panel} aria-labelledby={`${id}-heading`}>
       <div className={styles.heading}>
         <h2 id={`${id}-heading`}>Realized P&L by asset</h2>
         <Popover>
@@ -206,6 +188,7 @@ export function AssetPerformance({
       </div>
       <div className={styles.controls}>
         <SegmentedControl
+          className={controls.segmented}
           label="Asset order"
           options={SORTS}
           value={sort}
@@ -215,6 +198,7 @@ export function AssetPerformance({
           }}
         />
         <SegmentedControl
+          className={controls.segmented}
           label="Asset chart scale"
           options={SCALES}
           value={scale}
@@ -241,7 +225,7 @@ export function AssetPerformance({
         </p>
         <p>
           <span className={styles.meta}>Total</span>
-          <strong aria-label={signedMoney(total[index]!)}>
+          <strong data-pnl={pnlTone(total[index])} aria-label={signedMoney(total[index]!)}>
             <Amount cents={total[index]!} />
           </strong>
         </p>
@@ -258,7 +242,14 @@ export function AssetPerformance({
       <div
         className={styles.charts}
         onPointerLeave={(event) => {
-          if (event.pointerType === "mouse") setCursor(null);
+          if (event.pointerType === "mouse") {
+            setCursor(null);
+            setHoveredAsset(null);
+          }
+        }}
+        onPointerCancel={() => setHoveredAsset(null)}
+        onPointerDown={(event) => {
+          if (event.pointerType !== "mouse") setHoveredAsset(null);
         }}
       >
         <div
@@ -296,6 +287,7 @@ export function AssetPerformance({
         >
           {series.map((s) => {
             const recent = recentAssetChange(s.values);
+            const flatDimmed = hovered === null && dim && recent.flat;
             const domain = scale === "shared" ? shared : assetDomain(s.values);
             return (
               <motion.li
@@ -306,21 +298,32 @@ export function AssetPerformance({
                 className={styles.asset}
                 data-asset={s.asset}
                 data-flat={recent.flat}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === "mouse") setHoveredAsset(s.asset);
+                }}
+                onPointerLeave={(event) => {
+                  if (event.pointerType === "mouse") setHoveredAsset(null);
+                }}
               >
                 <motion.div
                   className={styles.assetContent}
-                  data-dimmed={dim && recent.flat}
+                  data-dimmed={flatDimmed}
                   initial={false}
-                  animate={{ opacity: dim && recent.flat ? 0.65 : 1 }}
+                  animate={{
+                    opacity: (hovered !== null ? hovered !== s.asset : flatDimmed) ? 0.28 : 1,
+                  }}
                   transition={{ duration: reduce ? 0 : motionTokens.duration.standard }}
                 >
                   <div className={styles.assetHeading}>
                     <h3>{s.asset}</h3>
-                    <strong title={signedMoney(s.values[index]!)}>
+                    <strong
+                      data-pnl={pnlTone(s.values[index])}
+                      title={signedMoney(s.values[index]!)}
+                    >
                       {signedMoney(s.values[index]!)}
                     </strong>
                   </div>
-                  <p className={styles.trend}>
+                  <p className={styles.trend} data-pnl={pnlTone(recent.cents)}>
                     {recent.flat ? (
                       <span className={styles.flat}>Flat</span>
                     ) : (
@@ -339,21 +342,43 @@ export function AssetPerformance({
                     <span>{signedMoney(recent.cents)}</span>
                     <span className={styles.meta}>last {recent.days}d</span>
                   </p>
-                  <AssetPlot
-                    key={view.start.date}
-                    values={s.values}
-                    total={total}
-                    domain={domain}
-                    ghost={ghost}
-                    cursor={cursorPosition}
-                    active={active}
-                    select={select}
-                    reduce={reduce}
+                  <LineChart
+                    label={`${s.asset} realized P&L`}
+                    data={view.curve.map((point, at) => ({
+                      key: point.date,
+                      label: `${dayLabel(point.date)}, 2026 · UTC`,
+                      axisLabel: at === 0 || at === last ? dayLabel(point.date) : undefined,
+                      values: { asset: s.values[at], portfolio: total[at] },
+                    }))}
+                    series={[
+                      {
+                        key: "asset",
+                        label: s.asset,
+                        color: pnlColor(s.realizedCents),
+                        area: true,
+                      },
+                      {
+                        key: "portfolio",
+                        label: "Portfolio, scaled to fit",
+                        color: "var(--portfolio-reference)",
+                        dashed: true,
+                        area: false,
+                        domain: { min: ghost.low, max: ghost.high },
+                      },
+                    ]}
+                    domain={{ min: domain.low, max: domain.high }}
+                    height={plotHeight}
+                    curve="step"
+                    legend={false}
+                    tooltip={false}
+                    keyboardNavigation={false}
+                    activeIndex={active ? index : null}
+                    onActiveChange={(next) => {
+                      if (next !== null) select(next);
+                    }}
+                    formatValue={signedMoney}
+                    formatTick={compactMoney}
                   />
-                  <div className={styles.dates}>
-                    <span>{dayLabel(view.start.date)}</span>
-                    <span>{dayLabel(view.current.date)}</span>
-                  </div>
                 </motion.div>
                 <div className={styles.assetFooter}>
                   <span>
@@ -414,146 +439,5 @@ export function AssetPerformance({
         {announcement}
       </span>
     </section>
-  );
-}
-
-function AssetPlot({
-  values,
-  total,
-  domain,
-  ghost,
-  cursor,
-  active,
-  select,
-  reduce,
-}: {
-  values: number[];
-  total: number[];
-  domain: { low: number; high: number };
-  ghost: { low: number; high: number };
-  cursor: MotionValue<number>;
-  active: boolean;
-  select: (index: number) => void;
-  reduce: boolean;
-}) {
-  const id = useId();
-  const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { once: true, amount: 0.1 });
-  const low = useMotionValue(domain.low);
-  const high = useMotionValue(domain.high);
-  useEffect(() => {
-    if (reduce) {
-      low.jump(domain.low);
-      high.jump(domain.high);
-    } else {
-      animate(low, domain.low, motionTokens.spring.smooth);
-      animate(high, domain.high, motionTokens.spring.smooth);
-    }
-    return () => {
-      low.stop();
-      high.stop();
-    };
-  }, [domain.low, domain.high, low, high, reduce]);
-  const line = useTransform(() => stepPath(values, low.get(), high.get()));
-  const area = useTransform(
-    () => `${line.get()}L236,${y(0, low.get(), high.get())}L4,${y(0, low.get(), high.get())}Z`,
-  );
-  const baseline = useTransform(() => y(0, low.get(), high.get()));
-  const crossX = useTransform(() => x(cursor.get(), values.length - 1));
-  // A realized curve holds its value until the closing day; the dot follows that same step.
-  const crossY = useTransform(() =>
-    y(
-      values[Math.max(0, Math.min(values.length - 1, Math.floor(cursor.get() + 0.001)))]!,
-      low.get(),
-      high.get(),
-    ),
-  );
-  const scrub = (event: PointerEvent<SVGSVGElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    select(
-      Math.round(
-        ((((event.clientX - rect.left) / rect.width) * 240 - 4) / 232) * (values.length - 1),
-      ),
-    );
-  };
-  return (
-    <div ref={ref} className={styles.plot}>
-      <svg
-        viewBox="0 0 240 104"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        onPointerMove={(event) => {
-          if (event.pointerType === "mouse" || event.buttons) scrub(event);
-        }}
-        onPointerDown={(event) => {
-          if (event.pointerType !== "mouse") event.currentTarget.setPointerCapture(event.pointerId);
-          scrub(event);
-        }}
-      >
-        <defs>
-          <clipPath id={`${id}-clip`}>
-            <motion.rect
-              x="0"
-              y="0"
-              height="104"
-              initial={{ width: reduce ? 240 : 0 }}
-              animate={{ width: inView ? 240 : 0 }}
-              transition={{
-                duration: reduce ? 0 : motionTokens.duration.considered,
-                ease: [...motionTokens.ease.standard],
-              }}
-            />
-          </clipPath>
-        </defs>
-        <motion.line x1="4" x2="236" y1={baseline} y2={baseline} className={styles.baseline} />
-        <g clipPath={`url(#${id}-clip)`}>
-          <path d={stepPath(total, ghost.low, ghost.high)} className={styles.ghostLine} />
-          <motion.path d={area} className={styles.area} />
-          <motion.path d={line} className={styles.line} data-series="asset" />
-        </g>
-        <motion.line
-          x1={crossX}
-          x2={crossX}
-          y1="4"
-          y2="100"
-          className={styles.crosshair}
-          animate={{ opacity: active ? 1 : 0 }}
-          transition={{ duration: reduce ? 0 : motionTokens.duration.fast }}
-        />
-        <motion.ellipse cx={crossX} cy={crossY} rx="2.8" ry="2.8" className={styles.dot} />
-      </svg>
-      <div className={styles.axis} aria-hidden="true">
-        <AnimatePresence initial={false}>
-          {[domain.low, (domain.low + domain.high) / 2, domain.high].map((value) => (
-            <AxisTick key={value} value={value} low={low} high={high} reduce={reduce} />
-          ))}
-        </AnimatePresence>
-      </div>
-    </div>
-  );
-}
-
-function AxisTick({
-  value,
-  low,
-  high,
-  reduce,
-}: {
-  value: number;
-  low: MotionValue<number>;
-  high: MotionValue<number>;
-  reduce: boolean;
-}) {
-  const top = useTransform(() => `${(y(value, low.get(), high.get()) / 104) * 100}%`);
-  return (
-    <motion.span
-      style={{ top }}
-      initial={{ opacity: reduce ? 1 : 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: reduce ? 0 : motionTokens.duration.fast }}
-    >
-      {compactMoney(value)}
-    </motion.span>
   );
 }

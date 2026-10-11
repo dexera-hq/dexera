@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/arc/checkbox/checkbox";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { LineChart } from "@/components/arc/line-chart/line-chart";
 import type { PortfolioView } from "./analytics";
+import { pnlColor, pnlTone } from "./colors";
 import { compactMoney, dayLabel, money, percent, signedMoney } from "./model";
 import { type PerformanceCurve, type PerformanceMetric, performanceValue } from "./performance";
 import styles from "./performance.module.css";
@@ -41,6 +42,14 @@ export function PerformanceChart({
   const drawdown = metric === "drawdown";
   const selected = METRICS.find((item) => item.key === metric)!;
   const latest = view.curve.at(-1)!;
+  const chartColor =
+    metric === "equity"
+      ? "var(--portfolio-value)"
+      : drawdown
+        ? view.maxDrawdownPct < 0
+          ? "var(--portfolio-loss)"
+          : "var(--foreground)"
+        : pnlColor(performanceValue(latest, view.curve[0]!, metric));
   const summaries = {
     equity: `${signedMoney(view.changeCents)} (${view.changePct > 0 ? "+" : ""}${percent(view.changePct)})`,
     realized: `${view.closed.length} closed trades`,
@@ -87,17 +96,26 @@ export function PerformanceChart({
                 >
                   <span className={styles.label}>{item.label}</span>
                   <span className={styles.summary} id={`${id}-${item.key}-value`}>
-                    <AnimatedCounter
-                      value={isDrawdown ? value : Math.abs(value) / 100}
-                      prefix={
-                        isDrawdown
-                          ? ""
-                          : `${value < 0 ? "−" : value > 0 && item.key !== "equity" ? "+" : ""}$`
-                      }
-                      suffix={isDrawdown ? "%" : ""}
-                      decimals={2}
-                    />
+                    <span data-pnl={item.key === "equity" ? undefined : pnlTone(value)}>
+                      <AnimatedCounter
+                        value={isDrawdown ? value : Math.abs(value) / 100}
+                        prefix={
+                          isDrawdown
+                            ? ""
+                            : `${value < 0 ? "−" : value > 0 && item.key !== "equity" ? "+" : ""}$`
+                        }
+                        suffix={isDrawdown ? "%" : ""}
+                        decimals={2}
+                      />
+                    </span>
                     <span
+                      data-pnl={
+                        item.key === "equity"
+                          ? pnlTone(view.changeCents)
+                          : item.key === "drawdown"
+                            ? pnlTone(view.maxDrawdownPct)
+                            : undefined
+                      }
                       className={styles.detail}
                       data-testid={item.key === "equity" ? "period-change" : undefined}
                     >
@@ -131,13 +149,13 @@ export function PerformanceChart({
               className={styles.chart}
               data={chartData}
               series={[
-                { key: metric, label: selected.chartLabel, color: "var(--foreground)", area: true },
+                { key: metric, label: selected.chartLabel, color: chartColor, area: true },
                 ...(comparing
                   ? [
                       {
                         key: "previous",
                         label: "Previous period",
-                        color: "var(--text-muted)",
+                        color: "var(--portfolio-reference)",
                         dashed: true,
                         area: false,
                       },
@@ -147,14 +165,14 @@ export function PerformanceChart({
               label={`Portfolio ${selected.chartLabel.toLowerCase()}`}
               height={compact ? 168 : 240}
               includeZero={metric !== "equity"}
-              curve="linear"
+              curve={metric === "realized" ? "step" : "smooth"}
               legend={false}
               formatValue={drawdown ? percent : money}
               formatTick={drawdown ? (value) => `${value.toFixed(1)}%` : compactMoney}
             />
             <div className={styles.legend} aria-label="Chart periods">
               <span>
-                <i aria-hidden="true" />
+                <i style={{ borderColor: chartColor }} aria-hidden="true" />
                 {dayLabel(view.start.date)} to {dayLabel(view.current.date)}
               </span>
               {comparing && (

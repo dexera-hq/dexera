@@ -1,6 +1,6 @@
 # Portfolio demonstration
 
-Owner: Dexera maintainers | Reviewed: 2026-10-11
+Owner: Dexera maintainers | Reviewed: 2026-10-12
 
 ## Screen and source
 
@@ -13,7 +13,7 @@ No wallet, DEX or real balances are connected.
 The period selects 7 days, 30 days or all history. It changes performance, drawdown, realized
 P&L, closed-trade statistics and history together. Current portfolio value, open positions
 and unrealized P&L stay at the latest snapshot, as labeled. Search (asset or trade ID), side
-and result filters compose and show a filtered net total. They do not change the overview.
+and result filters compose and show a filtered net total. They do not change the performance figures.
 Tables sort on underlying numbers/dates. Each trade opens an Arc drawer with its prices,
 dates, size, gross result, fees and net result; closing it returns keyboard focus.
 
@@ -24,17 +24,28 @@ The owner's requested presentation omits the Demo data badge and trade-detail la
 
 ## Analytics and interaction
 
-The three overview cards are non-interactive summaries with decorative sparklines. Performance
-switches between Equity, Realized, Unrealized and Drawdown without replacing the overview or
-trade statistics. All four charts use the selected period and support keyboard date selection.
+The date range and shared period selector lead directly into Performance and trade statistics.
+The redundant overview cards and their sparklines were removed at the owner's request.
+Performance switches between Equity, Realized, Unrealized and Drawdown while keeping the
+trade statistics visible. All four charts use the selected period and support keyboard date selection.
+Performance and the asset panels use the same Arc Line chart renderer, semantic strokes, area
+fill, grid, crosshair dots and axis typography. Equity, Unrealized and Drawdown use Arc's
+bounded monotone smoothing; Realized and asset P&L use steps at closing dates.
 Realized P&L starts at zero at the period boundary and accumulates closed results after fees;
 unrealized P&L shows each daily snapshot's open marked result. Dollar axes and tooltips remain
 separate from drawdown percentages. The Performance panel adapts Arc's public Metrics dashboard
-preview: four value tabs, a sliding underline and one chart with an optional comparison.
-The Equity tab shows current equity with its period change underneath; Realized shows period
-net results, Unrealized the current open result, and Drawdown the latest and maximum drop.
-Below a 640px panel width, the tabs form a two-by-two grid; below 460px, the plot is 168px tall.
-The three overview cards remain static, and the other analytics keep their existing layout.
+preview: four interactive value tabs with a sliding underline and one chart with an optional
+comparison. The Equity tab shows current equity with its period change underneath; Realized
+shows period net results, Unrealized the current open result, and Drawdown the latest and
+maximum drop. Below a 640px panel width, the tabs form a two-by-two grid; below 460px, the plot
+is 168px tall. Its value tabs provide the primary portfolio summary.
+
+The six other view selectors use the free Arc Segmented control: period, waterfall units,
+asset order/scale and trade side/result. Its selection pill slides; arrow keys and Home/End
+select and focus an option, and overflow scrolls inside the control. A feature-owned class
+restores Arc's native 1.125rem control radius, 44px overall height and neutral dark contrasts
+within Portfolio's otherwise compact theme.
+Performance deliberately retains its value tabs at the owner's request.
 
 Compare overlays the immediately preceding complete 7- or 30-day window as a dashed line,
 aligned by elapsed day. Both dates appear in the chart readout and both ranges in its legend.
@@ -44,19 +55,59 @@ The boundary observation is shared, but a trade closing on it belongs only to th
 period. Compare is disabled for all history or fewer than two full windows, with a short
 explanation. No missing prior values are filled with zero.
 
-The P&L waterfall adapts the public Arc MRR waterfall preview to gross profits, gross losses,
-fees and net realized P&L. Its headline and three summaries reconcile to the selected period.
-The shared period filter morphs bars, connectors and value labels; totals roll and contributor
-rows animate to their new order. USD / % of equity changes the chart units only: the percentage
-denominator is the period's opening equity, while the headline and trade amounts stay in USD.
+The Equity change waterfall explains opening equity, gross realized gains, change in unrealized
+P&L, gross realized losses, fees paid during the period, and ending equity. This order stays
+stable when unrealized change is negative; its signed value and color reflect that loss.
+The headline shows
+closing account value and its absolute/percentage change. Two contextual ratios replace the
+repeated movement totals: paid period fees divided by gross realized gains, and the change in
+unrealized P&L divided by positive net equity growth. Fees include payments for open trades,
+so this is an activity-cost ratio, not the fee rate of closed winners. Without gross realized
+gains, the fee ratio is unavailable; with flat or declining equity, the latent share is
+unavailable. Each missing ratio has a short explanation; available ratios show only their label and value. The two labels expose only calculation formulas
+through Arc tooltips on hover or keyboard focus. Click or tap toggles
+the same tooltip, using the original Arc appearance instead of the compact toolbar style.
+The period, ending-equity label and ratio labels use the shared 14px text size; ratio values
+retain their 18px size on phones. Valid shares can be negative or exceed
+100% when movements offset each other; they are not clamped. Selecting
+an endpoint breaks it down into cash and open P&L; selecting a movement lists its contributions.
+The shared period filter morphs the existing bars, connectors and labels, while totals roll and
+contributor rows reorder. USD / % of start changes the chart and right-hand
+detail amounts together, including the total, each contribution, endpoint components and Other
+trades. The two contextual ratios keep their own denominators in either chart unit. Chart and detail percentages divide by opening equity, not by the selected movement. The headline
+retains the dollar account value and dollar/percentage change; percentages require positive
+opening equity. The cropped, labeled axis makes small movements readable alongside
+account totals; its range is also available to assistive technology. The visible instructional
+caption is omitted. The header uses a month/day range with its year (both years when crossing
+a year boundary), and a semantic direction arrow accompanies the rolling change amount and percentage.
 
-Mouse hover previews a movement and its contributing trades. The preview remains available
-while moving into the list, and leaving the block restores the selected movement. Click or
-touch selects a bar; arrow keys, Home and End select and focus it. Selection has a polite
-announcement, and the chart has a text summary and a clipped, accessible data table. Reduced
-motion updates immediately. Below an 800px container the list moves under the chart; it stays
-scrollable at a bounded height. Each trade opens the existing drawer and receives focus again
-on close. A small gross gain still appears in gross profits when fees make its net result a loss.
+At rest, all bars are opaque. Mouse hover previews a movement, shows a gliding column highlight
+and keeps the hovered bar opaque while the others fade to 28% opacity; their amount labels also
+fade. Leaving the chart restores full opacity, hides the hover background and immediately
+restores the pinned selection in the contributor panel, including when entering the list on
+the right. Hover never changes the pinned selection. Click/tap pins a bar; arrow keys, Home and End select and focus it. A polite
+status, SVG summary and clipped table retain exact values. Reduced motion updates immediately.
+A single bar-width indicator slides above the selected movement's caption. The detail panel
+aligns its colored marker, movement title and rolling total on one line, with a count beneath.
+Rows pair a contributor and rolling amount, secondary trade details and a thin proportional
+track. Track widths use absolute contribution magnitudes, including mixed-sign unrealized
+changes, so they sum to 100% without division by a zero net result. Amounts remain signed.
+More than six contributions show the top five plus an Other trades aggregate; expanding it
+reveals every remaining trade and moves focus to the first revealed row. Expanded lists scroll.
+The list reserves six rows of height across movements, and exiting rows leave normal layout
+while fading. Rapid previews therefore keep both the block height and chart position stable.
+Long or expanded content scrolls inside this reserved area.
+Below an 800px container the detail panel stacks; narrow charts use shorter captions and show
+amounts on endpoints and the highlighted movement to prevent label collisions. Closed-trade
+contributors open the existing drawer and receive focus on close; open-position contributions
+and endpoint balances are non-interactive rows. No funding or transfer rows are invented.
+
+Realized gains/losses are grouped by gross sign because fees have their own movement. Zero-gross
+trades add no gains/losses contribution. A gross winner made net-negative by fees remains in gains.
+Fees use `start < payment <= end` for each entry/exit, including entries for still-open positions; closed-trade lifetime fees in
+trade statistics intentionally differ. Unrealized change is ending minus opening latent, so
+closing a position releases its opening latent instead of counting it twice. Every movement's
+contributors reconcile exactly, and the complete bridge reconciles to ending equity.
 
 Asset charts adapt the public Arc Small multiples preview. The Assets popover selects one to
 eight panels from the available catalog. The initial selection ranks absolute period P&L, so a
@@ -75,6 +126,9 @@ for the latest seven days available in the selected period; no growth percentage
 zero or negative cumulative result. Flat means every daily value in that window is unchanged,
 not merely that its endpoints match. The dim switch fades flat content while preserving labels
 and dividers. Hover, touch tap/drag and one keyboard cursor read all selected assets together.
+Mouse hover keeps the active panel's chart and readings fully opaque and fades the others to
+28%, matching the Equity change waterfall. Leaving restores the flat-trend setting (28% for
+flat content when enabled). Trade actions stay opaque; touch does not latch hover dimming.
 Arrows move a day, Page up/down a week, Home/End reach the endpoints, and Escape returns to the
 latest values. Reduced motion updates immediately; an accessible table and live announcements
 carry the same values. View trades filters and focuses the existing trade history.
@@ -100,6 +154,23 @@ The conventions agree with TradingView's [profit factor](https://www.tradingview
 and [performance gross profit](https://www.tradingview.com/support/solutions/43000681686-performance-gross-profit/)
 references, with this fixture's fees applied explicitly. Forecasts, annualized risk estimates,
 funding, stops, liquidation and intraday excursion metrics are not inferred from daily marks.
+
+## Reading colors
+
+Positive monetary results are green, negative results red, zero and unavailable results
+neutral. This applies to Performance values, asset readings, statistics, tables
+and trade details. Signs and descriptive labels remain present. Fees are red in the equity waterfall and trade details because they reduce equity. Best/worst trade colors use the actual result, so a losing best
+trade stays red and a winning worst trade stays green.
+
+Equity is blue because a positive account balance does not imply a profit. The period change
+beside it carries the gain/loss color. P&L lines use the latest result in the
+selected range; their whole-curve color summarizes that ending result, not the sign of every
+historical point. Asset hover readings independently color the amount at the selected date.
+Drawdown is red when the range includes a loss from peak and neutral if it is entirely zero.
+Previous periods and scaled portfolio context are violet and dashed. Long/short labels and exposure use
+green/red respectively, as requested on 2026-10-12. P&L color always follows its own result:
+a profitable short has a red side label and a green P&L amount. Both light and dark themes
+use Arc semantic tokens, while cards, controls and page backgrounds stay neutral.
 
 ## Calculation conventions (demo version 1)
 

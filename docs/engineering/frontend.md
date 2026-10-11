@@ -1,6 +1,6 @@
 # Frontend
 
-Owner: Dexera maintainers | Reviewed: 2026-10-11
+Owner: Dexera maintainers | Reviewed: 2026-10-12
 
 Use Next App Router and server components by default; put interaction in small client components.
 Keep Rust-owned behavior behind the shared API client. Route handlers validate shape and origin,
@@ -152,14 +152,19 @@ has an account signs in to that account with the same code (`register` in
 `/dashboard/portfolio` composes `features/portfolio` in the existing authenticated shell.
 Its versioned public fixture, bounded loader, demo arithmetic, period controls, history
 filters and trade drawer are described in [Portfolio demonstration](../product/portfolio-demo.md).
-Arc's line chart, metric cards and sortable tables provide responsive, keyboard-accessible
-data views. `metric-overview.tsx` contains three non-interactive summaries using the free Arc
-sparkline. `performance-chart.tsx` selects equity, cumulative realized P&L, daily unrealized P&L
-or drawdown through four value tabs in the Metrics dashboard layout. It composes Arc's counter,
-checkbox and line chart with feature-owned Radix tabs on the installed dependency.
+Arc's line chart and sortable tables provide responsive, keyboard-accessible data views.
+The date range and shared period selector lead directly into Performance; duplicate overview
+cards and sparklines are removed. `performance-chart.tsx` selects equity, cumulative realized
+P&L, daily unrealized P&L
+or drawdown through four interactive Radix value tabs with a sliding underline, composing Arc's
+counter, checkbox and line chart. The six period, unit, sort, scale and trade-filter selectors
+use Arc's segmented-control. `view-controls.module.css` restores its native 1.125rem control
+radius, 36px button height and neutral dark surface tokens through scoped overrides; other
+Portfolio controls retain their own dimensions and theme.
 `performance.ts` projects a complete preceding window for comparison, with independent realized
-baselines and drawdown peaks. `pnl-breakdown.tsx` composes Arc counters and segmented control with
-a responsive SVG bridge, mouse preview, roving keyboard selection and animated trade contributors.
+baselines and drawdown peaks. `equity-change.tsx` composes Arc counters and segmented control with
+a responsive opening/closing equity bridge, mouse preview, roving selection and animated contributors.
+`equity-movements.ts` reconciles gross closed P&L, changes in latent and fees paid inside the window.
 `asset-performance.tsx` composes Arc segmented controls, switch, popover, checkbox and counter
 with feature-owned SVG small multiples. It shares cursor motion values across up to eight
 selected assets; scale springs drive paths, dots and ticks together. `asset-performance-data.ts`
@@ -340,9 +345,9 @@ from free Hugeicons (`@hugeicons/react`, `@hugeicons/core-free-icons`), drawn wi
 hashes and deliberate changes in [UI sources](../../apps/web/UI-SOURCES.md), and keep licence notices.
 Prefer documented props, composition and `className` over editing registry internals.
 
-The theme is black and white: `<html data-theme="dark" data-accent="neutral">`, Arc's
+Surfaces and controls are black and white: `<html data-theme="dark" data-accent="neutral">`, Arc's
 `foundation.css`, then `src/app/theme.css`. Use semantic tokens (`--background`, `--surface`,
-`--foreground`, `--text-secondary`, `--border`, ...) rather than raw colors. The one exception is
+`--foreground`, `--text-secondary`, `--border`, ...) rather than raw colors. Meaningful color appears on
 the assistant's avatar (`--assistant` blue shading to `--assistant-highlight` cyan, with
 `--assistant-eye`), so the AI's presence stands out; the chart's `--market-up` green and
 `--market-down` red candles; Arc's status tokens (`--success` for the alert stream's live dot); the hue of each kind of attached account data
@@ -352,6 +357,12 @@ the assistant's avatar (`--assistant` blue shading to `--assistant-highlight` cy
 `--radius-pill` for true circles such as avatars. Every style is a
 CSS module on those tokens; `src/app/globals.css` only resets elements. There is no Tailwind: port
 a Tailwind-based registry component to a CSS module ([ADR 0004](../decisions/0004-ui-library.md)).
+Portfolio also uses semantic color, per the owner's 2026-10-11 amendment: gain/loss tokens
+(green/red), cost (amber), value (blue) and reference (violet). Its CSS module maps these to
+Arc's theme-aware tokens, including the portaled trade drawer. Long/short direction is
+green/red at the owner’s request; P&L color follows its result independently. Signs and labels
+always carry the meaning too. Animated
+counters accept `--counter-color`, defaulting to foreground for all other consumers.
 Product name and description come from `src/lib/site.ts`. Copy is sentence case with no eyebrow labels and no em dashes.
 
 ## Motion and media

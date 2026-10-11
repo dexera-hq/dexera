@@ -113,51 +113,94 @@ empty state and button. Adaptations to the new items:
   size with the existing type scale; metric cards use `--text-2xl`.
 - `animated-counter` uses the foreground token for its alpha mask instead of a raw black.
 - `line-chart` keeps shared keyboard focus (removes `outline: none`), uses token radii,
-  a plain loading surface and 44px legend touch targets. Portfolio supplies a monochrome
-  series and linear interpolation so the line never suggests an unobserved rounded peak.
+  a plain loading surface and 44px legend touch targets. Portfolio supplies semantic series colors
+  and Arc’s bounded monotone smoothing for Equity, Unrealized and Drawdown. Realized
+  uses a local `step` interpolation that holds the value until each closing date.
   `includeZero` defaults to true; equity opts out to show its observed range. The chart clips
   gliding/hidden tooltips so a viewport resize cannot enlarge the page.
   Its screen-reader table sits in a clipped one-pixel wrapper anchored to the figure, retaining
   native table semantics without allowing the table's intrinsic width to enlarge the page.
   Comparison tooltip dates wrap inside the existing tooltip width on phones.
+  The portfolio line-chart unification also reuses this installed component in asset panels:
+  local `domain` bounds preserve shared/independent scales; a series-level `domain` keeps the
+  explicitly labeled portfolio context on its own scale without altering the source values.
+  `activeIndex` synchronizes the crosshair, `keyboardNavigation={false}` delegates to the
+  grid's shared date slider, and `tooltip={false}` uses the existing synchronized readouts.
+  The 48px value gutter, strokes, tint, grid, dots and axis type remain shared with Performance.
+  Narrow plots keep just the latest date label so dates cannot overlap. Step paths and cursor values stay on closing-day boundaries during
+  morphs. These are documented local extensions to the public free Line chart API, reviewed
+  at https://uiarc.dev/components/line-chart on 2026-10-11; no new registry install is needed.
 - `sortable-data-table` imports the existing Hugeicons mapping. Its mobile sorting targets
   are at least 44px and wrapped record fields have readable spacing. Column renderers add
   mobile labels for prices, size and fees. The CLI's `lucide-react` dependency was removed.
 
 Each change is marked with a `Dexera:` comment in the source.
 
-Portfolio analytics also installs the free `sparkline` item with
+Portfolio analytics originally installed the free `sparkline` item with
 `pnpm exec shadcn add @uiarc/sparkline` on 2026-10-11 (registry response SHA-256 prefix
 `bd311156bd460d88`). The only component adaptation preserves shared focus and token radii;
-the feature supplies neutral colors and hides the redundant caption on decorative sparklines.
+the overview supplied semantic colors and hid redundant sparkline captions. Those duplicate
+overview cards were removed on 2026-10-12; the reusable Arc components remain installed.
 No new dependency was added.
 
 At the owner's explicit request, these public Pro previews inform feature-owned compositions:
 
 - [KPI drilldown](https://uiarc.dev/components/blocks/kpi-drilldown): three monetary cards
-  initially expanded into charts and asset/side tables. The owner's follow-up removes that
-  redundant drilldown: free metric-card and sparkline now stay non-interactive; line-chart
-  combines Equity, Realized, Unrealized and Drawdown in Performance.
+  initially expanded into charts and asset/side tables, then became static summaries. The
+  owner's latest follow-up removes the cards entirely because they repeat Performance.
+  The date range and period control now lead directly into Performance's value tabs and chart.
 - [Metrics dashboard](https://uiarc.dev/components/blocks/metrics-dashboard): the Performance
-  panel adopts the four value tabs, gliding underline, single chart and Compare checkbox.
-  The installed free animated-counter, checkbox, line-chart and motion tokens provide the
-  primitives. Feature-owned Radix tabs use the already-installed dependency to reproduce the
-  underline/grid layout without overriding Arc tabs' pill-control internals. Container queries
+  panel retains four interactive value tabs, a sliding underline, a single chart and Compare
+  checkbox. The owner's clarification on 2026-10-12 excludes Performance from the switch to
+  [Segmented control](https://uiarc.dev/components/segmented-control). Arc MCP confirmed the
+  installed free component's controlled API, shared selection pill, roving buttons and
+  keyboard/overflow behavior. The six other view selectors reuse it. A feature-owned
+  `view-controls.module.css` class restores Arc foundation's 1.125rem control radius, which
+  Portfolio's 10px token had overridden; selection radii remain derived by Arc itself. A live
+  reference comparison then identified the inherited 44px button height (52px overall) and
+  Dexera's darker surfaces as remaining differences. The scoped class now restores Arc's
+  36px button / 44px overall height and neutral dark surface, muted surface, foreground and
+  border tokens from foundation. Registry component CSS and motion remain unchanged.
+  Free animated-counter, checkbox and line-chart provide the other primitives.
+  No registry internals, new dependency or binary settings were changed. Container queries
   switch to two columns below 640px; a ResizeObserver reduces chart height below 460px.
   Period selection stays in the shared overview control. Web-traffic lists and the preview's
   simulated Export action are omitted from this trading chart. Compare uses actual prior
   fixture observations and is disabled when a full previous period is unavailable.
-- [MRR waterfall](https://uiarc.dev/components/blocks/mrr-waterfall): `pnl-breakdown.tsx` adapts
-  the headline/three-summary row, floating bridge, mouse preview and contributor panel to gross
-  profits, losses, fees and net P&L. Installed free animated-counter and segmented-control
-  provide rolling totals and USD / % of equity selection. Feature-owned SVG bars, connectors
-  and labels morph with the shared period filter; stable trade rows reorder through Motion.
-  Click/tap pins a movement, keyboard arrows and Home/End select it, and hover previews it until
-  the pointer leaves the block. Trades still open the existing Arc drawer. The detail panel
-  stacks below an 800px container; a clipped table preserves exact amounts and equity shares
-  for assistive technology without enlarging document overflow. Reduced motion jumps to the
-  final values. MRR-specific ratios and account movements are replaced with ledger contributions;
-  percentage values use starting equity, never net P&L as a denominator. No dependency added.
+- [MRR waterfall](https://uiarc.dev/components/blocks/mrr-waterfall): `equity-change.tsx` evolves
+  the existing feature-owned waterfall into an opening/closing equity bridge. The public preview
+  informs the headline, summary row, floating bars, mouse preview and contributor panel.
+  Pro access was unavailable on 2026-10-12; no licensed source was accessed or reconstructed.
+  Two contextual ratios replace the four repeated movement totals: period fees / gross realized
+  gains, and unrealized change / positive net equity growth. Available ratios show only label
+  and value; unavailable ratios include a reason. Their labels use the installed Arc Tooltip with its original registry appearance
+  and opt-in click/tap toggling. There is no separate Popover surface. The period, ending-equity
+  and ratio labels use `--text-sm`; ratio values remain `--text-lg` on mobile.
+  Fees use the loss color in the bridge, details and portaled trade drawer.
+  Installed free animated-counter, segmented-control and Motion tokens provide rolling totals,
+  USD / % of start and transitions. Six stable bars show starting equity, gross realized gains,
+  unrealized change, gross realized losses, fees paid within the period and ending equity. The
+  order stays fixed even when the unrealized movement is negative. Units apply to the chart,
+  right-hand totals/contributions, all relative to opening equity in
+  percent mode. Endpoint rows show cash and
+  open P&L. The shared highlight appears and glides only on mouse hover. Public-preview inspection on
+  2026-10-12 confirmed full opacity at rest and 28% for non-hovered bars; the feature-owned
+  implementation adopts that behavior, with faded inactive amounts. Click/tap pins, arrows/Home/End select, and
+  leaving the chart restores selection, including when entering the contributor panel. Closed contributors open the existing drawer. A cropped
+  axis retains its range for assistive technology, without a visible instructional caption.
+  The owner's screenshot follow-up adds a bar-width sliding selection mark above captions,
+  a year-qualified date range, a Hugeicons direction arrow and rolling percentage. The detail
+  panel uses an inline marker/title/total header, count, rolling row amounts and proportional
+  tracks. Five leading trades plus an expandable remainder keep the initial list compact;
+  absolute-magnitude shares handle mixed-sign changes. This adapts the public preview and
+  supplied screenshot with existing free components, not licensed implementation source.
+  A hover correction forwards the Motion measurement ref through each contribution row so
+  `popLayout` removes exiting rows from flow. A six-row viewport keeps the chart stationary
+  when changing between movements with different contributor counts.
+  Narrow charts abbreviate captions and hide unselected
+  intermediate amount labels; exact values remain in controls, details and the accessible table.
+  The panel stacks below an 800px container. Reduced motion updates immediately. Percentages
+  are unavailable without positive opening equity. No dependencies, funding or transfers added.
 - [Small multiples](https://uiarc.dev/components/blocks/small-multiples): `asset-performance.tsx` adapts the grid, synchronized
   crosshair, animated rescaling, FLIP sorting, total context line and flat-trend switch.
   Free Arc segmented-control, popover, checkbox, button and animated-counter are reused.
@@ -166,13 +209,17 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
   keyboard focus ring remains visible. No other registry source changes.
   An asset picker enforces one to eight visible panels without inventing fixture records.
   Four columns become two below a 640px container, with 104/92/76px plots and 44px touch controls.
-  Feature-owned step lines preserve closing dates and negative results. Independent scales are
+  The shared free Line chart’s step mode preserves closing dates and negative results. Independent scales are
   the default to make each asset's variations visible. The total's ghost line
   fits its own scale; the legend makes this explicit. Sorting and trend readouts use seven-day
   dollar P&L instead of misleading percentage growth from zero. A zero-net round trip is not
   dimmed as flat. Dimmed text uses foreground-based tokens to remain readable in both themes.
-  Pointer hover, touch scrubbing and keyboard movement share a spring cursor; an accessible
+  Pointer hover, touch scrubbing and keyboard movement synchronize Arc crosshairs; an accessible
   table and live region provide equivalent readings. Existing trade-history actions remain.
+  The portfolio hover follow-up reuses the waterfall's 28% inactive opacity across asset panels.
+  The hovered chart and readings stay at 100%, including flat trends; leaving restores the
+  flat-trend setting, which uses the same 28% opacity. Trade actions stay opaque, touch does not latch the effect, and reduced
+  motion skips the opacity transition. This is a feature-owned adaptation of the existing grid.
 
 The previews were interacted with through native Chrome (KPI expansion/dimension switch,
 waterfall movement/period switch, small-multiple sort/scale). Public documentation for all ten
@@ -300,7 +347,10 @@ Motion was additionally checked on the local implementation through frame sample
   Restart buttons. Pressing one puts the card away until the pointer leaves, a click on one
   does not open the card, and keyboard focus on one opens it as focus on the trigger does.
 - `tooltip`: a compact dark bubble (`--surface-raised` with a thin light edge mixed from `--foreground`, `--foreground`
-  text at `--text-xs`, `--radius-small` corners) replaces upstream's larger inverted one. Other props and the ref
+  text at `--text-xs`, `--radius-small` corners) is the default. The opt-in `appearance="arc"`
+  restores upstream's inverted surface, `--text-sm`, `--radius-control` and 12px/16px padding,
+  verified against the public registry on 2026-10-12. `openOnPress` lets explanatory triggers
+  toggle that same tooltip on click/tap; other triggers retain press-to-dismiss behavior. Other props and the ref
   pass to the trigger, so a button with a tooltip can also open a menu (the Alerts toolbar's "..." button). Pressing
   the trigger, or a menu, popover or dialog opening from it (`aria-expanded`), hides the tooltip; it stays hidden while
   that layer is open and when focus returns from it, until the pointer enters the trigger again or Tab moves focus.
@@ -411,8 +461,8 @@ Asset logos in `public/assets/markets/` come from
 `tokens/background` variant for BTC, ETH, SOL, XRP, DOGE, LINK, AVAX, SUI and ARB, and
 `networks/background/hyper-evm` (Hyperliquid) for HYPE. They were extracted from the package's
 SVG modules, with the `class` attribute dropped and nothing else changed; the package is not a
-dependency. They keep their brand colors, the one exception to the black and white theme besides
-the assistant and the chart's up and down colors. Other assets show a monogram.
+dependency. They keep their brand colors alongside the assistant, market direction and portfolio semantic
+colors on the otherwise neutral theme. Other assets show a monogram.
 
 ### AI Elements
 
@@ -426,3 +476,17 @@ uses Hugeicons' `Brain03Icon`, `ChainOfThoughtHeader` takes an `icon` (the termi
 The Arc agent skill is vendored in `.claude/skills/arc/` (MIT) and the Arc MCP server is
 declared in `.mcp.json`. The MCP server asks for an Arc account sign-in on first use; a free
 account is enough. Never reconstruct Pro items.
+
+## Portfolio semantic color (2026-10-11)
+
+At the owner's request, existing Arc charts, counters and portfolio data now distinguish gains,
+losses, fees, value and comparison with theme-aware tokens. The feature's CSS module maps
+`--portfolio-gain/loss` to Arc success/danger, value to series 1 mixed with foreground, reference to series 2 mixed
+with foreground for text contrast, and cost to the loss token (red), following the owner’s
+2026-10-12 correction. The same
+mapping covers the portaled trade drawer. `animated-counter` adds `--counter-color` with the
+previous foreground default; unrelated counters keep their appearance. Sparkline uses its
+existing `tone` prop, and Line chart its existing series `color` prop. No registry installation
+or dependency is added. P&L colors are based on values; zero and missing results are neutral. At the owner’s
+2026-10-12 request, Long/Short labels and exposure bars now use gain/loss tokens (green/red)
+respectively, while P&L colors remain independent of trade direction. Existing signs, labels and dashed references remain.

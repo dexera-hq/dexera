@@ -118,6 +118,27 @@ no sidebar to collapse. No failed or flaky cases. Artifacts:
 `.artifacts/e2e-2026-10-11T08-00-10.770Z-88931/`. The production preview was restarted with the
 merged build and its existing local data.
 
+## Consistent hover opacity follow-up
+
+On 2026-10-12, asset panels gained the Equity change waterfall's hover emphasis: the hovered
+chart and readings stay at 100% opacity, other panels fade to 28%, and leaving restores the
+flat-trend preference. Trade actions remain opaque. Touch does not latch the effect, keyboard
+scrubbing clears it, and reduced motion skips the transition. Existing Arc Line chart and
+Motion components are reused without registry changes.
+
+Validation: `pnpm typecheck`, `pnpm check:docs`, `pnpm --filter @dexera/web build`, scoped
+Biome checks and `git diff --check` passed.
+`DEXERA_API_PORT=49960 DEXERA_WEB_PORT=49961 pnpm smoke tests/e2e/portfolio-assets.spec.ts --workers=2`
+passed all six desktop/mobile cases, including hover transfer, restoration with the flat switch
+on/off, touch, synchronized cursors, selection limits, empty trade data and responsive widths.
+Dark and light hover screenshots were visually reviewed in
+`.artifacts/e2e-2026-10-11T18-48-50.186Z-40755/`.
+
+The subsequent flat-trend adjustment uses the same 28% opacity as hover dimming, replacing
+65%. Hovering a flat panel still restores full opacity. The same six browser cases passed
+again with exact 28% assertions for flat content, along with typecheck, the web production
+build and scoped Biome checks.
+
 ## Remaining limits
 
 This remains a presentation over the existing fictional fixture. No backend, authoritative

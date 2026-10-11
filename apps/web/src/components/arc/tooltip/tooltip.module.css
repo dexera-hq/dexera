@@ -18,6 +18,17 @@
     opacity var(--duration-fast) var(--ease-enter),
     transform var(--duration-fast) var(--ease-enter);
 }
+/* Original Arc registry appearance, opt-in for contextual explanations. */
+.arc {
+  --tooltip-pad-x: var(--space-4);
+  padding: var(--space-3) var(--tooltip-pad-x);
+  border: 1px solid color-mix(in oklab, var(--background) 14%, var(--foreground));
+  border-radius: var(--radius-control);
+  background: var(--foreground);
+  color: var(--background);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
 .tooltip[data-side="bottom"] {
   --tooltip-y: -3px;
 }

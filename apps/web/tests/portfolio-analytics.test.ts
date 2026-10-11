@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import {
-  assetCurves,
-  exposure,
-  pnlMovements,
-  tradeStats,
-} from "../src/features/portfolio/analytics";
+import { assetCurves, exposure, tradeStats } from "../src/features/portfolio/analytics";
 import { type DemoTrade, parseDemoPortfolio, portfolioView } from "../src/features/portfolio/model";
 
 const data = parseDemoPortfolio(
@@ -37,27 +32,11 @@ test("profit factor and payoff use net results, including a gross win turned int
   assert.equal(stats.holdingDays, 2);
   assert.equal(stats.bestCents, 800);
   assert.equal(stats.worstCents, -1200);
-  const bridge = pnlMovements([trade, smallGain, loss]);
-  assert.deepEqual(
-    bridge.map((item) => item.value),
-    [1100, -1000, -600, -500],
-  );
-  assert.equal(bridge[0]!.trades.length, 2);
-  assert.equal(bridge[1]!.trades.length, 1);
 });
 
-test("waterfall and daily asset curves reconcile to each selected period", () => {
+test("daily asset curves reconcile to each selected period", () => {
   for (const period of ["7d", "30d", "all"] as const) {
     const view = portfolioView(data, period)!;
-    const bridge = pnlMovements(view.closed);
-    assert.equal(
-      bridge.slice(0, 3).reduce((sum, item) => sum + item.value, 0),
-      view.realizedCents,
-    );
-    assert.equal(bridge[3]!.value, view.realizedCents);
-    assert.equal(bridge[1]!.from, bridge[0]!.to);
-    assert.equal(bridge[2]!.from, bridge[1]!.to);
-    assert.equal(bridge[2]!.to, bridge[3]!.to);
     const curves = assetCurves(view);
     for (const [index, point] of view.curve.entries()) {
       assert.equal(

@@ -38,45 +38,6 @@ export function tradeStats(trades: DemoTrade[]) {
   };
 }
 
-export function pnlMovements(trades: DemoTrade[]) {
-  const stats = tradeStats(trades);
-  const gross = stats.grossWinsCents + stats.grossLossesCents;
-  return [
-    {
-      key: "profits",
-      label: "Gross profits",
-      value: stats.grossWinsCents,
-      from: 0,
-      to: stats.grossWinsCents,
-      trades: trades.filter((trade) => trade.exit && grossPnl(trade, trade.exit.priceCents) > 0),
-    },
-    {
-      key: "losses",
-      label: "Gross losses",
-      value: stats.grossLossesCents,
-      from: stats.grossWinsCents,
-      to: gross,
-      trades: trades.filter((trade) => trade.exit && grossPnl(trade, trade.exit.priceCents) < 0),
-    },
-    {
-      key: "fees",
-      label: "Fees",
-      value: -stats.feesCents,
-      from: gross,
-      to: stats.realizedCents,
-      trades: trades.filter((trade) => trade.exit && tradeFees(trade) > 0),
-    },
-    {
-      key: "net",
-      label: "Net P&L",
-      value: stats.realizedCents,
-      from: 0,
-      to: stats.realizedCents,
-      trades: trades.filter((trade) => trade.exit),
-    },
-  ];
-}
-
 export function assetCurves(view: PortfolioView) {
   return view.assets.map((asset) => {
     const trades = view.closed.filter((trade) => trade.asset === asset);

@@ -41,6 +41,8 @@ export interface LineChartSeries {
   dashed?: boolean;
   /** Fills the area under the line with a faint tint of its color. Defaults to true for the first series. */
   area?: boolean;
+  /** Dexera: an explicitly labeled context series can use its own scale. */
+  domain?: { min: number; max: number };
 }
 
 export interface LineChartDatum {
@@ -66,6 +68,14 @@ export interface LineChartProps {
   height?: number;
   /** Dexera: retain a zero baseline by default; equity may use its observed range. */
   includeZero?: boolean;
+  /** Dexera: fixed bounds for small multiples sharing a value scale. */
+  domain?: { min: number; max: number };
+  /** Dexera: synchronize small multiples with a single external date control. */
+  activeIndex?: number | null;
+  /** Dexera: disable individual tab stops when a shared keyboard control is provided. */
+  keyboardNavigation?: boolean;
+  /** Dexera: use external synchronized readouts in compact plots. */
+  tooltip?: boolean;
   /** Formats values in the tooltip and data table. */
   formatValue?: (value: number, series: LineChartSeries) => string;
   /** Formats the value axis. Defaults to a compact number, such as 1.2K. */
@@ -84,8 +94,8 @@ export interface LineChartProps {
   legend?: boolean;
   /** Header of the first column in the data table read by screen readers. */
   categoryLabel?: string;
-  /** Smooth monotone curves that never swing past the data, or straight segments. */
-  curve?: "smooth" | "linear";
+  /** Bounded smooth curves, straight segments, or Dexera steps holding until the next observation. */
+  curve?: "smooth" | "linear" | "step";
   ref?: Ref<HTMLElement>;
   className?: string;
 }
@@ -198,8 +208,8 @@ function curveFor(values: number[], smooth: boolean): Point[] {
   return points;
 }
 
-/** Value of a sampled line at x, straight between samples. */
-function valueAt(shape: Point[], x: number) {
+/** Value on the drawn line; steps hold until the next observation. */
+function valueAt(shape: Point[], x: number, stepped = false) {
   if (!shape.length) return 0;
   let low = 0,
     high = shape.length - 1;
@@ -212,6 +222,7 @@ function valueAt(shape: Point[], x: number) {
   }
   const [x0, y0] = shape[low]!,
     [x1, y1] = shape[high]!;
+  if (stepped) return x < x1 - 1e-10 ? y0 : y1;
   return x1 === x0 ? y1 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
 }
 
@@ -287,7 +298,8 @@ function TickLabel({
 function axisPicks(data: LineChartDatum[], width: number) {
   const labeled = data.flatMap((item, index) => (item.axisLabel ? [index] : []));
   if (!width || !labeled.length) return [];
-  const room = Math.max(2, Math.floor(width / 76));
+  // Dexera: a narrow small multiple keeps only the newest label rather than overlapping dates.
+  const room = Math.max(1, Math.floor(width / 76));
   const stride = Math.ceil(labeled.length / room);
   return labeled
     .reverse()
@@ -302,6 +314,10 @@ export function LineChart({
   unit = "",
   height = 220,
   includeZero = true,
+  domain,
+  activeIndex,
+  keyboardNavigation = true,
+  tooltip = true,
   formatValue,
   formatTick = (value) => compact.format(value),
   hiddenSeries,
@@ -360,25 +376,34 @@ export function LineChart({
   ); // eslint-disable-line react-hooks/exhaustive-deps
   let low = Infinity,
     high = -Infinity;
-  for (const line of visible)
+  for (const line of visible.filter((line) => !line.domain))
     for (const item of data) {
       const value = item.values[line.key] ?? 0;
       low = Math.min(low, value);
       high = Math.max(high, value);
     }
-  const range = Number.isFinite(low) ? niceScale(low, high, includeZero) : null;
+  const range = domain
+    ? { ...domain, ticks: [domain.min, (domain.min + domain.max) / 2, domain.max] }
+    : Number.isFinite(low)
+      ? niceScale(low, high, includeZero)
+      : null;
   const [steady, setSteady] = useState(() => range ?? niceScale(0, 100));
   if (range && (range.min !== steady.min || range.max !== steady.max)) setSteady(range);
   const scale = { min: useMotionValue(steady.min), max: useMotionValue(steady.max) };
 
   // Scrubbing: a new range lets go of the crosshair.
-  const [active, setActive] = useState<number | null>(null);
+  const [ownActive, setOwnActive] = useState<number | null>(null);
+  const active = activeIndex === undefined ? ownActive : activeIndex;
+  const setActive = (next: number | null) => {
+    if (activeIndex === undefined) setOwnActive(next);
+    else onActiveChange?.(next, next === null ? null : (data[next] ?? null));
+  };
   const [seenSignature, setSeenSignature] = useState(signature);
   if (seenSignature !== signature) {
     setSeenSignature(signature);
-    setActive(null);
+    setOwnActive(null);
   }
-  const index = active === null || empty ? null : Math.min(active, last);
+  const index = active === null || empty ? null : clamp(active, 0, last);
   const scrubbing = index !== null;
 
   const width = useRef(0);
@@ -409,9 +434,24 @@ export function LineChart({
       const track = tracks.current.get(line.key);
       if (!track) continue;
       const p = track.presence;
-      const y = (value: number) => toY(lo + (value - lo) * p);
+      const y = (value: number) => {
+        const scaled = line.domain
+          ? lo + ((value - line.domain.min) / (line.domain.max - line.domain.min || 1)) * span
+          : value;
+        return toY(lo + (scaled - lo) * p);
+      };
       const path = track.shape.length
-        ? `M${track.shape.map(([x, value]) => `${(x * w).toFixed(1)},${y(value).toFixed(1)}`).join("L")}`
+        ? track.shape
+            .map(([x, value], index) => {
+              const px = (x * w).toFixed(1),
+                py = y(value).toFixed(1);
+              return index === 0
+                ? `M${px},${py}`
+                : curve === "step"
+                  ? `H${px}V${py}`
+                  : `L${px},${py}`;
+            })
+            .join("")
         : "";
       lines.current.get(line.key)?.setAttribute("d", path);
       areas.current
@@ -421,7 +461,7 @@ export function LineChart({
       if (group) group.style.opacity = String(p);
       const dot = dots.current.get(line.key);
       if (dot && track.shape.length) {
-        const cy = y(valueAt(track.shape, at));
+        const cy = y(valueAt(track.shape, at, curve === "step"));
         dot.setAttribute("cx", (at * w).toFixed(1));
         dot.setAttribute("cy", cy.toFixed(1));
         if (p > 0.5) dotYs.push(cy);
@@ -440,7 +480,7 @@ export function LineChart({
       ? dotYs.reduce((sum, value) => sum + value, 0) / dotYs.length
       : height / 2;
     tipTargetY.set(clamp(middle - th / 2, 0, Math.max(0, height - th)));
-  }, [cursor, drawn, height, scale.max, scale.min, tipTargetX, tipTargetY]);
+  }, [curve, cursor, drawn, height, scale.max, scale.min, tipTargetX, tipTargetY]);
   useMotionValueEvent(cursor, "change", paint);
   useMotionValueEvent(drawn, "change", paint);
   useMotionValueEvent(scale.min, "change", paint);
@@ -489,8 +529,8 @@ export function LineChart({
       moves.push({
         track,
         xs,
-        from: xs.map((x) => valueAt(track.shape, x)),
-        to: xs.map((x) => valueAt(target, x)),
+        from: xs.map((x) => valueAt(track.shape, x, curve === "step")),
+        to: xs.map((x) => valueAt(target, x, curve === "step")),
         target,
       });
     }
@@ -517,7 +557,7 @@ export function LineChart({
       },
     });
     return () => morph.current?.stop();
-  }, [paint, reduced, targets]);
+  }, [curve, paint, reduced, targets]);
 
   // A hidden series flattens into the baseline as it fades; the ones that stay rescale around it.
   const hiddenKey = hidden.join("|");
@@ -592,8 +632,9 @@ export function LineChart({
     onActive.current = onActiveChange;
   });
   useEffect(() => {
-    onActive.current?.(index, index === null ? null : (data[index] ?? null));
-  }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (activeIndex === undefined)
+      onActive.current?.(index, index === null ? null : (data[index] ?? null));
+  }, [index, activeIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pointAt = (clientX: number) => {
     const rect = plot.current?.getBoundingClientRect();
@@ -687,14 +728,16 @@ export function LineChart({
           ref={plot}
           className={styles.plot}
           style={{ height }}
-          role="slider"
-          tabIndex={empty ? -1 : 0}
-          aria-label={`${label}, explore by ${categoryLabel.toLowerCase()}`}
-          aria-orientation="horizontal"
-          aria-valuemin={1}
-          aria-valuemax={Math.max(1, data.length)}
-          aria-valuenow={(index ?? last) + 1}
-          aria-valuetext={valueText}
+          role={keyboardNavigation ? "slider" : undefined}
+          tabIndex={keyboardNavigation && !empty ? 0 : undefined}
+          aria-label={
+            keyboardNavigation ? `${label}, explore by ${categoryLabel.toLowerCase()}` : undefined
+          }
+          aria-orientation={keyboardNavigation ? "horizontal" : undefined}
+          aria-valuemin={keyboardNavigation ? 1 : undefined}
+          aria-valuemax={keyboardNavigation ? Math.max(1, data.length) : undefined}
+          aria-valuenow={keyboardNavigation ? (index ?? last) + 1 : undefined}
+          aria-valuetext={keyboardNavigation ? valueText : undefined}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={(event) => {
@@ -704,11 +747,10 @@ export function LineChart({
           onPointerLeave={(event) => {
             if (event.pointerType === "mouse") setActive(null);
           }}
-          onKeyDown={onKeyDown}
+          onKeyDown={keyboardNavigation ? onKeyDown : undefined}
           onBlur={() => setActive(null)}
           onFocus={(event) => {
-            if (event.currentTarget.matches(":focus-visible") && !empty)
-              setActive((current) => current ?? last);
+            if (event.currentTarget.matches(":focus-visible") && !empty) setActive(index ?? last);
           }}
         >
           <svg
@@ -762,6 +804,7 @@ export function LineChart({
                     }}
                     className={styles.line}
                     data-dashed={line.dashed || undefined}
+                    data-series={line.key}
                   />
                 </g>
               ))}
@@ -780,27 +823,29 @@ export function LineChart({
               />
             ))}
           </svg>
-          <motion.div
-            ref={tip}
-            className={styles.tooltip}
-            style={{ x: tipX, y: tipY }}
-            aria-hidden="true"
-          >
-            <p className={styles.tipTitle}>{(reading ?? data[last])?.label ?? ""}</p>
-            {visible.map((line) => (
-              <p
-                key={line.key}
-                className={styles.tipRow}
-                style={{ "--series": colorOf(line, series.indexOf(line)) } as CSSProperties}
-              >
-                <span className={styles.tipSwatch} data-dashed={line.dashed || undefined} />
-                <span className={styles.tipName}>{line.label}</span>
-                <span className={styles.tipValue}>
-                  {format((reading ?? data[last])?.values[line.key] ?? 0, line)}
-                </span>
-              </p>
-            ))}
-          </motion.div>
+          {tooltip && (
+            <motion.div
+              ref={tip}
+              className={styles.tooltip}
+              style={{ x: tipX, y: tipY }}
+              aria-hidden="true"
+            >
+              <p className={styles.tipTitle}>{(reading ?? data[last])?.label ?? ""}</p>
+              {visible.map((line) => (
+                <p
+                  key={line.key}
+                  className={styles.tipRow}
+                  style={{ "--series": colorOf(line, series.indexOf(line)) } as CSSProperties}
+                >
+                  <span className={styles.tipSwatch} data-dashed={line.dashed || undefined} />
+                  <span className={styles.tipName}>{line.label}</span>
+                  <span className={styles.tipValue}>
+                    {format((reading ?? data[last])?.values[line.key] ?? 0, line)}
+                  </span>
+                </p>
+              ))}
+            </motion.div>
+          )}
           <AnimatePresence initial={false}>
             {(empty || allHidden) && !loading && (
               <motion.p

@@ -32,33 +32,6 @@
   font-variant-numeric: tabular-nums;
   margin-block: var(--space-5);
 }
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-4);
-}
-.metric {
-  position: relative;
-  min-width: 0;
-  border-radius: var(--radius-surface);
-}
-.metric article {
-  height: 100%;
-  padding-bottom: 82px;
-}
-.spark {
-  position: absolute;
-  inset-inline: var(--space-6);
-  bottom: var(--space-4);
-  --accent: var(--foreground);
-  --accent-strong: var(--foreground);
-}
-.spark figcaption {
-  display: none;
-}
-.spark svg {
-  max-height: 42px;
-}
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -162,10 +135,10 @@
   background: var(--surface-muted);
 }
 .exposureBar span:first-child {
-  background: var(--foreground);
+  background: var(--portfolio-gain);
 }
 .exposureBar span:last-child {
-  background: var(--text-muted);
+  background: var(--portfolio-loss);
 }
 .srOnly {
   position: absolute;
@@ -179,17 +152,8 @@
   .panel {
     padding: var(--space-4);
   }
-  .metrics,
   .exposureLayout {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .metric article {
-    padding-bottom: 64px;
-  }
-  .spark {
-    width: 130px;
-    right: var(--space-6);
-    left: auto;
   }
   .table th,
   .table td {
