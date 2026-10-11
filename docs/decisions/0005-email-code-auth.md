@@ -20,6 +20,17 @@ D1; Next route handlers only validate shape, check the request origin and set th
   The browser holds the token only in an `__Host-` cookie that is HttpOnly, Secure and SameSite=Lax.
 - Passkeys and single sign-on are hidden in the login block until WebAuthn and OAuth exist.
 
+UI amendment on 2026-10-11: the owner requested a passkey-first method chooser and explicitly
+deferred WebAuthn/OAuth integration. These choices are now visible but report that they are
+unavailable when selected; they never authenticate or create a session. Email and password
+remain the working methods. See the [interface plan](../plans/completed/auth-method-chooser.md).
+
+Further UI amendment on 2026-10-11: the owner requested an interactive passkey sign-up
+preview through username, email verification and passkey creation within the same card.
+This is separate from live authentication: a disclosed demonstration code advances the
+preview, no email or WebAuthn request is made, and completion creates neither an account
+nor a session. The [preview plan](../plans/completed/passkey-signup-preview.md) records this boundary.
+
 ## Consequences
 
 Anyone with an inbox can create an account; accounts have no entitlements yet. Errors are

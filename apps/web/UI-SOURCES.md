@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -22,6 +22,8 @@ registry item and its dependencies before installing it, and record it here.
 | `input`                 | `6cf1b1f78bbfb29f` | `input/`                           |
 | `otp-input`             | `607095b85bc09b4d` | `otp-input/`                       |
 | `login-centered`        | `3fc5fde3daa0224f` | `blocks/login-centered/`           |
+| `signup-form`           | `d28a9b36b04716ec` | `blocks/signup-form/`              |
+| `password-field`        | `5990c94b69cc09c4` | `password-field/`                  |
 | `arc-skill`             | `be04592c024b22d3` | `.claude/skills/arc/` (repository) |
 | `tabs`                  | `76407a8e59ff51cb` | `tabs/`                            |
 | `segmented-control`     | `02ca9d645e6eed2b` | `segmented-control/`               |
@@ -62,6 +64,10 @@ and `tooltip` kept; `@radix-ui/react-popover` 1.2.0 was already pinned. Arc's si
 sidebar is Dexera's own CSS module on Arc tokens, composed with `tooltip`, `drawer` and
 `user-menu`.
 
+`signup-form` and `password-field` were installed on 2026-10-11 with
+`pnpm exec shadcn add @uiarc/signup-form @uiarc/login-centered`. Existing adapted
+files were preserved. The CLI-added `lucide-react` dependency was removed.
+
 Install more items with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`, then format.
 Components use CSS modules and the semantic tokens from `foundation.css`, which the root layout
 imports once. Dexera's own components and pages follow the same pattern; there is no Tailwind. `src/app/theme.css` sets Dexera's black and white values on those tokens.
@@ -71,14 +77,54 @@ Geist and Inter load from the `@fontsource-variable` packages, so builds fetch n
 
 Each change is marked with a `Dexera:` comment in the source.
 
+- `blocks/signup-form`: its form content is controlled by `login-centered`, which owns
+  pending requests, field validation, email confirmation and success. The full-name field
+  becomes Username. Unsupported SSO, product updates, placeholder legal links and simulated
+  completion are removed. The password strength meter is advisory; acceptance rules still
+  come from the Rust contract and shared credential validation. There is one shared card.
+- `password-field`: free Hugeicons replace the drawn eye; `error` associates inline errors
+  with the input. The reveal button is a 44px target, respects disabled state, and uses the
+  shared focus rules. The password reveal animation changes opacity only.
+- `blocks/login-centered`: the `background` slot accepts a page-owned photograph, with a
+  translucent surface when backdrop filtering is supported and a solid fallback. It uses
+  `signup-form` for registration and `password-field` for password sign-in. The active view
+  is the page's `h1` inside `main`; actions have 44px targets, and password state is cleared
+  on success. Rejected registration fields regain focus after the restored form commits.
+  Auth pages locally use Arc's original corner tokens (34/26/18px).
+- `blocks/login-centered`: both modes open on the passkey-first method chooser, with email
+  fallback and Google/Apple/GitHub. Provider marks now use free Hugeicons. Password sign-in
+  is an optional state of the same card. In the live app, passkey sign-in and SSO clicks show an
+  inline unavailable message, never the source block's simulated success. The header mode
+  switch underlines on hover; the footer keeps only its screen-reader status announcement.
+  Sign-out failures stay visible inside the card. See the
+  [method chooser plan](../../docs/plans/completed/auth-method-chooser.md).
+- `blocks/login-centered`: `passkeySignupPreview` explicitly enables an isolated UI-only
+  sign-up journey using the installed free `Input`, `OtpInput` and `Button`. Username,
+  email, verification code, passkey creation and preview completion remain inside the
+  existing card. `login-motion.ts` shares the original panel transitions. Back navigation,
+  field/code errors, resend cooldown and cancellation retain the relevant draft values.
+  The preview discloses code `482913` and cannot call live auth callbacks, WebAuthn or
+  persistence. It never renders authenticated completion or the dashboard action. Leaving
+  the flow discards its local state and timers. See the
+  [passkey sign-up preview plan](../../docs/plans/completed/passkey-signup-preview.md).
+
+The auth page's composition references the public
+[immersive preview](https://uiarc.dev/components/blocks/login?variant=login-immersive):
+full-bleed photography, a centered glass card and quiet page chrome. Its Pro source is not
+installed or reconstructed. `public/media/auth-mountains.webp` is an original monochrome
+landscape generated with the built-in Imagegen tool on 2026-10-11, encoded as a 77,622-byte
+WebP (1672 × 941). It is served locally, preloaded and decorative; authentication works if
+it fails to load. The prompt and verification evidence are in the
+[redesign plan](../../docs/plans/completed/auth-page-redesign.md).
+
 - `blocks/login-centered`: `onRequestCode`, `onVerifyCode` and `onSignOut` connect the email
   code steps to the real API (the upstream simulation remains when they are omitted);
-  `passkey` and `providers` hide passkeys and single sign-on until they exist; `productName`,
+  `passkey` and `providers` control method visibility; `productName`,
   `brand` and `initialAccount` brand the card and open it signed in; legal links render only when
   set; the mode switch is hidden once signed in; lucide icons are replaced by Hugeicons. Email
   validation uses `emailProblem` from `src/lib/email.ts`, the code expiry comes from the API's
   `expires_in_seconds`, and a reply to a request made before the person changed step is ignored.
-- `blocks/login-centered`: `onPasswordSignIn` adds a password step that sign in opens on
+- `blocks/login-centered`: `onPasswordSignIn` adds an optional password state
   (Username or email, Password, and Email me a code instead; the email step links back with Use
   your password instead). `onRegister` makes sign up ask for a username and password beside the
   email, checked with `usernameProblem` and `passwordProblem` from `src/lib/credentials.ts`;

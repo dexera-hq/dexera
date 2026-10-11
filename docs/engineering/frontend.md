@@ -1,6 +1,6 @@
 # Frontend
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 Use Next App Router and server components by default; put interaction in small client components.
 Keep Rust-owned behavior behind the shared API client. Route handlers validate shape and origin,
@@ -13,33 +13,33 @@ an isolated feature. Choose state tooling when the first real interaction shows 
 
 ## Routes
 
-| Route                                                                        | Purpose                                                                       |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `/`                                                                          | Waitlist landing page. The form validates but stores nothing yet.             |
-| `/login`                                                                     | Sign in (password or email code) and sign up (Arc `login-centered`); `?next=` |
-| `/sign-in`                                                                   | Permanent redirect to `/login`                                                |
-| `/status`                                                                    | API readiness check through the web proxy                                     |
-| `POST /api/auth/code`                                                        | Sends a code to sign in, or to confirm a sign up (checks the username)        |
-| `POST /api/auth/registration`                                                | Signs up with the code, a username and a password; sets the cookie            |
-| `POST /api/auth/password`                                                    | Signs in with a username or address and a password; sets the cookie           |
-| `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                |
-| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture (no UI yet)                       |
-| `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                            |
-| `GET /api/health`                                                            | API readiness (`/readyz`)                                                     |
-| `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                        |
-| `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)               |
-| `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                |
-| `GET /api/market/candles`                                                    | Candle history, validated query                                               |
-| `GET /api/market/stream`                                                     | Live updates; the API's event stream passed through                           |
-| `POST /api/assistant`                                                        | Streamed assistant reply for the session cookie's account                     |
-| `GET, POST /api/chat/rooms`                                                  | Room directory, or create a room                                              |
-| `DELETE /api/chat/rooms/[room]`                                              | Deletes a room the person created                                             |
-| `POST /api/chat/memberships`                                                 | Join a room by name and password                                              |
-| `GET, POST /api/chat/rooms/[room]/messages`                                  | A page of messages, or post one                                               |
-| `PATCH, DELETE /api/chat/rooms/[room]/messages/[message]`                    | Edit or delete the person's own message                                       |
-| `PUT, DELETE /api/chat/rooms/[room]/messages/[message]/reactions/[reaction]` | Add or remove a reaction                                                      |
-| `PUT, DELETE /api/chat/rooms/[room]/typing`                                  | Show the person typing, or stop                                               |
-| `GET /api/chat/rooms/[room]/stream`                                          | Changes and typing; the API's event stream passed through                     |
+| Route                                                                        | Purpose                                                                                          |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `/`                                                                          | Waitlist landing page. The form validates but stores nothing yet.                                |
+| `/login`                                                                     | Sign in (`login-centered`) and sign up (`signup-form`) over a shared photographic page; `?next=` |
+| `/sign-in`                                                                   | Permanent redirect to `/login`                                                                   |
+| `/status`                                                                    | API readiness check through the web proxy                                                        |
+| `POST /api/auth/code`                                                        | Sends a code to sign in, or to confirm a sign up (checks the username)                           |
+| `POST /api/auth/registration`                                                | Signs up with the code, a username and a password; sets the cookie                               |
+| `POST /api/auth/password`                                                    | Signs in with a username or address and a password; sets the cookie                              |
+| `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                   |
+| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture (no UI yet)                                          |
+| `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                                               |
+| `GET /api/health`                                                            | API readiness (`/readyz`)                                                                        |
+| `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                           |
+| `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                  |
+| `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                   |
+| `GET /api/market/candles`                                                    | Candle history, validated query                                                                  |
+| `GET /api/market/stream`                                                     | Live updates; the API's event stream passed through                                              |
+| `POST /api/assistant`                                                        | Streamed assistant reply for the session cookie's account                                        |
+| `GET, POST /api/chat/rooms`                                                  | Room directory, or create a room                                                                 |
+| `DELETE /api/chat/rooms/[room]`                                              | Deletes a room the person created                                                                |
+| `POST /api/chat/memberships`                                                 | Join a room by name and password                                                                 |
+| `GET, POST /api/chat/rooms/[room]/messages`                                  | A page of messages, or post one                                                                  |
+| `PATCH, DELETE /api/chat/rooms/[room]/messages/[message]`                    | Edit or delete the person's own message                                                          |
+| `PUT, DELETE /api/chat/rooms/[room]/messages/[message]/reactions/[reaction]` | Add or remove a reaction                                                                         |
+| `PUT, DELETE /api/chat/rooms/[room]/typing`                                  | Show the person typing, or stop                                                                  |
+| `GET /api/chat/rooms/[room]/stream`                                          | Changes and typing; the API's event stream passed through                                        |
 
 Page paths are named once in `src/lib/routes.ts` (`ROUTES`); links, redirects and the sign-in
 return path read them. `src/lib/web-api.ts` is the contract of the API routes: their paths,
@@ -87,6 +87,30 @@ request answers 401 and the page goes to sign in, returning afterwards; an open 
 ends within 15 seconds and its reconnect does the same. Signing up with an address that already
 has an account signs in to that account with the same code (`register` in
 `features/auth/api.ts`), since a refused sign up leaves the code unspent.
+
+The authentication page opens both modes on Arc's free `login-centered` method chooser:
+passkey first, email fallback and Google/Apple/GitHub. Password sign-in is a separate state
+of that same card. WebAuthn/OAuth are not implemented; passkey sign-in and provider buttons
+show an inline unavailable message and never invoke the block's simulated success. The owner chose the
+interface first, with these integrations deferred. The header mode switch underlines on
+hover; footer status is only announced to assistive technology.
+
+Passkey sign-up opens an explicitly labelled interactive preview: username, email, a code,
+then passkey creation. All are states inside the same card. Code `482913` is disclosed in
+the verification state; incorrect codes, resend cooldown, back navigation and cancellation
+are supported. The preview has its own in-memory values and timers, has no network or
+credential calls, and never invokes authentication callbacks or the dashboard return path.
+Completion says no account or passkey was created. Switching modes discards the preview.
+See the [preview plan](../plans/completed/passkey-signup-preview.md).
+
+Email registration still uses `signup-form` and `password-field` with the existing backend.
+Registration details remain in the shared auth flow so editing an email
+or correcting a field refused during verification preserves the form. Password strength is
+advisory, and both password fields have a reveal control. The original monochrome mountain
+photo is a preloaded local WebP. The card uses semantic surface tokens with backdrop blur
+and a solid fallback. Page-local corner tokens match the Arc references; the dashboard's
+compact corners are unchanged. See the [redesign plan](../plans/completed/auth-page-redesign.md).
+The [method chooser refinement](../plans/completed/auth-method-chooser.md) records the follow-up.
 
 ## Trading terminal
 

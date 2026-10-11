@@ -1,6 +1,6 @@
 # Documentation map
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 ## Product and decisions
 
@@ -38,6 +38,9 @@ Owner: Dexera maintainers | Reviewed: 2026-10-10
 - [Active: Usernames, passwords and pictures in R2](plans/active/usernames-passwords-pictures.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
+- [Completed authentication page redesign](plans/completed/auth-page-redesign.md)
+- [Completed authentication method chooser](plans/completed/auth-method-chooser.md)
+- [Completed passkey sign-up preview](plans/completed/passkey-signup-preview.md)
 - [Technical debt](plans/tech-debt.md)
 
 The repository records implementation decisions and evidence; Notion remains the product
