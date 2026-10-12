@@ -284,7 +284,7 @@ test("Performance compares equal periods and explains unavailable history", asyn
   await expect(compare).toBeDisabled();
 });
 
-test("portfolio periods, history filters, sorting and trade details agree on desktop and phone", async ({
+test("portfolio periods keep history and keyboard chart navigation in sync", async ({
   page,
   baseURL,
 }, testInfo) => {
@@ -323,7 +323,24 @@ test("portfolio periods, history filters, sorting and trade details agree on des
     .getByRole("tablist", { name: "Chart metric" })
     .getByRole("tab", { name: "Equity", exact: true })
     .click();
+  await period.getByRole("button", { name: "30 days", exact: true }).click();
+  await expect(history.getByRole("row")).toHaveCount(27);
+});
 
+test("portfolio history filters, sorting and trade details agree on desktop and phone", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "phistory");
+  if (testInfo.project.name.startsWith("mobile"))
+    await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard/portfolio");
+  await page
+    .getByRole("group", { name: "Performance period" })
+    .getByRole("button", { name: "All time" })
+    .click();
+  const history = page.getByRole("table", { name: "Closed trades" });
+  await expect(history.getByRole("row")).toHaveCount(39);
   await page.getByRole("searchbox", { name: "Search trades" }).fill("BTC");
   await page
     .getByRole("group", { name: "Trade side" })
@@ -368,7 +385,19 @@ test("portfolio periods, history filters, sorting and trade details agree on des
   await page.keyboard.press("Escape");
   await expect(detail).toBeHidden();
   await expect(trade).toBeFocused();
-  await page.getByRole("button", { name: "30 days", exact: true }).click();
+});
+
+test("portfolio charts fit responsive layouts and render in both themes", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "pthemes");
+  await page.goto("/dashboard/portfolio");
+  await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "30 days", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     expect(await fitsViewport(page), `Portfolio fits ${width}px`).toBe(true);
@@ -378,7 +407,7 @@ test("portfolio periods, history filters, sorting and trade details agree on des
     height: 1000,
   });
   // Fresh values avoid capturing an odometer between digits. Also verify the actual SVG
-  // finishes drawing, beyond the screen-reader chart data already checked above.
+  // finishes drawing, complementing the screen-reader chart data checked in other cases.
   await page.reload();
   const equity = page.getByRole("figure", { name: "Portfolio equity" });
   await expect(equity.locator("path").first()).toHaveAttribute("d", /^M.+L/);

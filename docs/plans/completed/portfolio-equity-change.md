@@ -303,3 +303,13 @@ Local validation: typecheck, web production build, scoped Biome, documentation l
 Markdown formatting and whitespace checks passed. The targeted asset, scrolling and waterfall
 browser suite passed 27 cases with one mouse-only test skipped on mobile, without retries.
 Remote CI remains the acceptance gate for this repair.
+
+The next remote run, `38205935723`, passed all four previously failing cases (107 browser
+cases passed, two skipped). One other combined Portfolio case exhausted its 30-second budget
+at the final dark-theme screenshot after its interaction and layout assertions succeeded.
+Split period/navigation, history/detail and responsive/theme coverage into independent tests,
+retaining their assertions and the default timeout and retry settings. The focused command
+`CI=true DEXERA_API_PORT=49960 DEXERA_WEB_PORT=49961 pnpm smoke tests/e2e/portfolio.spec.ts --workers=2`
+passed all 16 desktop/mobile cases locally. Typecheck, scoped Biome, docs, Markdown and
+whitespace checks passed; `pnpm check:bundles` also passed for the preceding application code.
+The next remote run must confirm the complete pipeline.
