@@ -1,10 +1,44 @@
 import { readFileSync } from "node:fs";
+import type { Locator } from "@playwright/test";
 import { expect, fitsViewport, signUp, test } from "./fixtures";
 
 const fixture = JSON.parse(
   readFileSync(new URL("../../apps/web/public/demo/portfolio-v1.json", import.meta.url), "utf8"),
 );
 const source = "**/demo/portfolio-v1.json";
+
+/** Arm in the browser before the click so a slow protocol round trip cannot miss the spring. */
+async function recordTransition(trigger: Locator, target: Locator, property: "path" | "left") {
+  const element = (await target.elementHandle())!;
+  const recording = await trigger.evaluateHandle(
+    (button, { element, property }) => ({
+      samples: new Promise<(string | number)[]>((resolve) => {
+        button.addEventListener(
+          "click",
+          async () => {
+            const frames: (string | number)[] = [];
+            for (let frame = 0; frame < 45; frame++) {
+              frames.push(
+                property === "path"
+                  ? element.getAttribute("d")!
+                  : element.getBoundingClientRect().left,
+              );
+              await new Promise(requestAnimationFrame);
+            }
+            resolve(frames);
+          },
+          { once: true, capture: true },
+        );
+      }),
+    }),
+    { element, property },
+  );
+  await trigger.click();
+  const samples = await recording.evaluate((recording) => recording.samples);
+  await recording.dispose();
+  await element.dispose();
+  return samples;
+}
 
 test("asset hover emphasizes one chart and restores flat-trend dimming without sticky touch", async ({
   page,
@@ -144,33 +178,22 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
     .filter({ has: page.getByRole("heading", { name: "SOL", exact: true }) })
     .locator('path[data-series="portfolio"]');
   const contextBefore = await contextPath.getAttribute("d");
-  await panel.getByRole("button", { name: "Shared scale", exact: true }).click();
-  const paths = await assetPath.evaluate(async (path) => {
-    const frames: string[] = [];
-    for (let i = 0; i < 45; i++) {
-      await new Promise(requestAnimationFrame);
-      frames.push(path.getAttribute("d")!);
-    }
-    return frames;
-  });
+  const paths = await recordTransition(
+    panel.getByRole("button", { name: "Shared scale", exact: true }),
+    assetPath,
+    "path",
+  );
   expect(paths.at(-1)).not.toBe(before);
   await expect(contextPath).toHaveAttribute("d", contextBefore!);
   if (isMobile) expect(new Set(paths.slice(4)).size).toBe(1);
   else expect(new Set(paths).size).toBeGreaterThan(2);
-  await panel
-    .getByRole("group", { name: "Asset order" })
-    .getByRole("button", { name: "Name", exact: true })
-    .click();
-  const positions = await cards
-    .filter({ has: page.getByRole("heading", { name: "AAVE", exact: true }) })
-    .evaluate(async (card) => {
-      const frames: number[] = [];
-      for (let i = 0; i < 45; i++) {
-        await new Promise(requestAnimationFrame);
-        frames.push(card.getBoundingClientRect().left);
-      }
-      return frames;
-    });
+  const positions = (await recordTransition(
+    panel
+      .getByRole("group", { name: "Asset order" })
+      .getByRole("button", { name: "Name", exact: true }),
+    cards.filter({ has: page.getByRole("heading", { name: "AAVE", exact: true }) }),
+    "left",
+  )) as number[];
   if (isMobile)
     expect(Math.max(...positions.slice(4)) - Math.min(...positions.slice(4))).toBeLessThan(0.01);
   else expect(new Set(positions.map((left) => left.toFixed(2))).size).toBeGreaterThan(2);
@@ -197,16 +220,27 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
     await expect
       .poll(() =>
         panel.locator("figure").evaluateAll((charts) =>
-          charts.every((chart) => {
+          charts.flatMap((chart) => {
             const bounds = chart.getBoundingClientRect();
-            return [...chart.querySelectorAll("span")].every((label) => {
+            return [...chart.querySelectorAll("span")].flatMap((label) => {
               const r = label.getBoundingClientRect();
-              return r.width === 0 || (r.left >= bounds.left - 1 && r.right <= bounds.right + 1);
+              return r.width === 0 || (r.left >= bounds.left - 1 && r.right <= bounds.right + 1)
+                ? []
+                : [
+                    {
+                      text: label.textContent,
+                      className: label.className,
+                      left: r.left,
+                      right: r.right,
+                      chartLeft: bounds.left,
+                      chartRight: bounds.right,
+                    },
+                  ];
             });
           }),
         ),
       )
-      .toBe(true);
+      .toEqual([]);
     await expect
       .poll(() =>
         panel.evaluate((node) => {

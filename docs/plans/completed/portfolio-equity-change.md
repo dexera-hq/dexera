@@ -282,3 +282,24 @@ architecture checks. The production web build also passed.
 passed 33 tests without retries, with the mouse-only hover case skipped on mobile. This covers
 both conflicting chat tests, Portfolio loading/error states, scroll containment, chart and
 waterfall interactions, tooltips, filtering and trade details on desktop and mobile.
+
+## PR #139 CI regression repair (2026-10-12)
+
+Run `38202546109` passed checks and builds, then failed four browser cases. Downloaded the
+failed traces and screenshots. The asset scale recording started after Playwright's click
+round trip, missing the animation on the slower runner. Scale and sort recordings now arm
+capture listeners before clicking. The same frame-count and reduced-motion assertions remain.
+The scroll and waterfall traces progressed through successful assertions until their combined
+30-second budgets expired; the matrix now has independent viewport tests, and waterfall
+preview, detail/units and period/responsive checks have separate tests. No global timeout,
+retry count or assertion threshold was relaxed. A first local run caught the split scroll
+test trying to collapse the sidebar on narrow layouts; it now widens before that control.
+
+The mobile asset case detected a label beyond its narrow figure. Value ticks now anchor to
+the right of the existing 48px gutter instead of starting 10px into it. The containment
+assertion now reports offending text, classes and bounds rather than only a boolean.
+
+Local validation: typecheck, web production build, scoped Biome, documentation links,
+Markdown formatting and whitespace checks passed. The targeted asset, scrolling and waterfall
+browser suite passed 27 cases with one mouse-only test skipped on mobile, without retries.
+Remote CI remains the acceptance gate for this repair.

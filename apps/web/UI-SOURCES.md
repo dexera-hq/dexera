@@ -132,6 +132,8 @@ empty state and button. Adaptations to the new items:
   Its screen-reader table sits in a clipped one-pixel wrapper anchored to the figure, retaining
   native table semantics without allowing the table's intrinsic width to enlarge the page.
   Comparison tooltip dates wrap inside the existing tooltip width on phones.
+  Value-axis labels anchor to the gutter’s right edge so signed amounts stay inside narrow
+  charts across platform font metrics.
   The portfolio line-chart unification also reuses this installed component in asset panels:
   local `domain` bounds preserve shared/independent scales; a series-level `domain` keeps the
   explicitly labeled portfolio context on its own scale without altering the source values.

@@ -32,16 +32,16 @@ async function expectScrollEnd(page: Page) {
   expect(await fitsViewport(page)).toBe(true);
 }
 
-test("portfolio scrolling stops at its last section after resizing, changing periods and filtering", async ({
-  page,
-  baseURL,
-}, testInfo) => {
-  await signUp(page.request, baseURL, "pscroll");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/dashboard/portfolio");
-  await expect(page.getByRole("table", { name: "Closed trades" })).toBeVisible();
-  await page.getByRole("checkbox", { name: "Compare", exact: true }).check();
-  for (const width of [390, 768, 1024, 1440]) {
+for (const width of [390, 768, 1024, 1440]) {
+  test(`portfolio scrolling stops at its last section at ${width}px after resizing and filtering`, async ({
+    page,
+    baseURL,
+  }, testInfo) => {
+    await signUp(page.request, baseURL, "pscroll");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/dashboard/portfolio");
+    await expect(page.getByRole("table", { name: "Closed trades" })).toBeVisible();
+    await page.getByRole("checkbox", { name: "Compare", exact: true }).check();
     await page.setViewportSize({ width, height: 900 });
     for (const period of ["All time", "7 days", "30 days"]) {
       await page.getByRole("button", { name: period, exact: true }).click();
@@ -52,16 +52,18 @@ test("portfolio scrolling stops at its last section after resizing, changing per
     await expectScrollEnd(page);
     await page.getByRole("button", { name: "Clear filters", exact: true }).first().click();
     await expectScrollEnd(page);
-  }
-  await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expectScrollEnd(page);
-  await page.setViewportSize({
-    width: testInfo.project.name.startsWith("mobile") ? 390 : 1440,
-    height: 900,
+    // The sidebar collapse control exists only in the wide dashboard layout.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await expectScrollEnd(page);
+    await page.setViewportSize({
+      width: testInfo.project.name.startsWith("mobile") ? 390 : 1440,
+      height: 900,
+    });
+    await expectScrollEnd(page);
+    await testInfo.attach("portfolio-scroll-end", {
+      body: await page.screenshot({ animations: "disabled" }),
+      contentType: "image/png",
+    });
   });
-  await expectScrollEnd(page);
-  await testInfo.attach("portfolio-scroll-end", {
-    body: await page.screenshot({ animations: "disabled" }),
-    contentType: "image/png",
-  });
-});
+}

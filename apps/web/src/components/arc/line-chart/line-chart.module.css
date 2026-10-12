@@ -267,7 +267,8 @@
 .tick {
   position: absolute;
   top: 0;
-  left: 10px;
+  /* Keep signed currency labels inside the gutter across font metrics and narrow plots. */
+  right: 0;
   display: block;
   height: 0;
   white-space: nowrap;

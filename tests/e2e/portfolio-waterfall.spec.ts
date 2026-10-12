@@ -218,11 +218,11 @@ test("Equity detail styling keeps proportional contributions and a sliding bar-w
   }
 });
 
-test("Equity waterfall previews, selects, converts units and opens its contributing trades", async ({
+test("Equity waterfall previews bars and restores the selected movement", async ({
   page,
   baseURL,
   isMobile,
-}, testInfo) => {
+}) => {
   await signUp(page.request, baseURL, "pwater");
   await page.goto("/dashboard/portfolio");
   const panel = page.getByRole("region", { name: "Equity change", exact: true });
@@ -326,6 +326,22 @@ test("Equity waterfall previews, selects, converts units and opens its contribut
       )
       .toBe(true);
   }
+});
+
+test("Equity waterfall opens contributing trades and converts keyboard selections", async ({
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  await signUp(page.request, baseURL, "pwaterdetails");
+  await page.goto("/dashboard/portfolio");
+  const panel = page.getByRole("region", { name: "Equity change", exact: true });
+  const movements = panel.getByRole("radiogroup", { name: "Equity movements" });
+  const gains = movements.getByRole("radio", { name: /^Realized gains/ });
+  const losses = movements.getByRole("radio", { name: /^Realized losses/ });
+  const unrealized = movements.getByRole("radio", { name: /^Unrealized change/ });
+  const fees = movements.getByRole("radio", { name: /^Trading fees/ });
+  await panel.scrollIntoViewIfNeeded();
   if (isMobile) await unrealized.tap();
   else await unrealized.click();
   await expect(unrealized).toBeChecked();
@@ -405,7 +421,23 @@ test("Equity waterfall previews, selects, converts units and opens its contribut
   await gains.click();
   await expect(gainsDetails.getByText("+$3,694.00", { exact: true })).toHaveCount(1);
   await expect(chart.getByText("+$3.7K", { exact: true })).toBeVisible();
+});
 
+test("Equity waterfall animates period changes and fits responsive layouts", async ({
+  page,
+  baseURL,
+  isMobile,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "pwatermotion");
+  await page.goto("/dashboard/portfolio");
+  const panel = page.getByRole("region", { name: "Equity change", exact: true });
+  const movements = panel.getByRole("radiogroup", { name: "Equity movements" });
+  const gains = movements.getByRole("radio", { name: /^Realized gains/ });
+  const losses = movements.getByRole("radio", { name: /^Realized losses/ });
+  const unrealized = movements.getByRole("radio", { name: /^Unrealized change/ });
+  const fees = movements.getByRole("radio", { name: /^Trading fees/ });
+  const chart = panel.getByRole("img", { name: /^Equity waterfall/ });
+  await expect(gains).toHaveAttribute("aria-label", "Realized gains, +$3,694.00, 16 trades");
   // The original period filter drives the bridge; changing it morphs the existing bars.
   const period = page.getByRole("button", { name: "7 days", exact: true });
   const bar = (await chart.locator("rect[data-total]").first().elementHandle())!;
