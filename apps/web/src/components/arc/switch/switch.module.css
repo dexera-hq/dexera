@@ -62,9 +62,7 @@
     background: var(--control-track-hover);
   }
 }
-.switch:focus-visible {
-  outline: none;
-}
+
 .label {
   line-height: var(--leading-body);
 }

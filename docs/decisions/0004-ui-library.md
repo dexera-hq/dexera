@@ -1,15 +1,15 @@
 # ADR 0004: Arc as the primary UI library
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-10-12
 
 Status: accepted on 2026-10-08 by the owner's request; amended on 2026-10-09 to a single
-styling system. Amends the beUI and Tailwind defaults in [ADR 0001](0001-foundation.md).
+styling system and on 2026-10-11 to add meaningful portfolio colors. Amends the beUI and Tailwind defaults in [ADR 0001](0001-foundation.md).
 
 ## Decision
 
 Use [Arc](https://uiarc.dev/) components and blocks first. Use another registry only for a
 specific pre-made component that Arc does not offer. Use the free Hugeicons set for every icon.
-The theme is black and white: Arc's dark theme with the neutral accent, overridden in
+The surfaces and controls stay neutral: Arc's dark theme with the neutral accent, overridden in
 `apps/web/src/app/theme.css`. Arc's agent skill and MCP server are configured in the repository
 so coding agents follow its component choices and design rules.
 
@@ -22,3 +22,13 @@ Tailwind-based registry is ported to a CSS module on the same variables; reintro
 with its theme mapped to those variables, needs a recorded decision. Registry source is checked in; provenance, hashes and
 deliberate changes are recorded in [UI sources](../../apps/web/UI-SOURCES.md). Arc Pro items
 are licensed separately and are not used.
+
+## Portfolio color amendment (2026-10-11)
+
+At the owner's request, portfolio data uses color to communicate meaning: positive P&L in
+green, negative P&L and drawdown in red, fees in red, equity in blue and comparisons in
+violet. Fees were changed from amber to red at the owner’s request on 2026-10-12 to reflect
+their negative effect on equity. Long/short labels and exposure use green/red with explicit labels, amended at the owner’s
+request on 2026-10-12. P&L color follows its actual result independently of direction. Zero and unavailable results stay neutral. Signs, amounts, labels and dashed comparison
+strokes remain readable without relying on hue. Tokens derive from Arc's theme-aware status
+and series palette; they do not change surfaces, controls or accounting.

@@ -1,0 +1,13 @@
+/* Match Arc's native proportions instead of inheriting Portfolio's taller controls. */
+.segmented {
+  --radius-control: 1.125rem;
+  --control-height-sm: 2.25rem;
+}
+
+/* Arc foundation's neutral dark tokens, scoped to the six view selectors. */
+:global([data-theme="dark"]) .segmented {
+  --surface: oklch(21.5% 0 0);
+  --surface-muted: oklch(26% 0 0);
+  --foreground: oklch(96% 0 0);
+  --border: oklch(29% 0 0);
+}

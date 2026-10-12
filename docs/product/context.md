@@ -44,7 +44,7 @@ to it. See ADRs [0006](../decisions/0006-mock-providers.md) and
 orders and wallets are still not implemented.
 
 The owner's request on 2026-10-08 adds: hosting on Cloudflare with automatic deployment from
-`main`; Arc as the main UI library with a black and white theme and free Hugeicons; a waitlist
+`main`; Arc as the main UI library with neutral surfaces, meaningful data colors and free Hugeicons; a waitlist
 landing page that does not store sign-ups yet; and email code sign in and sign up sent through
 Resend from `send.usedexera.com`. See ADRs [0003](../decisions/0003-cloudflare-hosting.md),
 [0004](../decisions/0004-ui-library.md) and [0005](../decisions/0005-email-code-auth.md).
@@ -55,6 +55,11 @@ password, and profile pictures stored in R2; changing names and pictures moves t
 page later. See [ADR 0008](../decisions/0008-usernames-and-passwords.md),
 [ADR 0009](../decisions/0009-r2-profile-pictures.md) and
 [the plan](../plans/active/usernames-passwords-pictures.md).
+
+The owner's request on 2026-10-11 adds a read-only Portfolio demonstration: coherent fictional
+records, equity and drawdown, realized/unrealized P&L, open positions, filtered history and
+trade details. [Demo conventions](portfolio-demo.md) define its scope and calculations.
+Real portfolio imports, wallet/DEX connections and authoritative accounting remain future work.
 
 The owner's request on 2026-10-10 also adds Alerts beside Era and Chat: alerts on a market's
 price, 24 hour change or volume (crossing, crossing up or down, greater or less than a level),

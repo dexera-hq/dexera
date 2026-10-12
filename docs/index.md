@@ -5,6 +5,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 ## Product and decisions
 
 - [Product context and Notion sources](product/context.md)
+- [Portfolio demo and calculation conventions](product/portfolio-demo.md)
 - [Foundation stack](decisions/0001-foundation.md)
 - [API contracts](decisions/0002-api-contracts.md)
 - [Cloudflare hosting](decisions/0003-cloudflare-hosting.md)
@@ -32,7 +33,13 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 ## Execution plans
 
+- [Completed: Portfolio equity change](plans/completed/portfolio-equity-change.md)
+
+- [Completed: Portfolio asset small multiples](plans/completed/portfolio-small-multiples.md)
+
 - [Plan guide and template](plans/README.md)
+- [Completed: Portfolio analytics](plans/completed/portfolio-analytics.md)
+- [Completed: Portfolio demo V1](plans/completed/portfolio-demo.md)
 - [Active: Cloudflare, landing page and sign in](plans/active/cloudflare-landing-auth.md)
 - [Active: Trading terminal](plans/active/trading-terminal.md)
 - [Active: Chat rooms between people](plans/active/chat-rooms.md)

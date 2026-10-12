@@ -272,16 +272,19 @@ test("simulated people populate public rooms and answer mentions live", async ({
   await box.press("Escape");
   await expect(people).toHaveCount(0);
   await expect(box).toHaveValue("@");
-  // Scenes may be quiet for several minutes. Mentioning a seeded person guarantees a
-  // response, so live typing and delivery do not depend on the wall-clock scene.
-  const greeting = `@mira_k hello from ${visitor.username}`;
-  await box.fill(greeting);
+  // Natural scenes can be quiet. A unique mention guarantees a reply to this visitor.
+  const prompt = `@mira_k hello ${unique()}`;
+  await box.fill(prompt);
   await box.press("Enter");
-  await expect(panel.getByText(/is typing|are typing/)).toBeVisible({ timeout: 30_000 });
-  // Assert the reply to this visitor, rather than counting our own post or unrelated lines.
+  await expect
+    .poll(() => panel.getByText(/is typing|are typing/).isVisible(), {
+      timeout: 30_000,
+      intervals: [100],
+    })
+    .toBe(true);
   await expect(
     panel.getByRole("button", {
-      name: new RegExp(`^Replying to @${visitor.username}.*${greeting}$`),
+      name: new RegExp(`^Replying to @${visitor.username}.*${prompt}$`),
     }),
   ).toBeVisible({ timeout: 30_000 });
 });

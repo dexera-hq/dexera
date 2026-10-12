@@ -51,3 +51,56 @@ authentication regression tests passed. This is local UI evidence, not WebAuthn 
 Future tests should target financial arithmetic/state transitions, owner isolation, no duplicate
 orders, deterministic replay, no future-data leakage, sandboxing and failure recovery according
 to [the product sources](../product/context.md). Do not add passing placeholder tests for these.
+
+## Portfolio demonstration (2026-10-11)
+
+The [Portfolio demo](../product/portfolio-demo.md) has fourteen arithmetic/validation tests,
+including independent reconciliation of every daily observation, and seven browser scenarios
+on desktop and reduced-motion phones. They cover periods, composite filters, sorting, detail
+fees, keyboard focus, authenticated navigation, loading, malformed/unavailable sources, retry,
+empty records, absent positions/trades and long notes. Widths 390, 768, 1024 and 1440px and
+light/blue and dark/neutral are checked. The full command record is in the
+[plan](../plans/completed/portfolio-demo.md). Repository checks and production builds pass, and
+the original full local browser suite passed all 52 tests (desktop and phone emulation).
+The [analytics extension](../plans/completed/portfolio-analytics.md) and its follow-up pass
+`pnpm check`, the Next production build and all 14 targeted Portfolio browser tests. They add net profit-factor
+and payoff calculations, gross-to-net waterfall reconciliation, hedge-preserving exposure,
+asset totals, shared chart dates and contributor-to-trade navigation.
+Screenshots cover the new blocks and both existing themes. The follow-up verifies non-interactive
+KPIs, all four Performance metrics and their units, and scrolling to the last section across
+periods, filters, widths and sidebar states. The full smoke run also passed all 44 non-Portfolio
+tests after the shared dashboard scroll-container fix. Two new Portfolio test failures came
+from focusing an unselected segment before testing arrows; after correcting the keyboard
+setup, the 12 Portfolio cases passed on the same application build.
+
+The Metrics dashboard follow-up adds previous-period comparison with independent realized
+baselines and drawdown peaks, rejects incomplete prior windows, and checks the four value tabs
+at 390, 768, 1024, 1280 and 1440px. Native chart tables remain accessible inside a clipped
+wrapper: the first comparison test exposed their intrinsic width enlarging a 390px document
+to 595px. The wrapper fix preserves table semantics and passes the existing bottom-of-page
+scroll check with comparison enabled. Source failures, retry and empty states remain covered.
+
+The P&L waterfall follow-up passes `pnpm check`, the production web build and 18 targeted
+Portfolio browser tests. It verifies mouse preview and restoration, click/touch selection,
+keyboard wrapping, precise equity shares, trade-drawer focus (including a previewed trade),
+animated bar geometry with ordinary motion and immediate updates with reduced motion. Zero
+and losing-only bridges stay finite and contain the expected contributions. Screenshots cover
+dark and light themes, and containment checks include 320, 390, 768, 1024 and 1440px.
+
+The [Small multiples follow-up](../plans/completed/portfolio-small-multiples.md) passes
+`pnpm check` (51 web unit tests), the production web build and all 22 targeted Portfolio browser
+cases. Tests exercise eight selected assets from nine, selection persistence and both limits,
+negative and flat results, shared/independent geometry, synchronized mouse/touch/keyboard
+readings, horizontal touch scrubbing and vertical page scrolling. Frame samples verify scale
+and sort animation with normal motion, and immediate changes with reduced motion. The existing
+source failure/retry, drawer, Performance and bottom-of-page regression cases continue to pass.
+Screenshots cover three and eight panels, both themes and responsive containment at 320–1440px.
+Catalog validation requires bounded, complete daily marks. The subsequent eight-asset fixture
+adds BNB, AAVE, AVAX, LINK and UNI with 20 closed trades; `pnpm check` and the same 22 browser
+cases pass with all eight panels displayed by default. Expected totals, trade counts and
+comparison values match the expanded source. The ninth-asset case still verifies the cap and
+selection persistence. Dark desktop and light phone screenshots cover the expanded fixture.
+
+This is evidence for an interface over fictional records. Real portfolio accounting, imports,
+deduplication, owner isolation and live-source freshness remain unimplemented. No API contract
+or database migration is added by this screen.

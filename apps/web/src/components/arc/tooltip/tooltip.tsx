@@ -22,6 +22,10 @@ export interface TooltipProps
   content: ReactNode;
   children: ReactElement;
   side?: "top" | "bottom" | "left" | "right";
+  /** Dexera: opt into the original Arc surface instead of the compact toolbar treatment. */
+  appearance?: "compact" | "arc";
+  /** Dexera: informational triggers can toggle the same tooltip on click or tap. */
+  openOnPress?: boolean;
 }
 
 const DELAY = 250;
@@ -135,7 +139,18 @@ function TooltipText({ text }: { text: string }) {
 const expanded = (node: HTMLElement | null) => node?.getAttribute("aria-expanded") === "true";
 
 export const Tooltip = forwardRef<HTMLButtonElement, TooltipProps>(function Tooltip(
-  { content, children, side = "top", onPointerDown, onPointerEnter, onKeyDown, ...trigger },
+  {
+    content,
+    children,
+    side = "top",
+    appearance = "compact",
+    openOnPress = false,
+    onPointerDown,
+    onPointerEnter,
+    onKeyDown,
+    onClick,
+    ...trigger
+  },
   ref,
 ) {
   const isWarm = useSyncExternalStore(warmth.subscribe, warmth.get, () => false);
@@ -200,7 +215,8 @@ export const Tooltip = forwardRef<HTMLButtonElement, TooltipProps>(function Tool
           ref={setRef}
           {...trigger}
           onPointerDown={(event) => {
-            hush();
+            if (openOnPress) event.preventDefault();
+            else hush();
             onPointerDown?.(event);
           }}
           onPointerEnter={(event) => {
@@ -209,19 +225,35 @@ export const Tooltip = forwardRef<HTMLButtonElement, TooltipProps>(function Tool
             onPointerEnter?.(event);
           }}
           onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") hush();
+            if (!openOnPress && (event.key === "Enter" || event.key === " ")) hush();
             onKeyDown?.(event);
+          }}
+          onClick={(event) => {
+            onClick?.(event);
+            if (!openOnPress || event.defaultPrevented) return;
+            // Prevent Radix's click-to-dismiss so a touch can open the same native bubble.
+            event.preventDefault();
+            hushed.current = false;
+            setInstant(warmth.get());
+            setOpen((current) => !current);
           }}
         >
           {children}
         </TooltipPrimitive.Trigger>
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Content
-            className={styles.tooltip}
+            className={[styles.tooltip, appearance === "arc" && styles.arc]
+              .filter(Boolean)
+              .join(" ")}
             data-instant={instant || undefined}
             side={side}
             sideOffset={8}
             collisionPadding={12}
+            onPointerDownOutside={(event) => {
+              // A repeated tap must reach the trigger's toggle before outside-dismiss closes it.
+              if (openOnPress && node.current?.contains(event.detail.originalEvent.target as Node))
+                event.preventDefault();
+            }}
           >
             {typeof content === "string" || typeof content === "number" ? (
               <TooltipText text={String(content)} />

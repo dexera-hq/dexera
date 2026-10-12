@@ -43,7 +43,7 @@ relative imports, re-exports, literal dynamic imports and `require` calls. Nonli
 loads are rejected. Compiler checks handle unresolved imports; Next checks server/client use.
 
 `features/waitlist`, `features/auth`, `features/status`, `features/dashboard` (the shell and
-sidebar), `features/terminal` and `features/alerts` (alerts, notifications and the control
+sidebar), `features/terminal`, `features/portfolio` and `features/alerts` (alerts, notifications and the control
 center) compose pages; `app/` mounts them. `app/dashboard/layout` wraps every dashboard section
 in the shell through `dashboard-frame.tsx`, which puts the alerts provider around it, adds the
 account menu's Notifications and Control center entries and wraps the account with their panels; `app/dashboard/terminal/terminal-with-tools.tsx`
@@ -56,6 +56,10 @@ types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `mark
 `ui-preferences.ts` (the sidebar and control center cookies), `sleep.ts`; `lib/server/` holds
 the server-only helpers (API transport, session cookie, route wrappers, origin and body
 checks). Wire contracts generated from Rust live in `packages/api-client/`.
+
+Portfolio is currently a [demonstration](docs/product/portfolio-demo.md) over a public fictional
+fixture, with bounded client loading and UI-only projections. It introduces no API or storage.
+Real portfolio records and authoritative accounting must live in Rust when that domain is built.
 
 The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `Mailer`,
 `Clock`, `Timer`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1, Resend,
