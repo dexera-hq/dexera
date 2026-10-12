@@ -22,8 +22,8 @@ export interface TooltipProps
   content: ReactNode;
   children: ReactElement;
   side?: "top" | "bottom" | "left" | "right";
-  /** Dexera: opt into the original Arc surface instead of the compact toolbar treatment. */
-  appearance?: "compact" | "arc";
+  /** Dexera: contextual surfaces can use the original Arc or chart-tooltip appearance. */
+  appearance?: "compact" | "arc" | "chart";
   /** Dexera: informational triggers can toggle the same tooltip on click or tap. */
   openOnPress?: boolean;
 }
@@ -242,7 +242,11 @@ export const Tooltip = forwardRef<HTMLButtonElement, TooltipProps>(function Tool
         </TooltipPrimitive.Trigger>
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Content
-            className={[styles.tooltip, appearance === "arc" && styles.arc]
+            className={[
+              styles.tooltip,
+              appearance === "arc" && styles.arc,
+              appearance === "chart" && styles.chart,
+            ]
               .filter(Boolean)
               .join(" ")}
             data-instant={instant || undefined}

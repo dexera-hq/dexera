@@ -1,4 +1,5 @@
 .panel {
+  --waterfall-neutral: var(--text-secondary);
   position: relative;
   container: equity / inline-size;
   min-width: 0;
@@ -74,20 +75,28 @@
 }
 .chart {
   position: relative;
-  align-self: center;
-  height: auto;
+  align-self: stretch;
+  min-height: 280px;
 }
 .chart svg {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: 280px;
+  height: 100%;
 }
-.gridline {
-  stroke: var(--border-subtle);
-  stroke-dasharray: 2 4;
+.panel [data-neutral="true"] {
+  color: var(--waterfall-neutral);
+  --counter-color: var(--waterfall-neutral);
 }
+.gridline,
 .baseline {
   stroke: var(--border);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.baseline {
+  stroke: var(--border-strong);
 }
 .tick {
   fill: var(--text-muted);
@@ -112,8 +121,7 @@
 }
 .movementButtons {
   position: absolute;
-  top: 0;
-  height: 280px;
+  inset-block: 0;
   display: grid;
 }
 .movementButtons button {
@@ -318,9 +326,6 @@
   }
 }
 
-.bar[data-total="true"] {
-  color: var(--foreground);
-}
 .change {
   display: flex;
   align-items: baseline;

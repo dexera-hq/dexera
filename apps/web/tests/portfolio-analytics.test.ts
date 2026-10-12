@@ -91,38 +91,46 @@ test("empty, flat, winners-only and losers-only samples keep undefined ratios ex
   assert.ok(noPositions.assets.every((asset) => asset.share === 0));
 });
 
-test("asset selection caps at eight and retains large losses; flat excludes a round trip", async () => {
-  const { visibleAssets, recentAssetChange, assetDomain } = await import(
-    "../src/features/portfolio/asset-performance-data"
-  );
+test("asset membership uses closed-trade counts, alphabetical ties and only eligible assets", async () => {
+  const { visibleAssets } = await import("../src/features/portfolio/asset-performance-data");
   const sample = assetCurves(portfolioView(data, "all")!)[0]!;
   const series = Array.from({ length: 10 }, (_, index) => ({
     ...sample,
     asset: `ASSET${index}`,
+    count: index === 0 ? 0 : index === 9 ? 1 : index,
     realizedCents: index === 9 ? -100_000 : index * 100,
   }));
-  const selected = visibleAssets(series, null);
+  const selected = visibleAssets(series);
   assert.equal(selected.length, 8);
-  assert.equal(selected[0], "ASSET9");
+  assert.equal(selected[0], "ASSET8");
   assert.ok(!selected.includes("ASSET0"));
-  assert.deepEqual(visibleAssets(series, ["ASSET0", "ASSET0", "MISSING", "ASSET1"]), [
-    "ASSET0",
-    "ASSET1",
-  ]);
-  assert.equal(
-    visibleAssets(
-      series,
-      series.map((s) => s.asset),
-    ).length,
-    8,
+  assert.ok(!selected.includes("ASSET9"));
+  assert.deepEqual(
+    visibleAssets([
+      { ...sample, asset: "Z", count: 2 },
+      { ...sample, asset: "A", count: 2 },
+    ]),
+    ["A", "Z"],
   );
-  assert.deepEqual(recentAssetChange([0, 100, 0]), { cents: 0, flat: false, days: 2 });
-  assert.deepEqual(recentAssetChange([100, 0, 0, 0, 0, 0, 0, 0, 0]), {
-    cents: 0,
-    flat: true,
-    days: 7,
+  for (const count of [4, 7]) assert.equal(visibleAssets(series.slice(1, count + 1)).length, count);
+  assert.deepEqual(visibleAssets(series.map((s) => ({ ...s, count: 0 }))), []);
+  assert.equal(visibleAssets(assetCurves(portfolioView(data, "7d")!)).length, 7);
+  assert.equal(visibleAssets(assetCurves(portfolioView(data, "30d")!)).length, 8);
+});
+
+test("asset change spans the entire selected window and distinguishes flat from a round trip", async () => {
+  const { assetChange, assetDomain } = await import(
+    "../src/features/portfolio/asset-performance-data"
+  );
+  assert.deepEqual(assetChange([0, 100, 0], 100), { percent: -100, flat: false });
+  assert.deepEqual(assetChange([0, 100, 100, 100, 100, 100, 100, 100, 100], 50), {
+    percent: 100,
+    flat: false,
   });
-  assert.deepEqual(recentAssetChange([0, -100, -300]), { cents: -300, flat: false, days: 2 });
+  assert.deepEqual(assetChange([0, 0, 0], 100), { percent: -100, flat: true });
+  assert.deepEqual(assetChange([0, -100, -300], -600), { percent: 50, flat: false });
+  assert.equal(assetChange([0, 100], 0).percent, null);
+  assert.equal(assetChange([0, 100], null).percent, null);
   assert.ok(assetDomain([0, -300]).low <= -300);
   assert.ok(assetDomain([0, 0]).high > assetDomain([0, 0]).low);
 });

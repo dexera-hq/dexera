@@ -46,6 +46,19 @@ test("asset hover emphasizes one chart and restores flat-trend dimming without s
   isMobile,
 }, testInfo) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  const data = structuredClone(fixture);
+  for (const point of data.points) point.prices.UNI = 10000;
+  for (const trade of data.trades) {
+    if (trade.asset === "UNI") {
+      trade.entryPriceCents = 10000;
+      trade.entryFeeCents = 0;
+      if (trade.exit) {
+        trade.exit.feeCents = 0;
+        trade.exit.priceCents = 10000;
+      }
+    }
+  }
+  await page.route(source, (route) => route.fulfill({ json: data }));
   await signUp(page.request, baseURL, "phover");
   await page.goto("/dashboard/portfolio");
   const panel = page.getByRole("region", { name: "Realized P&L by asset", exact: true });
@@ -104,7 +117,7 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
   const slider = panel.getByRole("slider", { name: "Asset performance date" });
   const cards = panel.getByRole("listitem");
   await expect(cards).toHaveCount(8);
-  await expect(panel.getByRole("button", { name: "Choose assets, 8 of 8" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: /^Choose assets/ })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Independent", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -115,10 +128,12 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
     "aria-valuetext",
     "Sep 11. AAVE $0.00. AVAX $0.00. BNB $0.00. BTC $0.00. ETH $0.00. LINK $0.00. SOL $0.00. UNI $0.00",
   );
+  await expect(panel.getByText("1 of 31", { exact: true })).toBeVisible();
   await page.keyboard.press("PageUp");
   await expect(slider).toHaveAttribute("aria-valuetext", /^Sep 18/);
   await expect(panel.getByRole("status")).toContainText("Total");
   await page.keyboard.press("End");
+  await expect(panel.getByText("31 of 31", { exact: true })).toBeVisible();
   const end = await slider.getAttribute("aria-valuetext");
   const svg = cards.first().locator("figure svg");
   if (isMobile) await svg.tap({ position: { x: 1, y: 20 } });
@@ -177,6 +192,7 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
   const contextPath = cards
     .filter({ has: page.getByRole("heading", { name: "SOL", exact: true }) })
     .locator('path[data-series="portfolio"]');
+  await expect(contextPath).toHaveAttribute("d", /^M[^HV]+L/);
   const contextBefore = await contextPath.getAttribute("d");
   const paths = await recordTransition(
     panel.getByRole("button", { name: "Shared scale", exact: true }),
@@ -207,8 +223,8 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
     "SOL",
     "UNI",
   ]);
-  await panel.getByRole("button", { name: "7d P&L", exact: true }).click();
-  await expect(panel.getByRole("status")).toHaveText("Sorted by 7d P&L.");
+  await panel.getByRole("button", { name: "Change %", exact: true }).click();
+  await expect(panel.getByRole("status")).toHaveText("Sorted by Change %.");
   for (const period of ["7 days", "All time", "30 days"])
     await page.getByRole("button", { name: period, exact: true }).click();
   await expect(slider).toHaveAttribute("aria-valuetext", end!);
@@ -266,56 +282,48 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
   });
 });
 
-test("asset selection enforces eight, preserves selection across periods and handles flat and negative series", async ({
+test("asset membership ranks closed trades, limits to eight and adapts to sparse and empty periods", async ({
   page,
   baseURL,
   isMobile,
 }, testInfo) => {
-  const data = structuredClone(fixture);
-  const extra = ["VERYLONGCOIN"];
-  for (const [i, point] of data.points.entries())
-    for (const asset of extra) point.prices[asset] = 10_000 + i * 100;
-  for (const [i, asset] of extra.entries())
-    data.trades.push({
-      id: `DEMO-${String(90 + i).padStart(3, "0")}`,
-      asset,
-      side: i === 0 ? "short" : "long",
-      quantityMicros: 100_000_000,
-      entryDate: data.points[31].date,
-      entryPriceCents: data.points[31].prices[asset],
-      entryFeeCents: 1,
-      exit: { date: data.points[59].date, priceCents: data.points[59].prices[asset], feeCents: 1 },
-      note: "",
-    });
+  let data = structuredClone(fixture);
+  for (const [i, point] of data.points.entries()) point.prices.VERYLONGCOIN = 10_000 + i * 100;
+  const extra = {
+    id: "DEMO-090",
+    asset: "VERYLONGCOIN",
+    side: "short",
+    quantityMicros: 20_000_000,
+    entryDate: data.points[31].date,
+    entryPriceCents: data.points[31].prices.VERYLONGCOIN,
+    entryFeeCents: 1,
+    exit: {
+      date: data.points[59].date,
+      priceCents: data.points[59].prices.VERYLONGCOIN,
+      feeCents: 1,
+    },
+    note: "",
+  };
+  data.trades.push(extra);
   await page.route(source, (route) => route.fulfill({ json: data }));
   await signUp(page.request, baseURL, "pcap");
   await page.goto("/dashboard/portfolio");
   const panel = page.getByRole("region", { name: "Realized P&L by asset" });
   const cards = panel.getByRole("listitem");
   await expect(cards).toHaveCount(8);
-  await panel.getByRole("button", { name: "Choose assets, 8 of 8" }).click();
-  const picker = page.getByRole("dialog", { name: "Choose assets" });
-  await expect(picker.getByRole("checkbox")).toHaveCount(9);
-  const excluded = picker.getByRole("checkbox", { checked: false });
-  await expect(excluded).toBeDisabled();
-  const omitted = await excluded.getAttribute("id");
-  await picker.getByRole("checkbox", { name: "BTC", exact: true }).uncheck();
-  await expect(picker.locator(`[id="${omitted}"]`)).toBeEnabled();
-  await picker.locator(`[id="${omitted}"]`).check();
-  await expect(picker.getByRole("checkbox", { name: "BTC", exact: true })).toBeDisabled();
-  await page.keyboard.press("Escape");
-  await expect(panel.getByRole("button", { name: "Choose assets, 8 of 8" })).toBeFocused();
+  await expect(cards.getByRole("heading", { name: "VERYLONGCOIN", exact: true })).toHaveCount(0);
+  for (let index = 1; index < 5; index++)
+    data.trades.push({ ...extra, id: `DEMO-${String(90 + index).padStart(3, "0")}` });
+  await page.reload();
   await expect(cards).toHaveCount(8);
-  await expect(cards.getByRole("heading", { name: "BTC", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "7 days", exact: true }).click();
-  await expect(cards).toHaveCount(8);
-  await expect(cards.getByRole("heading", { name: "BTC", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "30 days", exact: true }).click();
+  await expect(cards.getByRole("heading", { name: "VERYLONGCOIN", exact: true })).toBeVisible();
+  await expect(cards.getByRole("heading", { name: "UNI", exact: true })).toHaveCount(0);
   await panel.getByRole("button", { name: "Name", exact: true }).click();
   const negative = cards.filter({
     has: page.getByRole("heading", { name: "VERYLONGCOIN", exact: true }),
   });
-  await expect(negative).toContainText("-$2,800.02");
+  await expect(negative).toContainText("-$2,800.10");
+  await expect(negative.getByText("N/A", { exact: true })).toBeVisible();
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1100 });
     await expect.poll(() => fitsViewport(page)).toBe(true);
@@ -343,18 +351,22 @@ test("asset selection enforces eight, preserves selection across periods and han
     body: await panel.screenshot(),
     contentType: "image/png",
   });
+  data = structuredClone(fixture);
+  await page.reload();
+  await page.getByRole("button", { name: "7 days", exact: true }).click();
+  await expect(cards).toHaveCount(7);
+  await expect(cards.getByRole("heading", { name: "UNI", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "30 days", exact: true }).click();
+  await expect(cards).toHaveCount(8);
+  data.trades = data.trades.filter((trade: { asset: string }) =>
+    ["BTC", "ETH", "SOL", "UNI"].includes(trade.asset),
+  );
+  await page.reload();
+  await expect(cards).toHaveCount(4);
   data.trades = [];
   await page.reload();
-  await expect(cards).toHaveCount(8);
-  await expect(cards.getByText("Flat", { exact: true })).toHaveCount(8);
-  await expect(panel.getByRole("button", { name: /^View .* trades$/ }).first()).toBeDisabled();
-  const content = cards.first().locator("div").first();
-  await expect(content).toHaveCSS("opacity", "0.28");
-  await panel.getByRole("switch", { name: "Dim flat trends" }).uncheck();
-  await expect(content).toHaveCSS("opacity", "1");
-  await panel.getByRole("button", { name: "Choose assets, 8 of 8" }).click();
-  const checked = picker.getByRole("checkbox", { checked: true });
-  for (let i = 0; i < 7; i++) await checked.first().uncheck();
-  await expect(checked).toHaveCount(1);
-  await expect(checked).toBeDisabled();
+  await expect(cards).toHaveCount(0);
+  await expect(
+    panel.getByRole("heading", { name: "No closed trades in this period" }),
+  ).toBeVisible();
 });

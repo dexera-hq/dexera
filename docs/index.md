@@ -33,6 +33,8 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 ## Execution plans
 
+- [Completed: Portfolio chart presentation](plans/completed/portfolio-chart-presentation.md)
+
 - [Completed: Portfolio equity change](plans/completed/portfolio-equity-change.md)
 
 - [Completed: Portfolio asset small multiples](plans/completed/portfolio-small-multiples.md)

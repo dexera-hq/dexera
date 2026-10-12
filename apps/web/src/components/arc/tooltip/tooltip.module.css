@@ -29,6 +29,18 @@
   font-size: var(--text-sm);
   font-weight: 400;
 }
+/* Dexera: match the Portfolio Line chart's floating readout for chart explanations. */
+.chart {
+  /* The portal retains Portfolio's control radius in either theme. */
+  --radius-control: 10px;
+  --tooltip-pad-x: var(--space-3);
+  padding: var(--space-2) var(--tooltip-pad-x);
+  border-color: var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-floating);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
 .tooltip[data-side="bottom"] {
   --tooltip-y: -3px;
 }

@@ -6,6 +6,56 @@ const fixture = JSON.parse(
 );
 const source = "**/demo/portfolio-v1.json";
 
+test("Equity waterfall fills the desktop details height and keeps neutral endpoints gray", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "pheight");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/dashboard/portfolio");
+  const panel = page.getByRole("region", { name: "Equity change", exact: true });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1100 });
+    const end = panel.getByRole("radio", { name: /^Ending equity/ });
+    await end.click();
+    await expect
+      .poll(() =>
+        panel.evaluate((node) => {
+          const svg = node.querySelector('svg[role="img"]')!.getBoundingClientRect();
+          const details = node
+            .querySelector('section[aria-label="Ending equity details"]')!
+            .getBoundingClientRect();
+          return details.left > svg.right
+            ? Math.abs(svg.height - details.height) < 1
+            : Math.abs(svg.height - 280) < 1;
+        }),
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        panel.evaluate((node) => {
+          const expected = getComputedStyle(node).getPropertyValue("--waterfall-neutral").trim();
+          const elements = [...node.querySelectorAll('[data-neutral="true"]')];
+          const sample = document.createElement("span");
+          sample.style.color = expected;
+          node.append(sample);
+          const color = getComputedStyle(sample).color;
+          sample.remove();
+          return (
+            elements.length >= 5 &&
+            elements.every((element) => getComputedStyle(element).color === color)
+          );
+        }),
+      )
+      .toBe(true);
+    await expect.poll(() => fitsViewport(page)).toBe(true);
+    await testInfo.attach(`waterfall-height-${width}`, {
+      body: await panel.screenshot(),
+      contentType: "image/png",
+    });
+  }
+});
+
 test("Equity hover keeps the chart and panel stable during rapid contribution changes", async ({
   page,
   baseURL,
@@ -97,6 +147,24 @@ test("Equity insight calculations are available on hover, focus and tap", async 
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const bubble = page.locator("[data-radix-popper-content-wrapper]").filter({ has: explanation });
     await expect(bubble.locator(":scope > div")).toHaveCSS("font-size", "14px");
+    const surface = (node: Element) => {
+      const style = getComputedStyle(node);
+      return [
+        style.backgroundColor,
+        style.borderColor,
+        style.borderRadius,
+        style.boxShadow,
+        style.paddingTop,
+        style.paddingRight,
+      ];
+    };
+    await expect(bubble.locator(":scope > div")).toHaveCSS(
+      "color",
+      await insights.evaluate((node) => getComputedStyle(node).color),
+    );
+    expect(await bubble.locator(":scope > div").evaluate(surface)).toEqual(
+      await page.getByTestId("performance-tooltip").locator("..").evaluate(surface),
+    );
     const bounds = (await explanation.boundingBox())!;
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -478,6 +546,20 @@ test("Equity waterfall animates period changes and fits responsive layouts", asy
 
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
+    for (const unit of ["% of start", "USD"]) {
+      await panel.getByRole("button", { name: unit, exact: true }).click();
+      await expect
+        .poll(() =>
+          chart.locator("[data-axis-labels] text").evaluateAll((labels) =>
+            labels.every((label) => {
+              const svg = (label as SVGGraphicsElement).ownerSVGElement!.getBoundingClientRect();
+              const bounds = label.getBoundingClientRect();
+              return bounds.left >= svg.left && bounds.right <= svg.right;
+            }),
+          ),
+        )
+        .toBe(true);
+    }
     await expect.poll(() => fitsViewport(page)).toBe(true);
     await expect
       .poll(() =>
@@ -521,6 +603,17 @@ test("Equity waterfall animates period changes and fits responsive layouts", asy
     body: await panel.screenshot(),
     contentType: "image/png",
   });
+  await panel.getByRole("button", { name: "% of start", exact: true }).click();
+  await testInfo.attach("equity-waterfall-percent-light", {
+    body: await panel.screenshot(),
+    contentType: "image/png",
+  });
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await testInfo.attach("equity-waterfall-percent-dark", {
+    body: await panel.screenshot(),
+    contentType: "image/png",
+  });
+  await panel.getByRole("button", { name: "USD", exact: true }).click();
   if (!isMobile) {
     await losses.hover();
     await expect(panel.locator('rect[data-movement="gains"]')).toHaveCSS("opacity", "0.28");
@@ -603,12 +696,13 @@ test("Equity waterfall contains zero and negative bridges without inventing cont
       panel.locator("svg rect[data-total]").evaluateAll((bars) =>
         bars.every((bar) => {
           const { y, height } = (bar as SVGGraphicsElement).getBBox();
+          const chartHeight = (bar as SVGGraphicsElement).ownerSVGElement!.viewBox.baseVal.height;
           return (
             Number.isFinite(y) &&
             Number.isFinite(height) &&
             y >= 0 &&
             height >= 0 &&
-            y + height <= 280
+            y + height <= chartHeight
           );
         }),
       ),

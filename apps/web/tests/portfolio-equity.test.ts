@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { equityInsights, equityMovements } from "../src/features/portfolio/equity-movements";
+import {
+  equityDomain,
+  equityInsights,
+  equityMovements,
+} from "../src/features/portfolio/equity-movements";
 import {
   type DemoPortfolio,
   grossPnl,
@@ -12,6 +16,28 @@ import {
 const fixture = parseDemoPortfolio(
   JSON.parse(readFileSync(new URL("../public/demo/portfolio-v1.json", import.meta.url), "utf8")),
 );
+
+test("waterfall domains keep movements prominent without clipping flat or negative levels", () => {
+  for (const period of ["7d", "30d", "all"] as const) {
+    const view = portfolioView(fixture, period)!;
+    const movements = equityMovements(fixture, view);
+    const levels = movements.flatMap((item) => (item.total ? [item.to] : [item.from, item.to]));
+    const { min, max, ticks } = equityDomain(movements, view.start.equityCents);
+    assert.ok(Math.min(...levels) > min);
+    assert.ok(Math.max(...levels) < max);
+    assert.ok((Math.max(...levels) - Math.min(...levels)) / (max - min) > 0.85);
+    assert.ok(ticks.every((tick) => tick >= min && tick <= max));
+  }
+  const flat = { ...fixture, trades: [] };
+  const movements = equityMovements(flat, portfolioView(flat, "30d")!);
+  const range = equityDomain(movements, flat.initialBalanceCents);
+  assert.ok(Number.isFinite(range.min) && range.max > range.min);
+  const negative = equityDomain(
+    movements.map((m) => ({ ...m, from: -1000, to: -500 })),
+    -1000,
+  );
+  assert.ok(negative.min < -1000 && negative.max > -500);
+});
 
 test("equity bridge reconciles every period and every contributor to opening and closing snapshots", () => {
   for (const period of ["7d", "30d", "all"] as const) {
