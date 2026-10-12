@@ -6,7 +6,9 @@ import { Dialog, DialogTrigger } from "@/components/arc/dialog/dialog";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { MarketSearchContent } from "@/components/market-search/market-search";
 import { marketName } from "@/lib/market-format";
+import { isShortcut, SEARCH_KEY, useShortcut } from "@/lib/shortcut";
 import styles from "./instrument-picker.module.css";
+import selector from "./selector.module.css";
 
 type Props = {
   instruments: readonly Instrument[];
@@ -14,22 +16,24 @@ type Props = {
   onInstrumentChange: (id: InstrumentId) => void;
 };
 
+const OPEN_MODAL = '[aria-modal="true"]:not([data-state="closed"])';
+
 /**
  * The market selector: a button showing the market on screen that opens the market search.
- * Cmd or Ctrl plus K opens it from anywhere.
+ * Cmd or Ctrl plus K opens it from anywhere but an open modal.
  */
 export function InstrumentPicker({ instruments, instrument, onInstrumentChange }: Props) {
   const [open, setOpen] = useState(false);
-  // Rendered as ⌘ on the server and corrected after hydration, so the markup matches.
-  const [mac, setMac] = useState(true);
-  useEffect(() => setMac(/mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent)), []);
+  const shortcut = useShortcut(SEARCH_KEY);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setOpen(true);
-      }
+      if (!isShortcut(event, SEARCH_KEY)) return;
+      // An open modal keeps the keyboard; a search inside it takes the shortcut itself. Popovers
+      // (dialogs too, but not modal) and a modal on its way out let the search open.
+      if (document.querySelector(OPEN_MODAL)) return;
+      event.preventDefault();
+      setOpen(true);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -41,15 +45,15 @@ export function InstrumentPicker({ instruments, instrument, onInstrumentChange }
       <DialogTrigger asChild>
         <button
           type="button"
-          className={styles.trigger}
+          className={selector.selector}
           aria-label={`Market: ${marketName(instrument)}. Change market`}
           aria-keyshortcuts="Meta+K Control+K"
         >
           <MarketLogo base={instrument.base} size={20} />
-          <span className={styles.triggerLabel}>{marketName(instrument)}</span>
+          <span className={selector.label}>{marketName(instrument)}</span>
           {/* The shortcut is announced through aria-keyshortcuts; the hint is for the eye. */}
           <kbd className={styles.shortcut} aria-hidden="true">
-            {mac ? "⌘ K" : "Ctrl K"}
+            {shortcut}
           </kbd>
         </button>
       </DialogTrigger>

@@ -10,7 +10,7 @@ import {
 } from "@dexera/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { goToLogin } from "@/lib/login";
-import { sleep } from "@/lib/sleep";
+import { reconnectDelay, sleep } from "@/lib/sleep";
 import { errorCode, failureMessage, isRefused, isSignedOut, RequestFailed } from "@/lib/web-client";
 import {
   deleteRoomMessage,
@@ -24,7 +24,6 @@ import {
 import { applyMessage, mergeMessages, restoreMessage, withoutMessage, withReaction } from "./rooms";
 import type { Connection } from "./use-market";
 
-const MAX_RETRY_MS = 30_000;
 /** Typing is renewed this often while the person types, inside the API's window. */
 const TYPING_RENEW_MS = (API_LIMITS.room_typing_seconds * 1000) / 2;
 
@@ -137,8 +136,7 @@ export function useRoom(room: RoomId) {
         setConnection("reconnecting");
         setTypingPeople([]);
         // A stream that ended normally (its time limit) reconnects almost at once.
-        const wait = failures === 0 ? 250 : Math.min(MAX_RETRY_MS, 1000 * 2 ** (failures - 1));
-        await sleep(wait * (0.8 + Math.random() * 0.4), signal);
+        await sleep(reconnectDelay(failures), signal);
       }
     })();
 

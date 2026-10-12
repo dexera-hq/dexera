@@ -37,7 +37,7 @@ choices. The repository establishes a runnable foundation and development feedba
 No chart, wallet, market data, order, backtest or AI feature is implemented.
 
 The owner's request on 2026-10-09 adds the first dashboard item, the trading terminal: a chart
-(TradingView Lightweight Charts for now, an own component later) and a tabbed tool panel whose
+(at first TradingView Lightweight Charts; since 2026-10-11 Dexera's own canvas chart with drawings and indicators, [ADR 0010](../decisions/0010-own-chart.md)) and a tabbed tool panel whose
 first tab is the AI chat. The backend answers with mock data for now, and the frontend is wired
 to it. See ADRs [0006](../decisions/0006-mock-providers.md) and
 [0007](../decisions/0007-interim-chart-library.md). Real market data, news and model providers,

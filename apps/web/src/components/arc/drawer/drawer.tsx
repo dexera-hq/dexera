@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 // Dexera: Hugeicons replace lucide-react (see UI-SOURCES.md).
 import { X } from "../lib/icons";
 import { motionTokens } from "../lib/motion-tokens";
+import { ScrollArea } from "../scroll-area/scroll-area";
 import styles from "./drawer.module.css";
 
 /**
@@ -201,7 +202,10 @@ export function DrawerContent({
           <X size={16} strokeWidth={1.75} aria-hidden="true" />
         </DialogPrimitive.Close>
       </motion.div>
-      <div className={styles.body}>{children}</div>
+      {/* Dexera: the body scrolls in Arc's scroll area with the app's thin overlay bar, as a dialog does. */}
+      <ScrollArea viewportClassName={styles.body} fade={0} focusable={false}>
+        {children}
+      </ScrollArea>
     </>
   );
 
@@ -214,6 +218,8 @@ export function DrawerContent({
           data-contained={container ? "" : undefined}
         />
         <DialogPrimitive.Content
+          // Dexera: says the layer is modal, which Radix leaves to aria-hidden on the rest of the page.
+          aria-modal="true"
           {...props}
           onInteractOutside={onInteractOutside}
           data-side={side}
@@ -251,6 +257,8 @@ export function DrawerContent({
             />
           </DialogPrimitive.Overlay>
           <DialogPrimitive.Content
+            // Dexera: says the layer is modal, which Radix leaves to aria-hidden on the rest of the page.
+            aria-modal="true"
             {...props}
             asChild
             forceMount

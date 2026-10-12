@@ -264,3 +264,21 @@ Before publishing the accumulated Portfolio changes, `pnpm typecheck`, `pnpm tes
 and `git diff --check` passed. The production build and targeted desktop/mobile tooltip
 checks were already validated for this final implementation. The optional extension of the
 new tooltip appearance to other Portfolio surfaces was cancelled and fully reverted.
+
+## Resolve PR #139 against main (2026-10-12)
+
+Integrated `origin/main` at `82e9e49` into the Portfolio branch without rewriting its history.
+Resolved the UI-source and frontend-guide overlaps by retaining both Portfolio documentation
+and the incoming authentication, custom-chart and scrolling documentation. Both historical
+chat test repair records remain in the chat plan. The shared smoke test now combines the
+unique seeded mention and 100ms typing polling with an assertion that identifies the replying
+visitor, using the incoming bounded timeouts.
+
+Validation: the first `pnpm check` overlapped the dependency-triggered formatter and stopped
+on the frontend guide's formatting. After formatting completed, the full `pnpm check`
+passed, including TypeScript, JS and Rust tests, Clippy, contracts, documentation and
+architecture checks. The production web build also passed.
+`CI=true DEXERA_API_PORT=49960 DEXERA_WEB_PORT=49961 pnpm smoke tests/e2e/chat-actions.spec.ts tests/e2e/portfolio.spec.ts tests/e2e/portfolio-assets.spec.ts tests/e2e/portfolio-waterfall.spec.ts tests/e2e/portfolio-scroll.spec.ts --workers=2`
+passed 33 tests without retries, with the mouse-only hover case skipped on mobile. This covers
+both conflicting chat tests, Portfolio loading/error states, scroll containment, chart and
+waterfall interactions, tooltips, filtering and trade details on desktop and mobile.

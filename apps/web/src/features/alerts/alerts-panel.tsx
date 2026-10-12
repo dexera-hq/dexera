@@ -18,15 +18,7 @@ import {
   Recycle03Icon,
 } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, type Transition, useReducedMotion } from "motion/react";
-import {
-  type CSSProperties,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert as Callout } from "@/components/arc/alert/alert";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
@@ -307,7 +299,7 @@ export function AlertsPanel({
               />
             )
           ) : (
-            <ScrollArea className={styles.list} scrollbarSize="thin">
+            <ScrollArea className={styles.list} focusable={false}>
               {alerts === null ? (
                 !problem && <LoadingRows />
               ) : (
@@ -671,10 +663,7 @@ function AlertRow({
           </div>
           {/* The slot keeps the actions' resting width, so the delete button's confirmation opens
               over the text instead of squeezing it onto another line. */}
-          <div
-            className={styles.rowActionsSlot}
-            style={{ "--actions": stopped ? 4 : 3 } as CSSProperties}
-          >
+          <div className={styles.rowActionsSlot} style={{ "--actions": stopped ? 4 : 3 }}>
             <div className={styles.rowActions}>
               {stopped && (
                 <Tooltip content="Restart" side="bottom">

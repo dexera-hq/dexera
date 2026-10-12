@@ -1,12 +1,21 @@
 # Security and release boundaries
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 The stack has sign up with a username and password confirmed by an emailed code, sign in with
 a password or a code, and server sessions ([ADR 0005](../decisions/0005-email-code-auth.md),
 [ADR 0008](../decisions/0008-usernames-and-passwords.md)).
 It has no transaction, wallet, signing or strategy execution capability, and accounts carry no
 entitlements.
+
+The login card now presents passkey and Google/Apple/GitHub choices for the approved interface
+preview. Passkey sign-in and provider sign-in show an unavailable message. Passkey sign-up
+has a separate, explicitly labelled UI preview with username, email, demonstration code
+and simulated creation states. This component cannot call auth callbacks, WebAuthn or
+persistence, and completion never issues a session or follows a dashboard return path.
+Password and email-code states still use the existing API. See the
+[method chooser plan](../plans/completed/auth-method-chooser.md) and the
+[passkey preview plan](../plans/completed/passkey-signup-preview.md).
 
 ## Implemented controls
 

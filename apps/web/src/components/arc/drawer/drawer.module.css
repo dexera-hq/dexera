@@ -205,14 +205,12 @@
     color var(--duration-fast) var(--ease-standard),
     transform var(--duration-instant) var(--ease-standard);
 }
+/* The scroll area's viewport. */
 .body {
-  min-height: 0;
-  overflow: auto;
   padding: var(--space-6);
   font-size: var(--text-sm);
   line-height: var(--leading-body);
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 @media (max-width: 40rem) {

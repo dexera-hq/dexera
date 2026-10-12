@@ -6,7 +6,15 @@
   box-sizing: border-box;
 }
 
+/* Scroll areas draw the app's thin overlay bar (Arc's `ScrollArea`). What still scrolls natively
+   (the document on a phone or a public page, the phone's account sheet) gets the same thin, muted
+   thumb. */
+* {
+  scrollbar-width: thin;
+}
+
 html {
+  scrollbar-color: color-mix(in oklab, var(--foreground) 30%, transparent) transparent;
   background: var(--background);
   -webkit-text-size-adjust: 100%;
 }

@@ -17,7 +17,8 @@ export interface SelectProps
   placeholder?: string;
   id?: string;
   className?: string;
-  options: { value: string; label: string; disabled?: boolean }[];
+  /** Dexera: read only, so a constant list can be passed without copying it. */
+  options: readonly { value: string; label: string; disabled?: boolean }[];
 }
 
 /** The shown value rolls in the direction of the list: a later option rises from below, an earlier one drops from above. */

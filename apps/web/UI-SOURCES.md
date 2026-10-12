@@ -22,6 +22,8 @@ registry item and its dependencies before installing it, and record it here.
 | `input`                 | `6cf1b1f78bbfb29f` | `input/`                           |
 | `otp-input`             | `607095b85bc09b4d` | `otp-input/`                       |
 | `login-centered`        | `3fc5fde3daa0224f` | `blocks/login-centered/`           |
+| `signup-form`           | `d28a9b36b04716ec` | `blocks/signup-form/`              |
+| `password-field`        | `5990c94b69cc09c4` | `password-field/`                  |
 | `arc-skill`             | `be04592c024b22d3` | `.claude/skills/arc/` (repository) |
 | `tabs`                  | `76407a8e59ff51cb` | `tabs/`                            |
 | `segmented-control`     | `02ca9d645e6eed2b` | `segmented-control/`               |
@@ -52,6 +54,8 @@ registry item and its dependencies before installing it, and record it here.
 | `date-picker`           | `aaff3c9e6cce6e44` | `date-picker/`                     |
 | `calendar`              | `32e08f588540031c` | `calendar/`, `lib/use-today.ts`    |
 | `time-picker`           | `1ead4f69820e5c33` | `time-picker/`                     |
+| `color-picker`          | `546e651df3a4615e` | `color-picker/`                    |
+| `text-morph`            | `13b71d8e9977f731` | `text-morph/`                      |
 
 The second group was installed on 2026-10-09 for the trading terminal, with
 `@radix-ui/react-tabs` 1.1.22, `@radix-ui/react-dialog` 1.2.0 and `@radix-ui/react-tooltip`
@@ -73,7 +77,10 @@ form) were added on 2026-10-10 with `@radix-ui/react-select` 2.3.8 pinned and th
 `notification-center`'s files and then `switch`'s (with `@radix-ui/react-switch` 1.2.6 pinned)
 were written from their registry items. `date-picker` (with `calendar`, which it imports) and
 `time-picker` were added on 2026-10-10 for the alert form's expiration; the `lucide-react` the CLI added was
-removed, and `@radix-ui/react-popover` 1.2.0 was already pinned. Arc's control center is Pro, so Dexera's
+removed, and `@radix-ui/react-popover` 1.2.0 was already pinned. `color-picker` and the
+`text-morph` it imports were added on 2026-10-11 for chart colors, written from their registry
+items (the CLI would have asked to overwrite the shared motion tokens); its `lucide-react`
+dependency was not added and `motion` was already pinned. Arc's control center is Pro, so Dexera's
 (`features/alerts/control-center.tsx`, with `session-dial.tsx`, `level-meter.tsx` and
 `swap.tsx`) is rebuilt without its source from the live demo at
 `uiarc.dev/components/control-center`: its published structure, styles and documented
@@ -85,6 +92,10 @@ there is no text size meter, Focus picks what a session is for (Session, Backtes
 rather than a mode, the Notifications detail chooses kinds (alerts, chat mentions) rather than
 channels, the third tile is Streaming, the volume icon deafens, and the details have no
 notes or people footers.
+
+`signup-form` and `password-field` were installed on 2026-10-11 with
+`pnpm exec shadcn add @uiarc/signup-form @uiarc/login-centered`. Existing adapted
+files were preserved. The CLI-added `lucide-react` dependency was removed.
 
 Install more items with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`, then format.
 Components use CSS modules and the semantic tokens from `foundation.css`, which the root layout
@@ -134,7 +145,57 @@ empty state and button. Adaptations to the new items:
   are at least 44px and wrapped record fields have readable spacing. Column renderers add
   mobile labels for prices, size and fees. The CLI's `lucide-react` dependency was removed.
 
-Each change is marked with a `Dexera:` comment in the source.
+Each change is marked with a `Dexera:` comment in the source, except two kinds recorded here
+instead: the removed custom property casts below, which `src/types/css-custom-properties.d.ts`
+stands for, and corners moved onto the radius tokens, recorded in the "Corners stop at 10px"
+entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-input`,
+`notification-center`).
+
+- Every component: styles that set CSS custom properties (`"--i"`, `"--index"`, `"--picker-color"`)
+  no longer cast to `CSSProperties`; `src/types/css-custom-properties.d.ts` types `--*` keys for
+  the whole app. Upstream's casts compiled the same, so a fresh install may bring them back
+  harmlessly. This covers `calendar`, `color-picker`, `dropdown-menu`, `notification-center`,
+  `skeleton`, `user-menu`, the `login-centered` block and rare's `delete-button`.
+
+- `blocks/signup-form`: its form content is controlled by `login-centered`, which owns
+  pending requests, field validation, email confirmation and success. The full-name field
+  becomes Username. Unsupported SSO, product updates, placeholder legal links and simulated
+  completion are removed. The password strength meter is advisory; acceptance rules still
+  come from the Rust contract and shared credential validation. There is one shared card.
+- `password-field`: free Hugeicons replace the drawn eye; `error` associates inline errors
+  with the input. The reveal button is a 44px target, respects disabled state, and uses the
+  shared focus rules. The password reveal animation changes opacity only.
+- `blocks/login-centered`: the `background` slot accepts a page-owned photograph, with a
+  translucent surface when backdrop filtering is supported and a solid fallback. It uses
+  `signup-form` for registration and `password-field` for password sign-in. The active view
+  is the page's `h1` inside `main`; actions have 44px targets, and password state is cleared
+  on success. Rejected registration fields regain focus after the restored form commits.
+  Auth pages locally use Arc's original corner tokens (34/26/18px).
+- `blocks/login-centered`: both modes open on the passkey-first method chooser, with email
+  fallback and Google/Apple/GitHub. Provider marks now use free Hugeicons. Password sign-in
+  is an optional state of the same card. In the live app, passkey sign-in and SSO clicks show an
+  inline unavailable message, never the source block's simulated success. The header mode
+  switch underlines on hover; the footer keeps only its screen-reader status announcement.
+  Sign-out failures stay visible inside the card. See the
+  [method chooser plan](../../docs/plans/completed/auth-method-chooser.md).
+- `blocks/login-centered`: `passkeySignupPreview` explicitly enables an isolated UI-only
+  sign-up journey using the installed free `Input`, `OtpInput` and `Button`. Username,
+  email, verification code, passkey creation and preview completion remain inside the
+  existing card. `login-motion.ts` shares the original panel transitions. Back navigation,
+  field/code errors, resend cooldown and cancellation retain the relevant draft values.
+  The preview discloses code `482913` and cannot call live auth callbacks, WebAuthn or
+  persistence. It never renders authenticated completion or the dashboard action. Leaving
+  the flow discards its local state and timers. See the
+  [passkey sign-up preview plan](../../docs/plans/completed/passkey-signup-preview.md).
+
+The auth page's composition references the public
+[immersive preview](https://uiarc.dev/components/blocks/login?variant=login-immersive):
+full-bleed photography, a centered glass card and quiet page chrome. Its Pro source is not
+installed or reconstructed. `public/media/auth-mountains.webp` is an original monochrome
+landscape generated with the built-in Imagegen tool on 2026-10-11, encoded as a 77,622-byte
+WebP (1672 × 941). It is served locally, preloaded and decorative; authentication works if
+it fails to load. The prompt and verification evidence are in the
+[redesign plan](../../docs/plans/completed/auth-page-redesign.md).
 
 Portfolio analytics originally installed the free `sparkline` item with
 `pnpm exec shadcn add @uiarc/sparkline` on 2026-10-11 (registry response SHA-256 prefix
@@ -237,12 +298,12 @@ Motion was additionally checked on the local implementation through frame sample
 
 - `blocks/login-centered`: `onRequestCode`, `onVerifyCode` and `onSignOut` connect the email
   code steps to the real API (the upstream simulation remains when they are omitted);
-  `passkey` and `providers` hide passkeys and single sign-on until they exist; `productName`,
+  `passkey` and `providers` control method visibility; `productName`,
   `brand` and `initialAccount` brand the card and open it signed in; legal links render only when
   set; the mode switch is hidden once signed in; lucide icons are replaced by Hugeicons. Email
   validation uses `emailProblem` from `src/lib/email.ts`, the code expiry comes from the API's
   `expires_in_seconds`, and a reply to a request made before the person changed step is ignored.
-- `blocks/login-centered`: `onPasswordSignIn` adds a password step that sign in opens on
+- `blocks/login-centered`: `onPasswordSignIn` adds an optional password state
   (Username or email, Password, and Email me a code instead; the email step links back with Use
   your password instead). `onRegister` makes sign up ask for a username and password beside the
   email, checked with `usernameProblem` and `passwordProblem` from `src/lib/credentials.ts`;
@@ -256,21 +317,44 @@ Motion was additionally checked on the local implementation through frame sample
   Sign out on the signed-in card. A new account's welcome reads "Your account is ready."
   without repeating the address.
 - `command-palette` (the market search, `components/market-search`): `filters` renders controls under the search
-  row, `CommandItem.trailing` adds content at the row's end, `resultsLabel`, `emptyTitle` and
+  row, `CommandItem.trailing` adds content at the row's end, `CommandItem.keywords` is read only
+  (an indicator's constant list passes as is), `resultsLabel`, `emptyTitle` and
   `emptyDescription` replace the command wording, and `className` with the
   `--command-row-height`, `--command-icon-size`, `--command-label-width` and
   `--command-results-height` variables sizes rows and the list. `CommandItem.action` puts a
   control (the room search's delete button) at the row's end: each row is now a `div` holding
   its option button and the action beside it, since a button cannot contain another, and
-  `--command-action-width` reserves its space. When the row holding focus leaves the results
+  `--command-action-width` reserves its space. `resetOnSelect={false}` keeps the query and
+  results after a pick, for a palette that closes on select (`components/command-dialog`), so it
+  does not show the cleared list as it leaves. The search row drops upstream's `⌘ K` hint, and
+  `CommandItem.shortcut` with its row hint is removed (nothing set it): every palette here is a
+  dialog that focuses its field on open, and the app's search shortcut (`SEARCH_KEY` and
+  `isShortcut` in `lib/shortcut.ts`) still focuses it. The results scroll in a `scroll-area`
+  whose viewport caps them at `--command-results-height`, and the list's frame follows that
+  viewport's height. A description its row cuts short shows in full in a tooltip on hover (Arc
+  `tooltip`, only while the text is clipped). When the row holding focus leaves the results
   (its action deleted it), focus returns to the search field. Upstream's stylesheet left a
   bare `.activeResult` selector that disabled the empty state's styles; it is removed.
+- `dialog`, `drawer`: the dialog's content and the drawer's body scroll in a `scroll-area`
+  (out of the tab order) instead of their own `overflow: auto`, so their bar is the app's.
 - `dialog`: `flush` drops the body padding for content with its own, such as the palette.
+- `dialog`, `drawer`: the content sets `aria-modal="true"`, which Radix leaves to `aria-hidden`
+  on the rest of the page, so a shortcut can tell an open modal from a popover (also a
+  `dialog`): Cmd K opens the market search over a popover, not over a modal.
+- `foundation.css`, `checkbox`: `--checkbox-size` (the square, 18px, which the checkbox now reads)
+  and `--checkbox-inset` (how far the square sits in from its control-height hit area) let a
+  layout line the square up with other fields, as the chart's settings and the room form do.
+- `button`: `focusableWhenDisabled` keeps a `disabled` button focusable, off through
+  `aria-disabled` and `data-disabled` (styled as `:disabled`) with presses swallowed, as loading
+  already does, so a tooltip saying why it is off still reaches the keyboard (the chart's
+  Indicators button at the limit).
 - Corners stop at 10px. `theme.css` sets `--radius-control`, `--radius-panel` and
   `--radius-surface` to 10px and adds `--radius-small` (6px). Pill radii on elements that are
   not circles became `--radius-control` (buttons, the chat composer, suggestions, the user menu
   trigger, icon buttons) or `--radius-small` (badges, reactions, citation markers), and fixed
-  radii above 10px in `chat-thread` and `drawer` read the tokens. Circles (avatars, logos, status
+  radii above 10px in `chat-thread`, `drawer` and `color-picker` (its trigger, icon buttons,
+  saturation area and fields, and the opening clip's corner, which grows from
+  `--radius-control` to `--radius-panel`) read the tokens. Circles (avatars, logos, status
   dots, spinners) and thin handles keep `--radius-pill`.
 - `chat-thread`: `ChatComposer` adds a `stacked` layout (the text on its own row above a toolbar
   at the end of the box: a plus to attach, then send with an up-right arrow) with a `tools` slot
@@ -306,7 +390,8 @@ Motion was additionally checked on the local implementation through frame sample
   `mention` on the handle (`insertText` types through it). `onSend` returning `false` refuses
   the draft, which stays in the box; `ChatThread` no longer passes its `onSend` promise to the
   composer, which never read it.
-- `notification-center`: the caller owns the list (`notifications` is no longer copied into
+- `notification-center`: the list scrolls in a `scroll-area` with the app's bar, where upstream
+  hid its scrollbar. The caller owns the list (`notifications` is no longer copied into
   state), so it updates while open; `onMarkAllRead` and `onClearRead` replace the per-item calls
   for the bulk actions; an item's `icon` replaces the tone's icon (a market's logo) and
   `preview` its fallback text; `side` and `align` place the panel; `emptyDescription` sets the
@@ -330,19 +415,27 @@ Motion was additionally checked on the local implementation through frame sample
 - `toast-stack`: the action and close buttons' pill corners became `--radius-control` and
   `--radius-small`. A toast's `icon` replaces its type's icon (an alert's shows its market's
   logo), and such a toast centers its copy and close on it.
-- `select`: the menu's corner reads `--radius-control` instead of 2px more.
+- `select`: the menu's corner reads `--radius-control` instead of 2px more. `options` is read only, so a
+  caller passes a constant list (such as a chart option's choices) without copying it.
 - `switch`: the track's corners read `--radius-control`.
 - `popover`: `PopoverAnchor` (Radix's `Popover.Anchor`) anchors the panel to an element that is
   not its trigger, such as the message toolbar whose button opens the reaction picker.
-- `scroll-area`: `scrollbars="none"` draws no scrollbars; the area still scrolls and keeps its
-  edge fades. The AI Elements suggestions' `scroll` layout uses it. `scrollbarSize="thin"` draws
-  a 3px thumb (5px under the pointer, against 5px and 7px) in a 9px hit area, for dense panels
-  such as the assistant's conversation.
+- `scroll-area`: the app's one scrollbar, so every scrolling surface uses it. It has one size: a
+  3px thumb (5px under the pointer) in a 9px hit area, where upstream drew 5px and 7px in 11px.
+  `scrollbars="none"` draws no scrollbars; the area still scrolls and keeps its edge fades (the
+  AI Elements suggestions' `scroll` layout). `focusable={false}` keeps the viewport out of the
+  tab order for content whose own controls take focus (so a dialog's first focus skips it), and
+  `layoutScroll` makes the viewport, now a `motion.div`, Motion's scroll container for layout
+  animations inside it (the palette's gliding rows).
 - `dropdown-menu`: `trigger` replaces the labelled trigger with your own button (then `label`
   names the menu), `side`, `align` and `disabled` place and turn off the menu, and an item with
   `checked` becomes a `menuitemcheckbox` with a check at its end. The highlight follows
   checkbox items too. `onCloseAutoFocus` lets a pick send focus elsewhere instead of the
-  trigger, such as back to the text it changed.
+  trigger, such as back to the text it changed. A menu `value` makes its items one choice, Radix
+  radio items (`menuitemradio`) in a group with the item whose `value` (or label) matches
+  checked, ending in the same check as a `checked` item (the chart's tool categories). A pick
+  closes the menu in the same update as its change, and the menu keeps the items and value it
+  showed while open until its exit ends, so a check does not move as it fades.
 - `hover-card`: a trigger can hold controls, such as an Alerts row with its Edit, Copy and
   Restart buttons. Pressing one puts the card away until the pointer leaves, a click on one
   does not open the card, and keyboard focus on one opens it as focus on the trigger does.
@@ -363,16 +456,36 @@ Motion was additionally checked on the local implementation through frame sample
 - `time-picker`: the same change for its list of times, as wide as the field. Focus stays on the
   trigger, which drives the list from the keyboard, and the list centers on the chosen time
   from the popover's open hook as well as before paint. It takes `minTime` and `maxTime`
-  ("HH:mm") and leaves out the times outside them.
+  ("HH:mm") and leaves out the times outside them. The list scrolls in a thin `scroll-area`
+  inside the menu's frame.
 - `time-picker`, `calendar`, `date-picker`, `lib/use-today.ts`: their own "HH:mm" and day helpers
   (`pad`, `toMinutes`, `startOfDay`, `monthStart`, `sameDay`, `dateKey`, `fromKey`) are replaced
   by the app's `lib/time.ts` (`clockTime`, `minutesOf`, `startOfDay`, `monthStart`, `sameDay`,
   `dayKey`, `fromDayKey`, `DAY_MS`), so pickers and forms count times and days one way. The
   calendar no longer re-exports `addDays`, `addMonths`, `sameDay` and `startOfDay`, which nothing
   imported.
-- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`, `toast-stack`, `notification-center`, `select`, `date-picker`, `calendar`, `time-picker`: their `lucide-react` import now reads
+- `color-picker`: `inline` shows the panel in place and always open, without its swatch trigger, for a layer of the
+  host's own such as a popover; Done calls `onDone`, and the host's surface replaces the panel's. The chart's drawing
+  toolbar uses it. The contrast readout ("Aa 4.19:1 against background") and the `background`
+  prop that fed it are removed: a ratio against the background says nothing useful about a line on a chart. Hygiene: clamping to 0 to 1 (`fraction`) is built on the
+  app's `clamp` (`lib/scale.ts`), a lifted and a cancelled pointer share one `release`, and the trigger and the
+  panel's head share one `ColorLabel` (chip, name and hex) instead of repeating its markup. `isEditingColor(target)` tells a host whose layer closes on Escape that the
+  person is editing a typed value (the input carries `data-color-draft`), so the drawing toolbar's
+  popover leaves that Escape to the picker, which drops what was typed, as upstream does.
+- `text-morph`: taking a new width at once (a label under reduced motion, or a resize) is one `snapWidth` instead of
+  two copies of the same three steps.
+- `floating-button-group`: side tooltips (a vertical group's) are the app's `tooltip` instead of the group's own
+  larger inverted bubble, so the chart toolbox's tips match every other tip. An action's optional `adornment` is a
+  small control at the button's end (see Charting). `leading` puts content at the tray's start, outside the buttons' keyboard order,
+  which the drawing toolbar uses for its drag grip, so the bar is the group's own small floating
+  tray rather than a copy of it. `expanded` marks an action that opens a panel (the drawing toolbar's
+  Color and settings, a message's reaction picker): `aria-haspopup` and `aria-expanded` instead
+  of a toggle's `aria-pressed`, which also keeps its tooltip away while the panel is open, with
+  the pressed tint meanwhile. A tip's shortcut hint reads `--text-muted`: upstream mixed it for Arc's
+  inverted bubble, which on the app's dark tooltip left it about 2.4:1.
+- `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`, `toast-stack`, `notification-center`, `select`, `date-picker`, `calendar`, `time-picker`, `color-picker`: their `lucide-react` import now reads
   from `lib/icons.tsx`, which maps the same names to free Hugeicons (`Bell` is Hugeicons' `BellIcon`; `CheckCheck`,
-  `CircleCheck`, `CircleDot` and `MessageCircle` were added for the notification center, `CalendarDays` for the date picker, `Clock3` for the time picker). `lucide-react` is not a
+  `CircleCheck`, `CircleDot` and `MessageCircle` were added for the notification center, `CalendarDays` for the date picker, `Clock3` for the time picker, `Pipette` for the color picker). `lucide-react` is not a
   dependency.
 
 ## Hugeicons (icons)
@@ -383,11 +496,27 @@ with `<HugeiconsIcon icon={Mail01Icon} size={16} strokeWidth={1.75} />`. Do not 
 
 ## Charting
 
-[TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) 5.2.1
-(Apache-2.0, copyright TradingView, Inc.) draws the terminal chart through
-`src/components/trading-chart/` ([ADR 0007](../../docs/decisions/0007-interim-chart-library.md)).
-It is an npm dependency, not registry source. Its licence asks for an attribution notice with a
-link to TradingView; the chart keeps the library's attribution logo enabled for that purpose.
+The terminal chart is Dexera's own canvas code in `src/components/chart/`
+([ADR 0010](../../docs/decisions/0010-own-chart.md)); no charting library or registry source is
+involved. Its toolbox and view switch are Arc's `floating-button-group` (vertical and icon only
+for the tools, with `pressed` for the active one; the `floating` small group, dragged by a grip
+in its `leading` slot, for the clicked drawing's actions). The chart uses every one of the
+group's Dexera changes (see Deliberate changes): the app's tooltips on every side (the toolbox's
+on the right, the drawing toolbar's below) with their muted shortcut hints (Cursor's Esc, Undo's
+Cmd/Ctrl Z), `leading` for the grip, `expanded` for the drawing toolbar's Color and settings, and
+`adornment`, a small control at the button's end shown on hover, keyboard focus, an open menu or
+a touch screen, for the arrow that opens a category's Arc `dropdown-menu` of tools. The arrow is its own Tab stop
+after its button, outside the group's arrow-key order, so a keyboard reaches the menu without the group's keys changing meaning.
+The indicator picker is Arc's `command-palette` in a `dialog`, through `components/command-dialog`
+as the market and room searches.
+Indicator and drawing settings are an Arc `popover` (anchored with `PopoverAnchor` for the
+drawing toolbar) holding a form of Arc `input`, `select` and `checkbox` built from each plugin's
+options; the drawing toolbar's color shows Arc's `color-picker` `inline` in that same popover
+(it holds one panel at a time, the color or the settings), the only place colors are picked for
+now. Indicators, Auto and the way to the latest price are Arc `button`s in `tooltip`s. All are used through their props. Tool, view and indicator icons
+are free Hugeicons. TradingView Lightweight Charts 5.2.1, which drew the chart
+before ([ADR 0007](../../docs/decisions/0007-interim-chart-library.md)), was removed on 2026-10-11
+with its attribution logo.
 
 ## Other registries
 

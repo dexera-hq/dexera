@@ -30,7 +30,7 @@ import { MarketLogo } from "@/components/market-logo/market-logo";
 import { goToLogin } from "@/lib/login";
 import { marketBase } from "@/lib/market-format";
 import { recordOf } from "@/lib/records";
-import { sleep } from "@/lib/sleep";
+import { reconnectDelay, sleep } from "@/lib/sleep";
 import {
   type Controls,
   delivery,
@@ -59,7 +59,6 @@ import { playChime } from "./chime";
 import styles from "./control-center.module.css";
 import { mentionTitle, notificationTitle } from "./format";
 
-const MAX_RETRY_MS = 30_000;
 /** The longest a browser timer waits. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const NO_UNREAD = recordOf(NOTIFICATION_KINDS, () => 0);
@@ -247,7 +246,9 @@ function AlertsRuntime({
             loaded = true;
           }
           setConnection(failures === 0 ? "connecting" : "reconnecting");
+          let received = false;
           for await (const event of alertEvents(cursor, signal)) {
+            received = true;
             failures = 0;
             setConnection("live");
             setProblem(null);
@@ -266,18 +267,20 @@ function AlertsRuntime({
               throw new Error(event.error.message);
             }
           }
+          // A stream that ends without a single event is failing, not finishing.
+          if (!received) failures += 1;
         } catch (error) {
           if (signal.aborted) return;
           if (isSignedOut(error)) return goToLogin();
           // Without market data the stream is refused but the list may still load; say why.
           setProblem(failureMessage(error, "Alerts are unavailable right now. Try again later."));
           if (isRefused(error) && !loaded) return;
+          failures += 1;
         }
         if (signal.aborted) return;
-        failures += 1;
         setConnection("reconnecting");
-        const wait = failures === 1 ? 500 : Math.min(MAX_RETRY_MS, 1000 * 2 ** (failures - 1));
-        await sleep(wait * (0.8 + Math.random() * 0.4), signal);
+        // A stream that ended normally (its time limit) reconnects after half a second.
+        await sleep(reconnectDelay(failures, 500), signal);
       }
     };
     void run();

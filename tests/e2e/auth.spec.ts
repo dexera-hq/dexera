@@ -16,7 +16,7 @@ const SESSION_COOKIE = "__Host-dexera_session";
 async function requestCode(page: Page, email: string) {
   await page.goto("/login");
   await hydrated(page);
-  await page.getByRole("button", { name: "Email me a code instead" }).click();
+  await page.getByRole("button", { name: "Use email instead" }).click();
   await leftPasswordStep(page);
   await page.getByRole("textbox", { name: "Email", exact: true }).fill(email);
   await page.getByRole("button", { name: "Send code" }).click();
@@ -33,10 +33,11 @@ async function startSignUp(page: Page, account: ReturnType<typeof newAccount>) {
   await hydrated(page);
   await page.getByRole("button", { name: "Sign up" }).click();
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await page.getByRole("button", { name: "Use email instead" }).click();
   await leftPasswordStep(page);
   await page.getByRole("textbox", { name: "Email", exact: true }).fill(account.email);
   await page.getByRole("textbox", { name: "Username" }).fill(account.username);
-  await page.getByLabel("Password").fill(account.password);
+  await page.getByLabel("Password", { exact: true }).fill(account.password);
   await page.getByRole("button", { name: "Create account" }).click();
 }
 
@@ -68,6 +69,19 @@ test("a new account signs up with a username and password, then signs in each wa
   expect(await fitsViewport(page)).toBe(true);
   await testInfo.attach("signed-up", { body: await page.screenshot(), contentType: "image/png" });
 
+  // A failed sign-out remains visible inside the card now that the footer is quiet.
+  await page.route("**/api/auth/session", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 503, body: "" })
+      : route.continue(),
+  );
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.locator("main").getByRole("alert")).toHaveText(
+    "We couldn't sign you out. Try again.",
+  );
+  expect((await context.cookies()).some((entry) => entry.name === SESSION_COOKIE)).toBe(true);
+  await page.unroute("**/api/auth/session");
+
   await page.reload();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await expect(page.getByText(account.username).first()).toBeVisible();
@@ -75,28 +89,30 @@ test("a new account signs up with a username and password, then signs in each wa
   expect((await context.cookies()).some((entry) => entry.name === SESSION_COOKIE)).toBe(false);
 
   // A wrong password is refused; the username in other capitals and the right one sign in.
+  await page.getByRole("button", { name: "Use your password instead" }).click();
   await page.getByRole("textbox", { name: "Username or email" }).fill(account.username);
-  await page.getByLabel("Password").fill("wrong password");
+  await page.getByLabel("Password", { exact: true }).fill("wrong password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByText("That username, email or password is wrong.").first()).toBeVisible();
   await page
     .getByRole("textbox", { name: "Username or email" })
     .fill(account.username.toUpperCase());
-  await page.getByLabel("Password").fill(account.password);
+  await page.getByLabel("Password", { exact: true }).fill(account.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await expect(page.locator("dd", { hasText: "Password" })).toBeVisible();
   await signOut(page);
 
   // The address with the password works too.
+  await page.getByRole("button", { name: "Use your password instead" }).click();
   await page.getByRole("textbox", { name: "Username or email" }).fill(account.email);
-  await page.getByLabel("Password").fill(account.password);
+  await page.getByLabel("Password", { exact: true }).fill(account.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   await signOut(page);
 
   // And so does an emailed code, once the sign-up code's resend cooldown has passed.
-  await page.getByRole("button", { name: "Email me a code instead" }).click();
+  await page.getByRole("button", { name: "Use email instead" }).click();
   await leftPasswordStep(page);
   await page.getByRole("textbox", { name: "Email", exact: true }).fill(account.email);
   const sent = codeCount(account.email);
@@ -141,13 +157,49 @@ test("sign up refuses a taken username before sending a code", async ({
   expect(codeCount(account.email)).toBe(0);
   // Rules the browser can check are shown before anything is sent.
   await page.getByRole("textbox", { name: "Username" }).fill("no spaces");
-  await page.getByLabel("Password").fill("short");
+  await page.getByLabel("Password", { exact: true }).fill("short");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(
     page.getByText("Use 3 to 20 letters, numbers or underscores.").first(),
   ).toBeVisible();
   await expect(page.getByText("Use at least 8 characters.").first()).toBeVisible();
   expect(codeCount(account.email)).toBe(0);
+});
+
+test("a username taken during verification restores the details and focuses the correction", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const account = newAccount("race");
+  await startSignUp(page, account);
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+
+  // Another person claims the name after the availability check but before confirmation.
+  const competitor = { ...newAccount("rival"), username: account.username };
+  const headers = { Origin: new URL(baseURL ?? "http://127.0.0.1").origin };
+  const sent = await request.post("/api/auth/code", {
+    data: { email: competitor.email, username: competitor.username },
+    headers,
+  });
+  expect(sent.status()).toBe(202);
+  const created = await request.post("/api/auth/registration", {
+    data: { ...competitor, code: await latestCode(competitor.email) },
+    headers,
+  });
+  expect(created.status()).toBe(200);
+
+  await page.keyboard.type(await latestCode(account.email));
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await expect(page.getByText("That username is taken. Choose another.").first()).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Username", exact: true })).toHaveValue(
+    account.username,
+  );
+  await expect(page.getByRole("textbox", { name: "Username", exact: true })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Email", exact: true })).toHaveValue(
+    account.email,
+  );
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue(account.password);
 });
 
 test("signing up with an address that has an account signs in to it", async ({

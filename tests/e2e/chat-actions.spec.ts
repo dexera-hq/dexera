@@ -226,12 +226,12 @@ test("people react, reply, mention, edit and delete from a message's toolbar and
   await other.close();
 });
 
-test("simulated people populate public rooms and answer mentions with typing", async ({
+test("simulated people populate public rooms and answer mentions live", async ({
   page,
   baseURL,
 }) => {
-  test.setTimeout(150_000);
-  await signUp(page.request, baseURL, "visitor");
+  test.setTimeout(90_000);
+  const visitor = await signUp(page.request, baseURL, "visitor");
   const panel = await openChat(page);
   await enterRoom(page, panel, "Lobby");
   const messages = panel.getByRole("list").first().getByRole("listitem");
@@ -272,18 +272,19 @@ test("simulated people populate public rooms and answer mentions with typing", a
   await box.press("Escape");
   await expect(people).toHaveCount(0);
   await expect(box).toHaveValue("@");
-  await box.fill("");
-  // Natural scenes can be quiet for several minutes. Mentions always produce a typed reply.
+  // Natural scenes can be quiet. A unique mention guarantees a reply to this visitor.
   const prompt = `@mira_k hello ${unique()}`;
   await box.fill(prompt);
   await box.press("Enter");
   await expect
     .poll(() => panel.getByText(/is typing|are typing/).isVisible(), {
-      timeout: 40_000,
+      timeout: 30_000,
       intervals: [100],
     })
     .toBe(true);
   await expect(
-    panel.getByRole("button", { name: /^Replying to/ }).filter({ hasText: prompt }),
-  ).toBeVisible({ timeout: 40_000 });
+    panel.getByRole("button", {
+      name: new RegExp(`^Replying to @${visitor.username}.*${prompt}$`),
+    }),
+  ).toBeVisible({ timeout: 30_000 });
 });

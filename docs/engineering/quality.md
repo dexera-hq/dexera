@@ -25,6 +25,29 @@ results for the Cloudflare, landing page and sign in work are recorded in
 
 Real Resend delivery, the production D1 and the production R2 bucket have not been exercised
 from this repository yet, and Argon2id's CPU time has been measured only in local `workerd`.
+
+The [authentication page redesign](../plans/completed/auth-page-redesign.md) has local
+production-browser coverage for both authentication methods, registration, rejected fields,
+delivery failure, cooldowns, session removal and dashboard return paths (24 desktop/mobile
+tests). Visual checks cover both themes at 320 to 1440px, keyboard password reveal, long
+addresses and image failure. A registration race test confirms that a username claimed
+during verification restores the details and focuses the field to correct. This is local
+UI/authentication evidence, not an audit of accessibility or remote delivery.
+
+The [method chooser follow-up](../plans/completed/auth-method-chooser.md) retains those 24
+passing browser cases through the new initial card. Direct browser checks confirm that the
+unimplemented passkey/SSO choices cannot simulate a live sign-in. The new-account tests also
+cover a failed sign-out: its error stays inside the card and the session remains until a
+successful retry. WebAuthn and OAuth still require implementation and provider validation.
+
+The [passkey sign-up preview](../plans/completed/passkey-signup-preview.md) adds isolated UI
+states for username, email, code and passkey creation. Browser checks cover field/code
+rejection, preserved drafts, email changes, cancellation/retry and completion without auth
+requests, credentials, a session or a dashboard redirect. All five states passed 50 layout
+cases across five widths and both themes, including a 254-character email; reduced-motion
+keyboard completion also passed. `pnpm check`, `pnpm build` and the 12 targeted desktop/mobile
+authentication regression tests passed. This is local UI evidence, not WebAuthn integration.
+
 Future tests should target financial arithmetic/state transitions, owner isolation, no duplicate
 orders, deterministic replay, no future-data leakage, sandboxing and failure recovery according
 to [the product sources](../product/context.md). Do not add passing placeholder tests for these.

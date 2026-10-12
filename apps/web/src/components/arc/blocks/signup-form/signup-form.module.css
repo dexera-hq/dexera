@@ -1,0 +1,101 @@
+/* Dexera: Arc's form content uses the shared auth card, without a nested surface. */
+.step {
+  display: grid;
+  min-width: 0;
+  padding: var(--space-8);
+}
+.heading {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+}
+.heading h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: 400;
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-display);
+  text-wrap: balance;
+}
+.heading p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  text-wrap: pretty;
+}
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+.wide {
+  width: 100%;
+}
+.passwordGroup {
+  display: grid;
+  min-width: 0;
+}
+/* Stable feedback and the upstream four-segment strength meter. */
+.feedback {
+  display: flex;
+  min-height: 20px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+}
+.feedbackText {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  color: var(--text-muted);
+}
+.feedbackText > span {
+  display: block;
+}
+.feedbackText[data-error] {
+  color: var(--danger);
+}
+.meter {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
+.meter span {
+  width: 20px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.meter span[data-on] {
+  background: var(--accent);
+}
+.meter[data-level="1"] span[data-on] {
+  background: var(--danger);
+}
+.meter[data-level="2"] span[data-on] {
+  background: var(--warning);
+}
+.meter[data-level="4"] span[data-on] {
+  background: var(--success);
+}
+@container auth-card (max-width: 380px) {
+  .step {
+    padding: var(--space-6) var(--space-5);
+  }
+  .heading h1 {
+    font-size: var(--text-2xl);
+  }
+  .meter span {
+    width: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meter span {
+    transition: none;
+  }
+}

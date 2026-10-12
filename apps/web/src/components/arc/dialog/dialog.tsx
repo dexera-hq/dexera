@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSta
 // Dexera: Hugeicons replace lucide-react (see UI-SOURCES.md).
 import { X } from "../lib/icons";
 import { motionTokens } from "../lib/motion-tokens";
+import { ScrollArea } from "../scroll-area/scroll-area";
 import styles from "./dialog.module.css";
 
 /** Mirrors the open state so the content can stay mounted while it animates out, and retarget mid-flight if it is reopened or closed early. */
@@ -115,8 +116,10 @@ export function DialogContent({
       event.preventDefault();
   };
   const classes = [styles.content, className].filter(Boolean).join(" ");
+  // Dexera: the dialog scrolls in Arc's scroll area with the thin overlay bar, out of the tab order so the
+  // dialog's first focus still lands on its own controls.
   const inner = (
-    <>
+    <ScrollArea fade={0} focusable={false}>
       <div className={styles.header}>
         <div>
           <DialogPrimitive.Title className={styles.title}>
@@ -133,7 +136,7 @@ export function DialogContent({
         </DialogPrimitive.Close>
       </div>
       <div className={flush ? undefined : styles.body}>{children}</div>
-    </>
+    </ScrollArea>
   );
   // Under a bare Radix root the open state is unknown here, so CSS keyframes keyed off data-state animate the layers instead.
   if (open === null)
@@ -141,6 +144,8 @@ export function DialogContent({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className={`${styles.overlay} ${styles.keyframes}`} />
         <DialogPrimitive.Content
+          // Dexera: says the layer is modal, which Radix leaves to aria-hidden on the rest of the page.
+          aria-modal="true"
           {...props}
           onPointerDownOutside={pressOutside}
           className={`${classes} ${styles.keyframes}`}
@@ -168,6 +173,8 @@ export function DialogContent({
             />
           </DialogPrimitive.Overlay>
           <DialogPrimitive.Content
+            // Dexera: says the layer is modal, which Radix leaves to aria-hidden on the rest of the page.
+            aria-modal="true"
             {...props}
             onPointerDownOutside={pressOutside}
             asChild

@@ -120,12 +120,12 @@
   display: none;
 }
 
+/* A scroll area (`ScrollArea`), whose viewport scrolls the page. */
 .content {
   /* Keep absolute accessibility labels inside this scroll container. */
   position: relative;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
 }
 
 /* The drawer's own body supplies padding; the list only needs to fill it. */
@@ -174,7 +174,9 @@
     gap: var(--space-1);
   }
 
-  .content {
+  /* The document scrolls instead; the selectors outweigh the scroll area's own. */
+  .shell > .content[data-orientation],
+  .shell > .content[data-orientation] > .contentViewport {
     overflow: visible;
   }
 }

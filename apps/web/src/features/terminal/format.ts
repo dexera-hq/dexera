@@ -21,8 +21,9 @@ export function isTerminalInterval(value: unknown): value is TerminalInterval {
  * JSON parser rejects one.
  */
 export function clip(text: string, max: number): string {
-  const chars = Array.from(text.replace(/\p{Cs}/gu, "\uFFFD"));
-  return chars.length > max ? chars.slice(0, max).join("") : chars.join("");
+  return Array.from(text.replace(/\p{Cs}/gu, "\uFFFD"))
+    .slice(0, max)
+    .join("");
 }
 
 /** The citation's link if it is `https`, which the API also enforces; otherwise none. */
@@ -34,3 +35,6 @@ export function sourceHref(url: string | null | undefined): string | null {
     return null;
   }
 }
+
+/** The terminal's page heading, for assistive technology (the page shows the market instead). */
+export const TERMINAL_TITLE = "Trading terminal";

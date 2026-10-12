@@ -2,7 +2,7 @@
 
 import * as DropdownPrimitive from "@radix-ui/react-dropdown-menu";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type { CSSProperties, FocusEvent, ReactElement, ReactNode } from "react";
+import type { FocusEvent, ReactElement, ReactNode } from "react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "../lib/icons";
 import { motionTokens } from "../lib/motion-tokens";
@@ -17,6 +17,8 @@ export interface DropdownItem {
   separatorBefore?: boolean;
   /** Dexera: set to make the item a checkbox (`menuitemcheckbox`) with a check at its end. */
   checked?: boolean;
+  /** Dexera: the item's value in a menu with a `value` (its label when not set). */
+  value?: string;
 }
 export interface DropdownMenuProps {
   /** The trigger's text, or the menu's accessible name when `trigger` is set. */
@@ -32,6 +34,8 @@ export interface DropdownMenuProps {
   /** Dexera: runs as the menu closes, before focus returns to the trigger; prevent the event's
    *  default to send focus elsewhere, such as back to the text an item changed. */
   onCloseAutoFocus?: (event: Event) => void;
+  /** Dexera: makes the items one choice (`menuitemradio`), the item with this value checked. */
+  value?: string;
 }
 
 type Highlight = { top: number; height: number; danger: boolean; glide: boolean };
@@ -109,16 +113,38 @@ function TriggerLabel({ text }: { text: string }) {
 
 export function DropdownMenu({
   label,
-  items,
+  items: liveItems,
   icon,
   trigger,
   side = "bottom",
   align = "end",
   disabled,
   onCloseAutoFocus,
+  value: liveValue,
 }: DropdownMenuProps) {
+  // Dexera: a pick that changes the items (a check, the chosen radio) lands as the menu closes;
+  // the menu keeps showing what it showed while open until its exit ends.
+  const [open, setOpen] = useState(false);
+  const [held, setHeld] = useState({ items: liveItems, value: liveValue });
+  if (open && (held.items !== liveItems || held.value !== liveValue)) {
+    setHeld({ items: liveItems, value: liveValue });
+  }
+  const { items, value } = open ? { items: liveItems, value: liveValue } : held;
   const reduced = useReducedMotion();
   const [highlight, setHighlight] = useState<Highlight | null>(null);
+  // Dexera: a checked item, as a checkbox or the chosen radio, ends in a check.
+  const check = (
+    <DropdownPrimitive.ItemIndicator className={styles.check}>
+      <Check size={15} strokeWidth={2} aria-hidden="true" />
+    </DropdownPrimitive.ItemIndicator>
+  );
+  // Dexera: with a `value`, the items are one choice.
+  const choice = (rows: ReactNode[]) =>
+    value === undefined ? (
+      rows
+    ) : (
+      <DropdownPrimitive.RadioGroup value={value}>{rows}</DropdownPrimitive.RadioGroup>
+    );
   const pointer = useRef(false);
   const clearTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(clearTimer.current), []);
@@ -144,8 +170,9 @@ export function DropdownMenu({
   }
   return (
     <DropdownPrimitive.Root
-      onOpenChange={(open) => {
-        if (open) {
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) {
           window.clearTimeout(clearTimer.current);
           setHighlight(null);
         }
@@ -200,44 +227,54 @@ export function DropdownMenu({
               opacity: { duration: reduced ? 0 : 0.08 },
             }}
           />
-          {items.map((item, index) => {
-            const props = {
-              className: [styles.item, item.destructive ? styles.destructive : ""]
-                .filter(Boolean)
-                .join(" "),
-              "data-tone": item.destructive ? "danger" : undefined,
-              style: { "--i": index } as CSSProperties,
-              disabled: item.disabled,
-              onSelect: item.onSelect,
-            };
-            const content = (
-              <>
-                {item.icon && (
-                  <span className={styles.icon} aria-hidden="true">
-                    {item.icon}
-                  </span>
-                )}
-                {item.label}
-              </>
-            );
-            return (
-              <Fragment key={item.label}>
-                {item.separatorBefore && (
-                  <DropdownPrimitive.Separator className={styles.separator} />
-                )}
-                {item.checked === undefined ? (
-                  <DropdownPrimitive.Item {...props}>{content}</DropdownPrimitive.Item>
-                ) : (
-                  <DropdownPrimitive.CheckboxItem {...props} checked={item.checked}>
-                    {content}
-                    <DropdownPrimitive.ItemIndicator className={styles.check}>
-                      <Check size={15} strokeWidth={2} aria-hidden="true" />
-                    </DropdownPrimitive.ItemIndicator>
-                  </DropdownPrimitive.CheckboxItem>
-                )}
-              </Fragment>
-            );
-          })}
+          {choice(
+            items.map((item, index) => {
+              const props = {
+                className: [styles.item, item.destructive ? styles.destructive : ""]
+                  .filter(Boolean)
+                  .join(" "),
+                "data-tone": item.destructive ? "danger" : undefined,
+                style: { "--i": index },
+                disabled: item.disabled,
+                // Dexera: a pick closes the menu, in the same update as its change (Radix runs it
+                // synchronously while the menu is still open), so the menu keeps what it showed.
+                onSelect: () => {
+                  setOpen(false);
+                  item.onSelect?.();
+                },
+              };
+              const content = (
+                <>
+                  {item.icon && (
+                    <span className={styles.icon} aria-hidden="true">
+                      {item.icon}
+                    </span>
+                  )}
+                  {item.label}
+                </>
+              );
+              return (
+                <Fragment key={item.label}>
+                  {item.separatorBefore && (
+                    <DropdownPrimitive.Separator className={styles.separator} />
+                  )}
+                  {value !== undefined ? (
+                    <DropdownPrimitive.RadioItem {...props} value={item.value ?? item.label}>
+                      {content}
+                      {check}
+                    </DropdownPrimitive.RadioItem>
+                  ) : item.checked === undefined ? (
+                    <DropdownPrimitive.Item {...props}>{content}</DropdownPrimitive.Item>
+                  ) : (
+                    <DropdownPrimitive.CheckboxItem {...props} checked={item.checked}>
+                      {content}
+                      {check}
+                    </DropdownPrimitive.CheckboxItem>
+                  )}
+                </Fragment>
+              );
+            }),
+          )}
         </DropdownPrimitive.Content>
       </DropdownPrimitive.Portal>
     </DropdownPrimitive.Root>
