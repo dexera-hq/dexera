@@ -6,7 +6,7 @@ const fixture = JSON.parse(
 );
 const source = "**/demo/portfolio-v1.json";
 
-test("Performance shows compact changes and a three-line daily readout with a left axis", async ({
+test("Performance shows a compact daily readout and only shows previous with Compare", async ({
   page,
   baseURL,
   isMobile,
@@ -15,6 +15,8 @@ test("Performance shows compact changes and a three-line daily readout with a le
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/dashboard/portfolio");
   const panel = page.getByRole("region", { name: "Performance", exact: true });
+  const compare = panel.getByRole("checkbox", { name: "Compare", exact: true });
+  await expect(compare).not.toBeChecked();
   await expect(panel.getByText("Last 30 days", { exact: true })).toBeVisible();
   await expect(panel.getByRole("heading", { level: 3 })).toHaveCount(0);
   for (const [name, change] of [
@@ -31,13 +33,26 @@ test("Performance shows compact changes and a three-line daily readout with a le
     await slider.focus();
     await page.keyboard.press("Home");
     const tip = panel.getByTestId("performance-tooltip");
-    await expect(tip.locator("p")).toHaveCount(3);
+    await expect(tip.locator("p")).toHaveCount(2);
     await expect(tip.locator("p").first()).toHaveText("Sep 11");
-    await expect(tip.locator("p").last()).toHaveText("N/A previous");
+    await expect(tip).not.toContainText("previous");
     const firstValue = await tip.locator("p").nth(1).innerText();
     await page.keyboard.press("ArrowRight");
     await expect(tip.locator("p").first()).toHaveText("Sep 12");
+    await expect(tip.locator("p")).toHaveCount(2);
+    await expect(tip).not.toContainText("previous");
+    await compare.check();
+    await slider.focus();
+    await page.keyboard.press("Home");
+    await expect(tip.locator("p")).toHaveCount(3);
+    await expect(tip.locator("p").last()).toHaveText("N/A previous");
+    await page.keyboard.press("ArrowRight");
     await expect(tip.locator("p").last()).toHaveText(`${firstValue} previous`);
+    await compare.uncheck();
+    await slider.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tip.locator("p")).toHaveCount(2);
+    await expect(tip).not.toContainText("previous");
   }
   await panel.getByRole("tab", { name: "Equity", exact: true }).click();
   const plot = panel.getByRole("slider");
@@ -57,15 +72,22 @@ test("Performance shows compact changes and a three-line daily readout with a le
   await plot.focus();
   await page.keyboard.press("End");
   const tip = panel.getByTestId("performance-tooltip");
-  const previous = await tip.locator("p").last().innerText();
-  await panel.getByRole("checkbox", { name: "Compare", exact: true }).check();
+  await expect(tip.locator("p")).toHaveCount(2);
+  await expect(tip).not.toContainText("previous");
+  await testInfo.attach("performance-tooltip-without-compare", {
+    body: await panel.screenshot(),
+    contentType: "image/png",
+  });
+  await page.keyboard.press("ArrowLeft");
+  const previous = await tip.locator("p").nth(1).innerText();
+  await compare.check();
   await plot.focus();
   await page.keyboard.press("End");
-  await expect(tip.locator("p").last()).toHaveText(previous);
+  await expect(tip.locator("p").last()).toHaveText(`${previous} previous`);
   await expect(tip.locator("p").nth(1)).toHaveText("$30,501.93");
-  await expect(tip.locator("p").first()).toHaveCSS("font-size", "14px");
-  await expect(tip.locator("p").nth(1)).toHaveCSS("font-size", "18px");
-  await expect(tip.locator("p").last()).toHaveCSS("font-size", "14px");
+  await expect(tip.locator("p").first()).toHaveCSS("font-size", "12px");
+  await expect(tip.locator("p").nth(1)).toHaveCSS("font-size", "16px");
+  await expect(tip.locator("p").last()).toHaveCSS("font-size", "12px");
   await testInfo.attach("performance-daily-tooltip", {
     body: await panel.screenshot(),
     contentType: "image/png",
@@ -93,6 +115,11 @@ test("Performance shows compact changes and a three-line daily readout with a le
   });
   await page.getByRole("button", { name: "All time", exact: true }).click();
   await expect(panel.getByText("Last 60 days", { exact: true })).toBeVisible();
+  await expect(compare).toBeDisabled();
+  await plot.focus();
+  await page.keyboard.press("End");
+  await expect(tip.locator("p")).toHaveCount(2);
+  await expect(tip).not.toContainText("previous");
   await expect(
     panel.getByRole("tab", { name: "Realized P&L", exact: true }).getByText("N/A", { exact: true }),
   ).toBeVisible();

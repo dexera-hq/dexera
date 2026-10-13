@@ -168,12 +168,14 @@ export function PerformanceChart({
                   <p className={styles.readoutValue}>
                     {(drawdown ? percent : money)(datum.values[metric]!)}
                   </p>
-                  <p className={styles.readoutPrevious}>
-                    {index > 0
-                      ? (drawdown ? percent : money)(chartData[index - 1]!.values[metric]!)
-                      : "N/A"}{" "}
-                    previous
-                  </p>
+                  {comparing && (
+                    <p className={styles.readoutPrevious}>
+                      {index > 0
+                        ? (drawdown ? percent : money)(chartData[index - 1]!.values[metric]!)
+                        : "N/A"}{" "}
+                      previous
+                    </p>
+                  )}
                 </div>
               )}
               formatValue={drawdown ? percent : money}

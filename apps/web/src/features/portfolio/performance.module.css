@@ -85,7 +85,7 @@
 .readout {
   display: grid;
   gap: var(--space-1);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   line-height: var(--leading-body);
   font-variant-numeric: tabular-nums;
 }
@@ -99,7 +99,7 @@
   color: var(--text-muted);
 }
 .readout .readoutValue {
-  font-size: var(--text-lg);
+  font-size: var(--text-base);
   color: var(--foreground);
   font-weight: 500;
 }
