@@ -122,6 +122,15 @@ asset controls aligned with the title, and explicit previous-window labels. `pnp
 web production build and all 24 Performance/asset browser cases pass after these changes.
 The linked validation record includes the follow-up logs and reviewed screenshots.
 
+The 2026-10-14 Performance tooltip correction shows the previous-day line only while Compare
+is enabled and reduces its type to 12/16/12px. `pnpm run setup`, `pnpm check`,
+`pnpm --filter @dexera/web build` and
+`pnpm smoke tests/e2e/portfolio.spec.ts --grep 'Performance shows|Performance compares' --workers=2`
+pass. All four desktop/mobile cases cover enabling and disabling Compare for each metric,
+the first point's unavailable prior day, unavailable comparison history, keyboard/touch/mouse
+readouts and containment at 320, 390, 768, 1024 and 1440px. Dark/light captures are saved under
+`.artifacts/performance-tooltip-2026-10-14/` using `DEXERA_ARTIFACT_DIR`; these are local checks.
+
 The Equity change readability follow-up matches its ratio tooltip surfaces to Performance,
 measures axis-label widths and uses visible solid guides. `pnpm check`, the web production
 build and 33 Performance/waterfall browser cases pass, with one mouse-only mobile skip.

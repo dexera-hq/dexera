@@ -181,8 +181,10 @@ The date range and shared period selector lead directly into Performance; duplic
 cards and sparklines are removed. `performance-chart.tsx` selects equity, cumulative realized
 P&L, daily unrealized P&L
 or drawdown through four interactive Radix value tabs with a sliding underline, composing Arc's
-counter, checkbox and line chart. The six period, unit, sort, scale and trade-filter selectors
-use Arc's segmented-control. `view-controls.module.css` restores its native 1.125rem control
+counter, checkbox and line chart. Performance's compact hover/focus readout shows the date and
+current value; its previous-day line appears only when Compare is enabled. The six period,
+unit, sort, scale and trade-filter selectors use Arc's segmented-control.
+`view-controls.module.css` restores its native 1.125rem control
 radius, 36px button height and neutral dark surface tokens through scoped overrides; other
 Portfolio controls retain their own dimensions and theme.
 `performance.ts` projects a complete preceding window for comparison, with independent realized

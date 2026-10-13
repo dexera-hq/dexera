@@ -133,9 +133,10 @@ empty state and button. Adaptations to the new items:
   native table semantics without allowing the table's intrinsic width to enlarge the page.
   `yAxisSide` defaults to right; Portfolio opts into a left 48px value gutter without
   changing pointer/plot coordinates. A `renderTooltip(datum, index)` slot retains the measured
-  gliding container and lets Performance supply its three-line daily readout. The first point
-  shows N/A previous; the comparison series never replaces the previous-day value.
-  Feature CSS uses compact Arc 14/18/14px tokens at every width; the custom tooltip has
+  gliding container and lets Performance supply its compact daily readout. The previous-day
+  line appears only while Compare is enabled, with N/A at the first point; the comparison
+  series never replaces the previous-day value.
+  Feature CSS uses compact Arc 12/16/12px tokens at every width; the custom tooltip has
   8px vertical and 12px horizontal padding.
   A series-level `curve` overrides the chart default for paths, cursor dots and morphs:
   asset P&L stays stepped while its violet context uses bounded monotone smoothing.
