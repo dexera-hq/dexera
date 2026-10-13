@@ -508,7 +508,9 @@ test("Equity waterfall animates period changes and fits responsive layouts", asy
   await expect(gains).toHaveAttribute("aria-label", "Realized gains, +$3,694.00, 16 trades");
   // The original period filter drives the bridge; changing it morphs the existing bars.
   const period = page.getByRole("button", { name: "7 days", exact: true });
-  const bar = (await chart.locator("rect[data-total]").first().elementHandle())!;
+  // Starting equity has the same normalized height in both cropped domains. Gains change
+  // height with the period, so their samples verify the morph rather than chart resizing.
+  const bar = (await chart.locator('rect[data-movement="gains"]').elementHandle())!;
   // Start sampling with the click, before a slow runner can miss the transition.
   const recording = await period.evaluateHandle(
     (button, bar) => ({

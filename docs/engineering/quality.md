@@ -127,3 +127,9 @@ measures axis-label widths and uses visible solid guides. `pnpm check`, the web 
 build and 33 Performance/waterfall browser cases pass, with one mouse-only mobile skip.
 Coverage compares tooltip styling in both themes and checks USD/percentage tick containment
 at 320–1440px; reviewed screenshots and logs are recorded in the same validation record.
+
+PR #145's [initial CI run](https://github.com/dexera-hq/dexera/actions/runs/38281802586)
+exposed an incorrect animation target: the starting-equity bar occupies the same fraction of
+both cropped domains. The period-morph check now samples realized gains, whose height changes,
+while retaining the animation and reduced-motion assertions. The affected browser case passes
+three desktop and three mobile runs with `--grep 'animates period changes' --repeat-each=3`.
