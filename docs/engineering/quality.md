@@ -133,3 +133,7 @@ exposed an incorrect animation target: the starting-equity bar occupies the same
 both cropped domains. The period-morph check now samples realized gains, whose height changes,
 while retaining the animation and reduced-motion assertions. The affected browser case passes
 three desktop and three mobile runs with `--grep 'animates period changes' --repeat-each=3`.
+The [next CI run](https://github.com/dexera-hq/dexera/actions/runs/38360271658) passed that
+animation assertion but exhausted the default 30-second test budget during the five-width,
+two-unit matrix. Its trace shows successful checks up to the deadline. This scenario alone
+now has a 60-second budget; all assertions and the workflow timeout remain unchanged.

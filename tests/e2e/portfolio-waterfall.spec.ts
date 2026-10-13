@@ -496,6 +496,8 @@ test("Equity waterfall animates period changes and fits responsive layouts", asy
   baseURL,
   isMobile,
 }, testInfo) => {
+  // Period changes, both units at five widths and theme captures exceed 30s on CI.
+  test.setTimeout(60_000);
   await signUp(page.request, baseURL, "pwatermotion");
   await page.goto("/dashboard/portfolio");
   const panel = page.getByRole("region", { name: "Equity change", exact: true });
