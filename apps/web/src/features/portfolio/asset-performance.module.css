@@ -21,21 +21,14 @@
 .heading {
   flex-wrap: wrap;
 }
-.count {
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
 .controls {
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  margin-top: var(--space-5);
-}
-.controls > :last-child {
   margin-left: auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
 }
 .readout {
   flex-wrap: wrap;
-  margin-top: var(--space-5);
+  margin-top: var(--space-2);
   padding-block: var(--space-4);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -138,11 +131,6 @@
   font-variant-numeric: tabular-nums;
   min-height: 20px;
 }
-.flat {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  padding-inline: var(--space-1);
-}
 .assetFooter {
   gap: var(--space-1);
   flex-wrap: wrap;
@@ -151,21 +139,6 @@
 .trades {
   font-size: var(--text-xs);
   padding-inline: var(--space-1);
-}
-.picker {
-  width: min(280px, var(--radix-popover-content-available-width));
-}
-.picker p {
-  margin: 0 0 var(--space-3);
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-}
-.choices {
-  display: grid;
-  gap: var(--space-2);
-  max-height: 300px;
-  overflow-y: auto;
-  padding: var(--space-1);
 }
 .srOnly {
   position: absolute;
@@ -184,8 +157,9 @@
   .asset:nth-child(2n) {
     border-right: 0;
   }
-  .controls > :last-child {
+  .controls {
     margin-left: 0;
+    justify-content: flex-start;
   }
   .legend {
     margin-left: 0;
@@ -218,13 +192,7 @@
   }
 }
 @media (pointer: coarse) {
-  .heading button,
-  .trades,
-  .choices label {
+  .trades {
     min-height: 44px;
-  }
-  .choices label {
-    display: flex;
-    align-items: center;
   }
 }

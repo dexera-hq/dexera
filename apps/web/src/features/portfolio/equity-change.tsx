@@ -26,6 +26,7 @@ import styles from "./equity-change.module.css";
 import {
   type EquityContributor,
   type EquityMovement,
+  equityDomain,
   equityInsights,
   equityMovements,
 } from "./equity-movements";
@@ -46,9 +47,7 @@ const UNITS = [
   { value: "usd", label: "USD" },
   { value: "percent", label: "% of start" },
 ];
-const HEIGHT = 280;
 const TOP = 32;
-const BOTTOM = 232;
 const LEFT = 52;
 const RIGHT = 12;
 
@@ -86,7 +85,7 @@ function AmountCounter({
 
 function InsightLabel({ label, explanation }: { label: string; explanation: string }) {
   return (
-    <Tooltip content={explanation} appearance="arc" openOnPress>
+    <Tooltip content={explanation} appearance="chart" openOnPress>
       <button type="button" className={styles.insightLabel}>
         <span>{label}</span>
         <HugeiconsIcon icon={InformationCircleIcon} size={14} aria-hidden="true" />
@@ -286,6 +285,7 @@ export function EquityChange({
             <div className={styles.detailTitle}>
               <span
                 className={styles.movementDot}
+                data-neutral={selected.total || undefined}
                 data-pnl={selected.total ? undefined : pnlTone(selected.value)}
                 data-tone={selected.key === "fees" && selected.value !== 0 ? "cost" : undefined}
                 aria-hidden="true"
@@ -302,7 +302,7 @@ export function EquityChange({
                 </motion.h3>
               </AnimatePresence>
             </div>
-            <div className={styles.subtotal}>
+            <div className={styles.subtotal} data-neutral={selected.total || undefined}>
               <AmountCounter
                 cents={selected.value}
                 total={selected.total}
@@ -419,37 +419,38 @@ function WaterfallChart({
   range: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
+  const axis = useRef<SVGGElement>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const [width, setWidth] = useState(600);
+  const [{ width, height }, setSize] = useState({ width: 600, height: 280 });
+  const [axisWidth, setAxisWidth] = useState(LEFT);
   const [hovered, setHovered] = useState<number | null>(null);
   const reduce = !!useReducedMotion();
   const transition = reduce ? { duration: 0 } : motionTokens.spring.smooth;
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) =>
-      setWidth(Math.max(1, entry!.contentRect.width)),
+      setSize({
+        width: Math.max(1, entry!.contentRect.width),
+        height: Math.max(280, entry!.contentRect.height),
+      }),
     );
     observer.observe(container.current!);
-    return () => observer.disconnect();
+    // SVG text metrics change with units, font loading and period. Keep an 8px gap
+    // from the plot and 4px inside the chart without truncating the tick values.
+    const axisObserver = new ResizeObserver(([entry]) =>
+      setAxisWidth(Math.max(LEFT, Math.ceil(entry!.contentRect.width) + 12)),
+    );
+    axisObserver.observe(axis.current!);
+    return () => {
+      observer.disconnect();
+      axisObserver.disconnect();
+    };
   }, []);
   // The labeled, cropped axis keeps small fee movements readable alongside account totals.
-  const levels = movements.flatMap((item) => (item.total ? [item.to] : [item.from, item.to]));
-  const lowLevel = Math.min(...levels);
-  const highLevel = Math.max(...levels);
-  const padding = Math.max(100, (highLevel - lowLevel) * 0.2, Math.abs(equity) * 0.015);
-  const low = lowLevel >= 0 ? Math.max(0, lowLevel - padding) : lowLevel - padding;
-  const high = highLevel + padding;
-  const rough = (high - low) / 4;
-  const magnitude = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 2.5, 5, 10].find((value) => value * magnitude >= rough)! * magnitude;
-  const min = Math.floor(low / step) * step;
-  const max = Math.ceil(high / step) * step;
-  const ticks = Array.from(
-    { length: Math.round((max - min) / step) + 1 },
-    (_, index) => min + index * step,
-  );
+  const { min, max, ticks } = equityDomain(movements, equity);
+  const bottomY = height - 48;
   const y = (value: number) =>
-    TOP + (1 - (Math.max(min, Math.min(max, value)) - min) / (max - min)) * (BOTTOM - TOP);
-  const left = width < 300 ? 8 : LEFT;
+    TOP + (1 - (Math.max(min, Math.min(max, value)) - min) / (max - min)) * (bottomY - TOP);
+  const left = width < 300 ? 8 : axisWidth;
   const right = width < 300 ? 0 : RIGHT;
   const column = Math.max(1, width - left - right) / movements.length;
   const barWidth = Math.min(72, column * 0.58);
@@ -492,23 +493,27 @@ function WaterfallChart({
       }}
     >
       <svg
-        viewBox={`0 0 ${width} ${HEIGHT}`}
+        viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label={`Equity waterfall, ${range}. ${movements.map((item) => `${item.label} ${amountLabel(item)}`).join(", ")}.`}
       >
         <title>Equity waterfall</title>
         {ticks.map((value) => (
-          <g key={value}>
-            <line
-              x1={left}
-              x2={width - right}
-              y1={y(value)}
-              y2={y(value)}
-              className={value === 0 ? styles.baseline : styles.gridline}
-            />
-            {width >= 300 && (
+          <line
+            key={value}
+            x1={left}
+            x2={width - right}
+            y1={y(value)}
+            y2={y(value)}
+            className={value === 0 ? styles.baseline : styles.gridline}
+          />
+        ))}
+        <g ref={axis} data-axis-labels="true">
+          {width >= 300 &&
+            ticks.map((value) => (
               <text
-                x={left - 10}
+                key={value}
+                x={left - 8}
                 y={y(value)}
                 dominantBaseline="middle"
                 textAnchor="end"
@@ -516,9 +521,8 @@ function WaterfallChart({
               >
                 {format(value)}
               </text>
-            )}
-          </g>
-        ))}
+            ))}
+        </g>
         <motion.rect
           initial={false}
           animate={{
@@ -528,7 +532,7 @@ function WaterfallChart({
           }}
           transition={transition}
           y={8}
-          height={HEIGHT - 8}
+          height={height - 8}
           rx={8}
           className={styles.highlight}
         />
@@ -565,6 +569,7 @@ function WaterfallChart({
                 rx={4}
                 className={styles.bar}
                 data-total={item.total}
+                data-neutral={item.total || undefined}
                 data-movement={item.key}
                 data-pnl={item.total ? undefined : pnlTone(item.value)}
                 data-tone={item.key === "fees" && item.value !== 0 ? "cost" : undefined}
@@ -586,7 +591,7 @@ function WaterfallChart({
           initial={false}
           animate={{ x: x(active) - barWidth / 2, width: barWidth }}
           transition={transition}
-          y={BOTTOM + 6}
+          y={bottomY + 6}
           height={2}
           rx={1}
           className={styles.selectionIndicator}
@@ -715,7 +720,10 @@ function ContributorRow({
     <>
       <span className={styles.contributorHeading}>
         <b>{entry.label}</b>
-        <span className={styles.contributorAmount}>
+        <span
+          className={styles.contributorAmount}
+          data-neutral={(movement.total && entry.id === "cash") || undefined}
+        >
           <AmountCounter
             cents={entry.value}
             total={movement.total && entry.id === "cash"}
@@ -737,6 +745,7 @@ function ContributorRow({
         <motion.span
           className={styles.contributionFill}
           data-contribution-fill="true"
+          data-neutral={(movement.total && entry.id === "cash") || undefined}
           data-pnl={movement.total && entry.id === "cash" ? undefined : pnlTone(entry.value)}
           data-tone={movement.key === "fees" && entry.value !== 0 ? "cost" : undefined}
           initial={{ scaleX: reduce ? share : 0 }}

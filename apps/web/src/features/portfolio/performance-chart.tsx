@@ -8,15 +8,21 @@ import { Checkbox } from "@/components/arc/checkbox/checkbox";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { LineChart } from "@/components/arc/line-chart/line-chart";
 import type { PortfolioView } from "./analytics";
-import { pnlColor, pnlTone } from "./colors";
-import { compactMoney, dayLabel, money, percent, signedMoney } from "./model";
-import { type PerformanceCurve, type PerformanceMetric, performanceValue } from "./performance";
+import { ChangeIndicator } from "./change-indicator";
+import { pnlColor } from "./colors";
+import { compactMoney, dayLabel, money, percent } from "./model";
+import {
+  type PerformanceCurve,
+  type PerformanceMetric,
+  performanceChanges,
+  performanceValue,
+} from "./performance";
 import styles from "./performance.module.css";
 
 const METRICS = [
   { key: "equity", label: "Equity", chartLabel: "Equity" },
-  { key: "realized", label: "Realized", chartLabel: "Realized P&L" },
-  { key: "unrealized", label: "Unrealized", chartLabel: "Unrealized P&L" },
+  { key: "realized", label: "Realized P&L", chartLabel: "Realized P&L" },
+  { key: "unrealized", label: "Unrealized P&L", chartLabel: "Unrealized P&L" },
   { key: "drawdown", label: "Drawdown", chartLabel: "Drawdown" },
 ] as const;
 
@@ -50,12 +56,8 @@ export function PerformanceChart({
           ? "var(--portfolio-loss)"
           : "var(--foreground)"
         : pnlColor(performanceValue(latest, view.curve[0]!, metric));
-  const summaries = {
-    equity: `${signedMoney(view.changeCents)} (${view.changePct > 0 ? "+" : ""}${percent(view.changePct)})`,
-    realized: `${view.closed.length} closed trades`,
-    unrealized: `${view.positions.length} open positions`,
-    drawdown: `Max ${percent(view.maxDrawdownPct)}`,
-  };
+  const changes = performanceChanges(view, previous);
+  const days = Math.max(0, view.curve.length - 1);
   const chartData = useMemo(
     () =>
       view.curve.map((point, index) => {
@@ -75,10 +77,19 @@ export function PerformanceChart({
   return (
     <section ref={panel} className={styles.panel} aria-labelledby={`${id}-heading`}>
       <header className={styles.header}>
-        <h2 id={`${id}-heading`}>Performance</h2>
-        <span className={styles.range}>
-          {dayLabel(view.start.date)} to {dayLabel(view.current.date)} · USD
-        </span>
+        <div>
+          <h2 id={`${id}-heading`}>Performance</h2>
+          <p className={styles.range}>
+            Last {days} {days === 1 ? "day" : "days"}
+          </p>
+        </div>
+        <Checkbox
+          label="Compare"
+          checked={comparing}
+          onCheckedChange={(checked) => setCompare(checked === true)}
+          disabled={!previous}
+          description={!previous ? "No previous period" : undefined}
+        />
       </header>
       <LayoutGroup id={id}>
         <Tabs.Root value={metric} onValueChange={(value) => setMetric(value as PerformanceMetric)}>
@@ -96,7 +107,7 @@ export function PerformanceChart({
                 >
                   <span className={styles.label}>{item.label}</span>
                   <span className={styles.summary} id={`${id}-${item.key}-value`}>
-                    <span data-pnl={item.key === "equity" ? undefined : pnlTone(value)}>
+                    <span>
                       <AnimatedCounter
                         value={isDrawdown ? value : Math.abs(value) / 100}
                         prefix={
@@ -109,17 +120,10 @@ export function PerformanceChart({
                       />
                     </span>
                     <span
-                      data-pnl={
-                        item.key === "equity"
-                          ? pnlTone(view.changeCents)
-                          : item.key === "drawdown"
-                            ? pnlTone(view.maxDrawdownPct)
-                            : undefined
-                      }
                       className={styles.detail}
                       data-testid={item.key === "equity" ? "period-change" : undefined}
                     >
-                      {summaries[item.key]}
+                      <ChangeIndicator value={changes[item.key]} points={isDrawdown} />
                     </span>
                   </span>
                   {metric === item.key && (
@@ -135,16 +139,6 @@ export function PerformanceChart({
             })}
           </Tabs.List>
           <Tabs.Content value={metric} className={styles.chartContent}>
-            <div className={styles.chartHeader}>
-              <h3>{selected.chartLabel}</h3>
-              <Checkbox
-                label="Compare"
-                checked={comparing}
-                onCheckedChange={(checked) => setCompare(checked === true)}
-                disabled={!previous}
-                description={!previous ? "No previous period" : undefined}
-              />
-            </div>
             <LineChart
               className={styles.chart}
               data={chartData}
@@ -167,6 +161,21 @@ export function PerformanceChart({
               includeZero={metric !== "equity"}
               curve={metric === "realized" ? "step" : "smooth"}
               legend={false}
+              yAxisSide="left"
+              renderTooltip={(datum, index) => (
+                <div className={styles.readout} data-testid="performance-tooltip">
+                  <p className={styles.readoutDate}>{dayLabel(datum.key)}</p>
+                  <p className={styles.readoutValue}>
+                    {(drawdown ? percent : money)(datum.values[metric]!)}
+                  </p>
+                  <p className={styles.readoutPrevious}>
+                    {index > 0
+                      ? (drawdown ? percent : money)(chartData[index - 1]!.values[metric]!)
+                      : "N/A"}{" "}
+                    previous
+                  </p>
+                </div>
+              )}
               formatValue={drawdown ? percent : money}
               formatTick={drawdown ? (value) => `${value.toFixed(1)}%` : compactMoney}
             />

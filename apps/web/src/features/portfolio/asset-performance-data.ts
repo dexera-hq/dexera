@@ -1,32 +1,35 @@
 import type { assetCurves } from "./analytics";
+import { type DemoPortfolio, netPnl, type Period } from "./model";
+import { previousPerformanceWindow, relativeChange } from "./performance";
 
 export type AssetSeries = ReturnType<typeof assetCurves>[number];
 export const MAX_VISIBLE_ASSETS = 8;
 
-/** Absolute contribution keeps a large loss eligible for the opening eight panels. */
-export function visibleAssets(series: AssetSeries[], selected: string[] | null) {
-  if (selected) {
-    const available = [...new Set(selected)]
-      .filter((asset) => series.some((s) => s.asset === asset))
-      .slice(0, MAX_VISIBLE_ASSETS);
-    if (available.length) return available;
-  }
+/** Membership follows closed-trade frequency; display ordering is independent. */
+export function visibleAssets(series: AssetSeries[]) {
   return [...series]
-    .sort(
-      (a, b) =>
-        Math.abs(b.realizedCents) - Math.abs(a.realizedCents) || a.asset.localeCompare(b.asset),
-    )
+    .filter((asset) => asset.count > 0)
+    .sort((a, b) => b.count - a.count || a.asset.localeCompare(b.asset))
     .slice(0, MAX_VISIBLE_ASSETS)
     .map((s) => s.asset);
 }
 
-export function recentAssetChange(values: number[]) {
-  const recent = values.slice(-8);
+export function previousAssetResults(data: DemoPortfolio, period: Period) {
+  const window = previousPerformanceWindow(data, period);
+  if (!window) return null;
+  const results = new Map<string, number>();
+  for (const trade of data.trades) {
+    if (trade.exit && trade.exit.date > window.start && trade.exit.date <= window.end)
+      results.set(trade.asset, (results.get(trade.asset) ?? 0) + netPnl(trade));
+  }
+  return results;
+}
+
+export function assetChange(values: number[], previous: number | null) {
   return {
-    cents: (recent.at(-1) ?? 0) - (recent[0] ?? 0),
+    percent: relativeChange((values.at(-1) ?? 0) - (values[0] ?? 0), previous),
     // A round trip with a zero net change is not a flat trend.
-    flat: recent.every((value) => value === recent[0]),
-    days: Math.max(0, recent.length - 1),
+    flat: values.every((value) => value === values[0]),
   };
 }
 

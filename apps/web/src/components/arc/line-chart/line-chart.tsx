@@ -16,6 +16,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   type Ref,
   useCallback,
   useEffect,
@@ -43,6 +44,8 @@ export interface LineChartSeries {
   area?: boolean;
   /** Dexera: an explicitly labeled context series can use its own scale. */
   domain?: { min: number; max: number };
+  /** Dexera: a context series may be smooth beside stepped realized results. */
+  curve?: "smooth" | "linear" | "step";
 }
 
 export interface LineChartDatum {
@@ -76,6 +79,10 @@ export interface LineChartProps {
   keyboardNavigation?: boolean;
   /** Dexera: use external synchronized readouts in compact plots. */
   tooltip?: boolean;
+  /** Dexera: compose a feature readout inside the existing measured, gliding tooltip. */
+  renderTooltip?: (datum: LineChartDatum, index: number) => ReactNode;
+  /** Dexera: keep the value gutter on the chosen side without changing plot coordinates. */
+  yAxisSide?: "left" | "right";
   /** Formats values in the tooltip and data table. */
   formatValue?: (value: number, series: LineChartSeries) => string;
   /** Formats the value axis. Defaults to a compact number, such as 1.2K. */
@@ -318,6 +325,8 @@ export function LineChart({
   activeIndex,
   keyboardNavigation = true,
   tooltip = true,
+  renderTooltip,
+  yAxisSide = "right",
   formatValue,
   formatTick = (value) => compact.format(value),
   hiddenSeries,
@@ -360,7 +369,7 @@ export function LineChart({
   const showLegend = legend ?? series.length > 1;
 
   // Each series becomes a dense curve in data units; the scale fits only the series on show.
-  const signature = `${curve}|${series.map((item) => item.key).join(",")}|${data.map((item) => `${item.key}:${series.map((line) => item.values[line.key] ?? 0).join(",")}`).join(";")}`;
+  const signature = `${curve}|${series.map((item) => `${item.key}:${item.curve ?? curve}`).join(",")}|${data.map((item) => `${item.key}:${series.map((line) => item.values[line.key] ?? 0).join(",")}`).join(";")}`;
   const targets = useMemo(
     () =>
       new Map(
@@ -368,7 +377,7 @@ export function LineChart({
           line.key,
           curveFor(
             data.map((item) => item.values[line.key] ?? 0),
-            curve === "smooth",
+            (line.curve ?? curve) === "smooth",
           ),
         ]),
       ),
@@ -434,6 +443,7 @@ export function LineChart({
       const track = tracks.current.get(line.key);
       if (!track) continue;
       const p = track.presence;
+      const stepped = (line.curve ?? curve) === "step";
       const y = (value: number) => {
         const scaled = line.domain
           ? lo + ((value - line.domain.min) / (line.domain.max - line.domain.min || 1)) * span
@@ -445,11 +455,7 @@ export function LineChart({
             .map(([x, value], index) => {
               const px = (x * w).toFixed(1),
                 py = y(value).toFixed(1);
-              return index === 0
-                ? `M${px},${py}`
-                : curve === "step"
-                  ? `H${px}V${py}`
-                  : `L${px},${py}`;
+              return index === 0 ? `M${px},${py}` : stepped ? `H${px}V${py}` : `L${px},${py}`;
             })
             .join("")
         : "";
@@ -461,7 +467,7 @@ export function LineChart({
       if (group) group.style.opacity = String(p);
       const dot = dots.current.get(line.key);
       if (dot && track.shape.length) {
-        const cy = y(valueAt(track.shape, at, curve === "step"));
+        const cy = y(valueAt(track.shape, at, stepped));
         dot.setAttribute("cx", (at * w).toFixed(1));
         dot.setAttribute("cy", cy.toFixed(1));
         if (p > 0.5) dotYs.push(cy);
@@ -512,6 +518,8 @@ export function LineChart({
     const moves: { track: Track; xs: number[]; from: number[]; to: number[]; target: Point[] }[] =
       [];
     for (const [key, target] of targets) {
+      const stepped =
+        (live.current.series.find((line) => line.key === key)?.curve ?? curve) === "step";
       const track = tracks.current.get(key);
       if (!track) {
         tracks.current.set(key, {
@@ -529,8 +537,8 @@ export function LineChart({
       moves.push({
         track,
         xs,
-        from: xs.map((x) => valueAt(track.shape, x, curve === "step")),
-        to: xs.map((x) => valueAt(target, x, curve === "step")),
+        from: xs.map((x) => valueAt(track.shape, x, stepped)),
+        to: xs.map((x) => valueAt(target, x, stepped)),
         target,
       });
     }
@@ -723,6 +731,7 @@ export function LineChart({
         className={styles.chart}
         data-scrubbing={scrubbing || undefined}
         data-loading={loading || undefined}
+        data-y-axis={yAxisSide}
       >
         <div
           ref={plot}
@@ -827,23 +836,30 @@ export function LineChart({
             <motion.div
               ref={tip}
               className={styles.tooltip}
+              data-custom={renderTooltip ? true : undefined}
               style={{ x: tipX, y: tipY }}
               aria-hidden="true"
             >
-              <p className={styles.tipTitle}>{(reading ?? data[last])?.label ?? ""}</p>
-              {visible.map((line) => (
-                <p
-                  key={line.key}
-                  className={styles.tipRow}
-                  style={{ "--series": colorOf(line, series.indexOf(line)) } as CSSProperties}
-                >
-                  <span className={styles.tipSwatch} data-dashed={line.dashed || undefined} />
-                  <span className={styles.tipName}>{line.label}</span>
-                  <span className={styles.tipValue}>
-                    {format((reading ?? data[last])?.values[line.key] ?? 0, line)}
-                  </span>
-                </p>
-              ))}
+              {renderTooltip && (reading ?? data[last]) ? (
+                renderTooltip((reading ?? data[last])!, index ?? last)
+              ) : (
+                <>
+                  <p className={styles.tipTitle}>{(reading ?? data[last])?.label ?? ""}</p>
+                  {visible.map((line) => (
+                    <p
+                      key={line.key}
+                      className={styles.tipRow}
+                      style={{ "--series": colorOf(line, series.indexOf(line)) } as CSSProperties}
+                    >
+                      <span className={styles.tipSwatch} data-dashed={line.dashed || undefined} />
+                      <span className={styles.tipName}>{line.label}</span>
+                      <span className={styles.tipValue}>
+                        {format((reading ?? data[last])?.values[line.key] ?? 0, line)}
+                      </span>
+                    </p>
+                  ))}
+                </>
+              )}
             </motion.div>
           )}
           <AnimatePresence initial={false}>

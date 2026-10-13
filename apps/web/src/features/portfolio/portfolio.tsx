@@ -10,6 +10,7 @@ import SegmentedControl from "@/components/arc/segmented-control/segmented-contr
 import { Skeleton } from "@/components/arc/skeleton/skeleton";
 import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
 import { AssetPerformance } from "./asset-performance";
+import { previousAssetResults } from "./asset-performance-data";
 import { pnlTone } from "./colors";
 import { EquityChange } from "./equity-change";
 import {
@@ -131,6 +132,7 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
   const detail = useDrawerItem(selected);
   const view = useMemo(() => portfolioView(data, period)!, [data, period]);
   const previous = useMemo(() => previousPerformance(data, period), [data, period]);
+  const previousAssets = useMemo(() => previousAssetResults(data, period), [data, period]);
   const filtered = filterTrades(view.closed, query, side, outcome);
   const activeFilters = Boolean(query || side !== "all" || outcome !== "all");
   const clearFilters = () => {
@@ -168,6 +170,7 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
       />
       <AssetPerformance
         view={view}
+        previous={previousAssets}
         onFilter={(asset) => {
           setQuery(asset);
           setSide("all");

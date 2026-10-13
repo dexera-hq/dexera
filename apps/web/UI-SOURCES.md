@@ -131,9 +131,15 @@ empty state and button. Adaptations to the new items:
   gliding/hidden tooltips so a viewport resize cannot enlarge the page.
   Its screen-reader table sits in a clipped one-pixel wrapper anchored to the figure, retaining
   native table semantics without allowing the table's intrinsic width to enlarge the page.
-  Comparison tooltip dates wrap inside the existing tooltip width on phones.
-  Value-axis labels anchor to the gutter’s right edge so signed amounts stay inside narrow
-  charts across platform font metrics.
+  `yAxisSide` defaults to right; Portfolio opts into a left 48px value gutter without
+  changing pointer/plot coordinates. A `renderTooltip(datum, index)` slot retains the measured
+  gliding container and lets Performance supply its three-line daily readout. The first point
+  shows N/A previous; the comparison series never replaces the previous-day value.
+  Feature CSS uses compact Arc 14/18/14px tokens at every width; the custom tooltip has
+  8px vertical and 12px horizontal padding.
+  A series-level `curve` overrides the chart default for paths, cursor dots and morphs:
+  asset P&L stays stepped while its violet context uses bounded monotone smoothing.
+  These optional extensions preserve the defaults of other consumers.
   The portfolio line-chart unification also reuses this installed component in asset panels:
   local `domain` bounds preserve shared/independent scales; a series-level `domain` keeps the
   explicitly labeled portfolio context on its own scale without altering the source values.
@@ -225,7 +231,7 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
   36px button / 44px overall height and neutral dark surface, muted surface, foreground and
   border tokens from foundation. Registry component CSS and motion remain unchanged.
   Free animated-counter, checkbox and line-chart provide the other primitives.
-  No registry internals, new dependency or binary settings were changed. Container queries
+  Segmented-control internals, dependencies and binary settings are unchanged. Container queries
   switch to two columns below 640px; a ResizeObserver reduces chart height below 460px.
   Period selection stays in the shared overview control. Web-traffic lists and the preview's
   simulated Export action are omitted from this trading chart. Compare uses actual prior
@@ -236,7 +242,7 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
   Pro access was unavailable on 2026-10-12; no licensed source was accessed or reconstructed.
   Two contextual ratios replace the four repeated movement totals: period fees / gross realized
   gains, and unrealized change / positive net equity growth. Available ratios show only label
-  and value; unavailable ratios include a reason. Their labels use the installed Arc Tooltip with its original registry appearance
+  and value; unavailable ratios include a reason. Their labels use the installed Arc Tooltip with its chart appearance
   and opt-in click/tap toggling. There is no separate Popover surface. The period, ending-equity
   and ratio labels use `--text-sm`; ratio values remain `--text-lg` on mobile.
   Fees use the loss color in the bridge, details and portaled trade drawer.
@@ -266,17 +272,21 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
   are unavailable without positive opening equity. No dependencies, funding or transfers added.
 - [Small multiples](https://uiarc.dev/components/blocks/small-multiples): `asset-performance.tsx` adapts the grid, synchronized
   crosshair, animated rescaling, FLIP sorting, total context line and flat-trend switch.
-  Free Arc segmented-control, popover, checkbox, button and animated-counter are reused.
+  Free Arc segmented-control, button and animated-counter are reused.
   The free `switch` was installed with `pnpm exec shadcn add @uiarc/switch` from `apps/web`;
   its Radix dependency is pinned to 1.3.8. Its local `outline: none` is removed so the shared
   keyboard focus ring remains visible. No other registry source changes.
-  An asset picker enforces one to eight visible panels without inventing fixture records.
+  The former asset picker is removed. Membership ranks closed-trade frequency in the current
+  window, includes at most eight assets, breaks ties alphabetically and excludes untraded
+  assets. An empty selection uses Arc Empty state. Display sorting is independent.
   Four columns become two below a 640px container, with 104/92/76px plots and 44px touch controls.
   The shared free Line chart’s step mode preserves closing dates and negative results. Independent scales are
   the default to make each asset's variations visible. The total's ghost line
-  fits its own scale; the legend makes this explicit. Sorting and trend readouts use seven-day
-  dollar P&L instead of misleading percentage growth from zero. A zero-net round trip is not
-  dimmed as flat. Dimmed text uses foreground-based tokens to remain readable in both themes.
+  fits its own scale; the legend makes this explicit. Sorting and trend readouts compare net
+  results across complete adjacent windows, dividing by the magnitude of the previous result.
+  Zero or missing references are unavailable and sort last. Flat examines the entire window;
+  a zero-net round trip is not dimmed as flat. Flat is a plain horizontal mark and label.
+  The cursor shows a one-based x of y observation count instead of UTC. Dimmed text uses foreground-based tokens to remain readable in both themes.
   Pointer hover, touch scrubbing and keyboard movement synchronize Arc crosshairs; an accessible
   table and live region provide equivalent readings. Existing trade-history actions remain.
   The portfolio hover follow-up reuses the waterfall's 28% inactive opacity across asset panels.
@@ -444,7 +454,10 @@ Motion was additionally checked on the local implementation through frame sample
 - `tooltip`: a compact dark bubble (`--surface-raised` with a thin light edge mixed from `--foreground`, `--foreground`
   text at `--text-xs`, `--radius-small` corners) is the default. The opt-in `appearance="arc"`
   restores upstream's inverted surface, `--text-sm`, `--radius-control` and 12px/16px padding,
-  verified against the public registry on 2026-10-12. `openOnPress` lets explanatory triggers
+  verified against the public registry on 2026-10-12. Explanatory triggers can opt into
+  `appearance="chart"` to match Performance's surface, border, shadow, 10px corners and
+  8px/12px padding in either theme. The chart variant keeps 14px text and foreground color.
+  `openOnPress` lets explanatory triggers
   toggle that same tooltip on click/tap; other triggers retain press-to-dismiss behavior. Other props and the ref
   pass to the trigger, so a button with a tooltip can also open a menu (the Alerts toolbar's "..." button). Pressing
   the trigger, or a menu, popover or dialog opening from it (`aria-expanded`), hides the tooltip; it stays hidden while
@@ -621,3 +634,17 @@ existing `tone` prop, and Line chart its existing series `color` prop. No regist
 or dependency is added. P&L colors are based on values; zero and missing results are neutral. At the owner’s
 2026-10-12 request, Long/Short labels and exposure bars now use gain/loss tokens (green/red)
 respectively, while P&L colors remain independent of trade direction. Existing signs, labels and dashed references remain.
+
+### Portfolio chart presentation (2026-10-13)
+
+Performance's header now holds the elapsed-day subtitle and Compare; its repeated chart title
+is removed. The four value tabs use 12px vertical padding, 8px gaps and single-line changes.
+Their main amounts stay neutral; only the secondary change indicators use gain/loss colors.
+Equity shows period return, realized/unrealized compare the preceding complete window, and
+drawdown compares ending values in percentage points. Free Hugeicons provide direction marks.
+Asset sort, scale and dim controls share the title row on wide panels and wrap beneath it
+when needed. Non-flat asset changes say `vs previous X days` for the actual comparison window.
+The waterfall stretches to the contributor panel's height on desktop and remains 280px when
+stacked. Its domain has 6% observed-range padding with a flat-data fallback; rounded ticks do
+not inflate the domain. Gray endpoint bars, markers, amounts and cash tracks use the same
+feature-local semantic token. Existing hover, pinned selection and contribution interactions remain.

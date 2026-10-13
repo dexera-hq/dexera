@@ -6,6 +6,98 @@ const fixture = JSON.parse(
 );
 const source = "**/demo/portfolio-v1.json";
 
+test("Performance shows compact changes and a three-line daily readout with a left axis", async ({
+  page,
+  baseURL,
+  isMobile,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "preadout");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/dashboard/portfolio");
+  const panel = page.getByRole("region", { name: "Performance", exact: true });
+  await expect(panel.getByText("Last 30 days", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { level: 3 })).toHaveCount(0);
+  for (const [name, change] of [
+    ["Equity", "13.76%"],
+    ["Realized P&L", "25.76%"],
+    ["Unrealized P&L", "729.09%"],
+    ["Drawdown", "1.65 pts"],
+  ]) {
+    const tab = panel.getByRole("tab", { name, exact: true });
+    await expect(tab.getByText(change!, { exact: true })).toBeVisible();
+    await expect(tab).toHaveCSS("padding-top", "12px");
+    await tab.click();
+    const slider = panel.getByRole("slider");
+    await slider.focus();
+    await page.keyboard.press("Home");
+    const tip = panel.getByTestId("performance-tooltip");
+    await expect(tip.locator("p")).toHaveCount(3);
+    await expect(tip.locator("p").first()).toHaveText("Sep 11");
+    await expect(tip.locator("p").last()).toHaveText("N/A previous");
+    const firstValue = await tip.locator("p").nth(1).innerText();
+    await page.keyboard.press("ArrowRight");
+    await expect(tip.locator("p").first()).toHaveText("Sep 12");
+    await expect(tip.locator("p").last()).toHaveText(`${firstValue} previous`);
+  }
+  await panel.getByRole("tab", { name: "Equity", exact: true }).click();
+  const plot = panel.getByRole("slider");
+  const chart = panel.locator('[data-y-axis="left"]');
+  await expect(chart).toHaveCount(1);
+  await expect
+    .poll(() =>
+      chart.evaluate((node) => {
+        const plot = node.querySelector('[role="slider"]')!.getBoundingClientRect();
+        const gutter = node.children[1]!.getBoundingClientRect();
+        return gutter.right <= plot.left && gutter.width === 48;
+      }),
+    )
+    .toBe(true);
+  if (isMobile) await plot.tap({ position: { x: 1, y: 20 } });
+  else await plot.hover({ position: { x: 1, y: 20 } });
+  await plot.focus();
+  await page.keyboard.press("End");
+  const tip = panel.getByTestId("performance-tooltip");
+  const previous = await tip.locator("p").last().innerText();
+  await panel.getByRole("checkbox", { name: "Compare", exact: true }).check();
+  await plot.focus();
+  await page.keyboard.press("End");
+  await expect(tip.locator("p").last()).toHaveText(previous);
+  await expect(tip.locator("p").nth(1)).toHaveText("$30,501.93");
+  await expect(tip.locator("p").first()).toHaveCSS("font-size", "14px");
+  await expect(tip.locator("p").nth(1)).toHaveCSS("font-size", "18px");
+  await expect(tip.locator("p").last()).toHaveCSS("font-size", "14px");
+  await testInfo.attach("performance-daily-tooltip", {
+    body: await panel.screenshot(),
+    contentType: "image/png",
+  });
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 1100 });
+    await plot.focus();
+    await page.keyboard.press("End");
+    await expect.poll(() => fitsViewport(page)).toBe(true);
+    await expect
+      .poll(() =>
+        tip.evaluate((node) =>
+          [...node.children].every((line) => line.scrollWidth <= node.parentElement!.clientWidth),
+        ),
+      )
+      .toBe(true);
+  }
+  await page.setViewportSize({ width: isMobile ? 390 : 1440, height: 1100 });
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+  await plot.focus();
+  await page.keyboard.press("End");
+  await testInfo.attach("performance-daily-tooltip-light", {
+    body: await panel.screenshot(),
+    contentType: "image/png",
+  });
+  await page.getByRole("button", { name: "All time", exact: true }).click();
+  await expect(panel.getByText("Last 60 days", { exact: true })).toBeVisible();
+  await expect(
+    panel.getByRole("tab", { name: "Realized P&L", exact: true }).getByText("N/A", { exact: true }),
+  ).toBeVisible();
+});
+
 test("portfolio starts with Performance and combines its metrics with trade analytics", async ({
   page,
   baseURL,
@@ -43,8 +135,8 @@ test("portfolio starts with Performance and combines its metrics with trade anal
   }
   for (const [metric, chartName, endingValue] of [
     ["Equity", "Portfolio equity", /Equity \$30,501\.93/],
-    ["Realized", "Portfolio realized p&l", /Realized P&L \$2,495\.57/],
-    ["Unrealized", "Portfolio unrealized p&l", /Unrealized P&L \$1,038\.00/],
+    ["Realized P&L", "Portfolio realized p&l", /Realized P&L \$2,495\.57/],
+    ["Unrealized P&L", "Portfolio unrealized p&l", /Unrealized P&L \$1,038\.00/],
     ["Drawdown", "Portfolio drawdown", /Drawdown -?[\d.]+%/],
   ] as const) {
     await chartMetric.getByRole("tab", { name: metric, exact: true }).click();
@@ -63,10 +155,9 @@ test("portfolio starts with Performance and combines its metrics with trade anal
   await page.keyboard.press("End");
   await expect(chartMetric.getByRole("tab", { name: "Drawdown", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowLeft");
-  await expect(chartMetric.getByRole("tab", { name: "Unrealized", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(
+    chartMetric.getByRole("tab", { name: "Unrealized P&L", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowLeft");
   const realized = performance.getByRole("figure", { name: "Portfolio realized p&l" });
   await realized.getByRole("slider").focus();
@@ -76,7 +167,7 @@ test("portfolio starts with Performance and combines its metrics with trade anal
     /Sep 11.*Realized P&L \$0\.00/,
   );
   await page.getByRole("button", { name: "7 days", exact: true }).click();
-  await expect(performance.getByText("9 closed trades", { exact: true })).toBeVisible();
+  await expect(performance.getByText("Last 7 days", { exact: true })).toBeVisible();
   await expect(realized.getByRole("table").getByRole("row")).toHaveCount(9);
   await realized.getByRole("slider").focus();
   await page.keyboard.press("Home");
@@ -181,7 +272,7 @@ test("Performance compares equal periods and explains unavailable history", asyn
   const performance = page.getByRole("region", { name: "Performance", exact: true });
   const metrics = performance.getByRole("tablist", { name: "Chart metric" });
   const compare = performance.getByRole("checkbox", { name: "Compare", exact: true });
-  await metrics.getByRole("tab", { name: "Realized", exact: true }).click();
+  await metrics.getByRole("tab", { name: "Realized P&L", exact: true }).click();
   await compare.check();
   const realized = performance.getByRole("figure", { name: "Portfolio realized p&l" });
   await expect(realized.getByRole("columnheader")).toHaveCount(3);
@@ -213,7 +304,7 @@ test("Performance compares equal periods and explains unavailable history", asyn
   await expect(compare).toBeChecked();
   for (const [metric, chartName, value] of [
     ["Equity", "equity", /Previous period \$26,813\.38/],
-    ["Unrealized", "unrealized p&l", /Previous period -?\$[\d,.]+/],
+    ["Unrealized P&L", "unrealized p&l", /Previous period -?\$[\d,.]+/],
     ["Drawdown", "drawdown", /Previous period -?[\d.]+%/],
   ] as const) {
     await metrics.getByRole("tab", { name: metric, exact: true }).click();
@@ -494,9 +585,10 @@ test("empty portfolio, no closed trades, no open positions and long notes remain
   body = { ...fixture, trades: [] };
   await page.getByRole("button", { name: "Reload portfolio" }).click();
   await expect(page.getByRole("heading", { name: "No open positions" })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "No closed trades in this period" }),
-  ).toBeVisible();
+  const emptyTrades = page.getByRole("heading", { name: "No closed trades in this period" });
+  await expect(emptyTrades).toHaveCount(2);
+  await expect(emptyTrades.nth(0)).toBeVisible();
+  await expect(emptyTrades.nth(1)).toBeVisible();
   await expect(page.getByText("Not available", { exact: true })).toBeVisible();
   body = {
     ...fixture,

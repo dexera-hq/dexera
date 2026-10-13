@@ -104,3 +104,36 @@ selection persistence. Dark desktop and light phone screenshots cover the expand
 This is evidence for an interface over fictional records. Real portfolio accounting, imports,
 deduplication, owner isolation and live-source freshness remain unimplemented. No API contract
 or database migration is added by this screen.
+
+## Portfolio chart presentation (2026-10-13)
+
+The [chart presentation follow-up](../plans/completed/portfolio-chart-presentation.md) passes
+`pnpm check`, `pnpm build`, 109 web unit tests and 47 targeted Portfolio browser cases.
+One mouse-only scenario is deliberately skipped for mobile; its desktop case passes.
+Coverage includes previous-window percentages with negative/zero references, drawdown points,
+left axes, the three-line daily tooltip and exact responsive type sizes, closed-trade top-eight
+membership, sparse/empty periods, full-window flat detection, smooth portfolio context beside
+stepped asset P&L, and waterfall height/gray endpoints. Existing comparison, source failures,
+retry, drawer, scroll and touch/keyboard scenarios continue to pass. Captures cover light/dark
+at 320–1440px with regular and reduced motion. These remain local checks of fictional data.
+
+The same-day visual refinement uses a compact 14/18/14px tooltip, neutral Performance amounts,
+asset controls aligned with the title, and explicit previous-window labels. `pnpm check`, the
+web production build and all 24 Performance/asset browser cases pass after these changes.
+The linked validation record includes the follow-up logs and reviewed screenshots.
+
+The Equity change readability follow-up matches its ratio tooltip surfaces to Performance,
+measures axis-label widths and uses visible solid guides. `pnpm check`, the web production
+build and 33 Performance/waterfall browser cases pass, with one mouse-only mobile skip.
+Coverage compares tooltip styling in both themes and checks USD/percentage tick containment
+at 320–1440px; reviewed screenshots and logs are recorded in the same validation record.
+
+PR #145's [initial CI run](https://github.com/dexera-hq/dexera/actions/runs/38281802586)
+exposed an incorrect animation target: the starting-equity bar occupies the same fraction of
+both cropped domains. The period-morph check now samples realized gains, whose height changes,
+while retaining the animation and reduced-motion assertions. The affected browser case passes
+three desktop and three mobile runs with `--grep 'animates period changes' --repeat-each=3`.
+The [next CI run](https://github.com/dexera-hq/dexera/actions/runs/38360271658) passed that
+animation assertion but exhausted the default 30-second test budget during the five-width,
+two-unit matrix. Its trace shows successful checks up to the deadline. This scenario alone
+now has a 60-second budget; all assertions and the workflow timeout remain unchanged.
