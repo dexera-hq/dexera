@@ -1,239 +1,229 @@
-/** Presentation-only arithmetic for the public demo. Authoritative portfolio accounting belongs in Rust. */
-export type Asset = string;
-export type Side = "long" | "short";
-export type Period = "7d" | "30d" | "all";
-export type Outcome = "all" | "wins" | "losses";
+import type {
+  PortfolioContributionKind,
+  PortfolioMovementKind,
+  PortfolioOutcome,
+  PortfolioPeriod,
+  PortfolioPoint,
+  PortfolioSide,
+  PortfolioSnapshot,
+  PortfolioStatistics,
+  PortfolioTrade,
+} from "@dexera/api-client";
+import type { EquityMovement } from "./equity-movements";
 
-export type DemoTrade = {
-  id: string;
-  asset: Asset;
-  side: Side;
-  quantityMicros: number;
-  entryDate: string;
-  entryPriceCents: number;
-  entryFeeCents: number;
-  note: string;
-  exit: { date: string; priceCents: number; feeCents: number } | null;
-};
-export type DemoPoint = { date: string; prices: Record<Asset, number> };
-export type DemoPortfolio = {
-  version: 1;
-  source: "demo";
-  currency: "USD";
-  initialBalanceCents: number;
-  points: DemoPoint[];
-  trades: DemoTrade[];
-};
+export type Side = PortfolioSide;
+export type Period = PortfolioPeriod;
+export type Outcome = PortfolioOutcome;
 
-const object = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const integer = (value: unknown, min = 0, max = 100_000_000) =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
-const date = (value: unknown): value is string =>
-  typeof value === "string" &&
-  /^2026-\d{2}-\d{2}$/.test(value) &&
-  Number.isFinite(Date.parse(value)) &&
-  new Date(value).toISOString().slice(0, 10) === value;
-
-/** The fixture is still a runtime input: bound its size and reject incomplete or contradictory records. */
-export function parseDemoPortfolio(value: unknown): DemoPortfolio {
-  const invalid = () => {
-    throw new Error("Invalid portfolio demo");
-  };
-  if (
-    !object(value) ||
-    value.version !== 1 ||
-    value.source !== "demo" ||
-    value.currency !== "USD" ||
-    !integer(value.initialBalanceCents, 1, 1_000_000_000) ||
-    !Array.isArray(value.points) ||
-    value.points.length > 366 ||
-    !Array.isArray(value.trades) ||
-    value.trades.length > 100
-  )
-    return invalid();
-  const dates = new Map<string, Record<string, unknown>>();
-  let assets: string[] | undefined;
-  let previous: string | undefined;
-  for (const point of value.points) {
-    if (
-      !object(point) ||
-      !date(point.date) ||
-      !object(point.prices) ||
-      (previous && Date.parse(point.date) - Date.parse(previous) !== 86_400_000)
-    )
-      return invalid();
-    const symbols = Object.keys(point.prices);
-    assets ??= symbols;
-    if (
-      !symbols.length ||
-      symbols.length > 32 ||
-      symbols.length !== assets.length ||
-      !symbols.every((asset) => /^[A-Z][A-Z0-9]{0,11}$/.test(asset)) ||
-      !assets.every((asset) => integer((point.prices as Record<string, unknown>)[asset], 1))
-    )
-      return invalid();
-    dates.set(point.date, point.prices);
-    previous = point.date;
-  }
-  const ids = new Set<string>();
-  for (const trade of value.trades) {
-    if (
-      !object(trade) ||
-      typeof trade.id !== "string" ||
-      !/^DEMO-\d{3}$/.test(trade.id) ||
-      ids.has(trade.id) ||
-      typeof trade.asset !== "string" ||
-      !assets?.includes(trade.asset) ||
-      !["long", "short"].includes(trade.side as string) ||
-      !integer(trade.quantityMicros, 1, 100_000_000) ||
-      !date(trade.entryDate) ||
-      !integer(trade.entryPriceCents, 1) ||
-      !integer(trade.entryFeeCents) ||
-      !Number.isSafeInteger(Number(trade.quantityMicros) * Number(trade.entryPriceCents)) ||
-      typeof trade.note !== "string" ||
-      trade.note.length > 400 ||
-      dates.get(trade.entryDate)?.[trade.asset as Asset] !== trade.entryPriceCents
-    )
-      return invalid();
-    // The opening observation is the funded account, before any trades.
-    if (trade.entryDate === (value.points[0] as DemoPoint | undefined)?.date) return invalid();
-    if (trade.exit !== null) {
-      if (
-        !object(trade.exit) ||
-        !date(trade.exit.date) ||
-        trade.exit.date <= trade.entryDate ||
-        !integer(trade.exit.priceCents, 1) ||
-        !integer(trade.exit.feeCents) ||
-        dates.get(trade.exit.date)?.[trade.asset as Asset] !== trade.exit.priceCents
-      )
-        return invalid();
-    }
-    for (const prices of dates.values()) {
-      if (
-        !Number.isSafeInteger(Number(prices[trade.asset as Asset]) * Number(trade.quantityMicros))
-      )
-        return invalid();
-    }
-    ids.add(trade.id);
-  }
-  const result = value as DemoPortfolio;
-  // A nonpositive equity path would need liquidation rules outside this demonstration.
-  if (result.points.some((point) => snapshotAt(result, point).equityCents <= 0)) return invalid();
+/** Convert fixed decimals to safe display units only. Accounting stays in Rust. */
+function units(value: string, precision: number): number {
+  const negative = value.startsWith("-");
+  const [whole, fraction = ""] = value.replace(/^-/, "").split(".");
+  if (fraction.length > precision) throw new Error("Invalid display precision");
+  const result = Number(BigInt(`${whole}${fraction.padEnd(precision, "0")}`)) * (negative ? -1 : 1);
+  if (!Number.isSafeInteger(result)) throw new Error("Unsafe portfolio display amount");
   return result;
 }
+const cents = (value: string) => units(value, 2);
+const optionalCents = (value: string | null | undefined) => (value == null ? null : cents(value));
+const instant = (value: number) => new Date(value).toISOString();
+const priceCents = (value: string) => Number(value) * 100;
 
-/** Round each marked P&L to the nearest cent, ties away from zero, for either direction. */
-export function grossPnl(trade: DemoTrade, priceCents: number): number {
-  const signed =
-    (priceCents - trade.entryPriceCents) * trade.quantityMicros * (trade.side === "long" ? 1 : -1);
-  const rounded = Math.round(Math.abs(signed) / 1_000_000);
-  return rounded === 0 ? 0 : Math.sign(signed) * rounded;
-}
-export const tradeFees = (trade: DemoTrade) => trade.entryFeeCents + (trade.exit?.feeCents ?? 0);
-export const netPnl = (trade: DemoTrade) =>
-  trade.exit ? grossPnl(trade, trade.exit.priceCents) - tradeFees(trade) : 0;
-
-export function snapshotAt(data: DemoPortfolio, point: DemoPoint) {
-  const entered = data.trades.filter((trade) => trade.entryDate <= point.date);
-  const closed = entered.filter((trade) => trade.exit && trade.exit.date <= point.date);
-  const open = entered.filter((trade) => !trade.exit || trade.exit.date > point.date);
-  const realizedCents = closed.reduce((sum, trade) => sum + netPnl(trade), 0);
-  const openFeesCents = open.reduce((sum, trade) => sum + trade.entryFeeCents, 0);
-  const unrealizedCents = open.reduce(
-    (sum, trade) => sum + grossPnl(trade, point.prices[trade.asset]!),
-    0,
-  );
-  const cashCents = data.initialBalanceCents + realizedCents - openFeesCents;
+function tradeView(trade: PortfolioTrade) {
   return {
-    date: point.date,
-    equityCents: cashCents + unrealizedCents,
-    cashCents,
-    unrealizedCents,
-    openFeesCents,
-    realizedCents,
+    id: trade.id,
+    asset: trade.asset,
+    instrument: trade.instrument,
+    side: trade.side,
+    quantityMicros: units(trade.quantity, 6),
+    entryDate: instant(trade.entry_at_ms),
+    entryPriceCents: priceCents(trade.entry_price),
+    entryFeeCents: cents(trade.entry_fee),
+    note: trade.note,
+    grossCents: cents(trade.gross_pnl),
+    netCents: optionalCents(trade.net_pnl),
+    feesCents: cents(trade.fees),
+    exit: trade.exit
+      ? {
+          date: instant(trade.exit.at_ms),
+          priceCents: priceCents(trade.exit.price),
+          feeCents: cents(trade.exit.fee),
+        }
+      : null,
   };
 }
-
-export function portfolioView(data: DemoPortfolio, period: Period) {
-  const last = data.points.at(-1);
-  if (!last) return null;
-  const startIndex =
-    period === "all" ? 0 : Math.max(0, data.points.length - 1 - (period === "7d" ? 7 : 30));
-  const points = data.points.slice(startIndex).map((point) => snapshotAt(data, point));
-  const start = points[0]!;
-  const current = points.at(-1)!;
-  let peak = start.equityCents;
-  const curve = points.map((point) => {
-    peak = Math.max(peak, point.equityCents);
-    return { ...point, drawdownPct: ((point.equityCents - peak) / peak) * 100 };
-  });
-  const closed = data.trades.filter(
-    (trade) => trade.exit && trade.exit.date > start.date && trade.exit.date <= last.date,
-  );
-  const wins = closed.filter((trade) => netPnl(trade) > 0);
-  const losses = closed.filter((trade) => netPnl(trade) < 0);
-  const average = (trades: DemoTrade[]) =>
-    trades.length
-      ? Math.round(trades.reduce((sum, trade) => sum + netPnl(trade), 0) / trades.length)
-      : null;
-  const positions = data.trades
-    .filter((trade) => !trade.exit)
-    .map((trade) => ({
-      ...trade,
-      markPriceCents: last.prices[trade.asset]!,
-      unrealizedCents: grossPnl(trade, last.prices[trade.asset]!),
-      notionalCents: Math.round((last.prices[trade.asset]! * trade.quantityMicros) / 1_000_000),
-    }));
+export type Trade = ReturnType<typeof tradeView>;
+const pointView = (point: PortfolioPoint) => ({
+  date: instant(point.at_ms).slice(0, 10),
+  atMs: point.at_ms,
+  cashCents: cents(point.cash),
+  equityCents: cents(point.equity),
+  unrealizedCents: cents(point.unrealized),
+  realizedCents: cents(point.realized),
+  drawdownPct: point.drawdown_pct,
+});
+function statistics(value: PortfolioStatistics) {
   return {
-    assets: Object.keys(last.prices).sort(),
+    count: value.count,
+    wins: value.wins,
+    losses: value.losses,
+    winRate: value.win_rate ?? null,
+    winningCents: cents(value.winning),
+    losingCents: cents(value.losing),
+    realizedCents: cents(value.realized),
+    grossWinsCents: cents(value.gross_wins),
+    grossLossesCents: cents(value.gross_losses),
+    feesCents: cents(value.fees),
+    profitFactor: value.profit_factor ?? null,
+    averageCents: optionalCents(value.average),
+    averageWinCents: optionalCents(value.average_win),
+    averageLossCents: optionalCents(value.average_loss),
+    payoff: value.payoff ?? null,
+    holdingDays: value.holding_days ?? null,
+    bestCents: optionalCents(value.best),
+    worstCents: optionalCents(value.worst),
+  };
+}
+const MOVEMENTS: Record<PortfolioMovementKind, [string, string]> = {
+  start: ["Starting equity", "Cash balance plus open P&L at the start of the period."],
+  gains: ["Realized gains", "Gross gains from trades closed in this period, before fees."],
+  unrealized: [
+    "Unrealized change",
+    "Ending minus opening P&L. Closing a position releases its opening P&L here.",
+  ],
+  losses: ["Realized losses", "Gross losses from trades closed in this period, before fees."],
+  fees: ["Trading fees", "Entry and exit fees paid in this period, including open positions."],
+  end: ["Ending equity", "Cash balance plus open P&L at the end of the period."],
+};
+const DETAILS: Record<PortfolioContributionKind, string> = {
+  cash: "After realized P&L and paid fees",
+  open_pnl: "Marked value of open positions",
+  closed_trade: "Closed",
+  released_pnl: "Opening P&L released on close",
+  changed_pnl: "Change in open P&L",
+  entry_fee: "Entry fee",
+  exit_fee: "Exit fee",
+  both_fees: "Entry + exit fees",
+};
+
+/** One atomic projection of a validated API snapshot. No financial values are recomputed. */
+export function portfolioView(snapshot: PortfolioSnapshot) {
+  if (!snapshot.current) {
+    if (snapshot.curve.length) throw new Error("Portfolio has no current observation");
+    return null;
+  }
+  const curve = snapshot.curve.map(pointView);
+  const start = curve[0];
+  if (
+    !start ||
+    curve.at(-1)!.atMs !== snapshot.current.at_ms ||
+    snapshot.assets.some((asset) => asset.values.length !== curve.length) ||
+    (snapshot.previous && snapshot.previous.length !== curve.length) ||
+    snapshot.movements.length !== 6
+  )
+    throw new Error("Inconsistent portfolio snapshot");
+  const trades = new Map(snapshot.trades.map((trade) => [trade.id, tradeView(trade)]));
+  const lookup = (id: string) => {
+    const trade = trades.get(id);
+    if (!trade) throw new Error("Unknown portfolio trade");
+    return trade;
+  };
+  const closed = (id: string) => {
+    const trade = lookup(id);
+    if (!trade.exit || trade.netCents === null) throw new Error("Invalid closed portfolio trade");
+    return trade;
+  };
+  const stats = statistics(snapshot.stats);
+  const movements: EquityMovement[] = snapshot.movements.map((movement) => ({
+    key: movement.kind,
+    label: MOVEMENTS[movement.kind][0],
+    description: MOVEMENTS[movement.kind][1],
+    value: cents(movement.value),
+    from: cents(movement.from),
+    to: cents(movement.to),
+    total: movement.kind === "start" || movement.kind === "end",
+    entries: movement.entries.map((entry) => {
+      const trade = entry.trade_id ? lookup(entry.trade_id) : undefined;
+      return {
+        id: entry.id,
+        label: trade?.asset ?? (entry.kind === "cash" ? "Cash balance" : "Open P&L"),
+        detail: `${DETAILS[entry.kind]}${entry.kind === "closed_trade" && trade?.exit ? ` ${dayLabel(trade.exit.date)}` : ""}${trade ? ` · ${trade.id}` : ""}`,
+        value: cents(entry.value),
+        ...(trade ? { trade } : {}),
+      };
+    }),
+  }));
+  return {
+    observedAtMs: snapshot.observed_at_ms,
+    period: snapshot.period,
+    source: snapshot.source,
     start,
-    current,
+    current: pointView(snapshot.current),
     curve,
-    closed,
-    positions,
-    realizedCents: closed.reduce((sum, trade) => sum + netPnl(trade), 0),
-    changeCents: current.equityCents - start.equityCents,
-    changePct: ((current.equityCents - start.equityCents) / start.equityCents) * 100,
-    maxDrawdownPct: Math.min(...curve.map((point) => point.drawdownPct)),
-    winRate: closed.length ? (wins.length / closed.length) * 100 : null,
-    wins: wins.length,
-    losses: losses.length,
-    averageWinCents: average(wins),
-    averageLossCents: average(losses),
-    feesCents: closed.reduce((sum, trade) => sum + tradeFees(trade), 0),
+    previous: snapshot.previous?.map(pointView) ?? null,
+    changes: {
+      equity: snapshot.changes.equity ?? null,
+      realized: snapshot.changes.realized ?? null,
+      unrealized: snapshot.changes.unrealized ?? null,
+      drawdown: snapshot.changes.drawdown ?? null,
+    },
+    changeCents: cents(snapshot.insights.change),
+    changePct: snapshot.changes.equity ?? 0,
+    stats,
+    ...stats,
+    maxDrawdownPct: snapshot.max_drawdown_pct ?? 0,
+    closed: snapshot.closed_ids.map(closed),
+    filtered: snapshot.filtered_ids.map(closed),
+    filteredNetCents: cents(snapshot.filtered_net),
+    positions: snapshot.positions.map((position) => ({
+      ...tradeView(position.trade),
+      markPriceCents: priceCents(position.mark_price),
+      unrealizedCents: cents(position.unrealized),
+      notionalCents: cents(position.notional),
+    })),
+    assets: snapshot.assets.map((asset) => asset.asset),
+    visibleAssets: snapshot.visible_assets,
+    assetSeries: snapshot.assets.map((asset) => ({
+      asset: asset.asset,
+      ...statistics(asset.stats),
+      values: asset.values.map(cents),
+      change: { percent: asset.change_pct ?? null, flat: asset.flat },
+    })),
+    exposure: {
+      longCents: cents(snapshot.exposure.long),
+      shortCents: cents(snapshot.exposure.short),
+      grossCents: cents(snapshot.exposure.gross),
+      netCents: cents(snapshot.exposure.net),
+      assets: snapshot.exposure.assets.map((asset) => ({
+        asset: asset.asset,
+        notionalCents: cents(asset.notional),
+        share: asset.share_pct,
+      })),
+    },
+    movements,
+    insights: {
+      feesToGainsPct: snapshot.insights.fees_to_gains_pct ?? null,
+      unrealizedSharePct: snapshot.insights.unrealized_share_pct ?? null,
+      changeCents: cents(snapshot.insights.change),
+    },
   };
 }
-
-export function filterTrades(
-  trades: DemoTrade[],
-  query: string,
-  side: "all" | Side,
-  outcome: Outcome,
-) {
-  const search = query.trim().toLowerCase();
-  return trades.filter(
-    (trade) =>
-      `${trade.asset} ${trade.id}`.toLowerCase().includes(search) &&
-      (side === "all" || trade.side === side) &&
-      (outcome === "all" || (outcome === "wins" ? netPnl(trade) > 0 : netPnl(trade) < 0)),
-  );
-}
+export type PortfolioView = NonNullable<ReturnType<typeof portfolioView>>;
 
 const moneyFormat = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
   minimumFractionDigits: 2,
 });
-export const money = (cents: number) => moneyFormat.format(cents / 100);
-export const signedMoney = (cents: number) => `${cents > 0 ? "+" : ""}${money(cents)}`;
+export const money = (value: number) => moneyFormat.format(value / 100);
+export const signedMoney = (value: number) => `${value > 0 ? "+" : ""}${money(value)}`;
 const compactMoneyFormat = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
   notation: "compact",
   maximumFractionDigits: 1,
 });
-export const compactMoney = (cents: number) => compactMoneyFormat.format(cents / 100);
+export const compactMoney = (value: number) => compactMoneyFormat.format(value / 100);
 export const percent = (value: number) => `${value.toFixed(2)}%`;
 export const quantity = (micros: number) =>
   new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 }).format(micros / 1_000_000);
@@ -241,3 +231,12 @@ export const dayLabel = (date: string) =>
   new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(
     new Date(date),
   );
+export const fullDate = (date: string) =>
+  new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(date));
+export const dateTime = (date: string) =>
+  `${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" }).format(new Date(date))} UTC`;

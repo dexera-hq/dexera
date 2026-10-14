@@ -17,6 +17,7 @@ pub enum Setting {
     AuthSecret,
     ResendApiKey,
     MarketData,
+    PortfolioData,
     Assistant,
     ChatSimulation,
 }
@@ -33,6 +34,7 @@ impl Setting {
             Self::AuthSecret => "AUTH_SECRET",
             Self::ResendApiKey => "RESEND_API_KEY",
             Self::MarketData => "MARKET_DATA",
+            Self::PortfolioData => "PORTFOLIO_DATA",
             Self::Assistant => "ASSISTANT",
             Self::ChatSimulation => "CHAT_SIMULATION",
         }
@@ -56,10 +58,11 @@ pub const LOCAL_ENVIRONMENT: &str = "local";
 /// The variables local development runs with; the dev runner adds a random `AUTH_SECRET`.
 /// Codes go to the log, market data and the assistant come from the mock providers, and
 /// simulated people chat in simulated rooms.
-pub const LOCAL_SETTINGS: [(Setting, &str); 5] = [
+pub const LOCAL_SETTINGS: [(Setting, &str); 6] = [
     (Setting::Environment, LOCAL_ENVIRONMENT),
     (Setting::EmailDelivery, EmailDelivery::LOG),
     (Setting::MarketData, Provider::MOCK),
+    (Setting::PortfolioData, Provider::MOCK),
     (Setting::Assistant, Provider::MOCK),
     (Setting::ChatSimulation, Provider::MOCK),
 ];
@@ -171,6 +174,7 @@ impl Provider {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Providers {
     pub market: Result<Option<Provider>, ConfigError>,
+    pub portfolio: Result<Option<Provider>, ConfigError>,
     /// The assistant reads its evidence from market data, so it needs a market provider.
     pub assistant: Result<Option<Provider>, ConfigError>,
     /// Simulated people chatting in simulated rooms. Only a mock exists.
@@ -180,6 +184,13 @@ pub struct Providers {
 impl Providers {
     pub fn from_settings(read: impl Fn(Setting) -> Option<String>) -> Self {
         let market = Provider::from_settings(&read, Setting::MarketData);
+        let portfolio = match Provider::from_settings(&read, Setting::PortfolioData) {
+            Ok(Some(_)) if !matches!(market, Ok(Some(_))) => Err(ConfigError::Requires(
+                Setting::PortfolioData,
+                Setting::MarketData,
+            )),
+            portfolio => portfolio,
+        };
         let assistant = match Provider::from_settings(&read, Setting::Assistant) {
             Ok(Some(_)) if !matches!(market, Ok(Some(_))) => Err(ConfigError::Requires(
                 Setting::Assistant,
@@ -189,6 +200,7 @@ impl Providers {
         };
         Self {
             market,
+            portfolio,
             assistant,
             chat_simulation: Provider::from_settings(&read, Setting::ChatSimulation),
         }
@@ -419,6 +431,34 @@ mod tests {
     }
 
     #[test]
+    fn portfolio_requires_local_mock_market_and_cannot_activate_in_deployments() {
+        assert_eq!(Providers::from_settings(reader(&[])).portfolio, Ok(None));
+        for environment in ["production", "staging", ""] {
+            let providers = Providers::from_settings(reader(&[
+                (Setting::Environment, environment),
+                (Setting::PortfolioData, Provider::MOCK),
+            ]));
+            assert!(providers.portfolio.is_err());
+        }
+        assert!(
+            Providers::from_settings(reader(&[
+                (Setting::Environment, LOCAL_ENVIRONMENT),
+                (Setting::PortfolioData, Provider::MOCK)
+            ]))
+            .portfolio
+            .is_err()
+        );
+        assert!(
+            Providers::from_settings(reader(&[
+                (Setting::Environment, LOCAL_ENVIRONMENT),
+                (Setting::PortfolioData, "live")
+            ]))
+            .portfolio
+            .is_err()
+        );
+    }
+
+    #[test]
     fn log_delivery_is_local_only() {
         let log = |environment: &'static str| {
             config(&[
@@ -448,6 +488,7 @@ mod tests {
         let providers = Providers::from_settings(reader(&settings));
         assert_eq!(providers.market, Ok(Some(Provider::Mock)));
         assert_eq!(providers.assistant, Ok(Some(Provider::Mock)));
+        assert_eq!(providers.portfolio, Ok(Some(Provider::Mock)));
         assert_eq!(providers.chat_simulation, Ok(Some(Provider::Mock)));
     }
 

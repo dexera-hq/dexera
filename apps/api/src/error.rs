@@ -91,6 +91,7 @@ pub enum ApiError {
     AuthUnavailable,
     UnknownInstrument,
     MarketDataUnavailable,
+    PortfolioUnavailable,
     AssistantUnavailable,
     InvalidRoomName,
     InvalidRoomPassword,
@@ -220,6 +221,12 @@ impl ApiError {
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Market data is unavailable right now. Try again later.",
+                None,
+            ),
+            Self::PortfolioUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "Portfolio is unavailable right now. Try again later.",
                 None,
             ),
             Self::AssistantUnavailable => (
@@ -377,6 +384,7 @@ impl ApiError {
             ("unauthenticated", Self::Unauthenticated),
             ("auth_unavailable", Self::AuthUnavailable),
             ("market_data_unavailable", Self::MarketDataUnavailable),
+            ("portfolio_unavailable", Self::PortfolioUnavailable),
             ("assistant_unavailable", Self::AssistantUnavailable),
             ("chat_unavailable", Self::ChatUnavailable),
             ("unknown_room", Self::UnknownRoom),

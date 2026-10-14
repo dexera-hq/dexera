@@ -171,11 +171,16 @@ and a solid fallback. Page-local corner tokens match the Arc references; the das
 compact corners are unchanged. See the [redesign plan](../plans/completed/auth-page-redesign.md).
 The [method chooser refinement](../plans/completed/auth-method-chooser.md) records the follow-up.
 
-## Portfolio demo
+## Portfolio
 
 `/dashboard/portfolio` composes `features/portfolio` in the existing authenticated shell.
-Its versioned public fixture, bounded loader, demo arithmetic, period controls, history
-filters and trade drawer are described in [Portfolio demonstration](../product/portfolio-demo.md).
+Its generated API client reads authenticated Rust snapshots through minimal `/api/portfolio`
+and `/api/portfolio/stream` proxies. The accounting and UI conventions are described in
+[Portfolio](../product/portfolio-demo.md). `use-portfolio.ts` debounces search by 250 ms, aborts
+obsolete requests/streams, rejects older valuations and applies each snapshot atomically.
+It retains the last snapshot during reconnect, offers Retry and redirects expired sessions
+to login. Chart controls, filters and the drawer survive updates. `model.ts` only maps decimal
+strings to safe display units and formats dates; financial calculations stay in Rust.
 Arc's line chart and sortable tables provide responsive, keyboard-accessible data views.
 The date range and shared period selector lead directly into Performance; duplicate overview
 cards and sparklines are removed. `performance-chart.tsx` selects equity, cumulative realized
@@ -187,18 +192,14 @@ unit, sort, scale and trade-filter selectors use Arc's segmented-control.
 `view-controls.module.css` restores its native 1.125rem control
 radius, 36px button height and neutral dark surface tokens through scoped overrides; other
 Portfolio controls retain their own dimensions and theme.
-`performance.ts` projects a complete preceding window for comparison, with independent realized
-baselines and drawdown peaks. `equity-change.tsx` composes Arc counters and segmented control with
+`performance.ts` selects values from the API's independently rebased current/previous curves. `equity-change.tsx` composes Arc counters and segmented control with
 a responsive opening/closing equity bridge, mouse preview, roving selection and animated contributors.
-`equity-movements.ts` reconciles gross closed P&L, changes in latent and fees paid inside the window.
-`asset-performance.tsx` composes Arc segmented controls, switch, popover, checkbox and counter
-with feature-owned SVG small multiples. It shares cursor motion values across up to eight
-selected assets; scale springs drive paths, dots and ticks together. `asset-performance-data.ts`
-contains bounded selection, recent-change and domain helpers. `trade-analytics.tsx` contains
-closed-trade statistics and current notional exposure. `analytics.ts` keeps their presentation
-calculations pure, sharing the existing period boundary and trade fee conventions.
-Failure, loading and empty states use Arc and are tested through fixture responses.
-This presentation demo creates no API routes or financial backend behavior.
+`equity-movements.ts` only defines display geometry; Rust reconciles gross closed P&L, changes
+in latent and fees paid inside the window.
+`asset-performance.tsx` composes Arc controls and line charts for up to eight server-selected
+assets. `asset-performance-data.ts` computes only chart domains. `trade-analytics.tsx` renders
+the API's closed-trade statistics and notional exposure. Loading, empty and unavailable states
+reuse Arc; browser tests cover both reference API responses and the local Rust Worker.
 
 ## Trading terminal
 

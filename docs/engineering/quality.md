@@ -1,6 +1,6 @@
 # Quality status
 
-Owner: Dexera maintainers | Reviewed: 2026-10-11
+Owner: Dexera maintainers | Reviewed: 2026-10-14
 
 This document distinguishes current evidence from future product evidence. The commands and
 results for the Cloudflare, landing page and sign in work are recorded in
@@ -51,6 +51,38 @@ authentication regression tests passed. This is local UI evidence, not WebAuthn 
 Future tests should target financial arithmetic/state transitions, owner isolation, no duplicate
 orders, deterministic replay, no future-data leakage, sandboxing and failure recovery according
 to [the product sources](../product/context.md). Do not add passing placeholder tests for these.
+
+## Portfolio Rust migration (2026-10-14)
+
+Accounting and simulation now have native Rust coverage, including the archived reference's
+three periods, exact rounding, paid-fee boundaries, previous windows, per-asset reconciliation,
+hedges, midnight and rolling-history continuity. HTTP tests exercise auth, owner isolation,
+invalid queries, disabled/failed providers, five-second SSE, bounded streams, session expiry,
+reconnect snapshots and shared Era evidence. Generated validators and browser projections are
+checked together using Rust-produced fixtures. The existing visual cases now consume API
+responses; additional cases exercise the local Worker and stream recovery.
+
+Contract generation, `pnpm check` (183 Rust, 91 web, 30 client and 28 harness tests) and
+`pnpm build` pass. The affected Portfolio/Terminal browser run passed 68 cases; all seven
+initial failures passed after correcting test adaptations in an eight-case targeted rerun.
+This validates all 75 applicable desktop/mobile cases, with one existing mobile mouse-hover
+case skipped. The real Worker cases cover live updates, preserved interactions, stream recovery,
+stale/invalid responses and session revocation. Commands and artifacts are recorded in the
+[migration plan](../plans/completed/portfolio-rust.md). This validates only the local simulation:
+real wallet/DEX records, funding, margin, liquidation, external deduplication and persistence
+still require provider work. Production Portfolio is intentionally unavailable (503).
+
+The contributor-ID overflow follow-up passes web type checking and the scoped Biome check.
+Local browser inspection at 320, 390, 768, 1024 and 1440px confirms single-line details,
+ellipsis when needed, visible Long/Short labels and no page overflow. The complete trade ID
+remains in the accessible text and was verified in the trade drawer.
+
+The first remote Portfolio CI run exposed a combined asset scenario's time-budget exhaustion
+and a sign-out assertion that rejected the valid stream-driven login return path. The former
+is now three independent scenarios with the same assertions and timeouts; sign-out explicitly
+checks the 204 revocation and protected dashboard access. All four affected scenarios pass
+twice on desktop/mobile (16 local cases). The [CI follow-up](../plans/completed/portfolio-rust.md#ci-follow-up-2026-10-14)
+records the traces, commands and remote check link.
 
 ## Portfolio demonstration (2026-10-11)
 

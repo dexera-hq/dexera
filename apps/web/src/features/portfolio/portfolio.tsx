@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Drawer, DrawerContent, useDrawerItem } from "@/components/arc/drawer/drawer";
@@ -10,30 +10,25 @@ import SegmentedControl from "@/components/arc/segmented-control/segmented-contr
 import { Skeleton } from "@/components/arc/skeleton/skeleton";
 import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
 import { AssetPerformance } from "./asset-performance";
-import { previousAssetResults } from "./asset-performance-data";
 import { pnlTone } from "./colors";
 import { EquityChange } from "./equity-change";
 import {
-  type DemoPortfolio,
-  type DemoTrade,
+  dateTime,
   dayLabel,
-  filterTrades,
-  grossPnl,
+  fullDate,
   money,
-  netPnl,
   type Outcome,
   type Period,
-  portfolioView,
+  type PortfolioView,
   quantity,
   type Side,
   signedMoney,
-  tradeFees,
+  type Trade,
 } from "./model";
-import { previousPerformance } from "./performance";
 import { PerformanceChart } from "./performance-chart";
 import styles from "./portfolio.module.css";
-import { loadPortfolioDemo } from "./source";
 import { Exposure, TradeStatistics } from "./trade-analytics";
+import { usePortfolio } from "./use-portfolio";
 import controls from "./view-controls.module.css";
 
 const PERIODS = [
@@ -51,44 +46,41 @@ const OUTCOMES = [
   { value: "wins", label: "Wins" },
   { value: "losses", label: "Losses" },
 ];
-type SourceState =
-  | { status: "loading" }
-  | { status: "error" }
-  | { status: "ready"; data: DemoPortfolio };
-
 export function Portfolio() {
-  const [source, setSource] = useState<SourceState>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    loadPortfolioDemo(controller.signal).then(
-      (data) => {
-        if (!controller.signal.aborted) setSource({ status: "ready", data });
-      },
-      () => {
-        if (!controller.signal.aborted) setSource({ status: "error" });
-      },
-    );
-    return () => controller.abort();
-  }, [attempt]);
-  const retry = () => {
-    setSource({ status: "loading" });
-    setAttempt((value) => value + 1);
-  };
+  const [period, setPeriod] = useState<Period>("30d");
+  const [query, setQuery] = useState("");
+  const [side, setSide] = useState<"all" | Side>("all");
+  const [outcome, setOutcome] = useState<Outcome>("all");
+  const source = usePortfolio(period, query, side, outcome);
+  const { retry } = source;
   return (
-    <main className={styles.page}>
+    <main className={styles.page} data-portfolio-observed-at={source.view?.observedAtMs}>
       <header className={styles.titleRow}>
         <h1>Portfolio</h1>
       </header>
-      {source.status === "loading" ? (
+      {source.loaded && source.status !== "ready" && (
+        <p role="status" className={styles.caption}>
+          {source.status === "loading"
+            ? "Updating portfolio…"
+            : source.status === "reconnecting"
+              ? "Reconnecting… Showing the last available snapshot."
+              : source.message}
+          {source.status !== "loading" && (
+            <Button variant="ghost" onClick={retry}>
+              Retry loading
+            </Button>
+          )}
+        </p>
+      )}
+      {!source.loaded && source.status === "loading" ? (
         <PortfolioLoading />
-      ) : source.status === "error" ? (
+      ) : !source.loaded && source.status === "error" ? (
         <Alert tone="warning" title="Portfolio unavailable">
           <Button variant="secondary" onClick={retry}>
             Retry loading
           </Button>
         </Alert>
-      ) : source.data.points.length === 0 ? (
+      ) : !source.view ? (
         <section aria-labelledby="empty-portfolio">
           <h2 id="empty-portfolio" className={styles.srOnly}>
             Portfolio overview
@@ -104,7 +96,19 @@ export function Portfolio() {
           />
         </section>
       ) : (
-        <PortfolioData data={source.data} />
+        <>
+          <PortfolioData
+            view={source.view}
+            period={period}
+            setPeriod={setPeriod}
+            query={query}
+            setQuery={setQuery}
+            side={side}
+            setSide={setSide}
+            outcome={outcome}
+            setOutcome={setOutcome}
+          />
+        </>
       )}
     </main>
   );
@@ -121,26 +125,39 @@ function PortfolioLoading() {
   );
 }
 
-function PortfolioData({ data }: { data: DemoPortfolio }) {
-  const [period, setPeriod] = useState<Period>("30d");
+function PortfolioData({
+  view,
+  period,
+  setPeriod,
+  query,
+  setQuery,
+  side,
+  setSide,
+  outcome,
+  setOutcome,
+}: {
+  view: PortfolioView;
+  period: Period;
+  setPeriod: (value: Period) => void;
+  query: string;
+  setQuery: (value: string) => void;
+  side: "all" | Side;
+  setSide: (value: "all" | Side) => void;
+  outcome: Outcome;
+  setOutcome: (value: Outcome) => void;
+}) {
   const search = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState("");
-  const [side, setSide] = useState<"all" | Side>("all");
-  const [outcome, setOutcome] = useState<Outcome>("all");
-  const [selected, setSelected] = useState<DemoTrade | null>(null);
+  const [selected, setSelected] = useState<Trade | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const detail = useDrawerItem(selected);
-  const view = useMemo(() => portfolioView(data, period)!, [data, period]);
-  const previous = useMemo(() => previousPerformance(data, period), [data, period]);
-  const previousAssets = useMemo(() => previousAssetResults(data, period), [data, period]);
-  const filtered = filterTrades(view.closed, query, side, outcome);
+  const filtered = view.filtered;
   const activeFilters = Boolean(query || side !== "all" || outcome !== "all");
   const clearFilters = () => {
     setQuery("");
     setSide("all");
     setOutcome("all");
   };
-  const range = `${dayLabel(view.start.date)} to ${dayLabel(view.current.date)}, 2026`;
+  const range = `${fullDate(view.start.date)} to ${fullDate(view.current.date)}`;
   return (
     <>
       <div className={styles.periodRow}>
@@ -157,11 +174,10 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
         {range}. {view.closed.length} closed trades. Portfolio loaded.
       </p>
       <div className={styles.performance}>
-        <PerformanceChart view={view} previous={previous} />
+        <PerformanceChart view={view} previous={view.previous} />
         <TradeStatistics view={view} />
       </div>
       <EquityChange
-        data={data}
         view={view}
         onOpenTrade={(trade, element) => {
           trigger.current = element;
@@ -170,7 +186,6 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
       />
       <AssetPerformance
         view={view}
-        previous={previousAssets}
         onFilter={(asset) => {
           setQuery(asset);
           setSide("all");
@@ -284,15 +299,15 @@ function PortfolioData({ data }: { data: DemoPortfolio }) {
         </div>
         <p role="status" className={styles.caption}>
           {filtered.length} of {view.closed.length} trades · Net P&L{" "}
-          {signedMoney(filtered.reduce((sum, trade) => sum + netPnl(trade), 0))}
+          {signedMoney(view.filteredNetCents)}
         </p>
         {filtered.length ? (
           <SortableDataTable
             rows={filtered.map((trade) => ({
               ...trade,
-              result: netPnl(trade),
+              result: trade.netCents!,
               closedDate: trade.exit!.date,
-              fees: tradeFees(trade),
+              fees: trade.feesCents,
             }))}
             rowKey="id"
             caption="Closed trades"
@@ -420,14 +435,14 @@ function AssetName({ asset }: { asset: string }) {
   );
 }
 
-function TradeDetail({ trade }: { trade: DemoTrade }) {
+function TradeDetail({ trade }: { trade: Trade }) {
   if (!trade.exit) return null;
   return (
     <div className={styles.detail}>
       <div>
         <h3>Net result</h3>
-        <p className={styles.detailResult} data-pnl={pnlTone(netPnl(trade))}>
-          {signedMoney(netPnl(trade))}
+        <p className={styles.detailResult} data-pnl={pnlTone(trade.netCents!)}>
+          {signedMoney(trade.netCents!)}
         </p>
       </div>
       <dl className={styles.detailList}>
@@ -443,11 +458,11 @@ function TradeDetail({ trade }: { trade: DemoTrade }) {
         </div>
         <div>
           <dt>Opened</dt>
-          <dd>{dayLabel(trade.entryDate)}, 2026 · 00:00 UTC</dd>
+          <dd>{dateTime(trade.entryDate)}</dd>
         </div>
         <div>
           <dt>Closed</dt>
-          <dd>{dayLabel(trade.exit.date)}, 2026 · 00:00 UTC</dd>
+          <dd>{dateTime(trade.exit.date)}</dd>
         </div>
         <div>
           <dt>Entry price</dt>
@@ -459,9 +474,7 @@ function TradeDetail({ trade }: { trade: DemoTrade }) {
         </div>
         <div>
           <dt>Gross P&L</dt>
-          <dd data-pnl={pnlTone(grossPnl(trade, trade.exit.priceCents))}>
-            {signedMoney(grossPnl(trade, trade.exit.priceCents))}
-          </dd>
+          <dd data-pnl={pnlTone(trade.grossCents)}>{signedMoney(trade.grossCents)}</dd>
         </div>
         <div>
           <dt>Entry fee</dt>
@@ -473,11 +486,11 @@ function TradeDetail({ trade }: { trade: DemoTrade }) {
         </div>
         <div>
           <dt>Total fees</dt>
-          <dd data-tone={tradeFees(trade) ? "cost" : undefined}>{money(tradeFees(trade))}</dd>
+          <dd data-tone={trade.feesCents ? "cost" : undefined}>{money(trade.feesCents)}</dd>
         </div>
         <div>
           <dt>Net result</dt>
-          <dd data-pnl={pnlTone(netPnl(trade))}>{signedMoney(netPnl(trade))}</dd>
+          <dd data-pnl={pnlTone(trade.netCents!)}>{signedMoney(trade.netCents!)}</dd>
         </div>
       </dl>
       {trade.note && (

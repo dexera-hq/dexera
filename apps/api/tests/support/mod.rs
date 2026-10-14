@@ -246,7 +246,10 @@ impl TestApp {
     pub fn scripted(price: f64) -> (Self, Arc<ScriptedMarket>) {
         let clock = Arc::new(FixedClock::default());
         let market = Arc::new(ScriptedMarket::new(clock.clone(), price));
-        (Self::assemble(clock, Some(market.clone()), false), market)
+        (
+            Self::assemble(clock, Some(market.clone()), false, None),
+            market,
+        )
     }
 
     /// Auth and chat work, but no market data or assistant provider is configured.
@@ -263,7 +266,14 @@ impl TestApp {
         let clock = Arc::new(FixedClock::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let market: Arc<dyn MarketData> = Arc::new(MockMarket::new(clock.clone(), timer));
-        Self::assemble(clock, providers.then_some(market), simulated)
+        Self::assemble(clock, providers.then_some(market), simulated, None)
+    }
+
+    pub fn with_portfolio_data(data: Arc<dyn dexera_api::portfolio::PortfolioData>) -> Self {
+        let clock = Arc::new(FixedClock::default());
+        let timer = Arc::new(SteppingTimer(clock.clone()));
+        let market = Arc::new(MockMarket::new(clock.clone(), timer));
+        Self::assemble(clock, Some(market), false, Some(data))
     }
 
     /// The app over memory stores. With a market, the mock assistant answers from it.
@@ -271,6 +281,7 @@ impl TestApp {
         clock: Arc<FixedClock>,
         market: Option<Arc<dyn MarketData>>,
         simulated: bool,
+        portfolio_data: Option<Arc<dyn dexera_api::portfolio::PortfolioData>>,
     ) -> Self {
         let store = Arc::new(MemoryStore::default());
         let notifications = Arc::new(MemoryNotificationStore::default());
@@ -305,9 +316,16 @@ impl TestApp {
         .with_notifications(notifications.clone())
         .with_pictures(pictures.clone());
         if let Some(market) = market {
-            state = state
-                .with_market(market.clone())
-                .with_assistant(Arc::new(MockAssistant::new(market, clock.clone(), timer)));
+            let portfolio = Arc::new(dexera_api::portfolio::PortfolioServices {
+                data: portfolio_data.unwrap_or_else(|| {
+                    Arc::new(dexera_api::mock::portfolio::MockPortfolio::default())
+                }),
+                timer: timer.clone(),
+            });
+            state = state.with_portfolio(portfolio.clone());
+            state = state.with_market(market.clone()).with_assistant(Arc::new(
+                MockAssistant::new(market, clock.clone(), timer).with_portfolio(Some(portfolio)),
+            ));
         }
         let router = router(state);
         Self {

@@ -29,6 +29,8 @@ export const WEB_API = {
   /** GET: the picture's image (PNG, JPEG or WebP). Never changes, so it caches for good. */
   avatarImage: (avatar: AvatarId) => `/api/avatars/${avatar}` as const,
   health: "/api/health",
+  portfolio: "/api/portfolio",
+  portfolioStream: "/api/portfolio/stream",
   /** GET: `InstrumentList`. */
   marketInstruments: "/api/market/instruments",
   /** GET `?instrument&interval[&limit][&before_ms]`: `CandleSeries`. */

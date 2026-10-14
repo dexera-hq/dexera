@@ -15,7 +15,7 @@ import {
   useReducedMotion,
   useTransform,
 } from "motion/react";
-import { type KeyboardEvent, type Ref, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type Ref, useEffect, useId, useRef, useState } from "react";
 import { AnimatedCounter } from "@/components/arc/animated-counter/animated-counter";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
@@ -23,26 +23,12 @@ import Tooltip from "@/components/arc/tooltip/tooltip";
 import type { PortfolioView } from "./analytics";
 import { pnlTone } from "./colors";
 import styles from "./equity-change.module.css";
-import {
-  type EquityContributor,
-  type EquityMovement,
-  equityDomain,
-  equityInsights,
-  equityMovements,
-} from "./equity-movements";
-import {
-  compactMoney,
-  type DemoPortfolio,
-  type DemoTrade,
-  dayLabel,
-  money,
-  percent,
-  signedMoney,
-} from "./model";
+import { type EquityContributor, type EquityMovement, equityDomain } from "./equity-movements";
+import { compactMoney, dayLabel, money, percent, signedMoney, type Trade } from "./model";
 import controls from "./view-controls.module.css";
 
 type Movement = EquityMovement;
-type OpenTrade = (trade: DemoTrade, trigger: HTMLButtonElement) => void;
+type OpenTrade = (trade: Trade, trigger: HTMLButtonElement) => void;
 const UNITS = [
   { value: "usd", label: "USD" },
   { value: "percent", label: "% of start" },
@@ -95,11 +81,9 @@ function InsightLabel({ label, explanation }: { label: string; explanation: stri
 }
 
 export function EquityChange({
-  data,
   view,
   onOpenTrade,
 }: {
-  data: DemoPortfolio;
   view: PortfolioView;
   onOpenTrade: OpenTrade;
 }) {
@@ -111,8 +95,8 @@ export function EquityChange({
   const id = useId();
   const list = useRef<HTMLUListElement>(null);
   const focusExpanded = useRef(false);
-  const movements = useMemo(() => equityMovements(data, view), [data, view]);
-  const insights = equityInsights(movements);
+  const movements = view.movements;
+  const insights = view.insights;
   const chartUnit = view.start.equityCents > 0 ? unit : "usd";
   const percentOf = chartUnit === "percent" ? view.start.equityCents : undefined;
   const selected = movements[preview ?? active]!;
@@ -733,7 +717,9 @@ function ContributorRow({
         </span>
       </span>
       <small>
-        {entry.detail}
+        <span className={styles.contributorDetail} title={entry.detail}>
+          {entry.detail}
+        </span>
         {entry.trade && (
           <span className={styles.side} data-side={entry.trade.side}>
             {" "}

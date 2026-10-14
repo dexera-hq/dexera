@@ -24,6 +24,7 @@ use crate::{
     clock::{Clock, Timer, Timestamp},
     error::ApiError,
     market::{Candle, DataSource, Instrument, InstrumentKind, Interval, MarketData, Ticker},
+    portfolio::{PortfolioQuery, PortfolioServices},
 };
 
 /// Candles read as evidence for each reply.
@@ -266,6 +267,9 @@ impl Evidence<'_> {
                 for (item, id) in attached.iter().zip(self.first_attachment_id(topic)..) {
                     text.push_str(&format!("\n- {} [{id}].", item.sentence));
                 }
+                if attached.len() < self.conversation.attachments.len() {
+                    text.push_str("\n\nSome attached account data is unavailable; I have only used the reads that succeeded.");
+                }
             }
             Some(_) => {}
             None => text.push_str(
@@ -463,17 +467,20 @@ impl Evidence<'_> {
             let label = format!("Reading {}", account::subject(kind));
             (ToolName::AccountData, status, label, summary)
         };
-        let attached: Vec<_> = match &self.attached {
-            Some(attached) => attached
-                .iter()
-                .map(|item| read(item.kind, ToolStatus::Completed, item.summary.clone()))
-                .collect(),
-            None => conversation
-                .attachments
-                .iter()
-                .map(|&kind| read(kind, ToolStatus::Failed, ACCOUNT_UNAVAILABLE.to_owned()))
-                .collect(),
-        };
+        let attached: Vec<_> = conversation
+            .attachments
+            .iter()
+            .map(|&kind| {
+                match self
+                    .attached
+                    .as_ref()
+                    .and_then(|items| items.iter().find(|item| item.kind == kind))
+                {
+                    Some(item) => read(kind, ToolStatus::Completed, item.summary.clone()),
+                    None => read(kind, ToolStatus::Failed, ACCOUNT_UNAVAILABLE.to_owned()),
+                }
+            })
+            .collect();
         order
             .into_iter()
             .map(|(name, label, summary)| (name, ToolStatus::Completed, label, summary))
@@ -552,6 +559,7 @@ fn deltas(text: &str) -> Vec<String> {
 }
 
 pub struct MockAssistant {
+    portfolio: Option<Arc<PortfolioServices>>,
     market: Arc<dyn MarketData>,
     clock: Arc<dyn Clock>,
     timer: Arc<dyn Timer>,
@@ -563,7 +571,16 @@ impl MockAssistant {
             market,
             clock,
             timer,
+            portfolio: None,
         }
+    }
+}
+
+impl MockAssistant {
+    #[must_use]
+    pub fn with_portfolio(mut self, portfolio: Option<Arc<PortfolioServices>>) -> Self {
+        self.portfolio = portfolio;
+        self
     }
 }
 
@@ -602,6 +619,7 @@ fn unavailable() -> AssistantEvent {
 
 async fn compose(
     market: Arc<dyn MarketData>,
+    portfolio: Option<Arc<PortfolioServices>>,
     now: Timestamp,
     conversation: Conversation,
 ) -> Vec<Paced> {
@@ -609,9 +627,12 @@ async fn compose(
     let mut events: Vec<Paced> =
         reasoning(&Evidence::plan(&conversation, topic), FIRST_TOKEN).collect();
     let id = &conversation.instrument.id;
-    // The close of the hour prices the account, so trades hold still within it.
+    // Only open orders retain the existing hourly price anchor.
     let anchor = async {
-        if conversation.attachments.is_empty() {
+        if !conversation
+            .attachments
+            .contains(&crate::assistant::AssistantAttachment::OpenOrders)
+        {
             return None;
         }
         let close = match market
@@ -626,10 +647,28 @@ async fn compose(
         };
         Some(close)
     };
-    let (candles, ticker, anchor) = future::join3(
-        market.candles(id, conversation.interval, None, EVIDENCE_CANDLES),
-        market.ticker(id),
-        anchor,
+    let ((candles, ticker, anchor), portfolio_snapshot) = future::join(
+        future::join3(
+            market.candles(id, conversation.interval, None, EVIDENCE_CANDLES),
+            market.ticker(id),
+            anchor,
+        ),
+        async {
+            if !conversation
+                .attachments
+                .iter()
+                .any(|kind| *kind != crate::assistant::AssistantAttachment::OpenOrders)
+            {
+                return None;
+            }
+            match portfolio {
+                Some(portfolio) => portfolio
+                    .snapshot(conversation.account, &PortfolioQuery::default(), now)
+                    .await
+                    .ok(),
+                None => None,
+            }
+        },
     )
     .await;
     let stats = match (candles, ticker) {
@@ -661,18 +700,26 @@ async fn compose(
         ]);
         return events;
     };
-    // Without the hour's close (an outage, or a market younger than an hour) the account
-    // cannot be priced steadily, so its reads fail rather than move with the live price.
-    let attached = match anchor {
-        None => Some(Vec::new()),
-        Some(None) => None,
-        Some(Some(anchor)) => Some(account::attached(
-            conversation.account,
-            &conversation.instrument,
-            (anchor, ticker.last),
-            &conversation.attachments,
-            now,
-        )),
+    let mut attached = Vec::new();
+    for &kind in &conversation.attachments {
+        if kind == crate::assistant::AssistantAttachment::OpenOrders {
+            if let Some(Some(anchor)) = anchor {
+                attached.push(account::order(
+                    conversation.account,
+                    &conversation.instrument,
+                    anchor,
+                    ticker.last,
+                    now,
+                ));
+            }
+        } else if let Some(snapshot) = &portfolio_snapshot {
+            attached.push(account::portfolio(snapshot, kind));
+        }
+    }
+    let attached = if attached.is_empty() && !conversation.attachments.is_empty() {
+        None
+    } else {
+        Some(attached)
     };
     let evidence = Evidence {
         news: headlines(&conversation.instrument.base, now),
@@ -712,18 +759,23 @@ async fn compose(
 impl Assistant for MockAssistant {
     fn reply(&self, conversation: Conversation) -> BoxStream<'static, AssistantEvent> {
         let timer = self.timer.clone();
-        stream::once(compose(self.market.clone(), self.clock.now(), conversation))
-            .flat_map(stream::iter)
-            .then(move |Paced { pause, event }| {
-                let pause = (!pause.is_zero()).then(|| timer.sleep(pause));
-                async move {
-                    if let Some(pause) = pause {
-                        pause.await;
-                    }
-                    event
+        stream::once(compose(
+            self.market.clone(),
+            self.portfolio.clone(),
+            self.clock.now(),
+            conversation,
+        ))
+        .flat_map(stream::iter)
+        .then(move |Paced { pause, event }| {
+            let pause = (!pause.is_zero()).then(|| timer.sleep(pause));
+            async move {
+                if let Some(pause) = pause {
+                    pause.await;
                 }
-            })
-            .boxed()
+                event
+            }
+        })
+        .boxed()
     }
 }
 
@@ -797,7 +849,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn attachments_fail_rather_than_follow_the_live_price_without_the_hour_close() {
+    async fn portfolio_attachments_fail_without_the_portfolio_service() {
         let market = Arc::new(NoHistory(MockMarket::new(Arc::new(Still), Arc::new(Still))));
         let id = InstrumentId::parse("BTC-PERP").unwrap();
         let conversation = Conversation {
@@ -810,7 +862,7 @@ mod tests {
             account: AccountId::new(),
             attachments: vec![AssistantAttachment::Portfolio],
         };
-        let events = compose(market, NOW, conversation).await;
+        let events = compose(market, None, NOW, conversation).await;
         let events: Vec<AssistantEvent> = events.into_iter().map(|paced| paced.event).collect();
         let account = events.iter().find_map(|event| match event {
             AssistantEvent::ToolStarted { tool } if tool.name == ToolName::AccountData => {

@@ -225,10 +225,25 @@ fn state_from(env: &Env) -> AppState {
             None
         }
     };
+    let portfolio = match providers.portfolio {
+        Ok(Some(Provider::Mock)) => Some(Arc::new(crate::portfolio::PortfolioServices {
+            data: Arc::new(crate::mock::portfolio::MockPortfolio::default()),
+            timer: timer.clone(),
+        })),
+        Ok(None) => None,
+        Err(error) => {
+            tracing::error!(reason = %error, "portfolio_unconfigured");
+            None
+        }
+    };
+    if let Some(portfolio) = &portfolio {
+        state = state.with_portfolio(portfolio.clone());
+    }
     match (providers.assistant, &market) {
         (Ok(Some(Provider::Mock)), Some(market)) => {
-            state =
-                state.with_assistant(Arc::new(MockAssistant::new(market.clone(), clock, timer)));
+            state = state.with_assistant(Arc::new(
+                MockAssistant::new(market.clone(), clock, timer).with_portfolio(portfolio),
+            ));
         }
         (Err(error), _) => tracing::error!(reason = %error, "assistant_unconfigured"),
         // Unset; `Providers` already refused an assistant without market data.

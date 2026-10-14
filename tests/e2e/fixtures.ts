@@ -26,6 +26,7 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
             url.searchParams.has("_rsc") ||
             url.pathname.startsWith("/api/market/") ||
             url.pathname === "/api/assistant" ||
+            (request.method() === "GET" && url.pathname.startsWith("/api/portfolio")) ||
             (request.method() === "GET" && url.pathname.startsWith("/api/chat/")) ||
             // Every dashboard page streams alerts, and leaving the page ends the stream.
             url.pathname === "/api/alerts/stream");

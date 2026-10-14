@@ -1,14 +1,20 @@
-# Portfolio demonstration
+# Portfolio and calculation conventions
 
-Owner: Dexera maintainers | Reviewed: 2026-10-13
+Owner: Dexera maintainers | Reviewed: 2026-10-14
 
 ## Screen and source
 
 `/dashboard/portfolio` requires an account and appears beside Terminal in the dashboard.
-It shows a fictional USD perpetual portfolio, fixed at 00:00 UTC on
-October 11, 2026. Its 61 daily observations start on August 12. There are 38 closed trades
-across BTC, ETH, SOL, BNB, AAVE, AVAX, LINK and UNI, and three open positions.
-No wallet, DEX or real balances are connected.
+Locally it shows a deterministic USD perpetual simulation from the authenticated Rust API.
+The same service supplies Era's Portfolio, Open positions and Latest trade attachments. No
+wallet, DEX or real balances are connected. `PORTFOLIO_DATA=mock` is refused outside local
+configuration; the deployed page shows its unavailable state until a real provider is added.
+
+Every account has its own reproducible six-hour openings, deterministic 6–48-hour holding
+periods, and 60 rolling days of available history. Trades use the terminal's exact perpetual
+instrument prices, with a mock-only USDC/USD parity of 1. Executions retain their IDs and
+historical prices. Reads reconstruct events during absences and carry older results into
+opening cash without portfolio storage or background work. Snapshots revalue every five seconds.
 
 The period selects 7 days, 30 days or all history. It changes performance, drawdown, realized
 P&L, closed-trade statistics and history together. Current portfolio value, open positions
@@ -46,11 +52,10 @@ Zero changes remain neutral, with a horizontal mark. Below a 640px panel width, 
 value tabs form a two-by-two grid; below 460px, the plot is 168px tall.
 
 The header says Last X days for the actual elapsed duration, with Compare beside it. The chart
-has no repeated metric heading. Its tooltip has exactly three lines: a short month/day date,
-the selected day's value, then the previous displayed day's value followed by previous. The
-first observation has no preceding point in this series and shows N/A previous. This daily
-readout stays the same when the previous-period comparison is enabled. The compact tooltip uses
-14/18/14px text with 8px vertical and 12px horizontal padding at every width. The accessible table
+has no repeated metric heading. Its tooltip has two lines: a short month/day date and the selected day's value. With Compare
+enabled it adds the previous displayed day's value followed by previous. The
+first observation has no preceding point in this series and shows N/A previous. The compact tooltip uses
+12/16/12px text with 8px vertical and 12px horizontal padding at every width. The accessible table
 and keyboard chart description retain the complete dates and comparison values.
 
 The six other view selectors use the free Arc Segmented control: period, waterfall units,
@@ -112,7 +117,8 @@ status, SVG summary and clipped table retain exact values. Reduced motion update
 A single bar-width indicator slides above the selected movement's caption. The detail panel
 aligns its colored marker, movement title and rolling total on one line, with a count beneath.
 Rows pair a contributor and rolling amount, secondary trade details and a thin proportional
-track. Track widths use absolute contribution magnitudes, including mixed-sign unrealized
+track. Long trade IDs truncate with an ellipsis on one detail line; Long/Short stays visible,
+and the full ID remains in the text and trade drawer. Track widths use absolute contribution magnitudes, including mixed-sign unrealized
 changes, so they sum to 100% without division by a zero net result. Amounts remain signed.
 More than six contributions show the top five plus an Other trades aggregate; expanding it
 reveals every remaining trade and moves focus to the first revealed row. Expanded lists scroll.
@@ -202,17 +208,19 @@ green/red respectively, as requested on 2026-10-12. P&L color always follows its
 a profitable short has a red side label and a green P&L amount. Both light and dark themes
 use Arc semantic tokens, while cards, controls and page backgrounds stay neutral.
 
-## Calculation conventions (demo version 1)
+## Calculation conventions (Rust version 1)
 
 - Initial cash is $25,000.00. Positions are linear USD perpetuals. No transfers, funding,
   partial fills, slippage, liquidation or margin requirements are modeled. Leverage and
   buying power are not displayed.
-- Prices and fees use integer USD cents; sizes use millionths of an asset. Products stay
-  within the safe integer range. Each marked P&L rounds to the nearest cent, ties away from
-  zero. Averages round to cents for display; rates use the unrounded ratio.
+- Amounts use integer cents, prices 8 decimal places, sizes 6. Checked i128 products and
+  bounded i64 units reject overflow. All three cross the wire as decimal strings. Each marked
+  P&L rounds to cents, ties away from zero. Averages retain nearest-cent, ties-toward-positive
+  infinity behavior; rates use unrounded ratios.
 - Long gross P&L = (exit or mark price − entry price) × size. Short gross P&L reverses that
   difference. A closed trade's net result subtracts both recorded fees, once.
-- Cash = initial cash + net closed P&L − entry fees for positions still open. Unrealized P&L
+- Cash = opening checkpoint − entry fees paid after it + gross exits − exit fees paid after it.
+  The checkpoint already includes every payment at or before the first observation. Unrealized P&L
   is the gross marked result of open positions. Equity = cash + unrealized P&L. Open notional
   is never added to equity.
 - The opening observation is exactly 7 or 30 days before the end, or the first observation
@@ -227,32 +235,29 @@ use Arc semantic tokens, while cards, controls and page backgrounds stay neutral
 - Wins have positive net P&L, losses negative net P&L. Flat trades stay in the win-rate
   denominator and neither average. Empty statistics say Not available, No wins or No losses.
 
-Ending equity is $30,501.93 = $29,463.93 cash + $1,038.00 unrealized P&L. All-time net closed
-P&L is $4,479.93 and open entry fees are $16.00. Over 30 days, realized P&L is $2,495.57 across
-26 closed trades and equity changes by $3,688.55.
-
 ## Boundaries and failure states
 
-`apps/web/public/demo/portfolio-v1.json` is the single deterministic source of executions and
-daily marks. The public asset contains no personal information. `features/portfolio/model.ts`
-contains presentation-only projections. Runtime validation checks version, provenance,
-chronology, bounded amounts, duplicate IDs, complete marks and positive equity. The catalog
-accepts up to 32 uppercase alphanumeric symbols (1–12 characters), with the exact same keys and
-positive bounded marks on every day. Every trade must refer to that catalog. The checked-in
-fixture includes eight assets so the full small-multiples grid appears by default. Each of the
-five added assets has four closed trades with matching daily marks and 0.05% fees per side.
-Their mixed results include UNI with no closes in the last seven days, exercising flat-trend
-dimming. The asset load is cancellable, with a 10-second deadline and 100 KB limit. Failure offers Retry loading;
-an empty source offers Reload portfolio. Tests intercept the asset, without product debug controls.
+Rust's `PortfolioData` port supplies normalized records to the calculation service. Records
+are bounded and validated for chronology, unique IDs, complete marks, positive equity and
+safe amounts. The response carries `source`, `observed_at_ms`, `available_from_ms` and
+`calculation_version`. Current and previous curves, statistics, positions, exposure, asset
+series and waterfall contributions arrive together; closed and filtered IDs reference the
+same trade details. `all` means the available provider history (60 days for this mock).
 
-This interface demonstration introduces no authoritative portfolio service or market provider.
-It does not change the terminal's mock policy in [ADR 0006](../decisions/0006-mock-providers.md).
-Real/imported records require Rust-owned accounting, versioning, owner isolation and source
-deduplication. The demo projections must not be repurposed as a real-funds authority.
-The snapshot is independent of the terminal’s hourly simulated account attachments; unifying
-those sources belongs to the future Rust portfolio domain.
+The browser uses generated runtime validators, formats values, draws charts and sorts tables.
+Search waits 250 ms. Changing parameters cancels previous reads and streams; obsolete responses
+cannot update the view. An initial failure offers Retry loading, an empty source Reload
+portfolio. A later stream failure retains the last complete snapshot with Reconnecting and
+backoff. Session expiry redirects to login. No static fallback exists.
 
-Tests independently reconcile every daily observation and cover direction, fees, rounding,
-period boundaries, drawdown and empty statistics. Browser coverage exercises loading, 503,
-malformed data, retry, empty sources, absent closed/open positions and long notes. See the
-[execution plan](../plans/completed/portfolio-demo.md) for validation evidence and limitations.
+The archived `apps/api/tests/fixtures/portfolio-v1.json` is test-only. Its reference ending equity
+is $30,501.93 = $29,463.93 cash + $1,038.00 unrealized P&L. Golden values preserve the original
+25-test baseline while the business assertions now run in Rust. Browser visual scenarios use
+the native test example `portfolio_fixture` to calculate API responses from this reference;
+separate browser cases exercise the actual Rust Worker, live updates and recovery.
+
+This slice has no transfers, funding, partial closes, margin, liquidation, deduplication of
+external executions or persistent portfolio records. These need a real provider and explicit
+accounting decisions. The API's current fixed-point scales and valuation grid are versioned,
+not a claim that every future market can be represented without extending them.
+See the [execution plan](../plans/completed/portfolio-rust.md) for current validation evidence.

@@ -19,12 +19,12 @@ import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { LineChart } from "@/components/arc/line-chart/line-chart";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Switch } from "@/components/arc/switch/switch";
-import { assetCurves, type PortfolioView } from "./analytics";
+import { type PortfolioView } from "./analytics";
 import styles from "./asset-performance.module.css";
-import { assetChange, assetDomain, visibleAssets } from "./asset-performance-data";
+import { assetDomain } from "./asset-performance-data";
 import { ChangeIndicator } from "./change-indicator";
 import { pnlColor, pnlTone } from "./colors";
-import { compactMoney, dayLabel, percent, signedMoney } from "./model";
+import { compactMoney, dayLabel, fullDate, percent, signedMoney } from "./model";
 import controls from "./view-controls.module.css";
 
 const SORTS = [
@@ -48,11 +48,9 @@ function Amount({ cents }: { cents: number }) {
 
 export function AssetPerformance({
   view,
-  previous,
   onFilter,
 }: {
   view: PortfolioView;
-  previous: Map<string, number> | null;
   onFilter: (asset: string) => void;
 }) {
   const panel = useRef<HTMLElement>(null);
@@ -73,15 +71,11 @@ export function AssetPerformance({
   const [announcement, setAnnouncement] = useState("");
   const reduce = !!useReducedMotion();
   const id = useId();
-  const all = useMemo(() => assetCurves(view), [view]);
-  const chosen = visibleAssets(all);
+  const all = view.assetSeries;
+  const chosen = view.visibleAssets;
   const hovered = hoveredAsset && chosen.includes(hoveredAsset) ? hoveredAsset : null;
   const series = all
     .filter((s) => chosen.includes(s.asset))
-    .map((s) => ({
-      ...s,
-      change: assetChange(s.values, previous ? (previous.get(s.asset) ?? 0) : null),
-    }))
     .sort(
       (a, b) =>
         (sort === "name"
@@ -100,10 +94,7 @@ export function AssetPerformance({
   const active = cursor !== null && view.curve[cursor.index]?.date === cursor.date;
   const index = active ? cursor.index : last;
   const date = view.curve[index]!.date;
-  const total = useMemo(
-    () => view.curve.map((_, at) => all.reduce((sum, s) => sum + s.values[at]!, 0)),
-    [view.curve, all],
-  );
+  const total = useMemo(() => view.curve.map((point) => point.realizedCents), [view.curve]);
   const shared = assetDomain(series.flatMap((s) => s.values));
   const ghost = assetDomain(total);
   const select = (next: number, announce = false) => {
@@ -314,7 +305,7 @@ export function AssetPerformance({
                       label={`${s.asset} realized P&L`}
                       data={view.curve.map((point, at) => ({
                         key: point.date,
-                        label: `${dayLabel(point.date)}, 2026 · UTC`,
+                        label: `${fullDate(point.date)} · UTC`,
                         axisLabel: at === 0 || at === last ? dayLabel(point.date) : undefined,
                         values: { asset: s.values[at], portfolio: total[at] },
                       }))}

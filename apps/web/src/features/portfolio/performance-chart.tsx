@@ -10,13 +10,8 @@ import { LineChart } from "@/components/arc/line-chart/line-chart";
 import type { PortfolioView } from "./analytics";
 import { ChangeIndicator } from "./change-indicator";
 import { pnlColor } from "./colors";
-import { compactMoney, dayLabel, money, percent } from "./model";
-import {
-  type PerformanceCurve,
-  type PerformanceMetric,
-  performanceChanges,
-  performanceValue,
-} from "./performance";
+import { compactMoney, dayLabel, fullDate, money, percent } from "./model";
+import { type PerformanceCurve, type PerformanceMetric, performanceValue } from "./performance";
 import styles from "./performance.module.css";
 
 const METRICS = [
@@ -56,7 +51,7 @@ export function PerformanceChart({
           ? "var(--portfolio-loss)"
           : "var(--foreground)"
         : pnlColor(performanceValue(latest, view.curve[0]!, metric));
-  const changes = performanceChanges(view, previous);
+  const changes = view.changes;
   const days = Math.max(0, view.curve.length - 1);
   const chartData = useMemo(
     () =>
@@ -64,7 +59,7 @@ export function PerformanceChart({
         const prior = comparing ? previous[index]! : null;
         return {
           key: point.date,
-          label: `${dayLabel(point.date)}, 2026 · UTC${prior ? ` · Previous: ${dayLabel(prior.date)}, 2026` : ""}`,
+          label: `${fullDate(point.date)} · UTC${prior ? ` · Previous: ${fullDate(prior.date)}` : ""}`,
           axisLabel: dayLabel(point.date),
           values: {
             [metric]: performanceValue(point, view.curve[0]!, metric),

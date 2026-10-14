@@ -1,0 +1,2893 @@
+{
+  "7d": {
+    "current": {
+      "date": "2026-10-11",
+      "equityCents": 3050193,
+      "cashCents": 2946393,
+      "unrealizedCents": 103800,
+      "openFeesCents": 1600,
+      "realizedCents": 447993
+    },
+    "changeCents": 188589,
+    "changePct": 6.590324866753051,
+    "maxDrawdownPct": 0,
+    "wins": 7,
+    "losses": 2,
+    "stats": {
+      "count": 9,
+      "winningCents": 172568,
+      "losingCents": -27585,
+      "realizedCents": 144983,
+      "grossWinsCents": 176200,
+      "grossLossesCents": -26640,
+      "feesCents": 4577,
+      "profitFactor": 6.255863694036614,
+      "averageCents": 16109,
+      "payoff": 1.787389626867604,
+      "holdingDays": 4.888888888888889,
+      "bestCents": 31564,
+      "worstCents": -21442
+    },
+    "exposure": {
+      "longCents": 2575200,
+      "shortCents": 696000,
+      "grossCents": 3271200,
+      "netCents": 1879200,
+      "assets": [
+        {
+          "asset": "AAVE",
+          "notionalCents": 0,
+          "share": 0
+        },
+        {
+          "asset": "AVAX",
+          "notionalCents": 0,
+          "share": 0
+        },
+        {
+          "asset": "BNB",
+          "notionalCents": 0,
+          "share": 0
+        },
+        {
+          "asset": "BTC",
+          "notionalCents": 1651200,
+          "share": 50.47688921496698
+        },
+        {
+          "asset": "ETH",
+          "notionalCents": 924000,
+          "share": 28.246515040352165
+        },
+        {
+          "asset": "LINK",
+          "notionalCents": 0,
+          "share": 0
+        },
+        {
+          "asset": "SOL",
+          "notionalCents": 696000,
+          "share": 21.27659574468085
+        },
+        {
+          "asset": "UNI",
+          "notionalCents": 0,
+          "share": 0
+        }
+      ]
+    },
+    "changes": {
+      "equity": 6.590324866753051,
+      "realized": 672.7610318808518,
+      "unrealized": 71.17414248021107,
+      "drawdown": 0
+    },
+    "curve": [
+      {
+        "date": "2026-10-04",
+        "equityCents": 2861604,
+        "cashCents": 2800964,
+        "unrealizedCents": 60640,
+        "openFeesCents": 2046,
+        "realizedCents": 303010,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-05",
+        "equityCents": 2900255,
+        "cashCents": 2857375,
+        "unrealizedCents": 42880,
+        "openFeesCents": 1913,
+        "realizedCents": 359288,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-06",
+        "equityCents": 2927588,
+        "cashCents": 2888068,
+        "unrealizedCents": 39520,
+        "openFeesCents": 2784,
+        "realizedCents": 390852,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-07",
+        "equityCents": 2950442,
+        "cashCents": 2867022,
+        "unrealizedCents": 83420,
+        "openFeesCents": 2388,
+        "realizedCents": 369410,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-08",
+        "equityCents": 2976706,
+        "cashCents": 2866666,
+        "unrealizedCents": 110040,
+        "openFeesCents": 2744,
+        "realizedCents": 369410,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-09",
+        "equityCents": 3008393,
+        "cashCents": 2910633,
+        "unrealizedCents": 97760,
+        "openFeesCents": 2233,
+        "realizedCents": 412866,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-10",
+        "equityCents": 3032146,
+        "cashCents": 2952466,
+        "unrealizedCents": 79680,
+        "openFeesCents": 1670,
+        "realizedCents": 454136,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-11",
+        "equityCents": 3050193,
+        "cashCents": 2946393,
+        "unrealizedCents": 103800,
+        "openFeesCents": 1600,
+        "realizedCents": 447993,
+        "drawdownPct": 0
+      }
+    ],
+    "previous": [
+      {
+        "date": "2026-09-27",
+        "equityCents": 2825066,
+        "cashCents": 2827066,
+        "unrealizedCents": -2000,
+        "openFeesCents": 1257,
+        "realizedCents": 328323,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-28",
+        "equityCents": 2820866,
+        "cashCents": 2827066,
+        "unrealizedCents": -6200,
+        "openFeesCents": 1257,
+        "realizedCents": 328323,
+        "drawdownPct": -0.14866909304065815
+      },
+      {
+        "date": "2026-09-29",
+        "equityCents": 2816348,
+        "cashCents": 2814948,
+        "unrealizedCents": 1400,
+        "openFeesCents": 944,
+        "realizedCents": 315892,
+        "drawdownPct": -0.3085945602686805
+      },
+      {
+        "date": "2026-09-30",
+        "equityCents": 2806546,
+        "cashCents": 2823346,
+        "unrealizedCents": -16800,
+        "openFeesCents": 1052,
+        "realizedCents": 324398,
+        "drawdownPct": -0.6555599055030926
+      },
+      {
+        "date": "2026-10-01",
+        "equityCents": 2794652,
+        "cashCents": 2803352,
+        "unrealizedCents": -8700,
+        "openFeesCents": 536,
+        "realizedCents": 303888,
+        "drawdownPct": -1.0765766180329948
+      },
+      {
+        "date": "2026-10-02",
+        "equityCents": 2811051,
+        "cashCents": 2802851,
+        "unrealizedCents": 8200,
+        "openFeesCents": 1037,
+        "realizedCents": 303888,
+        "drawdownPct": -0.4960946045154343
+      },
+      {
+        "date": "2026-10-03",
+        "equityCents": 2839916,
+        "cashCents": 2801616,
+        "unrealizedCents": 38300,
+        "openFeesCents": 1394,
+        "realizedCents": 303010,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-04",
+        "equityCents": 2861604,
+        "cashCents": 2800964,
+        "unrealizedCents": 60640,
+        "openFeesCents": 2046,
+        "realizedCents": 303010,
+        "drawdownPct": 0
+      }
+    ],
+    "movements": [
+      {
+        "key": "start",
+        "value": 2861604,
+        "from": 0,
+        "to": 2861604,
+        "entries": [
+          {
+            "id": "cash",
+            "value": 2800964
+          },
+          {
+            "id": "latent",
+            "value": 60640
+          }
+        ]
+      },
+      {
+        "key": "gains",
+        "value": 176200,
+        "from": 2861604,
+        "to": 3037804,
+        "entries": [
+          {
+            "id": "DEMO-014",
+            "value": 28500
+          },
+          {
+            "id": "DEMO-015",
+            "value": 32000
+          },
+          {
+            "id": "DEMO-017",
+            "value": 20000
+          },
+          {
+            "id": "DEMO-018",
+            "value": 16800
+          },
+          {
+            "id": "DEMO-025",
+            "value": 25600
+          },
+          {
+            "id": "DEMO-029",
+            "value": 24500
+          },
+          {
+            "id": "DEMO-033",
+            "value": 28800
+          }
+        ]
+      },
+      {
+        "key": "unrealized",
+        "value": 43160,
+        "from": 3037804,
+        "to": 3080964,
+        "entries": [
+          {
+            "id": "DEMO-014",
+            "value": -20000
+          },
+          {
+            "id": "DEMO-015",
+            "value": -16000
+          },
+          {
+            "id": "DEMO-016",
+            "value": 5760
+          },
+          {
+            "id": "DEMO-019",
+            "value": 33600
+          },
+          {
+            "id": "DEMO-020",
+            "value": 53400
+          },
+          {
+            "id": "DEMO-021",
+            "value": 16800
+          },
+          {
+            "id": "DEMO-025",
+            "value": -8800
+          },
+          {
+            "id": "DEMO-033",
+            "value": -21600
+          }
+        ]
+      },
+      {
+        "key": "losses",
+        "value": -26640,
+        "from": 3080964,
+        "to": 3054324,
+        "entries": [
+          {
+            "id": "DEMO-016",
+            "value": -20640
+          },
+          {
+            "id": "DEMO-037",
+            "value": -6000
+          }
+        ]
+      },
+      {
+        "key": "fees",
+        "value": -4131,
+        "from": 3054324,
+        "to": 3050193,
+        "entries": [
+          {
+            "id": "DEMO-014",
+            "value": -367
+          },
+          {
+            "id": "DEMO-015",
+            "value": -226
+          },
+          {
+            "id": "DEMO-016",
+            "value": -406
+          },
+          {
+            "id": "DEMO-017",
+            "value": -598
+          },
+          {
+            "id": "DEMO-018",
+            "value": -535
+          },
+          {
+            "id": "DEMO-019",
+            "value": -809
+          },
+          {
+            "id": "DEMO-021",
+            "value": -356
+          },
+          {
+            "id": "DEMO-025",
+            "value": -304
+          },
+          {
+            "id": "DEMO-029",
+            "value": -229
+          },
+          {
+            "id": "DEMO-033",
+            "value": -158
+          },
+          {
+            "id": "DEMO-037",
+            "value": -143
+          }
+        ]
+      },
+      {
+        "key": "end",
+        "value": 3050193,
+        "from": 0,
+        "to": 3050193,
+        "entries": [
+          {
+            "id": "cash",
+            "value": 2946393
+          },
+          {
+            "id": "latent",
+            "value": 103800
+          }
+        ]
+      }
+    ],
+    "insights": {
+      "feesToGainsPct": 2.344494892167991,
+      "unrealizedSharePct": 22.885746252432536,
+      "changeCents": 188589
+    },
+    "assets": [
+      {
+        "asset": "AAVE",
+        "count": 1,
+        "winningCents": 24054,
+        "losingCents": 0,
+        "realizedCents": 24054,
+        "grossWinsCents": 24500,
+        "grossLossesCents": 0,
+        "feesCents": 446,
+        "profitFactor": null,
+        "averageCents": 24054,
+        "payoff": null,
+        "holdingDays": 5,
+        "bestCents": 24054,
+        "worstCents": 24054,
+        "values": [0, 0, 0, 0, 0, 24054, 24054, 24054]
+      },
+      {
+        "asset": "AVAX",
+        "count": 1,
+        "winningCents": 28498,
+        "losingCents": 0,
+        "realizedCents": 28498,
+        "grossWinsCents": 28800,
+        "grossLossesCents": 0,
+        "feesCents": 302,
+        "profitFactor": null,
+        "averageCents": 28498,
+        "payoff": null,
+        "holdingDays": 4,
+        "bestCents": 28498,
+        "worstCents": 28498,
+        "values": [0, 28498, 28498, 28498, 28498, 28498, 28498, 28498]
+      },
+      {
+        "asset": "BNB",
+        "count": 1,
+        "winningCents": 25005,
+        "losingCents": 0,
+        "realizedCents": 25005,
+        "grossWinsCents": 25600,
+        "grossLossesCents": 0,
+        "feesCents": 595,
+        "profitFactor": null,
+        "averageCents": 25005,
+        "payoff": null,
+        "holdingDays": 8,
+        "bestCents": 25005,
+        "worstCents": 25005,
+        "values": [0, 0, 0, 0, 0, 0, 25005, 25005]
+      },
+      {
+        "asset": "BTC",
+        "count": 1,
+        "winningCents": 0,
+        "losingCents": -21442,
+        "realizedCents": -21442,
+        "grossWinsCents": 0,
+        "grossLossesCents": -20640,
+        "feesCents": 802,
+        "profitFactor": 0,
+        "averageCents": -21442,
+        "payoff": null,
+        "holdingDays": 4,
+        "bestCents": -21442,
+        "worstCents": -21442,
+        "values": [0, 0, 0, -21442, -21442, -21442, -21442, -21442]
+      },
+      {
+        "asset": "ETH",
+        "count": 2,
+        "winningCents": 47182,
+        "losingCents": 0,
+        "realizedCents": 47182,
+        "grossWinsCents": 48500,
+        "grossLossesCents": 0,
+        "feesCents": 1318,
+        "profitFactor": null,
+        "averageCents": 23591,
+        "payoff": null,
+        "holdingDays": 4.5,
+        "bestCents": 27780,
+        "worstCents": 19402,
+        "values": [0, 27780, 27780, 27780, 27780, 47182, 47182, 47182]
+      },
+      {
+        "asset": "LINK",
+        "count": 1,
+        "winningCents": 0,
+        "losingCents": -6143,
+        "realizedCents": -6143,
+        "grossWinsCents": 0,
+        "grossLossesCents": -6000,
+        "feesCents": 143,
+        "profitFactor": 0,
+        "averageCents": -6143,
+        "payoff": null,
+        "holdingDays": 6,
+        "bestCents": -6143,
+        "worstCents": -6143,
+        "values": [0, 0, 0, 0, 0, 0, 0, -6143]
+      },
+      {
+        "asset": "SOL",
+        "count": 2,
+        "winningCents": 47829,
+        "losingCents": 0,
+        "realizedCents": 47829,
+        "grossWinsCents": 48800,
+        "grossLossesCents": 0,
+        "feesCents": 971,
+        "profitFactor": null,
+        "averageCents": 23915,
+        "payoff": null,
+        "holdingDays": 4,
+        "bestCents": 31564,
+        "worstCents": 16265,
+        "values": [0, 0, 31564, 31564, 31564, 31564, 47829, 47829]
+      },
+      {
+        "asset": "UNI",
+        "count": 0,
+        "winningCents": 0,
+        "losingCents": 0,
+        "realizedCents": 0,
+        "grossWinsCents": 0,
+        "grossLossesCents": 0,
+        "feesCents": 0,
+        "profitFactor": null,
+        "averageCents": null,
+        "payoff": null,
+        "holdingDays": null,
+        "bestCents": null,
+        "worstCents": null,
+        "values": [0, 0, 0, 0, 0, 0, 0, 0]
+      }
+    ]
+  },
+  "30d": {
+    "current": {
+      "date": "2026-10-11",
+      "equityCents": 3050193,
+      "cashCents": 2946393,
+      "unrealizedCents": 103800,
+      "openFeesCents": 1600,
+      "realizedCents": 447993
+    },
+    "changeCents": 368855,
+    "changePct": 13.756378345437986,
+    "maxDrawdownPct": -2.0932580624593173,
+    "wins": 16,
+    "losses": 10,
+    "stats": {
+      "count": 26,
+      "winningCents": 360711,
+      "losingCents": -111154,
+      "realizedCents": 249557,
+      "grossWinsCents": 369400,
+      "grossLossesCents": -106960,
+      "feesCents": 12883,
+      "profitFactor": 3.245146373499829,
+      "averageCents": 9598,
+      "payoff": 2.0282164834373932,
+      "holdingDays": 5.269230769230769,
+      "bestCents": 38659,
+      "worstCents": -30327
+    },
+    "exposure": {
+      "longCents": 2575200,
+      "shortCents": 696000,
+      "grossCents": 3271200,
+      "netCents": 1879200,
+      "assets": [
+        {
+          "asset": "AAVE",
+          "notionalCents": 0,
+          "share": 0
+        },
+        {
+          "asset": "AVAX",
+          "notionalCents": 0,
+          "share": 0
+        },
+        {
+          "asset": "BNB",
+          "notionalCents": 0,
+          "share": 0
+        },
+        {
+          "asset": "BTC",
+          "notionalCents": 1651200,
+          "share": 50.47688921496698
+        },
+        {
+          "asset": "ETH",
+          "notionalCents": 924000,
+          "share": 28.246515040352165
+        },
+        {
+          "asset": "LINK",
+          "notionalCents": 0,
+          "share": 0
+        },
+        {
+          "asset": "SOL",
+          "notionalCents": 696000,
+          "share": 21.27659574468085
+        },
+        {
+          "asset": "UNI",
+          "notionalCents": 0,
+          "share": 0
+        }
+      ]
+    },
+    "changes": {
+      "equity": 13.756378345437986,
+      "realized": 25.761958515591925,
+      "unrealized": 729.0909090909091,
+      "drawdown": 1.648112622740961
+    },
+    "curve": [
+      {
+        "date": "2026-09-11",
+        "equityCents": 2681338,
+        "cashCents": 2697838,
+        "unrealizedCents": -16500,
+        "openFeesCents": 598,
+        "realizedCents": 198436,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-12",
+        "equityCents": 2700566,
+        "cashCents": 2697266,
+        "unrealizedCents": 3300,
+        "openFeesCents": 1170,
+        "realizedCents": 198436,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-13",
+        "equityCents": 2732261,
+        "cashCents": 2696961,
+        "unrealizedCents": 35300,
+        "openFeesCents": 1475,
+        "realizedCents": 198436,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-14",
+        "equityCents": 2775396,
+        "cashCents": 2696896,
+        "unrealizedCents": 78500,
+        "openFeesCents": 1540,
+        "realizedCents": 198436,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-15",
+        "equityCents": 2819916,
+        "cashCents": 2735816,
+        "unrealizedCents": 84100,
+        "openFeesCents": 1279,
+        "realizedCents": 237095,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-16",
+        "equityCents": 2854402,
+        "cashCents": 2800802,
+        "unrealizedCents": 53600,
+        "openFeesCents": 798,
+        "realizedCents": 301600,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-17",
+        "equityCents": 2846776,
+        "cashCents": 2814576,
+        "unrealizedCents": 32200,
+        "openFeesCents": 861,
+        "realizedCents": 315437,
+        "drawdownPct": -0.2671662926245147
+      },
+      {
+        "date": "2026-09-18",
+        "equityCents": 2846039,
+        "cashCents": 2817139,
+        "unrealizedCents": 28900,
+        "openFeesCents": 825,
+        "realizedCents": 317964,
+        "drawdownPct": -0.2929860615288246
+      },
+      {
+        "date": "2026-09-19",
+        "equityCents": 2845823,
+        "cashCents": 2837823,
+        "unrealizedCents": 8000,
+        "openFeesCents": 593,
+        "realizedCents": 338416,
+        "drawdownPct": -0.30055332080064406
+      },
+      {
+        "date": "2026-09-20",
+        "equityCents": 2849024,
+        "cashCents": 2836524,
+        "unrealizedCents": 12500,
+        "openFeesCents": 962,
+        "realizedCents": 337486,
+        "drawdownPct": -0.1884107424252085
+      },
+      {
+        "date": "2026-09-21",
+        "equityCents": 2852496,
+        "cashCents": 2851296,
+        "unrealizedCents": 1200,
+        "openFeesCents": 816,
+        "realizedCents": 352112,
+        "drawdownPct": -0.06677405635225872
+      },
+      {
+        "date": "2026-09-22",
+        "equityCents": 2845031,
+        "cashCents": 2851231,
+        "unrealizedCents": -6200,
+        "openFeesCents": 881,
+        "realizedCents": 352112,
+        "drawdownPct": -0.3282999381306487
+      },
+      {
+        "date": "2026-09-23",
+        "equityCents": 2835186,
+        "cashCents": 2850986,
+        "unrealizedCents": -15800,
+        "openFeesCents": 1126,
+        "realizedCents": 352112,
+        "drawdownPct": -0.6732058063300124
+      },
+      {
+        "date": "2026-09-24",
+        "equityCents": 2833100,
+        "cashCents": 2848100,
+        "unrealizedCents": -15000,
+        "openFeesCents": 1337,
+        "realizedCents": 349437,
+        "drawdownPct": -0.7462859120754539
+      },
+      {
+        "date": "2026-09-25",
+        "equityCents": 2823529,
+        "cashCents": 2817929,
+        "unrealizedCents": 5600,
+        "openFeesCents": 1181,
+        "realizedCents": 319110,
+        "drawdownPct": -1.0815925717540837
+      },
+      {
+        "date": "2026-09-26",
+        "equityCents": 2821838,
+        "cashCents": 2843238,
+        "unrealizedCents": -21400,
+        "openFeesCents": 903,
+        "realizedCents": 344141,
+        "drawdownPct": -1.1408344024422628
+      },
+      {
+        "date": "2026-09-27",
+        "equityCents": 2825066,
+        "cashCents": 2827066,
+        "unrealizedCents": -2000,
+        "openFeesCents": 1257,
+        "realizedCents": 328323,
+        "drawdownPct": -1.0277459166578498
+      },
+      {
+        "date": "2026-09-28",
+        "equityCents": 2820866,
+        "cashCents": 2827066,
+        "unrealizedCents": -6200,
+        "openFeesCents": 1257,
+        "realizedCents": 328323,
+        "drawdownPct": -1.1748870691654505
+      },
+      {
+        "date": "2026-09-29",
+        "equityCents": 2816348,
+        "cashCents": 2814948,
+        "unrealizedCents": 1400,
+        "openFeesCents": 944,
+        "realizedCents": 315892,
+        "drawdownPct": -1.3331689089343406
+      },
+      {
+        "date": "2026-09-30",
+        "equityCents": 2806546,
+        "cashCents": 2823346,
+        "unrealizedCents": -16800,
+        "openFeesCents": 1052,
+        "realizedCents": 324398,
+        "drawdownPct": -1.6765683320008884
+      },
+      {
+        "date": "2026-10-01",
+        "equityCents": 2794652,
+        "cashCents": 2803352,
+        "unrealizedCents": -8700,
+        "openFeesCents": 536,
+        "realizedCents": 303888,
+        "drawdownPct": -2.0932580624593173
+      },
+      {
+        "date": "2026-10-02",
+        "equityCents": 2811051,
+        "cashCents": 2802851,
+        "unrealizedCents": 8200,
+        "openFeesCents": 1037,
+        "realizedCents": 303888,
+        "drawdownPct": -1.518741929132617
+      },
+      {
+        "date": "2026-10-03",
+        "equityCents": 2839916,
+        "cashCents": 2801616,
+        "unrealizedCents": 38300,
+        "openFeesCents": 1394,
+        "realizedCents": 303010,
+        "drawdownPct": -0.5074968417202622
+      },
+      {
+        "date": "2026-10-04",
+        "equityCents": 2861604,
+        "cashCents": 2800964,
+        "unrealizedCents": 60640,
+        "openFeesCents": 2046,
+        "realizedCents": 303010,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-05",
+        "equityCents": 2900255,
+        "cashCents": 2857375,
+        "unrealizedCents": 42880,
+        "openFeesCents": 1913,
+        "realizedCents": 359288,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-06",
+        "equityCents": 2927588,
+        "cashCents": 2888068,
+        "unrealizedCents": 39520,
+        "openFeesCents": 2784,
+        "realizedCents": 390852,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-07",
+        "equityCents": 2950442,
+        "cashCents": 2867022,
+        "unrealizedCents": 83420,
+        "openFeesCents": 2388,
+        "realizedCents": 369410,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-08",
+        "equityCents": 2976706,
+        "cashCents": 2866666,
+        "unrealizedCents": 110040,
+        "openFeesCents": 2744,
+        "realizedCents": 369410,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-09",
+        "equityCents": 3008393,
+        "cashCents": 2910633,
+        "unrealizedCents": 97760,
+        "openFeesCents": 2233,
+        "realizedCents": 412866,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-10",
+        "equityCents": 3032146,
+        "cashCents": 2952466,
+        "unrealizedCents": 79680,
+        "openFeesCents": 1670,
+        "realizedCents": 454136,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-11",
+        "equityCents": 3050193,
+        "cashCents": 2946393,
+        "unrealizedCents": 103800,
+        "openFeesCents": 1600,
+        "realizedCents": 447993,
+        "drawdownPct": 0
+      }
+    ],
+    "previous": [
+      {
+        "date": "2026-08-12",
+        "equityCents": 2500000,
+        "cashCents": 2500000,
+        "unrealizedCents": 0,
+        "openFeesCents": 0,
+        "realizedCents": 0,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-13",
+        "equityCents": 2499337,
+        "cashCents": 2499337,
+        "unrealizedCents": 0,
+        "openFeesCents": 663,
+        "realizedCents": 0,
+        "drawdownPct": -0.02652
+      },
+      {
+        "date": "2026-08-14",
+        "equityCents": 2504617,
+        "cashCents": 2499337,
+        "unrealizedCents": 5280,
+        "openFeesCents": 663,
+        "realizedCents": 0,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-15",
+        "equityCents": 2509527,
+        "cashCents": 2498967,
+        "unrealizedCents": 10560,
+        "openFeesCents": 1033,
+        "realizedCents": 0,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-16",
+        "equityCents": 2521407,
+        "cashCents": 2498967,
+        "unrealizedCents": 22440,
+        "openFeesCents": 1033,
+        "realizedCents": 0,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-17",
+        "equityCents": 2532582,
+        "cashCents": 2519382,
+        "unrealizedCents": 13200,
+        "openFeesCents": 402,
+        "realizedCents": 19784,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-18",
+        "equityCents": 2528658,
+        "cashCents": 2519058,
+        "unrealizedCents": 9600,
+        "openFeesCents": 726,
+        "realizedCents": 19784,
+        "drawdownPct": -0.15494068898855004
+      },
+      {
+        "date": "2026-08-19",
+        "equityCents": 2523069,
+        "cashCents": 2518749,
+        "unrealizedCents": 4320,
+        "openFeesCents": 1035,
+        "realizedCents": 19784,
+        "drawdownPct": -0.375624560231416
+      },
+      {
+        "date": "2026-08-20",
+        "equityCents": 2520922,
+        "cashCents": 2522482,
+        "unrealizedCents": -1560,
+        "openFeesCents": 760,
+        "realizedCents": 23242,
+        "drawdownPct": -0.4603997027539483
+      },
+      {
+        "date": "2026-08-21",
+        "equityCents": 2520742,
+        "cashCents": 2522482,
+        "unrealizedCents": -1740,
+        "openFeesCents": 760,
+        "realizedCents": 23242,
+        "drawdownPct": -0.46750707380846895
+      },
+      {
+        "date": "2026-08-22",
+        "equityCents": 2520368,
+        "cashCents": 2522288,
+        "unrealizedCents": -1920,
+        "openFeesCents": 954,
+        "realizedCents": 23242,
+        "drawdownPct": -0.48227461144397293
+      },
+      {
+        "date": "2026-08-23",
+        "equityCents": 2527436,
+        "cashCents": 2521736,
+        "unrealizedCents": 5700,
+        "openFeesCents": 1506,
+        "realizedCents": 23242,
+        "drawdownPct": -0.2031918413697957
+      },
+      {
+        "date": "2026-08-24",
+        "equityCents": 2545120,
+        "cashCents": 2501560,
+        "unrealizedCents": 43560,
+        "openFeesCents": 1254,
+        "realizedCents": 2814,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-25",
+        "equityCents": 2580518,
+        "cashCents": 2513438,
+        "unrealizedCents": 67080,
+        "openFeesCents": 898,
+        "realizedCents": 14336,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-26",
+        "equityCents": 2608958,
+        "cashCents": 2513438,
+        "unrealizedCents": 95520,
+        "openFeesCents": 898,
+        "realizedCents": 14336,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-27",
+        "equityCents": 2636716,
+        "cashCents": 2581516,
+        "unrealizedCents": 55200,
+        "openFeesCents": 251,
+        "realizedCents": 81767,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-28",
+        "equityCents": 2635849,
+        "cashCents": 2581249,
+        "unrealizedCents": 54600,
+        "openFeesCents": 518,
+        "realizedCents": 81767,
+        "drawdownPct": -0.03288181207228993
+      },
+      {
+        "date": "2026-08-29",
+        "equityCents": 2638849,
+        "cashCents": 2581249,
+        "unrealizedCents": 57600,
+        "openFeesCents": 518,
+        "realizedCents": 81767,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-30",
+        "equityCents": 2641634,
+        "cashCents": 2623634,
+        "unrealizedCents": 18000,
+        "openFeesCents": 324,
+        "realizedCents": 123958,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-31",
+        "equityCents": 2646146,
+        "cashCents": 2623346,
+        "unrealizedCents": 22800,
+        "openFeesCents": 612,
+        "realizedCents": 123958,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-01",
+        "equityCents": 2642686,
+        "cashCents": 2637486,
+        "unrealizedCents": 5200,
+        "openFeesCents": 345,
+        "realizedCents": 137831,
+        "drawdownPct": -0.1307562016608305
+      },
+      {
+        "date": "2026-09-02",
+        "equityCents": 2653623,
+        "cashCents": 2648823,
+        "unrealizedCents": 4800,
+        "openFeesCents": 288,
+        "realizedCents": 149111,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-03",
+        "equityCents": 2666423,
+        "cashCents": 2648823,
+        "unrealizedCents": 17600,
+        "openFeesCents": 288,
+        "realizedCents": 149111,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-04",
+        "equityCents": 2678586,
+        "cashCents": 2648186,
+        "unrealizedCents": 30400,
+        "openFeesCents": 925,
+        "realizedCents": 149111,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-05",
+        "equityCents": 2702586,
+        "cashCents": 2648186,
+        "unrealizedCents": 54400,
+        "openFeesCents": 925,
+        "realizedCents": 149111,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-06",
+        "equityCents": 2726270,
+        "cashCents": 2703870,
+        "unrealizedCents": 22400,
+        "openFeesCents": 637,
+        "realizedCents": 204507,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-07",
+        "equityCents": 2719470,
+        "cashCents": 2703870,
+        "unrealizedCents": 15600,
+        "openFeesCents": 637,
+        "realizedCents": 204507,
+        "drawdownPct": -0.24942503860586077
+      },
+      {
+        "date": "2026-09-08",
+        "equityCents": 2712333,
+        "cashCents": 2703533,
+        "unrealizedCents": 8800,
+        "openFeesCents": 974,
+        "realizedCents": 204507,
+        "drawdownPct": -0.511211288683806
+      },
+      {
+        "date": "2026-09-09",
+        "equityCents": 2700033,
+        "cashCents": 2703533,
+        "unrealizedCents": -3500,
+        "openFeesCents": 974,
+        "realizedCents": 204507,
+        "drawdownPct": -0.9623771673385249
+      },
+      {
+        "date": "2026-09-10",
+        "equityCents": 2687099,
+        "cashCents": 2698099,
+        "unrealizedCents": -11000,
+        "openFeesCents": 337,
+        "realizedCents": 198436,
+        "drawdownPct": -1.4367982628279663
+      },
+      {
+        "date": "2026-09-11",
+        "equityCents": 2681338,
+        "cashCents": 2697838,
+        "unrealizedCents": -16500,
+        "openFeesCents": 598,
+        "realizedCents": 198436,
+        "drawdownPct": -1.648112622740961
+      }
+    ],
+    "movements": [
+      {
+        "key": "start",
+        "value": 2681338,
+        "from": 0,
+        "to": 2681338,
+        "entries": [
+          {
+            "id": "cash",
+            "value": 2697838
+          },
+          {
+            "id": "latent",
+            "value": -16500
+          }
+        ]
+      },
+      {
+        "key": "gains",
+        "value": 369400,
+        "from": 2681338,
+        "to": 3050738,
+        "entries": [
+          {
+            "id": "DEMO-008",
+            "value": 33500
+          },
+          {
+            "id": "DEMO-009",
+            "value": 39200
+          },
+          {
+            "id": "DEMO-010",
+            "value": 15600
+          },
+          {
+            "id": "DEMO-011",
+            "value": 25600
+          },
+          {
+            "id": "DEMO-014",
+            "value": 28500
+          },
+          {
+            "id": "DEMO-015",
+            "value": 32000
+          },
+          {
+            "id": "DEMO-017",
+            "value": 20000
+          },
+          {
+            "id": "DEMO-018",
+            "value": 16800
+          },
+          {
+            "id": "DEMO-023",
+            "value": 14700
+          },
+          {
+            "id": "DEMO-025",
+            "value": 25600
+          },
+          {
+            "id": "DEMO-027",
+            "value": 21000
+          },
+          {
+            "id": "DEMO-028",
+            "value": 9000
+          },
+          {
+            "id": "DEMO-029",
+            "value": 24500
+          },
+          {
+            "id": "DEMO-031",
+            "value": 32000
+          },
+          {
+            "id": "DEMO-033",
+            "value": 28800
+          },
+          {
+            "id": "DEMO-039",
+            "value": 2600
+          }
+        ]
+      },
+      {
+        "key": "unrealized",
+        "value": 120300,
+        "from": 3050738,
+        "to": 3171038,
+        "entries": [
+          {
+            "id": "DEMO-008",
+            "value": 16500
+          },
+          {
+            "id": "DEMO-019",
+            "value": 33600
+          },
+          {
+            "id": "DEMO-020",
+            "value": 53400
+          },
+          {
+            "id": "DEMO-021",
+            "value": 16800
+          }
+        ]
+      },
+      {
+        "key": "losses",
+        "value": -106960,
+        "from": 3171038,
+        "to": 3064078,
+        "entries": [
+          {
+            "id": "DEMO-012",
+            "value": -7200
+          },
+          {
+            "id": "DEMO-013",
+            "value": -19200
+          },
+          {
+            "id": "DEMO-016",
+            "value": -20640
+          },
+          {
+            "id": "DEMO-024",
+            "value": -15120
+          },
+          {
+            "id": "DEMO-032",
+            "value": -30000
+          },
+          {
+            "id": "DEMO-035",
+            "value": -800
+          },
+          {
+            "id": "DEMO-036",
+            "value": -4600
+          },
+          {
+            "id": "DEMO-037",
+            "value": -6000
+          },
+          {
+            "id": "DEMO-040",
+            "value": -2600
+          },
+          {
+            "id": "DEMO-041",
+            "value": -800
+          }
+        ]
+      },
+      {
+        "key": "fees",
+        "value": -13885,
+        "from": 3064078,
+        "to": 3050193,
+        "entries": [
+          {
+            "id": "DEMO-008",
+            "value": -354
+          },
+          {
+            "id": "DEMO-009",
+            "value": -280
+          },
+          {
+            "id": "DEMO-010",
+            "value": -974
+          },
+          {
+            "id": "DEMO-011",
+            "value": -569
+          },
+          {
+            "id": "DEMO-012",
+            "value": -499
+          },
+          {
+            "id": "DEMO-013",
+            "value": -1310
+          },
+          {
+            "id": "DEMO-014",
+            "value": -720
+          },
+          {
+            "id": "DEMO-015",
+            "value": -436
+          },
+          {
+            "id": "DEMO-016",
+            "value": -802
+          },
+          {
+            "id": "DEMO-017",
+            "value": -598
+          },
+          {
+            "id": "DEMO-018",
+            "value": -535
+          },
+          {
+            "id": "DEMO-019",
+            "value": -809
+          },
+          {
+            "id": "DEMO-020",
+            "value": -435
+          },
+          {
+            "id": "DEMO-021",
+            "value": -356
+          },
+          {
+            "id": "DEMO-023",
+            "value": -863
+          },
+          {
+            "id": "DEMO-024",
+            "value": -698
+          },
+          {
+            "id": "DEMO-025",
+            "value": -595
+          },
+          {
+            "id": "DEMO-027",
+            "value": -548
+          },
+          {
+            "id": "DEMO-028",
+            "value": -494
+          },
+          {
+            "id": "DEMO-029",
+            "value": -446
+          },
+          {
+            "id": "DEMO-031",
+            "value": -304
+          },
+          {
+            "id": "DEMO-032",
+            "value": -327
+          },
+          {
+            "id": "DEMO-033",
+            "value": -302
+          },
+          {
+            "id": "DEMO-035",
+            "value": -130
+          },
+          {
+            "id": "DEMO-036",
+            "value": -132
+          },
+          {
+            "id": "DEMO-037",
+            "value": -143
+          },
+          {
+            "id": "DEMO-039",
+            "value": -73
+          },
+          {
+            "id": "DEMO-040",
+            "value": -75
+          },
+          {
+            "id": "DEMO-041",
+            "value": -78
+          }
+        ]
+      },
+      {
+        "key": "end",
+        "value": 3050193,
+        "from": 0,
+        "to": 3050193,
+        "entries": [
+          {
+            "id": "cash",
+            "value": 2946393
+          },
+          {
+            "id": "latent",
+            "value": 103800
+          }
+        ]
+      }
+    ],
+    "insights": {
+      "feesToGainsPct": 3.7587980508933403,
+      "unrealizedSharePct": 32.61444198939963,
+      "changeCents": 368855
+    },
+    "assets": [
+      {
+        "asset": "AAVE",
+        "count": 3,
+        "winningCents": 53012,
+        "losingCents": 0,
+        "realizedCents": 53012,
+        "grossWinsCents": 54500,
+        "grossLossesCents": 0,
+        "feesCents": 1488,
+        "profitFactor": null,
+        "averageCents": 17671,
+        "payoff": null,
+        "holdingDays": 6,
+        "bestCents": 24054,
+        "worstCents": 8506,
+        "values": [
+          0, 0, 0, 0, 0, 0, 0, 0, 20452, 20452, 20452, 20452, 20452, 20452, 20452, 20452, 20452,
+          20452, 20452, 28958, 28958, 28958, 28958, 28958, 28958, 28958, 28958, 28958, 53012, 53012,
+          53012
+        ]
+      },
+      {
+        "asset": "AVAX",
+        "count": 3,
+        "winningCents": 60194,
+        "losingCents": -30327,
+        "realizedCents": 29867,
+        "grossWinsCents": 60800,
+        "grossLossesCents": -30000,
+        "feesCents": 933,
+        "profitFactor": 1.9848319978896694,
+        "averageCents": 9956,
+        "payoff": 0.9924159989448347,
+        "holdingDays": 4.333333333333333,
+        "bestCents": 31696,
+        "worstCents": -30327,
+        "values": [
+          0, 0, 0, 0, 0, 31696, 31696, 31696, 31696, 31696, 31696, 31696, 31696, 31696, 1369, 1369,
+          1369, 1369, 1369, 1369, 1369, 1369, 1369, 1369, 29867, 29867, 29867, 29867, 29867, 29867,
+          29867
+        ]
+      },
+      {
+        "asset": "BNB",
+        "count": 3,
+        "winningCents": 38842,
+        "losingCents": -15818,
+        "realizedCents": 23024,
+        "grossWinsCents": 40300,
+        "grossLossesCents": -15120,
+        "feesCents": 2156,
+        "profitFactor": 2.4555569604248326,
+        "averageCents": 7675,
+        "payoff": 1.2277784802124163,
+        "holdingDays": 6.333333333333333,
+        "bestCents": 25005,
+        "worstCents": -15818,
+        "values": [
+          0, 0, 0, 0, 0, 0, 13837, 13837, 13837, 13837, 13837, 13837, 13837, 13837, 13837, 13837,
+          -1981, -1981, -1981, -1981, -1981, -1981, -1981, -1981, -1981, -1981, -1981, -1981, -1981,
+          23024, 23024
+        ]
+      },
+      {
+        "asset": "BTC",
+        "count": 3,
+        "winningCents": 14626,
+        "losingCents": -41952,
+        "realizedCents": -27326,
+        "grossWinsCents": 15600,
+        "grossLossesCents": -39840,
+        "feesCents": 3086,
+        "profitFactor": 0.3486365369946606,
+        "averageCents": -9109,
+        "payoff": 0.6972730739893211,
+        "holdingDays": 4,
+        "bestCents": 14626,
+        "worstCents": -21442,
+        "values": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14626, 14626, 14626, 14626, 14626, 14626, 14626, 14626,
+          14626, 14626, -5884, -5884, -5884, -5884, -5884, -5884, -27326, -27326, -27326, -27326,
+          -27326
+        ]
+      },
+      {
+        "asset": "ETH",
+        "count": 4,
+        "winningCents": 105022,
+        "losingCents": 0,
+        "realizedCents": 105022,
+        "grossWinsCents": 107600,
+        "grossLossesCents": 0,
+        "feesCents": 2578,
+        "profitFactor": null,
+        "averageCents": 26256,
+        "payoff": null,
+        "holdingDays": 5.75,
+        "bestCents": 32809,
+        "worstCents": 19402,
+        "values": [
+          0, 0, 0, 0, 0, 32809, 32809, 32809, 32809, 32809, 32809, 32809, 32809, 32809, 32809,
+          57840, 57840, 57840, 57840, 57840, 57840, 57840, 57840, 57840, 85620, 85620, 85620, 85620,
+          105022, 105022, 105022
+        ]
+      },
+      {
+        "asset": "LINK",
+        "count": 3,
+        "winningCents": 0,
+        "losingCents": -11805,
+        "realizedCents": -11805,
+        "grossWinsCents": 0,
+        "grossLossesCents": -11400,
+        "feesCents": 405,
+        "profitFactor": 0,
+        "averageCents": -3935,
+        "payoff": null,
+        "holdingDays": 6.333333333333333,
+        "bestCents": -930,
+        "worstCents": -6143,
+        "values": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, -930, -930, -930, -930, -930, -930, -930, -930, -930, -5662,
+          -5662, -5662, -5662, -5662, -5662, -5662, -5662, -5662, -5662, -5662, -5662, -11805
+        ]
+      },
+      {
+        "asset": "SOL",
+        "count": 4,
+        "winningCents": 86488,
+        "losingCents": -7699,
+        "realizedCents": 78789,
+        "grossWinsCents": 88000,
+        "grossLossesCents": -7200,
+        "feesCents": 2011,
+        "profitFactor": 11.233666709962332,
+        "averageCents": 19697,
+        "payoff": 3.744555569987444,
+        "holdingDays": 4.25,
+        "bestCents": 38659,
+        "worstCents": -7699,
+        "values": [
+          0, 0, 0, 0, 38659, 38659, 38659, 38659, 38659, 38659, 38659, 38659, 38659, 38659, 38659,
+          38659, 38659, 38659, 30960, 30960, 30960, 30960, 30960, 30960, 30960, 62524, 62524, 62524,
+          62524, 78789, 78789
+        ]
+      },
+      {
+        "asset": "UNI",
+        "count": 3,
+        "winningCents": 2527,
+        "losingCents": -3553,
+        "realizedCents": -1026,
+        "grossWinsCents": 2600,
+        "grossLossesCents": -3400,
+        "feesCents": 226,
+        "profitFactor": 0.7112299465240641,
+        "averageCents": -342,
+        "payoff": 1.4224598930481283,
+        "holdingDays": 5.333333333333333,
+        "bestCents": 2527,
+        "worstCents": -2675,
+        "values": [
+          0, 0, 0, 0, 0, 0, 0, 2527, 2527, 2527, 2527, 2527, 2527, -148, -148, -148, -148, -148,
+          -148, -148, -148, -148, -1026, -1026, -1026, -1026, -1026, -1026, -1026, -1026, -1026
+        ]
+      }
+    ]
+  },
+  "all": {
+    "current": {
+      "date": "2026-10-11",
+      "equityCents": 3050193,
+      "cashCents": 2946393,
+      "unrealizedCents": 103800,
+      "openFeesCents": 1600,
+      "realizedCents": 447993
+    },
+    "changeCents": 550193,
+    "changePct": 22.00772,
+    "maxDrawdownPct": -2.0932580624593173,
+    "wins": 26,
+    "losses": 12,
+    "stats": {
+      "count": 38,
+      "winningCents": 585646,
+      "losingCents": -137653,
+      "realizedCents": 447993,
+      "grossWinsCents": 600120,
+      "grossLossesCents": -131560,
+      "feesCents": 20567,
+      "profitFactor": 4.25450952758022,
+      "averageCents": 11789,
+      "payoff": 1.9636197819601013,
+      "holdingDays": 5.526315789473684,
+      "bestCents": 55396,
+      "worstCents": -30327
+    },
+    "exposure": {
+      "longCents": 2575200,
+      "shortCents": 696000,
+      "grossCents": 3271200,
+      "netCents": 1879200,
+      "assets": [
+        {
+          "asset": "AAVE",
+          "notionalCents": 0,
+          "share": 0
+        },
+        {
+          "asset": "AVAX",
+          "notionalCents": 0,
+          "share": 0
+        },
+        {
+          "asset": "BNB",
+          "notionalCents": 0,
+          "share": 0
+        },
+        {
+          "asset": "BTC",
+          "notionalCents": 1651200,
+          "share": 50.47688921496698
+        },
+        {
+          "asset": "ETH",
+          "notionalCents": 924000,
+          "share": 28.246515040352165
+        },
+        {
+          "asset": "LINK",
+          "notionalCents": 0,
+          "share": 0
+        },
+        {
+          "asset": "SOL",
+          "notionalCents": 696000,
+          "share": 21.27659574468085
+        },
+        {
+          "asset": "UNI",
+          "notionalCents": 0,
+          "share": 0
+        }
+      ]
+    },
+    "changes": {
+      "equity": 22.00772,
+      "realized": null,
+      "unrealized": null,
+      "drawdown": null
+    },
+    "curve": [
+      {
+        "date": "2026-08-12",
+        "equityCents": 2500000,
+        "cashCents": 2500000,
+        "unrealizedCents": 0,
+        "openFeesCents": 0,
+        "realizedCents": 0,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-13",
+        "equityCents": 2499337,
+        "cashCents": 2499337,
+        "unrealizedCents": 0,
+        "openFeesCents": 663,
+        "realizedCents": 0,
+        "drawdownPct": -0.02652
+      },
+      {
+        "date": "2026-08-14",
+        "equityCents": 2504617,
+        "cashCents": 2499337,
+        "unrealizedCents": 5280,
+        "openFeesCents": 663,
+        "realizedCents": 0,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-15",
+        "equityCents": 2509527,
+        "cashCents": 2498967,
+        "unrealizedCents": 10560,
+        "openFeesCents": 1033,
+        "realizedCents": 0,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-16",
+        "equityCents": 2521407,
+        "cashCents": 2498967,
+        "unrealizedCents": 22440,
+        "openFeesCents": 1033,
+        "realizedCents": 0,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-17",
+        "equityCents": 2532582,
+        "cashCents": 2519382,
+        "unrealizedCents": 13200,
+        "openFeesCents": 402,
+        "realizedCents": 19784,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-18",
+        "equityCents": 2528658,
+        "cashCents": 2519058,
+        "unrealizedCents": 9600,
+        "openFeesCents": 726,
+        "realizedCents": 19784,
+        "drawdownPct": -0.15494068898855004
+      },
+      {
+        "date": "2026-08-19",
+        "equityCents": 2523069,
+        "cashCents": 2518749,
+        "unrealizedCents": 4320,
+        "openFeesCents": 1035,
+        "realizedCents": 19784,
+        "drawdownPct": -0.375624560231416
+      },
+      {
+        "date": "2026-08-20",
+        "equityCents": 2520922,
+        "cashCents": 2522482,
+        "unrealizedCents": -1560,
+        "openFeesCents": 760,
+        "realizedCents": 23242,
+        "drawdownPct": -0.4603997027539483
+      },
+      {
+        "date": "2026-08-21",
+        "equityCents": 2520742,
+        "cashCents": 2522482,
+        "unrealizedCents": -1740,
+        "openFeesCents": 760,
+        "realizedCents": 23242,
+        "drawdownPct": -0.46750707380846895
+      },
+      {
+        "date": "2026-08-22",
+        "equityCents": 2520368,
+        "cashCents": 2522288,
+        "unrealizedCents": -1920,
+        "openFeesCents": 954,
+        "realizedCents": 23242,
+        "drawdownPct": -0.48227461144397293
+      },
+      {
+        "date": "2026-08-23",
+        "equityCents": 2527436,
+        "cashCents": 2521736,
+        "unrealizedCents": 5700,
+        "openFeesCents": 1506,
+        "realizedCents": 23242,
+        "drawdownPct": -0.2031918413697957
+      },
+      {
+        "date": "2026-08-24",
+        "equityCents": 2545120,
+        "cashCents": 2501560,
+        "unrealizedCents": 43560,
+        "openFeesCents": 1254,
+        "realizedCents": 2814,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-25",
+        "equityCents": 2580518,
+        "cashCents": 2513438,
+        "unrealizedCents": 67080,
+        "openFeesCents": 898,
+        "realizedCents": 14336,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-26",
+        "equityCents": 2608958,
+        "cashCents": 2513438,
+        "unrealizedCents": 95520,
+        "openFeesCents": 898,
+        "realizedCents": 14336,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-27",
+        "equityCents": 2636716,
+        "cashCents": 2581516,
+        "unrealizedCents": 55200,
+        "openFeesCents": 251,
+        "realizedCents": 81767,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-28",
+        "equityCents": 2635849,
+        "cashCents": 2581249,
+        "unrealizedCents": 54600,
+        "openFeesCents": 518,
+        "realizedCents": 81767,
+        "drawdownPct": -0.03288181207228993
+      },
+      {
+        "date": "2026-08-29",
+        "equityCents": 2638849,
+        "cashCents": 2581249,
+        "unrealizedCents": 57600,
+        "openFeesCents": 518,
+        "realizedCents": 81767,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-30",
+        "equityCents": 2641634,
+        "cashCents": 2623634,
+        "unrealizedCents": 18000,
+        "openFeesCents": 324,
+        "realizedCents": 123958,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-08-31",
+        "equityCents": 2646146,
+        "cashCents": 2623346,
+        "unrealizedCents": 22800,
+        "openFeesCents": 612,
+        "realizedCents": 123958,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-01",
+        "equityCents": 2642686,
+        "cashCents": 2637486,
+        "unrealizedCents": 5200,
+        "openFeesCents": 345,
+        "realizedCents": 137831,
+        "drawdownPct": -0.1307562016608305
+      },
+      {
+        "date": "2026-09-02",
+        "equityCents": 2653623,
+        "cashCents": 2648823,
+        "unrealizedCents": 4800,
+        "openFeesCents": 288,
+        "realizedCents": 149111,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-03",
+        "equityCents": 2666423,
+        "cashCents": 2648823,
+        "unrealizedCents": 17600,
+        "openFeesCents": 288,
+        "realizedCents": 149111,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-04",
+        "equityCents": 2678586,
+        "cashCents": 2648186,
+        "unrealizedCents": 30400,
+        "openFeesCents": 925,
+        "realizedCents": 149111,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-05",
+        "equityCents": 2702586,
+        "cashCents": 2648186,
+        "unrealizedCents": 54400,
+        "openFeesCents": 925,
+        "realizedCents": 149111,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-06",
+        "equityCents": 2726270,
+        "cashCents": 2703870,
+        "unrealizedCents": 22400,
+        "openFeesCents": 637,
+        "realizedCents": 204507,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-07",
+        "equityCents": 2719470,
+        "cashCents": 2703870,
+        "unrealizedCents": 15600,
+        "openFeesCents": 637,
+        "realizedCents": 204507,
+        "drawdownPct": -0.24942503860586077
+      },
+      {
+        "date": "2026-09-08",
+        "equityCents": 2712333,
+        "cashCents": 2703533,
+        "unrealizedCents": 8800,
+        "openFeesCents": 974,
+        "realizedCents": 204507,
+        "drawdownPct": -0.511211288683806
+      },
+      {
+        "date": "2026-09-09",
+        "equityCents": 2700033,
+        "cashCents": 2703533,
+        "unrealizedCents": -3500,
+        "openFeesCents": 974,
+        "realizedCents": 204507,
+        "drawdownPct": -0.9623771673385249
+      },
+      {
+        "date": "2026-09-10",
+        "equityCents": 2687099,
+        "cashCents": 2698099,
+        "unrealizedCents": -11000,
+        "openFeesCents": 337,
+        "realizedCents": 198436,
+        "drawdownPct": -1.4367982628279663
+      },
+      {
+        "date": "2026-09-11",
+        "equityCents": 2681338,
+        "cashCents": 2697838,
+        "unrealizedCents": -16500,
+        "openFeesCents": 598,
+        "realizedCents": 198436,
+        "drawdownPct": -1.648112622740961
+      },
+      {
+        "date": "2026-09-12",
+        "equityCents": 2700566,
+        "cashCents": 2697266,
+        "unrealizedCents": 3300,
+        "openFeesCents": 1170,
+        "realizedCents": 198436,
+        "drawdownPct": -0.9428266459301538
+      },
+      {
+        "date": "2026-09-13",
+        "equityCents": 2732261,
+        "cashCents": 2696961,
+        "unrealizedCents": 35300,
+        "openFeesCents": 1475,
+        "realizedCents": 198436,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-14",
+        "equityCents": 2775396,
+        "cashCents": 2696896,
+        "unrealizedCents": 78500,
+        "openFeesCents": 1540,
+        "realizedCents": 198436,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-15",
+        "equityCents": 2819916,
+        "cashCents": 2735816,
+        "unrealizedCents": 84100,
+        "openFeesCents": 1279,
+        "realizedCents": 237095,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-16",
+        "equityCents": 2854402,
+        "cashCents": 2800802,
+        "unrealizedCents": 53600,
+        "openFeesCents": 798,
+        "realizedCents": 301600,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-09-17",
+        "equityCents": 2846776,
+        "cashCents": 2814576,
+        "unrealizedCents": 32200,
+        "openFeesCents": 861,
+        "realizedCents": 315437,
+        "drawdownPct": -0.2671662926245147
+      },
+      {
+        "date": "2026-09-18",
+        "equityCents": 2846039,
+        "cashCents": 2817139,
+        "unrealizedCents": 28900,
+        "openFeesCents": 825,
+        "realizedCents": 317964,
+        "drawdownPct": -0.2929860615288246
+      },
+      {
+        "date": "2026-09-19",
+        "equityCents": 2845823,
+        "cashCents": 2837823,
+        "unrealizedCents": 8000,
+        "openFeesCents": 593,
+        "realizedCents": 338416,
+        "drawdownPct": -0.30055332080064406
+      },
+      {
+        "date": "2026-09-20",
+        "equityCents": 2849024,
+        "cashCents": 2836524,
+        "unrealizedCents": 12500,
+        "openFeesCents": 962,
+        "realizedCents": 337486,
+        "drawdownPct": -0.1884107424252085
+      },
+      {
+        "date": "2026-09-21",
+        "equityCents": 2852496,
+        "cashCents": 2851296,
+        "unrealizedCents": 1200,
+        "openFeesCents": 816,
+        "realizedCents": 352112,
+        "drawdownPct": -0.06677405635225872
+      },
+      {
+        "date": "2026-09-22",
+        "equityCents": 2845031,
+        "cashCents": 2851231,
+        "unrealizedCents": -6200,
+        "openFeesCents": 881,
+        "realizedCents": 352112,
+        "drawdownPct": -0.3282999381306487
+      },
+      {
+        "date": "2026-09-23",
+        "equityCents": 2835186,
+        "cashCents": 2850986,
+        "unrealizedCents": -15800,
+        "openFeesCents": 1126,
+        "realizedCents": 352112,
+        "drawdownPct": -0.6732058063300124
+      },
+      {
+        "date": "2026-09-24",
+        "equityCents": 2833100,
+        "cashCents": 2848100,
+        "unrealizedCents": -15000,
+        "openFeesCents": 1337,
+        "realizedCents": 349437,
+        "drawdownPct": -0.7462859120754539
+      },
+      {
+        "date": "2026-09-25",
+        "equityCents": 2823529,
+        "cashCents": 2817929,
+        "unrealizedCents": 5600,
+        "openFeesCents": 1181,
+        "realizedCents": 319110,
+        "drawdownPct": -1.0815925717540837
+      },
+      {
+        "date": "2026-09-26",
+        "equityCents": 2821838,
+        "cashCents": 2843238,
+        "unrealizedCents": -21400,
+        "openFeesCents": 903,
+        "realizedCents": 344141,
+        "drawdownPct": -1.1408344024422628
+      },
+      {
+        "date": "2026-09-27",
+        "equityCents": 2825066,
+        "cashCents": 2827066,
+        "unrealizedCents": -2000,
+        "openFeesCents": 1257,
+        "realizedCents": 328323,
+        "drawdownPct": -1.0277459166578498
+      },
+      {
+        "date": "2026-09-28",
+        "equityCents": 2820866,
+        "cashCents": 2827066,
+        "unrealizedCents": -6200,
+        "openFeesCents": 1257,
+        "realizedCents": 328323,
+        "drawdownPct": -1.1748870691654505
+      },
+      {
+        "date": "2026-09-29",
+        "equityCents": 2816348,
+        "cashCents": 2814948,
+        "unrealizedCents": 1400,
+        "openFeesCents": 944,
+        "realizedCents": 315892,
+        "drawdownPct": -1.3331689089343406
+      },
+      {
+        "date": "2026-09-30",
+        "equityCents": 2806546,
+        "cashCents": 2823346,
+        "unrealizedCents": -16800,
+        "openFeesCents": 1052,
+        "realizedCents": 324398,
+        "drawdownPct": -1.6765683320008884
+      },
+      {
+        "date": "2026-10-01",
+        "equityCents": 2794652,
+        "cashCents": 2803352,
+        "unrealizedCents": -8700,
+        "openFeesCents": 536,
+        "realizedCents": 303888,
+        "drawdownPct": -2.0932580624593173
+      },
+      {
+        "date": "2026-10-02",
+        "equityCents": 2811051,
+        "cashCents": 2802851,
+        "unrealizedCents": 8200,
+        "openFeesCents": 1037,
+        "realizedCents": 303888,
+        "drawdownPct": -1.518741929132617
+      },
+      {
+        "date": "2026-10-03",
+        "equityCents": 2839916,
+        "cashCents": 2801616,
+        "unrealizedCents": 38300,
+        "openFeesCents": 1394,
+        "realizedCents": 303010,
+        "drawdownPct": -0.5074968417202622
+      },
+      {
+        "date": "2026-10-04",
+        "equityCents": 2861604,
+        "cashCents": 2800964,
+        "unrealizedCents": 60640,
+        "openFeesCents": 2046,
+        "realizedCents": 303010,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-05",
+        "equityCents": 2900255,
+        "cashCents": 2857375,
+        "unrealizedCents": 42880,
+        "openFeesCents": 1913,
+        "realizedCents": 359288,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-06",
+        "equityCents": 2927588,
+        "cashCents": 2888068,
+        "unrealizedCents": 39520,
+        "openFeesCents": 2784,
+        "realizedCents": 390852,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-07",
+        "equityCents": 2950442,
+        "cashCents": 2867022,
+        "unrealizedCents": 83420,
+        "openFeesCents": 2388,
+        "realizedCents": 369410,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-08",
+        "equityCents": 2976706,
+        "cashCents": 2866666,
+        "unrealizedCents": 110040,
+        "openFeesCents": 2744,
+        "realizedCents": 369410,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-09",
+        "equityCents": 3008393,
+        "cashCents": 2910633,
+        "unrealizedCents": 97760,
+        "openFeesCents": 2233,
+        "realizedCents": 412866,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-10",
+        "equityCents": 3032146,
+        "cashCents": 2952466,
+        "unrealizedCents": 79680,
+        "openFeesCents": 1670,
+        "realizedCents": 454136,
+        "drawdownPct": 0
+      },
+      {
+        "date": "2026-10-11",
+        "equityCents": 3050193,
+        "cashCents": 2946393,
+        "unrealizedCents": 103800,
+        "openFeesCents": 1600,
+        "realizedCents": 447993,
+        "drawdownPct": 0
+      }
+    ],
+    "previous": null,
+    "movements": [
+      {
+        "key": "start",
+        "value": 2500000,
+        "from": 0,
+        "to": 2500000,
+        "entries": [
+          {
+            "id": "cash",
+            "value": 2500000
+          },
+          {
+            "id": "latent",
+            "value": 0
+          }
+        ]
+      },
+      {
+        "key": "gains",
+        "value": 600120,
+        "from": 2500000,
+        "to": 3100120,
+        "entries": [
+          {
+            "id": "DEMO-001",
+            "value": 21120
+          },
+          {
+            "id": "DEMO-002",
+            "value": 4200
+          },
+          {
+            "id": "DEMO-004",
+            "value": 41760
+          },
+          {
+            "id": "DEMO-005",
+            "value": 14400
+          },
+          {
+            "id": "DEMO-006",
+            "value": 56000
+          },
+          {
+            "id": "DEMO-008",
+            "value": 33500
+          },
+          {
+            "id": "DEMO-009",
+            "value": 39200
+          },
+          {
+            "id": "DEMO-010",
+            "value": 15600
+          },
+          {
+            "id": "DEMO-011",
+            "value": 25600
+          },
+          {
+            "id": "DEMO-014",
+            "value": 28500
+          },
+          {
+            "id": "DEMO-015",
+            "value": 32000
+          },
+          {
+            "id": "DEMO-017",
+            "value": 20000
+          },
+          {
+            "id": "DEMO-018",
+            "value": 16800
+          },
+          {
+            "id": "DEMO-022",
+            "value": 9840
+          },
+          {
+            "id": "DEMO-023",
+            "value": 14700
+          },
+          {
+            "id": "DEMO-025",
+            "value": 25600
+          },
+          {
+            "id": "DEMO-026",
+            "value": 42600
+          },
+          {
+            "id": "DEMO-027",
+            "value": 21000
+          },
+          {
+            "id": "DEMO-028",
+            "value": 9000
+          },
+          {
+            "id": "DEMO-029",
+            "value": 24500
+          },
+          {
+            "id": "DEMO-030",
+            "value": 27000
+          },
+          {
+            "id": "DEMO-031",
+            "value": 32000
+          },
+          {
+            "id": "DEMO-033",
+            "value": 28800
+          },
+          {
+            "id": "DEMO-034",
+            "value": 11400
+          },
+          {
+            "id": "DEMO-038",
+            "value": 2400
+          },
+          {
+            "id": "DEMO-039",
+            "value": 2600
+          }
+        ]
+      },
+      {
+        "key": "unrealized",
+        "value": 103800,
+        "from": 3100120,
+        "to": 3203920,
+        "entries": [
+          {
+            "id": "DEMO-019",
+            "value": 33600
+          },
+          {
+            "id": "DEMO-020",
+            "value": 53400
+          },
+          {
+            "id": "DEMO-021",
+            "value": 16800
+          }
+        ]
+      },
+      {
+        "key": "losses",
+        "value": -131560,
+        "from": 3203920,
+        "to": 3072360,
+        "entries": [
+          {
+            "id": "DEMO-003",
+            "value": -19800
+          },
+          {
+            "id": "DEMO-007",
+            "value": -4800
+          },
+          {
+            "id": "DEMO-012",
+            "value": -7200
+          },
+          {
+            "id": "DEMO-013",
+            "value": -19200
+          },
+          {
+            "id": "DEMO-016",
+            "value": -20640
+          },
+          {
+            "id": "DEMO-024",
+            "value": -15120
+          },
+          {
+            "id": "DEMO-032",
+            "value": -30000
+          },
+          {
+            "id": "DEMO-035",
+            "value": -800
+          },
+          {
+            "id": "DEMO-036",
+            "value": -4600
+          },
+          {
+            "id": "DEMO-037",
+            "value": -6000
+          },
+          {
+            "id": "DEMO-040",
+            "value": -2600
+          },
+          {
+            "id": "DEMO-041",
+            "value": -800
+          }
+        ]
+      },
+      {
+        "key": "fees",
+        "value": -22167,
+        "from": 3072360,
+        "to": 3050193,
+        "entries": [
+          {
+            "id": "DEMO-001",
+            "value": -1336
+          },
+          {
+            "id": "DEMO-002",
+            "value": -742
+          },
+          {
+            "id": "DEMO-003",
+            "value": -628
+          },
+          {
+            "id": "DEMO-004",
+            "value": -1125
+          },
+          {
+            "id": "DEMO-005",
+            "value": -527
+          },
+          {
+            "id": "DEMO-006",
+            "value": -604
+          },
+          {
+            "id": "DEMO-007",
+            "value": -1271
+          },
+          {
+            "id": "DEMO-008",
+            "value": -691
+          },
+          {
+            "id": "DEMO-009",
+            "value": -541
+          },
+          {
+            "id": "DEMO-010",
+            "value": -974
+          },
+          {
+            "id": "DEMO-011",
+            "value": -569
+          },
+          {
+            "id": "DEMO-012",
+            "value": -499
+          },
+          {
+            "id": "DEMO-013",
+            "value": -1310
+          },
+          {
+            "id": "DEMO-014",
+            "value": -720
+          },
+          {
+            "id": "DEMO-015",
+            "value": -436
+          },
+          {
+            "id": "DEMO-016",
+            "value": -802
+          },
+          {
+            "id": "DEMO-017",
+            "value": -598
+          },
+          {
+            "id": "DEMO-018",
+            "value": -535
+          },
+          {
+            "id": "DEMO-019",
+            "value": -809
+          },
+          {
+            "id": "DEMO-020",
+            "value": -435
+          },
+          {
+            "id": "DEMO-021",
+            "value": -356
+          },
+          {
+            "id": "DEMO-022",
+            "value": -653
+          },
+          {
+            "id": "DEMO-023",
+            "value": -863
+          },
+          {
+            "id": "DEMO-024",
+            "value": -698
+          },
+          {
+            "id": "DEMO-025",
+            "value": -595
+          },
+          {
+            "id": "DEMO-026",
+            "value": -409
+          },
+          {
+            "id": "DEMO-027",
+            "value": -548
+          },
+          {
+            "id": "DEMO-028",
+            "value": -494
+          },
+          {
+            "id": "DEMO-029",
+            "value": -446
+          },
+          {
+            "id": "DEMO-030",
+            "value": -204
+          },
+          {
+            "id": "DEMO-031",
+            "value": -304
+          },
+          {
+            "id": "DEMO-032",
+            "value": -327
+          },
+          {
+            "id": "DEMO-033",
+            "value": -302
+          },
+          {
+            "id": "DEMO-034",
+            "value": -120
+          },
+          {
+            "id": "DEMO-035",
+            "value": -130
+          },
+          {
+            "id": "DEMO-036",
+            "value": -132
+          },
+          {
+            "id": "DEMO-037",
+            "value": -143
+          },
+          {
+            "id": "DEMO-038",
+            "value": -65
+          },
+          {
+            "id": "DEMO-039",
+            "value": -73
+          },
+          {
+            "id": "DEMO-040",
+            "value": -75
+          },
+          {
+            "id": "DEMO-041",
+            "value": -78
+          }
+        ]
+      },
+      {
+        "key": "end",
+        "value": 3050193,
+        "from": 0,
+        "to": 3050193,
+        "entries": [
+          {
+            "id": "cash",
+            "value": 2946393
+          },
+          {
+            "id": "latent",
+            "value": 103800
+          }
+        ]
+      }
+    ],
+    "insights": {
+      "feesToGainsPct": 3.69376124775045,
+      "unrealizedSharePct": 18.866106984276428,
+      "changeCents": 550193
+    },
+    "assets": [
+      {
+        "asset": "AAVE",
+        "count": 4,
+        "winningCents": 95203,
+        "losingCents": 0,
+        "realizedCents": 95203,
+        "grossWinsCents": 97100,
+        "grossLossesCents": 0,
+        "feesCents": 1897,
+        "profitFactor": null,
+        "averageCents": 23801,
+        "payoff": null,
+        "holdingDays": 6.5,
+        "bestCents": 42191,
+        "worstCents": 8506,
+        "values": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 42191, 42191, 42191, 42191, 42191,
+          42191, 42191, 42191, 42191, 42191, 42191, 42191, 42191, 42191, 42191, 42191, 42191, 42191,
+          42191, 42191, 62643, 62643, 62643, 62643, 62643, 62643, 62643, 62643, 62643, 62643, 62643,
+          71149, 71149, 71149, 71149, 71149, 71149, 71149, 71149, 71149, 95203, 95203, 95203
+        ]
+      },
+      {
+        "asset": "AVAX",
+        "count": 4,
+        "winningCents": 86990,
+        "losingCents": -30327,
+        "realizedCents": 56663,
+        "grossWinsCents": 87800,
+        "grossLossesCents": -30000,
+        "feesCents": 1137,
+        "profitFactor": 2.8684010947340655,
+        "averageCents": 14166,
+        "payoff": 0.9561336982446885,
+        "holdingDays": 5,
+        "bestCents": 31696,
+        "worstCents": -30327,
+        "values": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 26796, 26796, 26796, 26796, 26796, 26796,
+          26796, 26796, 26796, 26796, 26796, 26796, 26796, 26796, 26796, 26796, 26796, 26796, 26796,
+          26796, 58492, 58492, 58492, 58492, 58492, 58492, 58492, 58492, 58492, 28165, 28165, 28165,
+          28165, 28165, 28165, 28165, 28165, 28165, 28165, 56663, 56663, 56663, 56663, 56663, 56663,
+          56663
+        ]
+      },
+      {
+        "asset": "BNB",
+        "count": 4,
+        "winningCents": 48029,
+        "losingCents": -15818,
+        "realizedCents": 32211,
+        "grossWinsCents": 50140,
+        "grossLossesCents": -15120,
+        "feesCents": 2809,
+        "profitFactor": 3.036350992540144,
+        "averageCents": 8053,
+        "payoff": 1.0121169975133812,
+        "holdingDays": 6.5,
+        "bestCents": 25005,
+        "worstCents": -15818,
+        "values": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9187, 9187, 9187, 9187, 9187, 9187, 9187, 9187,
+          9187, 9187, 9187, 9187, 9187, 9187, 9187, 9187, 9187, 9187, 9187, 9187, 9187, 9187, 9187,
+          23024, 23024, 23024, 23024, 23024, 23024, 23024, 23024, 23024, 23024, 7206, 7206, 7206,
+          7206, 7206, 7206, 7206, 7206, 7206, 7206, 7206, 7206, 7206, 32211, 32211
+        ]
+      },
+      {
+        "asset": "BTC",
+        "count": 6,
+        "winningCents": 75045,
+        "losingCents": -48023,
+        "realizedCents": 27022,
+        "grossWinsCents": 78480,
+        "grossLossesCents": -44640,
+        "feesCents": 6818,
+        "profitFactor": 1.5626887116589967,
+        "averageCents": 4504,
+        "payoff": 1.5626887116589967,
+        "holdingDays": 4.333333333333333,
+        "bestCents": 40635,
+        "worstCents": -21442,
+        "values": [
+          0, 0, 0, 0, 0, 19784, 19784, 19784, 19784, 19784, 19784, 19784, 19784, 19784, 19784,
+          60419, 60419, 60419, 60419, 60419, 60419, 60419, 60419, 60419, 60419, 60419, 60419, 60419,
+          60419, 54348, 54348, 54348, 54348, 54348, 54348, 54348, 54348, 54348, 54348, 54348, 68974,
+          68974, 68974, 68974, 68974, 68974, 68974, 68974, 68974, 68974, 48464, 48464, 48464, 48464,
+          48464, 48464, 27022, 27022, 27022, 27022, 27022
+        ]
+      },
+      {
+        "asset": "ETH",
+        "count": 6,
+        "winningCents": 122353,
+        "losingCents": 0,
+        "realizedCents": 122353,
+        "grossWinsCents": 126200,
+        "grossLossesCents": 0,
+        "feesCents": 3847,
+        "profitFactor": null,
+        "averageCents": 20392,
+        "payoff": null,
+        "holdingDays": 5.333333333333333,
+        "bestCents": 32809,
+        "worstCents": 3458,
+        "values": [
+          0, 0, 0, 0, 0, 0, 0, 0, 3458, 3458, 3458, 3458, 3458, 3458, 3458, 3458, 3458, 3458, 3458,
+          3458, 17331, 17331, 17331, 17331, 17331, 17331, 17331, 17331, 17331, 17331, 17331, 17331,
+          17331, 17331, 17331, 50140, 50140, 50140, 50140, 50140, 50140, 50140, 50140, 50140, 50140,
+          75171, 75171, 75171, 75171, 75171, 75171, 75171, 75171, 75171, 102951, 102951, 102951,
+          102951, 122353, 122353, 122353
+        ]
+      },
+      {
+        "asset": "LINK",
+        "count": 4,
+        "winningCents": 11280,
+        "losingCents": -11805,
+        "realizedCents": -525,
+        "grossWinsCents": 11400,
+        "grossLossesCents": -11400,
+        "feesCents": 525,
+        "profitFactor": 0.9555273189326556,
+        "averageCents": -131,
+        "payoff": 2.866581956797967,
+        "holdingDays": 7,
+        "bestCents": 11280,
+        "worstCents": -6143,
+        "values": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11280, 11280, 11280, 11280,
+          11280, 11280, 11280, 11280, 11280, 11280, 11280, 11280, 11280, 11280, 11280, 11280, 11280,
+          11280, 10350, 10350, 10350, 10350, 10350, 10350, 10350, 10350, 10350, 5618, 5618, 5618,
+          5618, 5618, 5618, 5618, 5618, 5618, 5618, 5618, 5618, -525
+        ]
+      },
+      {
+        "asset": "SOL",
+        "count": 6,
+        "winningCents": 141884,
+        "losingCents": -28127,
+        "realizedCents": 113757,
+        "grossWinsCents": 144000,
+        "grossLossesCents": -27000,
+        "feesCents": 3243,
+        "profitFactor": 5.044405731148007,
+        "averageCents": 18960,
+        "payoff": 2.5222028655740036,
+        "holdingDays": 4.666666666666667,
+        "bestCents": 55396,
+        "worstCents": -20428,
+        "values": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -20428, -20428, -20428, -20428, -20428, -20428,
+          -20428, -20428, -20428, -20428, -20428, -20428, -20428, 34968, 34968, 34968, 34968, 34968,
+          34968, 34968, 34968, 34968, 73627, 73627, 73627, 73627, 73627, 73627, 73627, 73627, 73627,
+          73627, 73627, 73627, 73627, 73627, 65928, 65928, 65928, 65928, 65928, 65928, 65928, 97492,
+          97492, 97492, 97492, 113757, 113757
+        ]
+      },
+      {
+        "asset": "UNI",
+        "count": 4,
+        "winningCents": 4862,
+        "losingCents": -3553,
+        "realizedCents": 1309,
+        "grossWinsCents": 5000,
+        "grossLossesCents": -3400,
+        "feesCents": 291,
+        "profitFactor": 1.368421052631579,
+        "averageCents": 327,
+        "payoff": 1.368421052631579,
+        "holdingDays": 6,
+        "bestCents": 2527,
+        "worstCents": -2675,
+        "values": [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2335, 2335, 2335, 2335, 2335, 2335, 2335, 2335,
+          2335, 2335, 2335, 2335, 2335, 2335, 2335, 2335, 2335, 2335, 2335, 2335, 2335, 2335, 2335,
+          2335, 4862, 4862, 4862, 4862, 4862, 4862, 2187, 2187, 2187, 2187, 2187, 2187, 2187, 2187,
+          2187, 1309, 1309, 1309, 1309, 1309, 1309, 1309, 1309, 1309
+        ]
+      }
+    ]
+  }
+}

@@ -65,6 +65,30 @@ export type NotificationKindsUpdate = Schemas["NotificationKindsUpdate"];
 export type NotificationList = Schemas["NotificationList"];
 export type NotificationUpdate = Schemas["NotificationUpdate"];
 export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
+export type PortfolioAmount = Schemas["PortfolioAmount"];
+export type PortfolioAssetExposure = Schemas["PortfolioAssetExposure"];
+export type PortfolioAssetSeries = Schemas["PortfolioAssetSeries"];
+export type PortfolioChanges = Schemas["PortfolioChanges"];
+export type PortfolioContribution = Schemas["PortfolioContribution"];
+export type PortfolioContributionKind = Schemas["PortfolioContributionKind"];
+export type PortfolioCurrency = Schemas["PortfolioCurrency"];
+export type PortfolioEvent = Schemas["PortfolioEvent"];
+export type PortfolioExit = Schemas["PortfolioExit"];
+export type PortfolioExposure = Schemas["PortfolioExposure"];
+export type PortfolioInsights = Schemas["PortfolioInsights"];
+export type PortfolioMovement = Schemas["PortfolioMovement"];
+export type PortfolioMovementKind = Schemas["PortfolioMovementKind"];
+export type PortfolioOutcome = Schemas["PortfolioOutcome"];
+export type PortfolioPeriod = Schemas["PortfolioPeriod"];
+export type PortfolioPoint = Schemas["PortfolioPoint"];
+export type PortfolioPosition = Schemas["PortfolioPosition"];
+export type PortfolioPrice = Schemas["PortfolioPrice"];
+export type PortfolioQuantity = Schemas["PortfolioQuantity"];
+export type PortfolioSide = Schemas["PortfolioSide"];
+export type PortfolioSnapshot = Schemas["PortfolioSnapshot"];
+export type PortfolioSource = Schemas["PortfolioSource"];
+export type PortfolioStatistics = Schemas["PortfolioStatistics"];
+export type PortfolioTrade = Schemas["PortfolioTrade"];
 export type Reaction = Schemas["Reaction"];
 export type RegistrationRequest = Schemas["RegistrationRequest"];
 export type Revision = Schemas["Revision"];
@@ -194,6 +218,44 @@ export const API_ENUMS = {
     "alert",
     "mention"
   ],
+  "PortfolioContributionKind": [
+    "cash",
+    "open_pnl",
+    "closed_trade",
+    "released_pnl",
+    "changed_pnl",
+    "entry_fee",
+    "exit_fee",
+    "both_fees"
+  ],
+  "PortfolioCurrency": [
+    "USD"
+  ],
+  "PortfolioMovementKind": [
+    "start",
+    "gains",
+    "unrealized",
+    "losses",
+    "fees",
+    "end"
+  ],
+  "PortfolioOutcome": [
+    "all",
+    "wins",
+    "losses"
+  ],
+  "PortfolioPeriod": [
+    "7d",
+    "30d",
+    "all"
+  ],
+  "PortfolioSide": [
+    "long",
+    "short"
+  ],
+  "PortfolioSource": [
+    "simulated"
+  ],
   "Reaction": [
     "like",
     "love",
@@ -219,7 +281,7 @@ export const API_ENUMS = {
     "failed"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "Reaction" | "RoomVisibility" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "RoomVisibility" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
 };
 
 /** Limits the API enforces, for clients to respect before sending. */
@@ -241,6 +303,10 @@ export const API_LIMITS = {
   "default_candles": 300,
   "password_max_chars": 128,
   "password_min_chars": 8,
+  "portfolio_assets": 32,
+  "portfolio_observations": 366,
+  "portfolio_search_chars": 100,
+  "portfolio_trades": 256,
   "room_message_body_bytes": 8192,
   "room_message_chars": 1000,
   "room_name_max_chars": 40,
@@ -307,6 +373,13 @@ export const API_ERRORS = {
     "error": {
       "code": "unavailable",
       "message": "Pictures are unavailable right now. Try again later."
+    },
+    "status": 503
+  },
+  "portfolio_unavailable": {
+    "error": {
+      "code": "unavailable",
+      "message": "Portfolio is unavailable right now. Try again later."
     },
     "status": 503
   },

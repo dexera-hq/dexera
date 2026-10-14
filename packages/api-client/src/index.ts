@@ -33,6 +33,8 @@ import type {
   NotificationList,
   NotificationUpdate,
   PasswordSessionRequest,
+  PortfolioEvent,
+  PortfolioSnapshot,
   Reaction,
   RegistrationRequest,
   RoomDirectory,
@@ -80,6 +82,8 @@ import {
   validateNotificationList,
   validateNotificationUpdate,
   validatePasswordSessionRequest,
+  validatePortfolioEvent,
+  validatePortfolioSnapshot,
   validateRegistrationRequest,
   validateRoomDirectory,
   validateRoomEvent,
@@ -161,6 +165,8 @@ export const isEmailCodeAccepted: Guard<EmailCodeAccepted> = validateEmailCodeAc
 export const isErrorResponse: Guard<ErrorResponse> = validateErrorResponse;
 export const isInstrumentId: Guard<InstrumentId> = validateInstrumentId;
 export const isAssistantRequest: Guard<AssistantRequest> = validateAssistantRequest;
+export const isPortfolioSnapshot: Guard<PortfolioSnapshot> = validatePortfolioSnapshot;
+export const isPortfolioEvent: Guard<PortfolioEvent> = validatePortfolioEvent;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
 export const isAssistantEvent: Guard<AssistantEvent> = validateAssistantEvent;
 export const isInstrumentList: Guard<InstrumentList> = validateInstrumentList;
@@ -1092,4 +1098,40 @@ function parseEvent<T>(text: string, guard: Guard<T>): T {
     throw new ApiUnavailableError("The API sent an event that is not JSON.", { cause: error });
   }
   return parse(guard, value, "event");
+}
+
+export type PortfolioQuery = QueryOf<"portfolio_snapshot">;
+
+/** A complete, calculated snapshot for the authenticated account. */
+export async function getPortfolio(
+  transport: ApiTransport,
+  token: SessionToken,
+  query: PortfolioQuery,
+  options: RequestOptions = {},
+): Promise<ApiResult<PortfolioSnapshot>> {
+  const response = await send(transport, "GET", "/v1/portfolio", {
+    ...options,
+    headers: bearer(token),
+    query,
+  });
+  return result(
+    response,
+    200 satisfies Status<"portfolio_snapshot">,
+    validatePortfolioSnapshot,
+    "portfolio snapshot",
+  );
+}
+
+/** Full portfolio snapshots; consume with readEventStream(body, isPortfolioEvent). */
+export function openPortfolioStream(
+  transport: ApiTransport,
+  token: SessionToken,
+  query: PortfolioQuery,
+  options: RequestOptions = {},
+): Promise<ApiResult<ReadableStream<Uint8Array>>> {
+  return openStream(transport, "GET", "/v1/portfolio/stream", {
+    ...options,
+    headers: bearer(token),
+    query,
+  });
 }
