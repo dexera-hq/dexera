@@ -227,6 +227,15 @@ const PROFILES: [Profile; 14] = [
     },
 ];
 
+/// The exact perpetual tick used by Portfolio, never the spot-preferred chat quote.
+pub(crate) fn perpetual_price(id: &InstrumentId, second: i64) -> Option<f64> {
+    let series = Series::find(id)?;
+    if series.profile.kind != InstrumentKind::Perpetual || second < LISTED_AT_SECONDS {
+        return None;
+    }
+    Some(series.round(series.price(second)))
+}
+
 /// A simulated price as people quote it in chat.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Quote {

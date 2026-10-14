@@ -5,7 +5,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 ## Product and decisions
 
 - [Product context and Notion sources](product/context.md)
-- [Portfolio demo and calculation conventions](product/portfolio-demo.md)
+- [Portfolio and calculation conventions](product/portfolio-demo.md)
 - [Foundation stack](decisions/0001-foundation.md)
 - [API contracts](decisions/0002-api-contracts.md)
 - [Cloudflare hosting](decisions/0003-cloudflare-hosting.md)
@@ -32,6 +32,8 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 - [Arc agent skill](../.claude/skills/arc/SKILL.md)
 
 ## Execution plans
+
+- [Completed: Rust portfolio provider](plans/completed/portfolio-rust.md)
 
 - [Completed: Portfolio chart presentation](plans/completed/portfolio-chart-presentation.md)
 

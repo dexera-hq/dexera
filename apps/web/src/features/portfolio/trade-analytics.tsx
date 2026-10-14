@@ -1,12 +1,12 @@
 "use client";
 
-import { exposure, type PortfolioView, tradeStats } from "./analytics";
+import { type PortfolioView } from "./analytics";
 import styles from "./analytics.module.css";
 import { pnlTone } from "./colors";
-import { dayLabel, money, percent, signedMoney } from "./model";
+import { fullDate, money, percent, signedMoney } from "./model";
 
 export function TradeStatistics({ view }: { view: PortfolioView }) {
-  const stats = tradeStats(view.closed);
+  const stats = view.stats;
   const items = [
     [
       "Profit factor",
@@ -72,12 +72,12 @@ export function TradeStatistics({ view }: { view: PortfolioView }) {
 }
 
 export function Exposure({ view }: { view: PortfolioView }) {
-  const value = exposure(view);
+  const value = view.exposure;
   return (
     <section className={styles.panel} aria-labelledby="exposure-heading">
       <div className={styles.header}>
         <h2 id="exposure-heading">Open exposure</h2>
-        <span className={styles.meta}>{dayLabel(view.current.date)}, 2026 · Notional USD</span>
+        <span className={styles.meta}>{fullDate(view.current.date)} · Notional USD</span>
       </div>
       <div className={styles.exposureLayout}>
         <div>

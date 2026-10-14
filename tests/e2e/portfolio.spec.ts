@@ -1,10 +1,6 @@
-import { readFileSync } from "node:fs";
-import { expect, fitsViewport, signUp, test } from "./fixtures";
+import { expect, fitsViewport, signUp } from "./fixtures";
 
-const fixture = JSON.parse(
-  readFileSync(new URL("../../apps/web/public/demo/portfolio-v1.json", import.meta.url), "utf8"),
-);
-const source = "**/demo/portfolio-v1.json";
+import { fixture, fulfillPortfolio, source, test } from "./portfolio-fixture";
 
 test("Performance shows a compact daily readout and only shows previous with Compare", async ({
   page,
@@ -395,7 +391,9 @@ test("Performance compares equal periods and explains unavailable history", asyn
 
   // Fewer than two full windows also disables comparison, even with a fixed period selected.
   await page.route(source, (route) =>
-    route.fulfill({ json: { ...fixture, points: fixture.points.slice(0, 10), trades: [] } }),
+    fulfillPortfolio(route, {
+      json: { ...fixture, points: fixture.points.slice(0, 10), trades: [] },
+    }),
   );
   await page.reload();
   await page.getByRole("button", { name: "7 days", exact: true }).click();
@@ -580,9 +578,9 @@ test("portfolio loading, unavailable source, malformed source and retry are usab
     attempts += 1;
     if (attempts === 1) {
       await gate;
-      await route.fulfill({ status: 503, body: "Unavailable" });
-    } else if (attempts === 2) await route.fulfill({ json: { version: 1 } });
-    else await route.fulfill({ json: fixture });
+      await fulfillPortfolio(route, { status: 503, body: "Unavailable" });
+    } else if (attempts === 2) await fulfillPortfolio(route, { json: { version: 1 } });
+    else await fulfillPortfolio(route, { json: fixture });
   });
   await page.goto("/dashboard/portfolio");
   await expect(page.getByRole("region", { name: "Loading portfolio" })).toBeVisible();
@@ -606,7 +604,7 @@ test("empty portfolio, no closed trades, no open positions and long notes remain
   await signUp(page.request, baseURL, "pempty");
   await page.setViewportSize({ width: 390, height: 844 });
   let body = { ...fixture, points: [], trades: [] };
-  await page.route(source, (route) => route.fulfill({ json: body }));
+  await page.route(source, (route) => fulfillPortfolio(route, { json: body }));
   await page.goto("/dashboard/portfolio");
   await expect(page.getByRole("heading", { name: "No portfolio records yet" })).toBeVisible();
   body = { ...fixture, trades: [] };

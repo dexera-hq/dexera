@@ -19,7 +19,7 @@ pnpm dev
 ```
 
 Open the URL printed by the runner; the dashboard is at `/dashboard`, opening on the trading terminal. Market data and
-the assistant come from the API's mock providers. The API runs in `wrangler dev` with a local D1 database;
+the assistant and Portfolio records come from the API's local-only mock providers. The API runs in `wrangler dev` with a local D1 database;
 the first start compiles it to WebAssembly. Service logs stream to the terminal, and sign-in
 codes appear there (and in the run's `api.log`) instead of being emailed. Ports derive from the checkout path, so each worktree can run
 independently. Override both when needed:

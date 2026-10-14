@@ -1,11 +1,7 @@
-import { readFileSync } from "node:fs";
 import type { Locator } from "@playwright/test";
-import { expect, fitsViewport, signUp, test } from "./fixtures";
+import { expect, fitsViewport, signUp } from "./fixtures";
 
-const fixture = JSON.parse(
-  readFileSync(new URL("../../apps/web/public/demo/portfolio-v1.json", import.meta.url), "utf8"),
-);
-const source = "**/demo/portfolio-v1.json";
+import { fixture, fulfillPortfolio, source, test } from "./portfolio-fixture";
 
 /** Arm in the browser before the click so a slow protocol round trip cannot miss the spring. */
 async function recordTransition(trigger: Locator, target: Locator, property: "path" | "left") {
@@ -58,7 +54,7 @@ test("asset hover emphasizes one chart and restores flat-trend dimming without s
       }
     }
   }
-  await page.route(source, (route) => route.fulfill({ json: data }));
+  await page.route(source, (route) => fulfillPortfolio(route, { json: data }));
   await signUp(page.request, baseURL, "phover");
   await page.goto("/dashboard/portfolio");
   const panel = page.getByRole("region", { name: "Realized P&L by asset", exact: true });
@@ -288,39 +284,39 @@ test("asset membership ranks closed trades, limits to eight and adapts to sparse
   isMobile,
 }, testInfo) => {
   let data = structuredClone(fixture);
-  for (const [i, point] of data.points.entries()) point.prices.VERYLONGCOIN = 10_000 + i * 100;
+  for (const [i, point] of data.points.entries()) point.prices.LONGCOIN12 = 10_000 + i * 100;
   const extra = {
     id: "DEMO-090",
-    asset: "VERYLONGCOIN",
+    asset: "LONGCOIN12",
     side: "short",
     quantityMicros: 20_000_000,
     entryDate: data.points[31].date,
-    entryPriceCents: data.points[31].prices.VERYLONGCOIN,
+    entryPriceCents: data.points[31].prices.LONGCOIN12,
     entryFeeCents: 1,
     exit: {
       date: data.points[59].date,
-      priceCents: data.points[59].prices.VERYLONGCOIN,
+      priceCents: data.points[59].prices.LONGCOIN12,
       feeCents: 1,
     },
     note: "",
   };
   data.trades.push(extra);
-  await page.route(source, (route) => route.fulfill({ json: data }));
+  await page.route(source, (route) => fulfillPortfolio(route, { json: data }));
   await signUp(page.request, baseURL, "pcap");
   await page.goto("/dashboard/portfolio");
   const panel = page.getByRole("region", { name: "Realized P&L by asset" });
   const cards = panel.getByRole("listitem");
   await expect(cards).toHaveCount(8);
-  await expect(cards.getByRole("heading", { name: "VERYLONGCOIN", exact: true })).toHaveCount(0);
+  await expect(cards.getByRole("heading", { name: "LONGCOIN12", exact: true })).toHaveCount(0);
   for (let index = 1; index < 5; index++)
     data.trades.push({ ...extra, id: `DEMO-${String(90 + index).padStart(3, "0")}` });
   await page.reload();
   await expect(cards).toHaveCount(8);
-  await expect(cards.getByRole("heading", { name: "VERYLONGCOIN", exact: true })).toBeVisible();
+  await expect(cards.getByRole("heading", { name: "LONGCOIN12", exact: true })).toBeVisible();
   await expect(cards.getByRole("heading", { name: "UNI", exact: true })).toHaveCount(0);
   await panel.getByRole("button", { name: "Name", exact: true }).click();
   const negative = cards.filter({
-    has: page.getByRole("heading", { name: "VERYLONGCOIN", exact: true }),
+    has: page.getByRole("heading", { name: "LONGCOIN12", exact: true }),
   });
   await expect(negative).toContainText("-$2,800.10");
   await expect(negative.getByText("N/A", { exact: true })).toBeVisible();

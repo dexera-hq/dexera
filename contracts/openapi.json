@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented.",
+    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Portfolio records, market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -2859,6 +2859,186 @@
           }
         ]
       }
+    },
+    "/v1/portfolio": {
+      "get": {
+        "tags": [
+          "portfolio"
+        ],
+        "operationId": "portfolio_snapshot",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PortfolioPeriod"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "side",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PortfolioSide"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PortfolioOutcome"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account's calculated portfolio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Portfolio is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/portfolio/stream": {
+      "get": {
+        "tags": [
+          "portfolio"
+        ],
+        "operationId": "portfolio_stream",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PortfolioPeriod"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "side",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PortfolioSide"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PortfolioOutcome"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session-bound snapshots every five seconds",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Portfolio is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -4312,6 +4492,768 @@
         },
         "additionalProperties": false
       },
+      "PortfolioAmount": {
+        "type": "string",
+        "description": "USD amount as a decimal string, two fractional digits. Calculated in integer cents.",
+        "maxLength": 24,
+        "pattern": "^-?(0|[1-9][0-9]{0,12})\\.[0-9]{2}$"
+      },
+      "PortfolioAssetExposure": {
+        "type": "object",
+        "required": [
+          "asset",
+          "notional",
+          "share_pct"
+        ],
+        "properties": {
+          "asset": {
+            "type": "string"
+          },
+          "notional": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "share_pct": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PortfolioAssetSeries": {
+        "type": "object",
+        "required": [
+          "asset",
+          "stats",
+          "values",
+          "flat"
+        ],
+        "properties": {
+          "asset": {
+            "type": "string"
+          },
+          "change_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "flat": {
+            "type": "boolean"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/PortfolioStatistics"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioAmount"
+            },
+            "maxItems": 366
+          }
+        }
+      },
+      "PortfolioChanges": {
+        "type": "object",
+        "properties": {
+          "drawdown": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Percentage points; the other fields are percentages."
+          },
+          "equity": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "realized": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "unrealized": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PortfolioContribution": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "value"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PortfolioContributionKind"
+          },
+          "trade_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "References a record in `trades`; absent for the two balance components."
+          },
+          "value": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          }
+        }
+      },
+      "PortfolioContributionKind": {
+        "type": "string",
+        "enum": [
+          "cash",
+          "open_pnl",
+          "closed_trade",
+          "released_pnl",
+          "changed_pnl",
+          "entry_fee",
+          "exit_fee",
+          "both_fees"
+        ]
+      },
+      "PortfolioCurrency": {
+        "type": "string",
+        "enum": [
+          "USD"
+        ]
+      },
+      "PortfolioEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "snapshot",
+              "type"
+            ],
+            "properties": {
+              "snapshot": {
+                "$ref": "#/components/schemas/PortfolioSnapshot"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "snapshot"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "heartbeat"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error",
+              "type"
+            ],
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "error"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "PortfolioExit": {
+        "type": "object",
+        "required": [
+          "at_ms",
+          "price",
+          "fee"
+        ],
+        "properties": {
+          "at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "fee": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "price": {
+            "$ref": "#/components/schemas/PortfolioPrice"
+          }
+        }
+      },
+      "PortfolioExposure": {
+        "type": "object",
+        "required": [
+          "long",
+          "short",
+          "gross",
+          "net",
+          "assets"
+        ],
+        "properties": {
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioAssetExposure"
+            },
+            "maxItems": 32
+          },
+          "gross": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "long": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "net": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "short": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          }
+        }
+      },
+      "PortfolioInsights": {
+        "type": "object",
+        "required": [
+          "change"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "fees_to_gains_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "unrealized_share_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PortfolioMovement": {
+        "type": "object",
+        "required": [
+          "kind",
+          "value",
+          "from",
+          "to",
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioContribution"
+            },
+            "maxItems": 256
+          },
+          "from": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PortfolioMovementKind"
+          },
+          "to": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "value": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          }
+        }
+      },
+      "PortfolioMovementKind": {
+        "type": "string",
+        "enum": [
+          "start",
+          "gains",
+          "unrealized",
+          "losses",
+          "fees",
+          "end"
+        ]
+      },
+      "PortfolioOutcome": {
+        "type": "string",
+        "enum": [
+          "all",
+          "wins",
+          "losses"
+        ]
+      },
+      "PortfolioPeriod": {
+        "type": "string",
+        "enum": [
+          "7d",
+          "30d",
+          "all"
+        ]
+      },
+      "PortfolioPoint": {
+        "type": "object",
+        "required": [
+          "at_ms",
+          "cash",
+          "equity",
+          "unrealized",
+          "realized",
+          "drawdown_pct"
+        ],
+        "properties": {
+          "at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "cash": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "drawdown_pct": {
+            "type": "number",
+            "format": "double"
+          },
+          "equity": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "realized": {
+            "$ref": "#/components/schemas/PortfolioAmount",
+            "description": "Net closed P&L since this curve's opening boundary; its first point is zero."
+          },
+          "unrealized": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          }
+        }
+      },
+      "PortfolioPosition": {
+        "type": "object",
+        "required": [
+          "trade",
+          "mark_price",
+          "unrealized",
+          "notional"
+        ],
+        "properties": {
+          "mark_price": {
+            "$ref": "#/components/schemas/PortfolioPrice"
+          },
+          "notional": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "trade": {
+            "$ref": "#/components/schemas/PortfolioTrade"
+          },
+          "unrealized": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          }
+        }
+      },
+      "PortfolioPrice": {
+        "type": "string",
+        "description": "Nonnegative USD price, eight fractional digits. USDC/USD is 1 only in the local mock.",
+        "maxLength": 24,
+        "pattern": "^(0|[1-9][0-9]{0,8})\\.[0-9]{8}$"
+      },
+      "PortfolioQuantity": {
+        "type": "string",
+        "description": "Nonnegative base-asset quantity, six fractional digits.",
+        "maxLength": 24,
+        "pattern": "^(0|[1-9][0-9]{0,6})\\.[0-9]{6}$"
+      },
+      "PortfolioSide": {
+        "type": "string",
+        "enum": [
+          "long",
+          "short"
+        ]
+      },
+      "PortfolioSnapshot": {
+        "type": "object",
+        "required": [
+          "source",
+          "currency",
+          "calculation_version",
+          "observed_at_ms",
+          "period",
+          "curve",
+          "changes",
+          "stats",
+          "trades",
+          "closed_ids",
+          "filtered_ids",
+          "filtered_net",
+          "positions",
+          "assets",
+          "visible_assets",
+          "exposure",
+          "movements",
+          "insights"
+        ],
+        "properties": {
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioAssetSeries"
+            },
+            "maxItems": 32
+          },
+          "available_from_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "calculation_version": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 1,
+            "minimum": 1
+          },
+          "changes": {
+            "$ref": "#/components/schemas/PortfolioChanges"
+          },
+          "closed_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Closed records in the selected period, unaffected by history filters.",
+            "maxItems": 256
+          },
+          "currency": {
+            "$ref": "#/components/schemas/PortfolioCurrency"
+          },
+          "current": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "curve": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioPoint"
+            },
+            "maxItems": 366
+          },
+          "exposure": {
+            "$ref": "#/components/schemas/PortfolioExposure"
+          },
+          "filtered_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 256
+          },
+          "filtered_net": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "insights": {
+            "$ref": "#/components/schemas/PortfolioInsights"
+          },
+          "max_drawdown_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "movements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioMovement"
+            },
+            "maxItems": 6
+          },
+          "observed_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PortfolioPeriod"
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioPosition"
+            },
+            "maxItems": 256
+          },
+          "previous": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PortfolioPoint"
+            },
+            "description": "Absent unless the preceding complete window is available. All-history has none.",
+            "maxItems": 366
+          },
+          "source": {
+            "$ref": "#/components/schemas/PortfolioSource"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/PortfolioStatistics"
+          },
+          "trades": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioTrade"
+            },
+            "maxItems": 256
+          },
+          "visible_assets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to eight assets, selected by closed-trade count with alphabetical ties.",
+            "maxItems": 8
+          }
+        }
+      },
+      "PortfolioSource": {
+        "type": "string",
+        "enum": [
+          "simulated"
+        ]
+      },
+      "PortfolioStatistics": {
+        "type": "object",
+        "required": [
+          "count",
+          "wins",
+          "losses",
+          "winning",
+          "losing",
+          "realized",
+          "gross_wins",
+          "gross_losses",
+          "fees"
+        ],
+        "properties": {
+          "average": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "average_loss": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "average_win": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "best": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "fees": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "gross_losses": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "gross_wins": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "holding_days": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "losing": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "losses": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "payoff": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "profit_factor": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "realized": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "win_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "winning": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "wins": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "worst": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PortfolioTrade": {
+        "type": "object",
+        "required": [
+          "id",
+          "asset",
+          "instrument",
+          "side",
+          "quantity",
+          "entry_at_ms",
+          "entry_price",
+          "entry_fee",
+          "note",
+          "gross_pnl",
+          "fees"
+        ],
+        "properties": {
+          "asset": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "entry_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "entry_fee": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "entry_price": {
+            "$ref": "#/components/schemas/PortfolioPrice"
+          },
+          "exit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioExit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fees": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "gross_pnl": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "net_pnl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/PortfolioQuantity"
+          },
+          "side": {
+            "$ref": "#/components/schemas/PortfolioSide"
+          }
+        }
+      },
       "Reaction": {
         "type": "string",
         "description": "A reaction someone adds under a message, shown as 👍 ❤️ 😂 😮 😢 🔥 🚀 👀.",
@@ -4852,6 +5794,10 @@
       "description": "Profile pictures"
     },
     {
+      "name": "portfolio",
+      "description": "Account portfolio, calculations and live snapshots"
+    },
+    {
       "name": "market",
       "description": "Instruments, candle history and live updates"
     },
@@ -4930,6 +5876,13 @@
         },
         "status": 503
       },
+      "portfolio_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Portfolio is unavailable right now. Try again later."
+        },
+        "status": 503
+      },
       "unauthenticated": {
         "error": {
           "code": "unauthenticated",
@@ -4991,6 +5944,10 @@
       "default_candles": 300,
       "password_max_chars": 128,
       "password_min_chars": 8,
+      "portfolio_assets": 32,
+      "portfolio_observations": 366,
+      "portfolio_search_chars": 100,
+      "portfolio_trades": 256,
       "room_message_body_bytes": 8192,
       "room_message_chars": 1000,
       "room_name_max_chars": 40,

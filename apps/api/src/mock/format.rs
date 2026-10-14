@@ -35,13 +35,6 @@ pub(crate) fn money(value: f64, signed: bool) -> String {
     format!("{sign}${}", price(value.abs(), 2))
 }
 
-pub(crate) fn capitalized(word: &str) -> String {
-    let mut chars = word.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -59,6 +52,5 @@ mod tests {
         assert_eq!(money(1_234.5, false), "$1,234.50");
         assert_eq!(money(12.0, true), "+$12.00");
         assert_eq!(money(-12.0, false), "-$12.00");
-        assert_eq!(capitalized("long"), "Long");
     }
 }

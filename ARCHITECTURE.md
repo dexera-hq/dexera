@@ -22,10 +22,10 @@ flowchart LR
 Both applications run on Cloudflare ([ADR 0003](docs/decisions/0003-cloudflare-hosting.md)).
 Next owns routing, rendering, browser interaction and the session cookie. Rust owns backend
 behavior: sign-in codes, accounts with usernames and password hashes, sessions, rate limits,
-email, profile pictures, market data, the assistant, chat rooms between people, alerts, which
+email, profile pictures, portfolio accounting, market data, the assistant, chat rooms between people, alerts, which
 the account's alert stream evaluates against market data, and notifications of alert triggers
 and chat mentions, which that stream delivers.
-Market data and the assistant come from provider adapters; the only adapters today are local
+Portfolio records, market data and the assistant come from provider adapters; the only adapters today are local
 mocks, enabled per provider and refused outside local development, as is the chat simulation
 that fills public rooms with simulated people
 ([ADR 0006](docs/decisions/0006-mock-providers.md)). Live updates, assistant replies and new chat
@@ -57,12 +57,14 @@ types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `mark
 the server-only helpers (API transport, session cookie, route wrappers, origin and body
 checks). Wire contracts generated from Rust live in `packages/api-client/`.
 
-Portfolio is currently a [demonstration](docs/product/portfolio-demo.md) over a public fictional
-fixture, with bounded client loading and UI-only projections. It introduces no API or storage.
-Real portfolio records and authoritative accounting must live in Rust when that domain is built.
+Portfolio uses authenticated Rust snapshots and SSE. `PortfolioData` supplies normalized
+executions, opening cash and marks; the domain calculates exact fixed-point accounting and
+analytics for both the page and Era. The current adapter is a local-only, deterministic
+60-day simulation with no portfolio storage ([conventions](docs/product/portfolio-demo.md)).
+A production provider is still required; without one the domain answers 503.
 
 The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `Mailer`,
-`Clock`, `Timer`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1, Resend,
+`Clock`, `Timer`, `PortfolioData`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1, Resend,
 Worker time and timers, and selects provider adapters (`mock`) from configuration. Credentials,
 ids and times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed
 once at the edge; their schemas in the contract come from the same constants that enforce
@@ -94,7 +96,8 @@ code or password sign in, sessions and profile pictures), and people can chat in
 public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alerts on market
 values ([plan](docs/plans/active/alerts.md)). Market data (instruments,
 candles, live updates with provenance) and Intelligence (cited answers that refuse signals)
-have their first routes, served by mock providers. The rest of the map guides later
+have their first routes, served by mock providers. Portfolio has provider-independent accounting
+and account-owned snapshots backed by its local mock. The rest of the map guides later
 implementation; it does not create empty services or frozen domain APIs. Untrusted
 strategy execution will require a separately reviewed isolation boundary.
 

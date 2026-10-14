@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import { expect, fitsViewport, signUp, test } from "./fixtures";
+import { expect, fitsViewport, signUp } from "./fixtures";
+import { test } from "./portfolio-fixture";
 
 async function expectScrollEnd(page: Page) {
   await expect

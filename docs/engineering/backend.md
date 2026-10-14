@@ -1,12 +1,12 @@
 # Backend and contracts
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-10-14
 
 `apps/api` is a Rust crate compiled to WebAssembly and deployed as the private `dexera-api`
 Cloudflare Worker ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). One axum router serves
 both the Worker entry (`src/worker_entry.rs`, wasm only) and native tests. Storage
 (`AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `PictureStore`), email (`Mailer`), time (`Clock`, `Timer`) and
-providers (`MarketData`, `Assistant`) are traits: D1, R2, Resend, `Date.now()`, `setTimeout`
+providers (`MarketData`, `PortfolioData`, `Assistant`) are traits: D1, R2, Resend, `Date.now()`, `setTimeout`
 and the configured providers in the Worker; memory, a recording mailer, a fixed clock that
 sleeping advances and the mock providers in tests.
 
@@ -36,6 +36,8 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/market/instruments`                                                | The instrument catalog and its data source; requires a session             |
 | `GET /v1/market/candles`                                                    | Candle history, oldest first; `before_ms` pages back; session              |
 | `GET /v1/market/stream`                                                     | SSE: forming candle, closed candle and ticker each second; session         |
+| `GET /v1/portfolio`                                                         | Calculated snapshot for the session owner, with period and history filters |
+| `GET /v1/portfolio/stream`                                                  | SSE: immediate snapshot, then every five seconds; session, 10-minute bound |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning and tool calls, citations, text deltas, done; session       |
 | `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture       |
 | `GET /v1/avatars/{avatar}`                                                  | A picture's image from R2, cached for good; `nosniff`, sandboxed           |
@@ -69,18 +71,19 @@ The API trusts `x-dexera-client` (the visitor IP) because only the web Worker ca
 
 ## Configuration
 
-| Name                 | Kind   | Notes                                                               |
-| -------------------- | ------ | ------------------------------------------------------------------- |
-| `DB`                 | D1     | Database `dexera`; migrations in `apps/api/migrations`              |
-| `PICTURES`           | R2     | Bucket `dexera-pictures`; without it picture routes answer 503      |
-| `AUTH_SECRET`        | Secret | At least 32 bytes; keys code, client, login and room digests        |
-| `EMAIL_DELIVERY`     | Var    | `resend` in production; `log` only with `DEXERA_ENVIRONMENT=local`  |
-| `RESEND_API_KEY`     | Secret | Required for `resend`                                               |
-| `EMAIL_FROM`         | Var    | `Dexera <auth@send.usedexera.com>`                                  |
-| `DEXERA_ENVIRONMENT` | Var    | `production` or `local`                                             |
-| `MARKET_DATA`        | Var    | `mock` (local only) or unset; unset makes market routes answer 503  |
-| `ASSISTANT`          | Var    | `mock` (local only, needs `MARKET_DATA`) or unset                   |
-| `CHAT_SIMULATION`    | Var    | `mock` (local only) or unset; simulated people chat in public rooms |
+| Name                 | Kind   | Notes                                                                |
+| -------------------- | ------ | -------------------------------------------------------------------- |
+| `DB`                 | D1     | Database `dexera`; migrations in `apps/api/migrations`               |
+| `PICTURES`           | R2     | Bucket `dexera-pictures`; without it picture routes answer 503       |
+| `AUTH_SECRET`        | Secret | At least 32 bytes; keys code, client, login and room digests         |
+| `EMAIL_DELIVERY`     | Var    | `resend` in production; `log` only with `DEXERA_ENVIRONMENT=local`   |
+| `RESEND_API_KEY`     | Secret | Required for `resend`                                                |
+| `EMAIL_FROM`         | Var    | `Dexera <auth@send.usedexera.com>`                                   |
+| `DEXERA_ENVIRONMENT` | Var    | `production` or `local`                                              |
+| `MARKET_DATA`        | Var    | `mock` (local only) or unset; unset makes market routes answer 503   |
+| `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset answers 503 |
+| `ASSISTANT`          | Var    | `mock` (local only, needs `MARKET_DATA`) or unset                    |
+| `CHAT_SIMULATION`    | Var    | `mock` (local only) or unset; simulated people chat in public rooms  |
 
 Missing or invalid configuration does not crash the Worker: liveness still answers, while auth
 routes and readiness return 503 and the log names the missing setting, never its value.
@@ -97,7 +100,7 @@ so development and smoke tests can sign in without email.
 
 ## Providers and mocks
 
-Market data and the assistant depend on provider ports so a vendor can be added as an adapter
+Portfolio records, market data and the assistant depend on provider ports so a vendor can be added as an adapter
 without touching routes or the frontend ([ADR 0006](../decisions/0006-mock-providers.md)).
 `src/mock` holds the local adapters. They are deterministic functions of a seed and the time:
 
@@ -110,15 +113,32 @@ without touching routes or the frontend ([ADR 0006](../decisions/0006-mock-provi
   market data and simulated headlines it used, and streams like a model with tools: its plan
   as reasoning, one tool call per piece of evidence with realistic pauses, a short analysis,
   then the cited text in paced deltas. Questions may attach account data by kind
-  (`latest_trade`, `open_positions`, `open_orders`, `portfolio`, each at most once). There is
-  no account service yet, so `mock::account` simulates it from the session's account, the
-  instrument and the hour, priced around the last hourly close: an `account_data` tool call
-  reads each, and the reply cites it (`account` evidence) after the market sources. That close
-  is read alongside the other market evidence; when it is unavailable the account reads fail
-  and the reply says it used market evidence only, rather than pricing the account at the live
-  tick. Kinds are read for the authenticated account only; a request cannot name another
-  account. The contract states the limits (`uniqueItems`, `maxItems`), and a test holds them to
-  the Rust constants and `AssistantAttachment::ALL` to the enum.
+  (`latest_trade`, `open_positions`, `open_orders`, `portfolio`, each at most once). Portfolio,
+  positions and latest trade read one `PortfolioServices` snapshot for the authenticated account
+  and retain its valuation timestamp in their citations. Failed reads are explicit and have no
+  fabricated fallback. Only open orders still use the separate hourly `mock::account` simulation.
+  Kinds are read for the session owner only; a request cannot name another account.
+- `mock::portfolio`: reconstructs six-hour executions and deterministic 6–48-hour holdings from
+  the account seed, with exact terminal perpetual entry/exit/mark prices. Sixty days of daily
+  observations end at the current five-second valuation slot. Older results and fees are carried
+  in opening cash. Cold reconstruction is capped at 65,536 six-hour slots from 2024-01-01;
+  a bounded optional prefix cache changes no results. There is no background task or D1 write.
+  The port supplies normalized records; `portfolio::calculate` owns statistics, comparisons,
+  exposure, asset series and waterfall accounting independently of the mock.
+
+`GET /v1/portfolio` and `/v1/portfolio/stream` accept `period=7d|30d|all`, `search`,
+`side=long|short` and `outcome=all|wins|losses`. Defaults are 30 days and no filters. Filters
+only affect `filtered_ids` and `filtered_net`. All history means the provider's available
+history, not the account's lifetime. Snapshot collections are capped at 366 points, 256 trades,
+32 assets, eight visible assets and six waterfall movements. Every response has provenance,
+UTC valuation time and calculation version. Amounts (2 decimals), prices (8) and quantities (6)
+are decimal strings; checked integer arithmetic rejects overflow or invalid normalized records.
+The local mock assumes USDC/USD = 1. See [accounting conventions](../product/portfolio-demo.md).
+
+Portfolio streams send an immediate full snapshot and one per five-second slot, use the shared
+10-minute polling limit, check sessions every 15 seconds and use its quiet heartbeat/error
+mechanism. An initial provider failure is 503; a later failure emits a terminal error. Session
+revocation/expiry closes the stream, and reconnect is 401. No owner parameter is accepted.
 
 Every market response names its `source` (`simulated` for the mock). Streams are bounded: a
 market stream ends after 600 updates and a reply after 4,000 events, and clients reconnect.

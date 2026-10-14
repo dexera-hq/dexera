@@ -164,16 +164,16 @@ async fn attached_account_data_is_read_and_cited_after_the_market() {
         assert!(text.contains(&format!("[{id}]")), "{text}");
     }
     assert!(text.contains("From what you attached:"), "{text}");
-    assert!(text.contains("Your portfolio is worth $"), "{text}");
-    // The same account sees the same holdings and trade (only comparisons with the live price
-    // move); another account sees its own.
+    assert!(text.contains("Your portfolio equity is $"), "{text}");
+    // Historical executions stay immutable while portfolio marks move. Another account
+    // has its own latest execution.
     let holdings = |text: &str| -> Vec<String> {
         text.lines()
-            .filter(|line| line.starts_with("- Your"))
+            .filter(|line| line.starts_with("- Your latest trade"))
             .map(|line| line.split(';').next().unwrap().to_owned())
             .collect()
     };
-    assert_eq!(holdings(&text).len(), 2, "{text}");
+    assert_eq!(holdings(&text).len(), 1, "{text}");
     let (_, again, _) = reply(&app, &token, &body).await;
     assert_eq!(holdings(&again), holdings(&text));
     let other = app.sign_up("neighbour@example.com").await;

@@ -551,7 +551,7 @@ test("the assistant answers with cited evidence and declines signals", async ({
   // Three market sources and the attached portfolio, cited after them.
   await expect(page.getByRole("button", { name: "Checked 4 sources" })).toBeVisible();
   await expect(page.getByText("From what you attached:")).toBeVisible();
-  await expect(page.getByText(/Your portfolio is worth \$[\d,]+\.\d{2}/)).toBeVisible();
+  await expect(page.getByText(/Your portfolio equity is \$[\d,]+\.\d{2}/)).toBeVisible();
   // A finished reply winks, then comes to rest.
   await expect(avatar).toHaveAttribute("data-state", "idle", {
     timeout: 10_000,

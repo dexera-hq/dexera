@@ -1,10 +1,6 @@
-import { readFileSync } from "node:fs";
-import { expect, fitsViewport, signUp, test } from "./fixtures";
+import { expect, fitsViewport, signUp } from "./fixtures";
 
-const fixture = JSON.parse(
-  readFileSync(new URL("../../apps/web/public/demo/portfolio-v1.json", import.meta.url), "utf8"),
-);
-const source = "**/demo/portfolio-v1.json";
+import { fixture, fulfillPortfolio, source, test } from "./portfolio-fixture";
 
 test("Equity waterfall fills the desktop details height and keeps neutral endpoints gray", async ({
   page,
@@ -513,13 +509,17 @@ test("Equity waterfall animates period changes and fits responsive layouts", asy
   // Starting equity has the same normalized height in both cropped domains. Gains change
   // height with the period, so their samples verify the morph rather than chart resizing.
   const bar = (await chart.locator('rect[data-movement="gains"]').elementHandle())!;
-  // Start sampling with the click, before a slow runner can miss the transition.
+  // Start on the data update: the period request may take several frames before Rust answers.
+  const gainControl = (await gains.elementHandle())!;
   const recording = await period.evaluateHandle(
-    (button, bar) => ({
+    (button, { bar, gainControl }) => ({
       samples: new Promise<number[]>((resolve) => {
+        const initial = gainControl.getAttribute("aria-label");
         button.addEventListener(
           "click",
           async () => {
+            while (gainControl.getAttribute("aria-label") === initial)
+              await new Promise(requestAnimationFrame);
             const heights: number[] = [];
             for (let frame = 0; frame < 50; frame++) {
               await new Promise(requestAnimationFrame);
@@ -531,12 +531,13 @@ test("Equity waterfall animates period changes and fits responsive layouts", asy
         );
       }),
     }),
-    bar,
+    { bar, gainControl },
   );
   await period.click();
   const samples = await recording.evaluate((recording) => recording.samples);
   await recording.dispose();
   await bar.dispose();
+  await gainControl.dispose();
   if (!isMobile)
     expect(new Set(samples.map((height) => height.toFixed(2))).size).toBeGreaterThan(2);
   else expect(Math.max(...samples.slice(4)) - Math.min(...samples.slice(4))).toBeLessThan(0.01);
@@ -646,7 +647,9 @@ test("Equity waterfall contains zero and negative bridges without inventing cont
     entryFeeCents: 100,
     exit: { date: "2026-10-10", priceCents: 90000, feeCents: 100 },
   };
-  await page.route(source, (route) => route.fulfill({ json: { ...fixture, trades: [] } }));
+  await page.route(source, (route) =>
+    fulfillPortfolio(route, { json: { ...fixture, trades: [] } }),
+  );
   await page.goto("/dashboard/portfolio");
   const panel = page.getByRole("region", { name: "Equity change", exact: true });
   const movements = panel.getByRole("radiogroup", { name: "Equity movements" });
@@ -669,7 +672,7 @@ test("Equity waterfall contains zero and negative bridges without inventing cont
   ).toHaveCount(1);
   await page.unroute(source);
   await page.route(source, (route) =>
-    route.fulfill({
+    fulfillPortfolio(route, {
       json: {
         ...fixture,
         trades: [loss],
@@ -721,7 +724,7 @@ test("Equity waterfall contains zero and negative bridges without inventing cont
   // Nonpositive equity needs liquidation rules outside this demo: reject the source, do not draw it.
   await page.unroute(source);
   await page.route(source, (route) =>
-    route.fulfill({
+    fulfillPortfolio(route, {
       json: {
         ...fixture,
         initialBalanceCents: 10000,

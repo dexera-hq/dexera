@@ -63,3 +63,25 @@ is played lazily when it is read, claimed in a `chat_simulation` row so concurre
 write each line once; the table exists in production but stays empty there. Its people's
 pictures are fetched once from public avatar services into the local picture store, so the
 simulation needs network access for pictures (it falls back to initials) but not to run.
+
+## Amendment (2026-10-14): portfolio records and shared Era evidence
+
+`PortfolioData` supplies bounded normalized records, not ready-made statistics. A separate
+Rust calculation service derives all portfolio accounting and analytics, so a future real
+adapter reuses the same service. `PORTFOLIO_DATA=mock` requires local mode and mock market
+data; absent or failed providers return 503 without static data fallback.
+
+`mock::portfolio` is a deterministic account/time simulation with six-hour entries, 6–48-hour
+holdings and 60 days of returned history. Prices come from the same perpetual instrument and
+tick function as the terminal, with fictitious USDC/USD parity of 1. Historic executions stay
+immutable and rolled-out cash effects enter an opening checkpoint. There are no D1 writes or
+background tasks. Cold reconstruction is bounded to 65,536 slots since 2024-01-01; an optional
+32-account prefix cache only accelerates replay and may be lost without changing results.
+
+The authenticated snapshot and ten-minute SSE routes send versioned, calculated snapshots
+using decimal strings and UTC timestamps. Browser formatting and interaction remain local;
+financial calculations run in checked Rust fixed-point arithmetic. Era reads the same service
+for portfolio, open positions and latest trade and explicitly reports unavailable evidence.
+Open orders retain the existing separate hourly mock. The historical public JSON is removed;
+its archive only supports calculation and browser regression tests. No real-funds access or
+production mock activation is introduced.

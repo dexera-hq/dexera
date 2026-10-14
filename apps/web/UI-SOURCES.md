@@ -262,6 +262,8 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
   a year-qualified date range, a Hugeicons direction arrow and rolling percentage. The detail
   panel uses an inline marker/title/total header, count, rolling row amounts and proportional
   tracks. Five leading trades plus an expandable remainder keep the initial list compact;
+  long trade IDs ellipsize on a single detail line while preserving the Long/Short label,
+  full text and drawer access.
   absolute-magnitude shares handle mixed-sign changes. This adapts the public preview and
   supplied screenshot with existing free components, not licensed implementation source.
   A hover correction forwards the Motion measurement ref through each contribution row so
@@ -649,3 +651,10 @@ The waterfall stretches to the contributor panel's height on desktop and remains
 stacked. Its domain has 6% observed-range padding with a flat-data fallback; rounded ticks do
 not inflate the domain. Gray endpoint bars, markers, amounts and cash tracks use the same
 feature-local semantic token. Existing hover, pinned selection and contribution interactions remain.
+
+### Portfolio Rust data source (2026-10-14)
+
+The existing Arc components and visual controls are retained. Their values now come from
+atomic, generated Rust API snapshots; the browser retains geometry, formatting and interaction.
+No registry item was added. Loading/empty/error actions reuse the existing Alert, Skeleton,
+Empty state and Button; a compact status reports reconnects while retaining the last snapshot.

@@ -571,6 +571,38 @@ export interface paths {
         patch: operations["mark_notification"];
         trace?: never;
     };
+    "/v1/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["portfolio_snapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/portfolio/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["portfolio_stream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -990,6 +1022,185 @@ export interface components {
             /** @description The account's username or email address. */
             login: string;
             password: components["schemas"]["AccountPassword"];
+        };
+        /** @description USD amount as a decimal string, two fractional digits. Calculated in integer cents. */
+        PortfolioAmount: string;
+        PortfolioAssetExposure: {
+            asset: string;
+            notional: components["schemas"]["PortfolioAmount"];
+            /** Format: double */
+            share_pct: number;
+        };
+        PortfolioAssetSeries: {
+            asset: string;
+            /** Format: double */
+            change_pct?: number | null;
+            flat: boolean;
+            stats: components["schemas"]["PortfolioStatistics"];
+            values: components["schemas"]["PortfolioAmount"][];
+        };
+        PortfolioChanges: {
+            /**
+             * Format: double
+             * @description Percentage points; the other fields are percentages.
+             */
+            drawdown?: number | null;
+            /** Format: double */
+            equity?: number | null;
+            /** Format: double */
+            realized?: number | null;
+            /** Format: double */
+            unrealized?: number | null;
+        };
+        PortfolioContribution: {
+            id: string;
+            kind: components["schemas"]["PortfolioContributionKind"];
+            /** @description References a record in `trades`; absent for the two balance components. */
+            trade_id?: string | null;
+            value: components["schemas"]["PortfolioAmount"];
+        };
+        /** @enum {string} */
+        PortfolioContributionKind: "cash" | "open_pnl" | "closed_trade" | "released_pnl" | "changed_pnl" | "entry_fee" | "exit_fee" | "both_fees";
+        /** @enum {string} */
+        PortfolioCurrency: "USD";
+        PortfolioEvent: {
+            snapshot: components["schemas"]["PortfolioSnapshot"];
+            /** @enum {string} */
+            type: "snapshot";
+        } | {
+            /** @enum {string} */
+            type: "heartbeat";
+        } | {
+            error: components["schemas"]["ErrorBody"];
+            /** @enum {string} */
+            type: "error";
+        };
+        PortfolioExit: {
+            at_ms: components["schemas"]["Timestamp"];
+            fee: components["schemas"]["PortfolioAmount"];
+            price: components["schemas"]["PortfolioPrice"];
+        };
+        PortfolioExposure: {
+            assets: components["schemas"]["PortfolioAssetExposure"][];
+            gross: components["schemas"]["PortfolioAmount"];
+            long: components["schemas"]["PortfolioAmount"];
+            net: components["schemas"]["PortfolioAmount"];
+            short: components["schemas"]["PortfolioAmount"];
+        };
+        PortfolioInsights: {
+            change: components["schemas"]["PortfolioAmount"];
+            /** Format: double */
+            fees_to_gains_pct?: number | null;
+            /** Format: double */
+            unrealized_share_pct?: number | null;
+        };
+        PortfolioMovement: {
+            entries: components["schemas"]["PortfolioContribution"][];
+            from: components["schemas"]["PortfolioAmount"];
+            kind: components["schemas"]["PortfolioMovementKind"];
+            to: components["schemas"]["PortfolioAmount"];
+            value: components["schemas"]["PortfolioAmount"];
+        };
+        /** @enum {string} */
+        PortfolioMovementKind: "start" | "gains" | "unrealized" | "losses" | "fees" | "end";
+        /** @enum {string} */
+        PortfolioOutcome: "all" | "wins" | "losses";
+        /** @enum {string} */
+        PortfolioPeriod: "7d" | "30d" | "all";
+        PortfolioPoint: {
+            at_ms: components["schemas"]["Timestamp"];
+            cash: components["schemas"]["PortfolioAmount"];
+            /** Format: double */
+            drawdown_pct: number;
+            equity: components["schemas"]["PortfolioAmount"];
+            /** @description Net closed P&L since this curve's opening boundary; its first point is zero. */
+            realized: components["schemas"]["PortfolioAmount"];
+            unrealized: components["schemas"]["PortfolioAmount"];
+        };
+        PortfolioPosition: {
+            mark_price: components["schemas"]["PortfolioPrice"];
+            notional: components["schemas"]["PortfolioAmount"];
+            trade: components["schemas"]["PortfolioTrade"];
+            unrealized: components["schemas"]["PortfolioAmount"];
+        };
+        /** @description Nonnegative USD price, eight fractional digits. USDC/USD is 1 only in the local mock. */
+        PortfolioPrice: string;
+        /** @description Nonnegative base-asset quantity, six fractional digits. */
+        PortfolioQuantity: string;
+        /** @enum {string} */
+        PortfolioSide: "long" | "short";
+        PortfolioSnapshot: {
+            assets: components["schemas"]["PortfolioAssetSeries"][];
+            available_from_ms?: components["schemas"]["Timestamp"] | null;
+            /** Format: int32 */
+            calculation_version: number;
+            changes: components["schemas"]["PortfolioChanges"];
+            /** @description Closed records in the selected period, unaffected by history filters. */
+            closed_ids: string[];
+            currency: components["schemas"]["PortfolioCurrency"];
+            current?: components["schemas"]["PortfolioPoint"] | null;
+            curve: components["schemas"]["PortfolioPoint"][];
+            exposure: components["schemas"]["PortfolioExposure"];
+            filtered_ids: string[];
+            filtered_net: components["schemas"]["PortfolioAmount"];
+            insights: components["schemas"]["PortfolioInsights"];
+            /** Format: double */
+            max_drawdown_pct?: number | null;
+            movements: components["schemas"]["PortfolioMovement"][];
+            observed_at_ms: components["schemas"]["Timestamp"];
+            period: components["schemas"]["PortfolioPeriod"];
+            positions: components["schemas"]["PortfolioPosition"][];
+            /** @description Absent unless the preceding complete window is available. All-history has none. */
+            previous?: components["schemas"]["PortfolioPoint"][] | null;
+            source: components["schemas"]["PortfolioSource"];
+            stats: components["schemas"]["PortfolioStatistics"];
+            trades: components["schemas"]["PortfolioTrade"][];
+            /** @description Up to eight assets, selected by closed-trade count with alphabetical ties. */
+            visible_assets: string[];
+        };
+        /** @enum {string} */
+        PortfolioSource: "simulated";
+        PortfolioStatistics: {
+            average?: components["schemas"]["PortfolioAmount"] | null;
+            average_loss?: components["schemas"]["PortfolioAmount"] | null;
+            average_win?: components["schemas"]["PortfolioAmount"] | null;
+            best?: components["schemas"]["PortfolioAmount"] | null;
+            /** Format: int32 */
+            count: number;
+            fees: components["schemas"]["PortfolioAmount"];
+            gross_losses: components["schemas"]["PortfolioAmount"];
+            gross_wins: components["schemas"]["PortfolioAmount"];
+            /** Format: double */
+            holding_days?: number | null;
+            losing: components["schemas"]["PortfolioAmount"];
+            /** Format: int32 */
+            losses: number;
+            /** Format: double */
+            payoff?: number | null;
+            /** Format: double */
+            profit_factor?: number | null;
+            realized: components["schemas"]["PortfolioAmount"];
+            /** Format: double */
+            win_rate?: number | null;
+            winning: components["schemas"]["PortfolioAmount"];
+            /** Format: int32 */
+            wins: number;
+            worst?: components["schemas"]["PortfolioAmount"] | null;
+        };
+        PortfolioTrade: {
+            asset: string;
+            entry_at_ms: components["schemas"]["Timestamp"];
+            entry_fee: components["schemas"]["PortfolioAmount"];
+            entry_price: components["schemas"]["PortfolioPrice"];
+            exit?: components["schemas"]["PortfolioExit"] | null;
+            fees: components["schemas"]["PortfolioAmount"];
+            gross_pnl: components["schemas"]["PortfolioAmount"];
+            id: string;
+            instrument: components["schemas"]["InstrumentId"];
+            net_pnl?: components["schemas"]["PortfolioAmount"] | null;
+            note: string;
+            quantity: components["schemas"]["PortfolioQuantity"];
+            side: components["schemas"]["PortfolioSide"];
         };
         /**
          * @description A reaction someone adds under a message, shown as 👍 ❤️ 😂 😮 😢 🔥 🚀 👀.
@@ -3354,6 +3565,110 @@ export interface operations {
                 };
             };
             /** @description Notifications are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portfolio_snapshot: {
+        parameters: {
+            query?: {
+                period?: components["schemas"]["PortfolioPeriod"];
+                search?: string;
+                side?: components["schemas"]["PortfolioSide"];
+                outcome?: components["schemas"]["PortfolioOutcome"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's calculated portfolio */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioSnapshot"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Portfolio is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portfolio_stream: {
+        parameters: {
+            query?: {
+                period?: components["schemas"]["PortfolioPeriod"];
+                search?: string;
+                side?: components["schemas"]["PortfolioSide"];
+                outcome?: components["schemas"]["PortfolioOutcome"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session-bound snapshots every five seconds */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["PortfolioEvent"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Portfolio is unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

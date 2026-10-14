@@ -6,7 +6,8 @@
     "CHAT_SIMULATION": "mock",
     "DEXERA_ENVIRONMENT": "local",
     "EMAIL_DELIVERY": "log",
-    "MARKET_DATA": "mock"
+    "MARKET_DATA": "mock",
+    "PORTFOLIO_DATA": "mock"
   },
   "pictures_binding": "PICTURES",
   "resend_api_key_prefix": "re_",
@@ -19,6 +20,7 @@
     "EMAIL_DELIVERY",
     "EMAIL_FROM",
     "MARKET_DATA",
+    "PORTFOLIO_DATA",
     "ASSISTANT",
     "CHAT_SIMULATION"
   ]

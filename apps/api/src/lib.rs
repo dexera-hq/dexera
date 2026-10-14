@@ -15,6 +15,7 @@ pub mod mail;
 pub mod market;
 pub mod mock;
 pub mod notifications;
+pub mod portfolio;
 mod schema;
 pub mod sse;
 pub mod store;
@@ -64,6 +65,7 @@ pub struct AppState {
     alerts: Option<Arc<AlertServices>>,
     notifications: Option<Arc<dyn NotificationStore>>,
     pictures: Option<Arc<dyn PictureStore>>,
+    portfolio: Option<Arc<portfolio::PortfolioServices>>,
 }
 
 impl AppState {
@@ -119,6 +121,21 @@ impl AppState {
     pub fn with_pictures(mut self, pictures: Arc<dyn PictureStore>) -> Self {
         self.pictures = Some(pictures);
         self
+    }
+
+    #[must_use]
+    pub fn with_portfolio(
+        mut self,
+        services: impl Into<Arc<portfolio::PortfolioServices>>,
+    ) -> Self {
+        self.portfolio = Some(services.into());
+        self
+    }
+
+    fn portfolio(&self) -> Result<&Arc<portfolio::PortfolioServices>, error::ApiError> {
+        self.portfolio
+            .as_ref()
+            .ok_or(error::ApiError::PortfolioUnavailable)
     }
 
     fn services(&self) -> Result<&Services, error::ApiError> {
@@ -206,6 +223,8 @@ api!(
     avatar::upload_avatar.layer(DefaultBodyLimit::max(avatar::AVATAR_BODY_LIMIT_BYTES)),
     avatar::delete_avatar,
     avatar::get_avatar,
+    portfolio::portfolio_snapshot,
+    portfolio::portfolio_stream,
     market::list_instruments,
     market::candles,
     market::stream,
@@ -250,13 +269,15 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Portfolio records, market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented."
     ),
+    components(schemas(portfolio::PortfolioOutcome)),
     modifiers(&SessionSecurity),
     tags(
         (name = "infrastructure", description = "Process health and readiness"),
         (name = "auth", description = "Sign up, sign in with an email code or a password, and server-side sessions"),
         (name = "account", description = "Profile pictures"),
+        (name = "portfolio", description = "Account portfolio, calculations and live snapshots"),
         (name = "market", description = "Instruments, candle history and live updates"),
         (name = "assistant", description = "Contextual answers that cite their evidence"),
         (name = "chat", description = "Public and private rooms where people chat"),
@@ -296,6 +317,10 @@ fn client_constants() -> Value {
             "assistant_body_bytes": assistant::BODY_LIMIT_BYTES,
             "assistant_messages": assistant::MAX_MESSAGES,
             "assistant_message_chars": assistant::MAX_MESSAGE_CHARS,
+            "portfolio_observations": portfolio::MAX_OBSERVATIONS,
+            "portfolio_trades": portfolio::MAX_TRADES,
+            "portfolio_assets": portfolio::MAX_ASSETS,
+            "portfolio_search_chars": portfolio::MAX_SEARCH_CHARS,
             "candles": market::MAX_CANDLES,
             "default_candles": market::DEFAULT_CANDLES,
             "room_message_chars": chat::MAX_MESSAGE_CHARS,
