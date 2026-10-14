@@ -48,8 +48,15 @@ test("signing out of the dashboard returns to sign in", async ({ page, baseURL }
       .getByRole("button", { name: /^Account menu/ })
       .click();
   }
+  const revoked = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/auth/session" &&
+      response.request().method() === "DELETE",
+  );
   await page.getByRole("menuitem", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/login$/);
+  expect((await revoked).status()).toBe(204);
+  // A revoked stream can also send us to sign in, with a safe return path.
+  await expect(page).toHaveURL((url) => url.pathname === "/login");
   await page.goto("/dashboard/terminal");
   await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fterminal/);
 });

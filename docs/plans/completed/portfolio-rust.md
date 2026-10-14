@@ -73,9 +73,38 @@ Local logs: `/tmp/dexera-portfolio-generation2.log`, `/tmp/dexera-portfolio-chec
 `.artifacts/e2e-2026-10-13T18-32-32.360Z-76384/` (full affected suite) and
 `.artifacts/e2e-2026-10-13T18-36-13.659Z-80218/` (corrected cases).
 
+## CI follow-up (2026-10-14)
+
+[CI run 38506797730](https://github.com/dexera-hq/dexera/actions/runs/38506797730)
+passed static checks, unit/integration tests and the production build, then reported 120
+passing browser cases, two failures and two existing skips. Its traces establish two causes:
+
+- The asset interaction scenario completed its assertions but exhausted the shared 30-second
+  test budget during its five-width layout sweep. Interaction, animated scale/order changes
+  and responsive/theme coverage now run as three independent scenarios, retaining every
+  assertion and the existing per-test timeout.
+- Sign-out returned 204, then the alerts stream returned 401 and navigated to `/login?next=…`.
+  The test incorrectly required a bare `/login`. It now explicitly checks the successful
+  session revocation, the login pathname, and the subsequent rejection of dashboard access.
+  Both existing sign-in navigation paths remain valid; application behavior is unchanged.
+
+Local validation: `pnpm --filter @dexera/web build`, scoped Biome checks and docs checks pass.
+The four affected scenarios passed twice on desktop and mobile (16 tests) with:
+
+```sh
+CI=true DEXERA_API_PORT=21214 DEXERA_WEB_PORT=21215 pnpm smoke tests/e2e/portfolio-assets.spec.ts tests/e2e/terminal.spec.ts --grep 'asset small multiples synchronize|asset scales and ordering|asset small multiples fit|signing out of the dashboard' --repeat-each=2 --workers=2
+```
+
+Logs: `/tmp/dexera-ci-147-web-build.log` and `/tmp/dexera-ci-147-smoke.log`.
+Browser artifacts: `.artifacts/e2e-2026-10-14T04-18-43.610Z-97130/`.
+The complete remote gate is tracked on [PR #147](https://github.com/dexera-hq/dexera/pull/147/checks);
+these targeted local results do not substitute for its final conclusion on the pushed commit.
+No workflow gate, retry policy or timeout was relaxed.
+
 ## Remaining boundaries
 
-- Validation is local; no remote CI, merge or deployment is claimed.
+- Initial implementation validation was local; the CI follow-up is recorded above. No merge
+  or deployment is claimed.
 - Production has no portfolio provider and deliberately answers 503. The mock cannot be
   enabled outside the local environment.
 - The simulation models linear perpetual P&L with a fictional USDC/USD parity of 1. Funding,

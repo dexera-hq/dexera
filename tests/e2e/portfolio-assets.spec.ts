@@ -101,11 +101,11 @@ test("asset hover emphasizes one chart and restores flat-trend dimming without s
   }
 });
 
-test("asset small multiples synchronize mouse, touch and keyboard with animated scales and ordering", async ({
+test("asset small multiples synchronize mouse, touch and keyboard", async ({
   page,
   baseURL,
   isMobile,
-}, testInfo) => {
+}) => {
   await signUp(page.request, baseURL, "passet");
   await page.goto("/dashboard/portfolio");
   const panel = page.getByRole("region", { name: "Realized P&L by asset", exact: true });
@@ -180,6 +180,20 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
   await slider.focus();
   await page.keyboard.press("Escape");
   await expect(slider).toHaveAttribute("aria-valuetext", end!);
+});
+
+test("asset scales and ordering animate while preserving the selected period", async ({
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  await signUp(page.request, baseURL, "pscale");
+  await page.goto("/dashboard/portfolio");
+  const panel = page.getByRole("region", { name: "Realized P&L by asset", exact: true });
+  const cards = panel.getByRole("listitem");
+  await expect(cards).toHaveCount(8);
+  const slider = panel.getByRole("slider", { name: "Asset performance date" });
+  const end = await slider.getAttribute("aria-valuetext");
   const assetPath = cards
     .filter({ has: page.getByRole("heading", { name: "SOL", exact: true }) })
     .locator('path[data-series="asset"]');
@@ -226,6 +240,17 @@ test("asset small multiples synchronize mouse, touch and keyboard with animated 
   await expect(slider).toHaveAttribute("aria-valuetext", end!);
   await panel.getByRole("button", { name: "P&L", exact: true }).click();
   await panel.getByRole("button", { name: "Independent", exact: true }).click();
+});
+
+test("asset small multiples fit responsive widths and both themes", async ({
+  page,
+  baseURL,
+  isMobile,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "playout");
+  await page.goto("/dashboard/portfolio");
+  const panel = page.getByRole("region", { name: "Realized P&L by asset", exact: true });
+  await expect(panel.getByRole("listitem")).toHaveCount(8);
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1100 });
     await expect.poll(() => fitsViewport(page)).toBe(true);

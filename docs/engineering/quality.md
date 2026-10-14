@@ -77,6 +77,13 @@ Local browser inspection at 320, 390, 768, 1024 and 1440px confirms single-line 
 ellipsis when needed, visible Long/Short labels and no page overflow. The complete trade ID
 remains in the accessible text and was verified in the trade drawer.
 
+The first remote Portfolio CI run exposed a combined asset scenario's time-budget exhaustion
+and a sign-out assertion that rejected the valid stream-driven login return path. The former
+is now three independent scenarios with the same assertions and timeouts; sign-out explicitly
+checks the 204 revocation and protected dashboard access. All four affected scenarios pass
+twice on desktop/mobile (16 local cases). The [CI follow-up](../plans/completed/portfolio-rust.md#ci-follow-up-2026-10-14)
+records the traces, commands and remote check link.
+
 ## Portfolio demonstration (2026-10-11)
 
 The [Portfolio demo](../product/portfolio-demo.md) has fourteen arithmetic/validation tests,
