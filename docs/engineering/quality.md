@@ -1,6 +1,6 @@
 # Quality status
 
-Owner: Dexera maintainers | Reviewed: 2026-10-14
+Owner: Dexera maintainers | Reviewed: 2026-10-16
 
 This document distinguishes current evidence from future product evidence. The commands and
 results for the Cloudflare, landing page and sign in work are recorded in
@@ -51,6 +51,41 @@ authentication regression tests passed. This is local UI evidence, not WebAuthn 
 Future tests should target financial arithmetic/state transitions, owner isolation, no duplicate
 orders, deterministic replay, no future-data leakage, sandboxing and failure recovery according
 to [the product sources](../product/context.md). Do not add passing placeholder tests for these.
+
+## Portfolio open exposure (2026-10-16)
+
+The [pair sunburst](../plans/completed/portfolio-exposure.md) adds checked Rust aggregation by
+instrument without changing existing totals or asset fields. Tests cover duplicate positions,
+one-sided exposure, a balanced hedge, zero-rounded notionals, empty positions, total
+reconciliation and independence from period/history filters. Generated contracts and the
+browser projection are verified together; geometry tests cover full circles, empty sides,
+tiny labels and interrupted transitions.
+
+`pnpm contracts:generate`, `pnpm check` (184 Rust, 94 web, 30 client and 28 harness tests) and
+`pnpm build` pass. The complete Portfolio browser run passes 65 tests with one existing
+mouse-only mobile skip. All eight new exposure cases also pass in a focused rerun after the
+final interaction/accessibility refinements. The real SSE regression keeps the selected
+pair through snapshot updates and history filters. Controlled scenarios verify reconnection
+with the last snapshot, pair disappearance, keyboard/touch, zero-side inspection, exact
+shares, stable SVG nodes, interrupted morphs and live changes to reduced-motion preferences.
+Screenshots cover both themes at 390, 768, 1024 and 1440px. Public Arc preview interaction and
+visual comparison, initial failures, corrections and artifact paths are recorded in the plan.
+This is local evidence over the existing simulation, not CI or deployment evidence.
+
+PR #151's [CI follow-up](../plans/completed/portfolio-exposure.md#ci-follow-up-pr-151) reproduces
+an Alerts response-ordering race: a late restart response could overwrite a newer triggered
+record already delivered by SSE. The provider now preserves newer update timestamps and
+trigger counts across individual/bulk responses and snapshots. Three unit tests and a
+controlled real-Worker browser scenario protect the behavior. `pnpm check`, `pnpm build` and
+all 15 applicable Alerts desktop/mobile cases pass locally, with one existing phone layout
+skip. Subsequent remote results are tracked in
+[PR #151's checks](https://github.com/dexera-hq/dexera/pull/151/checks).
+
+The next run passes both Alerts regressions and reveals a test-only reconnect race: automatic
+Portfolio recovery could remove Retry before its click. The test now enables recovery on the
+explicit retry's snapshot request. Its assertions and timeout remain intact. The complete
+browser stage took 15.3 minutes, leaving no room for bundles within the former 20-minute job
+budget; CI now allows 30 minutes for all stages. Local Cloudflare bundle checks pass.
 
 ## Portfolio Rust migration (2026-10-14)
 

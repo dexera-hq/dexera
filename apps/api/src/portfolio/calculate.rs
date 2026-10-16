@@ -1,7 +1,7 @@
 //! Provider-independent accounting. Cash checkpoints include events on the opening boundary;
 //! windows count events strictly after it. Open notional never contributes to equity.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use super::{
     MAX_ASSETS, MAX_OBSERVATIONS, MAX_SEARCH_CHARS, MAX_TRADES, PortfolioError,
@@ -312,6 +312,40 @@ fn exposure(
     let long = side(PortfolioSide::Long)?;
     let short = side(PortfolioSide::Short)?;
     let gross = long.checked_add(short)?;
+    let mut pairs = BTreeMap::new();
+    for position in positions {
+        let pair = pairs
+            .entry(position.trade.instrument.as_str())
+            .or_insert_with(|| PortfolioPairExposure {
+                instrument: position.trade.instrument.clone(),
+                long: Amount::ZERO,
+                short: Amount::ZERO,
+                gross: Amount::ZERO,
+                net: Amount::ZERO,
+                share_pct: 0.0,
+            });
+        let side = match position.trade.side {
+            PortfolioSide::Long => &mut pair.long,
+            PortfolioSide::Short => &mut pair.short,
+        };
+        *side = side.checked_add(position.notional)?;
+    }
+    let pairs = pairs
+        .into_values()
+        .map(|mut pair| {
+            pair.gross = pair.long.checked_add(pair.short)?;
+            pair.net = pair.long.checked_sub(pair.short)?;
+            pair.share_pct = if gross.units() == 0 {
+                0.0
+            } else {
+                pair.gross.units() as f64 / gross.units() as f64 * 100.0
+            };
+            Ok(pair)
+        })
+        .collect::<Result<Vec<_>, PortfolioError>>()?
+        .into_iter()
+        .filter(|pair| pair.gross.units() > 0)
+        .collect();
     let assets = assets
         .iter()
         .map(|asset| {
@@ -338,6 +372,7 @@ fn exposure(
         gross,
         net: long.checked_sub(short)?,
         assets,
+        pairs,
     })
 }
 

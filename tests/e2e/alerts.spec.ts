@@ -206,6 +206,55 @@ test("alerts are created, fire, and are restarted, edited, copied and deleted", 
   await expectEntry(page, "Notifications");
 });
 
+test("a late restart response preserves the newer triggered alert from the stream", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "alertrace");
+  const panel = await openAlerts(page);
+  await panel.getByRole("button", { name: "New alert" }).first().click();
+  const form = await fillAlert(page, "Greater than", "1", "Restart response race");
+  await form.getByRole("button", { name: "Create alert" }).click();
+  await expectEntry(page, "Notifications, 1");
+  await panel.getByRole("button", { name: "Triggered 1" }).click();
+
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let delivered!: () => void;
+  const responseDelivered = new Promise<void>((resolve) => {
+    delivered = resolve;
+  });
+  const requestFinished = page.waitForEvent("requestfinished", {
+    predicate: (request) => /\/api\/alerts\/[^/]+\/restart$/.test(request.url()),
+  });
+  await page.route("**/api/alerts/*/restart", async (route) => {
+    const response = await route.fetch();
+    await gate;
+    await route.fulfill({ response });
+    delivered();
+  });
+  try {
+    await panel.getByRole("button", { name: "Restart alert on BTC perpetual" }).click();
+    await expectEntry(page, "Notifications, 2");
+    await expect(panel.getByRole("button", { name: "Triggered 1" })).toBeVisible();
+  } finally {
+    release();
+  }
+  await responseDelivered;
+  await requestFinished;
+  // Let the browser consume the response and commit its resulting render before inspecting it.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  await expect(panel.getByRole("button", { name: "Edit alert on BTC perpetual" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Triggered 1" })).toBeVisible();
+});
+
 test("a view's menu restarts or deletes all of its alerts at once", async ({ page, baseURL }) => {
   test.setTimeout(90_000);
   await signUp(page.request, baseURL, "bulk");

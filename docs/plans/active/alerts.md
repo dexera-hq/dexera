@@ -85,6 +85,10 @@ and alerts that place orders. An alert never grants execution authority.
 - Web: `features/alerts` owns the provider (stream, toasts, chime, Streaming's mark), the
   panel, the notification center and the control center. `app/dashboard` composes them with the
   shell and the terminal, which take slots, so features never import each other.
+- The provider reconciles HTTP mutation responses and SSE records by update timestamp and
+  monotonic trigger count. A delayed restart response cannot undo a trigger already received
+  from the stream, including when updates share a millisecond. Full snapshots retain their
+  server-provided membership and order while preserving newer known records for matching ids.
 - Control center settings are a plain cookie, read on the server for the first render.
 
 ## Steps

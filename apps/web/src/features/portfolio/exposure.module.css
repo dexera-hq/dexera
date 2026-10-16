@@ -1,0 +1,308 @@
+.panel {
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  container-type: inline-size;
+}
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.header > span {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-5) 0 var(--space-4);
+}
+.summary dt {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.summary dd {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  margin-bottom: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.breadcrumb button {
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  color: var(--text-secondary);
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.breadcrumb button:hover:not(:disabled) {
+  color: var(--foreground);
+}
+.breadcrumb button:disabled {
+  cursor: default;
+}
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.crumb > :last-child {
+  color: var(--foreground);
+}
+.figure {
+  display: grid;
+  gap: var(--space-4);
+  align-items: center;
+}
+.chart {
+  position: relative;
+  width: min(100%, 340px);
+  aspect-ratio: 1;
+  justify-self: center;
+  border-radius: 50%;
+  touch-action: pan-y;
+}
+.svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.arcs > g {
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+.arcs > g > path:first-child {
+  stroke: var(--surface);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  cursor: pointer;
+}
+.arcs text {
+  fill: var(--foreground);
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 11px;
+  font-weight: 500;
+  pointer-events: none;
+  user-select: none;
+}
+.arcs > g > path:nth-child(2) {
+  pointer-events: none;
+}
+.emptyRing {
+  fill: none;
+  stroke: var(--surface-muted);
+  stroke-width: 94px;
+}
+.center {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 35%;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--foreground);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  font: inherit;
+  cursor: pointer;
+}
+.center:disabled {
+  color: var(--foreground);
+  cursor: default;
+  opacity: 1;
+}
+.centerLabel {
+  position: relative;
+  width: 100%;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.2;
+}
+.centerLabel > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.centerValue {
+  --counter-text-size: clamp(18px, 6cqi, 24px);
+  display: inline-flex;
+  justify-content: center;
+}
+.centerDetail {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.back {
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1;
+}
+.center:hover:not(:disabled) .back {
+  color: var(--foreground);
+}
+.empty {
+  max-width: 90px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.legend {
+  min-width: 0;
+}
+.legendRow {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto minmax(44px, auto);
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--foreground);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+.legendRow:hover,
+.legendRow[data-active="true"] {
+  background: var(--surface-muted);
+}
+.legendRow[data-dimmed="true"] {
+  opacity: 0.4;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--exposure-color);
+}
+.legendName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.legendValue,
+.legendShare {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.legendShare {
+  color: var(--text-muted);
+}
+.panel .hint {
+  margin: var(--space-3) var(--space-2) 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  color: var(--text-muted);
+}
+.tooltip {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: min(216px, calc(100% - 16px));
+  z-index: 2;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--foreground);
+  box-shadow: var(--shadow-floating);
+  pointer-events: none;
+  font-size: var(--text-xs);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.tipPath {
+  display: block;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tooltip strong {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+.tooltip dl {
+  display: flex;
+  gap: var(--space-4);
+  margin: var(--space-2) 0 0;
+}
+.tooltip dt {
+  color: var(--text-muted);
+}
+.tooltip dd {
+  margin: var(--space-1) 0 0;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.chart:focus-visible,
+.center:focus-visible,
+.breadcrumb button:focus-visible,
+.legendRow:focus-visible {
+  outline: var(--focus-outline-width, 2px) solid var(--focus-outline, var(--foreground));
+  outline-offset: 3px;
+}
+@container (min-width: 460px) {
+  .summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (min-width: 640px) {
+  .figure {
+    grid-template-columns: 340px minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+}
+@media (max-width: 760px) {
+  .panel {
+    padding: var(--space-4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arcs > g,
+  .legendRow {
+    transition: none;
+  }
+}

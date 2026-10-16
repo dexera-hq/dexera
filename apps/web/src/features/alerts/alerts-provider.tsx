@@ -40,6 +40,7 @@ import {
 } from "@/lib/ui-preferences";
 import { WEB_API } from "@/lib/web-api";
 import { failureMessage, isRefused, isSignedOut, webJson } from "@/lib/web-client";
+import { alertSnapshot, newestAlert } from "./alert-state";
 import {
   alertEvents,
   clearNotifications,
@@ -253,7 +254,7 @@ function AlertsRuntime({
             setConnection("live");
             setProblem(null);
             if (event.type === "alerts") {
-              setAlerts(event.alerts);
+              setAlerts((current) => alertSnapshot(current, event.alerts));
             } else if (event.type === "notification") {
               const notification = event.notification;
               cursor = Math.max(cursor ?? notification.id, notification.id);
@@ -291,7 +292,7 @@ function AlertsRuntime({
     setAlerts((current) => {
       const list = current ?? [];
       return list.some((item) => item.id === alert.id)
-        ? list.map((item) => (item.id === alert.id ? alert : item))
+        ? list.map((item) => (item.id === alert.id ? newestAlert(item, alert) : item))
         : [alert, ...list];
     });
     return alert;
@@ -312,7 +313,9 @@ function AlertsRuntime({
   const restartAll = useCallback(async (ids: AlertId[]) => {
     const { alerts: restarted } = await restartAlerts(ids);
     const byId = new Map(restarted.map((alert) => [alert.id, alert]));
-    setAlerts((current) => current?.map((item) => byId.get(item.id) ?? item) ?? current);
+    setAlerts(
+      (current) => current?.map((item) => newestAlert(item, byId.get(item.id) ?? item)) ?? current,
+    );
   }, []);
   const removeAll = useCallback(async (ids: AlertId[]) => {
     await deleteAlerts(ids);
