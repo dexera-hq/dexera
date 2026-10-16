@@ -82,7 +82,12 @@ test("an interrupted stream retains the snapshot and reconnects; a revoked sessi
   await expect(page.getByText("Reconnecting… Showing the last available snapshot.")).toBeVisible();
   await expect(page.getByRole("table", { name: "Closed trades" })).toBeVisible();
   const before = Number(await page.locator("main").getAttribute("data-portfolio-observed-at"));
-  unavailable = false;
+  // Keep automatic reconnects unavailable until the explicit Retry starts its snapshot request.
+  // Enabling recovery before the click lets an automatic retry remove the button first.
+  await page.route(endpoint, async (route) => {
+    unavailable = false;
+    await route.continue();
+  });
   await page.getByRole("button", { name: "Retry loading" }).click();
   await expect(page.getByText(/Reconnecting…/)).toHaveCount(0);
   await expect

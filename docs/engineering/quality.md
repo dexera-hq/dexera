@@ -81,6 +81,12 @@ all 15 applicable Alerts desktop/mobile cases pass locally, with one existing ph
 skip. Subsequent remote results are tracked in
 [PR #151's checks](https://github.com/dexera-hq/dexera/pull/151/checks).
 
+The next run passes both Alerts regressions and reveals a test-only reconnect race: automatic
+Portfolio recovery could remove Retry before its click. The test now enables recovery on the
+explicit retry's snapshot request. Its assertions and timeout remain intact. The complete
+browser stage took 15.3 minutes, leaving no room for bundles within the former 20-minute job
+budget; CI now allows 30 minutes for all stages. Local Cloudflare bundle checks pass.
+
 ## Portfolio Rust migration (2026-10-14)
 
 Accounting and simulation now have native Rust coverage, including the archived reference's

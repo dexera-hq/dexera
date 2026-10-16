@@ -121,3 +121,20 @@ both controlled response-ordering regressions pass. Subsequent remote results ar
 Initial failure evidence is retained under
 `.artifacts/ci-151-initial/`, controlled pre-fix failures under `.artifacts/ci-151-race-before/`,
 and the fixed Alerts run under `.artifacts/ci-151-alerts-fixed/`.
+
+The [next remote run](https://github.com/dexera-hq/dexera/actions/runs/38900880969) passed the
+original alert lifecycle and both controlled regressions. It exposed a separate test race in
+Portfolio's manual reconnect scenario: enabling the stream before clicking Retry allowed
+automatic recovery to remove the button while Playwright was waiting to click it. Recovery
+now becomes available when the explicit retry starts its snapshot request, preserving every
+snapshot/reconnect/session-revocation assertion and the existing test timeout.
+
+That run passed 135 browser cases with two existing skips and this single failure; browser
+verification took 15.3 minutes and the job finished in almost 20 minutes before it could run
+the Cloudflare bundle stage. The job-wide budget is now 30 minutes to fit complete verification
+and both bundle builds on hosted runners. Individual test deadlines, assertions and zero
+retries remain unchanged. Local `pnpm check:bundles` also passes.
+
+The corrected reconnect scenario passes three consecutive desktop and three phone runs with
+`CI=true pnpm smoke tests/e2e/portfolio-live.spec.ts --grep 'interrupted stream'
+--repeat-each=3 --workers=2`. Artifacts are in `.artifacts/ci-151-reconnect-fixed/`.
