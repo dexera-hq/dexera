@@ -104,6 +104,18 @@ Geist and Inter load from the `@fontsource-variable` packages, so builds fetch n
 
 ### Deliberate changes
 
+Closed trade stats added the free `donut-chart` on 2026-10-17 with
+`pnpm exec shadcn add @uiarc/donut-chart` from `apps/web` (registry response SHA-256:
+`7f5c311af1d74c30af6bac9336f82b35b075a11375106d431daa7a53b49b8d6a`).
+The feature uses the native 208px ring, 24px thickness, animated center and synchronized
+legend with `legendAction="select"`. Clicking pins a category without removing it from the
+denominator; `groupBelow={0}` prevents grouping. The existing `animated-counter` presents
+summary metrics separately. Deliberate changes to the free component: retain zero-valued
+categories in the native legend (including all-zero datasets), while their arcs stay empty;
+negative values remain excluded. Legend rows use 44px touch targets and the shared control
+radius token. The rest of the source is only formatted with Biome.
+No Pro code is used. Shared motion files were preserved by the installer.
+
 Portfolio added these free Arc items on 2026-10-11 using
 `pnpm exec shadcn add @uiarc/metric-card @uiarc/line-chart @uiarc/sortable-data-table` from
 `apps/web`. `animated-counter` is a registry dependency. Existing shared files were preserved.

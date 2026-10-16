@@ -121,6 +121,24 @@ records the traces, commands and remote check link.
 
 ## Portfolio demonstration (2026-10-11)
 
+The closed-trade presentation follow-up (2026-10-17) installs the free Arc donut and reuses
+animated counters. Local checks: `pnpm typecheck`, `pnpm format:check`,
+`pnpm check:architecture`, `pnpm check:docs`, `pnpm --filter @dexera/web build`, and
+`pnpm exec tsx --test apps/web/tests/portfolio*.test.ts` (10 passing tests).
+Playwright CLI review checks 390/768/1024/1440px, dark/neutral and light/blue themes,
+reduced motion, keyboard inspection, a touch-enabled phone context, period changes,
+large amounts, unavailable/retry, and Rust-calculated empty/wins-only/losses-only/flat-only
+fixtures. Every scenario retains the three legend counts and inspection cannot filter them.
+Initial review-script waits used a response listener after the click and a wrong retry label;
+both were corrected and rerun. A formatting sweep initially included temporary JSON fixtures;
+review artifacts were moved under ignored `.artifacts/closed-trade-stats` before the final sweep.
+A subsequent correction restores Arc's native ring size and synchronized legend in select
+mode, replacing the static custom legend. Repeated browser checks cover row-to-arc hover,
+pin/preview restoration, keyboard navigation, all three zero-count rows, empty arc geometry,
+period updates and responsive themes. Zero categories stay in the native legend without
+inventing nonzero values or changing totals.
+This is local UI evidence over simulated data, not remote CI, deployment or device validation.
+
 The [Portfolio demo](../product/portfolio-demo.md) has fourteen arithmetic/validation tests,
 including independent reconciliation of every daily observation, and seven browser scenarios
 on desktop and reduced-motion phones. They cover periods, composite filters, sorting, detail

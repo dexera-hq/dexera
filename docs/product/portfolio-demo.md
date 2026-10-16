@@ -65,6 +65,17 @@ restores Arc's native 1.125rem control radius, 44px overall height and neutral d
 within Portfolio's otherwise compact theme.
 Performance deliberately retains its value tabs at the owner's request.
 
+Closed trade stats pairs the free Arc Donut chart with rolling counters for win rate,
+profit factor, average trade, payoff and average wins/losses. The donut uses trade counts,
+with gains, losses and flat outcomes in that fixed order. The native synchronized legend
+retains all three counts and percentages even when one is zero; a zero count has no fabricated
+arc. The native ring size, thickness and rolling center are preserved. Hovering a row or arc
+previews its count/share in the center; click/tap pins it, and keyboard focus follows the same
+path. `legendAction="select"` keeps inspection from hiding outcomes or changing the denominator.
+The center shows the total closed count at rest. Empty periods keep the three zero counts,
+an empty ring and unavailable metrics. Best/worst trade and holding time remain secondary
+details. These are presentation changes over the existing Rust statistics.
+
 Compare overlays the immediately preceding complete 7- or 30-day window as a dashed line,
 aligned by elapsed day. Both dates remain in the accessible chart description and both ranges in its legend; the
 visual tooltip continues to compare adjacent days.
