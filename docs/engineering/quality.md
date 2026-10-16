@@ -139,6 +139,15 @@ period updates and responsive themes. Zero categories stay in the native legend 
 inventing nonzero values or changing totals.
 This is local UI evidence over simulated data, not remote CI, deployment or device validation.
 
+PR #152's [failed CI run](https://github.com/dexera-hq/dexera/actions/runs/38947961281)
+exposed an unintended empty-win-rate label change and a tooltip test reading the prior
+render immediately after ArrowLeft. The repair restores `Not available` and waits for the
+selected date before reading its value, preserving all assertions and timeouts. Replaying
+the nine failing scenarios on both Chromium projects reproduced only the two empty-state
+failures before repair (16 passed). The same 18 cases pass after repair with `CI=true` and
+two workers. The web production build and focused Biome check also pass. Other remote
+timeouts did not reproduce locally; the new remote run remains the CI acceptance boundary.
+
 The [Portfolio demo](../product/portfolio-demo.md) has fourteen arithmetic/validation tests,
 including independent reconciliation of every daily observation, and seven browser scenarios
 on desktop and reduced-motion phones. They cover periods, composite filters, sorting, detail

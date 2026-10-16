@@ -67,7 +67,7 @@ export function TradeStatistics({ view }: { view: PortfolioView }) {
           <dt>Win rate</dt>
           <dd>
             {view.winRate === null ? (
-              <span className={styles.unavailable}>N/A</span>
+              <span className={styles.unavailable}>Not available</span>
             ) : (
               <AnimatedCounter value={view.winRate} decimals={2} suffix="%" />
             )}

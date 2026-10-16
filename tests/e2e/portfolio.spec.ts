@@ -75,6 +75,7 @@ test("Performance shows a compact daily readout and only shows previous with Com
     contentType: "image/png",
   });
   await page.keyboard.press("ArrowLeft");
+  await expect(tip.locator("p").first()).toHaveText("Oct 10");
   const previous = await tip.locator("p").nth(1).innerText();
   await compare.check();
   await plot.focus();
