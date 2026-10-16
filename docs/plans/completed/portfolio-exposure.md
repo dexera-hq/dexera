@@ -97,3 +97,27 @@ hide, balanced hedges preserve both halves, and empty/zero sides have no fabrica
 The public preview is a behavioural reference, not evidence of identical internal spring
 parameters. No gated Pro source was accessed. This work is implemented and verified locally;
 remote CI, merging and deployment are outside this change's evidence.
+
+## CI follow-up: PR #151
+
+The [initial CI run](https://github.com/dexera-hq/dexera/actions/runs/38893398069) passed
+static checks, accounting tests and builds, but failed the mobile alert lifecycle scenario:
+133 browser cases passed, two were skipped, and the Edit button disappeared after a restart's
+second notification. Six local repeats of the original scenario passed, so the fix targets
+response ordering rather than increasing the timeout or adding retries.
+
+A controlled regression holds the restart HTTP response until the real Worker SSE delivers
+the second trigger. Before the fix, this fails on desktop and mobile: the late active record
+overwrites the newer triggered record, while the stream has already sent that revision and
+does not repeat it. The alert provider now reconciles complete records by update timestamp
+and monotonic trigger count. Single/bulk mutation responses and stream snapshots keep newer
+known records; snapshots still own membership and ordering. No API or storage change is needed.
+Unit cases cover stale mutations, same-millisecond triggers, newer edits and snapshot deletion.
+
+Validation: `pnpm check` (including 97 web unit tests) and `pnpm build` pass. The complete
+Alerts browser file passes 15 desktop/mobile cases with one existing phone-only layout skip;
+both controlled response-ordering regressions pass. Subsequent remote results are tracked in
+[PR #151's checks](https://github.com/dexera-hq/dexera/pull/151/checks).
+Initial failure evidence is retained under
+`.artifacts/ci-151-initial/`, controlled pre-fix failures under `.artifacts/ci-151-race-before/`,
+and the fixed Alerts run under `.artifacts/ci-151-alerts-fixed/`.

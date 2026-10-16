@@ -72,6 +72,15 @@ Screenshots cover both themes at 390, 768, 1024 and 1440px. Public Arc preview i
 visual comparison, initial failures, corrections and artifact paths are recorded in the plan.
 This is local evidence over the existing simulation, not CI or deployment evidence.
 
+PR #151's [CI follow-up](../plans/completed/portfolio-exposure.md#ci-follow-up-pr-151) reproduces
+an Alerts response-ordering race: a late restart response could overwrite a newer triggered
+record already delivered by SSE. The provider now preserves newer update timestamps and
+trigger counts across individual/bulk responses and snapshots. Three unit tests and a
+controlled real-Worker browser scenario protect the behavior. `pnpm check`, `pnpm build` and
+all 15 applicable Alerts desktop/mobile cases pass locally, with one existing phone layout
+skip. Subsequent remote results are tracked in
+[PR #151's checks](https://github.com/dexera-hq/dexera/pull/151/checks).
+
 ## Portfolio Rust migration (2026-10-14)
 
 Accounting and simulation now have native Rust coverage, including the archived reference's
