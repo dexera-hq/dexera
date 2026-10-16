@@ -79,6 +79,7 @@ export type PortfolioInsights = Schemas["PortfolioInsights"];
 export type PortfolioMovement = Schemas["PortfolioMovement"];
 export type PortfolioMovementKind = Schemas["PortfolioMovementKind"];
 export type PortfolioOutcome = Schemas["PortfolioOutcome"];
+export type PortfolioPairExposure = Schemas["PortfolioPairExposure"];
 export type PortfolioPeriod = Schemas["PortfolioPeriod"];
 export type PortfolioPoint = Schemas["PortfolioPoint"];
 export type PortfolioPosition = Schemas["PortfolioPosition"];

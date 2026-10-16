@@ -33,6 +33,8 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 ## Execution plans
 
+- [Completed: Portfolio open exposure sunburst](plans/completed/portfolio-exposure.md)
+
 - [Completed: Rust portfolio provider](plans/completed/portfolio-rust.md)
 
 - [Completed: Portfolio chart presentation](plans/completed/portfolio-chart-presentation.md)

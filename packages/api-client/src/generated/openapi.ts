@@ -1085,6 +1085,8 @@ export interface components {
             gross: components["schemas"]["PortfolioAmount"];
             long: components["schemas"]["PortfolioAmount"];
             net: components["schemas"]["PortfolioAmount"];
+            /** @description Positive gross exposure only, ordered by instrument id. Both hedge legs are retained. */
+            pairs: components["schemas"]["PortfolioPairExposure"][];
             short: components["schemas"]["PortfolioAmount"];
         };
         PortfolioInsights: {
@@ -1105,6 +1107,18 @@ export interface components {
         PortfolioMovementKind: "start" | "gains" | "unrealized" | "losses" | "fees" | "end";
         /** @enum {string} */
         PortfolioOutcome: "all" | "wins" | "losses";
+        PortfolioPairExposure: {
+            gross: components["schemas"]["PortfolioAmount"];
+            instrument: components["schemas"]["InstrumentId"];
+            long: components["schemas"]["PortfolioAmount"];
+            net: components["schemas"]["PortfolioAmount"];
+            /**
+             * Format: double
+             * @description Share of the entire portfolio's gross open notional, not its equity or net exposure.
+             */
+            share_pct: number;
+            short: components["schemas"]["PortfolioAmount"];
+        };
         /** @enum {string} */
         PortfolioPeriod: "7d" | "30d" | "all";
         PortfolioPoint: {

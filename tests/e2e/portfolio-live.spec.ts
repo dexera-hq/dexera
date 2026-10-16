@@ -22,6 +22,11 @@ test("Rust portfolio streams update without losing chart controls, filters or an
   await performance.getByRole("tab", { name: "Realized P&L", exact: true }).click();
   await performance.getByRole("checkbox", { name: "Compare", exact: true }).check();
   await page.getByRole("button", { name: "Shared scale", exact: true }).click();
+  const exposure = page.getByRole("region", { name: "Open exposure", exact: true });
+  const pair = exposure.locator("[data-exposure-legend]").first();
+  const instrument = await pair.getAttribute("data-exposure-legend");
+  await pair.click();
+  await expect(exposure).toHaveAttribute("data-exposure-focus", instrument!);
   await page.getByRole("searchbox", { name: "Search trades" }).fill("BTC");
   await expect(page.getByRole("status").filter({ hasText: /of \d+ trades/ })).toContainText(
     /\d+ of \d+ trades/,
@@ -40,6 +45,7 @@ test("Rust portfolio streams update without losing chart controls, filters or an
     )
     .toBeGreaterThan(before);
   await expect(page.getByRole("dialog")).toHaveText(title, { useInnerText: true });
+  await expect(exposure).toHaveAttribute("data-exposure-focus", instrument!);
   await page.keyboard.press("Escape");
   await expect(performance.getByRole("tab", { name: "Realized P&L", exact: true })).toHaveAttribute(
     "aria-selected",

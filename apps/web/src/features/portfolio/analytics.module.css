@@ -99,46 +99,8 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.exposureLayout > * {
-  min-width: 0;
-}
 .panel .empty {
   padding-block: var(--space-6);
-}
-.exposureLayout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr);
-  gap: var(--space-8);
-  align-items: center;
-}
-.exposureStats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4);
-  margin-top: var(--space-5);
-}
-.exposureStats dt {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-.exposureStats dd {
-  margin: var(--space-2) 0 0;
-  font-size: var(--text-lg);
-  font-variant-numeric: tabular-nums;
-}
-.exposureBar {
-  display: flex;
-  height: 8px;
-  border-radius: var(--radius-small);
-  gap: 3px;
-  overflow: hidden;
-  background: var(--surface-muted);
-}
-.exposureBar span:first-child {
-  background: var(--portfolio-gain);
-}
-.exposureBar span:last-child {
-  background: var(--portfolio-loss);
 }
 .srOnly {
   position: absolute;
@@ -151,9 +113,6 @@
 @media (max-width: 760px) {
   .panel {
     padding: var(--space-4);
-  }
-  .exposureLayout {
-    grid-template-columns: minmax(0, 1fr);
   }
   .table th,
   .table td {

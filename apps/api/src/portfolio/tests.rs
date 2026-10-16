@@ -618,13 +618,91 @@ fn asset_curves_reconcile_each_day_and_hedges_preserve_both_notional_legs() {
     assert_eq!(view.exposure.net, Amount::ZERO);
     assert_eq!(view.exposure.gross.units(), 24690);
     assert_eq!(view.exposure.assets[0].share_pct, 100.0);
+    let pair = &view.exposure.pairs[0];
+    assert_eq!(pair.long.units(), 12345);
+    assert_eq!(pair.short.units(), 12345);
+    assert_eq!(pair.gross.units(), 24690);
+    assert_eq!(pair.net, Amount::ZERO);
+    assert_eq!(pair.share_pct, 100.0);
     assert_eq!(view.current.unwrap().equity.units(), 99800);
     records.trades.clear();
     let flat = read(&records, PortfolioPeriod::All);
     assert_eq!(movement_values(&flat), [100000, 0, 0, 0, 0, 100000]);
     assert_eq!(flat.exposure.assets[0].share_pct, 0.0);
+    assert!(flat.exposure.pairs.is_empty());
     assert!(
         flat.insights.fees_to_gains_pct.is_none() && flat.insights.unrealized_share_pct.is_none()
+    );
+}
+
+#[test]
+fn pair_exposure_aggregates_open_legs_and_ignores_history_filters() {
+    let mut records = sample(&[10_000; 32]);
+    for point in &mut records.observations {
+        point
+            .prices
+            .insert("ETH-PERP".into(), Price::new(5_000 * 1_000_000).unwrap());
+        point
+            .prices
+            .insert("SOL-PERP".into(), Price::new(2_000 * 1_000_000).unwrap());
+    }
+    let first = execution(&records, 1, None);
+    let mut second = first.clone();
+    second.id = "btc-second".into();
+    second.quantity = Quantity::new(2_000_000).unwrap();
+    let mut short = first.clone();
+    short.id = "eth-short".into();
+    short.asset = "ETH".into();
+    short.instrument = InstrumentId::of("ETH", "USDC", InstrumentKind::Perpetual).unwrap();
+    short.side = PortfolioSide::Short;
+    let mut closed = execution(&records, 1, Some(2));
+    closed.id = "closed".into();
+    records.trades = vec![short, second, closed, first];
+    let view = read(&records, PortfolioPeriod::All);
+    let pairs = &view.exposure.pairs;
+    assert_eq!(pairs.len(), 2);
+    assert_eq!(pairs[0].instrument.as_str(), "BTC-PERP");
+    assert_eq!(pairs[1].instrument.as_str(), "ETH-PERP");
+    assert_eq!(pairs[0].long.units(), 30_000);
+    assert_eq!(pairs[0].short, Amount::ZERO);
+    assert_eq!(pairs[0].net.units(), 30_000);
+    assert_eq!(pairs[1].long, Amount::ZERO);
+    assert_eq!(pairs[1].short.units(), 5_000);
+    assert_eq!(pairs[1].net.units(), -5_000);
+    assert_eq!(
+        Amount::sum(pairs.iter().map(|p| p.gross)).unwrap(),
+        view.exposure.gross
+    );
+    assert_eq!(
+        Amount::sum(pairs.iter().map(|p| p.net)).unwrap(),
+        view.exposure.net
+    );
+    assert!((pairs.iter().map(|p| p.share_pct).sum::<f64>() - 100.0).abs() < 1e-10);
+    for period in PortfolioPeriod::ALL {
+        let filtered = calculate(
+            &records,
+            &PortfolioQuery {
+                period: *period,
+                search: "unmatched".into(),
+                side: Some(PortfolioSide::Short),
+                outcome: PortfolioOutcome::Losses,
+            },
+            Timestamp::from_unix_ms(2_000_000_000_000),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&filtered.exposure).unwrap(),
+            serde_json::to_value(&view.exposure).unwrap()
+        );
+    }
+    // A tiny positive position may round to zero cents. It must not create an empty pair.
+    records.trades.truncate(1);
+    records.trades[0].quantity = Quantity::new(1).unwrap();
+    assert!(
+        read(&records, PortfolioPeriod::All)
+            .exposure
+            .pairs
+            .is_empty()
     );
 }
 

@@ -78,6 +78,7 @@ export declare const validatePortfolioInsights: ValidateFunction<components["sch
 export declare const validatePortfolioMovement: ValidateFunction<components["schemas"]["PortfolioMovement"]>;
 export declare const validatePortfolioMovementKind: ValidateFunction<components["schemas"]["PortfolioMovementKind"]>;
 export declare const validatePortfolioOutcome: ValidateFunction<components["schemas"]["PortfolioOutcome"]>;
+export declare const validatePortfolioPairExposure: ValidateFunction<components["schemas"]["PortfolioPairExposure"]>;
 export declare const validatePortfolioPeriod: ValidateFunction<components["schemas"]["PortfolioPeriod"]>;
 export declare const validatePortfolioPoint: ValidateFunction<components["schemas"]["PortfolioPoint"]>;
 export declare const validatePortfolioPosition: ValidateFunction<components["schemas"]["PortfolioPosition"]>;

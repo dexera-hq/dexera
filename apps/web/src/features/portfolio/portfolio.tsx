@@ -12,6 +12,7 @@ import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable
 import { AssetPerformance } from "./asset-performance";
 import { pnlTone } from "./colors";
 import { EquityChange } from "./equity-change";
+import { Exposure } from "./exposure";
 import {
   dateTime,
   dayLabel,
@@ -27,7 +28,7 @@ import {
 } from "./model";
 import { PerformanceChart } from "./performance-chart";
 import styles from "./portfolio.module.css";
-import { Exposure, TradeStatistics } from "./trade-analytics";
+import { TradeStatistics } from "./trade-analytics";
 import { usePortfolio } from "./use-portfolio";
 import controls from "./view-controls.module.css";
 

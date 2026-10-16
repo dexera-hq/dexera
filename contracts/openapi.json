@@ -4711,7 +4711,8 @@
           "short",
           "gross",
           "net",
-          "assets"
+          "assets",
+          "pairs"
         ],
         "properties": {
           "assets": {
@@ -4729,6 +4730,14 @@
           },
           "net": {
             "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "pairs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioPairExposure"
+            },
+            "description": "Positive gross exposure only, ordered by instrument id. Both hedge legs are retained.",
+            "maxItems": 32
           },
           "short": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -4809,6 +4818,39 @@
           "wins",
           "losses"
         ]
+      },
+      "PortfolioPairExposure": {
+        "type": "object",
+        "required": [
+          "instrument",
+          "long",
+          "short",
+          "gross",
+          "net",
+          "share_pct"
+        ],
+        "properties": {
+          "gross": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "long": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "net": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "share_pct": {
+            "type": "number",
+            "format": "double",
+            "description": "Share of the entire portfolio's gross open notional, not its equity or net exposure."
+          },
+          "short": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          }
+        }
       },
       "PortfolioPeriod": {
         "type": "string",

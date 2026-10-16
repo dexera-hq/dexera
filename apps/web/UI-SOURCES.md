@@ -658,3 +658,31 @@ The existing Arc components and visual controls are retained. Their values now c
 atomic, generated Rust API snapshots; the browser retains geometry, formatting and interaction.
 No registry item was added. Loading/empty/error actions reuse the existing Alert, Skeleton,
 Empty state and Button; a compact status reports reconnects while retaining the last snapshot.
+
+### Portfolio open exposure (2026-10-16)
+
+The owner explicitly requested a feature-owned implementation of the publicly observable
+[Arc Sunburst](https://uiarc.dev/components/sunburst) interaction. The Pro registry item was
+unavailable; no gated source or internal animation parameters were obtained. The reference
+was inspected in its public interactive preview, including branch hover/dimming, legend
+synchronization, rolling centre, continuous drill-down/return and keyboard inspection.
+This is an authorized exception to the default Pro-item guidance above, not a registry install.
+
+`features/portfolio/exposure.tsx`, `exposure-geometry.ts` and `use-exposure-drawing.ts` implement
+two fixed levels over Rust's pair aggregates. The installed free Arc `AnimatedCounter` and
+Motion tokens are reused unchanged; one `spring.smooth` progress value interpolates every arc's
+angle, radius and opacity without React renders per frame. DOM nodes keep instrument/side ids
+through updates and zoom; interruption starts from the painted geometry. Curved labels reverse
+on the lower semicircle and hide when space is insufficient. Their foreground/surface outline
+matches the public preview's readable treatment over coloured arcs. `use-exposure-motion.ts`
+subscribes to preference changes because the installed Motion hook samples only on mount;
+the centre counter remounts only when that preference changes. CSS Modules use existing semantic
+surface, series, gain/loss and focus tokens. No package or icon was added.
+
+Deliberate adaptations: pairs inside, long/short outside, no navigation beyond a pair, a
+zoom-scoped four-value summary, exact USD and parent/total-share tooltip, alphabetical complete
+pair legend, zero-side rows without sectors, stable instrument colours, a 340px chart and
+640px container breakpoint. Keyboard/touch controls, an accessible table, live-selection
+preservation and immediate reduced-motion updates serve the Portfolio use case. Validation
+and public-reference comparison are recorded in the
+[execution plan](../../docs/plans/completed/portfolio-exposure.md).

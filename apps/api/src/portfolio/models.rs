@@ -176,6 +176,17 @@ pub struct PortfolioAssetExposure {
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PortfolioPairExposure {
+    pub instrument: InstrumentId,
+    pub long: Amount,
+    pub short: Amount,
+    pub gross: Amount,
+    pub net: Amount,
+    /// Share of the entire portfolio's gross open notional, not its equity or net exposure.
+    pub share_pct: f64,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PortfolioExposure {
     pub long: Amount,
     pub short: Amount,
@@ -183,6 +194,9 @@ pub struct PortfolioExposure {
     pub net: Amount,
     #[schema(max_items = 32)]
     pub assets: Vec<PortfolioAssetExposure>,
+    /// Positive gross exposure only, ordered by instrument id. Both hedge legs are retained.
+    #[schema(max_items = 32)]
+    pub pairs: Vec<PortfolioPairExposure>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]

@@ -1,6 +1,6 @@
 # Portfolio and calculation conventions
 
-Owner: Dexera maintainers | Reviewed: 2026-10-14
+Owner: Dexera maintainers | Reviewed: 2026-10-16
 
 ## Screen and source
 
@@ -169,9 +169,37 @@ latest values. Reduced motion updates immediately; an accessible table and live 
 carry the same values. View trades filters and focuses the existing trade history.
 
 Open exposure uses current marks and position sizes, independent of the selected performance
-period. Gross notional is long plus short notional; net notional is long minus short. Asset
-shares use gross notional, preserving both sides of a hedge. This is not asset allocation,
-margin, leverage or a measure of maximum loss.
+period and history filters. Gross notional is long plus short notional; net notional is long
+minus short. Rust aggregates open positions into actual instrument pairs (for example
+BTC-PERP), in alphabetical order, with exact long, short, gross and net amounts. Pair shares
+divide by the whole portfolio's gross notional, preserving both sides of a hedge. The API
+keeps its existing totals and asset breakdown alongside `PortfolioExposure.pairs`. Pairs with
+zero gross after rounding are omitted. This is not asset allocation, margin, leverage or a
+measure of maximum loss.
+
+The sunburst initially shows pairs inside and their long/short shares outside. Clicking a pair,
+its legend row or either outer sector expands that pair's sides into the available ring.
+The centre and All pairs breadcrumb return to the overview. A side can be inspected without
+another navigation level or opening a position. The compact gross/net/long/short summary
+follows the selected level, never hover. Pair colours stay tied to instrument ids; long uses
+the portfolio gain token and short its loss token. The chart is at most 340px wide; its legend
+sits beside it at 640px of panel content width and below it otherwise.
+
+Hover synchronizes sectors and legend, dims unrelated branches and previews the amount at the
+centre. A compact tooltip shows the full pair/side path, exact USD, and shares of parent and
+portfolio gross. Leaving hover restores the selected level; clicking a side retains its
+inspection for touch. Zero sides remain in the legend without fabricated sectors. Small arc
+labels disappear when they do not fit; the legend and accessible table retain every amount.
+No positive gross exposure shows No open positions.
+
+Left/Right and Home/End inspect siblings, Down enters a pair's sides, and Up returns a level.
+Enter/Space selects; Escape/Backspace returns to all pairs. Legend buttons also accept native
+keyboard activation. Exact inspection values are announced politely. Live snapshots and
+period/filter changes retain the selected pair, including during reconnection with the last
+snapshot visible. When a pair disappears, the chart returns to all pairs. Stable SVG elements
+interpolate angles and radii from their current frame, allowing interrupted zoom/return;
+the Arc counter rolls the central amount and Motion animates labels and breadcrumbs.
+Reduced motion sets geometry and digits directly without travel or blur.
 
 Additional statistics use closed trades in the selected period:
 

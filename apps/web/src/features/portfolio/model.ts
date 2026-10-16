@@ -194,6 +194,14 @@ export function portfolioView(snapshot: PortfolioSnapshot) {
       shortCents: cents(snapshot.exposure.short),
       grossCents: cents(snapshot.exposure.gross),
       netCents: cents(snapshot.exposure.net),
+      pairs: snapshot.exposure.pairs.map((pair) => ({
+        instrument: pair.instrument,
+        longCents: cents(pair.long),
+        shortCents: cents(pair.short),
+        grossCents: cents(pair.gross),
+        netCents: cents(pair.net),
+        share: pair.share_pct,
+      })),
       assets: snapshot.exposure.assets.map((asset) => ({
         asset: asset.asset,
         notionalCents: cents(asset.notional),
