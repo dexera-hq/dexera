@@ -179,6 +179,14 @@ with the same test/expectation timeouts and no retries. The four resulting cases
 three repetitions on both Chromium projects (24 runs) using `CI=true`, `--workers=2`
 and `--repeat-each=3`; focused Biome/Prettier and documentation checks pass.
 
+The [next run](https://github.com/dexera-hq/dexera/actions/runs/39022040511) passes
+those split cases and times out only in the combined Portfolio overview test. Its trace
+reaches the final screenshots without a failed assertion. The metric/period controls
+and the analytics-to-trades/responsive flow now run independently, retaining the
+existing checks and screenshots under the unchanged timeout. Both cases pass three
+repetitions on desktop and mobile (12 runs) with `CI=true`, `--workers=2` and
+`--repeat-each=3`. Focused Biome/Prettier and documentation checks pass.
+
 The [Portfolio demo](../product/portfolio-demo.md) has fourteen arithmetic/validation tests,
 including independent reconciliation of every daily observation, and seven browser scenarios
 on desktop and reduced-motion phones. They cover periods, composite filters, sorting, detail

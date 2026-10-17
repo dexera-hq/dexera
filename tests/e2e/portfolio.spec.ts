@@ -138,10 +138,10 @@ test("Performance readout compares adjacent days and fits responsive layouts", a
   ).toBeVisible();
 });
 
-test("portfolio starts with Performance and combines its metrics with trade analytics", async ({
+test("portfolio starts with Performance and exposes metric and period controls", async ({
   page,
   baseURL,
-}, testInfo) => {
+}) => {
   await signUp(page.request, baseURL, "panalytics");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/dashboard/portfolio");
@@ -216,6 +216,18 @@ test("portfolio starts with Performance and combines its metrics with trade anal
     /Oct 4.*Realized P&L \$0\.00/,
   );
   await page.getByRole("button", { name: "30 days", exact: true }).click();
+  await expect(performance.getByText("Last 30 days", { exact: true })).toBeVisible();
+});
+
+test("portfolio analytics link movements and assets to trades across viewport sizes", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "panalyticslinks");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/dashboard/portfolio");
+  const performance = page.getByRole("region", { name: "Performance", exact: true });
+  await performance.getByRole("tab", { name: "Realized P&L", exact: true }).click();
   const movements = page.getByRole("radiogroup", { name: "Equity movements" });
   await movements.getByRole("radio", { name: /^Realized gains/ }).click();
   const inspect = page.getByRole("button", { name: /^Inspect .* Realized gains$/ }).first();
