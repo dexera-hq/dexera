@@ -64,7 +64,11 @@ test("Performance shows a compact daily readout and only shows previous with Com
     )
     .toBe(true);
   if (isMobile) await plot.tap({ position: { x: 1, y: 20 } });
-  else await plot.hover({ position: { x: 1, y: 20 } });
+  else {
+    await plot.hover({ position: { x: 1, y: 20 } });
+    // Leave hover mode before keyboard inspection: screenshot scrolling can fire pointerleave.
+    await page.mouse.move(0, 0);
+  }
   await plot.focus();
   await page.keyboard.press("End");
   const tip = panel.getByTestId("performance-tooltip");

@@ -159,6 +159,16 @@ The delay is diagnostic only and is removed from the committed tests.
 all 22 cases. Focused Biome/Prettier checks and `pnpm check:docs` pass. Remote CI remains
 the acceptance boundary; no product behavior or test timeout changes.
 
+The [following CI run](https://github.com/dexera-hq/dexera/actions/runs/39018190224)
+passes Terminal and exposes a remaining Performance readout race. The trace shows the
+active date clearing during the panel screenshot, before ArrowLeft: screenshot scrolling
+can move the plot away from the pointer and fire `pointerleave`. The test now moves the
+pointer outside the chart before keyboard inspection, so screenshot scrolling cannot
+clear that selection. Existing date/value assertions and timeouts remain unchanged.
+`CI=true pnpm exec playwright test tests/e2e/portfolio.spec.ts --grep
+'Performance shows a compact daily readout' --workers=2 --repeat-each=5` passes all
+10 desktop/mobile cases. Focused Biome/Prettier and documentation checks pass.
+
 The [Portfolio demo](../product/portfolio-demo.md) has fourteen arithmetic/validation tests,
 including independent reconciliation of every daily observation, and seven browser scenarios
 on desktop and reduced-motion phones. They cover periods, composite filters, sorting, detail
