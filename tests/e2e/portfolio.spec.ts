@@ -5,8 +5,7 @@ import { fixture, fulfillPortfolio, source, test } from "./portfolio-fixture";
 test("Performance shows a compact daily readout and only shows previous with Compare", async ({
   page,
   baseURL,
-  isMobile,
-}, testInfo) => {
+}) => {
   await signUp(page.request, baseURL, "preadout");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/dashboard/portfolio");
@@ -50,6 +49,19 @@ test("Performance shows a compact daily readout and only shows previous with Com
     await expect(tip.locator("p")).toHaveCount(2);
     await expect(tip).not.toContainText("previous");
   }
+});
+
+test("Performance readout compares adjacent days and fits responsive layouts", async ({
+  page,
+  baseURL,
+  isMobile,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "preadoutlayout");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/dashboard/portfolio");
+  const panel = page.getByRole("region", { name: "Performance", exact: true });
+  const compare = panel.getByRole("checkbox", { name: "Compare", exact: true });
+  await expect(compare).not.toBeChecked();
   await panel.getByRole("tab", { name: "Equity", exact: true }).click();
   const plot = panel.getByRole("slider");
   const chart = panel.locator('[data-y-axis="left"]');

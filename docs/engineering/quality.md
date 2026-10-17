@@ -169,6 +169,16 @@ clear that selection. Existing date/value assertions and timeouts remain unchang
 'Performance shows a compact daily readout' --workers=2 --repeat-each=5` passes all
 10 desktop/mobile cases. Focused Biome/Prettier and documentation checks pass.
 
+The [subsequent CI run](https://github.com/dexera-hq/dexera/actions/runs/39020588766)
+passes those interactions but reaches the 30-second test budget in two combined scenarios.
+Their traces show successful assertions throughout, with cumulative time spent in repeated
+metric comparisons, viewport checks and data reloads. Performance metric comparisons now
+run separately from its adjacent-day/responsive checks; asset ranking/responsiveness runs
+separately from sparse/empty period transitions. Every existing assertion is retained,
+with the same test/expectation timeouts and no retries. The four resulting cases pass
+three repetitions on both Chromium projects (24 runs) using `CI=true`, `--workers=2`
+and `--repeat-each=3`; focused Biome/Prettier and documentation checks pass.
+
 The [Portfolio demo](../product/portfolio-demo.md) has fourteen arithmetic/validation tests,
 including independent reconciliation of every daily observation, and seven browser scenarios
 on desktop and reduced-motion phones. They cover periods, composite filters, sorting, detail
