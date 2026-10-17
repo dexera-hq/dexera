@@ -5,8 +5,7 @@ import { fixture, fulfillPortfolio, source, test } from "./portfolio-fixture";
 test("Performance shows a compact daily readout and only shows previous with Compare", async ({
   page,
   baseURL,
-  isMobile,
-}, testInfo) => {
+}) => {
   await signUp(page.request, baseURL, "preadout");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/dashboard/portfolio");
@@ -50,6 +49,19 @@ test("Performance shows a compact daily readout and only shows previous with Com
     await expect(tip.locator("p")).toHaveCount(2);
     await expect(tip).not.toContainText("previous");
   }
+});
+
+test("Performance readout compares adjacent days and fits responsive layouts", async ({
+  page,
+  baseURL,
+  isMobile,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "preadoutlayout");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/dashboard/portfolio");
+  const panel = page.getByRole("region", { name: "Performance", exact: true });
+  const compare = panel.getByRole("checkbox", { name: "Compare", exact: true });
+  await expect(compare).not.toBeChecked();
   await panel.getByRole("tab", { name: "Equity", exact: true }).click();
   const plot = panel.getByRole("slider");
   const chart = panel.locator('[data-y-axis="left"]');
@@ -64,7 +76,11 @@ test("Performance shows a compact daily readout and only shows previous with Com
     )
     .toBe(true);
   if (isMobile) await plot.tap({ position: { x: 1, y: 20 } });
-  else await plot.hover({ position: { x: 1, y: 20 } });
+  else {
+    await plot.hover({ position: { x: 1, y: 20 } });
+    // Leave hover mode before keyboard inspection: screenshot scrolling can fire pointerleave.
+    await page.mouse.move(0, 0);
+  }
   await plot.focus();
   await page.keyboard.press("End");
   const tip = panel.getByTestId("performance-tooltip");
@@ -75,6 +91,7 @@ test("Performance shows a compact daily readout and only shows previous with Com
     contentType: "image/png",
   });
   await page.keyboard.press("ArrowLeft");
+  await expect(tip.locator("p").first()).toHaveText("Oct 10");
   const previous = await tip.locator("p").nth(1).innerText();
   await compare.check();
   await plot.focus();
@@ -121,10 +138,10 @@ test("Performance shows a compact daily readout and only shows previous with Com
   ).toBeVisible();
 });
 
-test("portfolio starts with Performance and combines its metrics with trade analytics", async ({
+test("portfolio starts with Performance and exposes metric and period controls", async ({
   page,
   baseURL,
-}, testInfo) => {
+}) => {
   await signUp(page.request, baseURL, "panalytics");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/dashboard/portfolio");
@@ -199,6 +216,18 @@ test("portfolio starts with Performance and combines its metrics with trade anal
     /Oct 4.*Realized P&L \$0\.00/,
   );
   await page.getByRole("button", { name: "30 days", exact: true }).click();
+  await expect(performance.getByText("Last 30 days", { exact: true })).toBeVisible();
+});
+
+test("portfolio analytics link movements and assets to trades across viewport sizes", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  await signUp(page.request, baseURL, "panalyticslinks");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/dashboard/portfolio");
+  const performance = page.getByRole("region", { name: "Performance", exact: true });
+  await performance.getByRole("tab", { name: "Realized P&L", exact: true }).click();
   const movements = page.getByRole("radiogroup", { name: "Equity movements" });
   await movements.getByRole("radio", { name: /^Realized gains/ }).click();
   const inspect = page.getByRole("button", { name: /^Inspect .* Realized gains$/ }).first();

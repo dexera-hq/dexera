@@ -303,12 +303,12 @@ test("asset small multiples fit responsive widths and both themes", async ({
   });
 });
 
-test("asset membership ranks closed trades, limits to eight and adapts to sparse and empty periods", async ({
+test("asset membership ranks closed trades and limits to eight responsive cards", async ({
   page,
   baseURL,
   isMobile,
 }, testInfo) => {
-  let data = structuredClone(fixture);
+  const data = structuredClone(fixture);
   for (const [i, point] of data.points.entries()) point.prices.LONGCOIN12 = 10_000 + i * 100;
   const extra = {
     id: "DEMO-090",
@@ -372,8 +372,16 @@ test("asset membership ranks closed trades, limits to eight and adapts to sparse
     body: await panel.screenshot(),
     contentType: "image/png",
   });
-  data = structuredClone(fixture);
-  await page.reload();
+});
+
+test("asset membership adapts to sparse and empty periods", async ({ page, baseURL }) => {
+  const data = structuredClone(fixture);
+  await page.route(source, (route) => fulfillPortfolio(route, { json: data }));
+  await signUp(page.request, baseURL, "psparse");
+  await page.goto("/dashboard/portfolio");
+  const panel = page.getByRole("region", { name: "Realized P&L by asset" });
+  const cards = panel.getByRole("listitem");
+  await expect(cards).toHaveCount(8);
   await page.getByRole("button", { name: "7 days", exact: true }).click();
   await expect(cards).toHaveCount(7);
   await expect(cards.getByRole("heading", { name: "UNI", exact: true })).toHaveCount(0);

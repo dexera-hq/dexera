@@ -121,6 +121,72 @@ records the traces, commands and remote check link.
 
 ## Portfolio demonstration (2026-10-11)
 
+The closed-trade presentation follow-up (2026-10-17) installs the free Arc donut and reuses
+animated counters. Local checks: `pnpm typecheck`, `pnpm format:check`,
+`pnpm check:architecture`, `pnpm check:docs`, `pnpm --filter @dexera/web build`, and
+`pnpm exec tsx --test apps/web/tests/portfolio*.test.ts` (10 passing tests).
+Playwright CLI review checks 390/768/1024/1440px, dark/neutral and light/blue themes,
+reduced motion, keyboard inspection, a touch-enabled phone context, period changes,
+large amounts, unavailable/retry, and Rust-calculated empty/wins-only/losses-only/flat-only
+fixtures. Every scenario retains the three legend counts and inspection cannot filter them.
+Initial review-script waits used a response listener after the click and a wrong retry label;
+both were corrected and rerun. A formatting sweep initially included temporary JSON fixtures;
+review artifacts were moved under ignored `.artifacts/closed-trade-stats` before the final sweep.
+A subsequent correction restores Arc's native ring size and synchronized legend in select
+mode, replacing the static custom legend. Repeated browser checks cover row-to-arc hover,
+pin/preview restoration, keyboard navigation, all three zero-count rows, empty arc geometry,
+period updates and responsive themes. Zero categories stay in the native legend without
+inventing nonzero values or changing totals.
+This is local UI evidence over simulated data, not remote CI, deployment or device validation.
+
+PR #152's [failed CI run](https://github.com/dexera-hq/dexera/actions/runs/38947961281)
+exposed an unintended empty-win-rate label change and a tooltip test reading the prior
+render immediately after ArrowLeft. The repair restores `Not available` and waits for the
+selected date before reading its value, preserving all assertions and timeouts. Replaying
+the nine failing scenarios on both Chromium projects reproduced only the two empty-state
+failures before repair (16 passed). The same 18 cases pass after repair with `CI=true` and
+two workers. The web production build and focused Biome check also pass. Other remote
+timeouts did not reproduce locally; the new remote run remains the CI acceptance boundary.
+
+The [next CI run](https://github.com/dexera-hq/dexera/actions/runs/38951956433) passes
+Portfolio but fails one mobile Terminal axis gesture. Its trace shows the gesture starting
+under `Loading chart`: the readiness locator for `Live prices` also matched
+`Connecting to live prices`. Terminal readiness assertions now require an exact match.
+Temporarily delaying candle responses by 1.5 seconds reproduces the same missing `Auto`
+failure before the fix; the delayed scenario passes on both Chromium projects after it.
+The delay is diagnostic only and is removed from the committed tests.
+`CI=true pnpm exec playwright test tests/e2e/terminal.spec.ts --workers=2` then passes
+all 22 cases. Focused Biome/Prettier checks and `pnpm check:docs` pass. Remote CI remains
+the acceptance boundary; no product behavior or test timeout changes.
+
+The [following CI run](https://github.com/dexera-hq/dexera/actions/runs/39018190224)
+passes Terminal and exposes a remaining Performance readout race. The trace shows the
+active date clearing during the panel screenshot, before ArrowLeft: screenshot scrolling
+can move the plot away from the pointer and fire `pointerleave`. The test now moves the
+pointer outside the chart before keyboard inspection, so screenshot scrolling cannot
+clear that selection. Existing date/value assertions and timeouts remain unchanged.
+`CI=true pnpm exec playwright test tests/e2e/portfolio.spec.ts --grep
+'Performance shows a compact daily readout' --workers=2 --repeat-each=5` passes all
+10 desktop/mobile cases. Focused Biome/Prettier and documentation checks pass.
+
+The [subsequent CI run](https://github.com/dexera-hq/dexera/actions/runs/39020588766)
+passes those interactions but reaches the 30-second test budget in two combined scenarios.
+Their traces show successful assertions throughout, with cumulative time spent in repeated
+metric comparisons, viewport checks and data reloads. Performance metric comparisons now
+run separately from its adjacent-day/responsive checks; asset ranking/responsiveness runs
+separately from sparse/empty period transitions. Every existing assertion is retained,
+with the same test/expectation timeouts and no retries. The four resulting cases pass
+three repetitions on both Chromium projects (24 runs) using `CI=true`, `--workers=2`
+and `--repeat-each=3`; focused Biome/Prettier and documentation checks pass.
+
+The [next run](https://github.com/dexera-hq/dexera/actions/runs/39022040511) passes
+those split cases and times out only in the combined Portfolio overview test. Its trace
+reaches the final screenshots without a failed assertion. The metric/period controls
+and the analytics-to-trades/responsive flow now run independently, retaining the
+existing checks and screenshots under the unchanged timeout. Both cases pass three
+repetitions on desktop and mobile (12 runs) with `CI=true`, `--workers=2` and
+`--repeat-each=3`. Focused Biome/Prettier and documentation checks pass.
+
 The [Portfolio demo](../product/portfolio-demo.md) has fourteen arithmetic/validation tests,
 including independent reconciliation of every daily observation, and seven browser scenarios
 on desktop and reduced-motion phones. They cover periods, composite filters, sorting, detail
