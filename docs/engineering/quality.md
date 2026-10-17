@@ -148,6 +148,17 @@ failures before repair (16 passed). The same 18 cases pass after repair with `CI
 two workers. The web production build and focused Biome check also pass. Other remote
 timeouts did not reproduce locally; the new remote run remains the CI acceptance boundary.
 
+The [next CI run](https://github.com/dexera-hq/dexera/actions/runs/38951956433) passes
+Portfolio but fails one mobile Terminal axis gesture. Its trace shows the gesture starting
+under `Loading chart`: the readiness locator for `Live prices` also matched
+`Connecting to live prices`. Terminal readiness assertions now require an exact match.
+Temporarily delaying candle responses by 1.5 seconds reproduces the same missing `Auto`
+failure before the fix; the delayed scenario passes on both Chromium projects after it.
+The delay is diagnostic only and is removed from the committed tests.
+`CI=true pnpm exec playwright test tests/e2e/terminal.spec.ts --workers=2` then passes
+all 22 cases. Focused Biome/Prettier checks and `pnpm check:docs` pass. Remote CI remains
+the acceptance boundary; no product behavior or test timeout changes.
+
 The [Portfolio demo](../product/portfolio-demo.md) has fourteen arithmetic/validation tests,
 including independent reconciliation of every daily observation, and seven browser scenarios
 on desktop and reduced-motion phones. They cover periods, composite filters, sorting, detail

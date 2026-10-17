@@ -5,8 +5,8 @@ import { expect, fitsViewport, hydrated, signUp, test } from "./fixtures";
 async function openTerminal(page: Page, query = "") {
   await page.goto(`/dashboard/terminal${query}`);
   await hydrated(page);
-  // The first stream update fills the price and marks the connection live.
-  await expect(page.getByRole("status").getByText("Live prices")).toBeVisible();
+  // Match the live state exactly: "Connecting to live prices" precedes chart readiness.
+  await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeVisible();
   await expect(page.getByRole("figure").locator("canvas").first()).toBeVisible();
 }
 
@@ -25,7 +25,7 @@ test("the dashboard requires sign in and returns to the page afterwards", async 
   await page.getByLabel("Password", { exact: true }).fill(account.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/terminal/);
-  await expect(page.getByRole("status").getByText("Live prices")).toBeVisible();
+  await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeVisible();
 
   // The old address and a bare /dashboard both end up in the right place.
   await page.goto("/sign-in");
@@ -100,7 +100,7 @@ test("the terminal charts simulated market data and streams live updates", async
   await search.getByRole("option", { name: /SOL-PERP/ }).click();
   await expect(search).toBeHidden();
   await expect(page).toHaveURL(/instrument=SOL-PERP/);
-  await expect(page.getByRole("status").getByText("Live prices")).toBeVisible();
+  await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeVisible();
 
   await expect(
     page.getByRole("textbox", { name: "Message Era about SOL perpetual" }),
@@ -267,7 +267,7 @@ test("the chart switches views, configures indicators, and keeps drawings across
 
   await page.reload();
   await hydrated(page);
-  await expect(page.getByRole("status").getByText("Live prices")).toBeVisible();
+  await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeVisible();
   await expect(line).toHaveAttribute("aria-pressed", "true");
   await expect(figure.getByText("RSI 21", { exact: true })).toBeVisible();
   const remove = figure.getByRole("button", {
