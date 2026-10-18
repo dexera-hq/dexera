@@ -220,6 +220,8 @@ api!(
     auth::create_password_session,
     auth::current_session,
     auth::delete_session,
+    auth::update_username,
+    auth::update_password,
     avatar::upload_avatar.layer(DefaultBodyLimit::max(avatar::AVATAR_BODY_LIMIT_BYTES)),
     avatar::delete_avatar,
     avatar::get_avatar,

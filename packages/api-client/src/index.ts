@@ -1,4 +1,5 @@
 import type {
+  Account,
   AccountAvatar,
   Alert,
   AlertEvent,
@@ -33,6 +34,7 @@ import type {
   NotificationList,
   NotificationUpdate,
   PasswordSessionRequest,
+  PasswordUpdate,
   PortfolioEvent,
   PortfolioSnapshot,
   Reaction,
@@ -48,10 +50,12 @@ import type {
   SessionRequest,
   SessionResponse,
   SessionToken,
+  UsernameUpdate,
 } from "./generated/contract";
 import { API_ENUMS } from "./generated/contract";
 import type { operations, paths } from "./generated/openapi";
 import {
+  validateAccount,
   validateAccountAvatar,
   validateAlert,
   validateAlertEvent,
@@ -82,6 +86,7 @@ import {
   validateNotificationList,
   validateNotificationUpdate,
   validatePasswordSessionRequest,
+  validatePasswordUpdate,
   validatePortfolioEvent,
   validatePortfolioSnapshot,
   validateRegistrationRequest,
@@ -96,6 +101,7 @@ import {
   validateSessionRequest,
   validateSessionResponse,
   validateSessionToken,
+  validateUsernameUpdate,
 } from "./generated/validators.js";
 
 export * from "./generated/contract";
@@ -176,6 +182,9 @@ export const isRoomId: Guard<RoomId> = validateRoomId;
 export const isAvatarId: Guard<AvatarId> = validateAvatarId;
 export const isAvatarUpload: Guard<AvatarUpload> = validateAvatarUpload;
 export const isAccountAvatar: Guard<AccountAvatar> = validateAccountAvatar;
+export const isAccount: Guard<Account> = validateAccount;
+export const isUsernameUpdate: Guard<UsernameUpdate> = validateUsernameUpdate;
+export const isPasswordUpdate: Guard<PasswordUpdate> = validatePasswordUpdate;
 export const isCreateRoomRequest: Guard<CreateRoomRequest> = validateCreateRoomRequest;
 export const isAlertId: Guard<AlertId> = validateAlertId;
 export const isAlertRequest: Guard<AlertRequest> = validateAlertRequest;
@@ -420,6 +429,46 @@ export async function getSession(
     200 satisfies Status<"current_session">,
     validateSessionResponse,
     "session response",
+  );
+}
+
+/** Updates the session owner's public username. */
+export async function updateUsername(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: UsernameUpdate,
+  options: RequestOptions = {},
+): Promise<ApiResult<Account>> {
+  const response = await send(transport, "PUT", "/v1/account/username", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  return result(
+    response,
+    200 satisfies Status<"update_username">,
+    validateAccount,
+    "account response",
+  );
+}
+
+/** Replaces the password and every session, returning the new session only to the server. */
+export async function updatePassword(
+  transport: ApiTransport,
+  token: SessionToken,
+  { client, ...body }: PasswordUpdate & { client?: string | undefined },
+  options: RequestOptions = {},
+): Promise<ApiResult<SessionCreated>> {
+  const response = await send(transport, "PUT", "/v1/account/password", {
+    ...options,
+    headers: { ...bearer(token), ...(client ? { [CLIENT_HEADER]: client } : {}) },
+    body,
+  });
+  return result(
+    response,
+    200 satisfies Status<"update_password">,
+    validateSessionCreated,
+    "password update response",
   );
 }
 

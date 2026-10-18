@@ -361,6 +361,14 @@ pub struct NewSession {
     pub expires_at: Timestamp,
 }
 
+/// A checked password replacement and its fresh session, committed as one transaction.
+pub struct PasswordChange {
+    pub previous_session: TokenDigest,
+    pub expected_hash: PasswordHash,
+    pub password_hash: PasswordHash,
+    pub replacement: NewSession,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionRecord {
     pub account: AccountRecord,
@@ -446,6 +454,22 @@ pub trait AuthStore: Send + Sync {
     /// Whether an account currently shows this picture.
     async fn avatar_in_use(&self, avatar: AvatarId) -> StoreResult<bool>;
     async fn insert_session(&self, session: &NewSession) -> StoreResult<()>;
+    /// Inserts a password login only while the checked hash is still current.
+    async fn insert_password_session(
+        &self,
+        session: &NewSession,
+        expected: &PasswordHash,
+    ) -> StoreResult<bool>;
+    /// Uniqueness and live-session checks belong to the write, not an earlier read.
+    async fn update_username(
+        &self,
+        account: AccountId,
+        session: &TokenDigest,
+        username: &Username,
+        now: Timestamp,
+    ) -> StoreResult<bool>;
+    /// Compare-and-swap the hash, revoke every old session and insert the replacement atomically.
+    async fn change_password(&self, change: &PasswordChange) -> StoreResult<bool>;
     async fn session(
         &self,
         token: &TokenDigest,
@@ -852,6 +876,74 @@ impl AuthStore for MemoryStore {
     async fn insert_session(&self, session: &NewSession) -> StoreResult<()> {
         self.available()?.sessions.push(session.clone());
         Ok(())
+    }
+
+    async fn insert_password_session(
+        &self,
+        session: &NewSession,
+        expected: &PasswordHash,
+    ) -> StoreResult<bool> {
+        let mut state = self.available()?;
+        if !state.accounts.iter().any(|account| {
+            account.record.id == session.account && account.password.as_ref() == Some(expected)
+        }) {
+            return Ok(false);
+        }
+        state.sessions.push(session.clone());
+        Ok(true)
+    }
+
+    async fn update_username(
+        &self,
+        account: AccountId,
+        session: &TokenDigest,
+        username: &Username,
+        now: Timestamp,
+    ) -> StoreResult<bool> {
+        let mut state = self.available()?;
+        if !state.sessions.iter().any(|stored| {
+            stored.account == account && &stored.token == session && stored.expires_at > now
+        }) || state.accounts.iter().any(|stored| {
+            stored.record.id != account
+                && stored
+                    .record
+                    .username
+                    .as_ref()
+                    .is_some_and(|name| name.key() == username.key())
+        }) {
+            return Ok(false);
+        }
+        let stored = state
+            .accounts
+            .iter_mut()
+            .find(|stored| stored.record.id == account)
+            .ok_or(StoreError)?;
+        stored.record.username = Some(username.clone());
+        Ok(true)
+    }
+
+    async fn change_password(&self, change: &PasswordChange) -> StoreResult<bool> {
+        let mut state = self.available()?;
+        let replacement = &change.replacement;
+        if !state.sessions.iter().any(|stored| {
+            stored.account == replacement.account
+                && stored.token == change.previous_session
+                && stored.expires_at > replacement.created_at
+        }) {
+            return Ok(false);
+        }
+        let Some(account) = state.accounts.iter_mut().find(|stored| {
+            stored.record.id == replacement.account
+                && stored.password.as_ref() == Some(&change.expected_hash)
+        }) else {
+            return Ok(false);
+        };
+        account.password = Some(change.password_hash.clone());
+        state
+            .sessions
+            .retain(|stored| stored.account != replacement.account);
+        state.sessions.push(replacement.clone());
+        Ok(true)
     }
 
     async fn session(

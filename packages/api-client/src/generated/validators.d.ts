@@ -64,6 +64,7 @@ export declare const validateNotificationKindsUpdate: ValidateFunction<component
 export declare const validateNotificationList: ValidateFunction<components["schemas"]["NotificationList"]>;
 export declare const validateNotificationUpdate: ValidateFunction<components["schemas"]["NotificationUpdate"]>;
 export declare const validatePasswordSessionRequest: ValidateFunction<components["schemas"]["PasswordSessionRequest"]>;
+export declare const validatePasswordUpdate: ValidateFunction<components["schemas"]["PasswordUpdate"]>;
 export declare const validatePortfolioAmount: ValidateFunction<components["schemas"]["PortfolioAmount"]>;
 export declare const validatePortfolioAssetExposure: ValidateFunction<components["schemas"]["PortfolioAssetExposure"]>;
 export declare const validatePortfolioAssetSeries: ValidateFunction<components["schemas"]["PortfolioAssetSeries"]>;
@@ -114,3 +115,4 @@ export declare const validateToolCall: ValidateFunction<components["schemas"]["T
 export declare const validateToolName: ValidateFunction<components["schemas"]["ToolName"]>;
 export declare const validateToolStatus: ValidateFunction<components["schemas"]["ToolStatus"]>;
 export declare const validateUsername: ValidateFunction<components["schemas"]["Username"]>;
+export declare const validateUsernameUpdate: ValidateFunction<components["schemas"]["UsernameUpdate"]>;

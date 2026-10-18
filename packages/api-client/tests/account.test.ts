@@ -6,6 +6,10 @@ import {
   deleteAvatar,
   getAvatar,
   isAvatarUpload,
+  isPasswordUpdate,
+  isUsernameUpdate,
+  updatePassword,
+  updateUsername,
   uploadAvatar,
 } from "../src/index";
 
@@ -24,6 +28,44 @@ function respond(status: number, body: unknown, seen: Request[] = []): ApiTransp
     },
   };
 }
+
+test("account updates validate bodies and forward sessions and client hints", async () => {
+  assert.ok(isUsernameUpdate({ username: "new_name" }));
+  assert.equal(isUsernameUpdate({ username: "new_name", account_id: "another" }), false);
+  assert.ok(isPasswordUpdate({ current_password: "old password", new_password: "new password" }));
+  const seen: Request[] = [];
+  const account = { email: "person@example.com", username: "new_name" };
+  const renamed = await updateUsername(respond(200, account, seen), TOKEN, {
+    username: "new_name",
+  });
+  assert.ok(renamed.ok);
+  assert.equal(seen[0]?.url, "https://api.internal/v1/account/username");
+  assert.equal(seen[0]?.headers.get("authorization"), `Bearer ${TOKEN}`);
+  const changed = await updatePassword(
+    respond(
+      200,
+      { token: TOKEN, expires_at_ms: 1_900_000_000_000, account_created: false, account },
+      seen,
+    ),
+    TOKEN,
+    { current_password: "old password", new_password: "new password", client: "127.0.0.1" },
+  );
+  assert.ok(changed.ok);
+  assert.equal(seen[1]?.url, "https://api.internal/v1/account/password");
+  assert.equal(seen[1]?.headers.get("x-dexera-client"), "127.0.0.1");
+  assert.deepEqual(await seen[1]?.json(), {
+    current_password: "old password",
+    new_password: "new password",
+  });
+  const refused = await updatePassword(
+    respond(403, {
+      error: { code: "current_password_incorrect", message: "Check your current password." },
+    }),
+    TOKEN,
+    { current_password: "incorrect password", new_password: "new password" },
+  );
+  assert.equal(!refused.ok && refused.status, 403);
+});
 
 test("pictures upload as base64 with the session and are removed with a 204", async () => {
   assert.ok(isAvatarUpload({ image: "iVBORw0KGgo=" }));

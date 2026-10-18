@@ -29,8 +29,8 @@ use crate::{
     mail::sign_in_code_email,
     store::{
         AccountId, AccountRecord, AttemptLimits, AvatarId, CodeActivity, CodeId, CodeLimits, Login,
-        NewAccount, NewEmailCode, NewSession, Registered, RequestWindow, SessionRecord,
-        StoreResult,
+        NewAccount, NewEmailCode, NewSession, PasswordChange, Registered, RequestWindow,
+        SessionRecord, StoreResult,
     },
 };
 use credentials::{
@@ -256,7 +256,7 @@ pub async fn create_session(
         .account_by_email(&email)
         .await?
         .ok_or(ApiError::NoAccount)?;
-    start_session(services, account, false, "email_code").await
+    start_session(services, account, false, "email_code", None).await
 }
 
 /// Signs up: the latest code sent to the address proves it, and the account is created with
@@ -315,7 +315,7 @@ pub async fn register(
         Registered::UsernameTaken => return Err(ApiError::UsernameTaken),
         Registered::CodeUsed => return Err(ApiError::InvalidCode),
     };
-    start_session(services, account, created, "sign_up").await
+    start_session(services, account, created, "sign_up", None).await
 }
 
 /// Signs in with a username or email address and the account's password. Any mismatch gets
@@ -381,7 +381,142 @@ pub async fn create_password_session(
         tracing::info!("password_sign_in_refused");
         return Err(ApiError::InvalidCredentials);
     }
-    start_session(services, account, false, "password").await
+    start_session(services, account, false, "password", Some(&hash)).await
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UsernameUpdate {
+    #[schema(value_type = Username)]
+    username: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PasswordUpdate {
+    #[schema(value_type = AccountPassword)]
+    current_password: String,
+    #[schema(value_type = AccountPassword)]
+    new_password: String,
+}
+
+#[utoipa::path(
+    put, path = "/v1/account/username", tag = "account", security(("session" = [])), request_body = UsernameUpdate,
+    responses((status = 200, description = "Username updated", body = Account),
+        (status = 400, description = "Invalid username", body = ErrorResponse),
+        (status = 401, description = "Sign in required", body = ErrorResponse),
+        (status = 409, description = "Username taken or reserved", body = ErrorResponse),
+        (status = 503, description = "Storage unavailable", body = ErrorResponse))
+)]
+pub async fn update_username(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Result<Json<UsernameUpdate>, JsonRejection>,
+) -> Result<Json<Account>, ApiError> {
+    let session = authenticate(&state, &headers).await?;
+    let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
+    let username = Username::parse(&body.username).ok_or(ApiError::InvalidUsername)?;
+    if username.is_reserved() {
+        return Err(ApiError::UsernameTaken);
+    }
+    let services = state.services()?;
+    let token = session_digest(&headers).ok_or(ApiError::Unauthenticated)?;
+    if !services
+        .store
+        .update_username(session.account.id, &token, &username, services.clock.now())
+        .await?
+    {
+        authenticate(&state, &headers).await?;
+        return Err(ApiError::UsernameTaken);
+    }
+    let mut account = session.account;
+    account.username = Some(username);
+    tracing::info!("account_username_updated");
+    Ok(Json(account.into()))
+}
+
+#[utoipa::path(
+    put, path = "/v1/account/password", tag = "account", security(("session" = [])), request_body = PasswordUpdate,
+    responses((status = 200, description = "Password and session replaced", body = SessionCreated),
+        (status = 400, description = "Invalid or unchanged new password", body = ErrorResponse),
+        (status = 401, description = "Sign in required", body = ErrorResponse),
+        (status = 403, description = "Current password incorrect", body = ErrorResponse),
+        (status = 409, description = "Concurrent credential change", body = ErrorResponse),
+        (status = 429, description = "Too many attempts", body = ErrorResponse),
+        (status = 503, description = "Storage unavailable", body = ErrorResponse))
+)]
+pub async fn update_password(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Result<Json<PasswordUpdate>, JsonRejection>,
+) -> Result<Json<SessionCreated>, ApiError> {
+    let session = authenticate(&state, &headers).await?;
+    let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
+    let services = state.services()?;
+    let new_password =
+        AccountPassword::parse(&body.new_password).ok_or(ApiError::InvalidPassword)?;
+    let current =
+        AccountPassword::parse(&body.current_password).ok_or(ApiError::CurrentPasswordIncorrect)?;
+    let now = services.clock.now();
+    let limits = AttemptLimits {
+        window_start: now - PASSWORD_WINDOW,
+        max_per_login: MAX_PASSWORD_ATTEMPTS_PER_LOGIN,
+        max_per_client: MAX_PASSWORD_ATTEMPTS_PER_CLIENT,
+    };
+    // Use the stable address, so renaming a username never resets these limits.
+    if !services
+        .store
+        .reserve_password_attempt(
+            &LoginDigest::new(&services.secret, session.account.email.as_str()),
+            client_digest(services, &headers).as_ref(),
+            now,
+            &limits,
+        )
+        .await?
+    {
+        return Err(ApiError::SignInRateLimited {
+            retry_after: PASSWORD_WINDOW,
+        });
+    }
+    let found = services
+        .store
+        .password_account(&Login::Email(session.account.email.clone()))
+        .await?;
+    let Some((account, Some(expected_hash))) = found else {
+        PasswordHash::check_nothing(&current);
+        return Err(ApiError::CurrentPasswordIncorrect);
+    };
+    if !expected_hash.matches(&current) {
+        return Err(ApiError::CurrentPasswordIncorrect);
+    }
+    if new_password == current {
+        return Err(ApiError::PasswordUnchanged);
+    }
+    let password_hash = PasswordHash::new(&new_password)?;
+    let now = services.clock.now();
+    let token = SessionToken::generate()?;
+    let expires_at = now + SESSION_TTL;
+    let change = PasswordChange {
+        previous_session: session_digest(&headers).ok_or(ApiError::Unauthenticated)?,
+        expected_hash,
+        password_hash,
+        replacement: NewSession {
+            token: token.digest(),
+            account: account.id,
+            created_at: now,
+            expires_at,
+        },
+    };
+    if !services.store.change_password(&change).await? {
+        return Err(ApiError::CredentialsChanged);
+    }
+    tracing::info!("account_password_updated");
+    Ok(Json(SessionCreated {
+        token,
+        expires_at_ms: expires_at,
+        account: account.into(),
+        account_created: false,
+    }))
 }
 
 /// Refuses a username that another account has, or one reserved for Dexera.
@@ -435,19 +570,28 @@ async fn start_session(
     account: AccountRecord,
     account_created: bool,
     method: &'static str,
+    expected_hash: Option<&PasswordHash>,
 ) -> Result<(StatusCode, Json<SessionCreated>), ApiError> {
     let now = services.clock.now();
     let token = SessionToken::generate()?;
     let expires_at = now + SESSION_TTL;
-    services
-        .store
-        .insert_session(&NewSession {
-            token: token.digest(),
-            account: account.id,
-            created_at: now,
-            expires_at,
-        })
-        .await?;
+    let session = NewSession {
+        token: token.digest(),
+        account: account.id,
+        created_at: now,
+        expires_at,
+    };
+    if let Some(hash) = expected_hash {
+        if !services
+            .store
+            .insert_password_session(&session, hash)
+            .await?
+        {
+            return Err(ApiError::InvalidCredentials);
+        }
+    } else {
+        services.store.insert_session(&session).await?;
+    }
     tracing::info!(account_created, method, "session_created");
     Ok((
         StatusCode::CREATED,

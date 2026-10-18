@@ -64,8 +64,8 @@ use crate::{
     store::{
         AccountId, AccountRecord, ActiveCode, AlertId, AttemptLimits, AuthStore, AvatarId,
         CodeActivity, CodeId, CodeLimits, Login, MessageId, NewAccount, NewEmailCode, NewSession,
-        NotificationId, Registered, RequestWindow, Revision, RoomId, SessionRecord, StoreError,
-        StoreResult,
+        NotificationId, PasswordChange, Registered, RequestWindow, Revision, RoomId, SessionRecord,
+        StoreError, StoreResult,
     },
     telemetry,
 };
@@ -900,6 +900,46 @@ impl AuthStore for D1Store {
         )
         .await
         .map(drop)
+    }
+
+    async fn insert_password_session(
+        &self,
+        session: &NewSession,
+        expected: &PasswordHash,
+    ) -> StoreResult<bool> {
+        self.changes("insert_password_session",
+            "INSERT INTO sessions (token_digest, account_id, created_at, expires_at) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?2 AND password_hash = ?5)",
+            vec![text(session.token.as_str()), text(&session.account.to_string()), time(session.created_at), time(session.expires_at), text(expected.as_str())],
+        ).await.map(|changed| changed == 1)
+    }
+
+    async fn update_username(
+        &self,
+        account: AccountId,
+        session: &TokenDigest,
+        username: &Username,
+        now: Timestamp,
+    ) -> StoreResult<bool> {
+        self.changes("update_username",
+            "UPDATE accounts SET username = ?2, username_key = ?3 WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM accounts AS other WHERE other.username_key = ?3 AND other.id != ?1) AND EXISTS (SELECT 1 FROM sessions WHERE token_digest = ?4 AND account_id = ?1 AND expires_at > ?5)",
+            vec![text(&account.to_string()), text(username.as_str()), text(&username.key()), text(session.as_str()), time(now)],
+        ).await.map(|changed| changed == 1)
+    }
+
+    async fn change_password(&self, change: &PasswordChange) -> StoreResult<bool> {
+        let session = &change.replacement;
+        let account = text(&session.account.to_string());
+        let hash = text(change.password_hash.as_str());
+        // Each statement uses the previous write count, within one D1 transaction.
+        // A stale CAS deletes nothing, so no replacement session can then be inserted.
+        let results = self.batch("change_password", vec![
+            ("UPDATE accounts SET password_hash = ?2 WHERE id = ?1 AND password_hash = ?3 AND EXISTS (SELECT 1 FROM sessions WHERE token_digest = ?4 AND account_id = ?1 AND expires_at > ?5)",
+                vec![account.clone(), hash.clone(), text(change.expected_hash.as_str()), text(change.previous_session.as_str()), time(session.created_at)]),
+            ("DELETE FROM sessions WHERE account_id = ?1 AND changes() = 1", vec![account.clone()]),
+            ("INSERT INTO sessions (token_digest, account_id, created_at, expires_at) SELECT ?1, ?2, ?3, ?4 WHERE changes() > 0",
+                vec![text(session.token.as_str()), account, time(session.created_at), time(session.expires_at)]),
+        ]).await?;
+        Ok(Self::changed(&results, 0, "change_password")? == 1)
     }
 
     async fn session(

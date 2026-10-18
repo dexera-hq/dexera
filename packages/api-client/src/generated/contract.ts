@@ -65,6 +65,7 @@ export type NotificationKindsUpdate = Schemas["NotificationKindsUpdate"];
 export type NotificationList = Schemas["NotificationList"];
 export type NotificationUpdate = Schemas["NotificationUpdate"];
 export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
+export type PasswordUpdate = Schemas["PasswordUpdate"];
 export type PortfolioAmount = Schemas["PortfolioAmount"];
 export type PortfolioAssetExposure = Schemas["PortfolioAssetExposure"];
 export type PortfolioAssetSeries = Schemas["PortfolioAssetSeries"];
@@ -115,6 +116,7 @@ export type ToolCall = Schemas["ToolCall"];
 export type ToolName = Schemas["ToolName"];
 export type ToolStatus = Schemas["ToolStatus"];
 export type Username = Schemas["Username"];
+export type UsernameUpdate = Schemas["UsernameUpdate"];
 
 /** Every value of each enum schema, in the order the API declares them. */
 export const API_ENUMS = {
@@ -169,6 +171,9 @@ export const API_ENUMS = {
     "account_exists",
     "no_account",
     "invalid_credentials",
+    "current_password_incorrect",
+    "password_unchanged",
+    "credentials_changed",
     "too_many_attempts",
     "rate_limited",
     "email_unavailable",
