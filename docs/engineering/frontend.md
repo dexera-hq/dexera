@@ -31,11 +31,13 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `POST /api/auth/password`                                                    | Signs in with a username or address and a password; sets the cookie                              |
 | `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                   |
 | `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture                                                      |
+| `PUT /api/account/username`                                                  | Change the session owner's username                                                              |
+| `PUT /api/account/password`                                                  | Verify the current password, change it and rotate the session cookie                             |
 | `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                                               |
 | `GET /api/health`                                                            | API readiness (`/readyz`)                                                                        |
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                           |
 | `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                  |
-| `/dashboard/settings`                                                        | Profile photo preview, save, replacement and removal                                             |
+| `/dashboard/settings`                                                        | Profile photo resizing, username and password settings                                           |
 | `/dashboard/portfolio`                                                       | Fictional portfolio, period performance, positions and trade details                             |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                   |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                                                  |
@@ -585,3 +587,15 @@ deleting, each view's menu (Restart all, the confirmation before Delete all, can
 ends, the control center's details (presets, kinds, pause, deafening, Streaming's blur), and a
 chat mention reaching the person mentioned until they turn mentions off. No wallet
 library is selected.
+
+## Profile credential changes
+
+Settings uses separate Arc forms for the username and password. Username rules reuse
+`lib/credentials.ts`; Rust enforces uniqueness. Password changes verify the current password,
+rotate the HttpOnly session cookie and reload the settings document to close streams using
+the revoked token. The `password=updated` query is cosmetic confirmation only.
+
+Profile images accept PNG, JPEG and WebP inputs up to 10 MiB. The browser checks decoded
+dimensions (8192 per side and 32 megapixels), preserves aspect ratio at at most 256px and
+encodes a PNG or WebP under the generated 64 KiB upload bound. Original files and metadata
+are not uploaded. Decode failures and compression failures are shown inline.

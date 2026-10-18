@@ -306,3 +306,19 @@ save/delete outages and retry, login redirects, keyboard access and dark/light l
 390, 768, 1024 and 1440px. The eight profile cases and both existing dashboard sign-out cases
 pass. `pnpm check` and `pnpm build` pass. This is local D1/R2 evidence; username/password
 changes, resizing/cropping and remote deployment remain outside this change.
+
+## Account personalization (2026-10-18)
+
+The [account settings follow-up](../plans/completed/account-personalization.md) adds automatic
+image resizing and username/password changes. Six Rust integration tests cover ownership,
+invalid/taken/reserved names, concurrent claims, wrong or unchanged passwords, bounded
+attempts through a rename, legacy accounts, stale hashes and revoked sessions. Client tests
+cover validated bodies, token forwarding and error responses.
+
+Fourteen desktop/mobile production-browser cases pass for the combined settings paths,
+including a 1200x900 source larger than the API limit becoming a 256x192 bounded upload,
+username-based sign-in, persisted state, outages and retry, password confirmation, rotated
+Secure/HttpOnly cookies and another session's revocation. Full `pnpm check` and `pnpm build`
+pass. Two additional D1 concurrency cases pass on desktop/mobile, verifying unique username
+claims and one surviving password-change session. This is local evidence,
+not remote CI, delivery or deployment verification.

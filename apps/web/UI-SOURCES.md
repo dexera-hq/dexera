@@ -724,3 +724,19 @@ tokens, with Hugeicons' free Settings01Icon. File constraints come from the Rust
 The profile picker uses a neutral bordered surface, a free Hugeicons Camera01Icon, the
 selected filename and format/size guidance. The visible Arc Button opens the native picker
 and retains keyboard focus; the native input is hidden to avoid platform-specific chrome.
+
+## Account personalization (2026-10-18)
+
+Username and password forms compose the existing Arc Input and Button with inline field
+errors, pending states and live confirmation. No registry source or dependency changes.
+The photo picker uses an avatar edit trigger with a pencil icon; bounded canvas resizing
+prepares the same explicit-save preview. Surfaces, spacing and type use semantic CSS tokens.
+
+## Profile photo edit affordance (2026-10-18)
+
+The standalone picker surface is replaced by a native button wrapping Arc Avatar. A free
+Hugeicons PencilEdit02Icon appears on hover and focus, and stays visible for touch pointers.
+The whole 88px avatar is the keyboard-accessible file-picker trigger. The selected filename
+remains beside the preview; format guidance and explicit save/cancel/remove are retained.
+Opacity follows Arc motion tokens and reduced motion disables the transition. No registry
+source changes.

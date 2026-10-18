@@ -40,13 +40,48 @@
   display: grid;
   gap: var(--space-6);
 }
+.form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
 .identity {
   display: flex;
   align-items: center;
   gap: var(--space-4);
 }
-.identity > span {
+.photoButton {
+  position: relative;
+  display: inline-flex;
   flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+}
+.photoButton:disabled {
+  cursor: wait;
+}
+.editPhoto {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+.photoButton:hover .editPhoto,
+.photoButton:focus-within .editPhoto {
+  opacity: 1;
 }
 .page .name {
   color: var(--foreground);
@@ -56,27 +91,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-}
-.picker {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  min-width: 0;
-}
-.pickerRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-.pickerRow button {
-  flex-shrink: 0;
-  min-height: 44px;
-}
-.filename {
-  min-width: 0;
 }
 .actions button {
   min-height: 44px;
@@ -91,8 +105,14 @@
   .page {
     padding: var(--space-4);
   }
-  .pickerRow {
-    flex-wrap: wrap;
-    gap: var(--space-3);
+}
+@media (hover: none), (pointer: coarse) {
+  .editPhoto {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .editPhoto {
+    transition: none;
   }
 }

@@ -43,7 +43,7 @@ relative imports, re-exports, literal dynamic imports and `require` calls. Nonli
 loads are rejected. Compiler checks handle unresolved imports; Next checks server/client use.
 
 `features/waitlist`, `features/auth`, `features/status`, `features/dashboard` (the shell and
-sidebar), `features/terminal`, `features/portfolio`, `features/settings` (profile photo settings) and `features/alerts` (alerts, notifications and the control
+sidebar), `features/terminal`, `features/portfolio`, `features/settings` (profile photos, usernames and passwords) and `features/alerts` (alerts, notifications and the control
 center) compose pages; `app/` mounts them. `app/dashboard/layout` wraps every dashboard section
 in the shell through `dashboard-frame.tsx`, which puts the alerts provider around it, adds the
 account menu's Notifications and Control center entries and wraps the account with their panels; `app/dashboard/terminal/terminal-with-tools.tsx`
@@ -113,5 +113,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0010](docs/decisions/0010-own-chart.md): Dexera's own canvas chart.
 - [ADR 0008](docs/decisions/0008-usernames-and-passwords.md): usernames and password sign in.
 - [ADR 0009](docs/decisions/0009-r2-profile-pictures.md): R2 for profile pictures.
+- [ADR 0011](docs/decisions/0011-account-personalization.md): profile image resizing and atomic credential/session changes.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

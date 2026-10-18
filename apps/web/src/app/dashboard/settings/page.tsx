@@ -9,7 +9,18 @@ export const metadata: Metadata = {
 };
 export const dynamic = "force-dynamic";
 
-export default async function SettingsRoute() {
+export default async function SettingsRoute({
+  searchParams,
+}: {
+  searchParams: Promise<{ password?: string }>;
+}) {
   const account = await requireAccount(ROUTES.settings);
-  return <ProfileSettings key={account.email} account={account} />;
+  const { password } = await searchParams;
+  return (
+    <ProfileSettings
+      key={account.email}
+      account={account}
+      passwordUpdated={password === "updated"}
+    />
+  );
 }

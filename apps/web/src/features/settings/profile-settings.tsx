@@ -1,7 +1,7 @@
 "use client";
 
-import { type Account, API_LIMITS, isAccountAvatar } from "@dexera/api-client";
-import { Camera01Icon } from "@hugeicons/core-free-icons";
+import { type Account, AVATAR_TYPES, isAccountAvatar } from "@dexera/api-client";
+import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/arc/avatar/avatar";
@@ -12,33 +12,17 @@ import { loginHref } from "@/lib/login";
 import { ROUTES } from "@/lib/routes";
 import { WEB_API } from "@/lib/web-api";
 import { failureMessage, isSignedOut, webEmpty, webJson } from "@/lib/web-client";
+import { CredentialsSettings } from "./credentials-settings";
+import { PHOTO_HELP, picture } from "./picture";
 import styles from "./settings.module.css";
 
-const TYPES = ["image/png", "image/jpeg", "image/webp"];
-const HELP = `PNG, JPEG or WebP, up to ${API_LIMITS.avatar_bytes / 1024} KiB. Choose a square image for the best fit.`;
-
-/** Read only bounded raster files, and confirm the browser can display them before saving. */
-async function picture(file: File): Promise<string> {
-  if (!TYPES.includes(file.type) || file.size === 0 || file.size > API_LIMITS.avatar_bytes) {
-    throw new Error(HELP);
-  }
-  const data = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("This file could not be read. Choose it again."));
-    reader.readAsDataURL(file);
-  });
-  const image = new Image();
-  image.src = data;
-  try {
-    await image.decode();
-  } catch {
-    throw new Error("This image could not be opened. Choose another PNG, JPEG or WebP image.");
-  }
-  return data;
-}
-
-export function ProfileSettings({ account }: { account: Account }) {
+export function ProfileSettings({
+  account,
+  passwordUpdated = false,
+}: {
+  account: Account;
+  passwordUpdated?: boolean;
+}) {
   const router = useRouter();
   const [avatar, setAvatar] = useState(account.avatar);
   const [draft, setDraft] = useState<string>();
@@ -93,11 +77,23 @@ export function ProfileSettings({ account }: { account: Account }) {
       <section className={styles.section} aria-labelledby="profile-picture">
         <h2 id="profile-picture">Profile photo</h2>
         <div className={styles.identity}>
-          <Avatar
-            name={displayName(account)}
-            size="xl"
-            {...(draft ? { src: draft } : avatarSrc(avatar))}
-          />
+          <button
+            type="button"
+            className={styles.photoButton}
+            aria-label="Change profile photo"
+            aria-describedby={filename ? "photo-help photo-filename" : "photo-help"}
+            disabled={busy}
+            onClick={() => input.current?.click()}
+          >
+            <Avatar
+              name={displayName(account)}
+              size="xl"
+              {...(draft ? { src: draft } : avatarSrc(avatar))}
+            />
+            <span className={styles.editPhoto} aria-hidden="true">
+              <Icon icon={PencilEdit02Icon} size={18} />
+            </span>
+          </button>
           <div>
             <p className={styles.name}>{displayName(account)}</p>
             <p>
@@ -107,31 +103,16 @@ export function ProfileSettings({ account }: { account: Account }) {
                   ? "Your current profile photo."
                   : "Your initials appear until you add a photo."}
             </p>
+            {filename && <p id="photo-filename">{filename}</p>}
           </div>
         </div>
-        <div className={styles.picker}>
-          <div className={styles.pickerRow}>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              aria-describedby="photo-filename photo-help"
-              onClick={() => input.current?.click()}
-            >
-              <Icon icon={Camera01Icon} />
-              Choose photo
-            </Button>
-            <p id="photo-filename" className={styles.filename}>
-              {filename || "No new photo selected"}
-            </p>
-          </div>
-          <p id="photo-help">{HELP}</p>
-        </div>
+        <p id="photo-help">{PHOTO_HELP}</p>
         <input
           ref={input}
           aria-label="Choose a profile photo"
           hidden
           type="file"
-          accept={TYPES.join(",")}
+          accept={AVATAR_TYPES.join(",")}
           disabled={busy}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
@@ -208,6 +189,7 @@ export function ProfileSettings({ account }: { account: Account }) {
           </p>
         </div>
       </section>
+      <CredentialsSettings account={account} passwordUpdated={passwordUpdated} />
     </main>
   );
 }

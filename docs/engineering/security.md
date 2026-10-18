@@ -116,3 +116,20 @@ details or prompts. Review new dependency licenses and registry source before in
 Pinned versions and lockfiles support reproducibility; they do not prove dependency safety.
 Keep GitHub permissions minimal; the deploy job reads repository contents only. Add
 provider-specific secret scanning and supply-chain policy as integrations grow.
+
+## Account credential changes
+
+Username updates take only the new username and derive the owner from the session. The
+store rechecks session liveness and name uniqueness in the write. Reserved names remain
+refused. Names on historical messages refresh on their next read; old names are not reserved.
+
+Password updates require the current password and an active session. Guesses share the
+existing password-attempt limits, using the account email as a stable key so renames do not
+reset them. The store compares the checked hash and rechecks the live session, updates the
+Argon2id hash and replaces all sessions in one transaction. Password login inserts a session
+only if the hash it checked still matches, closing the in-flight old-password login race.
+The web boundary checks Origin and keeps the fresh token only in its HttpOnly cookie.
+
+Legacy accounts without a password cannot use this change flow to set one. Email code
+sign-in remains available; password recovery and identity-change emails remain future work.
+Browser resizing does not raise the API upload bound or add server-side image decoding.

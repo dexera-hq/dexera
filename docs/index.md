@@ -15,10 +15,13 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 - [Lightweight Charts as the interim chart renderer](decisions/0007-interim-chart-library.md) (superseded)
 - [Usernames and password sign in](decisions/0008-usernames-and-passwords.md)
 - [R2 for profile pictures](decisions/0009-r2-profile-pictures.md)
+- [Account personalization and credential changes](decisions/0011-account-personalization.md)
 - [Dexera's own canvas chart](decisions/0010-own-chart.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
+
+- [Account personalization plan](plans/completed/account-personalization.md)
 
 - [Architecture](../ARCHITECTURE.md)
 - [Development and verification](engineering/workflow.md)

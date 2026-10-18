@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import { API_LIMITS } from "../../packages/api-client/src/generated/contract";
 import { expect, fitsViewport, signUp, test } from "./fixtures";
 
 async function png(page: Page, color: string) {
@@ -27,17 +26,27 @@ test("profile photo saves, replaces, survives reload and is removed from the acc
   await page.getByRole("menuitem", { name: "Profile settings" }).click();
   await expect(page.getByRole("heading", { name: "Profile settings" })).toBeVisible();
   const photo = page.locator("main img");
+  const edit = page.getByRole("button", { name: "Change profile photo", exact: true });
+  const pencil = edit.locator(':scope > span[aria-hidden="true"]');
+  if (testInfo.project.name.startsWith("desktop")) {
+    await page.mouse.move(0, 0);
+    await expect(pencil).toHaveCSS("opacity", "0");
+    await edit.hover();
+  }
+  await expect(pencil).toHaveCSS("opacity", "1");
   await expect(photo).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save photo", exact: true })).toBeDisabled();
   let previous = "";
   for (const color of ["black", "white"]) {
     const choosing = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Choose photo", exact: true }).click();
+    await page.getByRole("button", { name: "Change profile photo", exact: true }).click();
     await (await choosing).setFiles(await png(page, color));
     await expect(page.locator("#photo-filename")).toHaveText("profile.png");
     await expect(photo).toHaveAttribute("src", /^data:image\/png/);
     await page.getByRole("button", { name: "Save photo", exact: true }).click();
-    await expect(page.getByRole("status")).toHaveText("Profile photo saved.");
+    await expect(
+      page.getByRole("region", { name: "Profile photo", exact: true }).getByRole("status"),
+    ).toHaveText("Profile photo saved.");
     await expect(photo).toHaveAttribute("src", /\/api\/avatars\//);
     const saved = await photo.getAttribute("src");
     expect(saved).not.toBe(previous);
@@ -49,7 +58,9 @@ test("profile photo saves, replaces, survives reload and is removed from the acc
     await expect(photo).toHaveAttribute("src", previous);
   }
   await page.getByRole("button", { name: "Remove photo", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Profile photo removed.");
+  await expect(
+    page.getByRole("region", { name: "Profile photo", exact: true }).getByRole("status"),
+  ).toContainText("Profile photo removed.");
   await expect(photo).toHaveCount(0);
   await page.reload();
   await expect(photo).toHaveCount(0);
@@ -64,7 +75,7 @@ test("profile rejects invalid files and preserves drafts on save failure for ret
   const choose = page.getByLabel("Choose a profile photo");
   for (const file of [
     { name: "unsafe.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") },
-    { name: "large.png", mimeType: "image/png", buffer: Buffer.alloc(API_LIMITS.avatar_bytes + 1) },
+    { name: "large.png", mimeType: "image/png", buffer: Buffer.alloc(10 * 1024 * 1024 + 1) },
     { name: "broken.png", mimeType: "image/png", buffer: Buffer.from("not an image") },
   ]) {
     await choose.setInputFiles(file);
@@ -83,7 +94,9 @@ test("profile rejects invalid files and preserves drafts on save failure for ret
   await expect(page.locator("main img")).toHaveAttribute("src", /^data:image\/png/);
   await page.unroute("**/api/account/avatar");
   await page.getByRole("button", { name: "Save photo", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText("Profile photo saved.");
+  await expect(
+    page.getByRole("region", { name: "Profile photo", exact: true }).getByRole("status"),
+  ).toHaveText("Profile photo saved.");
   const saved = await page.locator("main img").getAttribute("src");
   await page.route("**/api/account/avatar", (route) =>
     route.fulfill({ status: 503, body: "Unavailable" }),
@@ -112,7 +125,12 @@ test("profile controls fit both themes and remain keyboard accessible", async ({
   const choose = page.getByLabel("Choose a profile photo");
   await choose.setInputFiles(await png(page, "black"));
   await expect(page.getByRole("button", { name: "Save photo", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Choose photo", exact: true }).focus();
+  await page.getByRole("button", { name: "Change profile photo", exact: true }).focus();
+  await expect(
+    page
+      .getByRole("button", { name: "Change profile photo", exact: true })
+      .locator(':scope > span[aria-hidden="true"]'),
+  ).toHaveCSS("opacity", "1");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Save photo", exact: true })).toBeFocused();
   for (const theme of ["dark", "light"]) {
@@ -122,7 +140,9 @@ test("profile controls fit both themes and remain keyboard accessible", async ({
     for (const width of [390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await fitsViewport(page)).toBe(true);
-      await expect(page.getByRole("button", { name: "Choose photo", exact: true })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Change profile photo", exact: true }),
+      ).toBeVisible();
       await testInfo.attach(`profile-${theme}-${width}`, {
         body: await page.screenshot(),
         contentType: "image/png",

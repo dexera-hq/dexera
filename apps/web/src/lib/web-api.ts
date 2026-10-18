@@ -26,6 +26,8 @@ export const WEB_API = {
   authPassword: "/api/auth/password",
   /** PUT `AvatarUpload`: `AccountAvatar`. DELETE: 204. */
   accountAvatar: "/api/account/avatar",
+  accountUsername: "/api/account/username",
+  accountPassword: "/api/account/password",
   /** GET: the picture's image (PNG, JPEG or WebP). Never changes, so it caches for good. */
   avatarImage: (avatar: AvatarId) => `/api/avatars/${avatar}` as const,
   health: "/api/health",

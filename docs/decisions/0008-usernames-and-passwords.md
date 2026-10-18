@@ -47,7 +47,7 @@ Someone can lock another person's password sign in for 15 minutes by guessing th
 email code sign in still works then, and the refusal says so. Usernames are public, so checking
 whether one is taken reveals nothing new; addresses stay private until a code proves them.
 There is no password reset yet: someone who forgets a password signs in with a code, and
-changing the password waits for the settings page. A Workers free plan's CPU limit would not fit
+password changes now follow [ADR 0011](0011-account-personalization.md). A Workers free plan's CPU limit would not fit
 an Argon2id hash per sign in.
 
 ## References
