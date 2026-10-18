@@ -28,15 +28,11 @@ import {
 } from "./model";
 import { PerformanceChart } from "./performance-chart";
 import styles from "./portfolio.module.css";
+import { PortfolioToolbar, periodLabel } from "./portfolio-toolbar";
 import { TradeStatistics } from "./trade-analytics";
 import { usePortfolio } from "./use-portfolio";
 import controls from "./view-controls.module.css";
 
-const PERIODS = [
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" },
-  { value: "all", label: "All time" },
-];
 const SIDES = [
   { value: "all", label: "Both sides" },
   { value: "long", label: "Long" },
@@ -59,20 +55,6 @@ export function Portfolio() {
       <header className={styles.titleRow}>
         <h1>Portfolio</h1>
       </header>
-      {source.loaded && source.status !== "ready" && (
-        <p role="status" className={styles.caption}>
-          {source.status === "loading"
-            ? "Updating portfolio…"
-            : source.status === "reconnecting"
-              ? "Reconnecting… Showing the last available snapshot."
-              : source.message}
-          {source.status !== "loading" && (
-            <Button variant="ghost" onClick={retry}>
-              Retry loading
-            </Button>
-          )}
-        </p>
-      )}
       {!source.loaded && source.status === "loading" ? (
         <PortfolioLoading />
       ) : !source.loaded && source.status === "error" ? (
@@ -100,6 +82,8 @@ export function Portfolio() {
         <>
           <PortfolioData
             view={source.view}
+            status={source.status}
+            retry={retry}
             period={period}
             setPeriod={setPeriod}
             query={query}
@@ -128,6 +112,8 @@ function PortfolioLoading() {
 
 function PortfolioData({
   view,
+  status,
+  retry,
   period,
   setPeriod,
   query,
@@ -138,6 +124,8 @@ function PortfolioData({
   setOutcome,
 }: {
   view: PortfolioView;
+  status: ReturnType<typeof usePortfolio>["status"];
+  retry: () => void;
   period: Period;
   setPeriod: (value: Period) => void;
   query: string;
@@ -148,6 +136,7 @@ function PortfolioData({
   setOutcome: (value: Outcome) => void;
 }) {
   const search = useRef<HTMLInputElement>(null);
+  const history = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState<Trade | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const detail = useDrawerItem(selected);
@@ -161,109 +150,136 @@ function PortfolioData({
   const range = `${fullDate(view.start.date)} to ${fullDate(view.current.date)}`;
   return (
     <>
-      <div className={styles.periodRow}>
-        <p>{range} · USD</p>
-        <SegmentedControl
-          className={controls.segmented}
-          options={PERIODS}
-          value={period}
-          onValueChange={(value) => setPeriod(value as Period)}
-          label="Performance period"
-        />
-      </div>
+      <PortfolioToolbar
+        view={view}
+        period={period}
+        setPeriod={setPeriod}
+        status={status}
+        retry={retry}
+      />
       <p role="status" className={styles.srOnly}>
         {range}. {view.closed.length} closed trades. Portfolio loaded.
       </p>
-      <div className={styles.performance}>
+      <div id="portfolio-overview" tabIndex={-1} className={styles.anchor}>
         <PerformanceChart view={view} previous={view.previous} />
-        <TradeStatistics view={view} />
       </div>
-      <EquityChange
-        view={view}
-        onOpenTrade={(trade, element) => {
-          trigger.current = element;
-          setSelected(trade);
-        }}
-      />
-      <AssetPerformance
-        view={view}
-        onFilter={(asset) => {
-          setQuery(asset);
-          setSide("all");
-          setOutcome("all");
-          search.current?.focus();
-        }}
-      />
-      <Exposure view={view} />
-      <section aria-labelledby="positions-heading" className={styles.section}>
+      <div id="portfolio-positions" tabIndex={-1} className={`${styles.holdings} ${styles.anchor}`}>
+        <section aria-labelledby="positions-heading" className={styles.section}>
+          <div className={styles.sectionHeader}>
+            <h2 id="positions-heading">
+              Open positions <span className={styles.count}>{view.positions.length}</span>
+            </h2>
+            <p className={styles.caption}>Current snapshot · All dates</p>
+          </div>
+          {view.positions.length ? (
+            <SortableDataTable
+              rows={view.positions}
+              rowKey="id"
+              caption="Open positions"
+              itemName={{ one: "position", other: "positions" }}
+              columns={[
+                {
+                  key: "asset",
+                  label: "Asset",
+                  render: (_, row) => <AssetName asset={row.asset} />,
+                },
+                {
+                  key: "unrealizedCents",
+                  label: "Unrealized P&L",
+                  render: (_, row) => (
+                    <span data-pnl={pnlTone(row.unrealizedCents)}>
+                      {signedMoney(row.unrealizedCents)}
+                    </span>
+                  ),
+                },
+                {
+                  key: "side",
+                  label: "Side",
+                  render: (_, row) => (
+                    <span data-side={row.side}>{row.side === "long" ? "Long" : "Short"}</span>
+                  ),
+                },
+                {
+                  key: "quantityMicros",
+                  label: "Size",
+                  render: (_, row) => (
+                    <>
+                      <span className={styles.mobileLabel}>Size </span>
+                      {quantity(row.quantityMicros)} {row.asset}
+                    </>
+                  ),
+                },
+                {
+                  key: "entryPriceCents",
+                  label: "Entry price",
+                  render: (_, row) => (
+                    <>
+                      <span className={styles.mobileLabel}>Entry </span>
+                      {money(row.entryPriceCents)}
+                    </>
+                  ),
+                },
+                {
+                  key: "markPriceCents",
+                  label: "Mark price",
+                  render: (_, row) => (
+                    <>
+                      <span className={styles.mobileLabel}>Mark </span>
+                      {money(row.markPriceCents)}
+                    </>
+                  ),
+                },
+              ]}
+            />
+          ) : (
+            <EmptyState title="No open positions" description="" />
+          )}
+        </section>
+        <Exposure view={view} />
+      </div>
+      <section
+        id="portfolio-analysis"
+        tabIndex={-1}
+        aria-labelledby="analysis-heading"
+        className={`${styles.analysis} ${styles.anchor}`}
+      >
         <div className={styles.sectionHeader}>
-          <h2 id="positions-heading">
-            Open positions <span className={styles.count}>{view.positions.length}</span>
-          </h2>
+          <h2 id="analysis-heading">Trading analysis</h2>
+          <p className={styles.caption}>
+            {periodLabel(view.period)} · Closed trades and equity changes
+          </p>
         </div>
-        {view.positions.length ? (
-          <SortableDataTable
-            rows={view.positions}
-            rowKey="id"
-            caption="Open positions"
-            itemName={{ one: "position", other: "positions" }}
-            columns={[
-              { key: "asset", label: "Asset", render: (_, row) => <AssetName asset={row.asset} /> },
-              {
-                key: "unrealizedCents",
-                label: "Unrealized P&L",
-                render: (_, row) => (
-                  <span data-pnl={pnlTone(row.unrealizedCents)}>
-                    {signedMoney(row.unrealizedCents)}
-                  </span>
-                ),
-              },
-              {
-                key: "side",
-                label: "Side",
-                render: (_, row) => (
-                  <span data-side={row.side}>{row.side === "long" ? "Long" : "Short"}</span>
-                ),
-              },
-              {
-                key: "quantityMicros",
-                label: "Size",
-                render: (_, row) => (
-                  <>
-                    <span className={styles.mobileLabel}>Size </span>
-                    {quantity(row.quantityMicros)} {row.asset}
-                  </>
-                ),
-              },
-              {
-                key: "entryPriceCents",
-                label: "Entry price",
-                render: (_, row) => (
-                  <>
-                    <span className={styles.mobileLabel}>Entry </span>
-                    {money(row.entryPriceCents)}
-                  </>
-                ),
-              },
-              {
-                key: "markPriceCents",
-                label: "Mark price",
-                render: (_, row) => (
-                  <>
-                    <span className={styles.mobileLabel}>Mark </span>
-                    {money(row.markPriceCents)}
-                  </>
-                ),
-              },
-            ]}
-          />
-        ) : (
-          <EmptyState title="No open positions" description="" />
-        )}
+        <TradeStatistics view={view} />
+        <EquityChange
+          view={view}
+          onOpenTrade={(trade, element) => {
+            trigger.current = element;
+            setSelected(trade);
+          }}
+        />
+        <AssetPerformance
+          view={view}
+          onFilter={(asset) => {
+            setQuery(asset);
+            setSide("all");
+            setOutcome("all");
+            history.current?.scrollIntoView({ block: "start", behavior: "instant" });
+            search.current?.focus({ preventScroll: true });
+          }}
+        />
       </section>
-      <section aria-labelledby="history-heading" className={styles.section}>
+      <section
+        ref={history}
+        id="portfolio-history"
+        tabIndex={-1}
+        aria-labelledby="history-heading"
+        className={`${styles.section} ${styles.anchor}`}
+      >
         <div className={styles.sectionHeader}>
           <h2 id="history-heading">Trade history</h2>
+          <p className={styles.caption}>
+            {periodLabel(view.period)} · Filters apply only to history
+          </p>
         </div>
         <div className={styles.filters}>
           <div className={styles.search}>

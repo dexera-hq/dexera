@@ -1,6 +1,6 @@
 # Quality status
 
-Owner: Dexera maintainers | Reviewed: 2026-10-16
+Owner: Dexera maintainers | Reviewed: 2026-10-18
 
 This document distinguishes current evidence from future product evidence. The commands and
 results for the Cloudflare, landing page and sign in work are recorded in
@@ -279,3 +279,20 @@ The [next CI run](https://github.com/dexera-hq/dexera/actions/runs/38360271658) 
 animation assertion but exhausted the default 30-second test budget during the five-width,
 two-unit matrix. Its trace shows successful checks up to the deadline. This scenario alone
 now has a 60-second budget; all assertions and the workflow timeout remain unchanged.
+
+## Portfolio daily workflow (2026-10-18)
+
+The [workflow follow-up](../plans/completed/portfolio-workflow.md) passes `pnpm check` and
+the production build. The expanded Portfolio/Terminal browser run passes 98 cases, skips
+one existing mouse-only mobile case, and exposes a keyboard-to-touch focus regression.
+After its focused fix, the original scenario passes on both profiles and all 18 asset/workflow
+cases pass. The new scenarios verify persistent period controls from history, truthful
+pending/error/retry states, unchanged current holdings, native anchors, short/empty history,
+and visible keyboard focus after navigation and asset drill-down. No assertions were removed
+and no timeout was increased.
+
+The same run verifies the shared dashboard scroll-wrapper correction against all 22 Terminal
+cases. Desktop/mobile scroll checks cover 390, 768, 1024 and 1440px; manual captures cover both
+themes. These are local simulation checks, not remote CI, deployment, physical-device or
+measured trader-usability evidence. Commands, failures and artifact paths are recorded in
+the completed plan.

@@ -136,6 +136,9 @@ creating `app/dashboard/<section>/page.tsx`, its path in `ROUTES` and an entry i
 The content scroll container establishes a positioning context so absolute accessibility
 labels stay inside it. Otherwise those invisible labels can expand the document below the
 viewport-height desktop shell, creating a second scrollbar with an empty page below it.
+Its outer wrapper uses `overflow: clip` on desktop so native anchors and keyboard focus cannot
+scroll that wrapper as a second scrollport and move sticky page controls above the viewport.
+The inner viewport owns desktop scrolling; the mobile document remains the scrollport.
 The dashboard is signed-in only. Each page calls `requireAccount(<its path and query>)`, which
 redirects a signed-out request to `/login?next=...` on the server. The layout cannot read the
 URL, so for a request without a session it renders no page and `LoginRedirect` sends the
@@ -182,8 +185,13 @@ It retains the last snapshot during reconnect, offers Retry and redirects expire
 to login. Chart controls, filters and the drawer survive updates. `model.ts` only maps decimal
 strings to safe display units and formats dates; financial calculations stay in Rust.
 Arc's line chart and sortable tables provide responsive, keyboard-accessible data views.
-The date range and shared period selector lead directly into Performance; duplicate overview
-cards and sparklines are removed. `performance-chart.tsx` selects equity, cumulative realized
+`portfolio-toolbar.tsx` keeps the shared period, actual snapshot range/time, connection status
+and in-page section navigation sticky in both the desktop scroll viewport and mobile document.
+A ResizeObserver measures its height for anchor offsets, including wrapped controls and retry
+states; section links keep the charts mounted. Performance precedes current positions/exposure,
+then grouped trading analysis and history. History filters have an explicit local scope, and
+asset drill-down scrolls and focuses history below the toolbar. Duplicate overview cards and
+sparklines remain removed. `performance-chart.tsx` selects equity, cumulative realized
 P&L, daily unrealized P&L
 or drawdown through four interactive Radix value tabs with a sliding underline, composing Arc's
 counter, checkbox and line chart. Performance's compact hover/focus readout shows the date and
@@ -198,7 +206,8 @@ a responsive opening/closing equity bridge, mouse preview, roving selection and 
 in latent and fees paid inside the window.
 `asset-performance.tsx` composes Arc controls and line charts for up to eight server-selected
 assets. `asset-performance-data.ts` computes only chart domains. `trade-analytics.tsx` renders
-the API's closed-trade statistics and notional exposure. Loading, empty and unavailable states
+the API's closed-trade statistics with a feature-owned responsive layout around the existing
+Arc donut and counters; `exposure.tsx` retains the pair-to-long/short sunburst. Loading, empty and unavailable states
 reuse Arc; browser tests cover both reference API responses and the local Rust Worker.
 
 ## Trading terminal

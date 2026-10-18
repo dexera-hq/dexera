@@ -234,9 +234,13 @@ export function AssetPerformance({
               if (event.currentTarget.matches(":focus-visible")) select(index);
             }}
             onBlur={(event) => {
+              const next = event.relatedTarget;
+              // A chart tap may focus the surrounding section's navigation anchor. It still
+              // belongs to this inspection; only leaving for another control clears it.
               if (
-                event.relatedTarget &&
-                !event.currentTarget.parentElement?.contains(event.relatedTarget)
+                next &&
+                !event.currentTarget.parentElement?.contains(next) &&
+                !next.contains(event.currentTarget)
               )
                 setCursor(null);
             }}
