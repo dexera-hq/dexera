@@ -1,6 +1,6 @@
 # Portfolio and calculation conventions
 
-Owner: Dexera maintainers | Reviewed: 2026-10-16
+Owner: Dexera maintainers | Reviewed: 2026-10-18
 
 ## Screen and source
 
@@ -30,10 +30,24 @@ The owner's requested presentation omits the Demo data badge and trade-detail la
 
 ## Analytics and interaction
 
-The date range and shared period selector lead directly into Performance and trade statistics.
-The redundant overview cards and their sparklines were removed at the owner's request.
-Performance switches between Equity, Realized P&L, Unrealized P&L and Drawdown while keeping the
-trade statistics visible. All four charts use the selected period and support keyboard date selection.
+The persistent toolbar keeps the shared period selector, actual displayed date range, UTC
+snapshot time and Overview / Positions / Analysis / History links available while scrolling.
+The links move within the page without unmounting the charts or resetting their controls.
+Performance comes first at full width, followed by current positions and open exposure.
+Trading analysis groups compact closed-trade statistics, Equity change and asset performance;
+filtered trade history closes the page. The redundant overview cards and their sparklines
+remain removed. Current holdings explicitly use the latest snapshot across all dates, while
+analysis and history show their selected period. History search, side and result filters
+remain local to history. An asset's View trades action scrolls to history and focuses its
+search field below the toolbar.
+
+The toolbar keeps updating/reconnecting/failure status and Retry in view. During a period
+change the selected control can reflect the requested period, but the visible date range and
+section labels continue to describe the last successful snapshot until the new one arrives.
+Snapshot timestamps are not announced on every stream update.
+
+Performance switches between Equity, Realized P&L, Unrealized P&L and Drawdown.
+All four charts use the selected period and support keyboard date selection.
 Performance and the asset panels use the same Arc Line chart renderer, semantic strokes, area
 fill, grid, crosshair dots and axis typography. Equity, Unrealized and Drawdown use Arc's
 bounded monotone smoothing; Realized and asset P&L use steps at closing dates. The violet

@@ -1,5 +1,5 @@
 .panel {
-  container-type: inline-size;
+  container: trade-statistics / inline-size;
 }
 .panel dl {
   margin: 0;
@@ -12,8 +12,22 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+.body {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
+.body > * {
+  min-width: 0;
+}
+.outcomes {
+  container-type: inline-size;
+}
+.readouts {
+  min-width: 0;
+}
 .chart {
-  margin-block: var(--space-5);
+  margin: 0;
 }
 .metrics,
 .averages {
@@ -55,9 +69,36 @@
 .details dd {
   font-size: var(--text-sm);
 }
-@container (max-width: 190px) {
+@container trade-statistics (max-width: 190px) {
   .metrics > div,
   .averages > div {
     flex-basis: 100%;
+  }
+}
+
+@container trade-statistics (min-width: 640px) {
+  .panel .details {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+  .details > div {
+    display: grid;
+    align-content: start;
+    justify-content: start;
+  }
+}
+@container trade-statistics (min-width: 960px) {
+  .body {
+    grid-template-columns: minmax(460px, 1.05fr) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-8);
+  }
+  .readouts {
+    border-left: 1px solid var(--border-subtle);
+    padding-left: var(--space-8);
+  }
+  .metrics {
+    padding-top: 0;
+    border-top: 0;
   }
 }

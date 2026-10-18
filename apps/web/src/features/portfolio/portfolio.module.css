@@ -12,6 +12,7 @@
 }
 .page {
   --control-height-sm: 44px;
+  --portfolio-toolbar-height: 104px;
   display: grid;
   gap: var(--space-6);
   width: 100%;
@@ -22,7 +23,8 @@
 }
 .page > *,
 .section > *,
-.performance > * {
+.holdings > *,
+.analysis > * {
   min-width: 0;
 }
 .page h1,
@@ -49,7 +51,6 @@
   line-height: var(--leading-body);
 }
 .titleRow,
-.periodRow,
 .sectionHeader {
   display: flex;
   align-items: center;
@@ -61,13 +62,72 @@
   justify-content: flex-start;
   gap: var(--space-3);
 }
-.periodRow {
-  padding-top: var(--space-2);
-}
-.performance {
+.holdings {
   display: grid;
-  grid-template-columns: minmax(0, 2.25fr) minmax(240px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
+}
+.analysis {
+  display: grid;
+  gap: var(--space-4);
+}
+.anchor,
+.page :where(a, button, input, [tabindex], figure, svg):not(.toolbar *) {
+  scroll-margin-top: calc(var(--portfolio-toolbar-height) + var(--space-4));
+}
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+}
+.toolbarControls,
+.toolbarContext {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.sectionNav {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+.sectionNav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sectionNav a:hover,
+.sectionNav a[aria-current="location"] {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+.snapshotTime {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.updateStatus {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
 }
 .detailList dt {
   font-size: var(--text-sm);
@@ -188,23 +248,29 @@
   .page {
     padding: var(--space-6);
   }
-  .performance {
-    grid-template-columns: minmax(0, 1.8fr) minmax(220px, 1fr);
-  }
 }
 @media (max-width: 760px) {
   .page {
     padding: var(--space-6) var(--space-4);
   }
-  .performance {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .search {
     max-width: none;
     flex-basis: 100%;
   }
-  .periodRow {
-    align-items: flex-start;
+  .toolbarControls {
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+  .sectionNav {
+    flex: 1 1 100%;
+  }
+  .sectionNav a {
+    flex: 1;
+    justify-content: center;
+    padding-inline: var(--space-2);
+  }
+  .toolbarContext {
+    gap: var(--space-1);
   }
 }
 @media (max-width: 620px) {

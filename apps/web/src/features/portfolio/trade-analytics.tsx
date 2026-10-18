@@ -51,77 +51,83 @@ export function TradeStatistics({ view }: { view: PortfolioView }) {
   return (
     <section className={`${panels.panel} ${styles.panel}`} aria-labelledby="statistics-heading">
       <h2 id="statistics-heading">Closed trade stats</h2>
-      <DonutChart
-        className={styles.chart}
-        data={outcomes}
-        label="Closed trade outcomes"
-        unit="trades"
-        totalLabel="Closed"
-        groupBelow={0}
-        maxSegments={3}
-        legendAction="select"
-        emptyLabel="No trades"
-      />
-      <dl className={styles.metrics}>
-        <div>
-          <dt>Win rate</dt>
-          <dd>
-            {view.winRate === null ? (
-              <span className={styles.unavailable}>Not available</span>
-            ) : (
-              <AnimatedCounter value={view.winRate} decimals={2} suffix="%" />
-            )}
-          </dd>
+      <div className={styles.body}>
+        <div className={styles.outcomes}>
+          <DonutChart
+            className={styles.chart}
+            data={outcomes}
+            label="Closed trade outcomes"
+            unit="trades"
+            totalLabel="Closed"
+            groupBelow={0}
+            maxSegments={3}
+            legendAction="select"
+            emptyLabel="No trades"
+          />
         </div>
-        <div>
-          <dt>Profit factor</dt>
-          <dd>
-            {stats.profitFactor === null ? (
-              <span className={styles.unavailable}>{stats.count ? "No losses" : "N/A"}</span>
-            ) : (
-              <AnimatedCounter value={stats.profitFactor} decimals={2} />
-            )}
-          </dd>
+        <div className={styles.readouts}>
+          <dl className={styles.metrics}>
+            <div>
+              <dt>Win rate</dt>
+              <dd>
+                {view.winRate === null ? (
+                  <span className={styles.unavailable}>Not available</span>
+                ) : (
+                  <AnimatedCounter value={view.winRate} decimals={2} suffix="%" />
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Profit factor</dt>
+              <dd>
+                {stats.profitFactor === null ? (
+                  <span className={styles.unavailable}>{stats.count ? "No losses" : "N/A"}</span>
+                ) : (
+                  <AnimatedCounter value={stats.profitFactor} decimals={2} />
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Avg. trade</dt>
+              <dd data-pnl={pnlTone(stats.averageCents)}>
+                <MoneyCounter cents={stats.averageCents} />
+              </dd>
+            </div>
+            <div>
+              <dt>Avg. win / loss</dt>
+              <dd>
+                {stats.payoff === null ? (
+                  <span className={styles.unavailable}>N/A</span>
+                ) : (
+                  <AnimatedCounter value={stats.payoff} decimals={2} suffix="×" />
+                )}
+              </dd>
+            </div>
+          </dl>
+          <dl className={styles.averages}>
+            <div>
+              <dt>Average win</dt>
+              <dd data-pnl={pnlTone(view.averageWinCents)}>
+                <MoneyCounter cents={view.averageWinCents} empty="No wins" />
+              </dd>
+            </div>
+            <div>
+              <dt>Average loss</dt>
+              <dd data-pnl={pnlTone(view.averageLossCents)}>
+                <MoneyCounter cents={view.averageLossCents} empty="No losses" />
+              </dd>
+            </div>
+          </dl>
+          <dl className={styles.details}>
+            {details.map(([label, value, tone]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd data-pnl={tone}>{value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-        <div>
-          <dt>Avg. trade</dt>
-          <dd data-pnl={pnlTone(stats.averageCents)}>
-            <MoneyCounter cents={stats.averageCents} />
-          </dd>
-        </div>
-        <div>
-          <dt>Avg. win / loss</dt>
-          <dd>
-            {stats.payoff === null ? (
-              <span className={styles.unavailable}>N/A</span>
-            ) : (
-              <AnimatedCounter value={stats.payoff} decimals={2} suffix="×" />
-            )}
-          </dd>
-        </div>
-      </dl>
-      <dl className={styles.averages}>
-        <div>
-          <dt>Average win</dt>
-          <dd data-pnl={pnlTone(view.averageWinCents)}>
-            <MoneyCounter cents={view.averageWinCents} empty="No wins" />
-          </dd>
-        </div>
-        <div>
-          <dt>Average loss</dt>
-          <dd data-pnl={pnlTone(view.averageLossCents)}>
-            <MoneyCounter cents={view.averageLossCents} empty="No losses" />
-          </dd>
-        </div>
-      </dl>
-      <dl className={styles.details}>
-        {details.map(([label, value, tone]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd data-pnl={tone}>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      </div>
     </section>
   );
 }

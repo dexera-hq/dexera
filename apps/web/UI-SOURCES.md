@@ -636,6 +636,20 @@ The Arc agent skill is vendored in `.claude/skills/arc/` (MIT) and the Arc MCP s
 declared in `.mcp.json`. The MCP server asks for an Arc account sign-in on first use; a free
 account is enough. Never reconstruct Pro items.
 
+## Portfolio daily workflow (2026-10-18)
+
+The portfolio reuses its installed free Arc segmented control, line chart, donut chart,
+animated counters, sortable data table, input and drawer. No registry item or dependency was
+added. Arc's current segmented-control documentation was reviewed for the shared period
+selector. Feature-owned native section anchors form the persistent navigation: these scroll
+to existing content rather than swapping panels, so they are not tabs or a second view selector.
+
+Deliberate composition changes: full-width Performance; current positions and exposure before
+historical analysis; a compact responsive layout around the unchanged donut and counters;
+sticky period, snapshot range/time and recovery state; anchor offsets measured from the toolbar;
+and asset drill-down that reveals and focuses history. Existing chart rendering, financial
+colors, semantic tokens and Arc control geometry are preserved.
+
 ## Portfolio semantic color (2026-10-11)
 
 At the owner's request, existing Arc charts, counters and portfolio data now distinguish gains,
