@@ -43,7 +43,7 @@ relative imports, re-exports, literal dynamic imports and `require` calls. Nonli
 loads are rejected. Compiler checks handle unresolved imports; Next checks server/client use.
 
 `features/waitlist`, `features/auth`, `features/status`, `features/dashboard` (the shell and
-sidebar), `features/terminal`, `features/portfolio` and `features/alerts` (alerts, notifications and the control
+sidebar), `features/terminal`, `features/portfolio`, `features/settings` (profile photo settings) and `features/alerts` (alerts, notifications and the control
 center) compose pages; `app/` mounts them. `app/dashboard/layout` wraps every dashboard section
 in the shell through `dashboard-frame.tsx`, which puts the alerts provider around it, adds the
 account menu's Notifications and Control center entries and wraps the account with their panels; `app/dashboard/terminal/terminal-with-tools.tsx`

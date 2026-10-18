@@ -30,11 +30,12 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `POST /api/auth/registration`                                                | Signs up with the code, a username and a password; sets the cookie                               |
 | `POST /api/auth/password`                                                    | Signs in with a username or address and a password; sets the cookie                              |
 | `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                   |
-| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture (no UI yet)                                          |
+| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture                                                      |
 | `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                                               |
 | `GET /api/health`                                                            | API readiness (`/readyz`)                                                                        |
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                           |
 | `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                  |
+| `/dashboard/settings`                                                        | Profile photo preview, save, replacement and removal                                             |
 | `/dashboard/portfolio`                                                       | Fictional portfolio, period performance, positions and trade details                             |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                   |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                                                  |

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Account as AccountRecord } from "@dexera/api-client";
-import { Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import { Menu01Icon, Settings01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
@@ -178,7 +178,14 @@ function Account({
       showName={!collapsed}
       showTheme={false}
       align="start"
-      {...(items ? { items } : {})}
+      items={[
+        {
+          label: "Profile settings",
+          icon: <Icon icon={Settings01Icon} />,
+          onSelect: () => router.push(ROUTES.settings),
+        },
+        ...(items ?? []),
+      ]}
       onSignOut={async () => {
         if (await signOut()) router.replace(ROUTES.login);
       }}

@@ -712,3 +712,15 @@ pair legend, zero-side rows without sectors, stable instrument colours, a 340px 
 preservation and immediate reduced-motion updates serve the Portfolio use case. Validation
 and public-reference comparison are recorded in the
 [execution plan](../../docs/plans/completed/portfolio-exposure.md).
+
+## Profile picture settings (2026-10-18)
+
+The settings page composes the existing Arc `avatar` and `button` components without
+registry source changes. Arc's file-upload block was reviewed; this explicit save form uses
+a hidden native single-file input triggered by an Arc secondary Button instead of an automatic upload list. The account menu
+adds Profile settings through its existing item API. The page uses CSS modules and semantic
+tokens, with Hugeicons' free Settings01Icon. File constraints come from the Rust contract.
+
+The profile picker uses a neutral bordered surface, a free Hugeicons Camera01Icon, the
+selected filename and format/size guidance. The visible Arc Button opens the native picker
+and retains keyboard focus; the native input is hidden to avoid platform-specific chrome.

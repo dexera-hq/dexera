@@ -48,7 +48,8 @@ Out of scope: the settings page, password reset and change, passkeys and single 
       and password.
 - [x] Pictures are stored in R2. Replacing or removing one deletes the old object, and a
       replaced picture is never served.
-- [ ] A settings page for changing the username, password and picture.
+- [ ] A settings page for changing the username and password.
+      Profile picture settings are tracked in [their plan](../completed/profile-picture-settings.md).
 
 ## Evidence (2026-10-10)
 
