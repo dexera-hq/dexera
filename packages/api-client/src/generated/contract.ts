@@ -91,6 +91,8 @@ export type PortfolioSnapshot = Schemas["PortfolioSnapshot"];
 export type PortfolioSource = Schemas["PortfolioSource"];
 export type PortfolioStatistics = Schemas["PortfolioStatistics"];
 export type PortfolioTrade = Schemas["PortfolioTrade"];
+export type ProfileVisibility = Schemas["ProfileVisibility"];
+export type PublicProfile = Schemas["PublicProfile"];
 export type Reaction = Schemas["Reaction"];
 export type RegistrationRequest = Schemas["RegistrationRequest"];
 export type Revision = Schemas["Revision"];
@@ -190,6 +192,7 @@ export const API_ENUMS = {
     "room_join_refused",
     "invalid_avatar",
     "unknown_avatar",
+    "unknown_profile",
     "invalid_alert_level",
     "invalid_alert_expiry",
     "invalid_alert_message",

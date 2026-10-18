@@ -58,6 +58,7 @@ enum ErrorCode {
     RoomJoinRefused,
     InvalidAvatar,
     UnknownAvatar,
+    UnknownProfile,
     InvalidAlertLevel,
     InvalidAlertExpiry,
     InvalidAlertMessage,
@@ -110,6 +111,7 @@ pub enum ApiError {
     RoomJoinRefused,
     InvalidAvatar,
     UnknownAvatar,
+    UnknownProfile,
     PicturesUnavailable,
     ChatRateLimited { retry_after: Duration },
     ChatUnavailable,
@@ -317,6 +319,12 @@ impl ApiError {
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidAvatar,
                 "Pictures must be PNG, JPEG or WebP images up to 64 KB.",
+                None,
+            ),
+            Self::UnknownProfile => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownProfile,
+                "That profile is not available.",
                 None,
             ),
             Self::UnknownAvatar => (

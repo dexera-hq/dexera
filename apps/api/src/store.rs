@@ -320,6 +320,12 @@ pub struct AccountRecord {
     pub avatar: Option<AvatarId>,
 }
 
+/// The only account data that may be published.
+pub struct PublicProfileRecord {
+    pub username: Username,
+    pub avatar: Option<AvatarId>,
+}
+
 /// An account as sign up creates it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewAccount {
@@ -470,6 +476,18 @@ pub trait AuthStore: Send + Sync {
     ) -> StoreResult<bool>;
     /// Compare-and-swap the hash, revoke every old session and insert the replacement atomically.
     async fn change_password(&self, change: &PasswordChange) -> StoreResult<bool>;
+    async fn profile_visibility(&self, account: AccountId) -> StoreResult<bool>;
+    /// Atomically checks the owner and live session at the visibility write.
+    async fn update_profile_visibility(
+        &self,
+        account: AccountId,
+        session: &TokenDigest,
+        public: bool,
+        now: Timestamp,
+    ) -> StoreResult<bool>;
+    /// Private and unknown usernames both return None; never returns private account fields.
+    async fn public_profile(&self, username: &Username)
+    -> StoreResult<Option<PublicProfileRecord>>;
     async fn session(
         &self,
         token: &TokenDigest,
@@ -490,6 +508,7 @@ struct MemoryCode {
 
 #[derive(Debug, Clone)]
 struct MemoryAccount {
+    public: bool,
     record: AccountRecord,
     password: Option<PasswordHash>,
 }
@@ -554,6 +573,7 @@ impl MemoryStore {
     pub fn insert_account_without_username(&self, email: &EmailAddress) -> AccountId {
         let id = AccountId::new();
         self.lock().accounts.push(MemoryAccount {
+            public: false,
             record: AccountRecord {
                 id,
                 email: email.clone(),
@@ -585,6 +605,7 @@ impl MemoryStore {
             return false;
         }
         state.accounts.push(MemoryAccount {
+            public: false,
             record: AccountRecord {
                 id,
                 email: email.clone(),
@@ -798,6 +819,7 @@ impl AuthStore for MemoryStore {
             avatar: None,
         };
         state.accounts.push(MemoryAccount {
+            public: false,
             record: record.clone(),
             password: Some(account.password.clone()),
         });
@@ -920,6 +942,63 @@ impl AuthStore for MemoryStore {
             .ok_or(StoreError)?;
         stored.record.username = Some(username.clone());
         Ok(true)
+    }
+
+    async fn profile_visibility(&self, account: AccountId) -> StoreResult<bool> {
+        let state = self.available()?;
+        Ok(state
+            .accounts
+            .iter()
+            .find(|stored| stored.record.id == account)
+            .ok_or(StoreError)?
+            .public)
+    }
+
+    async fn update_profile_visibility(
+        &self,
+        account: AccountId,
+        session: &TokenDigest,
+        public: bool,
+        now: Timestamp,
+    ) -> StoreResult<bool> {
+        let mut state = self.available()?;
+        if !state.sessions.iter().any(|stored| {
+            stored.account == account && &stored.token == session && stored.expires_at > now
+        }) {
+            return Ok(false);
+        }
+        let stored = state
+            .accounts
+            .iter_mut()
+            .find(|stored| stored.record.id == account)
+            .ok_or(StoreError)?;
+        if public && stored.record.username.is_none() {
+            return Ok(false);
+        }
+        stored.public = public;
+        Ok(true)
+    }
+
+    async fn public_profile(
+        &self,
+        username: &Username,
+    ) -> StoreResult<Option<PublicProfileRecord>> {
+        let state = self.available()?;
+        Ok(state
+            .accounts
+            .iter()
+            .find(|stored| {
+                stored.public
+                    && stored
+                        .record
+                        .username
+                        .as_ref()
+                        .is_some_and(|name| name.key() == username.key())
+            })
+            .map(|stored| PublicProfileRecord {
+                username: stored.record.username.clone().expect("matched username"),
+                avatar: stored.record.avatar,
+            }))
     }
 
     async fn change_password(&self, change: &PasswordChange) -> StoreResult<bool> {

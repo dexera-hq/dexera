@@ -133,3 +133,14 @@ The web boundary checks Origin and keeps the fresh token only in its HttpOnly co
 Legacy accounts without a password cannot use this change flow to set one. Email code
 sign-in remains available; password recovery and identity-change emails remain future work.
 Browser resizing does not raise the API upload bound or add server-side image decoding.
+
+## Opt-in public profiles
+
+Every account starts with a private profile. The owner may explicitly publish a page that
+contains only username and avatar. Changing visibility authenticates a session and atomically
+checks its owner and expiration at the write; the Next boundary also enforces same origin and
+the generated strict boolean request shape. Public lookup reads a separate minimal projection
+and treats private, invalid and unknown usernames identically. Neither email nor any wallet,
+portfolio, balance, chat content or trading data is exposed. Reads are not served from a stale
+server cache; withdrawing a profile applies to subsequent requests. Already viewed copies,
+chat identities and separately obtained avatar URLs cannot be withdrawn by this switch.

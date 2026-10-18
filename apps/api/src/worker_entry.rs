@@ -64,8 +64,8 @@ use crate::{
     store::{
         AccountId, AccountRecord, ActiveCode, AlertId, AttemptLimits, AuthStore, AvatarId,
         CodeActivity, CodeId, CodeLimits, Login, MessageId, NewAccount, NewEmailCode, NewSession,
-        NotificationId, PasswordChange, Registered, RequestWindow, Revision, RoomId, SessionRecord,
-        StoreError, StoreResult,
+        NotificationId, PasswordChange, PublicProfileRecord, Registered, RequestWindow, Revision,
+        RoomId, SessionRecord, StoreError, StoreResult,
     },
     telemetry,
 };
@@ -490,6 +490,16 @@ struct CodeRow {
     code_digest: String,
     expires_at: i64,
     consumed_at: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct ProfileVisibilityRow {
+    profile_public: i64,
+}
+#[derive(Deserialize)]
+struct PublicProfileRow {
+    username: String,
+    avatar_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -924,6 +934,39 @@ impl AuthStore for D1Store {
             "UPDATE accounts SET username = ?2, username_key = ?3 WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM accounts AS other WHERE other.username_key = ?3 AND other.id != ?1) AND EXISTS (SELECT 1 FROM sessions WHERE token_digest = ?4 AND account_id = ?1 AND expires_at > ?5)",
             vec![text(&account.to_string()), text(username.as_str()), text(&username.key()), text(session.as_str()), time(now)],
         ).await.map(|changed| changed == 1)
+    }
+
+    async fn profile_visibility(&self, account: AccountId) -> StoreResult<bool> {
+        let row = self
+            .first::<ProfileVisibilityRow>(
+                "profile_visibility",
+                "SELECT profile_public FROM accounts WHERE id = ?1",
+                vec![text(&account.to_string())],
+            )
+            .await?
+            .ok_or(StoreError)?;
+        Ok(row.profile_public == 1)
+    }
+
+    async fn update_profile_visibility(
+        &self,
+        account: AccountId,
+        session: &TokenDigest,
+        public: bool,
+        now: Timestamp,
+    ) -> StoreResult<bool> {
+        self.changes("update_profile_visibility", "UPDATE accounts SET profile_public = ?2 WHERE id = ?1 AND (?2 = 0 OR username IS NOT NULL) AND EXISTS (SELECT 1 FROM sessions WHERE token_digest = ?3 AND account_id = ?1 AND expires_at > ?4)",
+            vec![text(&account.to_string()), number(u32::from(public)), text(session.as_str()), time(now)]).await.map(|changed| changed == 1)
+    }
+
+    async fn public_profile(
+        &self,
+        username: &Username,
+    ) -> StoreResult<Option<PublicProfileRecord>> {
+        self.first::<PublicProfileRow>("public_profile", "SELECT username, avatar_id FROM accounts WHERE username_key = ?1 AND profile_public = 1", vec![text(&username.key())]).await?.map(|row| Ok(PublicProfileRecord {
+            username: Username::from_stored(row.username),
+            avatar: row.avatar_id.map(|id| AvatarId::from_stored(&id)).transpose()?,
+        })).transpose()
     }
 
     async fn change_password(&self, change: &PasswordChange) -> StoreResult<bool> {

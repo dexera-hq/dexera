@@ -272,6 +272,114 @@
         ]
       }
     },
+    "/v1/account/profile-visibility": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "profile_visibility",
+        "responses": {
+          "200": {
+            "description": "Owner's profile visibility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileVisibility"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "update_profile_visibility",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileVisibility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Visibility saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileVisibility"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or username required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/account/username": {
       "put": {
         "tags": [
@@ -3209,6 +3317,57 @@
           }
         ]
       }
+    },
+    "/v1/profiles/{username}": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "public_profile",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "description": "Public username",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Minimal public profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProfile"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Private or unknown profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4204,6 +4363,7 @@
           "room_join_refused",
           "invalid_avatar",
           "unknown_avatar",
+          "unknown_profile",
           "invalid_alert_level",
           "invalid_alert_expiry",
           "invalid_alert_message",
@@ -5482,6 +5642,39 @@
           },
           "side": {
             "$ref": "#/components/schemas/PortfolioSide"
+          }
+        }
+      },
+      "ProfileVisibility": {
+        "type": "object",
+        "required": [
+          "public"
+        ],
+        "properties": {
+          "public": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PublicProfile": {
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "avatar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AvatarId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "username": {
+            "$ref": "#/components/schemas/Username"
           }
         }
       },

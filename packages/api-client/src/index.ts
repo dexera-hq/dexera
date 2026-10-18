@@ -37,6 +37,8 @@ import type {
   PasswordUpdate,
   PortfolioEvent,
   PortfolioSnapshot,
+  ProfileVisibility,
+  PublicProfile,
   Reaction,
   RegistrationRequest,
   RoomDirectory,
@@ -89,6 +91,8 @@ import {
   validatePasswordUpdate,
   validatePortfolioEvent,
   validatePortfolioSnapshot,
+  validateProfileVisibility,
+  validatePublicProfile,
   validateRegistrationRequest,
   validateRoomDirectory,
   validateRoomEvent,
@@ -184,6 +188,8 @@ export const isAvatarUpload: Guard<AvatarUpload> = validateAvatarUpload;
 export const isAccountAvatar: Guard<AccountAvatar> = validateAccountAvatar;
 export const isAccount: Guard<Account> = validateAccount;
 export const isUsernameUpdate: Guard<UsernameUpdate> = validateUsernameUpdate;
+export const isProfileVisibility: Guard<ProfileVisibility> = validateProfileVisibility;
+export const isPublicProfile: Guard<PublicProfile> = validatePublicProfile;
 export const isPasswordUpdate: Guard<PasswordUpdate> = validatePasswordUpdate;
 export const isCreateRoomRequest: Guard<CreateRoomRequest> = validateCreateRoomRequest;
 export const isAlertId: Guard<AlertId> = validateAlertId;
@@ -429,6 +435,61 @@ export async function getSession(
     200 satisfies Status<"current_session">,
     validateSessionResponse,
     "session response",
+  );
+}
+
+/** Reads the session owner's saved profile visibility. */
+export async function getProfileVisibility(
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+): Promise<ApiResult<ProfileVisibility>> {
+  const response = await send(transport, "GET", "/v1/account/profile-visibility", {
+    ...options,
+    headers: bearer(token),
+  });
+  return result(
+    response,
+    200 satisfies Status<"profile_visibility">,
+    validateProfileVisibility,
+    "profile visibility",
+  );
+}
+
+export async function updateProfileVisibility(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: ProfileVisibility,
+  options: RequestOptions = {},
+): Promise<ApiResult<ProfileVisibility>> {
+  const response = await send(transport, "PUT", "/v1/account/profile-visibility", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  return result(
+    response,
+    200 satisfies Status<"update_profile_visibility">,
+    validateProfileVisibility,
+    "profile visibility",
+  );
+}
+
+/** Only the explicitly public projection, never account credentials or private fields. */
+export async function getPublicProfile(
+  transport: ApiTransport,
+  username: string,
+  options: RequestOptions = {},
+): Promise<ApiResult<PublicProfile>> {
+  const response = await send(transport, "GET", "/v1/profiles/{username}", {
+    ...options,
+    params: { username },
+  });
+  return result(
+    response,
+    200 satisfies Status<"public_profile">,
+    validatePublicProfile,
+    "public profile",
   );
 }
 

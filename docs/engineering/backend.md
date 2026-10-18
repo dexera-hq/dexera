@@ -333,3 +333,18 @@ and detects drift.
 
 Future monetary values need explicit decimal units and rounding; UTC time, calculation versions,
 dataset references and idempotency must be decided before implementing financial behavior.
+
+## Profile visibility
+
+Migration `0005_profile_visibility.sql` adds `accounts.profile_public` as a checked boolean
+integer defaulting to zero. `GET, PUT /v1/account/profile-visibility` authenticate the owner;
+PUT accepts only `{ "public": boolean }` and validates a live matching owner/session in the
+same statement as the write. Publishing requires a username. No caller-supplied account id
+is accepted. The memory adapter follows the same checks.
+
+`GET /v1/profiles/{username}` performs a case-insensitive indexed username lookup with a
+public-visibility predicate. It reads only username and avatar id into a separate public
+projection. Private, invalid and unknown usernames all answer the same 404; storage outages
+answer 503. These routes mark success and error responses no-store. Turning private or
+renaming immediately affects new lookups. Existing avatar image URLs retain the immutable
+public-cache behavior already documented for profile pictures.

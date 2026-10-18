@@ -16,6 +16,7 @@ pub mod market;
 pub mod mock;
 pub mod notifications;
 pub mod portfolio;
+pub mod profile;
 mod schema;
 pub mod sse;
 pub mod store;
@@ -222,6 +223,9 @@ api!(
     auth::delete_session,
     auth::update_username,
     auth::update_password,
+    profile::profile_visibility,
+    profile::update_profile_visibility,
+    profile::public_profile,
     avatar::upload_avatar.layer(DefaultBodyLimit::max(avatar::AVATAR_BODY_LIMIT_BYTES)),
     avatar::delete_avatar,
     avatar::get_avatar,

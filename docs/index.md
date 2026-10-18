@@ -16,6 +16,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 - [Usernames and password sign in](decisions/0008-usernames-and-passwords.md)
 - [R2 for profile pictures](decisions/0009-r2-profile-pictures.md)
 - [Account personalization and credential changes](decisions/0011-account-personalization.md)
+- [Opt-in public profile projection](decisions/0012-profile-visibility.md)
 - [Dexera's own canvas chart](decisions/0010-own-chart.md)
 - [Open decisions](decisions/open.md)
 
@@ -36,6 +37,8 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 - [Arc agent skill](../.claude/skills/arc/SKILL.md)
 
 ## Execution plans
+
+- [Completed: Profile visibility](plans/completed/profile-visibility.md)
 
 - [Completed: Portfolio daily workflow](plans/completed/portfolio-workflow.md)
 

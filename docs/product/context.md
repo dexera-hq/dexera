@@ -88,3 +88,9 @@ with the app closed waits for the always-on runtime decision. See
 Notion pages were marked unverified by Notion; their content supplies the project's requirements,
 not evidence of technical feasibility. Source pages were read without editing them.
 See [open decisions](../decisions/open.md) before adding infrastructure or product contracts.
+
+The owner's request on 2026-10-18 adds an account-persisted public/private profile switch
+beside the Profile form. Profiles are private by default; opting in exposes a page with
+only username and photo. Email and financial data stay private. Existing chat identities
+and avatar URLs keep their prior visibility. See the
+[profile visibility plan](../plans/completed/profile-visibility.md).

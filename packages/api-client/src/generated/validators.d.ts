@@ -90,6 +90,8 @@ export declare const validatePortfolioSnapshot: ValidateFunction<components["sch
 export declare const validatePortfolioSource: ValidateFunction<components["schemas"]["PortfolioSource"]>;
 export declare const validatePortfolioStatistics: ValidateFunction<components["schemas"]["PortfolioStatistics"]>;
 export declare const validatePortfolioTrade: ValidateFunction<components["schemas"]["PortfolioTrade"]>;
+export declare const validateProfileVisibility: ValidateFunction<components["schemas"]["ProfileVisibility"]>;
+export declare const validatePublicProfile: ValidateFunction<components["schemas"]["PublicProfile"]>;
 export declare const validateReaction: ValidateFunction<components["schemas"]["Reaction"]>;
 export declare const validateRegistrationRequest: ValidateFunction<components["schemas"]["RegistrationRequest"]>;
 export declare const validateRevision: ValidateFunction<components["schemas"]["Revision"]>;

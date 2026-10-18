@@ -43,7 +43,7 @@ relative imports, re-exports, literal dynamic imports and `require` calls. Nonli
 loads are rejected. Compiler checks handle unresolved imports; Next checks server/client use.
 
 `features/waitlist`, `features/auth`, `features/status`, `features/dashboard` (the shell and
-sidebar), `features/terminal`, `features/portfolio`, `features/settings` (profile photos, usernames and passwords) and `features/alerts` (alerts, notifications and the control
+sidebar), `features/terminal`, `features/portfolio`, `features/settings` (profile photos, usernames, passwords and profile visibility) and `features/alerts` (alerts, notifications and the control
 center) compose pages; `app/` mounts them. `app/dashboard/layout` wraps every dashboard section
 in the shell through `dashboard-frame.tsx`, which puts the alerts provider around it, adds the
 account menu's Notifications and Control center entries and wraps the account with their panels; `app/dashboard/terminal/terminal-with-tools.tsx`
@@ -116,3 +116,12 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0011](docs/decisions/0011-account-personalization.md): profile image resizing and atomic credential/session changes.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.
+
+## Public profile boundary
+
+Rust owns account-scoped profile visibility and its public projection. A new D1 boolean
+is private by default; writes check the owner and active session atomically. The only public
+profile fields are username and avatar, returned by `/v1/profiles/{username}` when opted in.
+Next serves them at `/profiles/[username]` without requiring a session and without stale
+server caching. The authenticated settings side card uses generated contracts through the
+thin `/api/account/profile-visibility` transport; no financial data is published.
