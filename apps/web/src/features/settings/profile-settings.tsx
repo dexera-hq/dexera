@@ -3,7 +3,7 @@
 import { type Account, AVATAR_TYPES, isAccountAvatar } from "@dexera/api-client";
 import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/arc/avatar/avatar";
 import { Button } from "@/components/arc/button/button";
 import { Icon } from "@/components/icon/icon";
@@ -19,9 +19,11 @@ import styles from "./settings.module.css";
 export function ProfileSettings({
   account,
   passwordUpdated = false,
+  notifications,
 }: {
   account: Account;
   passwordUpdated?: boolean;
+  notifications: ReactNode;
 }) {
   const router = useRouter();
   const [avatar, setAvatar] = useState(account.avatar);
@@ -72,124 +74,129 @@ export function ProfileSettings({
   return (
     <main className={styles.page}>
       <header>
-        <h1>Profile settings</h1>
+        <h1>Settings</h1>
       </header>
-      <section className={styles.section} aria-labelledby="profile-picture">
-        <h2 id="profile-picture">Profile photo</h2>
-        <div className={styles.identity}>
-          <button
-            type="button"
-            className={styles.photoButton}
-            aria-label="Change profile photo"
-            aria-describedby={filename ? "photo-help photo-filename" : "photo-help"}
-            disabled={busy}
-            onClick={() => input.current?.click()}
-          >
-            <Avatar
-              name={displayName(account)}
-              size="xl"
-              {...(draft ? { src: draft } : avatarSrc(avatar))}
-            />
-            <span className={styles.editPhoto} aria-hidden="true">
-              <Icon icon={PencilEdit02Icon} size={18} />
-            </span>
-          </button>
-          <div>
-            <p className={styles.name}>{displayName(account)}</p>
-            <p>
-              {draft
-                ? "Preview. Save your photo to apply it."
-                : avatar
-                  ? "Your current profile photo."
-                  : "Your initials appear until you add a photo."}
-            </p>
-            {filename && <p id="photo-filename">{filename}</p>}
+      <CredentialsSettings
+        account={account}
+        passwordUpdated={passwordUpdated}
+        notifications={notifications}
+      >
+        <section className={styles.photoSection} aria-labelledby="profile-picture">
+          <div className={styles.sectionHeading}>
+            <h3 id="profile-picture">Profile photo</h3>
           </div>
-        </div>
-        <p id="photo-help">{PHOTO_HELP}</p>
-        <input
-          ref={input}
-          aria-label="Choose a profile photo"
-          hidden
-          type="file"
-          accept={AVATAR_TYPES.join(",")}
-          disabled={busy}
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            if (!file) return;
-            setDraft(undefined);
-            setFilename(file.name);
-            void run(async () => {
-              const data = await picture(file);
-              if (alive.current) setDraft(data);
-            });
-          }}
-        />
-        <div className={styles.actions}>
-          <Button
-            disabled={!draft || busy}
-            loading={busy}
-            onClick={() =>
-              void run(async () => {
-                if (!draft) return;
-                const result = await webJson(WEB_API.accountAvatar, isAccountAvatar, {
-                  method: "PUT",
-                  json: { image: draft.split(",")[1] },
-                });
-                if (!alive.current) return;
-                setAvatar(result.avatar);
-                clearDraft();
-                setNotice("Profile photo saved.");
-                router.refresh();
-              })
-            }
-          >
-            Save photo
-          </Button>
-          {draft && (
-            <Button
-              variant="secondary"
+          <div className={styles.group} aria-busy={busy}>
+            <div className={styles.identity}>
+              <button
+                type="button"
+                className={styles.photoButton}
+                aria-label="Change profile photo"
+                aria-describedby={filename ? "photo-help photo-filename" : "photo-help"}
+                disabled={busy}
+                onClick={() => input.current?.click()}
+              >
+                <Avatar
+                  name={displayName(account)}
+                  size="xl"
+                  {...(draft ? { src: draft } : avatarSrc(avatar))}
+                />
+                <span className={styles.editPhoto} aria-hidden="true">
+                  <Icon icon={PencilEdit02Icon} size={18} />
+                </span>
+              </button>
+              {(draft || filename) && (
+                <div>
+                  {draft && <p>Preview. Save to apply.</p>}
+                  {filename && <p id="photo-filename">{filename}</p>}
+                </div>
+              )}
+            </div>
+            <p id="photo-help">{PHOTO_HELP}</p>
+            <input
+              ref={input}
+              aria-label="Choose a profile photo"
+              hidden
+              type="file"
+              accept={AVATAR_TYPES.join(",")}
               disabled={busy}
-              onClick={() => {
-                clearDraft();
-                setError("");
-                setNotice("");
-              }}
-            >
-              Cancel selection
-            </Button>
-          )}
-          {avatar && (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() =>
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (!file) return;
+                setDraft(undefined);
+                setFilename(file.name);
                 void run(async () => {
-                  await webEmpty(WEB_API.accountAvatar, { method: "DELETE" });
-                  if (!alive.current) return;
-                  setAvatar(undefined);
-                  clearDraft();
-                  setNotice("Profile photo removed. Your initials are shown instead.");
-                  router.refresh();
-                })
-              }
-            >
-              Remove photo
-            </Button>
-          )}
-        </div>
-        <div className={styles.feedback}>
-          {error && (
-            <p role="alert" className={styles.error}>
-              {error}
-            </p>
-          )}
-          <p role="status" aria-live="polite">
-            {busy ? "Updating your photo…" : notice}
-          </p>
-        </div>
-      </section>
-      <CredentialsSettings account={account} passwordUpdated={passwordUpdated} />
+                  const data = await picture(file);
+                  if (alive.current) setDraft(data);
+                });
+              }}
+            />
+            <div className={styles.actions}>
+              <Button
+                variant="secondary"
+                disabled={!draft || busy}
+                loading={busy}
+                onClick={() =>
+                  void run(async () => {
+                    if (!draft) return;
+                    const result = await webJson(WEB_API.accountAvatar, isAccountAvatar, {
+                      method: "PUT",
+                      json: { image: draft.split(",")[1] },
+                    });
+                    if (!alive.current) return;
+                    setAvatar(result.avatar);
+                    clearDraft();
+                    setNotice("Profile photo saved.");
+                    router.refresh();
+                  })
+                }
+              >
+                Save photo
+              </Button>
+              {draft && (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    clearDraft();
+                    setError("");
+                    setNotice("");
+                  }}
+                >
+                  Cancel selection
+                </Button>
+              )}
+              {avatar && (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await webEmpty(WEB_API.accountAvatar, { method: "DELETE" });
+                      if (!alive.current) return;
+                      setAvatar(undefined);
+                      clearDraft();
+                      setNotice("Profile photo removed. Your initials are shown instead.");
+                      router.refresh();
+                    })
+                  }
+                >
+                  Remove photo
+                </Button>
+              )}
+            </div>
+            <div className={styles.feedback}>
+              {error && (
+                <p role="alert" className={styles.error}>
+                  {error}
+                </p>
+              )}
+              <p role="status" aria-live="polite">
+                {busy ? "Updating your photo…" : notice}
+              </p>
+            </div>
+          </div>
+        </section>
+      </CredentialsSettings>
     </main>
   );
 }

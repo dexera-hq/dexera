@@ -2,8 +2,7 @@ import { API_LIMITS, AVATAR_TYPES } from "@dexera/api-client";
 
 /** Bound the source before decoding; the stored result still uses the API's smaller bound. */
 export const MAX_PHOTO_INPUT_BYTES = 10 * 1024 * 1024;
-export const PHOTO_HELP =
-  "PNG, JPEG or WebP, up to 10 MiB. Large photos are resized automatically.";
+export const PHOTO_HELP = "PNG, JPEG or WebP. Up to 10 MiB.";
 const MAX_DIMENSION = 8192;
 const MAX_PIXELS = 32 * 1024 * 1024;
 const OUTPUT_EDGE = 256;

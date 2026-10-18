@@ -37,7 +37,7 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `GET /api/health`                                                            | API readiness (`/readyz`)                                                                        |
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                           |
 | `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                  |
-| `/dashboard/settings`                                                        | Profile photo resizing, username and password settings                                           |
+| `/dashboard/settings`                                                        | Profile, wallet availability, security and notification settings                                 |
 | `/dashboard/portfolio`                                                       | Fictional portfolio, period performance, positions and trade details                             |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                   |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                                                  |
@@ -590,6 +590,18 @@ library is selected.
 
 ## Profile credential changes
 
+Settings uses installed Arc Tabs for Profile, Wallets, Security and Notifications. Profile and
+Security panels stay mounted and are hidden when inactive so unsaved photo, username and
+password drafts survive tab navigation. A successful password rotation opens Security after
+its full document reload. Wallets explains that connections are not yet supported; it has
+no wallet provider, balances, signing requests or connection action.
+
+The app-layer `settings-with-notifications.tsx` injects alerts' `NotificationSettings` into
+`ProfileSettings`, preserving feature import directions. Its switches share `useAlerts` and
+the existing `dexera_controls` browser cookie with the control center: pop-up delivery,
+market alerts, chat mentions and chimes. Preferences apply immediately and persist in this
+browser; they are not server-stored account settings. Existing Focus and delivery rules apply.
+
 Settings uses separate Arc forms for the username and password. Username rules reuse
 `lib/credentials.ts`; Rust enforces uniqueness. Password changes verify the current password,
 rotate the HttpOnly session cookie and reload the settings document to close streams using
@@ -599,3 +611,25 @@ Profile images accept PNG, JPEG and WebP inputs up to 10 MiB. The browser checks
 dimensions (8192 per side and 32 megapixels), preserves aspect ratio at at most 256px and
 encodes a PNG or WebP under the generated 64 KiB upload bound. Original files and metadata
 are not uploaded. Decode failures and compression failures are shown inline.
+
+## Profile privacy
+
+Profile's side card uses installed Arc Switch, Badge and Skeleton, with inline status, a
+load retry and confirmed-state retention when a write fails. The `public` boolean is read
+from and saved to `GET, PUT /api/account/profile-visibility`; it is account-scoped in D1,
+not a browser preference. New and existing accounts default to private.
+
+`/profiles/[username]` is a dynamic, signed-out page exposing the minimal public DTO
+(username and optional avatar). The API returns the same 404 for a private, invalid or unknown
+profile. Both API success and error responses use no-store; the web page always fetches
+fresh data and is dynamic. Next development sends no-cache/must-revalidate for HTML, while
+production dynamic rendering disables caching. The privacy card's link disables prefetch.
+Making a profile private removes access on subsequent requests, not copies already viewed.
+Email, wallets, balances and trading data are never included in the public DTO. Existing chat
+identities and separately shared avatar URLs retain their previous visibility.
+
+The public profile route's layout keeps Home and Back to settings links above its content,
+including its unavailable and retry states. The settings return is a fixed internal link,
+so it also works when the visitor opened the public URL directly. The owner requested concise
+copy: profile labels, essential upload constraints, sharing scope and save/error feedback
+remain, while repeated descriptions are removed.

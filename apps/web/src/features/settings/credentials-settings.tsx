@@ -1,25 +1,36 @@
 "use client";
 
 import { type Account, isAccount } from "@dexera/api-client";
+import { Wallet01Icon } from "@hugeicons/core-free-icons";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { Button } from "@/components/arc/button/button";
+import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Input } from "@/components/arc/input/input";
+import { PasswordField } from "@/components/arc/password-field/password-field";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/arc/tabs/tabs";
+import { Icon } from "@/components/icon/icon";
 import { passwordProblem, usernameProblem } from "@/lib/credentials";
 import { loginHref } from "@/lib/login";
 import { ROUTES } from "@/lib/routes";
 import { isSignedIn, WEB_API } from "@/lib/web-api";
 import { failureMessage, isSignedOut, webJson } from "@/lib/web-client";
+import { ProfilePrivacy } from "./profile-privacy";
 import styles from "./settings.module.css";
 
 export function CredentialsSettings({
   account,
   passwordUpdated,
+  children,
+  notifications,
 }: {
   account: Account;
   passwordUpdated: boolean;
+  children: ReactNode;
+  notifications: ReactNode;
 }) {
   const router = useRouter();
+  const [tab, setTab] = useState(passwordUpdated ? "security" : "profile");
   const [username, setUsername] = useState(account.username ?? "");
   const [savedUsername, setSavedUsername] = useState(account.username ?? "");
   const [nameBusy, setNameBusy] = useState(false);
@@ -98,99 +109,139 @@ export function CredentialsSettings({
   }
 
   return (
-    <>
-      <section className={styles.section} aria-labelledby="username-title">
-        <h2 id="username-title">Username</h2>
-        <form className={styles.form} onSubmit={saveName} noValidate>
-          <Input
-            label="Username"
-            value={username}
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            disabled={nameBusy || passwordBusy}
-            description="Your public name in chat. You can also use it to sign in."
-            error={nameError}
-            onChange={(event) => {
-              setUsername(event.target.value);
-              setNameError("");
-              setNameNotice("");
-            }}
-          />
-          <div className={styles.actions}>
-            <Button
-              type="submit"
-              variant="secondary"
-              loading={nameBusy}
-              disabled={nameBusy || passwordBusy || username.trim() === savedUsername}
-            >
-              Save username
-            </Button>
+    <Tabs value={tab} onValueChange={setTab}>
+      <TabsList aria-label="Account settings">
+        <TabsTrigger value="profile">Profile</TabsTrigger>
+        <TabsTrigger value="wallets">Wallets</TabsTrigger>
+        <TabsTrigger value="security">Security</TabsTrigger>
+        <TabsTrigger value="notifications">Notifications</TabsTrigger>
+      </TabsList>
+      <TabsContent value="profile" forceMount hidden={tab !== "profile"}>
+        <div className={styles.profileLayout}>
+          <section className={styles.section} aria-labelledby="profile-title">
+            <div className={styles.sectionHeading}>
+              <h2 id="profile-title">Profile information</h2>
+            </div>
+            <div className={styles.profileGrid}>
+              {children}
+              <section className={styles.details} aria-labelledby="username-title">
+                <div className={styles.sectionHeading}>
+                  <h3 id="username-title" className={styles.visuallyHidden}>
+                    Username
+                  </h3>
+                </div>
+                <form className={styles.group} onSubmit={saveName} noValidate>
+                  <Input label="Email address" type="email" value={account.email} readOnly />
+                  <Input
+                    label="Username"
+                    value={username}
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    disabled={nameBusy || passwordBusy}
+                    error={nameError}
+                    onChange={(event) => {
+                      setUsername(event.target.value);
+                      setNameError("");
+                      setNameNotice("");
+                    }}
+                  />
+                  <div className={styles.actions}>
+                    <Button
+                      type="submit"
+                      loading={nameBusy}
+                      disabled={nameBusy || passwordBusy || username.trim() === savedUsername}
+                    >
+                      Save username
+                    </Button>
+                  </div>
+                  <p role="status" aria-live="polite">
+                    {nameNotice}
+                  </p>
+                </form>
+              </section>
+            </div>
+          </section>
+          <ProfilePrivacy username={savedUsername} />
+        </div>
+      </TabsContent>
+      <TabsContent value="wallets" forceMount hidden={tab !== "wallets"}>
+        <section className={styles.section} aria-labelledby="wallets-title">
+          <div className={styles.sectionHeading}>
+            <h2 id="wallets-title">Wallets</h2>
           </div>
-          <p role="status" aria-live="polite">
-            {nameNotice}
-          </p>
-        </form>
-      </section>
-      <section className={styles.section} aria-labelledby="password-title">
-        <h2 id="password-title">Password</h2>
-        <p>Changing your password signs out your other sessions.</p>
-        <form className={styles.form} onSubmit={savePassword} noValidate>
-          <Input
-            label="Current password"
-            type="password"
-            autoComplete="current-password"
-            value={current}
-            disabled={passwordBusy || nameBusy}
-            error={attempted && !current ? "Enter your current password." : ""}
-            onChange={(event) => {
-              setCurrent(event.target.value);
-              setPasswordError("");
-            }}
+          <EmptyState
+            icon={<Icon icon={Wallet01Icon} size={24} />}
+            title="Wallet connections are not available yet"
+            description="Wallet support is coming later."
           />
-          <Input
-            label="New password"
-            type="password"
-            autoComplete="new-password"
-            value={next}
-            disabled={passwordBusy || nameBusy}
-            error={attempted ? (newProblem ?? "") : ""}
-            onChange={(event) => {
-              setNext(event.target.value);
-              setPasswordError("");
-            }}
-          />
-          <Input
-            label="Confirm new password"
-            type="password"
-            autoComplete="new-password"
-            value={confirmation}
-            disabled={passwordBusy || nameBusy}
-            error={attempted ? (confirmProblem ?? "") : ""}
-            onChange={(event) => setConfirmation(event.target.value)}
-          />
-          {passwordError && (
-            <p role="alert" className={styles.error}>
-              {passwordError}
-            </p>
-          )}
-          <div className={styles.actions}>
-            <Button
-              type="submit"
-              variant="secondary"
-              loading={passwordBusy}
+        </section>
+      </TabsContent>
+      <TabsContent value="security" forceMount hidden={tab !== "security"}>
+        <section className={`${styles.section} ${styles.security}`} aria-label="Password">
+          <div className={styles.sectionHeading}>
+            <h2 id="password-title">Account security</h2>
+            <p>Changing your password signs out your other sessions.</p>
+          </div>
+          <form className={styles.group} onSubmit={savePassword} noValidate>
+            <PasswordField
+              label="Current password"
+              autoComplete="current-password"
+              value={current}
               disabled={passwordBusy || nameBusy}
-            >
-              Change password
-            </Button>
-          </div>
-          <p role="status" aria-live="polite">
-            {passwordUpdated && !passwordError
-              ? "Password changed. Your other sessions have been signed out."
-              : ""}
-          </p>
-        </form>
-      </section>
-    </>
+              error={attempted && !current ? "Enter your current password." : ""}
+              onChange={(event) => {
+                setCurrent(event.target.value);
+                setPasswordError("");
+              }}
+            />
+            <div className={styles.passwordPair}>
+              <PasswordField
+                label="New password"
+                autoComplete="new-password"
+                value={next}
+                disabled={passwordBusy || nameBusy}
+                error={attempted ? (newProblem ?? "") : ""}
+                onChange={(event) => {
+                  setNext(event.target.value);
+                  setPasswordError("");
+                }}
+              />
+              <PasswordField
+                label="Confirm new password"
+                autoComplete="new-password"
+                value={confirmation}
+                disabled={passwordBusy || nameBusy}
+                error={attempted ? (confirmProblem ?? "") : ""}
+                onChange={(event) => setConfirmation(event.target.value)}
+              />
+            </div>
+            {passwordError && (
+              <p role="alert" className={styles.error}>
+                {passwordError}
+              </p>
+            )}
+            <div className={styles.actions}>
+              <Button
+                type="submit"
+                variant="secondary"
+                loading={passwordBusy}
+                disabled={passwordBusy || nameBusy}
+              >
+                Change password
+              </Button>
+            </div>
+            <p role="status" aria-live="polite">
+              {passwordUpdated && !passwordError
+                ? "Password changed. Your other sessions have been signed out."
+                : ""}
+            </p>
+          </form>
+        </section>
+      </TabsContent>
+      <TabsContent value="notifications" forceMount hidden={tab !== "notifications"}>
+        {notifications}
+      </TabsContent>
+    </Tabs>
   );
 }

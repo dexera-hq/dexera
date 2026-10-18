@@ -40,6 +40,8 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 
 - [Completed: Profile visibility](plans/completed/profile-visibility.md)
 
+- [Completed: Account settings sections](plans/completed/account-settings-sections.md)
+
 - [Completed: Portfolio daily workflow](plans/completed/portfolio-workflow.md)
 
 - [Completed: Portfolio open exposure sunburst](plans/completed/portfolio-exposure.md)

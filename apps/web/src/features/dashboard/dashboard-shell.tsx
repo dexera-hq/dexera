@@ -180,7 +180,7 @@ function Account({
       align="start"
       items={[
         {
-          label: "Profile settings",
+          label: "Settings",
           icon: <Icon icon={Settings01Icon} />,
           onSelect: () => router.push(ROUTES.settings),
         },

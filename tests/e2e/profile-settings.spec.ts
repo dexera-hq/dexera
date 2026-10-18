@@ -23,8 +23,8 @@ test("profile photo saves, replaces, survives reload and is removed from the acc
     .getByRole("button", { name: `Account menu, ${account.username}`, exact: true })
     .filter({ visible: true })
     .click();
-  await page.getByRole("menuitem", { name: "Profile settings" }).click();
-  await expect(page.getByRole("heading", { name: "Profile settings" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   const photo = page.locator("main img");
   const edit = page.getByRole("button", { name: "Change profile photo", exact: true });
   const pencil = edit.locator(':scope > span[aria-hidden="true"]');

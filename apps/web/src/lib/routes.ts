@@ -15,3 +15,8 @@ export const ROUTES = {
 export function isWithin(pathname: string, section: Route): boolean {
   return pathname === section || pathname.startsWith(`${section}/`);
 }
+
+/** A minimal public profile, available only after its owner opts in. */
+export function publicProfileHref(username: string): Route {
+  return `/profiles/${encodeURIComponent(username)}` as Route;
+}

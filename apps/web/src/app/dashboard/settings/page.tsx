@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { ProfileSettings } from "@/features/settings/profile-settings";
 import { ROUTES } from "@/lib/routes";
 import { requireAccount } from "@/lib/server/account";
+import { SettingsWithNotifications } from "./settings-with-notifications";
 
 export const metadata: Metadata = {
-  title: "Profile settings",
+  title: "Settings",
   robots: { index: false, follow: false },
 };
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export default async function SettingsRoute({
   const account = await requireAccount(ROUTES.settings);
   const { password } = await searchParams;
   return (
-    <ProfileSettings
+    <SettingsWithNotifications
       key={account.email}
       account={account}
       passwordUpdated={password === "updated"}

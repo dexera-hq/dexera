@@ -322,3 +322,33 @@ Secure/HttpOnly cookies and another session's revocation. Full `pnpm check` and 
 pass. Two additional D1 concurrency cases pass on desktop/mobile, verifying unique username
 claims and one surviving password-change session. This is local evidence,
 not remote CI, delivery or deployment verification.
+
+## Account settings sections (2026-10-18)
+
+The [settings sections plan](../plans/completed/account-settings-sections.md) adds Arc panel
+navigation and notification switches sharing the control center's browser preferences.
+A focused browser script on the live development stack verifies keyboard navigation,
+hidden panels, draft retention, username failure/retry, password rejection and successful
+rotation, notification preference persistence/control-center synchronization, and four
+panels at 390, 768, 1024 and 1440px in both themes without horizontal overflow.
+
+The full fixture-based browser gate is not clean on this development stack: shared diagnostics
+report aborted alert/notification requests during navigation. These diagnostics are retained.
+Production-stack verification remains outstanding. Wallet connections remain unavailable;
+no real-funds access or wallet permission is introduced.
+
+## Profile visibility (2026-10-18)
+
+The [visibility plan](../plans/completed/profile-visibility.md) verifies private defaults,
+owner/session-bound writes, strict payloads, minimal anonymous projection, case-insensitive
+lookup, rename/unpublish withdrawal, storage outages and no-store API responses. Native
+Rust tests, native/wasm Clippy, generated contract checks, TypeScript and existing client/web
+tests pass. A live local D1/browser run verifies persistence, load retry, failed-save state
+retention, signed-out access while public, 404 after withdrawal, email omission, cache
+revalidation and responsive layouts in both themes.
+
+The four new fixture-based browser cases reach their scenario assertions but fail the shared
+development network diagnostics on aborted alerts, notifications and privacy-load requests.
+The diagnostics are unchanged. Next's development HTML uses no-cache/must-revalidate rather
+than the API's no-store; the focused browser check validates revalidation and a fresh 404
+after withdrawing the profile. Production build/browser verification remains outstanding.

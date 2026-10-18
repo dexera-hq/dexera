@@ -740,3 +740,107 @@ The whole 88px avatar is the keyboard-accessible file-picker trigger. The select
 remains beside the preview; format guidance and explicit save/cancel/remove are retained.
 Opacity follows Arc motion tokens and reduced motion disables the transition. No registry
 source changes.
+
+## Profile settings layout (2026-10-18)
+
+The profile page reuses installed Arc Avatar, Input, Button and PasswordField components.
+No registry source or dependency was added. The owner's supplied reference image informs
+the wide two-card composition: Profile information contains a photo column and an identity
+form; Account security sits beside it. Cards stack below 1150px; photo and identity stack
+below 600px. The email is read-only; username and photo retain their separate explicit saves.
+Wallets, ENS, bio, privacy and trading controls from the reference are omitted because no
+corresponding account behavior exists. There is no simulated financial or wallet access.
+
+The feature passes the photo region as a React children slot into the credentials composition,
+so photo state and each credential form keep their existing ownership and API handlers.
+All surfaces, spacing and typography use Arc semantic tokens. Component internals are unchanged.
+Photo preview, explicit saves, field errors and inline confirmations retain their real API paths.
+
+Arc review: type/copy, semantic colors, surfaces, component props, states, motion,
+server-safe rendering, keyboard semantics and responsive CSS were reviewed. The current online
+component markdown endpoints were inaccessible; the installed source, vendored skill and
+public Arc catalog were used instead. No Pro source was used.
+
+Validation: `node_modules/.bin/biome check --write apps/web/src/features/settings`,
+`node_modules/.bin/tsc --noEmit -p apps/web/tsconfig.json`,
+`node scripts/check-architecture.mjs` and `node scripts/check-docs.mjs` passed.
+Arc automated style sweeps found no prohibited patterns in the settings files.
+The development stack runs outside the sandbox, and the profile route returns 200.
+
+`node .artifacts/profile-visual.mjs` passed against that stack: new-account registration,
+profile rendering, password reveal/hide, username validation failure, and no horizontal
+overflow in both themes at 390, 768, 1024 and 1440px. Screenshots are in
+`.artifacts/profile-reference-{dark,light}-{390,768,1024,1440}.png`; desktop dark and mobile
+light were visually inspected. Other accents and a full keyboard navigation audit remain
+unverified in a browser.
+
+The earlier profile browser suites, run against the live development stack via the ignored
+`.artifacts/profile-review.config.ts`, failed shared network diagnostics on aborted
+alert/notification requests during navigation and a cancelled login request. Traces and
+screenshots are in `/tmp/dexera-profile-review`. This does not constitute a clean suite pass;
+production-stack verification remains outstanding. No diagnostics or test gates were relaxed.
+
+## Account settings sections (2026-10-18)
+
+The owner's request adds four peer panels through installed free Arc Tabs, TabsList,
+TabsTrigger and TabsContent. No registry source or dependency changes. Panels use forceMount
+with the native hidden attribute to preserve draft state while hiding inactive content from
+layout, keyboard and assistive technology. Existing tabs supply roving keyboard focus,
+mobile overflow controls and reduced motion. Password confirmation selects Security after reload.
+
+Wallets composes the installed EmptyState with free Hugeicons Wallet01Icon and honest
+unavailable-state copy. Notifications composes installed Arc Switch rows with shared
+dashboard delivery controls and in-place live confirmation. Browser persistence and Focus
+precedence are explained beside the controls. No wallet or real-funds integration is added.
+The app layer supplies the alerts-owned panel to settings through a ReactNode slot.
+
+Code review covers the Arc checklist (type, tokens, layout, props, states, motion, React
+correctness and semantics). The public tabs/switch markdown endpoints remained inaccessible;
+installed source and the vendored skill were reviewed. The new layout was checked in a real
+browser at 390, 768, 1024 and 1440px in both themes, plus a violet accent screenshot. Screenshots
+are `.artifacts/settings-{profile,wallets,security,notifications}-{dark,light}-{width}.png` and
+`.artifacts/settings-notifications-violet.png`. Validation and test limitations are recorded
+in the [execution plan](../../docs/plans/completed/account-settings-sections.md).
+
+## Profile privacy card (2026-10-18)
+
+The Profile panel now uses a responsive main/sidebar composition. Its privacy card composes
+installed free Arc Switch, Badge, Skeleton and secondary Button; existing Avatar and form
+components remain unchanged. The card shows a confirmed Public/Private label, waits for
+account visibility before enabling edits, reports saving and failures inline, and offers a
+load retry. A free Hugeicons ArrowUpRight01Icon accompanies the public-profile link.
+No registry code, theme color, dependency or icon set was added.
+
+A minimal public page reuses Arc Avatar and Badge; its error boundary uses EmptyState and
+Button. Typography, surfaces and spacing use semantic tokens and CSS modules. The card
+stacks below the form at 1150px. The source of truth is the authenticated Rust API and D1,
+not local storage. See [ADR 0012](../../docs/decisions/0012-profile-visibility.md).
+
+Arc review covers type/copy, tokens, components, loading/error/disabled/success states,
+server-safe rendering and keyboard semantics. The layout was checked in both themes at
+390, 768, 1024 and 1440px without horizontal overflow; desktop dark and mobile light were
+visually inspected. Screenshots: `.artifacts/profile-privacy-{dark,light}-{width}.png` and
+`.artifacts/public-profile-review.png`. A new accent was not separately checked for this card.
+The [execution plan](../../docs/plans/completed/profile-visibility.md) records command evidence
+and the existing development browser-diagnostics limitation.
+
+## Profile copy and return navigation (2026-10-18)
+
+At the owner's request, repeated page/section subtitles, input descriptions, avatar identity
+copy and the privacy explanation block were removed. Keep labels, upload format/size limits,
+the public/private state, a one-line sharing scope and actionable async feedback. The public
+page now shows only the avatar and username, under a shared Wordmark/Back to settings header.
+The header uses a native Next Link and free Hugeicons ArrowLeft01Icon with a 44px target.
+It lives in the public route layout so it also remains available for 404 and error states;
+no browser history or window-close behavior is required. Existing Arc controls are unchanged.
+
+Validation: scoped `biome check`, web `tsc --noEmit`, architecture/docs checks, Prettier and
+`git diff --check` pass. `node .artifacts/profile-privacy-review.mjs` passes the actual
+View public profile → Back to settings round trip, direct private-page exit-link presence,
+existing privacy save/retry/withdrawal checks and both themes at 390/768/1024/1440px.
+The updated public-page and desktop settings screenshots were visually inspected. The existing
+fixture-suite navigation-cancellation limitation is unchanged; that full gate was not rerun
+for this copy/navigation change.
+
+The settings page heading, document title and account-menu entry now read “Settings” at the
+owner’s request. Associated browser locators were updated; scoped Biome and diff checks pass.

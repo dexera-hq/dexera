@@ -147,6 +147,7 @@ test("password changes verify current password, rotate cookies and revoke other 
     (cookie) => cookie.name === "__Host-dexera_session",
   )!.value;
   await page.goto("/dashboard/settings");
+  await page.getByRole("tab", { name: "Security", exact: true }).click();
   const form = page.getByRole("region", { name: "Password", exact: true });
   await form.getByLabel("Current password", { exact: true }).fill("wrong password");
   await form.getByLabel("New password", { exact: true }).fill("a new secure test password");
@@ -239,7 +240,7 @@ test("concurrent account writes keep one username owner and one password winner"
     expect(changes.filter((status) => status === 200)).toHaveLength(1);
     expect([401, 403, 409]).toContain(changes.find((status) => status !== 200));
     await page.goto("/dashboard/settings");
-    await expect(page.getByRole("heading", { name: "Profile settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
     const password = choices[changes.findIndex((status) => status === 200)];
     expect(
       (

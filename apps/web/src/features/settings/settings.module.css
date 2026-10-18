@@ -1,10 +1,10 @@
 .page {
   width: 100%;
-  max-width: 720px;
+  max-width: 1280px;
   margin-inline: auto;
   padding: var(--space-8);
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-6);
   color: var(--foreground);
 }
 .page > *,
@@ -13,8 +13,14 @@
 }
 .page h1,
 .page h2,
+.page h3,
 .page p {
   margin: 0;
+}
+.page h1,
+.page h2,
+.page h3 {
+  color: var(--foreground);
 }
 .page h1 {
   font-family: var(--font-display);
@@ -37,18 +43,66 @@
   gap: var(--space-2);
 }
 .section {
+  max-width: 960px;
   display: grid;
-  gap: var(--space-6);
+  gap: var(--space-8);
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
 }
-.form {
+.sectionHeading {
+  display: grid;
+  gap: var(--space-2);
+}
+.profileGrid {
+  display: grid;
+  grid-template-columns: 144px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+.photoSection {
   display: grid;
   gap: var(--space-4);
   min-width: 0;
 }
+.photoSection h3 {
+  font-weight: 500;
+  font-size: var(--text-sm);
+}
+.details {
+  min-width: 0;
+}
+.group {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.group > * {
+  min-width: 0;
+}
+.passwordPair {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.group > p[role="status"] {
+  min-height: 20px;
+}
 .identity {
-  display: flex;
-  align-items: center;
+  display: grid;
+  justify-items: start;
   gap: var(--space-4);
+}
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .photoButton {
   position: relative;
@@ -83,27 +137,47 @@
 .photoButton:focus-within .editPhoto {
   opacity: 1;
 }
-.page .name {
-  color: var(--foreground);
-  font-weight: 500;
-}
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
 }
+.details .actions {
+  justify-content: flex-end;
+}
 .actions button {
   min-height: 44px;
 }
 .feedback {
-  min-height: 48px;
+  min-height: 20px;
 }
 .page .error {
   color: var(--danger);
 }
-@media (max-width: 560px) {
+@media (max-width: 1150px) {
+  .passwordPair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
   .page {
     padding: var(--space-4);
+  }
+  .section {
+    padding: var(--space-5);
+    gap: var(--space-6);
+  }
+  .profileGrid,
+  .passwordPair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .photoSection {
+    padding-bottom: var(--space-6);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .identity {
+    display: flex;
+    align-items: center;
   }
 }
 @media (hover: none), (pointer: coarse) {
@@ -114,5 +188,57 @@
 @media (prefers-reduced-motion: reduce) {
   .editPhoto {
     transition: none;
+  }
+}
+
+.security {
+  max-width: 720px;
+}
+
+.profileLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+.privacy {
+  gap: var(--space-6);
+}
+.privacyHeading,
+.privacyToggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+}
+.privacyHeading > *,
+.privacyToggle > div {
+  min-width: 0;
+}
+.privacyToggle > div {
+  display: grid;
+  gap: var(--space-2);
+}
+.privacyToggle h3 {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.privacyToggle > button {
+  flex-shrink: 0;
+  min-height: 44px;
+}
+.profileLink {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  text-underline-offset: 4px;
+}
+@media (max-width: 1150px) {
+  .profileLayout {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
