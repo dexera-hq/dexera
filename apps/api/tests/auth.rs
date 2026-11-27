@@ -554,8 +554,8 @@ fn the_resend_payload_contains_only_the_message() {
         CODE_TTL,
         CodeId::new(),
     );
-    let payload = resend_payload(&email, "Dexera <auth@send.usedexera.com>");
-    assert_eq!(payload["from"], "Dexera <auth@send.usedexera.com>");
+    let payload = resend_payload(&email, "Dexera <auth@usedexera.com>");
+    assert_eq!(payload["from"], "Dexera <auth@usedexera.com>");
     assert_eq!(payload["to"], json!(["a@example.com"]));
     assert_eq!(payload["subject"], "Your Dexera sign-in code: 123456");
     assert!(payload["text"].as_str().unwrap().contains("123456"));

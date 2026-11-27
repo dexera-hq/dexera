@@ -22,7 +22,11 @@ test("committed Worker configs parse and keep the API private", () => {
   assert.equal(api.workers_dev, false);
   assert.equal(api.routes, undefined, "The API has no public route");
   assert.equal(api.vars.EMAIL_DELIVERY, "resend");
-  assert.match(api.vars.EMAIL_FROM, /@send\.usedexera\.com>$/);
+  assert.match(
+    api.vars.EMAIL_FROM,
+    /@usedexera\.com>$/,
+    "Resend verifies usedexera.com, not its send. bounce subdomain",
+  );
   assert.equal(apiDatabase(api).database_id, undefined, "Account ids are resolved at deploy");
   assert.deepEqual(
     web.services.find((service) => service.binding === "API"),
