@@ -5,6 +5,11 @@ inputs:
   browsers:
     description: Also install Chromium for the browser smoke suite.
     default: "false"
+  cache-name:
+    description: >-
+      Separates the Cargo cache of jobs that build different targets, so one job cannot save a
+      partial target directory that another job then restores.
+    default: rust-wasm
 
 runs:
   using: composite
@@ -29,7 +34,7 @@ runs:
           ~/.cargo/.crates.toml
           ~/.cargo/.crates2.json
           target
-        key: rust-wasm-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+        key: ${{ inputs.cache-name }}-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
     - name: Install locked dependencies
       shell: bash
       run: |

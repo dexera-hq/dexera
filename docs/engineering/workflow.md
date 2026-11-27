@@ -55,7 +55,8 @@ same artifact tree.
 CI and Deploy share one setup action (`.github/actions/setup`). CI runs the work of
 `pnpm verify` in parallel jobs: `check` runs `pnpm check`, then `pnpm check:bundles`, which
 builds both Cloudflare bundles with `wrangler deploy --dry-run`; four `smoke` shards each run
-`pnpm build:smoke` (the API Worker and the Next app) and a quarter of the browser suite
+`pnpm build:smoke` (the API Worker, the Next app and the native portfolio fixture program the
+browser tests compute reference snapshots with) and a quarter of the browser suite
 (`pnpm smoke --shard=N/4`). Each job uploads `.artifacts/` on failure. CI records no video,
 which costs the two-core runners the most; traces and screenshots remain. When CI passes for a push to
 `main`, the Deploy workflow releases to Cloudflare; see [deployment](deployment.md). The

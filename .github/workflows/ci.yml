@@ -28,6 +28,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+        with:
+          cache-name: rust-check
       - name: Check
         run: pnpm check
       - name: Check Cloudflare bundles
@@ -56,6 +58,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           browsers: "true"
+          cache-name: rust-smoke
       - name: Build
         run: pnpm build:smoke
       - name: Smoke (shard ${{ matrix.shard }} of 4)
