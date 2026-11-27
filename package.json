@@ -25,8 +25,9 @@
     "test:rust": "cargo test --workspace --locked",
     "lint:rust": "cargo clippy --workspace --all-targets --locked -- -D warnings && cargo clippy -p dexera-api --lib --target wasm32-unknown-unknown --locked -- -D warnings",
     "check": "pnpm format:check && pnpm check:architecture && pnpm check:docs && pnpm contracts:check && pnpm typecheck && pnpm test:harness && pnpm test:client && pnpm test:web && pnpm lint:rust && pnpm test:rust",
-    "build": "cargo build --workspace --locked && pnpm build:api && pnpm --filter @dexera/web build",
+    "build": "cargo build --workspace --locked && pnpm build:smoke",
     "build:api": "cd apps/api && worker-build --release",
+    "build:smoke": "cargo build --locked -p dexera-api --example portfolio_fixture && pnpm build:api && pnpm --filter @dexera/web build",
     "check:bundles": "pnpm --filter @dexera/web build:cloudflare && cd apps/web && wrangler deploy --dry-run --outdir ../../.artifacts/bundles/web && cd ../api && wrangler deploy --dry-run --outdir ../../.artifacts/bundles/api",
     "smoke": "node scripts/smoke.mjs",
     "verify": "pnpm check && pnpm build && pnpm smoke"

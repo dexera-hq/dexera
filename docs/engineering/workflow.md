@@ -47,17 +47,22 @@ Worker and the Next production app. `pnpm smoke` then starts its own production 
 empty D1 and runs Playwright. `pnpm verify` runs all three.
 
 The smoke suite reads sign-in codes from the run's `api.log`. Browser faults, failed requests,
-console output, traces, screenshots and video help diagnose failures; runner logs stay in the
+console output, traces, screenshots and (locally) video help diagnose failures; runner logs stay in the
 same artifact tree.
 
 ## CI, review and deployment
 
-CI and Deploy share one setup action (`.github/actions/setup`). CI runs `pnpm verify`, then
-`pnpm check:bundles`, which builds both Cloudflare bundles with `wrangler deploy --dry-run`. It uploads `.artifacts/` on failure. When CI passes for a push to
+CI and Deploy share one setup action (`.github/actions/setup`). CI runs the work of
+`pnpm verify` in parallel jobs: `check` runs `pnpm check`, then `pnpm check:bundles`, which
+builds both Cloudflare bundles with `wrangler deploy --dry-run`; four `smoke` shards each run
+`pnpm build:smoke` (the API Worker, the Next app and the native portfolio fixture program the
+browser tests compute reference snapshots with) and a quarter of the browser suite
+(`pnpm smoke --shard=N/4`). Each job uploads `.artifacts/` on failure. CI records no video,
+which costs the two-core runners the most; traces and screenshots remain. When CI passes for a push to
 `main`, the Deploy workflow releases to Cloudflare; see [deployment](deployment.md). The
 scheduled documentation job checks links, ownership, review age and discoverability; it cannot
 validate the meaning of prose.
 
-Use the PR template to identify behavior, checks and remaining risks. Configure the `verify`
-status as a required check in GitHub when repository governance is agreed. Merely adding the
+Use the PR template to identify behavior, checks and remaining risks. Configure the `check`
+and `smoke` statuses as required checks in GitHub when repository governance is agreed. Merely adding the
 workflows does not change branch protection or demonstrate a remote passing run.

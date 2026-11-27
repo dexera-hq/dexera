@@ -13,21 +13,25 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CARGO_TERM_COLOR: always
+  NEXT_TELEMETRY_DISABLED: "1"
+  CI: "true"
+
+# `pnpm verify` is check, build and smoke in sequence. CI runs the same work in parallel jobs:
+# the browser suite dominates, so it is split into shards that each build what it serves.
+# Deploy waits for the whole workflow, so every job gates production.
 jobs:
-  verify:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      CARGO_TERM_COLOR: always
-      NEXT_TELEMETRY_DISABLED: "1"
-      CI: "true"
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
-          browsers: "true"
-      - name: Verify
-        run: pnpm verify
+          cache-name: rust-check
+      - name: Check
+        run: pnpm check
       - name: Check Cloudflare bundles
         env:
           WRANGLER_SEND_METRICS: "false"
@@ -36,7 +40,34 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: verification-diagnostics
+          name: check-diagnostics
+          path: .artifacts/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          browsers: "true"
+          cache-name: rust-smoke
+      - name: Build
+        run: pnpm build:smoke
+      - name: Smoke (shard ${{ matrix.shard }} of 4)
+        run: pnpm smoke --shard=${{ matrix.shard }}/4
+      - name: Retain diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-diagnostics-${{ matrix.shard }}
           path: .artifacts/
           include-hidden-files: true
           if-no-files-found: ignore
