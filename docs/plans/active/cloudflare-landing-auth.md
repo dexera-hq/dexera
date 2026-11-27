@@ -39,7 +39,7 @@ Out of scope: storing waitlist sign-ups, passkeys, single sign-on, legal pages a
 - [x] First production deployment passes its post-deploy check: the four repository secrets
       were added on 2026-10-08 and every Deploy run since 2026-10-17 has ended with
       `Deployed and verified https://usedexera.com`.
-- [ ] A real code is delivered through Resend to an inbox.
+- [x] A real code is delivered through Resend to an inbox (owner-confirmed, 2026-11-27).
 
 ## Validation record
 
@@ -69,7 +69,9 @@ at `resend._domainkey` and `send` instead of `resend._domainkey.send` and `send.
 sender is back on `send.usedexera.com` (#170). The three records were added the same day,
 Resend reported the domain verified, and after Deploy run 46000276840 a production code
 request to `delivered@resend.dev` returned `202` and Resend logged the code email as
-`delivered`. Delivery to a real inbox, and its spam placement, are still unobserved.
+`delivered`, and the owner received a production code in their inbox. The stale
+`send` and `resend._domainkey` apex records were removed and `_dmarc.usedexera.com` was added
+with `v=DMARC1; p=none;`; Resend still reports the domain verified.
 
 Consolidation, macOS, 2026-10-09 (no intended behavior change):
 

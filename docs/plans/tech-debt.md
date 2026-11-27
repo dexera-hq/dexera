@@ -15,7 +15,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-27
 | Legal pages                   | Product owner | Add terms and privacy pages, then pass their links to the login block    |
 | Edge rate limiting            | Maintainers   | Add Cloudflare WAF limits on `/api/auth/*` if D1 limits see abuse        |
 | Targeted sign-in lockout      | Backend owner | Others can spend an address's hourly limits; add per-client caps if seen |
-| Email deliverability evidence | Maintainers   | Check real inbox placement; add DMARC; remove the unused apex records    |
+| Email DMARC enforcement       | Maintainers   | DMARC is `p=none` with no reports; add a report address, then quarantine |
 | Terminal in production        | Product owner | Market routes answer 503 until a `MarketData` provider is chosen         |
 | Assistant and market limits   | Backend owner | No per-account rate limit or entitlement yet; add before a real model    |
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
