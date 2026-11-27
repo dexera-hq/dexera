@@ -38,9 +38,10 @@ loopback HTTP.
 
 Frontend imports move from `app` to `features` to `components` to `lib`. A layer may skip
 intermediate layers. Imports within one layer are allowed, except between feature siblings.
-Shared packages cannot import applications. TypeScript AST inspection resolves aliases,
-relative imports, re-exports, literal dynamic imports and `require` calls. Nonliteral module
-loads are rejected. Compiler checks handle unresolved imports; Next checks server/client use.
+Shared packages cannot import applications. The check parses each source file with oxc and
+resolves aliases (through each package's tsconfig), relative imports including CSS modules,
+re-exports, literal dynamic imports, `import()` types and `require` calls. Nonliteral module
+loads and unresolvable relative imports are rejected; Next checks server/client use.
 
 `features/waitlist`, `features/auth`, `features/status`, `features/dashboard` (the shell and
 sidebar), `features/terminal`, `features/portfolio` and `features/alerts` (alerts, notifications and the control

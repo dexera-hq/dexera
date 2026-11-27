@@ -1,7 +1,8 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import { parseSync } from "oxc-parser";
+import { ResolverFactory } from "oxc-resolver";
 
 export function boundaryError(from, to) {
   const web = "apps/web/src/";
@@ -26,39 +27,69 @@ export function boundaryError(from, to) {
   return null;
 }
 
+/**
+ * Every module a file names: imports, re-exports, `require`, dynamic `import()`, `import()`
+ * types and `import x = require()`. A non-literal specifier is `null`.
+ */
 export function importsIn(source, filename) {
-  const ast = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true);
+  const { program, errors } = parseSync(filename, source, { astType: "ts" });
+  if (errors.length) throw new Error(`${filename}: ${errors[0].message}`);
   const imports = [];
+  const specifier = (node) =>
+    node?.type === "Literal" && typeof node.value === "string"
+      ? node.value
+      : node?.type === "TemplateLiteral" && node.expressions.length === 0
+        ? node.quasis[0].value.cooked
+        : null;
   function visit(node) {
-    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
-      imports.push(ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : null);
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child);
+      return;
     }
-    if (
-      ts.isCallExpression(node) &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) && node.expression.text === "require"))
-    ) {
-      imports.push(
-        node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])
-          ? node.arguments[0].text
-          : null,
-      );
+    switch (node.type) {
+      case "ImportDeclaration":
+      case "ExportAllDeclaration":
+        imports.push(specifier(node.source));
+        break;
+      case "ExportNamedDeclaration":
+        if (node.source) imports.push(specifier(node.source));
+        break;
+      case "ImportExpression":
+        imports.push(specifier(node.source));
+        break;
+      case "CallExpression":
+        if (node.callee.type === "Identifier" && node.callee.name === "require") {
+          imports.push(specifier(node.arguments[0]));
+        }
+        break;
+      case "TSImportType":
+        imports.push(specifier(node.source ?? node.argument?.literal ?? node.argument));
+        break;
+      case "TSExternalModuleReference":
+        imports.push(specifier(node.expression));
+        break;
     }
-    if (
-      ts.isImportTypeNode(node) &&
-      ts.isLiteralTypeNode(node.argument) &&
-      ts.isStringLiteral(node.argument.literal)
-    ) {
-      imports.push(node.argument.literal.text);
+    for (const [key, child] of Object.entries(node)) {
+      if (key !== "parent" && child && typeof child === "object") visit(child);
     }
-    if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
-      const expression = node.moduleReference.expression;
-      imports.push(expression && ts.isStringLiteral(expression) ? expression.text : null);
-    }
-    ts.forEachChild(node, visit);
   }
-  visit(ast);
+  visit(program);
   return imports;
+}
+
+/** tsconfig.json is JSON with comments and trailing commas: a valid JavaScript expression. */
+function tsconfigError(source) {
+  const { program, errors } = parseSync("tsconfig.ts", `(${source}\n)`, {
+    lang: "ts",
+    preserveParens: false,
+  });
+  if (errors.length) return errors[0].message;
+  const [statement] = program.body;
+  if (program.body.length !== 1 || statement.expression?.type !== "ObjectExpression") {
+    return "expected a JSON object";
+  }
+  return null;
 }
 
 function filesIn(path) {
@@ -81,7 +112,9 @@ function sourceAreas(root) {
   return areas;
 }
 
-export function checkArchitecture(root) {
+export function checkArchitecture(checkout) {
+  // The resolver answers with real paths, so compare against the real checkout path.
+  const root = realpathSync(checkout);
   const errors = [];
   for (const area of sourceAreas(root)) {
     const directory = resolve(root, area);
@@ -92,31 +125,21 @@ export function checkArchitecture(root) {
       );
       continue;
     }
-    const config = ts.readConfigFile(configPath, ts.sys.readFile);
-    if (config.error) {
-      errors.push(
-        `${area}/tsconfig.json: ${ts.flattenDiagnosticMessageText(config.error.messageText, " ")}`,
-      );
+    const configError = tsconfigError(readFileSync(configPath, "utf8"));
+    if (configError) {
+      errors.push(`${area}/tsconfig.json: ${configError}`);
       continue;
     }
-    const parsed = ts.parseJsonConfigFileContent(
-      config.config,
-      ts.sys,
-      directory,
-      undefined,
-      configPath,
-    );
-    // We scan src/ directly, so an empty TypeScript input set does not disable this check.
-    const configErrors = parsed.errors.filter((error) => ![18002, 18003].includes(error.code));
-    if (configErrors.length) {
-      for (const error of configErrors) {
-        errors.push(
-          `${area}/tsconfig.json: ${ts.flattenDiagnosticMessageText(error.messageText, " ")}`,
-        );
-      }
-      continue;
-    }
-    const { options } = parsed;
+    // Resolves like the bundler resolution the packages use, honoring tsconfig paths.
+    const resolver = new ResolverFactory({
+      tsconfig: { configFile: configPath, references: "auto" },
+      extensions: [".ts", ".tsx", ".d.ts", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"],
+      extensionAlias: {
+        ".js": [".ts", ".tsx", ".d.ts", ".js"],
+        ".mjs": [".mts", ".d.mts", ".mjs"],
+      },
+      conditionNames: ["types", "import", "default"],
+    });
     if (!existsSync(resolve(directory, "src"))) {
       errors.push(
         `${area}/src is required; keep application source under src/ so architecture checks can inspect it.`,
@@ -133,9 +156,16 @@ export function checkArchitecture(root) {
           );
           continue;
         }
-        const result = ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule;
-        if (!result || result.resolvedFileName.includes("node_modules")) continue;
-        const target = relative(root, result.resolvedFileName).replaceAll("\\", "/");
+        const result = resolver.resolveFileSync(file, specifier);
+        if (!result.path) {
+          // A missing relative module would otherwise be skipped without being checked.
+          if (specifier.startsWith(".")) {
+            errors.push(`${sourcePath} -> ${specifier}: cannot be resolved (${result.error}).`);
+          }
+          continue;
+        }
+        if (result.path.includes("node_modules")) continue;
+        const target = relative(root, result.path).replaceAll("\\", "/");
         const problem = boundaryError(sourcePath, target);
         if (problem) errors.push(`${sourcePath} -> ${specifier}: ${problem}`);
       }

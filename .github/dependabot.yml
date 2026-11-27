@@ -6,10 +6,6 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     ignore:
-      # The root package keeps TypeScript 5 for its compiler API (openapi-typescript and
-      # scripts/check-architecture.mjs); apps/web and packages/api-client run TypeScript 7.
-      - dependency-name: typescript
-        update-types: ["version-update:semver-major"]
       # Keep Node types on the runtime's major (.node-version).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

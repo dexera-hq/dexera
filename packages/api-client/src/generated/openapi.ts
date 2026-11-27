@@ -687,7 +687,7 @@ export interface components {
             id: components["schemas"]["NotificationId"];
             instrument: components["schemas"]["InstrumentId"];
             /**
-             * @description The `kind` of an alert's notification. (enum property replaced by openapi-typescript)
+             * @description The `kind` of an alert's notification. (narrowed to the discriminator's values)
              * @enum {string}
              */
             kind: "alert";
@@ -959,7 +959,7 @@ export interface components {
             excerpt: string;
             id: components["schemas"]["NotificationId"];
             /**
-             * @description The `kind` of a mention. (enum property replaced by openapi-typescript)
+             * @description The `kind` of a mention. (narrowed to the discriminator's values)
              * @enum {string}
              */
             kind: "mention";
