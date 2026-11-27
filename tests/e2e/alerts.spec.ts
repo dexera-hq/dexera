@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, hydrated, signUp, test } from "./fixtures";
+import { expect, hydrated, PHONE, signUp, test } from "./fixtures";
 
 /** Opens the terminal's Alerts tab. */
 async function openAlerts(page: Page) {
@@ -131,80 +131,81 @@ test("the alert form searches markets, reads their values and picks an expiratio
   await expect(edit.getByRole("button", { name: /^Time/ })).toContainText("23:05");
 });
 
-test("alerts are created, fire, and are restarted, edited, copied and deleted", async ({
-  page,
-  baseURL,
-}) => {
-  test.setTimeout(90_000);
-  await signUp(page.request, baseURL, "alerts");
-  const panel = await openAlerts(page);
-  await expect(panel.getByText("No running alerts")).toBeVisible();
+test(
+  "alerts are created, fire, and are restarted, edited, copied and deleted",
+  PHONE,
+  async ({ page, baseURL }) => {
+    test.setTimeout(90_000);
+    await signUp(page.request, baseURL, "alerts");
+    const panel = await openAlerts(page);
+    await expect(panel.getByText("No running alerts")).toBeVisible();
 
-  // A level the form cannot read stays in the form, with why.
-  await panel.getByRole("button", { name: "New alert" }).first().click();
-  let form = await fillAlert(page, "Greater than", "fifty");
-  await form.getByRole("button", { name: "Create alert" }).click();
-  await expect(form.getByText("Enter a number, like 50010 or 50.01k.").first()).toBeVisible();
+    // A level the form cannot read stays in the form, with why.
+    await panel.getByRole("button", { name: "New alert" }).first().click();
+    let form = await fillAlert(page, "Greater than", "fifty");
+    await form.getByRole("button", { name: "Create alert" }).click();
+    await expect(form.getByText("Enter a number, like 50010 or 50.01k.").first()).toBeVisible();
 
-  // Greater than a level the price is far above fires on the first evaluation: a toast, the
-  // Triggered view and an unread notification.
-  await form.getByRole("textbox", { name: "Price" }).fill("1");
-  await form.getByRole("textbox", { name: "Message" }).fill("Smoke alert");
-  await form.getByRole("button", { name: "Create alert" }).click();
-  await expect(form).toBeHidden();
-  const toasts = page.getByRole("region", { name: /^Alerts/ });
-  await expect(toasts.getByText("BTC-PERP went above 1.0")).toBeVisible({ timeout: 15_000 });
-  await expect(toasts.getByText("Smoke alert")).toBeVisible();
-  const triggered = panel.getByRole("button", { name: "Triggered 1" });
-  await expect(triggered).toBeVisible();
-  await expectEntry(page, "Notifications, 1");
+    // Greater than a level the price is far above fires on the first evaluation: a toast, the
+    // Triggered view and an unread notification.
+    await form.getByRole("textbox", { name: "Price" }).fill("1");
+    await form.getByRole("textbox", { name: "Message" }).fill("Smoke alert");
+    await form.getByRole("button", { name: "Create alert" }).click();
+    await expect(form).toBeHidden();
+    const toasts = page.getByRole("region", { name: /^Alerts/ });
+    await expect(toasts.getByText("BTC-PERP went above 1.0")).toBeVisible({ timeout: 15_000 });
+    await expect(toasts.getByText("Smoke alert")).toBeVisible();
+    const triggered = panel.getByRole("button", { name: "Triggered 1" });
+    await expect(triggered).toBeVisible();
+    await expectEntry(page, "Notifications, 1");
 
-  // Restarting runs it again, so it fires again.
-  await triggered.click();
-  await expect(panel.getByText("Smoke alert")).toBeVisible();
-  await panel.getByRole("button", { name: "Restart alert on BTC perpetual" }).click();
-  await expectEntry(page, "Notifications, 2");
+    // Restarting runs it again, so it fires again.
+    await triggered.click();
+    await expect(panel.getByText("Smoke alert")).toBeVisible();
+    await panel.getByRole("button", { name: "Restart alert on BTC perpetual" }).click();
+    await expectEntry(page, "Notifications, 2");
 
-  // Editing a triggered alert saves and restarts it; a level far above the price waits.
-  await panel.getByRole("button", { name: "Edit alert on BTC perpetual" }).click();
-  form = page.getByRole("dialog", { name: "Edit alert" });
-  await form.getByRole("textbox", { name: "Price" }).fill("10m");
-  await form.getByRole("button", { name: "Save and restart" }).click();
-  await expect(form).toBeHidden();
-  await expect(panel.getByRole("button", { name: "Running 1" })).toBeVisible();
-  await expect(panel.getByText("Greater than 10,000,000.0")).toBeVisible();
+    // Editing a triggered alert saves and restarts it; a level far above the price waits.
+    await panel.getByRole("button", { name: "Edit alert on BTC perpetual" }).click();
+    form = page.getByRole("dialog", { name: "Edit alert" });
+    await form.getByRole("textbox", { name: "Price" }).fill("10m");
+    await form.getByRole("button", { name: "Save and restart" }).click();
+    await expect(form).toBeHidden();
+    await expect(panel.getByRole("button", { name: "Running 1" })).toBeVisible();
+    await expect(panel.getByText("Greater than 10,000,000.0")).toBeVisible();
 
-  // Copying opens the same alert as a new one.
-  await panel.getByRole("button", { name: "Copy alert on BTC perpetual" }).click();
-  form = page.getByRole("dialog", { name: "Copy alert" });
-  await expect(form.getByRole("textbox", { name: "Price" })).toHaveValue("10000000");
-  await form.getByRole("button", { name: "Create alert" }).click();
-  await expect(panel.getByRole("button", { name: "Running 2" })).toBeVisible();
+    // Copying opens the same alert as a new one.
+    await panel.getByRole("button", { name: "Copy alert on BTC perpetual" }).click();
+    form = page.getByRole("dialog", { name: "Copy alert" });
+    await expect(form.getByRole("textbox", { name: "Price" })).toHaveValue("10000000");
+    await form.getByRole("button", { name: "Create alert" }).click();
+    await expect(panel.getByRole("button", { name: "Running 2" })).toBeVisible();
 
-  // Deleting asks in place.
-  await panel.getByRole("button", { name: "Delete alert on BTC perpetual" }).first().click();
-  await panel.getByRole("button", { name: "Delete alert", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "Running 1" })).toBeVisible();
+    // Deleting asks in place.
+    await panel.getByRole("button", { name: "Delete alert on BTC perpetual" }).first().click();
+    await panel.getByRole("button", { name: "Delete alert", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "Running 1" })).toBeVisible();
 
-  // The notification center lists both triggers, marks them read and clears them.
-  await openFromMenu(page, /^Notifications/);
-  const center = page.getByRole("dialog", { name: "Notifications" });
-  await expect(center.getByText("BTC-PERP went above 1.0")).toHaveCount(2);
-  // The Unread view only marks them read; All also clears the read ones.
-  await center.getByRole("button", { name: "Unread", exact: true }).click();
-  await expect(center.getByRole("button", { name: "Clear all read" })).toHaveCount(0);
-  await center.getByRole("button", { name: "Mark all read" }).click();
-  await center.getByRole("button", { name: "All", exact: true }).click();
-  await expect(center.getByRole("button", { name: "Mark all read" })).toHaveCount(0);
-  await center.getByRole("button", { name: "Clear all read" }).click();
-  await expect(center.getByText("BTC-PERP went above 1.0")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expectEntry(page, "Notifications");
+    // The notification center lists both triggers, marks them read and clears them.
+    await openFromMenu(page, /^Notifications/);
+    const center = page.getByRole("dialog", { name: "Notifications" });
+    await expect(center.getByText("BTC-PERP went above 1.0")).toHaveCount(2);
+    // The Unread view only marks them read; All also clears the read ones.
+    await center.getByRole("button", { name: "Unread", exact: true }).click();
+    await expect(center.getByRole("button", { name: "Clear all read" })).toHaveCount(0);
+    await center.getByRole("button", { name: "Mark all read" }).click();
+    await center.getByRole("button", { name: "All", exact: true }).click();
+    await expect(center.getByRole("button", { name: "Mark all read" })).toHaveCount(0);
+    await center.getByRole("button", { name: "Clear all read" }).click();
+    await expect(center.getByText("BTC-PERP went above 1.0")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expectEntry(page, "Notifications");
 
-  // The notifications are the account's, not the tab's.
-  await page.reload();
-  await expectEntry(page, "Notifications");
-});
+    // The notifications are the account's, not the tab's.
+    await page.reload();
+    await expectEntry(page, "Notifications");
+  },
+);
 
 test("a late restart response preserves the newer triggered alert from the stream", async ({
   page,
@@ -349,67 +350,68 @@ test("focus hides alerts, badges included, until the session ends", async ({ pag
   await expectEntry(page, "Notifications, 1");
 });
 
-test("control center details set a session, choose kinds, stream and deafen", async ({
-  page,
-  baseURL,
-}) => {
-  await signUp(page.request, baseURL, "details");
-  await page.goto("/dashboard/terminal");
-  await hydrated(page);
-  await openFromMenu(page, /^Control center/);
-  const controls = page.getByRole("dialog", { name: "Control center" });
+test(
+  "control center details set a session, choose kinds, stream and deafen",
+  PHONE,
+  async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "details");
+    await page.goto("/dashboard/terminal");
+    await hydrated(page);
+    await openFromMenu(page, /^Control center/);
+    const controls = page.getByRole("dialog", { name: "Control center" });
 
-  // The Focus detail: a preset and a length apply only when the session starts.
-  await controls.getByRole("button", { name: "Focus session" }).click();
-  const focus = controls.getByRole("dialog", { name: "Focus" });
-  await expect(focus.getByRole("button", { name: "Close" })).toBeFocused();
-  await focus.getByRole("radio", { name: "Backtest" }).click();
-  const dial = focus.getByRole("slider", { name: "Session length" });
-  await expect(dial).toHaveAttribute("aria-valuenow", "45");
-  await dial.press("End");
-  await expect(dial).toHaveAttribute("aria-valuenow", "120");
-  await focus.getByRole("button", { name: "Start session" }).click();
-  await expect(focus).toBeHidden();
-  await expect(controls.getByRole("button", { name: /^Backtest Until/ })).toBeVisible();
+    // The Focus detail: a preset and a length apply only when the session starts.
+    await controls.getByRole("button", { name: "Focus session" }).click();
+    const focus = controls.getByRole("dialog", { name: "Focus" });
+    await expect(focus.getByRole("button", { name: "Close" })).toBeFocused();
+    await focus.getByRole("radio", { name: "Backtest" }).click();
+    const dial = focus.getByRole("slider", { name: "Session length" });
+    await expect(dial).toHaveAttribute("aria-valuenow", "45");
+    await dial.press("End");
+    await expect(dial).toHaveAttribute("aria-valuenow", "120");
+    await focus.getByRole("button", { name: "Start session" }).click();
+    await expect(focus).toBeHidden();
+    await expect(controls.getByRole("button", { name: /^Backtest Until/ })).toBeVisible();
 
-  // Kinds, then the pause; Escape closes the detail, not the panel, and returns to its chevron.
-  await controls.getByRole("button", { name: "Notification settings" }).click();
-  const settings = controls.getByRole("dialog", { name: "Notifications" });
-  await settings.getByRole("switch", { name: "Chat mentions" }).click();
-  await page.keyboard.press("Escape");
-  await expect(settings).toBeHidden();
-  await expect(controls.getByRole("button", { name: "Notifications Alerts only" })).toBeVisible();
-  await controls.getByRole("button", { name: "Notification settings" }).click();
-  await settings.getByRole("switch", { name: "All notifications" }).click();
-  await expect(settings.getByText("Paused until you resume")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(settings).toBeHidden();
-  await expect(controls.getByRole("button", { name: "Notification settings" })).toBeFocused();
-  await expect(controls.getByRole("button", { name: "Notifications Paused" })).toBeVisible();
+    // Kinds, then the pause; Escape closes the detail, not the panel, and returns to its chevron.
+    await controls.getByRole("button", { name: "Notification settings" }).click();
+    const settings = controls.getByRole("dialog", { name: "Notifications" });
+    await settings.getByRole("switch", { name: "Chat mentions" }).click();
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeHidden();
+    await expect(controls.getByRole("button", { name: "Notifications Alerts only" })).toBeVisible();
+    await controls.getByRole("button", { name: "Notification settings" }).click();
+    await settings.getByRole("switch", { name: "All notifications" }).click();
+    await expect(settings.getByText("Paused until you resume")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeHidden();
+    await expect(controls.getByRole("button", { name: "Notification settings" })).toBeFocused();
+    await expect(controls.getByRole("button", { name: "Notifications Paused" })).toBeVisible();
 
-  // The volume's icon deafens; setting a volume undeafens.
-  const volume = controls.getByRole("slider", { name: "Alert volume" });
-  const deafen = controls.getByRole("button", { name: "Deafen" });
-  await deafen.click();
-  await expect(deafen).toHaveAttribute("aria-pressed", "true");
-  await expect(volume).toHaveAttribute("aria-valuetext", "Deafened");
-  await volume.press("ArrowRight");
-  await expect(volume).toHaveAttribute("aria-valuenow", "61");
-  await expect(deafen).toHaveAttribute("aria-pressed", "false");
+    // The volume's icon deafens; setting a volume undeafens.
+    const volume = controls.getByRole("slider", { name: "Alert volume" });
+    const deafen = controls.getByRole("button", { name: "Deafen" });
+    await deafen.click();
+    await expect(deafen).toHaveAttribute("aria-pressed", "true");
+    await expect(volume).toHaveAttribute("aria-valuetext", "Deafened");
+    await volume.press("ArrowRight");
+    await expect(volume).toHaveAttribute("aria-valuenow", "61");
+    await expect(deafen).toHaveAttribute("aria-pressed", "false");
 
-  // Streaming blurs private details, such as the email in the account menu.
-  await controls.getByRole("button", { name: "Streaming Off" }).click();
-  await expect(
-    controls.getByRole("button", { name: /^Streaming Private info hidden/ }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(controls).toBeHidden();
-  const menu = await accountMenu(page);
-  const email = menu.locator("[data-sensitive]").first();
-  await expect(email).toHaveCSS("filter", /blur/);
-  await page.keyboard.press("Escape");
-  await expectEntry(page, "Control center, Focus on");
-});
+    // Streaming blurs private details, such as the email in the account menu.
+    await controls.getByRole("button", { name: "Streaming Off" }).click();
+    await expect(
+      controls.getByRole("button", { name: /^Streaming Private info hidden/ }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(controls).toBeHidden();
+    const menu = await accountMenu(page);
+    const email = menu.locator("[data-sensitive]").first();
+    await expect(email).toHaveCSS("filter", /blur/);
+    await page.keyboard.press("Escape");
+    await expectEntry(page, "Control center, Focus on");
+  },
+);
 
 test("a chat mention reaches the person mentioned, unless they turn mentions off", async ({
   page,
@@ -469,12 +471,11 @@ test("a chat mention reaches the person mentioned, unless they turn mentions off
   }
 });
 
+// Desktop only: phones have no sidebar to collapse.
 test("the account menu opens its panels beside the collapsed sidebar's account", async ({
   page,
   baseURL,
-  isMobile,
 }) => {
-  test.skip(isMobile, "Phones have no sidebar to collapse.");
   await signUp(page.request, baseURL, "panels");
   await page.goto("/dashboard/terminal");
   await hydrated(page);

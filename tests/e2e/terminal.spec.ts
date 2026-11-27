@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { CHART_STORAGE_KEY } from "../../apps/web/src/features/terminal/chart-storage";
-import { expect, fitsViewport, hydrated, signUp, test } from "./fixtures";
+import { expect, fitsViewport, hydrated, PHONE, signUp, test } from "./fixtures";
 
 async function openTerminal(page: Page, query = "") {
   await page.goto(`/dashboard/terminal${query}`);
@@ -34,251 +34,256 @@ test("the dashboard requires sign in and returns to the page afterwards", async 
   await expect(page).toHaveURL(/\/dashboard\/terminal/);
 });
 
-test("signing out of the dashboard returns to sign in", async ({ page, baseURL }, testInfo) => {
-  await signUp(page.request, baseURL, "leave");
-  await openTerminal(page);
-  if (testInfo.project.name.startsWith("mobile")) {
-    await page
-      .getByRole("button", { name: /^Account menu/ })
-      .filter({ visible: true })
-      .click();
-  } else {
-    await page
-      .getByRole("complementary", { name: "Dashboard" })
-      .getByRole("button", { name: /^Account menu/ })
-      .click();
-  }
-  const revoked = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === "/api/auth/session" &&
-      response.request().method() === "DELETE",
-  );
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
-  expect((await revoked).status()).toBe(204);
-  // A revoked stream can also send us to sign in, with a safe return path.
-  await expect(page).toHaveURL((url) => url.pathname === "/login");
-  await page.goto("/dashboard/terminal");
-  await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fterminal/);
-});
-
-test("the terminal charts simulated market data and streams live updates", async ({
-  page,
-  baseURL,
-}, testInfo) => {
-  await signUp(page.request, baseURL, "chart");
-  await openTerminal(page);
-  await expect(page).toHaveURL(/instrument=BTC-PERP&interval=1h/);
-  const price = page.locator("header p[data-value]");
-  // The stream can report live a moment before the first ticker arrives.
-  await expect(price).toHaveAttribute("data-value", /\d{2},\d{3}\.\d/);
-  const first = await price.getAttribute("data-value");
-  await expect(price).not.toHaveAttribute("data-value", first ?? "", {
-    timeout: 5_000,
-  });
-  expect(await fitsViewport(page)).toBe(true);
-  await testInfo.attach("terminal", {
-    body: await page.screenshot(),
-    contentType: "image/png",
-  });
-
-  const candles = page.waitForResponse(
-    (response) =>
-      response.url().includes("/api/market/candles") && response.url().includes("interval=15m"),
-  );
-  await page.getByRole("button", { name: "15m", exact: true }).click();
-  expect((await candles).status()).toBe(200);
-  await expect(page).toHaveURL(/interval=15m/);
-
-  // The market button opens a search over every instrument, narrowed by type.
-  await page.getByRole("button", { name: /^Market: BTC perpetual/ }).click();
-  const search = page.getByRole("dialog", { name: "Market search" });
-  await search.getByRole("radio", { name: "Spot", exact: true }).click();
-  await expect(search.getByRole("option", { name: /BTC-USDC/ })).toBeVisible();
-  await expect(search.getByRole("option", { name: /SOL-PERP/ })).toBeHidden();
-  await search.getByRole("radio", { name: "All", exact: true }).click();
-  await search.getByRole("combobox", { name: "Search markets" }).fill("solana perp");
-  await search.getByRole("option", { name: /SOL-PERP/ }).click();
-  await expect(search).toBeHidden();
-  await expect(page).toHaveURL(/instrument=SOL-PERP/);
-  await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeVisible();
-
-  await expect(
-    page.getByRole("textbox", { name: "Message Era about SOL perpetual" }),
-  ).toBeVisible();
-});
-
-test("the chart switches views, configures indicators, and keeps drawings across a reload", async ({
-  page,
-  baseURL,
-  isMobile,
-}, testInfo) => {
-  await signUp(page.request, baseURL, "draw");
-  await openTerminal(page);
-  const figure = page.getByRole("figure");
-  const plot = figure.getByRole("application");
-  const stored = () =>
-    page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}"), CHART_STORAGE_KEY);
-
-  // The line view and an indicator in its own pane, picked by searching, both remembered.
-  const line = figure.getByRole("button", { name: "Line", exact: true });
-  await line.click();
-  await expect(line).toHaveAttribute("aria-pressed", "true");
-  await figure.getByRole("button", { name: "Indicators" }).click();
-  const picker = page.getByRole("dialog", { name: "Indicators" });
-  // The search field shows no shortcut hint.
-  await expect(picker.locator("kbd")).toHaveCount(0);
-  // The results scroll under the app's thin overlay bar rather than the platform's.
-  const results = picker.getByRole("listbox", { name: "Indicators" });
-  await expect(results.locator("..")).toHaveCSS("scrollbar-width", "none");
-  // A description its row cuts short shows in full on hover.
-  if (!isMobile) {
-    const profile =
-      "Volume traded at each price across the bars in view, with its point of control.";
-    await picker.getByText(profile, { exact: true }).hover();
-    await expect(page.getByRole("tooltip")).toContainText(profile);
-    // Radix lets the pointer travel toward the tooltip, so leaving takes a few moves.
-    await page.mouse.move(0, 0, { steps: 5 });
-    await expect(page.getByRole("tooltip")).toHaveCount(0);
-  }
-  await picker.getByRole("combobox", { name: "Search indicators" }).fill("rsi");
-  await picker.getByRole("option", { name: /Relative strength index/ }).click();
-  await expect(picker).toBeHidden();
-  await expect(figure.getByText("RSI 14", { exact: true })).toBeVisible();
-
-  // Its settings come from the options it declares; a change applies at once.
-  await figure.getByRole("button", { name: "RSI 14 settings" }).click();
-  const length = page.getByRole("spinbutton", { name: "Length" });
-  await length.fill("21");
-  await expect(figure.getByText("RSI 21", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  // The panel fades out before the plot takes presses again.
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  // Stored once the changes settle.
-  await expect
-    .poll(async () => (await stored()).settings?.indicators.at(-1))
-    .toMatchObject({ type: "rsi", options: { length: 21 } });
-
-  // A row's hover actions show over its values too, and stay shown between the two actions.
-  // Touch has none: the settings panel holds them.
-  if (!isMobile) {
-    const hideRsi = figure.getByRole("button", { name: "Hide RSI 21" });
-    const removeRsi = figure.getByRole("button", { name: "Remove RSI 21" });
-    await hideRsi.locator("..").locator("span").last().hover();
-    await expect(removeRsi).toHaveCSS("opacity", "1");
-    const [hideBox, removeBox] = await Promise.all([
-      hideRsi.boundingBox(),
-      removeRsi.boundingBox(),
-    ]);
-    if (!hideBox || !removeBox) throw new Error("The legend's actions have no box.");
-    await page.mouse.move(
-      (hideBox.x + hideBox.width + removeBox.x) / 2,
-      removeBox.y + removeBox.height / 2,
+test(
+  "signing out of the dashboard returns to sign in",
+  PHONE,
+  async ({ page, baseURL }, testInfo) => {
+    await signUp(page.request, baseURL, "leave");
+    await openTerminal(page);
+    if (testInfo.project.name.startsWith("mobile")) {
+      await page
+        .getByRole("button", { name: /^Account menu/ })
+        .filter({ visible: true })
+        .click();
+    } else {
+      await page
+        .getByRole("complementary", { name: "Dashboard" })
+        .getByRole("button", { name: /^Account menu/ })
+        .click();
+    }
+    const revoked = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/auth/session" &&
+        response.request().method() === "DELETE",
     );
-    await expect(removeRsi).toHaveCSS("opacity", "1");
-  }
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    expect((await revoked).status()).toBe(204);
+    // A revoked stream can also send us to sign in, with a safe return path.
+    await expect(page).toHaveURL((url) => url.pathname === "/login");
+    await page.goto("/dashboard/terminal");
+    await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fterminal/);
+  },
+);
 
-  // A rectangle dragged on the plot; the tool returns to the cursor, and the drawing's toolbar
-  // waits for a click on it.
-  await plot.scrollIntoViewIfNeeded();
-  const box = await plot.boundingBox();
-  if (!box) throw new Error("The chart has no box.");
-  await figure.getByRole("button", { name: "Rectangle", exact: true }).click();
-  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5, {
-    steps: 6,
-  });
-  await page.mouse.up();
-  const cursor = figure.getByRole("button", { name: "Cursor", exact: true });
-  await expect(cursor).toHaveAttribute("aria-pressed", "true");
-  // The toolbar's group names the tool; its buttons read generic labels.
-  const drawingBar = figure.getByRole("toolbar", { name: "Rectangle actions" });
-  const removeRectangle = drawingBar.getByRole("button", { name: "Remove", exact: true });
-  await expect(removeRectangle).toBeHidden();
-  await expect.poll(async () => (await stored()).drawings?.["BTC-PERP"]).toHaveLength(1);
+test(
+  "the terminal charts simulated market data and streams live updates",
+  PHONE,
+  async ({ page, baseURL }, testInfo) => {
+    await signUp(page.request, baseURL, "chart");
+    await openTerminal(page);
+    await expect(page).toHaveURL(/instrument=BTC-PERP&interval=1h/);
+    const price = page.locator("header p[data-value]");
+    // The stream can report live a moment before the first ticker arrives.
+    await expect(price).toHaveAttribute("data-value", /\d{2},\d{3}\.\d/);
+    const first = await price.getAttribute("data-value");
+    await expect(price).not.toHaveAttribute("data-value", first ?? "", {
+      timeout: 5_000,
+    });
+    expect(await fitsViewport(page)).toBe(true);
+    await testInfo.attach("terminal", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
 
-  // Clicking it brings up its floating toolbar, which opens its settings: here, an empty rectangle.
-  await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.4);
-  await expect(removeRectangle).toBeVisible();
-  await drawingBar.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Fill" }).click();
-  await expect
-    .poll(async () => (await stored()).drawings["BTC-PERP"]?.[0]?.options.fill)
-    .toBe(false);
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+    const candles = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/market/candles") && response.url().includes("interval=15m"),
+    );
+    await page.getByRole("button", { name: "15m", exact: true }).click();
+    expect((await candles).status()).toBe(200);
+    await expect(page).toHaveURL(/interval=15m/);
 
-  // The toolbar's color opens Arc's picker in place: a typed hex is the drawing's own color, and
-  // a palette swatch is stored as its index, so it follows the theme.
-  await drawingBar.getByRole("button", { name: "Color", exact: true }).click();
-  const hexField = page.getByRole("textbox", { name: "Color in Hex" });
-  // No contrast readout: a ratio against the background says nothing about a line on a chart.
-  await expect(page.getByText("against background")).toHaveCount(0);
-  await hexField.fill("#12ab34");
-  await hexField.press("Enter");
-  const color = async () => (await stored()).drawings["BTC-PERP"]?.[0]?.color;
-  await expect.poll(color).toBe("#12AB34");
-  await page.getByRole("listbox", { name: "Saved colors" }).getByRole("option").nth(1).click();
-  await expect.poll(color).toBe(1);
-  await page.getByRole("button", { name: "Done" }).click();
-  await testInfo.attach("chart", {
-    body: await figure.screenshot(),
-    contentType: "image/png",
-  });
-  await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
+    // The market button opens a search over every instrument, narrowed by type.
+    await page.getByRole("button", { name: /^Market: BTC perpetual/ }).click();
+    const search = page.getByRole("dialog", { name: "Market search" });
+    await search.getByRole("radio", { name: "Spot", exact: true }).click();
+    await expect(search.getByRole("option", { name: /BTC-USDC/ })).toBeVisible();
+    await expect(search.getByRole("option", { name: /SOL-PERP/ })).toBeHidden();
+    await search.getByRole("radio", { name: "All", exact: true }).click();
+    await search.getByRole("combobox", { name: "Search markets" }).fill("solana perp");
+    await search.getByRole("option", { name: /SOL-PERP/ }).click();
+    await expect(search).toBeHidden();
+    await expect(page).toHaveURL(/instrument=SOL-PERP/);
+    await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeVisible();
 
-  // Hiding it puts its toolbar away; the toolbox shows every hidden drawing again.
-  await drawingBar.getByRole("button", { name: "Hide", exact: true }).click();
-  await expect(removeRectangle).toBeHidden();
-  const hidden = async () => (await stored()).drawings["BTC-PERP"]?.[0]?.hidden;
-  await expect.poll(hidden).toBe(true);
-  await figure.getByRole("button", { name: "Show drawings" }).click();
-  await expect.poll(hidden).toBeUndefined();
+    await expect(
+      page.getByRole("textbox", { name: "Message Era about SOL perpetual" }),
+    ).toBeVisible();
+  },
+);
 
-  // A category's arrow opens its other tools; the one picked takes the category's button.
-  await figure.getByRole("button", { name: "Trend line", exact: true }).hover();
-  await figure.getByRole("button", { name: "Lines tools" }).click();
-  // One choice: the category's tools are radios, the shown one checked.
-  await expect(page.getByRole("menuitemradio", { name: "Trend line" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  await page.getByRole("menuitemradio", { name: "Horizontal line" }).click();
-  await expect(
-    figure.getByRole("button", { name: "Horizontal line", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect
-    .poll(async () => (await stored()).settings.categoryTools)
-    .toEqual({ Lines: "horizontal" });
-  await page.keyboard.press("Escape");
-  await expect(cursor).toHaveAttribute("aria-pressed", "true");
+test(
+  "the chart switches views, configures indicators, and keeps drawings across a reload",
+  PHONE,
+  async ({ page, baseURL, isMobile }, testInfo) => {
+    await signUp(page.request, baseURL, "draw");
+    await openTerminal(page);
+    const figure = page.getByRole("figure");
+    const plot = figure.getByRole("application");
+    const stored = () =>
+      page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}"), CHART_STORAGE_KEY);
 
-  // Dragging back in time shows the way back to the latest price.
-  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.6);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.6, {
-    steps: 8,
-  });
-  await page.mouse.up();
-  const latest = figure.getByRole("button", { name: "Go to the latest price" });
-  await expect(latest).toBeVisible();
-  await latest.click();
-  await expect(latest).toBeHidden();
+    // The line view and an indicator in its own pane, picked by searching, both remembered.
+    const line = figure.getByRole("button", { name: "Line", exact: true });
+    await line.click();
+    await expect(line).toHaveAttribute("aria-pressed", "true");
+    await figure.getByRole("button", { name: "Indicators" }).click();
+    const picker = page.getByRole("dialog", { name: "Indicators" });
+    // The search field shows no shortcut hint.
+    await expect(picker.locator("kbd")).toHaveCount(0);
+    // The results scroll under the app's thin overlay bar rather than the platform's.
+    const results = picker.getByRole("listbox", { name: "Indicators" });
+    await expect(results.locator("..")).toHaveCSS("scrollbar-width", "none");
+    // A description its row cuts short shows in full on hover.
+    if (!isMobile) {
+      const profile =
+        "Volume traded at each price across the bars in view, with its point of control.";
+      await picker.getByText(profile, { exact: true }).hover();
+      await expect(page.getByRole("tooltip")).toContainText(profile);
+      // Radix lets the pointer travel toward the tooltip, so leaving takes a few moves.
+      await page.mouse.move(0, 0, { steps: 5 });
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+    }
+    await picker.getByRole("combobox", { name: "Search indicators" }).fill("rsi");
+    await picker.getByRole("option", { name: /Relative strength index/ }).click();
+    await expect(picker).toBeHidden();
+    await expect(figure.getByText("RSI 14", { exact: true })).toBeVisible();
 
-  await page.reload();
-  await hydrated(page);
-  await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeVisible();
-  await expect(line).toHaveAttribute("aria-pressed", "true");
-  await expect(figure.getByText("RSI 21", { exact: true })).toBeVisible();
-  const remove = figure.getByRole("button", {
-    name: "Remove all drawings",
-    exact: true,
-  });
-  await expect(remove).not.toHaveAttribute("aria-disabled", "true");
-  await remove.click();
-  await expect(remove).toHaveAttribute("aria-disabled", "true");
-  await expect.poll(async () => (await stored()).drawings["BTC-PERP"]).toBeUndefined();
-});
+    // Its settings come from the options it declares; a change applies at once.
+    await figure.getByRole("button", { name: "RSI 14 settings" }).click();
+    const length = page.getByRole("spinbutton", { name: "Length" });
+    await length.fill("21");
+    await expect(figure.getByText("RSI 21", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    // The panel fades out before the plot takes presses again.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Stored once the changes settle.
+    await expect
+      .poll(async () => (await stored()).settings?.indicators.at(-1))
+      .toMatchObject({ type: "rsi", options: { length: 21 } });
+
+    // A row's hover actions show over its values too, and stay shown between the two actions.
+    // Touch has none: the settings panel holds them.
+    if (!isMobile) {
+      const hideRsi = figure.getByRole("button", { name: "Hide RSI 21" });
+      const removeRsi = figure.getByRole("button", { name: "Remove RSI 21" });
+      await hideRsi.locator("..").locator("span").last().hover();
+      await expect(removeRsi).toHaveCSS("opacity", "1");
+      const [hideBox, removeBox] = await Promise.all([
+        hideRsi.boundingBox(),
+        removeRsi.boundingBox(),
+      ]);
+      if (!hideBox || !removeBox) throw new Error("The legend's actions have no box.");
+      await page.mouse.move(
+        (hideBox.x + hideBox.width + removeBox.x) / 2,
+        removeBox.y + removeBox.height / 2,
+      );
+      await expect(removeRsi).toHaveCSS("opacity", "1");
+    }
+
+    // A rectangle dragged on the plot; the tool returns to the cursor, and the drawing's toolbar
+    // waits for a click on it.
+    await plot.scrollIntoViewIfNeeded();
+    const box = await plot.boundingBox();
+    if (!box) throw new Error("The chart has no box.");
+    await figure.getByRole("button", { name: "Rectangle", exact: true }).click();
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5, {
+      steps: 6,
+    });
+    await page.mouse.up();
+    const cursor = figure.getByRole("button", { name: "Cursor", exact: true });
+    await expect(cursor).toHaveAttribute("aria-pressed", "true");
+    // The toolbar's group names the tool; its buttons read generic labels.
+    const drawingBar = figure.getByRole("toolbar", { name: "Rectangle actions" });
+    const removeRectangle = drawingBar.getByRole("button", { name: "Remove", exact: true });
+    await expect(removeRectangle).toBeHidden();
+    await expect.poll(async () => (await stored()).drawings?.["BTC-PERP"]).toHaveLength(1);
+
+    // Clicking it brings up its floating toolbar, which opens its settings: here, an empty rectangle.
+    await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.4);
+    await expect(removeRectangle).toBeVisible();
+    await drawingBar.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Fill" }).click();
+    await expect
+      .poll(async () => (await stored()).drawings["BTC-PERP"]?.[0]?.options.fill)
+      .toBe(false);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // The toolbar's color opens Arc's picker in place: a typed hex is the drawing's own color, and
+    // a palette swatch is stored as its index, so it follows the theme.
+    await drawingBar.getByRole("button", { name: "Color", exact: true }).click();
+    const hexField = page.getByRole("textbox", { name: "Color in Hex" });
+    // No contrast readout: a ratio against the background says nothing about a line on a chart.
+    await expect(page.getByText("against background")).toHaveCount(0);
+    await hexField.fill("#12ab34");
+    await hexField.press("Enter");
+    const color = async () => (await stored()).drawings["BTC-PERP"]?.[0]?.color;
+    await expect.poll(color).toBe("#12AB34");
+    await page.getByRole("listbox", { name: "Saved colors" }).getByRole("option").nth(1).click();
+    await expect.poll(color).toBe(1);
+    await page.getByRole("button", { name: "Done" }).click();
+    await testInfo.attach("chart", {
+      body: await figure.screenshot(),
+      contentType: "image/png",
+    });
+    await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
+
+    // Hiding it puts its toolbar away; the toolbox shows every hidden drawing again.
+    await drawingBar.getByRole("button", { name: "Hide", exact: true }).click();
+    await expect(removeRectangle).toBeHidden();
+    const hidden = async () => (await stored()).drawings["BTC-PERP"]?.[0]?.hidden;
+    await expect.poll(hidden).toBe(true);
+    await figure.getByRole("button", { name: "Show drawings" }).click();
+    await expect.poll(hidden).toBeUndefined();
+
+    // A category's arrow opens its other tools; the one picked takes the category's button.
+    await figure.getByRole("button", { name: "Trend line", exact: true }).hover();
+    await figure.getByRole("button", { name: "Lines tools" }).click();
+    // One choice: the category's tools are radios, the shown one checked.
+    await expect(page.getByRole("menuitemradio", { name: "Trend line" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await page.getByRole("menuitemradio", { name: "Horizontal line" }).click();
+    await expect(
+      figure.getByRole("button", { name: "Horizontal line", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .poll(async () => (await stored()).settings.categoryTools)
+      .toEqual({ Lines: "horizontal" });
+    await page.keyboard.press("Escape");
+    await expect(cursor).toHaveAttribute("aria-pressed", "true");
+
+    // Dragging back in time shows the way back to the latest price.
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.6);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.6, {
+      steps: 8,
+    });
+    await page.mouse.up();
+    const latest = figure.getByRole("button", { name: "Go to the latest price" });
+    await expect(latest).toBeVisible();
+    await latest.click();
+    await expect(latest).toBeHidden();
+
+    await page.reload();
+    await hydrated(page);
+    await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeVisible();
+    await expect(line).toHaveAttribute("aria-pressed", "true");
+    await expect(figure.getByText("RSI 21", { exact: true })).toBeVisible();
+    const remove = figure.getByRole("button", {
+      name: "Remove all drawings",
+      exact: true,
+    });
+    await expect(remove).not.toHaveAttribute("aria-disabled", "true");
+    await remove.click();
+    await expect(remove).toHaveAttribute("aria-disabled", "true");
+    await expect.poll(async () => (await stored()).drawings["BTC-PERP"]).toBeUndefined();
+  },
+);
 
 test("two terminal tabs keep each other's drawings", async ({ page, baseURL }) => {
   await signUp(page.request, baseURL, "tabs");
@@ -499,158 +504,160 @@ test.describe("on a touch screen", () => {
   });
 });
 
-test("the assistant answers with cited evidence and declines signals", async ({
-  page,
-  baseURL,
-}, testInfo) => {
-  const account = await signUp(page.request, baseURL, "assistant");
-  await openTerminal(page, "?instrument=ETH-PERP&interval=1h");
-  // The signed-in account sits in the sidebar (desktop) or the top bar (phones).
-  await expect(
-    page.getByRole("button", { name: /^Account menu/ }).filter({ visible: true }),
-  ).toBeVisible();
-  // Era greets an empty conversation, its avatar's eyes following the pointer.
-  await expect(page.getByRole("heading", { name: "Hi, I'm Era" })).toBeVisible();
-  await expect(page.getByRole("img", { name: "Era" })).toBeVisible();
-  // The plus puts account data into the text as a chip at the caret, and the caret returns
-  // after it; picking it again takes it out.
-  const draft = page.getByRole("textbox", {
-    name: "Message Era about ETH perpetual",
-  });
-  const attach = async (item: string) => {
+test(
+  "the assistant answers with cited evidence and declines signals",
+  PHONE,
+  async ({ page, baseURL }, testInfo) => {
+    const account = await signUp(page.request, baseURL, "assistant");
+    await openTerminal(page, "?instrument=ETH-PERP&interval=1h");
+    // The signed-in account sits in the sidebar (desktop) or the top bar (phones).
+    await expect(
+      page.getByRole("button", { name: /^Account menu/ }).filter({ visible: true }),
+    ).toBeVisible();
+    // Era greets an empty conversation, its avatar's eyes following the pointer.
+    await expect(page.getByRole("heading", { name: "Hi, I'm Era" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Era" })).toBeVisible();
+    // The plus puts account data into the text as a chip at the caret, and the caret returns
+    // after it; picking it again takes it out.
+    const draft = page.getByRole("textbox", {
+      name: "Message Era about ETH perpetual",
+    });
+    const attach = async (item: string) => {
+      await page.getByRole("button", { name: "Attach", exact: true }).click();
+      await page.getByRole("menuitemcheckbox", { name: item }).click();
+      await expect(page.getByRole("menu")).toBeHidden();
+      await expect(draft).toBeFocused();
+    };
+    await draft.fill("Summarize the market for my");
+    await attach("Latest trade");
+    await expect(draft).toHaveText("Summarize the market for my Latest trade ");
+    await attach("Portfolio");
+    await page.keyboard.type("holdings");
+    await expect(draft).toHaveText("Summarize the market for my Latest trade Portfolio holdings");
     await page.getByRole("button", { name: "Attach", exact: true }).click();
-    await page.getByRole("menuitemcheckbox", { name: item }).click();
-    await expect(page.getByRole("menu")).toBeHidden();
-    await expect(draft).toBeFocused();
-  };
-  await draft.fill("Summarize the market for my");
-  await attach("Latest trade");
-  await expect(draft).toHaveText("Summarize the market for my Latest trade ");
-  await attach("Portfolio");
-  await page.keyboard.type("holdings");
-  await expect(draft).toHaveText("Summarize the market for my Latest trade Portfolio holdings");
-  await page.getByRole("button", { name: "Attach", exact: true }).click();
-  await expect(page.getByRole("menuitemcheckbox", { name: "Portfolio" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  await page.keyboard.press("Escape");
-  await attach("Latest trade");
-  await expect(draft).toHaveText("Summarize the market for my Portfolio holdings");
-  await page.keyboard.press("Enter");
-  // The question keeps its chip in place; the composer empties.
-  await expect(draft).toHaveText("");
-  await expect(
-    page.getByRole("log").getByText("Summarize the market for my Portfolio holdings"),
-  ).toBeVisible();
-  // The assistant reasons and gathers evidence before it answers, as a model with tools does,
-  // and its avatar acts it out: thinking dots first.
-  const avatar = page.getByRole("log").locator("li svg[data-state]").last();
-  await expect(avatar).toHaveAttribute("data-state", "thinking");
-  await expect(page.getByText("Gathering evidence")).toBeVisible();
-  await expect(page.getByText("Reading the last 48 1h candles")).toBeVisible();
-  // While a reply streams, the send button is the Stop button.
-  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
-  await expect(page.getByRole("status").getByText("Answer ready")).toBeAttached({
-    timeout: 15_000,
-  });
-  await expect(page.getByRole("button", { name: /^Thought for/ })).toBeVisible();
-  // Three market sources and the attached portfolio, cited after them.
-  await expect(page.getByRole("button", { name: "Checked 4 sources" })).toBeVisible();
-  await expect(page.getByText("From what you attached:")).toBeVisible();
-  await expect(page.getByText(/Your portfolio equity is \$[\d,]+\.\d{2}/)).toBeVisible();
-  // A finished reply winks, then comes to rest.
-  await expect(avatar).toHaveAttribute("data-state", "idle", {
-    timeout: 10_000,
-  });
-  // The person's messages carry their avatar.
-  await expect(page.getByRole("log").getByRole("img", { name: account.username })).toBeVisible();
-  // Each [n] is a compact marker; hovering it (tapping on phones) shows the source in a card.
-  const reveal = (name: RegExp) => {
-    const marker = page.getByRole("button", { name }).first();
-    return testInfo.project.name.startsWith("mobile") ? marker.tap() : marker.hover();
-  };
-  await reveal(/^Source 1: ETH-PERP 1h candles, last 48/);
-  await expect(page.getByRole("tooltip")).toContainText("ETH-PERP 1h candles, last 48");
-  await reveal(/^Source 3:/);
-  // The previous card may still be fading out beside the new one.
-  await expect(page.getByRole("tooltip").filter({ hasText: "Simulated newswire" })).toBeVisible();
-  await reveal(/^Source 4: Your portfolio/);
-  await expect(page.getByRole("tooltip").filter({ hasText: "Simulated account" })).toBeVisible();
-
-  await draft.fill("Should I buy now?");
-  await page.keyboard.press("Enter");
-  await expect(page.getByText("I can't tell you whether to buy or sell.")).toBeVisible({
-    timeout: 15_000,
-  });
-  // Stop shows only while a reply streams.
-  await expect(page.getByRole("button", { name: "Stop" })).toBeHidden();
-  expect(await fitsViewport(page)).toBe(true);
-
-  // A pick never lands inside a chip, even with the chip's label selected; where it goes
-  // depends on how the browser settles that selection.
-  await draft.click();
-  await attach("Portfolio");
-  const chips = draft.locator("[data-token]");
-  await chips.evaluate((chip) => {
-    const range = document.createRange();
-    range.selectNodeContents(chip);
-    document.getSelection()?.removeAllRanges();
-    document.getSelection()?.addRange(range);
-  });
-  await attach("Open orders");
-  await expect(chips).toHaveCount(2);
-  await expect(chips.locator("[data-token]")).toHaveCount(0);
-  for (const label of ["Portfolio", "Open orders"]) {
-    await expect(chips.filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
-  }
-
-  // A new conversation forgets every turn and the draft, and greets again; with nothing to
-  // clear, it is off.
-  const fresh = page.getByRole("button", { name: "New conversation" });
-  await fresh.click();
-  await expect(page.getByRole("heading", { name: "Hi, I'm Era" })).toBeVisible();
-  await expect(chips).toHaveCount(0);
-  await expect(draft).toHaveText("");
-  await expect(page.getByText("I can't tell you whether to buy or sell.")).toBeHidden();
-  await expect(fresh).toBeDisabled();
-  // The suggestions stay above the composer.
-  await expect(page.getByRole("button", { name: "Summarize the market" })).toBeVisible();
-});
-
-test("the dashboard opens on the terminal with section navigation", async ({
-  page,
-  baseURL,
-}, testInfo) => {
-  await signUp(page.request, baseURL, "nav");
-  await page.goto("/dashboard");
-  await expect(page).toHaveURL(/\/dashboard\/terminal/);
-  await hydrated(page);
-  if (testInfo.project.name.startsWith("mobile")) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    const drawer = page.getByRole("dialog", { name: "Dashboard" });
-    await expect(drawer.getByRole("link", { name: "Terminal" })).toHaveAttribute(
-      "aria-current",
-      "page",
+    await expect(page.getByRole("menuitemcheckbox", { name: "Portfolio" })).toHaveAttribute(
+      "aria-checked",
+      "true",
     );
-    await drawer.getByRole("link", { name: "Terminal" }).click();
-    await expect(drawer).toBeHidden();
-  } else {
-    const sidebar = page.getByRole("complementary", { name: "Dashboard" });
-    await expect(sidebar.getByRole("link", { name: "Terminal" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    await expect(sidebar.getByRole("button", { name: /^Account menu/ })).toBeVisible();
-    // Collapsing persists across reloads through the preference cookie.
-    await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
-    await page.reload();
-    await expect(sidebar.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Terminal" })).toBeVisible();
-    await sidebar.getByRole("button", { name: "Expand sidebar" }).click();
-  }
-  expect(await fitsViewport(page)).toBe(true);
-});
+    await page.keyboard.press("Escape");
+    await attach("Latest trade");
+    await expect(draft).toHaveText("Summarize the market for my Portfolio holdings");
+    await page.keyboard.press("Enter");
+    // The question keeps its chip in place; the composer empties.
+    await expect(draft).toHaveText("");
+    await expect(
+      page.getByRole("log").getByText("Summarize the market for my Portfolio holdings"),
+    ).toBeVisible();
+    // The assistant reasons and gathers evidence before it answers, as a model with tools does,
+    // and its avatar acts it out: thinking dots first.
+    const avatar = page.getByRole("log").locator("li svg[data-state]").last();
+    await expect(avatar).toHaveAttribute("data-state", "thinking");
+    await expect(page.getByText("Gathering evidence")).toBeVisible();
+    await expect(page.getByText("Reading the last 48 1h candles")).toBeVisible();
+    // While a reply streams, the send button is the Stop button.
+    await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+    await expect(page.getByRole("status").getByText("Answer ready")).toBeAttached({
+      timeout: 15_000,
+    });
+    await expect(page.getByRole("button", { name: /^Thought for/ })).toBeVisible();
+    // Three market sources and the attached portfolio, cited after them.
+    await expect(page.getByRole("button", { name: "Checked 4 sources" })).toBeVisible();
+    await expect(page.getByText("From what you attached:")).toBeVisible();
+    await expect(page.getByText(/Your portfolio equity is \$[\d,]+\.\d{2}/)).toBeVisible();
+    // A finished reply winks, then comes to rest.
+    await expect(avatar).toHaveAttribute("data-state", "idle", {
+      timeout: 10_000,
+    });
+    // The person's messages carry their avatar.
+    await expect(page.getByRole("log").getByRole("img", { name: account.username })).toBeVisible();
+    // Each [n] is a compact marker; hovering it (tapping on phones) shows the source in a card.
+    const reveal = (name: RegExp) => {
+      const marker = page.getByRole("button", { name }).first();
+      return testInfo.project.name.startsWith("mobile") ? marker.tap() : marker.hover();
+    };
+    await reveal(/^Source 1: ETH-PERP 1h candles, last 48/);
+    await expect(page.getByRole("tooltip")).toContainText("ETH-PERP 1h candles, last 48");
+    await reveal(/^Source 3:/);
+    // The previous card may still be fading out beside the new one.
+    await expect(page.getByRole("tooltip").filter({ hasText: "Simulated newswire" })).toBeVisible();
+    await reveal(/^Source 4: Your portfolio/);
+    await expect(page.getByRole("tooltip").filter({ hasText: "Simulated account" })).toBeVisible();
+
+    await draft.fill("Should I buy now?");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("I can't tell you whether to buy or sell.")).toBeVisible({
+      timeout: 15_000,
+    });
+    // Stop shows only while a reply streams.
+    await expect(page.getByRole("button", { name: "Stop" })).toBeHidden();
+    expect(await fitsViewport(page)).toBe(true);
+
+    // A pick never lands inside a chip, even with the chip's label selected; where it goes
+    // depends on how the browser settles that selection.
+    await draft.click();
+    await attach("Portfolio");
+    const chips = draft.locator("[data-token]");
+    await chips.evaluate((chip) => {
+      const range = document.createRange();
+      range.selectNodeContents(chip);
+      document.getSelection()?.removeAllRanges();
+      document.getSelection()?.addRange(range);
+    });
+    await attach("Open orders");
+    await expect(chips).toHaveCount(2);
+    await expect(chips.locator("[data-token]")).toHaveCount(0);
+    for (const label of ["Portfolio", "Open orders"]) {
+      await expect(chips.filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
+    }
+
+    // A new conversation forgets every turn and the draft, and greets again; with nothing to
+    // clear, it is off.
+    const fresh = page.getByRole("button", { name: "New conversation" });
+    await fresh.click();
+    await expect(page.getByRole("heading", { name: "Hi, I'm Era" })).toBeVisible();
+    await expect(chips).toHaveCount(0);
+    await expect(draft).toHaveText("");
+    await expect(page.getByText("I can't tell you whether to buy or sell.")).toBeHidden();
+    await expect(fresh).toBeDisabled();
+    // The suggestions stay above the composer.
+    await expect(page.getByRole("button", { name: "Summarize the market" })).toBeVisible();
+  },
+);
+
+test(
+  "the dashboard opens on the terminal with section navigation",
+  PHONE,
+  async ({ page, baseURL }, testInfo) => {
+    await signUp(page.request, baseURL, "nav");
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/dashboard\/terminal/);
+    await hydrated(page);
+    if (testInfo.project.name.startsWith("mobile")) {
+      await page.getByRole("button", { name: "Open navigation" }).click();
+      const drawer = page.getByRole("dialog", { name: "Dashboard" });
+      await expect(drawer.getByRole("link", { name: "Terminal" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await drawer.getByRole("link", { name: "Terminal" }).click();
+      await expect(drawer).toBeHidden();
+    } else {
+      const sidebar = page.getByRole("complementary", { name: "Dashboard" });
+      await expect(sidebar.getByRole("link", { name: "Terminal" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await expect(sidebar.getByRole("button", { name: /^Account menu/ })).toBeVisible();
+      // Collapsing persists across reloads through the preference cookie.
+      await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
+      await page.reload();
+      await expect(sidebar.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+      await expect(sidebar.getByRole("link", { name: "Terminal" })).toBeVisible();
+      await sidebar.getByRole("button", { name: "Expand sidebar" }).click();
+    }
+    expect(await fitsViewport(page)).toBe(true);
+  },
+);
 
 test("terminal routes validate input, require a session and refuse cross-site requests", async ({
   page,

@@ -571,8 +571,10 @@ ffmpeg -i source.mp4 -an -filter_complex "[0:v]split[a][b];[b]reverse,trim=start
 
 ## Verification
 
-Run TypeScript and build checks. The browser smoke suite covers desktop and a reduced-motion
-phone: landing playback and waitlist states, sign up with a username and password and its
+Run TypeScript and build checks. The browser smoke suite runs every test on desktop; tests
+tagged `PHONE` (`tests/e2e/fixtures.ts`) also run on a reduced-motion touch phone: touch,
+phone navigation and layout, reduced motion and each feature's main journey. Tests that set
+their own widths or check logic and routes run once. The suite covers landing playback and waitlist states, sign up with a username and password and its
 cookie flags, sign in with a password (username or address) and with an emailed code, wrong
 codes and passwords, a taken username, a code for an address without an account, rate limits,
 delivery failure, cross-site refusal, sign out, the status page, and

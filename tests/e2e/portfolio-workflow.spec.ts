@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { API_ERRORS } from "../../packages/api-client/src/index";
-import { expect, fitsViewport, signUp } from "./fixtures";
+import { expect, fitsViewport, PHONE, signUp } from "./fixtures";
 import { fixture, fulfillPortfolio, source, test } from "./portfolio-fixture";
 
 const toolbar = (page: Page) => page.locator("[data-portfolio-toolbar]");
@@ -164,40 +164,41 @@ test("a pending or failed period request keeps its last range and history until 
   await expectBelowToolbar(page, history(page).getByRole("heading", { name: "Trade history" }));
 });
 
-test("viewing an asset's trades opens history with the search focused below the toolbar", async ({
-  page,
-  baseURL,
-}) => {
-  await signUp(page.request, baseURL, "passet");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/dashboard/portfolio");
-  await expect(history(page).getByRole("table", { name: "Closed trades" })).toBeVisible();
-  await toolbar(page)
-    .getByRole("navigation", { name: "Portfolio sections" })
-    .getByRole("link", { name: "Analysis", exact: true })
-    .click();
-  const viewTrades = page.getByRole("button", { name: "View BTC trades", exact: true });
-  await viewTrades.evaluate((button) =>
-    button.scrollIntoView({ block: "center", behavior: "instant" }),
-  );
-  await viewTrades.click();
-  const search = history(page).getByRole("searchbox", { name: "Search trades" });
-  await expect(search).toBeFocused();
-  await expect(search).toHaveValue("BTC");
-  await expectBelowToolbar(page, history(page).getByRole("heading", { name: "Trade history" }));
-  await expectBelowToolbar(page, search);
-  const filteredTrades = history(page)
-    .getByRole("table", { name: "Closed trades" })
-    .getByRole("button", { name: /^View .* trade / });
-  await expect
-    .poll(() =>
-      filteredTrades.evaluateAll(
-        (buttons) =>
-          buttons.length > 0 &&
-          buttons.every((button) => button.ariaLabel?.startsWith("View BTC trade ")),
-      ),
-    )
-    .toBe(true);
-  await expect(search).toBeFocused();
-  expect(await fitsViewport(page)).toBe(true);
-});
+test(
+  "viewing an asset's trades opens history with the search focused below the toolbar",
+  PHONE,
+  async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "passet");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/dashboard/portfolio");
+    await expect(history(page).getByRole("table", { name: "Closed trades" })).toBeVisible();
+    await toolbar(page)
+      .getByRole("navigation", { name: "Portfolio sections" })
+      .getByRole("link", { name: "Analysis", exact: true })
+      .click();
+    const viewTrades = page.getByRole("button", { name: "View BTC trades", exact: true });
+    await viewTrades.evaluate((button) =>
+      button.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+    await viewTrades.click();
+    const search = history(page).getByRole("searchbox", { name: "Search trades" });
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("BTC");
+    await expectBelowToolbar(page, history(page).getByRole("heading", { name: "Trade history" }));
+    await expectBelowToolbar(page, search);
+    const filteredTrades = history(page)
+      .getByRole("table", { name: "Closed trades" })
+      .getByRole("button", { name: /^View .* trade / });
+    await expect
+      .poll(() =>
+        filteredTrades.evaluateAll(
+          (buttons) =>
+            buttons.length > 0 &&
+            buttons.every((button) => button.ariaLabel?.startsWith("View BTC trade ")),
+        ),
+      )
+      .toBe(true);
+    await expect(search).toBeFocused();
+    expect(await fitsViewport(page)).toBe(true);
+  },
+);

@@ -29,7 +29,12 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile-chromium", use: { ...devices["Pixel 7"], reducedMotion: "reduce" } },
+    {
+      name: "mobile-chromium",
+      // Only tests tagged PHONE (tests/e2e/fixtures.ts) repeat on the phone.
+      grep: /@phone/,
+      use: { ...devices["Pixel 7"], reducedMotion: "reduce" },
+    },
   ],
   webServer: {
     command: "node scripts/dev.mjs --production",

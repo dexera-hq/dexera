@@ -4,6 +4,14 @@ import { type APIRequestContext, test as base, expect, type Page } from "@playwr
 
 export { expect };
 
+/**
+ * Every test runs on desktop; tests with this tag also run on the phone project. Tag a test
+ * whose phone run checks something desktop cannot: touch, the phone navigation, the phone
+ * layout or reduced motion (phones run with it), or a feature's main journey. A test that
+ * only sets its own viewport widths, or checks logic and routes, runs once.
+ */
+export const PHONE = { tag: ["@phone"] };
+
 export const test = base.extend<{ browserDiagnostics: undefined }>({
   browserDiagnostics: [
     async ({ page }, use, testInfo) => {

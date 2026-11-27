@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, hydrated, signUp, test } from "./fixtures";
+import { expect, hydrated, PHONE, signUp, test } from "./fixtures";
 
 const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -28,203 +28,205 @@ async function toolbarOf(message: Locator) {
   return toolbar;
 }
 
-test("people react, reply, mention, edit and delete from a message's toolbar and see each other typing", async ({
-  page,
-  browser,
-  baseURL,
-}) => {
-  test.setTimeout(90_000);
-  const room = `Floor ${unique()}`;
-  const host = await signUp(page.request, baseURL, "host");
-  const hostPanel = await openChat(page);
-  // With no room joined, the panel says so and the room switcher is the way in.
-  await expect(hostPanel.getByRole("heading", { name: "No room joined" })).toBeVisible();
-  await expect(hostPanel.getByText("Join a public room, or create your own.")).toBeVisible();
-  await expect(hostPanel.getByRole("button", { name: "Browse rooms" })).toHaveCount(0);
-  // It sits in the middle of the panel, across and down.
-  const box = await hostPanel.boundingBox();
-  const empty = await hostPanel.getByRole("heading", { name: "No room joined" }).boundingBox();
-  if (!box || !empty) throw new Error("The chat panel is not laid out");
-  expect(Math.abs(empty.x + empty.width / 2 - (box.x + box.width / 2))).toBeLessThan(8);
-  expect(Math.abs(empty.y + empty.height / 2 - (box.y + box.height / 2))).toBeLessThan(
-    box.height / 6,
-  );
-  await page.screenshot({ path: ".artifacts/chat-actions/empty-centered.png" });
-  const created = await page.evaluate(async (name) => {
-    const response = await fetch("/api/chat/rooms", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
+test(
+  "people react, reply, mention, edit and delete from a message's toolbar and see each other typing",
+  PHONE,
+  async ({ page, browser, baseURL }) => {
+    test.setTimeout(90_000);
+    const room = `Floor ${unique()}`;
+    const host = await signUp(page.request, baseURL, "host");
+    const hostPanel = await openChat(page);
+    // With no room joined, the panel says so and the room switcher is the way in.
+    await expect(hostPanel.getByRole("heading", { name: "No room joined" })).toBeVisible();
+    await expect(hostPanel.getByText("Join a public room, or create your own.")).toBeVisible();
+    await expect(hostPanel.getByRole("button", { name: "Browse rooms" })).toHaveCount(0);
+    // It sits in the middle of the panel, across and down.
+    const box = await hostPanel.boundingBox();
+    const empty = await hostPanel.getByRole("heading", { name: "No room joined" }).boundingBox();
+    if (!box || !empty) throw new Error("The chat panel is not laid out");
+    expect(Math.abs(empty.x + empty.width / 2 - (box.x + box.width / 2))).toBeLessThan(8);
+    expect(Math.abs(empty.y + empty.height / 2 - (box.y + box.height / 2))).toBeLessThan(
+      box.height / 6,
+    );
+    await page.screenshot({ path: ".artifacts/chat-actions/empty-centered.png" });
+    const created = await page.evaluate(async (name) => {
+      const response = await fetch("/api/chat/rooms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      return response.status;
+    }, room);
+    expect(created).toBe(201);
+    await enterRoom(page, hostPanel, room);
+    const hostBox = hostPanel.getByRole("combobox", { name: `Message ${room}` });
+    await hostBox.click();
+    await hostBox.pressSequentially("Market opens soon");
+    await hostBox.press("Enter");
+    const posted = hostPanel.getByRole("listitem").filter({ hasText: "Market opens soon" });
+    await expect(posted).toBeVisible();
+    // A lone message rests on the bottom of the log, just over the composer, not at its top.
+    const log = await hostPanel.getByLabel(`Messages in ${room}`).boundingBox();
+    const lone = await posted.boundingBox();
+    if (!log || !lone) throw new Error("The conversation is not laid out");
+    expect(log.y + log.height - (lone.y + lone.height)).toBeLessThan(24);
+    expect(lone.y - log.y).toBeGreaterThan(log.height / 2);
+    // The same message on each screen, by its id, whatever its text becomes.
+    const messageId = await posted.getAttribute("id");
+    const hostMessage = hostPanel.locator(`#${messageId}`);
+
+    const other = await browser.newContext({ baseURL });
+    const guestPage = await other.newPage();
+    const guest = await signUp(guestPage.request, baseURL, "guest");
+    const guestPanel = await openChat(guestPage);
+    await enterRoom(guestPage, guestPanel, room);
+    const seen = guestPanel.locator(`#${messageId}`);
+    await expect(seen).toContainText("Market opens soon");
+
+    // Someone else's message offers reacting, replying, mentioning and copying, not editing.
+    const theirs = await toolbarOf(seen);
+    for (const name of ["Add reaction", "Reply", `Mention ${host.username}`, "Copy text"]) {
+      await expect(theirs.getByRole("button", { name })).toBeVisible();
+    }
+    await expect(theirs.getByRole("button", { name: "Edit" })).toHaveCount(0);
+    await expect(theirs.getByRole("button", { name: "Delete" })).toHaveCount(0);
+
+    // The guest types: the host sees it at the top left of their composer.
+    const guestBox = guestPanel.getByRole("combobox", { name: `Message ${room}` });
+    await guestBox.click();
+    await guestBox.pressSequentially("thinking");
+    await expect(hostPanel.getByText(`${guest.username} is typing`)).toBeVisible({
+      timeout: 10_000,
     });
-    return response.status;
-  }, room);
-  expect(created).toBe(201);
-  await enterRoom(page, hostPanel, room);
-  const hostBox = hostPanel.getByRole("combobox", { name: `Message ${room}` });
-  await hostBox.click();
-  await hostBox.pressSequentially("Market opens soon");
-  await hostBox.press("Enter");
-  const posted = hostPanel.getByRole("listitem").filter({ hasText: "Market opens soon" });
-  await expect(posted).toBeVisible();
-  // A lone message rests on the bottom of the log, just over the composer, not at its top.
-  const log = await hostPanel.getByLabel(`Messages in ${room}`).boundingBox();
-  const lone = await posted.boundingBox();
-  if (!log || !lone) throw new Error("The conversation is not laid out");
-  expect(log.y + log.height - (lone.y + lone.height)).toBeLessThan(24);
-  expect(lone.y - log.y).toBeGreaterThan(log.height / 2);
-  // The same message on each screen, by its id, whatever its text becomes.
-  const messageId = await posted.getAttribute("id");
-  const hostMessage = hostPanel.locator(`#${messageId}`);
+    await guestBox.fill("");
 
-  const other = await browser.newContext({ baseURL });
-  const guestPage = await other.newPage();
-  const guest = await signUp(guestPage.request, baseURL, "guest");
-  const guestPanel = await openChat(guestPage);
-  await enterRoom(guestPage, guestPanel, room);
-  const seen = guestPanel.locator(`#${messageId}`);
-  await expect(seen).toContainText("Market opens soon");
+    // A reaction from the picker shows for both.
+    await (await toolbarOf(seen)).getByRole("button", { name: "Add reaction" }).click();
+    await guestPage.getByRole("button", { name: "Fire", exact: true }).click();
+    await expect(
+      seen.getByRole("button", { name: "Fire, 1 reaction, including yours" }),
+    ).toBeVisible();
+    await expect(hostMessage.getByRole("button", { name: "Fire, 1 reaction" })).toBeVisible();
 
-  // Someone else's message offers reacting, replying, mentioning and copying, not editing.
-  const theirs = await toolbarOf(seen);
-  for (const name of ["Add reaction", "Reply", `Mention ${host.username}`, "Copy text"]) {
-    await expect(theirs.getByRole("button", { name })).toBeVisible();
-  }
-  await expect(theirs.getByRole("button", { name: "Edit" })).toHaveCount(0);
-  await expect(theirs.getByRole("button", { name: "Delete" })).toHaveCount(0);
+    // Replying puts a bar over the composer; the reply shows what it answers.
+    await (await toolbarOf(seen)).getByRole("button", { name: "Reply" }).click();
+    await expect(guestPanel.getByText(`Replying to ${host.username}`)).toBeVisible();
+    await guestBox.pressSequentially("count me in");
+    await guestBox.press("Enter");
+    const reply = hostPanel.getByRole("listitem").filter({ hasText: "count me in" });
+    await expect(
+      reply.getByRole("button", { name: /^Replying to @.*Market opens soon$/ }),
+    ).toBeVisible();
+    await expect(guestPanel.getByText(`Replying to ${host.username}`)).toHaveCount(0);
 
-  // The guest types: the host sees it at the top left of their composer.
-  const guestBox = guestPanel.getByRole("combobox", { name: `Message ${room}` });
-  await guestBox.click();
-  await guestBox.pressSequentially("thinking");
-  await expect(hostPanel.getByText(`${guest.username} is typing`)).toBeVisible({
-    timeout: 10_000,
-  });
-  await guestBox.fill("");
+    // Typing @ suggests the people in the room with their pictures; choosing one mentions them.
+    await guestBox.pressSequentially(`@${host.username.slice(0, 3)}`);
+    const people = guestPage.getByRole("listbox", { name: "People" });
+    await expect(people.getByRole("option", { name: new RegExp(host.username) })).toBeVisible();
+    await guestBox.press("Enter");
+    await expect(guestBox).toHaveValue(`@${host.username} `);
+    await expect(people).toHaveCount(0);
+    await guestBox.fill("");
 
-  // A reaction from the picker shows for both.
-  await (await toolbarOf(seen)).getByRole("button", { name: "Add reaction" }).click();
-  await guestPage.getByRole("button", { name: "Fire", exact: true }).click();
-  await expect(
-    seen.getByRole("button", { name: "Fire, 1 reaction, including yours" }),
-  ).toBeVisible();
-  await expect(hostMessage.getByRole("button", { name: "Fire, 1 reaction" })).toBeVisible();
+    // Mentioning from the toolbar puts the author's name in the composer.
+    await (await toolbarOf(seen)).getByRole("button", { name: `Mention ${host.username}` }).click();
+    await expect(guestBox).toHaveValue(`@${host.username} `);
+    await guestBox.fill("");
 
-  // Replying puts a bar over the composer; the reply shows what it answers.
-  await (await toolbarOf(seen)).getByRole("button", { name: "Reply" }).click();
-  await expect(guestPanel.getByText(`Replying to ${host.username}`)).toBeVisible();
-  await guestBox.pressSequentially("count me in");
-  await guestBox.press("Enter");
-  const reply = hostPanel.getByRole("listitem").filter({ hasText: "count me in" });
-  await expect(
-    reply.getByRole("button", { name: /^Replying to @.*Market opens soon$/ }),
-  ).toBeVisible();
-  await expect(guestPanel.getByText(`Replying to ${host.username}`)).toHaveCount(0);
+    // The host's own message offers editing, and beside the toolbar, deleting.
+    const mine = await toolbarOf(hostMessage);
+    for (const name of ["Add reaction", "Reply", "Edit", "Copy text"]) {
+      await expect(mine.getByRole("button", { name })).toBeVisible();
+    }
+    await expect(hostMessage.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+    // Editing turns the text into a full-width field in place, with how to leave it underneath.
+    await mine.getByRole("button", { name: "Edit" }).click();
+    const editor = hostMessage.getByRole("textbox", { name: "Message", exact: true });
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveValue("Market opens soon");
+    await expect(hostMessage.getByText(/Escape to\s*cancel/)).toBeVisible();
+    await page.waitForTimeout(800);
+    await page.screenshot({
+      path: `.artifacts/chat-actions/editing-${test.info().project.name}.png`,
+    });
+    // An empty message can't be saved; Escape leaves the text as it was.
+    await editor.fill("");
+    await editor.press("Enter");
+    await expect(
+      hostMessage.getByText("A message can't be empty. Delete it instead."),
+    ).toBeVisible();
+    await editor.press("Escape");
+    await expect(editor).toHaveCount(0);
+    await expect(hostMessage).toContainText("Market opens soon");
+    // A save the server refuses puts the text back and says why.
+    const messageRoute = "**/api/chat/rooms/*/messages/*";
+    await page.route(messageRoute, (route) =>
+      route.request().method() === "PATCH"
+        ? route.fulfill({
+            status: 404,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: {
+                code: "unknown_message",
+                message: "That message doesn't exist or was deleted.",
+              },
+            }),
+          })
+        : route.fallback(),
+    );
+    await (await toolbarOf(hostMessage)).getByRole("button", { name: "Edit" }).click();
+    await editor.fill("Market never opens");
+    await editor.press("Enter");
+    await expect(
+      hostMessage.getByText(
+        "That message doesn't exist or was deleted. The last saved message is back.",
+      ),
+    ).toBeVisible();
+    await expect(hostMessage).toContainText("Market opens soon");
+    await page.unroute(messageRoute);
+    // The up arrow in an empty composer edits the person's last message; Enter saves it.
+    await hostBox.click();
+    await hostBox.press("ArrowUp");
+    await expect(editor).toBeFocused();
+    await editor.fill("Market opens in five");
+    await editor.press("Enter");
+    await expect(editor).toHaveCount(0);
+    await expect(seen).toContainText("Market opens in five");
+    await expect(seen.getByText("(edited)")).toBeVisible();
 
-  // Typing @ suggests the people in the room with their pictures; choosing one mentions them.
-  await guestBox.pressSequentially(`@${host.username.slice(0, 3)}`);
-  const people = guestPage.getByRole("listbox", { name: "People" });
-  await expect(people.getByRole("option", { name: new RegExp(host.username) })).toBeVisible();
-  await guestBox.press("Enter");
-  await expect(guestBox).toHaveValue(`@${host.username} `);
-  await expect(people).toHaveCount(0);
-  await guestBox.fill("");
+    // Text longer than a message holds (the API's 1000 characters) is not sent: it stays in the
+    // composer, with why, to be shortened.
+    await hostBox.fill("x".repeat(1001));
+    await hostBox.press("Enter");
+    await expect(hostPanel.getByText("Keep it to 1000 characters.")).toBeVisible();
+    await expect(hostBox).toHaveValue("x".repeat(1001));
+    await hostBox.fill("");
+    await hostPanel.getByRole("button", { name: "Dismiss" }).click();
+    await expect(hostPanel.getByText("Keep it to 1000 characters.")).toHaveCount(0);
 
-  // Mentioning from the toolbar puts the author's name in the composer.
-  await (await toolbarOf(seen)).getByRole("button", { name: `Mention ${host.username}` }).click();
-  await expect(guestBox).toHaveValue(`@${host.username} `);
-  await guestBox.fill("");
-
-  // The host's own message offers editing, and beside the toolbar, deleting.
-  const mine = await toolbarOf(hostMessage);
-  for (const name of ["Add reaction", "Reply", "Edit", "Copy text"]) {
-    await expect(mine.getByRole("button", { name })).toBeVisible();
-  }
-  await expect(hostMessage.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
-  // Editing turns the text into a full-width field in place, with how to leave it underneath.
-  await mine.getByRole("button", { name: "Edit" }).click();
-  const editor = hostMessage.getByRole("textbox", { name: "Message", exact: true });
-  await expect(editor).toBeFocused();
-  await expect(editor).toHaveValue("Market opens soon");
-  await expect(hostMessage.getByText(/Escape to\s*cancel/)).toBeVisible();
-  await page.waitForTimeout(800);
-  await page.screenshot({
-    path: `.artifacts/chat-actions/editing-${test.info().project.name}.png`,
-  });
-  // An empty message can't be saved; Escape leaves the text as it was.
-  await editor.fill("");
-  await editor.press("Enter");
-  await expect(hostMessage.getByText("A message can't be empty. Delete it instead.")).toBeVisible();
-  await editor.press("Escape");
-  await expect(editor).toHaveCount(0);
-  await expect(hostMessage).toContainText("Market opens soon");
-  // A save the server refuses puts the text back and says why.
-  const messageRoute = "**/api/chat/rooms/*/messages/*";
-  await page.route(messageRoute, (route) =>
-    route.request().method() === "PATCH"
-      ? route.fulfill({
-          status: 404,
-          contentType: "application/json",
-          body: JSON.stringify({
-            error: {
-              code: "unknown_message",
-              message: "That message doesn't exist or was deleted.",
-            },
-          }),
-        })
-      : route.fallback(),
-  );
-  await (await toolbarOf(hostMessage)).getByRole("button", { name: "Edit" }).click();
-  await editor.fill("Market never opens");
-  await editor.press("Enter");
-  await expect(
-    hostMessage.getByText(
-      "That message doesn't exist or was deleted. The last saved message is back.",
-    ),
-  ).toBeVisible();
-  await expect(hostMessage).toContainText("Market opens soon");
-  await page.unroute(messageRoute);
-  // The up arrow in an empty composer edits the person's last message; Enter saves it.
-  await hostBox.click();
-  await hostBox.press("ArrowUp");
-  await expect(editor).toBeFocused();
-  await editor.fill("Market opens in five");
-  await editor.press("Enter");
-  await expect(editor).toHaveCount(0);
-  await expect(seen).toContainText("Market opens in five");
-  await expect(seen.getByText("(edited)")).toBeVisible();
-
-  // Text longer than a message holds (the API's 1000 characters) is not sent: it stays in the
-  // composer, with why, to be shortened.
-  await hostBox.fill("x".repeat(1001));
-  await hostBox.press("Enter");
-  await expect(hostPanel.getByText("Keep it to 1000 characters.")).toBeVisible();
-  await expect(hostBox).toHaveValue("x".repeat(1001));
-  await hostBox.fill("");
-  await hostPanel.getByRole("button", { name: "Dismiss" }).click();
-  await expect(hostPanel.getByText("Keep it to 1000 characters.")).toHaveCount(0);
-
-  // Deleting asks in place: the bin opens a confirm and a cancel; cancelling keeps the message.
-  await toolbarOf(hostMessage);
-  await hostMessage.getByRole("button", { name: "Delete", exact: true }).click();
-  await hostMessage.getByRole("button", { name: "Cancel" }).click();
-  await expect(hostMessage.getByRole("button", { name: "Delete for everyone" })).toHaveCount(0);
-  await expect(hostMessage).toBeVisible();
-  await hostMessage.getByRole("button", { name: "Delete", exact: true }).click();
-  await page.waitForTimeout(800);
-  await page.screenshot({
-    path: `.artifacts/chat-actions/delete-message-${test.info().project.name}.png`,
-  });
-  await hostMessage.getByRole("button", { name: "Delete for everyone" }).click();
-  await expect(hostMessage).toHaveCount(0);
-  await expect(seen).toHaveCount(0);
-  await expect(
-    guestPanel
-      .getByRole("listitem")
-      .filter({ hasText: "count me in" })
-      .getByText("The original message was deleted"),
-  ).toBeVisible();
-  await other.close();
-});
+    // Deleting asks in place: the bin opens a confirm and a cancel; cancelling keeps the message.
+    await toolbarOf(hostMessage);
+    await hostMessage.getByRole("button", { name: "Delete", exact: true }).click();
+    await hostMessage.getByRole("button", { name: "Cancel" }).click();
+    await expect(hostMessage.getByRole("button", { name: "Delete for everyone" })).toHaveCount(0);
+    await expect(hostMessage).toBeVisible();
+    await hostMessage.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.waitForTimeout(800);
+    await page.screenshot({
+      path: `.artifacts/chat-actions/delete-message-${test.info().project.name}.png`,
+    });
+    await hostMessage.getByRole("button", { name: "Delete for everyone" }).click();
+    await expect(hostMessage).toHaveCount(0);
+    await expect(seen).toHaveCount(0);
+    await expect(
+      guestPanel
+        .getByRole("listitem")
+        .filter({ hasText: "count me in" })
+        .getByText("The original message was deleted"),
+    ).toBeVisible();
+    await other.close();
+  },
+);
 
 test("simulated people populate public rooms and answer mentions live", async ({
   page,
