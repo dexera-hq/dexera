@@ -56,7 +56,8 @@ The Resend domain is `send.usedexera.com`, so its records live one level below i
 | TXT  | `send.send`              | `v=spf1 include:amazonses.com ~all`                  |
 
 Records at `resend._domainkey` and `send` belong to a bare `usedexera.com` Resend domain and do
-not verify this one. Until Resend shows the domain as verified, every send fails with
+not verify this one. `_dmarc.usedexera.com` is `v=DMARC1; p=quarantine;` and covers
+subdomains; set up SPF and DKIM for any new sender on the domain before it sends. Until Resend shows the domain as verified, every send fails with
 `403 validation_error`, logged as `resend_rejected`, and code requests answer
 `503 email_unavailable`.
 

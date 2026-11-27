@@ -71,7 +71,9 @@ Resend reported the domain verified, and after Deploy run 46000276840 a producti
 request to `delivered@resend.dev` returned `202` and Resend logged the code email as
 `delivered`, and the owner received a production code in their inbox. The stale
 `send` and `resend._domainkey` apex records were removed and `_dmarc.usedexera.com` was added
-with `v=DMARC1; p=none;`; Resend still reports the domain verified.
+with `v=DMARC1; p=none;`, then raised to `p=quarantine` because the apex has no MX, SPF or other
+DKIM selectors, so Resend is the only sender. Resend still reports the domain verified, and
+production code requests still return `202`.
 
 Consolidation, macOS, 2026-10-09 (no intended behavior change):
 
