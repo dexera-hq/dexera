@@ -1,6 +1,6 @@
 # ADR 0002: Rust-owned API contract
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-11-27
 
 Status: accepted for the infrastructure API.
 
@@ -33,6 +33,16 @@ the reverse. The router reads only each handler's path and methods, so the Worke
 the document. Where
 utoipa accepts only literal limits (`maxItems`, `maximum`), a Rust test holds the document to
 the constants.
+
+## Type generation without the compiler API (2026-11-27)
+
+TypeScript 7 drops the JavaScript compiler API that openapi-typescript builds its output with.
+`scripts/openapi-types.mjs` now prints `generated/openapi.ts` as text, in the same `paths`,
+`components` and `operations` shape; on adoption its output matched openapi-typescript 7.13
+byte for byte. It covers what utoipa emits for this document (objects, arrays, enums, nullable
+types, `oneOf`/`allOf`, discriminators, defaults, parameters, bodies and responses) and refuses
+any other keyword with an error, so a new construct needs generator support and a test in
+`tests/harness/openapi-types.test.mjs` rather than producing an unchecked type.
 
 ## Scope and compatibility
 

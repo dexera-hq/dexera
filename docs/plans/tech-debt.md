@@ -1,6 +1,6 @@
 # Technical debt and missing evidence
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-11-27
 
 | Item                          | Owner         | Trigger / next action                                                    |
 | ----------------------------- | ------------- | ------------------------------------------------------------------------ |

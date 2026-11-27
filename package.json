@@ -32,15 +32,15 @@
     "verify": "pnpm check && pnpm build && pnpm smoke"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.15",
-    "@playwright/test": "1.63.0",
-    "@types/node": "24.19.0",
+    "@biomejs/biome": "2.6.4",
+    "@playwright/test": "1.64.1",
+    "@types/node": "24.19.4",
     "ajv": "8.20.0",
-    "openapi-typescript": "7.13.0",
-    "prettier": "3.9.9",
-    "shadcn": "4.21.0",
+    "oxc-parser": "0.160.0",
+    "oxc-resolver": "11.24.2",
+    "prettier": "3.9.10",
+    "shadcn": "4.23.0",
     "tsx": "4.23.15",
-    "typescript": "5.9.3",
-    "wrangler": "4.148.0"
+    "wrangler": "4.156.0"
   }
 }

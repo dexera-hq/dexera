@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import Ajv from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
-import openapiTS, { astToString } from "openapi-typescript";
+import { openapiTypes } from "./openapi-types.mjs";
 
 /** Every component schema gets a validator, so the contract is the only list of shapes. */
 export function schemaNames(document) {
@@ -106,9 +106,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       { cwd: root, encoding: "utf8" },
     ),
   );
-  // openapi-typescript annotates the schemas it is given (discriminator tags); keep the
-  // committed document as Rust wrote it.
-  const types = astToString(await openapiTS(structuredClone(document)));
+  const types = openapiTypes(document);
   const declarations = schemaNames(document)
     .map(
       (name) =>
