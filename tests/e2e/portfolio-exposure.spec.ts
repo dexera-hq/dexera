@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, fitsViewport, signUp } from "./fixtures";
+import { expect, fitsViewport, PHONE, signUp } from "./fixtures";
 import { fixture, fulfillPortfolio, source, test } from "./portfolio-fixture";
 
 const region = (page: Page) => page.getByRole("region", { name: "Open exposure", exact: true });
@@ -20,88 +20,88 @@ async function sectorPoint(panel: Locator, id: string) {
     });
 }
 
-test("exposure synchronizes sectors and legend, drills into sides and supports keyboard and touch", async ({
-  page,
-  baseURL,
-  isMobile,
-}, testInfo) => {
-  await signUp(page.request, baseURL, "exposure");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/dashboard/portfolio");
-  const panel = region(page);
-  const chart = panel.getByRole("group", { name: "Open exposure sunburst" });
-  const summary = panel.locator("dl").first();
-  await expect(panel).toHaveAttribute("data-exposure-focus", "all");
-  await expect(panel.locator("[data-exposure-legend]")).toHaveCount(3);
-  expect(
-    await panel
-      .locator("[data-exposure-legend]")
-      .evaluateAll((items) => items.map((item) => item.getAttribute("data-exposure-legend"))),
-  ).toEqual(["BTC-PERP", "ETH-PERP", "SOL-PERP"]);
-  const totalSummary = await summary.innerText();
-  await chart.scrollIntoViewIfNeeded();
-  await testInfo.attach("exposure-overview-dark", {
-    body: await panel.screenshot(),
-    contentType: "image/png",
-  });
-  if (!isMobile) {
-    const point = await sectorPoint(panel, "BTC-PERP/long");
-    await page.mouse.move(point.x, point.y);
-    await expect(panel.getByRole("tooltip")).toContainText("BTC-PERP / Long");
-    await expect(node(panel, "BTC-PERP")).toHaveCSS("opacity", "1");
-    await expect(legend(panel, "BTC-PERP")).toHaveAttribute("data-active", "true");
-    await expect(node(panel, "ETH-PERP")).toHaveCSS("opacity", "0.28");
-    await expect(summary).toHaveText(totalSummary, { useInnerText: true });
-    await legend(panel, "SOL-PERP").hover();
-    await expect(node(panel, "SOL-PERP/short")).toHaveCSS("opacity", "1");
-    await expect(node(panel, "BTC-PERP/long")).toHaveCSS("opacity", "0.28");
-    await expect(panel.getByRole("tooltip")).toContainText("SOL-PERP");
-    await testInfo.attach("exposure-hover", {
+test(
+  "exposure synchronizes sectors and legend, drills into sides and supports keyboard and touch",
+  PHONE,
+  async ({ page, baseURL, isMobile }, testInfo) => {
+    await signUp(page.request, baseURL, "exposure");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/dashboard/portfolio");
+    const panel = region(page);
+    const chart = panel.getByRole("group", { name: "Open exposure sunburst" });
+    const summary = panel.locator("dl").first();
+    await expect(panel).toHaveAttribute("data-exposure-focus", "all");
+    await expect(panel.locator("[data-exposure-legend]")).toHaveCount(3);
+    expect(
+      await panel
+        .locator("[data-exposure-legend]")
+        .evaluateAll((items) => items.map((item) => item.getAttribute("data-exposure-legend"))),
+    ).toEqual(["BTC-PERP", "ETH-PERP", "SOL-PERP"]);
+    const totalSummary = await summary.innerText();
+    await chart.scrollIntoViewIfNeeded();
+    await testInfo.attach("exposure-overview-dark", {
       body: await panel.screenshot(),
       contentType: "image/png",
     });
-    await panel.getByRole("heading").hover();
-    await expect(panel.getByRole("tooltip")).toHaveCount(0);
-    await expect(node(panel, "BTC-PERP/long")).toHaveCSS("opacity", "1");
-  }
-  const point = await sectorPoint(panel, "BTC-PERP/long");
-  if (isMobile) await page.touchscreen.tap(point.x, point.y);
-  else await page.mouse.click(point.x, point.y);
-  await expect(panel).toHaveAttribute("data-exposure-focus", "BTC-PERP");
-  await expect(summary).not.toHaveText(totalSummary, { useInnerText: true });
-  await expect(legend(panel, "BTC-PERP/short")).toContainText("$0.00");
-  await expect(node(panel, "BTC-PERP/short").locator("path").first()).toHaveAttribute("d", "");
-  await legend(panel, "BTC-PERP/short").click();
-  await expect(panel.getByRole("tooltip")).toContainText("$0.00");
-  await expect(panel).toHaveAttribute("data-exposure-focus", "BTC-PERP");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await chart.getByRole("button", { name: "Back to all pairs" }).click();
-  await expect(panel).toHaveAttribute("data-exposure-focus", "all");
-  await chart.focus();
-  await page.keyboard.press("Home");
-  await expect(panel.getByRole("tooltip")).toContainText("BTC-PERP");
-  await page.keyboard.press("ArrowDown");
-  await expect(panel.getByRole("tooltip")).toContainText("BTC-PERP / Long");
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ArrowRight");
-  await expect(panel.getByRole("tooltip")).toContainText("ETH-PERP");
-  await page.keyboard.press("Enter");
-  await expect(panel).toHaveAttribute("data-exposure-focus", "ETH-PERP");
-  await page.keyboard.press("End");
-  await expect(panel.getByRole("tooltip")).toContainText("ETH-PERP / Short");
-  await page.keyboard.press(" ");
-  await expect(panel).toHaveAttribute("data-exposure-focus", "ETH-PERP");
-  await page.keyboard.press("Escape");
-  await legend(panel, "SOL-PERP").click();
-  await expect(panel).toHaveAttribute("data-exposure-focus", "SOL-PERP");
-  await chart.focus();
-  await page.keyboard.press("Backspace");
-  await expect(panel).toHaveAttribute("data-exposure-focus", "all");
-  await expect(
-    panel.getByRole("table", { name: "Open exposure by pair and side" }).getByRole("row"),
-  ).toHaveCount(10);
-  await expect(summary).toHaveText(totalSummary, { useInnerText: true });
-});
+    if (!isMobile) {
+      const point = await sectorPoint(panel, "BTC-PERP/long");
+      await page.mouse.move(point.x, point.y);
+      await expect(panel.getByRole("tooltip")).toContainText("BTC-PERP / Long");
+      await expect(node(panel, "BTC-PERP")).toHaveCSS("opacity", "1");
+      await expect(legend(panel, "BTC-PERP")).toHaveAttribute("data-active", "true");
+      await expect(node(panel, "ETH-PERP")).toHaveCSS("opacity", "0.28");
+      await expect(summary).toHaveText(totalSummary, { useInnerText: true });
+      await legend(panel, "SOL-PERP").hover();
+      await expect(node(panel, "SOL-PERP/short")).toHaveCSS("opacity", "1");
+      await expect(node(panel, "BTC-PERP/long")).toHaveCSS("opacity", "0.28");
+      await expect(panel.getByRole("tooltip")).toContainText("SOL-PERP");
+      await testInfo.attach("exposure-hover", {
+        body: await panel.screenshot(),
+        contentType: "image/png",
+      });
+      await panel.getByRole("heading").hover();
+      await expect(panel.getByRole("tooltip")).toHaveCount(0);
+      await expect(node(panel, "BTC-PERP/long")).toHaveCSS("opacity", "1");
+    }
+    const point = await sectorPoint(panel, "BTC-PERP/long");
+    if (isMobile) await page.touchscreen.tap(point.x, point.y);
+    else await page.mouse.click(point.x, point.y);
+    await expect(panel).toHaveAttribute("data-exposure-focus", "BTC-PERP");
+    await expect(summary).not.toHaveText(totalSummary, { useInnerText: true });
+    await expect(legend(panel, "BTC-PERP/short")).toContainText("$0.00");
+    await expect(node(panel, "BTC-PERP/short").locator("path").first()).toHaveAttribute("d", "");
+    await legend(panel, "BTC-PERP/short").click();
+    await expect(panel.getByRole("tooltip")).toContainText("$0.00");
+    await expect(panel).toHaveAttribute("data-exposure-focus", "BTC-PERP");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await chart.getByRole("button", { name: "Back to all pairs" }).click();
+    await expect(panel).toHaveAttribute("data-exposure-focus", "all");
+    await chart.focus();
+    await page.keyboard.press("Home");
+    await expect(panel.getByRole("tooltip")).toContainText("BTC-PERP");
+    await page.keyboard.press("ArrowDown");
+    await expect(panel.getByRole("tooltip")).toContainText("BTC-PERP / Long");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowRight");
+    await expect(panel.getByRole("tooltip")).toContainText("ETH-PERP");
+    await page.keyboard.press("Enter");
+    await expect(panel).toHaveAttribute("data-exposure-focus", "ETH-PERP");
+    await page.keyboard.press("End");
+    await expect(panel.getByRole("tooltip")).toContainText("ETH-PERP / Short");
+    await page.keyboard.press(" ");
+    await expect(panel).toHaveAttribute("data-exposure-focus", "ETH-PERP");
+    await page.keyboard.press("Escape");
+    await legend(panel, "SOL-PERP").click();
+    await expect(panel).toHaveAttribute("data-exposure-focus", "SOL-PERP");
+    await chart.focus();
+    await page.keyboard.press("Backspace");
+    await expect(panel).toHaveAttribute("data-exposure-focus", "all");
+    await expect(
+      panel.getByRole("table", { name: "Open exposure by pair and side" }).getByRole("row"),
+    ).toHaveCount(10);
+    await expect(summary).toHaveText(totalSummary, { useInnerText: true });
+  },
+);
 
 test("exposure retains its pair across refresh, reconnect and filters, then returns when the pair disappears", async ({
   page,

@@ -1,4 +1,4 @@
-import { expect, fitsViewport, signUp } from "./fixtures";
+import { expect, fitsViewport, PHONE, signUp } from "./fixtures";
 
 import { fixture, fulfillPortfolio, source, test } from "./portfolio-fixture";
 
@@ -51,173 +51,179 @@ test("Performance shows a compact daily readout and only shows previous with Com
   }
 });
 
-test("Performance readout compares adjacent days and fits responsive layouts", async ({
-  page,
-  baseURL,
-  isMobile,
-}, testInfo) => {
-  await signUp(page.request, baseURL, "preadoutlayout");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/dashboard/portfolio");
-  const panel = page.getByRole("region", { name: "Performance", exact: true });
-  const compare = panel.getByRole("checkbox", { name: "Compare", exact: true });
-  await expect(compare).not.toBeChecked();
-  await panel.getByRole("tab", { name: "Equity", exact: true }).click();
-  const plot = panel.getByRole("slider");
-  const chart = panel.locator('[data-y-axis="left"]');
-  await expect(chart).toHaveCount(1);
-  await expect
-    .poll(() =>
-      chart.evaluate((node) => {
-        const plot = node.querySelector('[role="slider"]')!.getBoundingClientRect();
-        const gutter = node.children[1]!.getBoundingClientRect();
-        return gutter.right <= plot.left && gutter.width === 48;
-      }),
-    )
-    .toBe(true);
-  if (isMobile) await plot.tap({ position: { x: 1, y: 20 } });
-  else {
-    await plot.hover({ position: { x: 1, y: 20 } });
-    // Leave hover mode before keyboard inspection: screenshot scrolling can fire pointerleave.
-    await page.mouse.move(0, 0);
-  }
-  await plot.focus();
-  await page.keyboard.press("End");
-  const tip = panel.getByTestId("performance-tooltip");
-  await expect(tip.locator("p")).toHaveCount(2);
-  await expect(tip).not.toContainText("previous");
-  await testInfo.attach("performance-tooltip-without-compare", {
-    body: await panel.screenshot(),
-    contentType: "image/png",
-  });
-  await page.keyboard.press("ArrowLeft");
-  await expect(tip.locator("p").first()).toHaveText("Oct 10");
-  const previous = await tip.locator("p").nth(1).innerText();
-  await compare.check();
-  await plot.focus();
-  await page.keyboard.press("End");
-  await expect(tip.locator("p").last()).toHaveText(`${previous} previous`);
-  await expect(tip.locator("p").nth(1)).toHaveText("$30,501.93");
-  await expect(tip.locator("p").first()).toHaveCSS("font-size", "12px");
-  await expect(tip.locator("p").nth(1)).toHaveCSS("font-size", "16px");
-  await expect(tip.locator("p").last()).toHaveCSS("font-size", "12px");
-  await testInfo.attach("performance-daily-tooltip", {
-    body: await panel.screenshot(),
-    contentType: "image/png",
-  });
-  for (const width of [320, 390, 768, 1024, 1440]) {
-    await page.setViewportSize({ width, height: 1100 });
-    await plot.focus();
-    await page.keyboard.press("End");
-    await expect.poll(() => fitsViewport(page)).toBe(true);
+test(
+  "Performance readout compares adjacent days and fits responsive layouts",
+  PHONE,
+  async ({ page, baseURL, isMobile }, testInfo) => {
+    await signUp(page.request, baseURL, "preadoutlayout");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/dashboard/portfolio");
+    const panel = page.getByRole("region", { name: "Performance", exact: true });
+    const compare = panel.getByRole("checkbox", { name: "Compare", exact: true });
+    await expect(compare).not.toBeChecked();
+    await panel.getByRole("tab", { name: "Equity", exact: true }).click();
+    const plot = panel.getByRole("slider");
+    const chart = panel.locator('[data-y-axis="left"]');
+    await expect(chart).toHaveCount(1);
     await expect
       .poll(() =>
-        tip.evaluate((node) =>
-          [...node.children].every((line) => line.scrollWidth <= node.parentElement!.clientWidth),
-        ),
+        chart.evaluate((node) => {
+          const plot = node.querySelector('[role="slider"]')!.getBoundingClientRect();
+          const gutter = node.children[1]!.getBoundingClientRect();
+          return gutter.right <= plot.left && gutter.width === 48;
+        }),
       )
       .toBe(true);
-  }
-  await page.setViewportSize({ width: isMobile ? 390 : 1440, height: 1100 });
-  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
-  await plot.focus();
-  await page.keyboard.press("End");
-  await testInfo.attach("performance-daily-tooltip-light", {
-    body: await panel.screenshot(),
-    contentType: "image/png",
-  });
-  await page.getByRole("button", { name: "All time", exact: true }).click();
-  await expect(panel.getByText("Last 60 days", { exact: true })).toBeVisible();
-  await expect(compare).toBeDisabled();
-  await plot.focus();
-  await page.keyboard.press("End");
-  await expect(tip.locator("p")).toHaveCount(2);
-  await expect(tip).not.toContainText("previous");
-  await expect(
-    panel.getByRole("tab", { name: "Realized P&L", exact: true }).getByText("N/A", { exact: true }),
-  ).toBeVisible();
-});
-
-test("portfolio starts with Performance and exposes metric and period controls", async ({
-  page,
-  baseURL,
-}) => {
-  await signUp(page.request, baseURL, "panalytics");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/dashboard/portfolio");
-  const performance = page.getByRole("region", { name: "Performance", exact: true });
-  await expect(performance).toBeVisible();
-  await expect(page.getByRole("region", { name: "Portfolio metrics" })).toHaveCount(0);
-  await expect(page.getByRole("main").getByRole("region").first()).toHaveAccessibleName(
-    "Performance",
-  );
-  await expect(
-    performance.getByRole("heading", { name: "Performance", exact: true }),
-  ).toBeInViewport();
-  const chartMetric = performance.getByRole("tablist", { name: "Chart metric" });
-  await expect(chartMetric.getByRole("tab")).toHaveCount(4);
-  await expect(page.getByRole("tablist")).toHaveCount(1);
-  for (const name of [
-    "Performance period",
-    "Equity chart units",
-    "Asset order",
-    "Asset chart scale",
-    "Trade side",
-    "Trade result",
-  ]) {
-    const control = page.getByRole("group", { name, exact: true });
-    await expect(control.locator('button[aria-pressed="true"]')).toHaveCount(1);
-    await expect(control.locator('button[tabindex="0"]')).toHaveCount(1);
-    await expect(control).toHaveCSS("border-radius", "18px");
-    await expect(control).toHaveCSS("height", "44px");
-    await expect(control.locator('button[aria-pressed="true"]')).toHaveCSS("height", "36px");
-    await expect(control.locator('button[aria-pressed="true"]')).toHaveCSS("border-radius", "14px");
-  }
-  for (const [metric, chartName, endingValue] of [
-    ["Equity", "Portfolio equity", /Equity \$30,501\.93/],
-    ["Realized P&L", "Portfolio realized p&l", /Realized P&L \$2,495\.57/],
-    ["Unrealized P&L", "Portfolio unrealized p&l", /Unrealized P&L \$1,038\.00/],
-    ["Drawdown", "Portfolio drawdown", /Drawdown -?[\d.]+%/],
-  ] as const) {
-    await chartMetric.getByRole("tab", { name: metric, exact: true }).click();
-    const chart = performance.getByRole("figure", { name: chartName, exact: true });
-    await chart.getByRole("slider").focus();
+    if (isMobile) await plot.tap({ position: { x: 1, y: 20 } });
+    else {
+      await plot.hover({ position: { x: 1, y: 20 } });
+      // Leave hover mode before keyboard inspection: screenshot scrolling can fire pointerleave.
+      await page.mouse.move(0, 0);
+    }
+    await plot.focus();
     await page.keyboard.press("End");
-    await expect(chart.getByRole("slider")).toHaveAttribute("aria-valuetext", endingValue);
-    await expect(chart.getByRole("slider")).toHaveAttribute("aria-valuetext", /Oct 11/);
+    const tip = panel.getByTestId("performance-tooltip");
+    await expect(tip.locator("p")).toHaveCount(2);
+    await expect(tip).not.toContainText("previous");
+    await testInfo.attach("performance-tooltip-without-compare", {
+      body: await panel.screenshot(),
+      contentType: "image/png",
+    });
+    await page.keyboard.press("ArrowLeft");
+    await expect(tip.locator("p").first()).toHaveText("Oct 10");
+    const previous = await tip.locator("p").nth(1).innerText();
+    await compare.check();
+    await plot.focus();
+    await page.keyboard.press("End");
+    await expect(tip.locator("p").last()).toHaveText(`${previous} previous`);
+    await expect(tip.locator("p").nth(1)).toHaveText("$30,501.93");
+    await expect(tip.locator("p").first()).toHaveCSS("font-size", "12px");
+    await expect(tip.locator("p").nth(1)).toHaveCSS("font-size", "16px");
+    await expect(tip.locator("p").last()).toHaveCSS("font-size", "12px");
+    await testInfo.attach("performance-daily-tooltip", {
+      body: await panel.screenshot(),
+      contentType: "image/png",
+    });
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 1100 });
+      await plot.focus();
+      await page.keyboard.press("End");
+      await expect.poll(() => fitsViewport(page)).toBe(true);
+      await expect
+        .poll(() =>
+          tip.evaluate((node) =>
+            [...node.children].every((line) => line.scrollWidth <= node.parentElement!.clientWidth),
+          ),
+        )
+        .toBe(true);
+    }
+    await page.setViewportSize({ width: isMobile ? 390 : 1440, height: 1100 });
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+    await plot.focus();
+    await page.keyboard.press("End");
+    await testInfo.attach("performance-daily-tooltip-light", {
+      body: await panel.screenshot(),
+      contentType: "image/png",
+    });
+    await page.getByRole("button", { name: "All time", exact: true }).click();
+    await expect(panel.getByText("Last 60 days", { exact: true })).toBeVisible();
+    await expect(compare).toBeDisabled();
+    await plot.focus();
+    await page.keyboard.press("End");
+    await expect(tip.locator("p")).toHaveCount(2);
+    await expect(tip).not.toContainText("previous");
     await expect(
-      page.getByRole("heading", { name: "Closed trade stats", exact: true }),
+      panel
+        .getByRole("tab", { name: "Realized P&L", exact: true })
+        .getByText("N/A", { exact: true }),
     ).toBeVisible();
-  }
-  await chartMetric.getByRole("tab", { name: "Drawdown", exact: true }).focus();
-  await page.keyboard.press("Home");
-  await expect(chartMetric.getByRole("tab", { name: "Equity", exact: true })).toBeFocused();
-  await page.keyboard.press("End");
-  await expect(chartMetric.getByRole("tab", { name: "Drawdown", exact: true })).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await expect(
-    chartMetric.getByRole("tab", { name: "Unrealized P&L", exact: true }),
-  ).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("ArrowLeft");
-  const realized = performance.getByRole("figure", { name: "Portfolio realized p&l" });
-  await realized.getByRole("slider").focus();
-  await page.keyboard.press("Home");
-  await expect(realized.getByRole("slider")).toHaveAttribute(
-    "aria-valuetext",
-    /Sep 11.*Realized P&L \$0\.00/,
-  );
-  await page.getByRole("button", { name: "7 days", exact: true }).click();
-  await expect(performance.getByText("Last 7 days", { exact: true })).toBeVisible();
-  await expect(realized.getByRole("table").getByRole("row")).toHaveCount(9);
-  await realized.getByRole("slider").focus();
-  await page.keyboard.press("Home");
-  await expect(realized.getByRole("slider")).toHaveAttribute(
-    "aria-valuetext",
-    /Oct 4.*Realized P&L \$0\.00/,
-  );
-  await page.getByRole("button", { name: "30 days", exact: true }).click();
-  await expect(performance.getByText("Last 30 days", { exact: true })).toBeVisible();
-});
+  },
+);
+
+test(
+  "portfolio starts with Performance and exposes metric and period controls",
+  PHONE,
+  async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "panalytics");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/dashboard/portfolio");
+    const performance = page.getByRole("region", { name: "Performance", exact: true });
+    await expect(performance).toBeVisible();
+    await expect(page.getByRole("region", { name: "Portfolio metrics" })).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("region").first()).toHaveAccessibleName(
+      "Performance",
+    );
+    await expect(
+      performance.getByRole("heading", { name: "Performance", exact: true }),
+    ).toBeInViewport();
+    const chartMetric = performance.getByRole("tablist", { name: "Chart metric" });
+    await expect(chartMetric.getByRole("tab")).toHaveCount(4);
+    await expect(page.getByRole("tablist")).toHaveCount(1);
+    for (const name of [
+      "Performance period",
+      "Equity chart units",
+      "Asset order",
+      "Asset chart scale",
+      "Trade side",
+      "Trade result",
+    ]) {
+      const control = page.getByRole("group", { name, exact: true });
+      await expect(control.locator('button[aria-pressed="true"]')).toHaveCount(1);
+      await expect(control.locator('button[tabindex="0"]')).toHaveCount(1);
+      await expect(control).toHaveCSS("border-radius", "18px");
+      await expect(control).toHaveCSS("height", "44px");
+      await expect(control.locator('button[aria-pressed="true"]')).toHaveCSS("height", "36px");
+      await expect(control.locator('button[aria-pressed="true"]')).toHaveCSS(
+        "border-radius",
+        "14px",
+      );
+    }
+    for (const [metric, chartName, endingValue] of [
+      ["Equity", "Portfolio equity", /Equity \$30,501\.93/],
+      ["Realized P&L", "Portfolio realized p&l", /Realized P&L \$2,495\.57/],
+      ["Unrealized P&L", "Portfolio unrealized p&l", /Unrealized P&L \$1,038\.00/],
+      ["Drawdown", "Portfolio drawdown", /Drawdown -?[\d.]+%/],
+    ] as const) {
+      await chartMetric.getByRole("tab", { name: metric, exact: true }).click();
+      const chart = performance.getByRole("figure", { name: chartName, exact: true });
+      await chart.getByRole("slider").focus();
+      await page.keyboard.press("End");
+      await expect(chart.getByRole("slider")).toHaveAttribute("aria-valuetext", endingValue);
+      await expect(chart.getByRole("slider")).toHaveAttribute("aria-valuetext", /Oct 11/);
+      await expect(
+        page.getByRole("heading", { name: "Closed trade stats", exact: true }),
+      ).toBeVisible();
+    }
+    await chartMetric.getByRole("tab", { name: "Drawdown", exact: true }).focus();
+    await page.keyboard.press("Home");
+    await expect(chartMetric.getByRole("tab", { name: "Equity", exact: true })).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(chartMetric.getByRole("tab", { name: "Drawdown", exact: true })).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      chartMetric.getByRole("tab", { name: "Unrealized P&L", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowLeft");
+    const realized = performance.getByRole("figure", { name: "Portfolio realized p&l" });
+    await realized.getByRole("slider").focus();
+    await page.keyboard.press("Home");
+    await expect(realized.getByRole("slider")).toHaveAttribute(
+      "aria-valuetext",
+      /Sep 11.*Realized P&L \$0\.00/,
+    );
+    await page.getByRole("button", { name: "7 days", exact: true }).click();
+    await expect(performance.getByText("Last 7 days", { exact: true })).toBeVisible();
+    await expect(realized.getByRole("table").getByRole("row")).toHaveCount(9);
+    await realized.getByRole("slider").focus();
+    await page.keyboard.press("Home");
+    await expect(realized.getByRole("slider")).toHaveAttribute(
+      "aria-valuetext",
+      /Oct 4.*Realized P&L \$0\.00/,
+    );
+    await page.getByRole("button", { name: "30 days", exact: true }).click();
+    await expect(performance.getByText("Last 30 days", { exact: true })).toBeVisible();
+  },
+);
 
 test("portfolio analytics link movements and assets to trades across viewport sizes", async ({
   page,
@@ -472,65 +478,66 @@ test("portfolio periods keep history and keyboard chart navigation in sync", asy
   await expect(history.getByRole("row")).toHaveCount(27);
 });
 
-test("portfolio history filters, sorting and trade details agree on desktop and phone", async ({
-  page,
-  baseURL,
-}, testInfo) => {
-  await signUp(page.request, baseURL, "phistory");
-  if (testInfo.project.name.startsWith("mobile"))
-    await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/dashboard/portfolio");
-  await page
-    .getByRole("group", { name: "Performance period" })
-    .getByRole("button", { name: "All time" })
-    .click();
-  const history = page.getByRole("table", { name: "Closed trades" });
-  await expect(history.getByRole("row")).toHaveCount(39);
-  await page.getByRole("searchbox", { name: "Search trades" }).fill("BTC");
-  await page
-    .getByRole("group", { name: "Trade side" })
-    .getByRole("button", { name: "Short", exact: true })
-    .click();
-  await page
-    .getByRole("group", { name: "Trade result" })
-    .getByRole("button", { name: "Losses", exact: true })
-    .click();
-  await expect(history.getByRole("row")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "View BTC trade DEMO-016" })).toBeVisible();
-  await page.getByRole("searchbox", { name: "Search trades" }).fill("unknown asset");
-  await expect(page.getByRole("heading", { name: "No matching trades" })).toBeVisible();
-  await page.getByRole("button", { name: "Clear filters", exact: true }).first().click();
-  await expect(history.getByRole("row")).toHaveCount(39);
-  await history.getByRole("button", { name: /^Sort by Net result/ }).click();
-  await expect(history.getByRole("columnheader", { name: /Net result/ })).toHaveAttribute(
-    "aria-sort",
-    "ascending",
-  );
-  const trade = page.getByRole("button", { name: "View BTC trade DEMO-016" });
-  await trade.focus();
-  await page.keyboard.press("Enter");
-  const detail = page.getByRole("dialog", { name: "BTC short trade" });
-  await expect(detail).toBeVisible();
-  await expect(detail.getByText("DEMO-016 · USD perpetual")).toBeVisible();
-  await expect(detail.getByText("Entry fee", { exact: true })).toBeVisible();
-  await expect(detail.getByText("Exit fee", { exact: true })).toBeVisible();
-  await expect(detail.getByText("-$214.42", { exact: true })).toHaveCount(2);
-  await expect
-    .poll(() =>
-      detail.evaluate((node) => {
-        const bounds = node.getBoundingClientRect();
-        return bounds.left >= 0 && Math.abs(bounds.right - window.innerWidth) < 1;
-      }),
-    )
-    .toBe(true);
-  await testInfo.attach("portfolio-trade-detail", {
-    body: await page.screenshot({ animations: "disabled" }),
-    contentType: "image/png",
-  });
-  await page.keyboard.press("Escape");
-  await expect(detail).toBeHidden();
-  await expect(trade).toBeFocused();
-});
+test(
+  "portfolio history filters, sorting and trade details agree on desktop and phone",
+  PHONE,
+  async ({ page, baseURL }, testInfo) => {
+    await signUp(page.request, baseURL, "phistory");
+    if (testInfo.project.name.startsWith("mobile"))
+      await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/dashboard/portfolio");
+    await page
+      .getByRole("group", { name: "Performance period" })
+      .getByRole("button", { name: "All time" })
+      .click();
+    const history = page.getByRole("table", { name: "Closed trades" });
+    await expect(history.getByRole("row")).toHaveCount(39);
+    await page.getByRole("searchbox", { name: "Search trades" }).fill("BTC");
+    await page
+      .getByRole("group", { name: "Trade side" })
+      .getByRole("button", { name: "Short", exact: true })
+      .click();
+    await page
+      .getByRole("group", { name: "Trade result" })
+      .getByRole("button", { name: "Losses", exact: true })
+      .click();
+    await expect(history.getByRole("row")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "View BTC trade DEMO-016" })).toBeVisible();
+    await page.getByRole("searchbox", { name: "Search trades" }).fill("unknown asset");
+    await expect(page.getByRole("heading", { name: "No matching trades" })).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters", exact: true }).first().click();
+    await expect(history.getByRole("row")).toHaveCount(39);
+    await history.getByRole("button", { name: /^Sort by Net result/ }).click();
+    await expect(history.getByRole("columnheader", { name: /Net result/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+    const trade = page.getByRole("button", { name: "View BTC trade DEMO-016" });
+    await trade.focus();
+    await page.keyboard.press("Enter");
+    const detail = page.getByRole("dialog", { name: "BTC short trade" });
+    await expect(detail).toBeVisible();
+    await expect(detail.getByText("DEMO-016 · USD perpetual")).toBeVisible();
+    await expect(detail.getByText("Entry fee", { exact: true })).toBeVisible();
+    await expect(detail.getByText("Exit fee", { exact: true })).toBeVisible();
+    await expect(detail.getByText("-$214.42", { exact: true })).toHaveCount(2);
+    await expect
+      .poll(() =>
+        detail.evaluate((node) => {
+          const bounds = node.getBoundingClientRect();
+          return bounds.left >= 0 && Math.abs(bounds.right - window.innerWidth) < 1;
+        }),
+      )
+      .toBe(true);
+    await testInfo.attach("portfolio-trade-detail", {
+      body: await page.screenshot({ animations: "disabled" }),
+      contentType: "image/png",
+    });
+    await page.keyboard.press("Escape");
+    await expect(detail).toBeHidden();
+    await expect(trade).toBeFocused();
+  },
+);
 
 test("portfolio charts fit responsive layouts and render in both themes", async ({
   page,
@@ -676,20 +683,21 @@ test("empty portfolio, no closed trades, no open positions and long notes remain
   });
 });
 
-test("portfolio requires a session and participates in dashboard navigation", async ({
-  page,
-  baseURL,
-}, testInfo) => {
-  await page.goto("/dashboard/portfolio");
-  await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fportfolio/);
-  await signUp(page.request, baseURL, "pnav");
-  await page.goto("/dashboard/terminal");
-  if (testInfo.project.name.startsWith("mobile"))
-    await page.getByRole("button", { name: "Open navigation" }).click();
-  await page
-    .getByRole("link", { name: "Portfolio", exact: true })
-    .filter({ visible: true })
-    .click();
-  await expect(page).toHaveURL(/\/dashboard\/portfolio/);
-  await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
-});
+test(
+  "portfolio requires a session and participates in dashboard navigation",
+  PHONE,
+  async ({ page, baseURL }, testInfo) => {
+    await page.goto("/dashboard/portfolio");
+    await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fportfolio/);
+    await signUp(page.request, baseURL, "pnav");
+    await page.goto("/dashboard/terminal");
+    if (testInfo.project.name.startsWith("mobile"))
+      await page.getByRole("button", { name: "Open navigation" }).click();
+    await page
+      .getByRole("link", { name: "Portfolio", exact: true })
+      .filter({ visible: true })
+      .click();
+    await expect(page).toHaveURL(/\/dashboard\/portfolio/);
+    await expect(page.getByRole("heading", { name: "Portfolio", exact: true })).toBeVisible();
+  },
+);
