@@ -12,7 +12,11 @@ import {
   workerBuildVersion,
   workerConfig,
 } from "../../scripts/cloudflare.mjs";
-import { apiDeployConfig, missingEnvironment, secretProblems } from "../../scripts/deploy.mjs";
+import {
+  apiDeployConfig,
+  missingEnvironment,
+  secretProblems,
+} from "../../scripts/deploy.mjs";
 
 const id = "0f4a6a2c-6d7b-4f63-9a51-0c8f2b8d2e10";
 
@@ -22,8 +26,16 @@ test("committed Worker configs parse and keep the API private", () => {
   assert.equal(api.workers_dev, false);
   assert.equal(api.routes, undefined, "The API has no public route");
   assert.equal(api.vars.EMAIL_DELIVERY, "resend");
-  assert.match(api.vars.EMAIL_FROM, /@send\.usedexera\.com>$/);
-  assert.equal(apiDatabase(api).database_id, undefined, "Account ids are resolved at deploy");
+  assert.match(
+    api.vars.EMAIL_FROM,
+    /@usedexera\.com>$/,
+    "Resend verifies usedexera.com, not its send. bounce subdomain",
+  );
+  assert.equal(
+    apiDatabase(api).database_id,
+    undefined,
+    "Account ids are resolved at deploy",
+  );
   assert.deepEqual(
     web.services.find((service) => service.binding === "API"),
     { binding: "API", service: api.name },
@@ -34,10 +46,17 @@ test("committed Worker configs parse and keep the API private", () => {
 test("the API config sets only variables the API reads, and binds its storage", () => {
   const api = workerConfig(API_DIRECTORY);
   for (const name of Object.keys(api.vars)) {
-    assert(API_SETTINGS.variables.includes(name), `${name} is not an API variable`);
+    assert(
+      API_SETTINGS.variables.includes(name),
+      `${name} is not an API variable`,
+    );
   }
   for (const name of API_SETTINGS.secrets) {
-    assert.equal(api.vars[name], undefined, `${name} is a secret, not a variable`);
+    assert.equal(
+      api.vars[name],
+      undefined,
+      `${name} is a secret, not a variable`,
+    );
   }
   assert.equal(apiDatabase(api).binding, API_SETTINGS.database_binding);
   assert.equal(apiPictures(api).binding, API_SETTINGS.pictures_binding);
@@ -47,15 +66,21 @@ test("the API config sets only variables the API reads, and binds its storage", 
 test("the web Worker declares every binding its code reads", () => {
   const web = workerConfig(WEB_DIRECTORY);
   const declared = readFileSync(`${WEB_DIRECTORY}/cloudflare-env.d.ts`, "utf8");
-  const read = [...declared.matchAll(/^\s+(\w+)\??:/gm)].map((match) => match[1]);
+  const read = [...declared.matchAll(/^\s+(\w+)\??:/gm)].map(
+    (match) => match[1],
+  );
   const bound = new Set(web.services.map((service) => service.binding));
   assert.deepEqual(read, ["API"]);
-  for (const binding of read) assert(bound.has(binding), `${binding} is not bound`);
+  for (const binding of read)
+    assert(bound.has(binding), `${binding} is not bound`);
 });
 
 test("worker-build follows the locked worker crate", () => {
   assert.match(workerBuildVersion(), /^\d+\.\d+\.\d+$/);
-  assert.equal(workerBuildVersion('[[package]]\nname = "worker"\nversion = "1.2.3"\n'), "1.2.3");
+  assert.equal(
+    workerBuildVersion('[[package]]\nname = "worker"\nversion = "1.2.3"\n'),
+    "1.2.3",
+  );
   assert.throws(() => workerBuildVersion(""), /does not lock/);
 });
 
@@ -78,9 +103,15 @@ test("deployment refuses missing or malformed secrets before changing anything",
     "AUTH_SECRET",
     "RESEND_API_KEY",
   ]);
-  assert.deepEqual(secretProblems({ AUTH_SECRET: "short", RESEND_API_KEY: "key" }), [
-    "AUTH_SECRET must contain at least 32 bytes.",
-    "RESEND_API_KEY must start with re_.",
-  ]);
-  assert.deepEqual(secretProblems({ AUTH_SECRET: "x".repeat(64), RESEND_API_KEY: "re_1" }), []);
+  assert.deepEqual(
+    secretProblems({ AUTH_SECRET: "short", RESEND_API_KEY: "key" }),
+    [
+      "AUTH_SECRET must contain at least 32 bytes.",
+      "RESEND_API_KEY must start with re_.",
+    ],
+  );
+  assert.deepEqual(
+    secretProblems({ AUTH_SECRET: "x".repeat(64), RESEND_API_KEY: "re_1" }),
+    [],
+  );
 });
