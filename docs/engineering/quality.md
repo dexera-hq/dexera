@@ -23,9 +23,9 @@ results for the Cloudflare, landing page and sign in work are recorded in
 | Knowledge       | Indexed docs, links, ownership, review age, maintenance guide                                                                                                                                                                                                                                                                                                                                                            | Human/agent semantic review against behavior                                                                                              |
 | Product         | Waitlist, accounts, terminal on simulated data with a mock assistant                                                                                                                                                                                                                                                                                                                                                     | Real data, trading, portfolio and backtests                                                                                               |
 
-Production deploys pass their health check, and production D1 has stored a sign-in code
-(2026-11-27). Real Resend delivery to an inbox and the production R2 bucket have not been
-exercised yet, and Argon2id's CPU time has been measured only in local `workerd`.
+Production deploys pass their health check. On 2026-11-27 production D1 stored a sign-in code
+and Resend delivered it to its `delivered@resend.dev` test address. Delivery to a real inbox
+and the production R2 bucket have not been exercised yet, and Argon2id's CPU time has been measured only in local `workerd`.
 
 The [authentication page redesign](../plans/completed/auth-page-redesign.md) has local
 production-browser coverage for both authentication methods, registration, rejected fields,

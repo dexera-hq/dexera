@@ -66,7 +66,10 @@ passed `/api/health`. A code request to Resend's `delivered@resend.dev` test add
 Resend also refused (`403`: domain not verified). Resend's API showed the real cause: its only
 domain, `send.usedexera.com`, has `failed` verification because the DNS records were created
 at `resend._domainkey` and `send` instead of `resend._domainkey.send` and `send.send`. The
-sender is back on `send.usedexera.com`; delivery waits on those records.
+sender is back on `send.usedexera.com` (#170). The three records were added the same day,
+Resend reported the domain verified, and after Deploy run 46000276840 a production code
+request to `delivered@resend.dev` returned `202` and Resend logged the code email as
+`delivered`. Delivery to a real inbox, and its spam placement, are still unobserved.
 
 Consolidation, macOS, 2026-10-09 (no intended behavior change):
 
