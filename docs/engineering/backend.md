@@ -78,7 +78,7 @@ The API trusts `x-dexera-client` (the visitor IP) because only the web Worker ca
 | `AUTH_SECRET`        | Secret | At least 32 bytes; keys code, client, login and room digests         |
 | `EMAIL_DELIVERY`     | Var    | `resend` in production; `log` only with `DEXERA_ENVIRONMENT=local`   |
 | `RESEND_API_KEY`     | Secret | Required for `resend`                                                |
-| `EMAIL_FROM`         | Var    | `Dexera <auth@send.usedexera.com>`                                   |
+| `EMAIL_FROM`         | Var    | `Dexera <auth@usedexera.com>`                                        |
 | `DEXERA_ENVIRONMENT` | Var    | `production` or `local`                                              |
 | `MARKET_DATA`        | Var    | `mock` (local only) or unset; unset makes market routes answer 503   |
 | `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset answers 503 |

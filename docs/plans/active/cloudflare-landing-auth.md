@@ -1,13 +1,13 @@
 # Cloudflare hosting, waitlist landing page and sign in
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-11-27
 
 ## Objective
 
 From the owner's request on 2026-10-08: adopt Arc as the main UI library (agent skill in the
 repository, black and white theme, free Hugeicons), build a non-functional waitlist landing page
 over a background video that reverses smoothly at its end, build sign in and sign up with the Arc
-`login-centered` block and Resend email from `send.usedexera.com`, and host everything on
+`login-centered` block and Resend email from `usedexera.com`, and host everything on
 Cloudflare with automatic redeployment when `main` changes.
 
 Out of scope: storing waitlist sign-ups, passkeys, single sign-on, legal pages and product features.
@@ -36,8 +36,9 @@ Out of scope: storing waitlist sign-ups, passkeys, single sign-on, legal pages a
 - [x] Both Workers build for Cloudflare; the web Worker reaches the API through the binding on
       workerd locally.
 - [x] Deploy workflow and script: D1, migrations, secrets, both Workers, live readiness check.
-- [ ] First production deployment passes its post-deploy check (needs the four GitHub
-      repository secrets listed in [deployment](../../engineering/deployment.md)).
+- [x] First production deployment passes its post-deploy check: the four repository secrets
+      were added on 2026-10-08 and every Deploy run since 2026-10-17 has ended with
+      `Deployed and verified https://usedexera.com`.
 - [ ] A real code is delivered through Resend to an inbox.
 
 ## Validation record
@@ -55,8 +56,15 @@ Local, macOS, 2026-10-08:
 - The ping-pong video was checked frame by frame at the turn and in the browser:
   `currentTime` wraps from about 11.5 s to 0 with `loop` and no seek.
 
-Remote CI (`verify`) passed on PR #131 for the commit before the consolidation below. No
-deployment or real email delivery has been observed yet.
+Remote CI (`verify`) passed on PR #131 for the commit before the consolidation below.
+
+Production, 2026-11-27: Deploy run 45991857206 applied migrations (none pending), synced both
+API secrets, deployed both Workers with the `dexera` D1 and `dexera-pictures` R2 bindings and
+passed `/api/health`. A code request to Resend's `delivered@resend.dev` test address returned
+`503 email_unavailable`: production D1 stored the code, and Resend refused the sender
+`auth@send.usedexera.com`. DNS shows that the verified Resend domain is `usedexera.com`
+(`resend._domainkey.usedexera.com`); `send.usedexera.com` is only its bounce subdomain. The
+sender moved to `auth@usedexera.com`. Delivery to a real inbox is still unobserved.
 
 Consolidation, macOS, 2026-10-09 (no intended behavior change):
 

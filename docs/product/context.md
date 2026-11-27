@@ -46,7 +46,7 @@ orders and wallets are still not implemented.
 The owner's request on 2026-10-08 adds: hosting on Cloudflare with automatic deployment from
 `main`; Arc as the main UI library with neutral surfaces, meaningful data colors and free Hugeicons; a waitlist
 landing page that does not store sign-ups yet; and email code sign in and sign up sent through
-Resend from `send.usedexera.com`. See ADRs [0003](../decisions/0003-cloudflare-hosting.md),
+Resend from `usedexera.com`. See ADRs [0003](../decisions/0003-cloudflare-hosting.md),
 [0004](../decisions/0004-ui-library.md) and [0005](../decisions/0005-email-code-auth.md).
 
 The owner's requests on 2026-10-10 add chat rooms between people beside Era, sign up with a

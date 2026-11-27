@@ -1,6 +1,6 @@
 # Deployment
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-11-27
 
 Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). A push to
 `main` runs CI; when CI passes, the Deploy workflow runs `node scripts/deploy.mjs`:
@@ -24,12 +24,12 @@ Add these repository secrets (Settings › Secrets and variables › Actions). T
 private on GitHub Free, where deployment environments are unavailable; move them to a
 `production` environment with required reviewers if the plan changes.
 
-| Secret                  | Value                                                                     |
-| ----------------------- | ------------------------------------------------------------------------- |
-| `CLOUDFLARE_ACCOUNT_ID` | The account that owns the `usedexera.com` zone                            |
-| `CLOUDFLARE_API_TOKEN`  | A token with the permissions below                                        |
-| `AUTH_SECRET`           | A new random value, for example `openssl rand -hex 32`                    |
-| `RESEND_API_KEY`        | A Resend key with sending access, ideally limited to `send.usedexera.com` |
+| Secret                  | Value                                                                |
+| ----------------------- | -------------------------------------------------------------------- |
+| `CLOUDFLARE_ACCOUNT_ID` | The account that owns the `usedexera.com` zone                       |
+| `CLOUDFLARE_API_TOKEN`  | A token with the permissions below                                   |
+| `AUTH_SECRET`           | A new random value, for example `openssl rand -hex 32`               |
+| `RESEND_API_KEY`        | A Resend key with sending access, ideally limited to `usedexera.com` |
 
 ```sh
 gh secret set CLOUDFLARE_ACCOUNT_ID
@@ -44,7 +44,16 @@ Zone: Read.
 
 `usedexera.com` is attached to the web Worker as a custom domain. If the apex already has a
 DNS record pointing elsewhere, remove it first or the deploy reports a conflict. Email is sent
-from `Dexera <auth@send.usedexera.com>`; change `EMAIL_FROM` in `apps/api/wrangler.jsonc`.
+from `Dexera <auth@usedexera.com>`; change `EMAIL_FROM` in `apps/api/wrangler.jsonc`. The
+Resend domain is `usedexera.com`: its DKIM key is `resend._domainkey.usedexera.com`, and the MX
+and SPF records on `send.usedexera.com` are only the bounce (return-path) domain. A sender on
+`send.usedexera.com` is not verified, and Resend rejects it (`resend_rejected` in the logs).
+
+The post-deploy check reads `/api/health`, which proves the API Worker is configured but does
+not touch D1, R2 or Resend. After a change to mail, storage or secrets, request a code on
+`/login` (or `POST /api/auth/code` with an `Origin: https://usedexera.com` header and Resend's
+`delivered@resend.dev` test address): `202` means D1 stored the code and Resend accepted it,
+and `503 email_unavailable` means D1 worked but Resend refused the message.
 
 ## Operating
 
