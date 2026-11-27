@@ -23,7 +23,9 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    video: "retain-on-failure",
+    // Recording every test to keep the failures' videos costs CI's two cores most; traces and
+    // screenshots still cover a failure there.
+    video: process.env.CI ? "off" : "retain-on-failure",
   },
   projects: [
     { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },
