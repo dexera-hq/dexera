@@ -6,8 +6,8 @@ Status: accepted on 2026-10-08 by the owner's request that everything run on Clo
 redeploy automatically when main changes. Supersedes the native Axum/Tokio process in
 [ADR 0001](0001-foundation.md); Rust still owns backend behavior.
 
-Amended on 2026-11-27: mail is sent from `usedexera.com`, the domain verified in Resend. The
-original `send.usedexera.com` sender is only Resend's bounce subdomain and was rejected.
+Amended on 2026-11-27: the `send.usedexera.com` Resend domain never verified because its DNS
+records were created one level too high; see [deployment](../engineering/deployment.md).
 
 ## Decision
 
@@ -19,7 +19,7 @@ original `send.usedexera.com` sender is only Resend's bounce subdomain and was r
   reaches it through the `API` service binding, so Next remains the only ingress.
 - **Data:** D1 holds accounts, sign-in codes and sessions. Migrations live in
   `apps/api/migrations` and run before each API deployment.
-- **Email:** Resend's HTTP API from the verified `usedexera.com` domain.
+- **Email:** Resend's HTTP API from the `send.usedexera.com` domain.
 - **Delivery:** `.github/workflows/deploy.yml` runs after CI passes on a push to main. It creates
   the D1 database if needed, applies migrations, syncs API secrets, deploys both Workers and
   checks `https://usedexera.com/api/health`, which reports API readiness.

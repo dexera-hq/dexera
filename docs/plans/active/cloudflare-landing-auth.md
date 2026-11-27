@@ -7,7 +7,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-27
 From the owner's request on 2026-10-08: adopt Arc as the main UI library (agent skill in the
 repository, black and white theme, free Hugeicons), build a non-functional waitlist landing page
 over a background video that reverses smoothly at its end, build sign in and sign up with the Arc
-`login-centered` block and Resend email from `usedexera.com`, and host everything on
+`login-centered` block and Resend email from `send.usedexera.com`, and host everything on
 Cloudflare with automatic redeployment when `main` changes.
 
 Out of scope: storing waitlist sign-ups, passkeys, single sign-on, legal pages and product features.
@@ -62,9 +62,11 @@ Production, 2026-11-27: Deploy run 45991857206 applied migrations (none pending)
 API secrets, deployed both Workers with the `dexera` D1 and `dexera-pictures` R2 bindings and
 passed `/api/health`. A code request to Resend's `delivered@resend.dev` test address returned
 `503 email_unavailable`: production D1 stored the code, and Resend refused the sender
-`auth@send.usedexera.com`. DNS shows that the verified Resend domain is `usedexera.com`
-(`resend._domainkey.usedexera.com`); `send.usedexera.com` is only its bounce subdomain. The
-sender moved to `auth@usedexera.com`. Delivery to a real inbox is still unobserved.
+`auth@send.usedexera.com`. PR #169 wrongly moved the sender to `auth@usedexera.com`, which
+Resend also refused (`403`: domain not verified). Resend's API showed the real cause: its only
+domain, `send.usedexera.com`, has `failed` verification because the DNS records were created
+at `resend._domainkey` and `send` instead of `resend._domainkey.send` and `send.send`. The
+sender is back on `send.usedexera.com`; delivery waits on those records.
 
 Consolidation, macOS, 2026-10-09 (no intended behavior change):
 

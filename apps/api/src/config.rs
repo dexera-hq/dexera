@@ -365,16 +365,16 @@ mod tests {
             settings.extend(from.map(|from| (Setting::EmailFrom, from)));
             config(&settings)
         };
-        assert!(resend(None, Some("a@usedexera.com")).is_err());
+        assert!(resend(None, Some("a@send.usedexera.com")).is_err());
         assert_eq!(
-            resend(Some("key"), Some("a@usedexera.com"))
+            resend(Some("key"), Some("a@send.usedexera.com"))
                 .unwrap_err()
                 .to_string(),
             "RESEND_API_KEY must start with re_"
         );
         assert!(resend(Some("re_key"), None).is_err());
         assert!(resend(Some("re_key"), Some("a@b\r\nBcc: x@y")).is_err());
-        let delivery = resend(Some("re_secret"), Some("Dexera <auth@usedexera.com>"))
+        let delivery = resend(Some("re_secret"), Some("Dexera <auth@send.usedexera.com>"))
             .unwrap()
             .delivery;
         assert!(!format!("{delivery:?}").contains("re_secret"));

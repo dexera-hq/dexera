@@ -24,8 +24,8 @@ test("committed Worker configs parse and keep the API private", () => {
   assert.equal(api.vars.EMAIL_DELIVERY, "resend");
   assert.match(
     api.vars.EMAIL_FROM,
-    /@usedexera\.com>$/,
-    "Resend verifies usedexera.com, not its send. bounce subdomain",
+    /@send\.usedexera\.com>$/,
+    "The Resend domain is send.usedexera.com",
   );
   assert.equal(apiDatabase(api).database_id, undefined, "Account ids are resolved at deploy");
   assert.deepEqual(
