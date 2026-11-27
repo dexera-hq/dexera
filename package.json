@@ -34,13 +34,13 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.4",
     "@playwright/test": "1.64.1",
-    "@types/node": "26.6.6",
+    "@types/node": "24.19.4",
     "ajv": "8.20.0",
     "openapi-typescript": "7.13.0",
     "prettier": "3.9.10",
     "shadcn": "4.23.0",
     "tsx": "4.23.15",
-    "typescript": "7.0.2",
+    "typescript": "5.9.3",
     "wrangler": "4.156.0"
   }
 }

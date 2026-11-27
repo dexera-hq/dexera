@@ -1,6 +1,6 @@
 # Technical debt and missing evidence
 
-Owner: Dexera maintainers | Reviewed: 2026-10-09
+Owner: Dexera maintainers | Reviewed: 2026-11-27
 
 | Item                          | Owner         | Trigger / next action                                                    |
 | ----------------------------- | ------------- | ------------------------------------------------------------------------ |
@@ -19,6 +19,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-09
 | Terminal in production        | Product owner | Market routes answer 503 until a `MarketData` provider is chosen         |
 | Assistant and market limits   | Backend owner | No per-account rate limit or entitlement yet; add before a real model    |
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
+| TypeScript 7                  | Maintainers   | Held on 5.9; upgrade when openapi-typescript supports TS 7's API         |
 
 Open product choices belong in [open decisions](../decisions/open.md). These entries describe
 missing evidence; they do not imply that a defect was observed in an implemented feature.
