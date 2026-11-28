@@ -5,7 +5,7 @@ use futures_util::future::BoxFuture;
 use super::*;
 use crate::market::{
     InstrumentKind,
-    history::{self, Delisting, MemoryMarketStore, StoredInstrument},
+    history::{self, Delisting, HistoryMode, MemoryMarketStore, StoredInstrument},
 };
 use catalog::{KEEP_SPOT_VOLUME, LOW_VOLUME_GRACE, MIN_SPOT_VOLUME, price_decimals, reconcile};
 
@@ -594,77 +594,105 @@ fn delisted_and_vanished_markets_stay_stored_as_delisted() {
     assert_eq!(record(&records, "BTC-PERP").delisted_at, Some(later));
 }
 
+const HOUR: i64 = 60 * MINUTE;
+
+/// Runs the ingester once a minute, `runs` times.
+async fn sync_minutes(market: &HyperliquidMarket, steps: &Steps, mode: HistoryMode, runs: usize) {
+    for _ in 0..runs {
+        let report = market.sync(mode).await;
+        assert!(report.weight <= SYNC_BUDGET, "{report:?}");
+        assert!(report.rows <= mode.row_budget(), "{report:?}");
+        steps.sleep(Duration::from_secs(60)).await;
+    }
+}
+
+fn contiguous(candles: &[Candle], width: i64) -> bool {
+    candles
+        .windows(2)
+        .all(|pair| pair[1].time_ms.unix_ms() - pair[0].time_ms.unix_ms() == width)
+}
+
 #[tokio::test]
-async fn the_ingester_stores_the_catalog_and_closed_candles_within_its_budget() {
+async fn the_ingester_stores_the_catalog_and_copies_forward_within_its_budgets() {
     let fake = Arc::new(Fake::default());
     let (market, steps, store) = stored_market(&fake);
-    let report = market.sync().await;
+    let report = market.sync(HistoryMode::Lean).await;
     assert_eq!(report.instruments, 5);
     assert!(report.weight <= SYNC_BUDGET);
-    // The catalog and one full copy of Hyperliquid's 1 minute window.
-    assert_eq!(report.copies, 1);
+    assert!(report.rows <= HistoryMode::Lean.row_budget());
+    assert!(report.copies >= 1);
+    // Forward only: the first copy is the latest closed candle, not Hyperliquid's window.
     let btc = id("BTC-PERP");
-    let stored = store.stored(&btc, Interval::OneMinute);
-    let forming = NOW.div_euclid(MINUTE) * MINUTE;
-    assert_eq!(stored.len() as i64, LIVE_CANDLES);
+    let hour = NOW.div_euclid(HOUR) * HOUR;
+    let stored = store.stored(&btc, Interval::OneHour);
+    assert_eq!(stored.len(), 1);
     assert_eq!(
-        stored.last().unwrap().time_ms.unix_ms(),
-        forming - MINUTE,
+        stored[0].time_ms.unix_ms(),
+        hour - HOUR,
         "the forming candle is not stored"
     );
 
     // The next minute copies more without reading the catalog again.
     let catalog_reads = fake.count("metaAndAssetCtxs");
     steps.sleep(Duration::from_secs(60)).await;
-    let report = market.sync().await;
+    let report = market.sync(HistoryMode::Lean).await;
     assert_eq!(report.instruments, 0);
     assert!(report.copies >= 1);
     assert_eq!(fake.count("metaAndAssetCtxs"), catalog_reads);
 
     // Once every pair is copied, nothing is due until its cadence passes.
-    for _ in 0..200 {
-        steps.sleep(Duration::from_secs(1)).await;
-        market.sync().await;
-    }
-    let report = market.sync().await;
-    assert_eq!(report.copies, 0);
-    steps.sleep(cadence(Interval::OneMinute)).await;
-    let report = market.sync().await;
-    assert!(report.copies >= 5, "{report:?}");
-    // An hour later the copy continues from where it ended: no gap, nothing repeated twice.
-    let stored = store.stored(&btc, Interval::OneMinute);
-    assert!(
-        stored
-            .windows(2)
-            .all(|pair| pair[1].time_ms.unix_ms() - pair[0].time_ms.unix_ms() == MINUTE)
-    );
+    sync_minutes(&market, &steps, HistoryMode::Lean, 10).await;
+    assert_eq!(market.sync(HistoryMode::Lean).await.copies, 0);
+    steps.sleep(cadence(Interval::OneHour)).await;
+    sync_minutes(&market, &steps, HistoryMode::Lean, 10).await;
+    // Six hours later the copy continues from where it ended: no gap, nothing twice.
+    let stored = store.stored(&btc, Interval::OneHour);
+    assert_eq!(stored.len(), 7);
+    assert!(contiguous(&stored, HOUR));
 }
 
 #[tokio::test]
-async fn short_interval_candles_expire_after_ninety_days() {
+async fn lean_history_stores_only_the_hourly_and_longer_intervals() {
+    let fake = Arc::new(Fake::default());
+    let (market, steps, store) = stored_market(&fake);
+    sync_minutes(&market, &steps, HistoryMode::Lean, 30).await;
+    let btc = id("BTC-PERP");
+    for &interval in Interval::ALL {
+        assert_eq!(
+            store.stored(&btc, interval).is_empty(),
+            !HistoryMode::Lean.stores(interval),
+            "{interval:?}"
+        );
+    }
+    assert!(!HistoryMode::Lean.stores(Interval::FifteenMinutes));
+    // Full history stores every interval, again forward from the latest closed candle.
+    let (market, steps, store) = stored_market(&fake);
+    sync_minutes(&market, &steps, HistoryMode::Full, 30).await;
+    for &interval in Interval::ALL {
+        assert_eq!(store.stored(&btc, interval).len(), 1, "{interval:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_copy_larger_than_the_row_budget_goes_on_over_later_runs() {
     let fake = Arc::new(Fake::default());
     let (market, steps, store) = stored_market(&fake);
     let btc = id("BTC-PERP");
-    let old = Candle {
-        time_ms: Timestamp::from_unix_ms(NOW) - history::SHORT_RETENTION - Duration::from_secs(60),
-        open: 1.0,
-        high: 1.0,
-        low: 1.0,
-        close: 1.0,
-        volume: 0.0,
-    };
-    for interval in [Interval::OneMinute, Interval::OneDay] {
-        store
-            .save_candles(&btc, interval, &[old], Timestamp::from_unix_ms(0), None)
-            .await
-            .unwrap();
-    }
-    for _ in 0..300 {
-        market.sync().await;
-        steps.sleep(Duration::from_secs(60)).await;
-    }
-    assert!(!store.stored(&btc, Interval::OneMinute).contains(&old));
-    assert!(store.stored(&btc, Interval::OneDay).contains(&old));
+    // The last copy ended 300 hours ago, so 300 candles are due: ten runs' rows.
+    let synced = Timestamp::from_unix_ms(NOW.div_euclid(HOUR) * HOUR - 300 * HOUR);
+    store
+        .save_candles(&btc, Interval::OneHour, &[], synced)
+        .await
+        .unwrap();
+    // Within the hour, so the latest closed candle stays the same.
+    sync_minutes(&market, &steps, HistoryMode::Lean, 40).await;
+    let stored = store.stored(&btc, Interval::OneHour);
+    assert_eq!(stored[0].time_ms.unix_ms(), synced.unix_ms() - HOUR);
+    assert_eq!(
+        stored.last().unwrap().time_ms.unix_ms(),
+        NOW.div_euclid(HOUR) * HOUR - HOUR
+    );
+    assert!(contiguous(&stored, HOUR));
 }
 
 /// Stores `count` 1 minute candles of BTC-PERP ending `ago` candles before the forming one.
@@ -686,7 +714,6 @@ async fn store_old_candles(store: &MemoryMarketStore, ago: i64, count: i64) -> V
             Interval::OneMinute,
             &candles,
             Timestamp::from_unix_ms(NOW),
-            None,
         )
         .await
         .unwrap();
@@ -757,7 +784,7 @@ async fn stored_candles_stand_in_when_hyperliquid_fails() {
 async fn delisted_markets_keep_their_stored_history_without_tickers_or_updates() {
     let fake = Arc::new(Fake::default());
     let (market, steps, store) = stored_market(&fake);
-    market.sync().await;
+    market.sync(HistoryMode::Lean).await;
     let stored = store_old_candles(&store, 1, 5).await;
     let mut perpetuals = perpetuals();
     perpetuals[0]["universe"][0]["isDelisted"] = json!(true);
@@ -774,7 +801,7 @@ async fn delisted_markets_keep_their_stored_history_without_tickers_or_updates()
             u64::try_from((5 - minute % 5) % 5 * 60).unwrap(),
         ))
         .await;
-    let report = market.sync().await;
+    let report = market.sync(HistoryMode::Lean).await;
     assert!(report.instruments >= 1);
     let btc = id("BTC-PERP");
     // Reported for alerts' notices, with when it left.
@@ -793,7 +820,7 @@ async fn delisted_markets_keep_their_stored_history_without_tickers_or_updates()
             u64::try_from((5 - minute % 5) % 5 * 60).unwrap(),
         ))
         .await;
-    assert_eq!(market.sync().await.delisted, []);
+    assert_eq!(market.sync(HistoryMode::Lean).await.delisted, []);
 
     let listed: Vec<InstrumentId> = market
         .instruments()
@@ -825,9 +852,8 @@ async fn delisted_markets_keep_their_stored_history_without_tickers_or_updates()
 }
 
 #[tokio::test]
-async fn delisted_markets_lose_their_short_candles_after_ninety_days() {
+async fn short_interval_candles_expire_after_ninety_days_for_every_market() {
     let store = MemoryMarketStore::default();
-    let btc = id("BTC-PERP");
     let now = Timestamp::from_unix_ms(NOW);
     let candle = |time: Timestamp| Candle {
         time_ms: time,
@@ -838,19 +864,25 @@ async fn delisted_markets_lose_their_short_candles_after_ninety_days() {
         volume: 0.0,
     };
     let old = now - history::SHORT_RETENTION - Duration::from_secs(60);
-    let mut record = reconcile(&[], &snapshot_of(&Fake::default()), now)
-        .into_iter()
-        .find(|record| record.instrument.id == btc)
-        .unwrap();
-    record.listed = false;
-    store.save_instruments(&[record]).await.unwrap();
-    for interval in [Interval::FiveMinutes, Interval::FourHours] {
-        store
-            .save_candles(&btc, interval, &[candle(old), candle(now)], now, None)
-            .await
-            .unwrap();
+    // A listed and a delisted market alike, whether or not the mode still stores the interval.
+    let markets = [id("BTC-PERP"), id("ETH-PERP")];
+    for market in &markets {
+        for &interval in Interval::ALL {
+            store
+                .save_candles(market, interval, &[candle(old), candle(now)], now)
+                .await
+                .unwrap();
+        }
     }
-    history::expire_delisted(&store, now).await.unwrap();
-    assert_eq!(store.stored(&btc, Interval::FiveMinutes), [candle(now)]);
-    assert_eq!(store.stored(&btc, Interval::FourHours).len(), 2);
+    history::expire(&store, now).await.unwrap();
+    for market in &markets {
+        for &interval in Interval::ALL {
+            let kept = if history::retention(interval).is_some() {
+                1
+            } else {
+                2
+            };
+            assert_eq!(store.stored(market, interval).len(), kept, "{interval:?}");
+        }
+    }
 }

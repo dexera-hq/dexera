@@ -3,6 +3,8 @@
 //! closed candles here and charts read back further than the provider can. The stored catalog
 //! also keeps markets the provider stopped listing, so their history stays readable.
 //!
+//! `HistoryMode` chooses which intervals are stored and how many rows a run may write.
+//!
 //! The `MarketStore` port, its records and an in-memory adapter for tests. The D1 adapter lives
 //! in `worker_entry`, over its own database (`MARKET_DB`) so the account database stays small.
 
@@ -30,6 +32,46 @@ pub const fn retention(interval: Interval) -> Option<Duration> {
             Some(SHORT_RETENTION)
         }
         Interval::OneHour | Interval::FourHours | Interval::OneDay => None,
+    }
+}
+
+/// How much history the ingester stores, set by `MARKET_HISTORY` to fit the D1 plan. Rows
+/// written count against one daily limit for the whole Cloudflare account, the account
+/// database included, so each run writes at most `row_budget` rows. Retention is the same in
+/// every mode (`retention`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HistoryMode {
+    /// For D1's free plan (100,000 rows written a day): the 1 hour, 4 hour and 1 day candles,
+    /// about 11,000 rows a day for about 195 markets and never more than 43,200. Shorter
+    /// intervals come from Hyperliquid alone, which keeps 3.5 (1m), 17 (5m) and 52 (15m) days.
+    #[default]
+    Lean,
+    /// For the Workers Paid plan: every interval, about 360,000 rows a day and never more than
+    /// 1.44 million, plus as many deleted by `expire` once the short intervals' 90 days fill.
+    Full,
+}
+
+impl HistoryMode {
+    pub const LEAN: &str = "lean";
+    pub const FULL: &str = "full";
+
+    /// Whether the ingester copies candles of `interval`.
+    pub const fn stores(self, interval: Interval) -> bool {
+        match self {
+            Self::Full => true,
+            Self::Lean => matches!(
+                interval,
+                Interval::OneHour | Interval::FourHours | Interval::OneDay
+            ),
+        }
+    }
+
+    /// Candle and sync rows one ingester run may write. The cron runs it once a minute.
+    pub const fn row_budget(self) -> usize {
+        match self {
+            Self::Lean => 30,
+            Self::Full => 1_000,
+        }
     }
 }
 
@@ -85,41 +127,26 @@ pub trait MarketStore: Send + Sync {
 
     async fn syncs(&self) -> StoreResult<Vec<SyncRecord>>;
 
-    /// In one write: inserts or replaces `candles` by open time, records the sync at
-    /// `synced_at`, and deletes the pair's candles that open before `expire_before`.
+    /// In one write: inserts or replaces `candles` by open time and records the sync at
+    /// `synced_at`.
     async fn save_candles(
         &self,
         id: &InstrumentId,
         interval: Interval,
         candles: &[Candle],
         synced_at: Timestamp,
-        expire_before: Option<Timestamp>,
     ) -> StoreResult<()>;
 
-    /// Deletes the pair's candles that open before `before`.
-    async fn delete_candles(
-        &self,
-        id: &InstrumentId,
-        interval: Interval,
-        before: Timestamp,
-    ) -> StoreResult<()>;
+    /// Deletes every stored market's candles of `interval` that open before `before`.
+    async fn delete_candles(&self, interval: Interval, before: Timestamp) -> StoreResult<()>;
 }
 
-/// Deletes candles past their retention for markets no longer listed. Listed markets' candles
-/// expire as the ingester writes them. Run by the daily cron.
-pub async fn expire_delisted(store: &dyn MarketStore, now: Timestamp) -> StoreResult<()> {
-    for record in store
-        .instruments()
-        .await?
-        .iter()
-        .filter(|record| !record.listed)
-    {
-        for &interval in Interval::ALL {
-            if let Some(keep) = retention(interval) {
-                store
-                    .delete_candles(&record.instrument.id, interval, now - keep)
-                    .await?;
-            }
+/// Deletes every market's candles past their retention, listed or not, whatever the
+/// `HistoryMode` stores now. Run by the daily cron, so each run deletes about a day's worth.
+pub async fn expire(store: &dyn MarketStore, now: Timestamp) -> StoreResult<()> {
+    for &interval in Interval::ALL {
+        if let Some(keep) = retention(interval) {
+            store.delete_candles(interval, now - keep).await?;
         }
     }
     Ok(())
@@ -213,7 +240,6 @@ impl MarketStore for MemoryMarketStore {
         interval: Interval,
         candles: &[Candle],
         synced_at: Timestamp,
-        expire_before: Option<Timestamp>,
     ) -> StoreResult<()> {
         let mut state = self.state();
         let pair = (id.clone(), interval);
@@ -221,21 +247,15 @@ impl MarketStore for MemoryMarketStore {
         for candle in candles {
             stored.insert(candle.time_ms.unix_ms(), *candle);
         }
-        if let Some(before) = expire_before {
-            stored.retain(|time, _| *time >= before.unix_ms());
-        }
         state.syncs.insert(pair, synced_at);
         Ok(())
     }
 
-    async fn delete_candles(
-        &self,
-        id: &InstrumentId,
-        interval: Interval,
-        before: Timestamp,
-    ) -> StoreResult<()> {
-        if let Some(stored) = self.state().candles.get_mut(&(id.clone(), interval)) {
-            stored.retain(|time, _| *time >= before.unix_ms());
+    async fn delete_candles(&self, interval: Interval, before: Timestamp) -> StoreResult<()> {
+        for ((_, stored_interval), stored) in &mut self.state().candles {
+            if *stored_interval == interval {
+                stored.retain(|time, _| *time >= before.unix_ms());
+            }
         }
         Ok(())
     }

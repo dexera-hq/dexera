@@ -2,13 +2,17 @@
 //! Worker's cron runs it once a minute.
 //!
 //! Each run spends at most `SYNC_BUDGET` of Hyperliquid's weight, about an eighth of the per-IP
-//! budget, so the API's own reads keep the rest. Every fifth minute (or while nothing is
-//! stored) it reads the catalog (40 weight) and applies the listing rules. It then copies the
-//! candles most overdue: each listed market's 1 minute candles every hour and its other
-//! intervals every six hours, from where the last copy ended. A first copy starts as far back
-//! as Hyperliquid keeps, so filling a new deployment takes most of a day. Writes are idempotent,
-//! so a failed or overlapping run is repaired by the next. Short-interval candles past their
-//! retention are deleted as each copy is written.
+//! budget, so the API's own reads keep the rest, and writes at most the `HistoryMode`'s row
+//! budget, so D1's daily write limit, shared by the whole account, always leaves room for the
+//! account database. Every fifth minute (or while nothing is stored) it reads the catalog (40
+//! weight) and applies the listing rules. It then copies the candles most overdue, for the
+//! intervals the mode stores: 1 minute candles every hour and other intervals every six hours.
+//!
+//! Copies run forward only. A pair's first copy is its latest closed candle, and later copies
+//! continue from where the last one ended, as far back as Hyperliquid still keeps. A copy that
+//! does not fit the run's rows stops partway and records how far it got, so the next run goes
+//! on from there. Writes are idempotent, so a failed or overlapping run is repaired by the
+//! next. Expired candles are deleted by the daily cron (`history::expire`), not here.
 
 use std::{collections::HashMap, time::Duration};
 
@@ -17,7 +21,7 @@ use crate::{
     clock::{DAY, Timestamp},
     market::{
         Interval,
-        history::{self, Delisting, StoredInstrument},
+        history::{Delisting, HistoryMode, StoredInstrument},
     },
 };
 
@@ -53,13 +57,16 @@ pub struct SyncReport {
     /// Instrument and interval pairs copied.
     pub copies: usize,
     pub candles: usize,
+    /// Candle and sync rows written, within the mode's `row_budget`.
+    pub rows: usize,
     /// Estimated Hyperliquid weight spent.
     pub weight: u32,
 }
 
 impl HyperliquidMarket {
-    /// One ingester run. Failures are logged and end the run; the next run retries.
-    pub async fn sync(&self) -> SyncReport {
+    /// One ingester run, storing what `mode` keeps. Failures are logged and end the run; the
+    /// next run retries.
+    pub async fn sync(&self, mode: HistoryMode) -> SyncReport {
         let mut report = SyncReport::default();
         let inner = &self.inner;
         let Some(store) = &inner.store else {
@@ -118,6 +125,7 @@ impl HyperliquidMarket {
             .flat_map(|record| {
                 Interval::ALL
                     .iter()
+                    .filter(|interval| mode.stores(**interval))
                     .map(move |&interval| (record, interval))
             })
             .filter_map(|(record, interval)| {
@@ -134,41 +142,61 @@ impl HyperliquidMarket {
         for (at, record, interval) in due {
             let width = interval.millis();
             let now_ms = now.unix_ms();
-            let horizon = live_horizon(interval, now_ms);
-            // Again from the candle that was forming at the last copy.
-            let start = at.map_or(horizon, |at| {
-                (interval.open_of(at.unix_ms()) - width).max(horizon)
+            let forming = interval.open_of(now_ms);
+            // Forward only: a first copy is the latest closed candle. A later one starts again
+            // from the last candle it stored, as far back as Hyperliquid keeps.
+            let start = at.map_or(forming - width, |at| {
+                (interval.open_of(at.unix_ms()) - width).max(live_horizon(interval, now_ms))
             });
-            let expected = u32::try_from((now_ms - start) / width + 1).unwrap_or(u32::MAX);
-            let weight = CANDLE_WEIGHT + expected.div_ceil(60);
+            let closed = usize::try_from((forming - start) / width).unwrap_or(0);
+            // The rows left, less the sync record.
+            let room = mode.row_budget().saturating_sub(report.rows + 1);
+            if room == 0 {
+                break;
+            }
+            let count = closed.min(room);
+            if count == 0 {
+                continue;
+            }
+            // Hyperliquid may also send the candle before `start`.
+            let weight = CANDLE_WEIGHT + u32::try_from(count + 1).unwrap_or(u32::MAX).div_ceil(60);
             if report.weight + weight > SYNC_BUDGET {
                 // A smaller copy may still fit.
                 continue;
             }
             report.weight += weight;
-            let Ok(candles) = inner.candles(&record.coin, interval, start, now_ms).await else {
+            let end = start + i64::try_from(count).unwrap_or(i64::MAX) * width - 1;
+            let Ok(candles) = inner.candles(&record.coin, interval, start, end).await else {
                 // Logged by the transport; Hyperliquid is likely refusing, so stop here.
                 tracing::error!("market_sync_candles_failed");
                 break;
             };
-            let closed: Vec<_> = candles
+            let copied: Vec<_> = candles
                 .into_iter()
+                .filter(|candle| (start..=end).contains(&candle.time_ms.unix_ms()))
                 .filter(|candle| candle.time_ms.unix_ms() + width <= now_ms)
                 .collect();
-            let expire = history::retention(interval).map(|keep| now - keep);
+            // A partial copy records where it stopped, so the next run goes on from there.
+            let synced_at = if count == closed {
+                now
+            } else {
+                Timestamp::from_unix_ms(end + 1)
+            };
             if store
-                .save_candles(&record.instrument.id, interval, &closed, now, expire)
+                .save_candles(&record.instrument.id, interval, &copied, synced_at)
                 .await
                 .is_err()
             {
                 break;
             }
             report.copies += 1;
-            report.candles += closed.len();
+            report.candles += copied.len();
+            report.rows += 1 + copied.len();
         }
         tracing::info!(
             copies = report.copies,
             candles = report.candles,
+            rows = report.rows,
             weight = report.weight,
             "market_synced"
         );

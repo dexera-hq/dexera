@@ -6,6 +6,8 @@ use std::{error::Error, fmt};
 use serde_json::{Value, json};
 use strum::VariantArray;
 
+use crate::market::history::HistoryMode;
+
 /// Every setting the API reads. Variables live in `wrangler.jsonc`; secrets are synced by the
 /// deploy script and, locally, written by the dev runner. The scripts read these names from
 /// the exported `manifest`.
@@ -17,6 +19,7 @@ pub enum Setting {
     AuthSecret,
     ResendApiKey,
     MarketData,
+    MarketHistory,
     PortfolioData,
     Assistant,
     ChatSimulation,
@@ -34,6 +37,7 @@ impl Setting {
             Self::AuthSecret => "AUTH_SECRET",
             Self::ResendApiKey => "RESEND_API_KEY",
             Self::MarketData => "MARKET_DATA",
+            Self::MarketHistory => "MARKET_HISTORY",
             Self::PortfolioData => "PORTFOLIO_DATA",
             Self::Assistant => "ASSISTANT",
             Self::ChatSimulation => "CHAT_SIMULATION",
@@ -201,6 +205,22 @@ impl MarketProvider {
                 &[Self::HYPERLIQUID, Provider::MOCK, "unset"],
             )),
         }
+    }
+}
+
+/// How much market history the ingester stores (`MARKET_HISTORY`): `lean` (the default) fits
+/// D1's free plan, `full` needs the Workers Paid plan.
+pub fn market_history(
+    read: impl Fn(Setting) -> Option<String>,
+) -> Result<HistoryMode, ConfigError> {
+    let setting = Setting::MarketHistory;
+    match read(setting).as_deref() {
+        None | Some("") | Some(HistoryMode::LEAN) => Ok(HistoryMode::Lean),
+        Some(HistoryMode::FULL) => Ok(HistoryMode::Full),
+        Some(_) => Err(ConfigError::OneOf(
+            setting,
+            &[HistoryMode::LEAN, HistoryMode::FULL, "unset"],
+        )),
     }
 }
 
@@ -500,6 +520,19 @@ mod tests {
             ]))
             .portfolio
             .is_err()
+        );
+    }
+
+    #[test]
+    fn market_history_is_lean_unless_full() {
+        let mode = |value: &'static str| market_history(reader(&[(Setting::MarketHistory, value)]));
+        assert_eq!(market_history(reader(&[])), Ok(HistoryMode::Lean));
+        assert_eq!(mode(""), Ok(HistoryMode::Lean));
+        assert_eq!(mode("lean"), Ok(HistoryMode::Lean));
+        assert_eq!(mode("full"), Ok(HistoryMode::Full));
+        assert_eq!(
+            mode("paid").unwrap_err().to_string(),
+            "MARKET_HISTORY must be lean or full or unset"
         );
     }
 

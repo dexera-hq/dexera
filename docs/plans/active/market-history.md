@@ -45,7 +45,10 @@ readable history and no ticker or stream.
   "Delisted" badge with its tooltip, loads its history and opens no stream; a listed market
   streams again. Done: a local run in headless Chromium, desktop and phone width.
 - In production, the ingester runs every minute and `dexera-market` fills within about a day.
-  Not verified: needs a deployment.
+  Failed: the first copy exceeded D1's free daily write limit (see below).
+- The ingester never writes more than its mode's row budget a run, copies forward only and
+  stores only 1h, 4h and 1d in `lean` (the default); a copy over the budget goes on in later
+  runs without a gap. Done: unit tests.
 
 ## Evidence (2026-11-28, local)
 
@@ -95,7 +98,28 @@ readable history and no ticker or stream.
   panel and the tile read "2 of 3 kinds". The detail was 31px too short for the third row, so
   it now grows to 20.25rem. The test rows were deleted afterwards.
 
+## Incident (2026-11-28): D1 daily write limit
+
+About 20 minutes after the deployment at 06:01 UTC, Cloudflare blocked row writes for the
+account until 00:00 UTC: the first copy wrote about 4,900 rows a minute against the free
+plan's 100,000 a day, and the limit covers the account database too, so sign-in, sessions,
+alerts and notifications could not write. The fix (ADR 0011 amendment) copies forward only
+and adds `MARKET_HISTORY` (`lean` by default, `full` for Workers Paid), each with a row
+budget per run, and the daily cron now expires every market's short candles. It must be deployed before the
+reset, or the old ingester uses up the limit again. It adds no migration, which could not be
+applied while writes are blocked.
+
+Evidence for the fix (local, 2026-11-28): `pnpm check` passed with new ingester tests
+(forward only, the intervals each mode stores, the row budget, a copy resumed over runs) and
+expiry for every market. On `pnpm dev` against Hyperliquid, the first run stored the catalog
+(194 markets) and later runs wrote 14, 10 and 10 rows: one closed 1h candle and its sync
+record per market, nothing shorter. `EXPLAIN QUERY PLAN` on the expiry delete searches the
+primary key per market rather than scanning the table.
+
 ## Remaining
 
-- Deploy, then confirm `market_synced` events and the database's growth in production.
+- Deploy the fix before 00:00 UTC, then confirm `market_synced` events report `rows` within
+  the `lean` budget and the dashboard's daily rows written stays far below 100,000.
+- After an upgrade to Workers Paid: a market migration recording where each pair's stored
+  history starts, and a backfill in `full` mode back to Hyperliquid's window.
 - Watch for `hyperliquid_rejected`; if it appears, decide on a Durable Object or a relay.

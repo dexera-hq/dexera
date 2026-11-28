@@ -78,10 +78,12 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
 - **Secrets:** rotating `AUTH_SECRET` invalidates outstanding codes, client and login digests
   and private room passwords, but not sessions or account passwords (Argon2id uses no pepper). To end every session, delete the rows in the `sessions` table.
 - **Market ingester:** a cron every minute copies Hyperliquid's catalog and closed candles into
-  `dexera-market` (`market_synced`, `market_catalog_synced`; failures `market_sync_*`). A new
-  deployment fills Hyperliquid's window in about a day.
+  `dexera-market` (`market_synced`, `market_catalog_synced`; failures `market_sync_*`). It
+  copies forward only, within a row budget a run set by `MARKET_HISTORY` (`lean` for D1's free
+  plan, `full` for Workers Paid; see ADR 0011). D1's daily write limit covers the whole
+  account, so exceeding it blocks sign-in too.
 - **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
-  expired sessions, old chat join attempts and delisted markets' short-interval candles older
+  expired sessions, old chat join attempts and every market's 1m, 5m and 15m candles older
   than 90 days. Picture objects whose delete failed are logged
   (`avatar_object_orphaned`) and never served; nothing removes them yet.
 - **Pictures:** the R2 bucket is private; the API serves pictures only to signed-in people.

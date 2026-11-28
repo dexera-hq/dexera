@@ -33,7 +33,10 @@
     "EMAIL_DELIVERY": "resend",
     "EMAIL_FROM": "Dexera <auth@send.usedexera.com>",
     // Hyperliquid's public market data API; it needs no key.
-    "MARKET_DATA": "hyperliquid"
+    "MARKET_DATA": "hyperliquid",
+    // What the ingester stores: "lean" fits D1's free plan, "full" needs Workers Paid
+    // (market::history::HistoryMode, ADR 0011).
+    "MARKET_HISTORY": "lean"
   }
   // Secrets: AUTH_SECRET and RESEND_API_KEY, synced by the deploy workflow.
   // The deploy workflow resolves the D1 database_id by name; local dev uses a local database.
