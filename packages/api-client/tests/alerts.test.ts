@@ -19,6 +19,7 @@ import {
   isAlertNotification,
   isAlertRequest,
   isAlertSelection,
+  isDelistingNotification,
   isMentionNotification,
   isNotification,
   isNotificationKinds,
@@ -167,7 +168,15 @@ test("notifications are a union told apart by kind", () => {
   assert.ok(isNotification({ ...mention, excerpt: "…".repeat(140) }));
   assert.ok(!isNotification({ ...mention, message: 0 }));
   assert.ok(!isNotification({ ...mention, author: { name: "" } }));
-  const list = { notifications: [mention, notification], unread: { alert: 1, mention: 1 } };
+  // A trigger always carries its value; a delisting never does.
+  const { value: _value, ...withoutValue } = notification;
+  assert.ok(!isNotification(withoutValue));
+  const delisting = { ...withoutValue, kind: "delisting" };
+  assert.ok(isNotification(delisting) && isDelistingNotification(delisting));
+  const list = {
+    notifications: [mention, notification, delisting],
+    unread: { alert: 1, mention: 1, delisting: 1 },
+  };
   assert.ok(isNotificationList(list));
   assert.ok(!isNotificationList({ ...list, unread: 2 }));
   assert.ok(!isNotificationList({ ...list, unread: { alert: 1 } }));
@@ -176,11 +185,14 @@ test("notifications are a union told apart by kind", () => {
 test("notifications are listed, marked and cleared one by one or all at once", async () => {
   const seen: Request[] = [];
   const page = await getNotifications(
-    respond(200, { notifications: [mention, notification], unread: { alert: 1, mention: 1 } }),
+    respond(200, {
+      notifications: [mention, notification],
+      unread: { alert: 1, mention: 1, delisting: 0 },
+    }),
     TOKEN,
   );
   assert.ok(page.ok);
-  assert.deepEqual(page.data.unread, { alert: 1, mention: 1 });
+  assert.deepEqual(page.data.unread, { alert: 1, mention: 1, delisting: 0 });
   const [first] = page.data.notifications;
   // The kind narrows the union to its fields.
   assert.equal(first?.kind === "mention" ? first.room_name : first?.instrument, "Lobby");

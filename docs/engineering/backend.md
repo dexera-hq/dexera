@@ -74,13 +74,14 @@ The API trusts `x-dexera-client` (the visitor IP) because only the web Worker ca
 | Name                 | Kind   | Notes                                                                |
 | -------------------- | ------ | -------------------------------------------------------------------- |
 | `DB`                 | D1     | Database `dexera`; migrations in `apps/api/migrations`               |
+| `MARKET_DB`          | D1     | `dexera-market`, stored market data; `apps/api/market-migrations`    |
 | `PICTURES`           | R2     | Bucket `dexera-pictures`; without it picture routes answer 503       |
 | `AUTH_SECRET`        | Secret | At least 32 bytes; keys code, client, login and room digests         |
 | `EMAIL_DELIVERY`     | Var    | `resend` in production; `log` only with `DEXERA_ENVIRONMENT=local`   |
 | `RESEND_API_KEY`     | Secret | Required for `resend`                                                |
 | `EMAIL_FROM`         | Var    | `Dexera <auth@send.usedexera.com>`                                   |
 | `DEXERA_ENVIRONMENT` | Var    | `production` or `local`                                              |
-| `MARKET_DATA`        | Var    | `mock` (local only) or unset; unset makes market routes answer 503   |
+| `MARKET_DATA`        | Var    | `hyperliquid`, `mock` (local only) or unset; unset answers 503       |
 | `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset answers 503 |
 | `ASSISTANT`          | Var    | `mock` (local only, needs `MARKET_DATA`) or unset                    |
 | `CHAT_SIMULATION`    | Var    | `mock` (local only) or unset; simulated people chat in public rooms  |
@@ -102,6 +103,30 @@ so development and smoke tests can sign in without email.
 
 Portfolio records, market data and the assistant depend on provider ports so a vendor can be added as an adapter
 without touching routes or the frontend ([ADR 0006](../decisions/0006-mock-providers.md)).
+
+`market::hyperliquid` is the real market data adapter, used in production and by default
+locally ([ADR 0011](../decisions/0011-hyperliquid-market-data.md)). It reaches Hyperliquid's free
+public API through a `Transport` port. In the Worker this is `fetch` with an 8 second timeout and an
+outbound WebSocket owned by a task of the request that opened it. Tests use recorded replies.
+It lists live perpetuals and USDC spot markets with at least $100,000 of daily volume. It caches
+the catalog for a minute, mid prices for a second and day ranges for five minutes per isolate,
+and validates every reply. Live updates are sent once a second from the socket's `candle` and
+`activeAssetCtx` messages. A failed, refused or 60 second silent socket ends the stream with an
+error event. `MarketData::tickers` lets the alert stream read many markets with one catalog and
+mid price read. Errors are logged as `hyperliquid_*` events. Run the dev stack offline with
+`DEXERA_MARKET_DATA=mock pnpm dev`.
+
+`market::history` stores the catalog and candle history behind the `MarketStore` port, in the
+`MARKET_DB` database (D1 adapter in `worker_entry`, memory adapter for tests). The ingester
+(`HyperliquidMarket::sync`) runs on the per-minute cron: it stores the catalog every five
+minutes and copies closed candles, within 150 weight a run. Reads combine stored candles with
+Hyperliquid's, and stored candles stand in when Hyperliquid fails. The daily cron deletes
+delisted markets' short-interval candles after 90 days; listed markets' expire as they are
+copied. Without the binding the adapter reads Hyperliquid alone (`market_store_unconfigured`).
+Local dev runs no cron; trigger one ingester run with
+`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"`. The
+listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliquid-market-data.md).
+
 `src/mock` holds the local adapters. They are deterministic functions of a seed and the time:
 
 - `mock::market`: fourteen spot and perpetual instruments on a venue named `Simulated`. Log price is ten octaves of value noise
@@ -140,7 +165,7 @@ Portfolio streams send an immediate full snapshot and one per five-second slot, 
 mechanism. An initial provider failure is 503; a later failure emits a terminal error. Session
 revocation/expiry closes the stream, and reconnect is 401. No owner parameter is accepted.
 
-Every market response names its `source` (`simulated` for the mock). Streams are bounded: a
+Every market response names its `source` (`hyperliquid`, or `simulated` for the mock). Streams are bounded: a
 market stream ends after 600 updates and a reply after 4,000 events, and clients reconnect.
 Assistant requests carry at most 20 messages of 2,000 characters; the 256 KiB body limit holds
 the largest valid request at the worst JSON encoding. Citation links are passed on only when
@@ -165,7 +190,7 @@ are display values rounded to the instrument's tick, not accounting amounts.
   and from open streams; a person whose picture cannot be fetched shows initials.
 
 To add a provider: implement the trait in a new adapter module, accept a new value for its
-setting in `config::Provider`, select it in `worker_entry::state_from`, and add contract tests.
+setting in `config::MarketProvider` (market data) or `config::Provider`, select it in `worker_entry::state_from`, and add contract tests.
 `config::Providers` configures each domain on its own and refuses an assistant without market
 data.
 
@@ -257,13 +282,19 @@ lists, marks and deletes them (D1 in the Worker, memory in tests; without it the
 503 in its words) and the routes. Two domains write into its one `notifications` table
 (migration `0004`), each in the transaction of the change that causes it: an alert's trigger
 (`AlertStore::update_alert`) and a chat message's mentions (`ChatStore::insert_message_within`
-and the simulation's `play`). Both kinds share one increasing sequence of ids, so the alert
+and the simulation's `play`), plus the delisting notices the ingester's cron stores for running
+alerts on a market that was delisted (`AlertStore::notify_delisted`). A delisting is its own
+kind, `delisting`: it copies the alert's definition like an `alert` notification but has no
+`value`, so the contract states each shape exactly (`AlertNotification` always carries the
+triggering value, `DelistingNotification` never does) and the rows need no column beyond
+migration `0004`'s. Inside the API both are `Notice::Alert`, told apart by `AlertCause`.
+Every kind shares one increasing sequence of ids, so the alert
 stream, which reads new notifications with the alerts in its one batch, sends every kind to every
 open tab; it resumes after `after`, a notification id, or from the start without one. Stored
 kinds are `notifications::store::NotificationKind`, bound into its SQL rather than written
 there; reads select only the kinds this version knows, so a row of a newer kind is passed over
 rather than stalling a stream's cursor or filling a page. On the wire `Notification` is a union told apart by `kind` (`AlertNotification`,
-`MentionNotification`; an OpenAPI discriminator, compiled into the validators), and the list
+`MentionNotification`, `DelistingNotification`; an OpenAPI discriminator, compiled into the validators), and the list
 counts unread notifications of each kind over all of the owner's. Which kinds a person sees is
 the client's choice, so marking all read (`PATCH /v1/notifications`, a `NotificationKindsUpdate`)
 and clearing the read ones (`POST /v1/notifications/clear`, a `NotificationKinds`) name the
@@ -302,7 +333,8 @@ the web app does not offer uploads yet.
 
 ## Schema changes
 
-Add a numbered SQL file to `apps/api/migrations`; never edit an applied one. The runner applies
+Add a numbered SQL file to `apps/api/migrations` (or `apps/api/market-migrations` for the
+`MARKET_DB` market database); never edit an applied one. The runner applies
 migrations to the local D1 on each start, and deployment applies them remotely before the new
 Worker goes live, so a migration must work with the previous Worker version still running.
 

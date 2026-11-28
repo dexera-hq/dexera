@@ -21,6 +21,7 @@ export const CONTROLS_COOKIE = "dexera_controls";
 export const NOTIFICATION_KINDS = [
   "alert",
   "mention",
+  "delisting",
 ] as const satisfies readonly NotificationKind[];
 
 /** Alert chime loudness in percent. */
@@ -58,7 +59,7 @@ export type Controls = {
 export const DEFAULT_CONTROLS: Controls = {
   focus: null,
   notifications: true,
-  kinds: { alert: true, mention: true },
+  kinds: { alert: true, mention: true, delisting: true },
   streaming: false,
   volume: VOLUME.default,
   deafened: false,

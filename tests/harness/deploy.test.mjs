@@ -27,7 +27,9 @@ test("committed Worker configs parse and keep the API private", () => {
     /@send\.usedexera\.com>$/,
     "The Resend domain is send.usedexera.com",
   );
-  assert.equal(apiDatabase(api).database_id, undefined, "Account ids are resolved at deploy");
+  for (const database of api.d1_databases) {
+    assert.equal(database.database_id, undefined, "Account ids are resolved at deploy");
+  }
   assert.deepEqual(
     web.services.find((service) => service.binding === "API"),
     { binding: "API", service: api.name },
@@ -44,6 +46,14 @@ test("the API config sets only variables the API reads, and binds its storage", 
     assert.equal(api.vars[name], undefined, `${name} is a secret, not a variable`);
   }
   assert.equal(apiDatabase(api).binding, API_SETTINGS.database_binding);
+  const market = apiDatabase(api, API_SETTINGS.market_database_binding);
+  assert.equal(market.database_name, "dexera-market");
+  assert.notEqual(market.migrations_dir, apiDatabase(api).migrations_dir);
+  assert.deepEqual(
+    api.d1_databases.map((database) => database.binding).sort(),
+    [API_SETTINGS.database_binding, API_SETTINGS.market_database_binding].sort(),
+  );
+  assert(api.triggers.crons.includes("* * * * *"), "The market ingester runs every minute");
   assert.equal(apiPictures(api).binding, API_SETTINGS.pictures_binding);
   assert.equal(apiPictures(api).bucket_name, "dexera-pictures");
 });
@@ -63,16 +73,21 @@ test("worker-build follows the locked worker crate", () => {
   assert.throws(() => workerBuildVersion(""), /does not lock/);
 });
 
-test("the deploy config injects only the resolved D1 id", () => {
+test("the deploy config injects only the resolved D1 ids", () => {
   const config = readJsonc(
-    '{\n  // comment\n  "$schema": "x",\n  "name": "api",\n  "d1_databases": [{ "binding": "DB", "database_name": "dexera" }]\n}',
+    '{\n  // comment\n  "$schema": "x",\n  "name": "api",\n  "d1_databases": [{ "binding": "DB", "database_name": "dexera" }, { "binding": "MARKET_DB", "database_name": "dexera-market" }]\n}',
   );
-  assert.deepEqual(apiDeployConfig(config, id), {
+  const other = "1f4a6a2c-6d7b-4f63-9a51-0c8f2b8d2e11";
+  assert.deepEqual(apiDeployConfig(config, { DB: id, MARKET_DB: other }), {
     name: "api",
-    d1_databases: [{ binding: "DB", database_name: "dexera", database_id: id }],
+    d1_databases: [
+      { binding: "DB", database_name: "dexera", database_id: id },
+      { binding: "MARKET_DB", database_name: "dexera-market", database_id: other },
+    ],
   });
-  assert.throws(() => apiDeployConfig(config, "not-an-id"), /Invalid D1/);
-  assert.throws(() => apiDeployConfig({ d1_databases: [] }, id), /must bind/);
+  assert.throws(() => apiDeployConfig(config, { DB: "not-an-id", MARKET_DB: other }), /Invalid D1/);
+  assert.throws(() => apiDeployConfig(config, { DB: id }), /Invalid D1 database id for MARKET_DB/);
+  assert.throws(() => apiDeployConfig({ d1_databases: [] }, { DB: id }), /must bind/);
 });
 
 test("deployment refuses missing or malformed secrets before changing anything", () => {

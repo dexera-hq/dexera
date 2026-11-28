@@ -15,6 +15,9 @@
 //! notification after its cursor, of every kind (chat mentions too), so every open tab hears
 //! of it. Nothing evaluates while no stream is open; a durable runtime is an open decision.
 //!
+//! When the ingester delists a market, every running alert on it leaves a `delisted`
+//! notification (`notify_delisted`); it keeps running and waits for the market to return.
+//!
 //! Alerts only notify. They never grant execution authority.
 
 pub mod store;
@@ -40,7 +43,7 @@ use crate::{
     AppState, auth,
     clock::{Clock, Timer, Timestamp, days},
     error::{ApiError, ErrorBody, ErrorResponse},
-    market::{InstrumentId, MarketData, Ticker},
+    market::{InstrumentId, MarketData, Ticker, history::Delisting},
     notifications::Notification,
     schema::{self, named_schema, wire_enum},
     sse,
@@ -638,6 +641,27 @@ pub async fn restart_alert(
     Ok(Json(Alert::new(owned_alert(alerts, owner, id).await?, now)))
 }
 
+/// Tells the owners of running alerts on each delisted market that it was delisted: one
+/// notification per alert and delisting, however often it is called, which the alert stream
+/// then sends like any other. Run by the ingester's cron, outside any request. The alerts stay
+/// running and trigger again if the market is listed again.
+pub async fn notify_delisted(
+    store: &dyn AlertStore,
+    delisted: &[Delisting],
+    now: Timestamp,
+) -> Result<u32, StoreError> {
+    let mut stored = 0;
+    for delisting in delisted {
+        stored += store
+            .notify_delisted(&delisting.instrument, delisting.at, now)
+            .await?;
+    }
+    if stored > 0 {
+        tracing::info!(notifications = stored, "alert_markets_delisted");
+    }
+    Ok(stored)
+}
+
 /// Restarts the listed alerts of the person's that triggered or expired, each from its value's
 /// current side, as `POST /v1/alerts/{alert}/restart` does, in one write. Alerts whose
 /// expiration has passed, alerts already running and alerts on an instrument no longer listed
@@ -793,24 +817,18 @@ impl StreamServices {
     /// The ticker of each instrument an armed alert watches, read at once. An instrument whose
     /// read fails, or that is no longer listed, has none this second, so one market's outage
     /// holds back only its own alerts.
-    async fn tickers<'a>(&self, alerts: &'a [AlertRecord]) -> HashMap<&'a InstrumentId, Ticker> {
+    async fn tickers(&self, alerts: &[AlertRecord]) -> HashMap<InstrumentId, Ticker> {
         let Some(market) = &self.market else {
             return HashMap::new();
         };
-        let instruments: HashSet<&InstrumentId> = alerts
+        let instruments: Vec<InstrumentId> = alerts
             .iter()
             .filter(|alert| alert.status == AlertStatus::Active)
-            .map(|alert| &alert.definition.instrument)
+            .map(|alert| alert.definition.instrument.clone())
+            .collect::<HashSet<_>>()
+            .into_iter()
             .collect();
-        future::join_all(instruments.into_iter().map(|instrument| async move {
-            // The adapter logs its own failures.
-            let ticker = market.ticker(instrument).await.ok().flatten();
-            ticker.map(|ticker| (instrument, ticker))
-        }))
-        .await
-        .into_iter()
-        .flatten()
-        .collect()
+        market.tickers(&instruments).await
     }
 }
 

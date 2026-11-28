@@ -13,13 +13,16 @@ export const WRANGLER = resolve(ROOT, "node_modules/.bin/wrangler");
 
 /**
  * The API's configuration as it exports it: setting names (`variables`, `secrets`), the D1
- * `database_binding`, the R2 `pictures_binding`, the `local` development settings and the
+ * `database_binding` and `market_database_binding`, the R2 `pictures_binding`, the `local` development settings and the
  * secrets' validation rules.
  */
 export const API_SETTINGS = JSON.parse(
   readFileSync(resolve(ROOT, "contracts/settings.json"), "utf8"),
 );
 export const DATABASE_BINDING = API_SETTINGS.database_binding;
+export const MARKET_DATABASE_BINDING = API_SETTINGS.market_database_binding;
+/** Every D1 binding the API declares, each with its own migrations. */
+export const DATABASE_BINDINGS = [DATABASE_BINDING, MARKET_DATABASE_BINDING];
 export const PICTURES_BINDING = API_SETTINGS.pictures_binding;
 
 /** Parses the repository's wrangler.jsonc files, which use whole-line `//` comments only. */
@@ -36,11 +39,11 @@ export function workerConfig(directory) {
   return readJsonc(readFileSync(resolve(directory, "wrangler.jsonc"), "utf8"));
 }
 
-/** The API's D1 database entry. */
-export function apiDatabase(config) {
-  const database = config.d1_databases?.find((entry) => entry.binding === DATABASE_BINDING);
+/** The API's D1 database entry for `binding`: the account database unless named. */
+export function apiDatabase(config, binding = DATABASE_BINDING) {
+  const database = config.d1_databases?.find((entry) => entry.binding === binding);
   if (!database?.database_name) {
-    throw new Error(`apps/api/wrangler.jsonc must bind a D1 database as ${DATABASE_BINDING}.`);
+    throw new Error(`apps/api/wrangler.jsonc must bind a D1 database as ${binding}.`);
   }
   return database;
 }

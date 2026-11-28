@@ -10,7 +10,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 | Historical data and artifacts  | Licenses, history depth, freshness, volume and replay access patterns                                                 |
 | Chart drawings across devices  | An API store for drawings and chart settings per account, and its size limits (ADR 0010)                              |
 | User-written chart indicators  | Where code from strategies or the marketplace computes (a worker sandbox), its limits and what it may read (ADR 0010) |
-| Market data provider           | Coverage, licence, history depth, latency and cost for the `MarketData` port                                          |
+| More market data venues        | Coverage beyond Hyperliquid, deeper history and a fan-out if shared IPs hit its limits (ADR 0011)                     |
 | DEXs and wallets               | Spot/perp/order coverage, test environment, signing, revocation and reconciliation                                    |
 | Risk controls                  | Atomic amount/loss limits, concurrent exposure, stop behavior and failure semantics                                   |
 | Strategy runtime               | Language, sandbox escape/resource tests, network isolation and reproducibility                                        |
@@ -26,7 +26,7 @@ and Lightweight Charts as the interim chart renderer ([ADR 0007](0007-interim-ch
 were decided on 2026-10-09. Usernames with password sign in
 ([ADR 0008](0008-usernames-and-passwords.md)) and R2 for profile pictures
 ([ADR 0009](0009-r2-profile-pictures.md)) were decided on 2026-10-10, and Dexera's own canvas chart
-([ADR 0010](0010-own-chart.md)), replacing Lightweight Charts, on 2026-10-11. Queues, KV, Python and
-Hyperliquid remain candidates. No job
+([ADR 0010](0010-own-chart.md)), replacing Lightweight Charts, on 2026-10-11. Hyperliquid became the market data provider on 2026-11-28
+([ADR 0011](0011-hyperliquid-market-data.md)). Queues, KV and Python remain candidates. No job
 queue, vendor SDK or infrastructure resource is created speculatively. Add a numbered ADR when
 a concrete workflow resolves a row.

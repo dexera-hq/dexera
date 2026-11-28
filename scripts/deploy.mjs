@@ -1,5 +1,5 @@
 // Production deployment to Cloudflare. Run by .github/workflows/deploy.yml after CI passes on main.
-// Order: D1 database, R2 bucket, migrations, API secrets, API Worker, web Worker, then a live
+// Order: D1 databases, R2 bucket, migrations, API secrets, API Worker, web Worker, then a live
 // health check.
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import {
   API_SETTINGS,
   apiDatabase,
   apiPictures,
-  DATABASE_BINDING,
+  DATABASE_BINDINGS,
   ROOT,
   siteUrl,
   WEB_DIRECTORY,
@@ -24,16 +24,22 @@ import {
 export const API_SECRETS = API_SETTINGS.secrets;
 const CLOUDFLARE_CREDENTIALS = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"];
 
-/** The API config with the resolved D1 id. Kept out of git: ids are account specific. */
-export function apiDeployConfig(config, databaseId) {
-  if (!/^[0-9a-f-]{36}$/.test(databaseId)) throw new Error("Invalid D1 database id.");
+/**
+ * The API config with each D1 database's resolved id, given by binding. Kept out of git: ids
+ * are account specific. Every declared database needs one.
+ */
+export function apiDeployConfig(config, databaseIds) {
   const { $schema: _schema, ...rest } = config;
-  const target = apiDatabase(config);
+  for (const binding of Object.keys(databaseIds)) apiDatabase(config, binding);
   return {
     ...rest,
-    d1_databases: rest.d1_databases.map((database) =>
-      database === target ? { ...database, database_id: databaseId } : database,
-    ),
+    d1_databases: (rest.d1_databases ?? []).map((database) => {
+      const id = databaseIds[database.binding];
+      if (!/^[0-9a-f-]{36}$/.test(id ?? "")) {
+        throw new Error(`Invalid D1 database id for ${database.binding}.`);
+      }
+      return { ...database, database_id: id };
+    }),
   };
 }
 
@@ -122,7 +128,15 @@ async function main() {
   }
 
   const api = workerConfig(API_DIRECTORY);
-  const config = apiDeployConfig(api, resolveDatabase(apiDatabase(api).database_name));
+  const config = apiDeployConfig(
+    api,
+    Object.fromEntries(
+      DATABASE_BINDINGS.map((binding) => [
+        binding,
+        resolveDatabase(apiDatabase(api, binding).database_name),
+      ]),
+    ),
+  );
   ensureBucket(apiPictures(api).bucket_name);
   const deployConfig = resolve(API_DIRECTORY, ".wrangler-deploy.json");
   writeFileSync(deployConfig, `${JSON.stringify(config, null, 2)}\n`);
@@ -130,7 +144,9 @@ async function main() {
   try {
     const wrangler = (...args) =>
       run(WRANGLER, [...args, "--config", deployConfig], { cwd: API_DIRECTORY });
-    wrangler("d1", "migrations", "apply", DATABASE_BINDING, "--remote");
+    for (const binding of DATABASE_BINDINGS) {
+      wrangler("d1", "migrations", "apply", binding, "--remote");
+    }
     const secretFile = join(secrets, "api.json");
     writeFileSync(
       secretFile,

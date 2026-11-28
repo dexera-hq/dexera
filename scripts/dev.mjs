@@ -5,7 +5,7 @@ import { styleText } from "node:util";
 import {
   API_DIRECTORY,
   API_SETTINGS,
-  DATABASE_BINDING,
+  DATABASE_BINDINGS,
   ROOT as root,
   WRANGLER as wrangler,
 } from "./cloudflare.mjs";
@@ -49,14 +49,20 @@ const apiConfig = resolve(API_DIRECTORY, "wrangler.jsonc");
 // Development keeps its local D1 between runs; each production smoke run starts empty.
 const d1State = production ? resolve(directory, "d1") : resolve(API_DIRECTORY, ".wrangler/state");
 // The API's local settings (`LOCAL_SETTINGS` in apps/api/src/config.rs): codes are written to
-// api.log instead of being emailed, market data and the assistant come from the mock
-// providers, and simulated people chat in simulated public rooms. A developer can override them, for example to send through Resend, in the
-// ignored apps/api/.dev.vars.
+// api.log instead of being emailed, market data comes from Hyperliquid's public API, the
+// assistant and the portfolio from the mock providers, and simulated people chat in simulated
+// public rooms. DEXERA_MARKET_DATA=mock uses the deterministic offline market mock instead, as
+// the browser tests do. A developer can override any setting, for example to send through
+// Resend, in the ignored apps/api/.dev.vars.
+const apiSettings = {
+  ...API_SETTINGS.local,
+  ...(process.env.DEXERA_MARKET_DATA ? { MARKET_DATA: process.env.DEXERA_MARKET_DATA } : {}),
+};
 const apiVariables = resolve(directory, "api.env");
 writeFileSync(
   apiVariables,
   [
-    ...Object.entries(API_SETTINGS.local).map(([name, value]) => `${name}=${value}`),
+    ...Object.entries(apiSettings).map(([name, value]) => `${name}=${value}`),
     `AUTH_SECRET=${randomBytes(API_SETTINGS.auth_secret_min_bytes).toString("hex")}`,
     "",
   ].join("\n"),
@@ -98,22 +104,24 @@ try {
       "",
     ].join("\n"),
   );
-  await runStep(
-    "migrations",
-    wrangler,
-    [
-      "d1",
-      "migrations",
-      "apply",
-      DATABASE_BINDING,
-      "--local",
-      "--config",
-      apiConfig,
-      "--persist-to",
-      d1State,
-    ],
-    { root, directory, env, signal: abort.signal },
-  );
+  for (const binding of DATABASE_BINDINGS) {
+    await runStep(
+      binding === DATABASE_BINDINGS[0] ? "migrations" : `migrations-${binding.toLowerCase()}`,
+      wrangler,
+      [
+        "d1",
+        "migrations",
+        "apply",
+        binding,
+        "--local",
+        "--config",
+        apiConfig,
+        "--persist-to",
+        d1State,
+      ],
+      { root, directory, env, signal: abort.signal },
+    );
+  }
   services.push(
     startService(
       "api",

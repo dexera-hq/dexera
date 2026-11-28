@@ -1,0 +1,856 @@
+use std::sync::Mutex;
+
+use futures_util::future::BoxFuture;
+
+use super::*;
+use crate::market::{
+    InstrumentKind,
+    history::{self, Delisting, MemoryMarketStore, StoredInstrument},
+};
+use catalog::{KEEP_SPOT_VOLUME, LOW_VOLUME_GRACE, MIN_SPOT_VOLUME, price_decimals, reconcile};
+
+/// 2026-11-28T12:00:30Z.
+const NOW: i64 = 1_795_867_230_000;
+const MINUTE: i64 = 60_000;
+
+/// A clock that a finished sleep advances, so streams run instantly. A sleep abandoned for a
+/// message takes no time.
+struct Steps(Arc<Mutex<i64>>);
+
+impl Clock for Steps {
+    fn now(&self) -> Timestamp {
+        Timestamp::from_unix_ms(*self.0.lock().unwrap())
+    }
+}
+
+impl Timer for Steps {
+    fn sleep(&self, duration: Duration) -> BoxFuture<'static, ()> {
+        let now = self.0.clone();
+        Box::pin(async move {
+            *now.lock().unwrap() += i64::try_from(duration.as_millis()).unwrap();
+        })
+    }
+}
+
+/// Answers info requests with the replies below and plays `messages` on the WebSocket.
+#[derive(Default)]
+struct Fake {
+    requests: Mutex<Vec<Value>>,
+    subscriptions: Mutex<Vec<Value>>,
+    messages: Mutex<Vec<Result<String, ProviderError>>>,
+    /// Replaces the reply to requests of this type.
+    reply: Mutex<HashMap<&'static str, Value>>,
+}
+
+impl Fake {
+    fn count(&self, kind: &str) -> usize {
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|request| request["type"] == kind)
+            .count()
+    }
+}
+
+fn perpetuals() -> Value {
+    let context = |mark: &str, previous: &str, volume: &str| {
+        json!({
+            "funding": "0.0000125", "openInterest": "35744.9", "prevDayPx": previous,
+            "dayNtlVlm": "3340362367.61", "premium": "-0.0004", "oraclePx": mark,
+            "markPx": mark, "midPx": mark, "impactPxs": [mark, mark], "dayBaseVlm": volume
+        })
+    };
+    json!([
+        {
+            "universe": [
+                { "szDecimals": 5, "name": "BTC", "maxLeverage": 40 },
+                { "szDecimals": 1, "name": "MATIC", "maxLeverage": 20, "isDelisted": true },
+                { "szDecimals": 0, "name": "kPEPE", "maxLeverage": 10 },
+                { "szDecimals": 2, "name": "NEWCOIN", "maxLeverage": 3 }
+            ],
+            "marginTables": []
+        },
+        [
+            context("59816.0", "60488.0", "54901.96704"),
+            context("0.37621", "0.4", "10"),
+            context("0.004291", "0.0041", "900000000"),
+            // Listed today: no previous day price, no mid and no base volume.
+            {
+                "prevDayPx": "0.0", "dayNtlVlm": "1000.0", "markPx": "2.0",
+                "midPx": null, "funding": "0", "openInterest": "1", "oraclePx": "2.0"
+            }
+        ]
+    ])
+}
+
+fn spot() -> Value {
+    let context = |coin: &str, mark: &str, notional: &str| {
+        json!({
+            "prevDayPx": "60.336", "dayNtlVlm": notional, "markPx": mark, "midPx": mark,
+            "circulatingSupply": "1", "coin": coin, "totalSupply": "1", "dayBaseVlm": "944870.57"
+        })
+    };
+    let token = |index: u32, name: &str, decimals: u8, full: Option<&str>| {
+        json!({ "name": name, "szDecimals": decimals, "weiDecimals": 8, "index": index,
+                "tokenId": "0x00", "isCanonical": false, "fullName": full })
+    };
+    json!([
+        {
+            "universe": [
+                { "tokens": [1, 0], "name": "PURR/USDC", "index": 0, "isCanonical": true },
+                { "tokens": [2, 0], "name": "@107", "index": 107, "isCanonical": false },
+                { "tokens": [2, 3], "name": "@207", "index": 207, "isCanonical": false },
+                { "tokens": [4, 0], "name": "@142", "index": 142, "isCanonical": false }
+            ],
+            "tokens": [
+                token(0, "USDC", 8, None),
+                token(1, "PURR", 0, None),
+                token(2, "HYPE", 2, Some("Hyperliquid")),
+                token(3, "USDT0", 2, Some("USDT0")),
+                token(4, "UBTC", 5, Some("Unit Bitcoin"))
+            ]
+        },
+        [
+            context("PURR/USDC", "0.077484", "50000.0"),
+            context("@107", "63.794", "60870208.13"),
+            context("@207", "64.33", "151688.02"),
+            context("@142", "59800.0", "32584159.08")
+        ]
+    ])
+}
+
+/// Candles every interval from `start` up to `end`, plus one before `start`, as Hyperliquid
+/// may send. Prices rise by 1 per candle from 100.
+fn candles(request: &Value) -> Value {
+    let request = &request["req"];
+    let label = request["interval"].as_str().unwrap().to_owned();
+    let width = Interval::parse(&label).unwrap().millis();
+    let (start, end) = (
+        request["startTime"].as_i64().unwrap(),
+        request["endTime"].as_i64().unwrap(),
+    );
+    let rows: Vec<Value> = (-1..)
+        .map(|index| start + index * width)
+        .take_while(|time| *time <= end)
+        .map(|time| {
+            let price = 100.0 + ((time - start) / width) as f64;
+            json!({
+                "t": time, "T": time + width - 1, "s": request["coin"], "i": request["interval"],
+                "o": price.to_string(), "c": (price + 0.5).to_string(),
+                "h": (price + 2.0).to_string(), "l": (price - 1.0).to_string(),
+                "v": "12.5", "n": 10
+            })
+        })
+        .collect();
+    json!(rows)
+}
+
+#[async_trait]
+impl Transport for Fake {
+    async fn info(&self, request: Value) -> Result<Value, ProviderError> {
+        self.requests.lock().unwrap().push(request.clone());
+        let kind = request["type"].as_str().unwrap_or_default();
+        if let Some(reply) = self.reply.lock().unwrap().get(kind) {
+            return Ok(reply.clone());
+        }
+        Ok(match kind {
+            "metaAndAssetCtxs" => perpetuals(),
+            "spotMetaAndAssetCtxs" => spot(),
+            "allMids" => json!({ "BTC": "59820.5", "@107": "63.9", "kPEPE": "0.0043" }),
+            "candleSnapshot" => candles(&request),
+            _ => return Err(ProviderError),
+        })
+    }
+
+    fn subscribe(
+        &self,
+        subscriptions: Vec<Value>,
+    ) -> BoxStream<'static, Result<String, ProviderError>> {
+        self.subscriptions.lock().unwrap().extend(subscriptions);
+        let messages = std::mem::take(&mut *self.messages.lock().unwrap());
+        stream::iter(messages).chain(stream::pending()).boxed()
+    }
+}
+
+fn market(fake: &Arc<Fake>) -> (HyperliquidMarket, Arc<Steps>) {
+    let steps = Arc::new(Steps(Arc::new(Mutex::new(NOW))));
+    (
+        HyperliquidMarket::new(fake.clone(), steps.clone(), steps.clone()),
+        steps,
+    )
+}
+
+fn id(value: &str) -> InstrumentId {
+    InstrumentId::parse(value).unwrap()
+}
+
+#[tokio::test]
+async fn the_catalog_lists_live_perpetuals_then_traded_usdc_spot_markets() {
+    let fake = Arc::new(Fake::default());
+    let (market, _) = market(&fake);
+    let instruments = market.instruments().await.unwrap();
+    let ids: Vec<&str> = instruments.iter().map(|item| item.id.as_str()).collect();
+    // No delisted perpetual, no thin or non-USDC spot market; spot by volume.
+    assert_eq!(
+        ids,
+        [
+            "BTC-PERP",
+            "KPEPE-PERP",
+            "NEWCOIN-PERP",
+            "HYPE-USDC",
+            "UBTC-USDC"
+        ]
+    );
+    let btc = &instruments[0];
+    assert_eq!(
+        (btc.name.as_str(), btc.base.as_str(), btc.quote.as_str()),
+        ("Bitcoin", "BTC", "USDC")
+    );
+    assert_eq!(btc.venue, "Hyperliquid");
+    assert_eq!(btc.kind, InstrumentKind::Perpetual);
+    assert_eq!(btc.price_decimals, 0);
+    let pepe = &instruments[1];
+    assert_eq!((pepe.base.as_str(), pepe.name.as_str()), ("kPEPE", "kPEPE"));
+    assert_eq!(pepe.price_decimals, 6);
+    let hype = &instruments[3];
+    assert_eq!(hype.kind, InstrumentKind::Spot);
+    assert_eq!(hype.name, "Hyperliquid");
+    assert_eq!(hype.price_decimals, 3);
+    assert_eq!(instruments[4].name, "Unit Bitcoin");
+    assert_eq!(market.source(), DataSource::Hyperliquid);
+}
+
+#[test]
+fn price_decimals_keep_five_significant_figures_within_the_tick() {
+    assert_eq!(price_decimals(59_816.0, 1), 0);
+    assert_eq!(price_decimals(63.794, 6), 3);
+    assert_eq!(price_decimals(0.077_484, 8), 6);
+    assert_eq!(price_decimals(0.000_012_34, 6), 6);
+    assert_eq!(price_decimals(0.000_000_012, 10), 8);
+}
+
+#[tokio::test]
+async fn the_catalog_is_read_once_a_minute() {
+    let fake = Arc::new(Fake::default());
+    let (market, steps) = market(&fake);
+    market.instruments().await.unwrap();
+    market.instrument(&id("BTC-PERP")).await.unwrap().unwrap();
+    assert_eq!(fake.count("metaAndAssetCtxs"), 1);
+    assert_eq!(fake.count("spotMetaAndAssetCtxs"), 1);
+    steps.sleep(CATALOG_TTL).await;
+    market.instruments().await.unwrap();
+    assert_eq!(fake.count("metaAndAssetCtxs"), 2);
+}
+
+#[tokio::test]
+async fn malformed_replies_are_provider_errors_and_are_not_cached() {
+    let fake = Arc::new(Fake::default());
+    let mut broken = perpetuals();
+    broken[1][0]["markPx"] = json!("NaN");
+    fake.reply
+        .lock()
+        .unwrap()
+        .insert("metaAndAssetCtxs", broken);
+    let (market, _) = market(&fake);
+    assert_eq!(market.instruments().await.unwrap_err(), ProviderError);
+    fake.reply
+        .lock()
+        .unwrap()
+        .insert("metaAndAssetCtxs", json!({ "error": "x" }));
+    assert!(market.instruments().await.is_err());
+    fake.reply.lock().unwrap().clear();
+    assert_eq!(market.instruments().await.unwrap().len(), 5);
+}
+
+#[tokio::test]
+async fn candles_page_back_through_the_requested_coin_and_interval() {
+    let fake = Arc::new(Fake::default());
+    let (market, _) = market(&fake);
+    let candles = market
+        .candles(&id("HYPE-USDC"), Interval::OneMinute, None, 5)
+        .await
+        .unwrap()
+        .unwrap();
+    let request = fake.requests.lock().unwrap().last().unwrap().clone();
+    assert_eq!(request["req"]["coin"], "@107");
+    assert_eq!(request["req"]["interval"], "1m");
+    let forming = NOW.div_euclid(MINUTE) * MINUTE;
+    assert_eq!(request["req"]["startTime"], forming - 4 * MINUTE);
+    // The extra candle before the start is dropped.
+    let times: Vec<i64> = candles
+        .iter()
+        .map(|candle| candle.time_ms.unix_ms())
+        .collect();
+    assert_eq!(
+        times,
+        (0..5)
+            .map(|index| forming - (4 - index) * MINUTE)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(candles[0].open, 100.0);
+    assert_eq!(candles[0].volume, 12.5);
+
+    let older = market
+        .candles(
+            &id("HYPE-USDC"),
+            Interval::OneMinute,
+            Some(Timestamp::from_unix_ms(times[0])),
+            3,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(older.last().unwrap().time_ms.unix_ms(), times[0] - MINUTE);
+    assert_eq!(older.len(), 3);
+    assert_eq!(
+        market
+            .candles(&id("ETH-PERP"), Interval::OneMinute, None, 5)
+            .await,
+        Ok(None)
+    );
+}
+
+#[tokio::test]
+async fn inconsistent_candles_are_refused() {
+    let fake = Arc::new(Fake::default());
+    fake.reply.lock().unwrap().insert(
+        "candleSnapshot",
+        json!([{ "t": NOW - MINUTE, "s": "BTC", "i": "1m", "o": "10", "c": "11",
+                 "h": "10.5", "l": "9", "v": "1" }]),
+    );
+    let (market, _) = market(&fake);
+    assert!(
+        market
+            .candles(&id("BTC-PERP"), Interval::OneMinute, None, 5)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn tickers_combine_mids_daily_statistics_and_the_hourly_range() {
+    let fake = Arc::new(Fake::default());
+    let (market, _) = market(&fake);
+    let ticker = market.ticker(&id("BTC-PERP")).await.unwrap().unwrap();
+    assert_eq!(ticker.time_ms.unix_ms(), NOW);
+    assert_eq!(ticker.last, 59_820.5);
+    assert_eq!(ticker.open_24h, 60_488.0);
+    assert_eq!(ticker.volume_24h, 54_901.967_04);
+    // The fake's hourly candles span 99 to 126; the last price is above them.
+    assert_eq!(ticker.low_24h, 99.0);
+    assert_eq!(ticker.high_24h, 59_820.5);
+
+    // A market listed today: mark price, no change, volume from notional.
+    let new = market.ticker(&id("NEWCOIN-PERP")).await.unwrap().unwrap();
+    assert_eq!((new.last, new.open_24h, new.volume_24h), (2.0, 2.0, 500.0));
+    assert_eq!(market.ticker(&id("ETH-PERP")).await, Ok(None));
+}
+
+#[tokio::test]
+async fn many_tickers_share_one_catalog_and_mid_price_read() {
+    let fake = Arc::new(Fake::default());
+    let (market, steps) = market(&fake);
+    let ids = [
+        id("BTC-PERP"),
+        id("HYPE-USDC"),
+        id("KPEPE-PERP"),
+        id("ETH-PERP"),
+    ];
+    let tickers = market.tickers(&ids).await;
+    assert_eq!(tickers.len(), 3);
+    assert_eq!(tickers[&id("HYPE-USDC")].last, 63.9);
+    assert_eq!(fake.count("metaAndAssetCtxs"), 1);
+    assert_eq!(fake.count("allMids"), 1);
+    assert_eq!(fake.count("candleSnapshot"), 3);
+    // A second later the mids are read again; the ranges are still fresh.
+    steps.sleep(MIDS_TTL).await;
+    market.tickers(&ids).await;
+    assert_eq!(fake.count("allMids"), 2);
+    assert_eq!(fake.count("candleSnapshot"), 3);
+}
+
+fn candle_message(
+    coin: &str,
+    time: i64,
+    close: &str,
+    volume: &str,
+) -> Result<String, ProviderError> {
+    Ok(json!({
+        "channel": "candle",
+        "data": { "t": time, "T": time + MINUTE - 1, "s": coin, "i": "1m",
+                  "o": "59000", "c": close, "h": "60500", "l": "58900", "v": volume, "n": 3 }
+    })
+    .to_string())
+}
+
+fn context_message(coin: &str, mid: &str) -> Result<String, ProviderError> {
+    Ok(json!({
+        "channel": "activeAssetCtx",
+        "data": { "coin": coin, "ctx": {
+            "prevDayPx": "60000.0", "dayNtlVlm": "1", "markPx": mid, "midPx": mid,
+            "dayBaseVlm": "60000.5", "funding": "0", "openInterest": "1", "oraclePx": mid
+        } }
+    })
+    .to_string())
+}
+
+#[tokio::test]
+async fn updates_follow_the_socket_once_a_second() {
+    let fake = Arc::new(Fake::default());
+    let forming = NOW.div_euclid(MINUTE) * MINUTE;
+    *fake.messages.lock().unwrap() = vec![
+        Ok(r#"{"channel":"subscriptionResponse","data":{}}"#.to_owned()),
+        candle_message("BTC", forming, "59900", "4"),
+        candle_message("ETH", forming, "1", "1"),
+        context_message("BTC", "59950.0"),
+        candle_message("BTC", forming + MINUTE, "59960", "0.5"),
+    ];
+    let (market, _) = market(&fake);
+    let updates: Vec<MarketUpdate> = market
+        .updates(&id("BTC-PERP"), Interval::OneMinute)
+        .take(2)
+        .map(Result::unwrap)
+        .collect()
+        .await;
+    assert_eq!(
+        *fake.subscriptions.lock().unwrap(),
+        [
+            json!({ "type": "candle", "coin": "BTC", "interval": "1m" }),
+            json!({ "type": "activeAssetCtx", "coin": "BTC" })
+        ]
+    );
+    // The first update is the snapshot, sent at once.
+    let first = &updates[0];
+    assert_eq!(first.candle.time_ms.unix_ms(), forming);
+    assert_eq!(first.candle.close, 100.5);
+    assert_eq!(first.ticker.last, 59_820.5);
+    assert_eq!(first.closed, None);
+    // A second later: the socket's messages, with the minute that closed.
+    let second = &updates[1];
+    assert_eq!(second.ticker.time_ms.unix_ms(), NOW + 1_000);
+    let closed = second.closed.unwrap();
+    assert_eq!(
+        (closed.time_ms.unix_ms(), closed.close),
+        (forming, 59_900.0)
+    );
+    assert_eq!(second.candle.time_ms.unix_ms(), forming + MINUTE);
+    assert_eq!(second.ticker.last, 59_950.0);
+    assert_eq!(second.ticker.open_24h, 60_000.0);
+    assert_eq!(second.ticker.volume_24h, 60_000.5);
+    assert_eq!(second.ticker.high_24h, 60_500.0);
+}
+
+#[tokio::test]
+async fn a_socket_error_ends_the_updates_with_an_error() {
+    for failure in [
+        Err(ProviderError),
+        Ok(r#"{"channel":"error","data":"Invalid subscription"}"#.to_owned()),
+        candle_message("BTC", NOW, "1", "-1"),
+    ] {
+        let fake = Arc::new(Fake::default());
+        *fake.messages.lock().unwrap() = vec![failure];
+        let (market, _) = market(&fake);
+        let updates: Vec<_> = market
+            .updates(&id("BTC-PERP"), Interval::OneMinute)
+            .collect()
+            .await;
+        assert!(updates[0].is_ok());
+        assert_eq!(updates[1..], [Err(ProviderError)]);
+    }
+}
+
+#[tokio::test]
+async fn a_silent_socket_ends_the_updates() {
+    let fake = Arc::new(Fake::default());
+    let (market, steps) = market(&fake);
+    let updates: Vec<_> = market
+        .updates(&id("BTC-PERP"), Interval::OneMinute)
+        .collect()
+        .await;
+    assert_eq!(updates.last(), Some(&Err(ProviderError)));
+    assert_eq!(updates.len() as u64, STREAM_SILENCE.as_secs() + 1);
+    assert_eq!(
+        steps.now().unix_ms(),
+        NOW + STREAM_SILENCE.as_millis() as i64
+    );
+}
+
+#[tokio::test]
+async fn updates_for_an_unknown_market_or_an_outage_are_an_error() {
+    let fake = Arc::new(Fake::default());
+    let (market, _) = market(&fake);
+    let updates: Vec<_> = market
+        .updates(&id("ETH-PERP"), Interval::OneMinute)
+        .collect()
+        .await;
+    assert_eq!(updates, [Err(ProviderError)]);
+    assert!(fake.subscriptions.lock().unwrap().is_empty());
+}
+
+fn stored_market(fake: &Arc<Fake>) -> (HyperliquidMarket, Arc<Steps>, Arc<MemoryMarketStore>) {
+    let (market, steps) = market(fake);
+    let store = Arc::new(MemoryMarketStore::default());
+    (market.with_store(store.clone()), steps, store)
+}
+
+fn snapshot_from(perpetuals: Value, spot: Value) -> Snapshot {
+    Snapshot::parse(
+        serde_json::from_value(perpetuals).unwrap(),
+        serde_json::from_value(spot).unwrap(),
+    )
+    .unwrap()
+}
+
+fn snapshot_of(_: &Fake) -> Snapshot {
+    snapshot_from(perpetuals(), spot())
+}
+
+/// The spot snapshot with HYPE-USDC (`@107`) trading `volume` a day.
+fn hype_volume(volume: f64) -> Snapshot {
+    let mut spot = spot();
+    spot[1][1]["dayNtlVlm"] = json!(volume.to_string());
+    snapshot_from(perpetuals(), spot)
+}
+
+fn record<'a>(records: &'a [StoredInstrument], value: &str) -> &'a StoredInstrument {
+    records
+        .iter()
+        .find(|record| record.instrument.id.as_str() == value)
+        .unwrap()
+}
+
+#[test]
+fn spot_markets_join_at_one_volume_and_leave_after_a_week_below_a_lower_one() {
+    let start = Timestamp::from_unix_ms(NOW);
+    let records = reconcile(&[], &snapshot_of(&Fake::default()), start);
+    // Never listed: neither the thin PURR market nor the delisted perpetual is stored.
+    let ids: Vec<&str> = records.iter().map(|r| r.instrument.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "BTC-PERP",
+            "KPEPE-PERP",
+            "NEWCOIN-PERP",
+            "HYPE-USDC",
+            "UBTC-USDC"
+        ]
+    );
+    assert!(records.iter().all(|r| r.listed && r.listed_at == start));
+    assert_eq!(
+        records.iter().map(|r| r.position).collect::<Vec<_>>(),
+        [0, 1, 2, 3, 4]
+    );
+
+    // Between the two levels, a listed market stays without a countdown.
+    let between = (KEEP_SPOT_VOLUME + MIN_SPOT_VOLUME) / 2.0;
+    let records = reconcile(&records, &hype_volume(between), start);
+    let hype = record(&records, "HYPE-USDC");
+    assert!(hype.listed && hype.low_volume_since.is_none());
+
+    // Below the lower level the week starts, and ends with the market delisted.
+    let low = KEEP_SPOT_VOLUME / 2.0;
+    let records = reconcile(&records, &hype_volume(low), start);
+    assert_eq!(record(&records, "HYPE-USDC").low_volume_since, Some(start));
+    let almost = start + LOW_VOLUME_GRACE - Duration::from_secs(1);
+    let records = reconcile(&records, &hype_volume(low), almost);
+    assert!(record(&records, "HYPE-USDC").listed);
+    let after = start + LOW_VOLUME_GRACE;
+    let records = reconcile(&records, &hype_volume(low), after);
+    let hype = record(&records, "HYPE-USDC");
+    assert!(!hype.listed);
+    assert_eq!(hype.delisted_at, Some(after));
+
+    // Between the levels is not enough to return; the entry level is.
+    let records = reconcile(&records, &hype_volume(between), after);
+    assert!(!record(&records, "HYPE-USDC").listed);
+    let records = reconcile(&records, &hype_volume(MIN_SPOT_VOLUME), after);
+    let hype = record(&records, "HYPE-USDC");
+    assert!(hype.listed && hype.delisted_at.is_none());
+    assert_eq!(hype.listed_at, start);
+}
+
+#[test]
+fn delisted_and_vanished_markets_stay_stored_as_delisted() {
+    let start = Timestamp::from_unix_ms(NOW);
+    let records = reconcile(&[], &snapshot_of(&Fake::default()), start);
+    let mut perpetuals = perpetuals();
+    // Hyperliquid delists Bitcoin, and NEWCOIN disappears entirely.
+    perpetuals[0]["universe"][0]["isDelisted"] = json!(true);
+    perpetuals[0]["universe"].as_array_mut().unwrap().pop();
+    perpetuals[1].as_array_mut().unwrap().pop();
+    let snapshot = snapshot_from(perpetuals, spot());
+    let later = start + Duration::from_secs(60);
+    let records = reconcile(&records, &snapshot, later);
+    for id in ["BTC-PERP", "NEWCOIN-PERP"] {
+        let record = record(&records, id);
+        assert!(!record.listed, "{id}");
+        assert_eq!(record.delisted_at, Some(later));
+    }
+    // The listed markets are numbered again from the start.
+    assert_eq!(record(&records, "KPEPE-PERP").position, 0);
+    // A later run keeps the first delisting time.
+    let records = reconcile(&records, &snapshot, later + Duration::from_secs(60));
+    assert_eq!(record(&records, "BTC-PERP").delisted_at, Some(later));
+}
+
+#[tokio::test]
+async fn the_ingester_stores_the_catalog_and_closed_candles_within_its_budget() {
+    let fake = Arc::new(Fake::default());
+    let (market, steps, store) = stored_market(&fake);
+    let report = market.sync().await;
+    assert_eq!(report.instruments, 5);
+    assert!(report.weight <= SYNC_BUDGET);
+    // The catalog and one full copy of Hyperliquid's 1 minute window.
+    assert_eq!(report.copies, 1);
+    let btc = id("BTC-PERP");
+    let stored = store.stored(&btc, Interval::OneMinute);
+    let forming = NOW.div_euclid(MINUTE) * MINUTE;
+    assert_eq!(stored.len() as i64, LIVE_CANDLES);
+    assert_eq!(
+        stored.last().unwrap().time_ms.unix_ms(),
+        forming - MINUTE,
+        "the forming candle is not stored"
+    );
+
+    // The next minute copies more without reading the catalog again.
+    let catalog_reads = fake.count("metaAndAssetCtxs");
+    steps.sleep(Duration::from_secs(60)).await;
+    let report = market.sync().await;
+    assert_eq!(report.instruments, 0);
+    assert!(report.copies >= 1);
+    assert_eq!(fake.count("metaAndAssetCtxs"), catalog_reads);
+
+    // Once every pair is copied, nothing is due until its cadence passes.
+    for _ in 0..200 {
+        steps.sleep(Duration::from_secs(1)).await;
+        market.sync().await;
+    }
+    let report = market.sync().await;
+    assert_eq!(report.copies, 0);
+    steps.sleep(cadence(Interval::OneMinute)).await;
+    let report = market.sync().await;
+    assert!(report.copies >= 5, "{report:?}");
+    // An hour later the copy continues from where it ended: no gap, nothing repeated twice.
+    let stored = store.stored(&btc, Interval::OneMinute);
+    assert!(
+        stored
+            .windows(2)
+            .all(|pair| pair[1].time_ms.unix_ms() - pair[0].time_ms.unix_ms() == MINUTE)
+    );
+}
+
+#[tokio::test]
+async fn short_interval_candles_expire_after_ninety_days() {
+    let fake = Arc::new(Fake::default());
+    let (market, steps, store) = stored_market(&fake);
+    let btc = id("BTC-PERP");
+    let old = Candle {
+        time_ms: Timestamp::from_unix_ms(NOW) - history::SHORT_RETENTION - Duration::from_secs(60),
+        open: 1.0,
+        high: 1.0,
+        low: 1.0,
+        close: 1.0,
+        volume: 0.0,
+    };
+    for interval in [Interval::OneMinute, Interval::OneDay] {
+        store
+            .save_candles(&btc, interval, &[old], Timestamp::from_unix_ms(0), None)
+            .await
+            .unwrap();
+    }
+    for _ in 0..300 {
+        market.sync().await;
+        steps.sleep(Duration::from_secs(60)).await;
+    }
+    assert!(!store.stored(&btc, Interval::OneMinute).contains(&old));
+    assert!(store.stored(&btc, Interval::OneDay).contains(&old));
+}
+
+/// Stores `count` 1 minute candles of BTC-PERP ending `ago` candles before the forming one.
+async fn store_old_candles(store: &MemoryMarketStore, ago: i64, count: i64) -> Vec<Candle> {
+    let forming = NOW.div_euclid(MINUTE) * MINUTE;
+    let candles: Vec<Candle> = (0..count)
+        .map(|index| Candle {
+            time_ms: Timestamp::from_unix_ms(forming - (ago + count - index) * MINUTE),
+            open: 7.0,
+            high: 8.0,
+            low: 6.0,
+            close: 7.5,
+            volume: 1.0,
+        })
+        .collect();
+    store
+        .save_candles(
+            &id("BTC-PERP"),
+            Interval::OneMinute,
+            &candles,
+            Timestamp::from_unix_ms(NOW),
+            None,
+        )
+        .await
+        .unwrap();
+    candles
+}
+
+#[tokio::test]
+async fn history_older_than_hyperliquid_keeps_comes_from_storage() {
+    let fake = Arc::new(Fake::default());
+    let (market, _, store) = stored_market(&fake);
+    let stored = store_old_candles(&store, LIVE_CANDLES, 10).await;
+    let before =
+        Timestamp::from_unix_ms(NOW.div_euclid(MINUTE) * MINUTE - (LIVE_CANDLES - 3) * MINUTE);
+    let candles = market
+        .candles(&id("BTC-PERP"), Interval::OneMinute, Some(before), 13)
+        .await
+        .unwrap()
+        .unwrap();
+    // Ten stored candles, then three of Hyperliquid's, oldest first without gaps.
+    assert_eq!(candles[..10], stored[..]);
+    assert_eq!(candles[10].open, 100.0);
+    assert_eq!(candles.len(), 13);
+    let request = fake.requests.lock().unwrap().last().unwrap().clone();
+    let horizon = NOW.div_euclid(MINUTE) * MINUTE - LIVE_CANDLES * MINUTE;
+    assert_eq!(request["req"]["startTime"], horizon);
+
+    // Entirely past the horizon: no candle request at all.
+    let requests = fake.count("candleSnapshot");
+    let older = market
+        .candles(
+            &id("BTC-PERP"),
+            Interval::OneMinute,
+            Some(stored[5].time_ms),
+            3,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(older[..], stored[2..5]);
+    assert_eq!(fake.count("candleSnapshot"), requests);
+}
+
+#[tokio::test]
+async fn stored_candles_stand_in_when_hyperliquid_fails() {
+    let fake = Arc::new(Fake::default());
+    let (market, _, store) = stored_market(&fake);
+    let stored = store_old_candles(&store, 1, 5).await;
+    fake.reply
+        .lock()
+        .unwrap()
+        .insert("candleSnapshot", json!({ "error": "rate limited" }));
+    let candles = market
+        .candles(&id("BTC-PERP"), Interval::OneMinute, None, 10)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(candles, stored);
+    // Nothing stored for the interval: the failure stands.
+    assert!(
+        market
+            .candles(&id("BTC-PERP"), Interval::OneHour, None, 10)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn delisted_markets_keep_their_stored_history_without_tickers_or_updates() {
+    let fake = Arc::new(Fake::default());
+    let (market, steps, store) = stored_market(&fake);
+    market.sync().await;
+    let stored = store_old_candles(&store, 1, 5).await;
+    let mut perpetuals = perpetuals();
+    perpetuals[0]["universe"][0]["isDelisted"] = json!(true);
+    fake.reply
+        .lock()
+        .unwrap()
+        .insert("metaAndAssetCtxs", perpetuals);
+    // The next catalog read, five minutes on.
+    steps.sleep(Duration::from_secs(5 * 60)).await;
+    steps.sleep(CATALOG_TTL).await;
+    let minute = steps.now().unix_ms().div_euclid(MINUTE);
+    steps
+        .sleep(Duration::from_secs(
+            u64::try_from((5 - minute % 5) % 5 * 60).unwrap(),
+        ))
+        .await;
+    let report = market.sync().await;
+    assert!(report.instruments >= 1);
+    let btc = id("BTC-PERP");
+    // Reported for alerts' notices, with when it left.
+    assert_eq!(
+        report.delisted,
+        [Delisting {
+            instrument: btc.clone(),
+            at: steps.now(),
+        }]
+    );
+    // A day later it is no longer reported.
+    steps.sleep(DELISTED_NOTICE_WINDOW).await;
+    let minute = steps.now().unix_ms().div_euclid(MINUTE);
+    steps
+        .sleep(Duration::from_secs(
+            u64::try_from((5 - minute % 5) % 5 * 60).unwrap(),
+        ))
+        .await;
+    assert_eq!(market.sync().await.delisted, []);
+
+    let listed: Vec<InstrumentId> = market
+        .instruments()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|item| item.id)
+        .collect();
+    assert!(!listed.contains(&btc));
+    let delisted = market.delisted().await.unwrap();
+    assert_eq!(delisted.len(), 1);
+    assert_eq!(delisted[0].id, btc);
+    assert_eq!(market.instrument(&btc).await, Ok(None));
+    assert_eq!(market.ticker(&btc).await, Ok(None));
+
+    let requests = fake.count("candleSnapshot");
+    let candles = market
+        .candles(&btc, Interval::OneMinute, None, 3)
+        .await
+        .unwrap()
+        .unwrap();
+    // Minutes after it left: its last stored candles, not an empty window.
+    let last = store.stored(&btc, Interval::OneMinute);
+    assert_eq!(candles[..], last[last.len() - 3..]);
+    assert!(stored.iter().all(|candle| last.contains(candle)));
+    assert_eq!(fake.count("candleSnapshot"), requests);
+    let updates: Vec<_> = market.updates(&btc, Interval::OneMinute).collect().await;
+    assert_eq!(updates, [Err(ProviderError)]);
+}
+
+#[tokio::test]
+async fn delisted_markets_lose_their_short_candles_after_ninety_days() {
+    let store = MemoryMarketStore::default();
+    let btc = id("BTC-PERP");
+    let now = Timestamp::from_unix_ms(NOW);
+    let candle = |time: Timestamp| Candle {
+        time_ms: time,
+        open: 1.0,
+        high: 1.0,
+        low: 1.0,
+        close: 1.0,
+        volume: 0.0,
+    };
+    let old = now - history::SHORT_RETENTION - Duration::from_secs(60);
+    let mut record = reconcile(&[], &snapshot_of(&Fake::default()), now)
+        .into_iter()
+        .find(|record| record.instrument.id == btc)
+        .unwrap();
+    record.listed = false;
+    store.save_instruments(&[record]).await.unwrap();
+    for interval in [Interval::FiveMinutes, Interval::FourHours] {
+        store
+            .save_candles(&btc, interval, &[candle(old), candle(now)], now, None)
+            .await
+            .unwrap();
+    }
+    history::expire_delisted(&store, now).await.unwrap();
+    assert_eq!(store.stored(&btc, Interval::FiveMinutes), [candle(now)]);
+    assert_eq!(store.stored(&btc, Interval::FourHours).len(), 2);
+}

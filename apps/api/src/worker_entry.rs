@@ -1,5 +1,6 @@
-//! Cloudflare Worker adapters: D1 storage (auth, chat, alerts and notifications), R2 picture
-//! storage, Resend delivery, timers, provider selection and the fetch/scheduled events.
+//! Cloudflare Worker adapters: D1 storage (auth, chat, alerts and notifications, and stored
+//! market data in its own database), R2 picture storage, Resend delivery, Hyperliquid, timers,
+//! provider selection and the fetch/scheduled events.
 
 use std::{cell::OnceCell, future::Future, sync::Arc, time::Duration};
 
@@ -19,7 +20,7 @@ use worker::{
 use crate::{
     AppState, Services,
     alerts::{
-        AlertCondition, AlertFrequency, AlertMetric, AlertServices, AlertSide, AlertStatus,
+        self, AlertCondition, AlertFrequency, AlertMetric, AlertServices, AlertSide, AlertStatus,
         store::{AlertDefinition, AlertRecord, AlertStore, Restart},
     },
     auth::{
@@ -41,11 +42,15 @@ use crate::{
     },
     clock::{Clock, SystemClock, Timer, Timestamp},
     config::{
-        Config, ConfigError, DATABASE_BINDING, EmailDelivery, PICTURES_BINDING, Provider,
-        Providers, Setting,
+        Config, ConfigError, DATABASE_BINDING, EmailDelivery, MARKET_DATABASE_BINDING,
+        MarketProvider, PICTURES_BINDING, Provider, Providers, Setting,
     },
     mail::{Email, LogMailer, MailError, Mailer, resend_payload},
-    market::{InstrumentId, MarketData},
+    market::{
+        Candle, Instrument, InstrumentId, InstrumentKind, Interval, MarketData, ProviderError,
+        history::{self, MarketStore, StoredInstrument, SyncRecord},
+        hyperliquid::{self, HyperliquidMarket},
+    },
     mock::{
         assistant::MockAssistant,
         chat::{
@@ -56,7 +61,7 @@ use crate::{
     notifications::{
         self,
         store::{
-            AlertNotice, MentionNotice, Notice, NotificationKind, NotificationPage,
+            AlertCause, AlertNotice, MentionNotice, Notice, NotificationKind, NotificationPage,
             NotificationRecord, NotificationStore, Notifications, UnreadCounts,
         },
     },
@@ -71,6 +76,12 @@ use crate::{
 };
 
 const RESEND_URL: &str = "https://api.resend.com/emails";
+/// Hyperliquid's info endpoint answers in well under a second; a stuck read fails the request
+/// rather than holding it.
+const HYPERLIQUID_TIMEOUT: Duration = Duration::from_secs(8);
+/// Pings an idle Hyperliquid WebSocket well inside the 60 seconds after which the server
+/// closes a connection it has sent nothing on.
+const HYPERLIQUID_PING: Duration = Duration::from_secs(30);
 const RESEND_TIMEOUT: Duration = Duration::from_secs(8);
 /// Simulated people's pictures are small; a slow one is tried again later.
 const PICTURE_TIMEOUT: Duration = Duration::from_millis(1_500);
@@ -85,9 +96,32 @@ async fn fetch(
     Ok(app(&env).call(request).await?)
 }
 
+/// The ingester's schedule in `wrangler.jsonc`; the other schedule is the daily cleanup.
+const MARKET_SYNC_CRON: &str = "* * * * *";
+
 #[event(scheduled)]
-async fn scheduled(_event: ScheduledEvent, env: Env, _context: ScheduleContext) {
+async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     telemetry::init_worker();
+    if event.cron() == MARKET_SYNC_CRON {
+        if let Some(market) = stored_hyperliquid(&env) {
+            let report = market.sync().await;
+            if !report.delisted.is_empty()
+                && let Some(alerts) = alert_services(&env)
+                && alerts::notify_delisted(&*alerts.store, &report.delisted, SystemClock.now())
+                    .await
+                    .is_err()
+            {
+                tracing::error!("alert_delisting_notice_failed");
+            }
+        }
+        return;
+    }
+    if let Some(store) = market_store(&env) {
+        match history::expire_delisted(&*store, SystemClock.now()).await {
+            Ok(()) => tracing::info!("expired_market_candles_deleted"),
+            Err(_) => tracing::error!("market_candle_cleanup_failed"),
+        }
+    }
     match services(&env) {
         Ok(services) => {
             match auth::delete_stale(&services).await {
@@ -108,6 +142,47 @@ async fn scheduled(_event: ScheduledEvent, env: Env, _context: ScheduleContext) 
             }
         }
         Err(error) => tracing::error!(reason = %error, "api_unconfigured"),
+    }
+}
+
+/// Stored market data, in its own D1 database. Without the binding, market data is read from
+/// the provider alone.
+fn market_store(env: &Env) -> Option<Arc<dyn MarketStore>> {
+    match env.d1(MARKET_DATABASE_BINDING) {
+        Ok(database) => Some(Arc::new(D1Store(SendWrapper(database)))),
+        Err(_) => {
+            tracing::error!(
+                binding = MARKET_DATABASE_BINDING,
+                "market_store_unconfigured"
+            );
+            None
+        }
+    }
+}
+
+/// Hyperliquid over the stored market data, when it is the configured provider and the store is
+/// bound: what the ingester needs.
+fn stored_hyperliquid(env: &Env) -> Option<HyperliquidMarket> {
+    let providers = Providers::from_settings(|setting| setting_value(env, setting));
+    if !matches!(providers.market, Ok(Some(MarketProvider::Hyperliquid))) {
+        return None;
+    }
+    Some(hyperliquid_market(
+        env,
+        Arc::new(SystemClock),
+        Arc::new(WorkerTimer),
+    ))
+}
+
+fn hyperliquid_market(
+    env: &Env,
+    clock: Arc<dyn Clock>,
+    timer: Arc<dyn Timer>,
+) -> HyperliquidMarket {
+    let market = HyperliquidMarket::new(Arc::new(WorkerHyperliquid), clock, timer);
+    match market_store(env) {
+        Some(store) => market.with_store(store),
+        None => market,
     }
 }
 
@@ -218,7 +293,14 @@ fn state_from(env: &Env) -> AppState {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let timer: Arc<dyn Timer> = Arc::new(WorkerTimer);
     let market: Option<Arc<dyn MarketData>> = match providers.market {
-        Ok(Some(Provider::Mock)) => Some(Arc::new(MockMarket::new(clock.clone(), timer.clone()))),
+        Ok(Some(MarketProvider::Hyperliquid)) => Some(Arc::new(hyperliquid_market(
+            env,
+            clock.clone(),
+            timer.clone(),
+        ))),
+        Ok(Some(MarketProvider::Mock)) => {
+            Some(Arc::new(MockMarket::new(clock.clone(), timer.clone())))
+        }
         Ok(None) => None,
         Err(error) => {
             tracing::error!(reason = %error, "market_data_unconfigured");
@@ -288,6 +370,138 @@ fn services_from(env: &Env) -> Result<Services, ConfigError> {
         clock: Arc::new(SystemClock),
         secret: config.secret,
     })
+}
+
+/// Reaches Hyperliquid with `fetch` and an outbound WebSocket.
+struct WorkerHyperliquid;
+
+#[async_trait]
+impl hyperliquid::Transport for WorkerHyperliquid {
+    async fn info(&self, request: serde_json::Value) -> Result<serde_json::Value, ProviderError> {
+        let read = async move {
+            let headers = Headers::new();
+            headers.set("Content-Type", "application/json")?;
+            headers.set("User-Agent", "dexera-api")?;
+            let mut init = RequestInit::new();
+            init.with_method(Method::Post)
+                .with_headers(headers)
+                .with_body(Some(JsValue::from_str(&request.to_string())));
+            let request = Request::new_with_init(hyperliquid::INFO_URL, &init)?;
+            let mut response = Fetch::Request(request).send().await?;
+            let status = response.status_code();
+            if !(200..300).contains(&status) {
+                return Ok(Err(status));
+            }
+            Ok::<_, worker::Error>(Ok(response.json::<serde_json::Value>().await?))
+        };
+        let outcome = async {
+            let read = std::pin::pin!(read);
+            let timeout = std::pin::pin!(Delay::from(HYPERLIQUID_TIMEOUT));
+            match select(read, timeout).await {
+                Either::Left((result, _)) => Some(result),
+                Either::Right(_) => None,
+            }
+        }
+        .into_send()
+        .await;
+        match outcome {
+            Some(Ok(Ok(reply))) => Ok(reply),
+            Some(Ok(Err(status))) => {
+                tracing::error!(status, "hyperliquid_rejected");
+                Err(ProviderError)
+            }
+            Some(Err(_)) => {
+                tracing::error!("hyperliquid_unreachable");
+                Err(ProviderError)
+            }
+            None => {
+                tracing::error!("hyperliquid_timeout");
+                Err(ProviderError)
+            }
+        }
+    }
+
+    fn subscribe(
+        &self,
+        subscriptions: Vec<serde_json::Value>,
+    ) -> futures_util::stream::BoxStream<'static, Result<String, ProviderError>> {
+        let (sender, receiver) = futures_channel::mpsc::unbounded();
+        worker::wasm_bindgen_futures::spawn_local(relay_hyperliquid(subscriptions, sender));
+        futures_util::StreamExt::boxed(receiver)
+    }
+}
+
+/// Owns one Hyperliquid WebSocket for the request that opened it: subscribes, forwards each
+/// text message to `sender` and pings while it is quiet. Closes the socket once the receiver
+/// is dropped, and ends the receiver with an error when the socket fails or closes.
+async fn relay_hyperliquid(
+    subscriptions: Vec<serde_json::Value>,
+    sender: futures_channel::mpsc::UnboundedSender<Result<String, ProviderError>>,
+) {
+    use futures_util::StreamExt;
+    use worker::{WebSocket, WebsocketEvent};
+
+    let open = async {
+        let socket = WebSocket::connect(hyperliquid::WEBSOCKET_URL.parse()?).await?;
+        socket.accept()?;
+        for subscription in subscriptions {
+            socket.send_with_str(
+                serde_json::json!({ "method": "subscribe", "subscription": subscription })
+                    .to_string(),
+            )?;
+        }
+        Ok::<_, worker::Error>(socket)
+    };
+    let socket = match open.await {
+        Ok(socket) => socket,
+        Err(_) => {
+            tracing::error!("hyperliquid_socket_unavailable");
+            let _ = sender.unbounded_send(Err(ProviderError));
+            return;
+        }
+    };
+    let Ok(mut events) = socket.events() else {
+        tracing::error!("hyperliquid_socket_unavailable");
+        let _ = sender.unbounded_send(Err(ProviderError));
+        let _ = socket.close(Some(1011), Some("unavailable"));
+        return;
+    };
+    loop {
+        let event = {
+            let next = std::pin::pin!(events.next());
+            let ping = std::pin::pin!(Delay::from(HYPERLIQUID_PING));
+            match select(next, ping).await {
+                Either::Left((event, _)) => Some(event),
+                Either::Right(_) => None,
+            }
+        };
+        let failed = match event {
+            Some(Some(Ok(WebsocketEvent::Message(message)))) => match message.text() {
+                Some(text) => {
+                    if sender.unbounded_send(Ok(text)).is_err() {
+                        break;
+                    }
+                    false
+                }
+                None => false,
+            },
+            Some(Some(Ok(WebsocketEvent::Close(_))) | None) => {
+                tracing::error!("hyperliquid_socket_closed");
+                true
+            }
+            Some(Some(Err(_))) => {
+                tracing::error!("hyperliquid_socket_failed");
+                true
+            }
+            None => sender.is_closed() || socket.send_with_str(hyperliquid::PING).is_err(),
+        };
+        if failed {
+            let _ = sender.unbounded_send(Err(ProviderError));
+            break;
+        }
+    }
+    drop(events);
+    let _ = socket.close(Some(1000), Some("done"));
 }
 
 struct ResendMailer {
@@ -1856,8 +2070,9 @@ fn required<T>(value: Option<T>) -> StoreResult<T> {
 impl NotificationRow {
     /// The record. Reads select only the kinds this version knows (`known_kinds`).
     fn into_record(self) -> StoreResult<NotificationRecord> {
-        let notice = match stored(&self.kind, NotificationKind::parse)? {
-            NotificationKind::Alert => Notice::Alert(AlertNotice {
+        let kind = stored(&self.kind, NotificationKind::parse)?;
+        let notice = match kind {
+            NotificationKind::Alert | NotificationKind::Delisting => Notice::Alert(AlertNotice {
                 alert: self
                     .alert_id
                     .as_deref()
@@ -1867,7 +2082,11 @@ impl NotificationRow {
                 metric: stored(&required(self.metric)?, AlertMetric::parse)?,
                 condition: stored(&required(self.condition)?, AlertCondition::parse)?,
                 level: required(self.level)?,
-                value: required(self.value)?,
+                cause: if kind == NotificationKind::Delisting {
+                    AlertCause::Delisted
+                } else {
+                    AlertCause::Triggered(required(self.value)?)
+                },
                 message: self.message,
             }),
             NotificationKind::Mention => Notice::Mention(MentionNotice {
@@ -1918,8 +2137,8 @@ macro_rules! alert_columns {
 /// Columns of a notification as `NotificationRow` reads them.
 macro_rules! notification_columns {
     () => {
-        "id, kind, alert_id, instrument, metric, condition, level, value, message, room_id, \
-         message_id, author_name, author_avatar, room_name, excerpt, created_at, read_at"
+        "id, kind, alert_id, instrument, metric, condition, level, value, message, \
+         room_id, message_id, author_name, author_avatar, room_name, excerpt, created_at, read_at"
     };
 }
 
@@ -2041,13 +2260,13 @@ impl AlertStore for D1Store {
                  WHERE EXISTS (SELECT 1 FROM alerts WHERE id = ?11 AND claim = ?12)",
                 vec![
                     text(&alert.owner.to_string()),
-                    text(NotificationKind::Alert.as_str()),
+                    text(notice.cause.kind().as_str()),
                     optional_text(notice.alert.map(|id| id.to_string()).as_deref()),
                     text(notice.instrument.as_str()),
                     text(notice.metric.as_str()),
                     text(notice.condition.as_str()),
                     JsValue::from_f64(notice.level),
-                    JsValue::from_f64(notice.value),
+                    optional_number(notice.cause.value()),
                     optional_text(notice.message.as_deref()),
                     time(alert.updated_at),
                     text(&alert.id.to_string()),
@@ -2193,6 +2412,35 @@ impl AlertStore for D1Store {
             alert_records(alerts.results().map_err(failed("watch_alerts"))?)?,
             notification_records(notifications.results().map_err(failed("watch_alerts"))?)?,
         ))
+    }
+
+    async fn notify_delisted(
+        &self,
+        instrument: &InstrumentId,
+        delisted_at: Timestamp,
+        now: Timestamp,
+    ) -> StoreResult<u32> {
+        let changes = self
+            .changes(
+                "notify_delisted",
+                "INSERT INTO notifications (owner_id, kind, alert_id, instrument, metric, \
+                   condition, level, message, created_at) \
+                 SELECT a.owner_id, ?3, a.id, a.instrument, a.metric, a.condition, a.level, \
+                   a.message, ?4 \
+                 FROM alerts AS a \
+                 WHERE a.instrument = ?1 AND a.status = ?5 \
+                   AND NOT EXISTS (SELECT 1 FROM notifications AS n \
+                     WHERE n.alert_id = a.id AND n.kind = ?3 AND n.created_at >= ?2)",
+                vec![
+                    text(instrument.as_str()),
+                    time(delisted_at),
+                    text(NotificationKind::Delisting.as_str()),
+                    time(now),
+                    text(AlertStatus::Active.as_str()),
+                ],
+            )
+            .await?;
+        Ok(u32::try_from(changes).unwrap_or(u32::MAX))
     }
 }
 
@@ -2669,4 +2917,247 @@ impl SimulationStore for D1Store {
 #[derive(Deserialize)]
 struct IdText {
     id: String,
+}
+
+/// A stored market; the kind is its wire name.
+#[derive(Deserialize)]
+struct MarketInstrumentRow {
+    id: String,
+    coin: String,
+    base: String,
+    name: String,
+    quote: String,
+    kind: String,
+    price_decimals: u8,
+    venue: String,
+    position: u32,
+    listed: i64,
+    listed_at: i64,
+    low_volume_since: Option<i64>,
+    delisted_at: Option<i64>,
+}
+
+impl MarketInstrumentRow {
+    fn into_record(self) -> StoreResult<StoredInstrument> {
+        Ok(StoredInstrument {
+            instrument: Instrument {
+                id: stored(&self.id, InstrumentId::parse)?,
+                base: self.base,
+                name: self.name,
+                quote: self.quote,
+                kind: stored(&self.kind, InstrumentKind::parse)?,
+                price_decimals: self.price_decimals,
+                venue: self.venue,
+            },
+            coin: self.coin,
+            position: self.position,
+            listed: self.listed != 0,
+            listed_at: Timestamp::from_unix_ms(self.listed_at),
+            low_volume_since: self.low_volume_since.map(Timestamp::from_unix_ms),
+            delisted_at: self.delisted_at.map(Timestamp::from_unix_ms),
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct CandleRow {
+    time_ms: i64,
+    open: f64,
+    high: f64,
+    low: f64,
+    close: f64,
+    volume: f64,
+}
+
+#[derive(Deserialize)]
+struct SyncRow {
+    instrument: String,
+    interval: String,
+    synced_at: i64,
+}
+
+const SAVE_INSTRUMENT: &str = "INSERT INTO market_instruments (id, coin, base, name, quote, kind, \
+       price_decimals, venue, position, listed, listed_at, low_volume_since, delisted_at) \
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) \
+     ON CONFLICT (id) DO UPDATE SET coin = excluded.coin, base = excluded.base, \
+       name = excluded.name, quote = excluded.quote, kind = excluded.kind, \
+       price_decimals = excluded.price_decimals, venue = excluded.venue, \
+       position = excluded.position, listed = excluded.listed, listed_at = excluded.listed_at, \
+       low_volume_since = excluded.low_volume_since, delisted_at = excluded.delisted_at";
+
+/// Inserts the candles of `?3`, a JSON array of `[time_ms, open, high, low, close, volume]`, in
+/// one statement however many there are.
+const SAVE_CANDLES: &str = "INSERT INTO market_candles \
+       (instrument, interval, time_ms, open, high, low, close, volume) \
+     SELECT ?1, ?2, json_extract(value, '$[0]'), json_extract(value, '$[1]'), \
+       json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]'), \
+       json_extract(value, '$[5]') \
+     FROM json_each(?3) WHERE true \
+     ON CONFLICT (instrument, interval, time_ms) DO UPDATE SET open = excluded.open, \
+       high = excluded.high, low = excluded.low, close = excluded.close, volume = excluded.volume";
+
+const SAVE_SYNC: &str = "INSERT INTO market_syncs (instrument, interval, synced_at) \
+     VALUES (?1, ?2, ?3) \
+     ON CONFLICT (instrument, interval) DO UPDATE SET synced_at = excluded.synced_at";
+
+const DELETE_CANDLES: &str =
+    "DELETE FROM market_candles WHERE instrument = ?1 AND interval = ?2 AND time_ms < ?3";
+
+#[async_trait]
+impl MarketStore for D1Store {
+    async fn instruments(&self) -> StoreResult<Vec<StoredInstrument>> {
+        self.all::<MarketInstrumentRow>(
+            "market_instruments",
+            "SELECT id, coin, base, name, quote, kind, price_decimals, venue, position, listed, \
+               listed_at, low_volume_since, delisted_at \
+             FROM market_instruments ORDER BY listed DESC, position, id",
+            Vec::new(),
+        )
+        .await?
+        .into_iter()
+        .map(MarketInstrumentRow::into_record)
+        .collect()
+    }
+
+    async fn save_instruments(&self, records: &[StoredInstrument]) -> StoreResult<()> {
+        if records.is_empty() {
+            return Ok(());
+        }
+        let statements = records
+            .iter()
+            .map(|record| {
+                let instrument = &record.instrument;
+                (
+                    SAVE_INSTRUMENT,
+                    vec![
+                        text(instrument.id.as_str()),
+                        text(&record.coin),
+                        text(&instrument.base),
+                        text(&instrument.name),
+                        text(&instrument.quote),
+                        text(instrument.kind.as_str()),
+                        number(instrument.price_decimals),
+                        text(&instrument.venue),
+                        number(record.position),
+                        number(i64::from(record.listed)),
+                        time(record.listed_at),
+                        optional_time(record.low_volume_since),
+                        optional_time(record.delisted_at),
+                    ],
+                )
+            })
+            .collect();
+        self.batch("save_market_instruments", statements).await?;
+        Ok(())
+    }
+
+    async fn candles(
+        &self,
+        id: &InstrumentId,
+        interval: Interval,
+        start: Timestamp,
+        end: Timestamp,
+        limit: u32,
+    ) -> StoreResult<Vec<Candle>> {
+        let mut rows = self
+            .all::<CandleRow>(
+                "market_candles",
+                "SELECT time_ms, open, high, low, close, volume FROM market_candles \
+                 WHERE instrument = ?1 AND interval = ?2 AND time_ms BETWEEN ?3 AND ?4 \
+                 ORDER BY time_ms DESC LIMIT ?5",
+                vec![
+                    text(id.as_str()),
+                    text(interval.label()),
+                    time(start),
+                    time(end),
+                    number(limit),
+                ],
+            )
+            .await?;
+        rows.reverse();
+        Ok(rows
+            .into_iter()
+            .map(|row| Candle {
+                time_ms: Timestamp::from_unix_ms(row.time_ms),
+                open: row.open,
+                high: row.high,
+                low: row.low,
+                close: row.close,
+                volume: row.volume,
+            })
+            .collect())
+    }
+
+    async fn syncs(&self) -> StoreResult<Vec<SyncRecord>> {
+        self.all::<SyncRow>(
+            "market_syncs",
+            "SELECT instrument, interval, synced_at FROM market_syncs",
+            Vec::new(),
+        )
+        .await?
+        .into_iter()
+        .map(|row| {
+            Ok(SyncRecord {
+                instrument: stored(&row.instrument, InstrumentId::parse)?,
+                interval: stored(&row.interval, Interval::parse)?,
+                synced_at: Timestamp::from_unix_ms(row.synced_at),
+            })
+        })
+        .collect()
+    }
+
+    async fn save_candles(
+        &self,
+        id: &InstrumentId,
+        interval: Interval,
+        candles: &[Candle],
+        synced_at: Timestamp,
+        expire_before: Option<Timestamp>,
+    ) -> StoreResult<()> {
+        let pair = || vec![text(id.as_str()), text(interval.label())];
+        let mut statements = Vec::new();
+        if !candles.is_empty() {
+            let rows: Vec<serde_json::Value> = candles
+                .iter()
+                .map(|candle| {
+                    serde_json::json!([
+                        candle.time_ms.unix_ms(),
+                        candle.open,
+                        candle.high,
+                        candle.low,
+                        candle.close,
+                        candle.volume
+                    ])
+                })
+                .collect();
+            let mut values = pair();
+            values.push(text(&serde_json::Value::Array(rows).to_string()));
+            statements.push((SAVE_CANDLES, values));
+        }
+        let mut values = pair();
+        values.push(time(synced_at));
+        statements.push((SAVE_SYNC, values));
+        if let Some(before) = expire_before {
+            let mut values = pair();
+            values.push(time(before));
+            statements.push((DELETE_CANDLES, values));
+        }
+        self.batch("save_market_candles", statements).await?;
+        Ok(())
+    }
+
+    async fn delete_candles(
+        &self,
+        id: &InstrumentId,
+        interval: Interval,
+        before: Timestamp,
+    ) -> StoreResult<()> {
+        self.changes(
+            "delete_market_candles",
+            DELETE_CANDLES,
+            vec![text(id.as_str()), text(interval.label()), time(before)],
+        )
+        .await?;
+        Ok(())
+    }
 }

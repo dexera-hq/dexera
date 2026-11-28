@@ -28,8 +28,11 @@ export type MarketStatus =
   | { kind: "ready" }
   | { kind: "error"; message: string };
 
-/** Connecting until the first live update, then live; reconnecting while retrying. */
-export type Connection = "connecting" | "live" | "reconnecting";
+/**
+ * Connecting until the first live update, then live; reconnecting while retrying. A delisted
+ * market has history only and no stream.
+ */
+export type Connection = "connecting" | "live" | "reconnecting" | "history";
 
 /** The API's candle times are milliseconds; the chart's are seconds. */
 const chartTime = (ms: number) => ms / 1000;
@@ -74,7 +77,8 @@ export function overlay(
 }
 
 /**
- * Candle history and live updates for one instrument and interval. History arrives as
+ * Candle history and live updates for one instrument and interval, or history alone when
+ * `live` is false (a delisted market, which has no stream). History arrives as
  * `bars` (React state, replaced only when history changes); live updates go straight to the
  * chart through `chart`, and the ticker through `ticker` (read it with `useStoreValue`), so a tick
  * never re-renders the page. Streams reconnect with backoff. Each stream catches up on candles
@@ -84,12 +88,13 @@ export function useMarket(
   instrument: InstrumentId,
   interval: Interval,
   chart: RefObject<ChartHandle | null>,
+  live = true,
 ) {
   const [status, setStatus] = useState<MarketStatus>({ kind: "loading" });
   const [bars, setBars] = useState<readonly ChartBar[]>([]);
   // The latest ticker: a tick re-renders only what reads it with `useStoreValue`.
   const [ticker] = useState(() => new ValueStore<Ticker>());
-  const [connection, setConnection] = useState<Connection>("connecting");
+  const [connection, setConnection] = useState<Connection>(live ? "connecting" : "history");
   const [attempt, setAttempt] = useState(0);
   /** Every bar the chart shows, including live updates, oldest first. */
   const store = useRef<ChartBar[]>([]);
@@ -110,7 +115,7 @@ export function useMarket(
     // Empty first, so the chart takes what follows as another series.
     publish();
     ticker.set(null);
-    setConnection("connecting");
+    setConnection(live ? "connecting" : "history");
 
     /** The newest `limit` candles, as chart bars. */
     const latest = async (limit: number) =>
@@ -152,6 +157,7 @@ export function useMarket(
         }
         return;
       }
+      if (!live) return;
 
       let failures = 0;
       while (!signal.aborted) {
@@ -187,7 +193,7 @@ export function useMarket(
     })();
 
     return () => controller.abort();
-  }, [instrument, interval, chart, attempt, ticker, publish]);
+  }, [instrument, interval, chart, attempt, ticker, publish, live]);
 
   /** Prepends the previous page of history; called as the chart nears the oldest bar. */
   const loadOlder = useCallback(() => {

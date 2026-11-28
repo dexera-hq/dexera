@@ -48,6 +48,9 @@ impl Setting {
 
 /// The D1 binding declared in `apps/api/wrangler.jsonc`.
 pub const DATABASE_BINDING: &str = "DB";
+/// The D1 binding for stored market data (`market::history`), a database of its own so the
+/// account database stays small.
+pub const MARKET_DATABASE_BINDING: &str = "MARKET_DB";
 /// The R2 bucket binding for profile pictures, declared in `apps/api/wrangler.jsonc`.
 pub const PICTURES_BINDING: &str = "PICTURES";
 
@@ -56,12 +59,12 @@ pub const PICTURES_BINDING: &str = "PICTURES";
 pub const LOCAL_ENVIRONMENT: &str = "local";
 
 /// The variables local development runs with; the dev runner adds a random `AUTH_SECRET`.
-/// Codes go to the log, market data and the assistant come from the mock providers, and
-/// simulated people chat in simulated rooms.
+/// Codes go to the log, market data comes from Hyperliquid, the assistant and the portfolio
+/// from the mock providers, and simulated people chat in simulated rooms.
 pub const LOCAL_SETTINGS: [(Setting, &str); 6] = [
     (Setting::Environment, LOCAL_ENVIRONMENT),
     (Setting::EmailDelivery, EmailDelivery::LOG),
-    (Setting::MarketData, Provider::MOCK),
+    (Setting::MarketData, MarketProvider::HYPERLIQUID),
     (Setting::PortfolioData, Provider::MOCK),
     (Setting::Assistant, Provider::MOCK),
     (Setting::ChatSimulation, Provider::MOCK),
@@ -83,6 +86,7 @@ pub fn manifest() -> Value {
     };
     json!({
         "database_binding": DATABASE_BINDING,
+        "market_database_binding": MARKET_DATABASE_BINDING,
         "pictures_binding": PICTURES_BINDING,
         "variables": names(false),
         "secrets": names(true),
@@ -144,7 +148,8 @@ impl Config {
     }
 }
 
-/// Which adapter serves a provider-backed domain (market data, assistant, chat simulation).
+/// Which adapter serves a mock-only provider-backed domain (portfolio, assistant, chat
+/// simulation). Market data has its own `MarketProvider`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provider {
     /// Deterministic simulation from `crate::mock`. Accepted only in the local environment.
@@ -169,11 +174,41 @@ impl Provider {
     }
 }
 
+/// Which adapter serves market data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarketProvider {
+    /// Hyperliquid's public API (`crate::market::hyperliquid`). Accepted in every environment.
+    Hyperliquid,
+    /// Deterministic simulation from `crate::mock::market`. Accepted only in the local
+    /// environment.
+    Mock,
+}
+
+impl MarketProvider {
+    pub const HYPERLIQUID: &str = "hyperliquid";
+
+    fn from_settings(
+        read: &impl Fn(Setting) -> Option<String>,
+    ) -> Result<Option<Self>, ConfigError> {
+        let setting = Setting::MarketData;
+        match read(setting).as_deref() {
+            None | Some("") => Ok(None),
+            Some(Self::HYPERLIQUID) => Ok(Some(Self::Hyperliquid)),
+            Some(Provider::MOCK) if is_local(read) => Ok(Some(Self::Mock)),
+            Some(Provider::MOCK) => Err(ConfigError::LocalOnly(setting, Provider::MOCK)),
+            Some(_) => Err(ConfigError::OneOf(
+                setting,
+                &[Self::HYPERLIQUID, Provider::MOCK, "unset"],
+            )),
+        }
+    }
+}
+
 /// The provider of each provider-backed domain. Each is configured on its own, so an error in
 /// one leaves the other serving.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Providers {
-    pub market: Result<Option<Provider>, ConfigError>,
+    pub market: Result<Option<MarketProvider>, ConfigError>,
     pub portfolio: Result<Option<Provider>, ConfigError>,
     /// The assistant reads its evidence from market data, so it needs a market provider.
     pub assistant: Result<Option<Provider>, ConfigError>,
@@ -183,7 +218,7 @@ pub struct Providers {
 
 impl Providers {
     pub fn from_settings(read: impl Fn(Setting) -> Option<String>) -> Self {
-        let market = Provider::from_settings(&read, Setting::MarketData);
+        let market = MarketProvider::from_settings(&read);
         let portfolio = match Provider::from_settings(&read, Setting::PortfolioData) {
             Ok(Some(_)) if !matches!(market, Ok(Some(_))) => Err(ConfigError::Requires(
                 Setting::PortfolioData,
@@ -389,7 +424,7 @@ mod tests {
             (Setting::MarketData, Provider::MOCK),
             (Setting::Assistant, Provider::MOCK),
         ]);
-        assert_eq!(both.market, Ok(Some(Provider::Mock)));
+        assert_eq!(both.market, Ok(Some(MarketProvider::Mock)));
         assert_eq!(both.assistant, Ok(Some(Provider::Mock)));
         let production = providers(&[
             (Setting::Environment, "production"),
@@ -404,8 +439,18 @@ mod tests {
                 .market
                 .unwrap_err()
                 .to_string(),
-            "MARKET_DATA must be mock or unset"
+            "MARKET_DATA must be hyperliquid or mock or unset"
         );
+        for environment in ["production", LOCAL_ENVIRONMENT, ""] {
+            let live = providers(&[
+                (Setting::Environment, environment),
+                (Setting::MarketData, MarketProvider::HYPERLIQUID),
+                (Setting::Assistant, Provider::MOCK),
+            ]);
+            assert_eq!(live.market, Ok(Some(MarketProvider::Hyperliquid)));
+            // The assistant is still a mock, and mocks stay local.
+            assert_eq!(live.assistant.is_ok(), environment == LOCAL_ENVIRONMENT);
+        }
         assert_eq!(
             providers(&[local, (Setting::MarketData, "")]).market,
             Ok(None)
@@ -486,7 +531,7 @@ mod tests {
         settings.push(SECRET);
         assert_eq!(config(&settings).unwrap().delivery, EmailDelivery::Log);
         let providers = Providers::from_settings(reader(&settings));
-        assert_eq!(providers.market, Ok(Some(Provider::Mock)));
+        assert_eq!(providers.market, Ok(Some(MarketProvider::Hyperliquid)));
         assert_eq!(providers.assistant, Ok(Some(Provider::Mock)));
         assert_eq!(providers.portfolio, Ok(Some(Provider::Mock)));
         assert_eq!(providers.chat_simulation, Ok(Some(Provider::Mock)));
@@ -504,6 +549,9 @@ mod tests {
         for setting in Setting::ALL {
             assert!(listed.contains(&setting.name()), "{}", setting.name());
         }
-        assert_eq!(manifest["local"]["MARKET_DATA"], Provider::MOCK);
+        assert_eq!(
+            manifest["local"]["MARKET_DATA"],
+            MarketProvider::HYPERLIQUID
+        );
     }
 }

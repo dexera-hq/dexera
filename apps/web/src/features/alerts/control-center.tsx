@@ -56,6 +56,11 @@ const KIND_COPY: Record<NotificationKind, { label: string; only: string; detail:
     only: "Mentions only",
     detail: "When someone mentions you in a room",
   },
+  delisting: {
+    label: "Delisted markets",
+    only: "Delistings only",
+    detail: "When an alert's market is delisted",
+  },
 };
 
 const untilText = (time: number) => `Until ${formatTime(time)}`;
@@ -217,7 +222,9 @@ function Panel({
                     ? "On"
                     : kinds.length === 1 && only
                       ? KIND_COPY[only].only
-                      : "None"
+                      : kinds.length === 0
+                        ? "None"
+                        : `${kinds.length} of ${NOTIFICATION_KINDS.length} kinds`
               }
               active={controls.notifications && kinds.length > 0}
               onToggle={() =>

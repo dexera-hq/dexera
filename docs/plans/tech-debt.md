@@ -1,6 +1,6 @@
 # Technical debt and missing evidence
 
-Owner: Dexera maintainers | Reviewed: 2026-11-27
+Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 | Item                          | Owner         | Trigger / next action                                                    |
 | ----------------------------- | ------------- | ------------------------------------------------------------------------ |
@@ -16,7 +16,8 @@ Owner: Dexera maintainers | Reviewed: 2026-11-27
 | Edge rate limiting            | Maintainers   | Add Cloudflare WAF limits on `/api/auth/*` if D1 limits see abuse        |
 | Targeted sign-in lockout      | Backend owner | Others can spend an address's hourly limits; add per-client caps if seen |
 | Email DMARC reports           | Maintainers   | DMARC is `p=quarantine` with no reports; enable reports, then `p=reject` |
-| Terminal in production        | Product owner | Market routes answer 503 until a `MarketData` provider is chosen         |
+| Hyperliquid on shared IPs     | Backend owner | 429s stall tickers and live data; history is stored. Then a DO or relay  |
+| Simulated prices beside real  | Feature owner | Chat simulation and portfolio demo quote mock prices, not Hyperliquid's  |
 | Assistant and market limits   | Backend owner | No per-account rate limit or entitlement yet; add before a real model    |
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
 

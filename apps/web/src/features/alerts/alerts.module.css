@@ -314,6 +314,12 @@
   cursor: progress;
 }
 
+/* Off but focusable, so its tooltip can say why; styled like Arc's disabled ghost button. */
+.iconButton[aria-disabled="true"] {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
 .iconButton[aria-busy="true"] svg {
   animation: turn 0.8s linear infinite;
 }
@@ -327,7 +333,7 @@
 /* With a mouse, a row's actions (Restart on a triggered or expired row, then Edit, Copy and
    delete) wait for its hover or focus; touch always shows them. */
 @media (hover: hover) and (pointer: fine) {
-  .iconButton:hover {
+  .iconButton:hover:not([aria-disabled="true"]) {
     background: var(--surface-muted);
     color: var(--foreground);
   }

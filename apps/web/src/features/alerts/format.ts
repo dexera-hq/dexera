@@ -8,6 +8,7 @@ import {
   type AlertMetric,
   type AlertNotification,
   API_LIMITS,
+  type DelistingNotification,
   type Instrument,
   type MentionNotification,
   type Ticker,
@@ -135,6 +136,19 @@ export function notificationDetail(
     notification.message ??
     `${METRIC_LABELS[notification.metric]} at ${formatValue(notification.metric, notification.value, instrument)}`
   );
+}
+
+/** "BTC-PERP was delisted" */
+export function delistingTitle(notification: Pick<DelistingNotification, "instrument">): string {
+  return `${notification.instrument} was delisted`;
+}
+
+/**
+ * Which alert the delisting holds back. The person's message is left out, so the detail never
+ * carries what they wrote.
+ */
+export function delistingDetail(notification: Watched, instrument: Instrument | undefined): string {
+  return `Your alert “${describeAlert(notification, instrument)}” can’t trigger until it’s listed again.`;
 }
 
 /**

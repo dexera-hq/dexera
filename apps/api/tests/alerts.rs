@@ -5,11 +5,12 @@ use std::time::Duration;
 use axum::{body::Body, http::Request};
 use dexera_api::{
     alerts::{
-        AlertSide, MAX_ALERTS, MAX_MESSAGE_CHARS, REFIRE_INTERVAL,
+        AlertSide, MAX_ALERTS, MAX_MESSAGE_CHARS, REFIRE_INTERVAL, notify_delisted,
         store::{AlertRecord, AlertStore, Restart},
     },
     auth::credentials::EmailAddress,
     clock::Clock,
+    market::{InstrumentId, history::Delisting},
     store::{AccountId, AuthStore, Revision},
 };
 use serde_json::{Value, json};
@@ -342,7 +343,10 @@ async fn a_once_alert_fires_on_its_crossing_and_stops() {
     assert_eq!(last["last_value"], 110.0);
     assert_eq!(last["last_triggered_at"], (START + at(5)).unix_ms());
     let page = person.notifications().await;
-    assert_eq!(page["unread"], json!({ "alert": 1, "mention": 0 }));
+    assert_eq!(
+        page["unread"],
+        json!({ "alert": 1, "mention": 0, "delisting": 0 })
+    );
     assert_eq!(page["notifications"].as_array().unwrap().len(), 1);
 }
 
@@ -577,7 +581,7 @@ async fn malformed_ids_name_nothing() {
         json!({ "read": "yes", "kinds": ["alert"] }),
         json!({ "read": true }),
         json!({ "read": true, "kinds": [] }),
-        json!({ "read": true, "kinds": ["alert", "alert", "mention"] }),
+        json!({ "read": true, "kinds": ["alert", "alert", "mention", "delisting"] }),
         json!({ "read": true, "kinds": ["bogus"] }),
     ] {
         let (status, _) = person
@@ -764,13 +768,16 @@ async fn streams_and_the_notification_center_carry_mentions_with_alerts() {
     assert_eq!(later[0]["notification"]["kind"], "alert");
     // The center lists both, newest first, and counts each kind over all of them.
     let page = ada.notifications().await;
-    assert_eq!(page["unread"], json!({ "alert": 1, "mention": 1 }));
+    assert_eq!(
+        page["unread"],
+        json!({ "alert": 1, "mention": 1, "delisting": 0 })
+    );
     assert_eq!(page["notifications"][0]["kind"], "alert");
     assert_eq!(page["notifications"][1]["kind"], "mention");
     // Bob, who wrote it, has nothing.
     assert_eq!(
         bob.notifications().await["unread"],
-        json!({ "alert": 0, "mention": 0 })
+        json!({ "alert": 0, "mention": 0, "delisting": 0 })
     );
     // Marking, clearing and deleting work across kinds.
     let one = |id: i64| format!("{NOTIFICATIONS}/{id}");
@@ -782,7 +789,7 @@ async fn streams_and_the_notification_center_carry_mentions_with_alerts() {
     );
     assert_eq!(
         ada.notifications().await["unread"],
-        json!({ "alert": 1, "mention": 0 })
+        json!({ "alert": 1, "mention": 0, "delisting": 0 })
     );
     // Marking and clearing all touch only the kinds listed: the ones the person sees.
     assert_eq!(ada.send("POST", CLEAR, of_kinds(&["alert"])).await.0, 204);
@@ -801,7 +808,7 @@ async fn streams_and_the_notification_center_carry_mentions_with_alerts() {
     );
     assert_eq!(
         ada.notifications().await["unread"],
-        json!({ "alert": 1, "mention": 0 })
+        json!({ "alert": 1, "mention": 0, "delisting": 0 })
     );
     assert_eq!(ada.send("POST", CLEAR, of_kinds(&["mention"])).await.0, 204);
     let page = ada.notifications().await;
@@ -1241,5 +1248,64 @@ async fn malformed_selections_are_refused() {
             .await
             .0,
         204
+    );
+}
+
+#[tokio::test]
+async fn running_alerts_are_told_once_when_their_market_is_delisted() {
+    let (app, _) = TestApp::scripted(100.0);
+    let ada = Person::new(&app, "ada@example.com").await;
+    let bob = Person::new(&app, "bob@example.com").await;
+    let running = ada
+        .created(with(crossing_up(105.0), "message", json!("Breakout")))
+        .await;
+    // Bob's alert fires at once and stops: a stopped alert is not told.
+    bob.created(with(crossing_up(90.0), "condition", json!("above")))
+        .await;
+    bob.stream(0).await;
+    let btc = InstrumentId::parse("BTC-PERP").unwrap();
+    let delisted_at = app.clock.now();
+    let now = delisted_at + at(60);
+    let delisting = [Delisting {
+        instrument: btc.clone(),
+        at: delisted_at,
+    }];
+    assert_eq!(notify_delisted(&*app.alerts, &delisting, now).await, Ok(1));
+    // Later catalog runs report the same delisting; nothing more is stored.
+    assert_eq!(
+        notify_delisted(&*app.alerts, &delisting, now + at(300)).await,
+        Ok(0)
+    );
+
+    let events = ada.stream(0).await;
+    let sent = of_type(&events, "notification");
+    assert_eq!(sent.len(), 1);
+    let notification = &sent[0]["notification"];
+    assert_eq!(notification["kind"], "delisting");
+    assert_eq!(notification["alert"], running.as_str());
+    assert_eq!(notification["instrument"], "BTC-PERP");
+    assert_eq!(notification["message"], "Breakout");
+    assert_eq!(notification["value"], Value::Null);
+    assert_eq!(notification["created_at"], now.unix_ms());
+    let listed = ada.notifications().await;
+    assert_eq!(listed["notifications"][0]["kind"], "delisting");
+    assert_eq!(listed["unread"]["delisting"], 1);
+    assert_eq!(listed["unread"]["alert"], 0);
+    // The alert keeps running, for the market's return.
+    assert_eq!(ada.alerts().await[0]["status"], "active");
+    // Bob has only his trigger, which says so.
+    let bobs = bob.notifications().await;
+    assert_eq!(bobs["notifications"].as_array().unwrap().len(), 1);
+    assert_eq!(bobs["notifications"][0]["kind"], "alert");
+    assert_eq!(bobs["notifications"][0]["value"], 100.0);
+
+    // Listed again and delisted again: told again.
+    let again = [Delisting {
+        instrument: btc,
+        at: now + at(3_600),
+    }];
+    assert_eq!(
+        notify_delisted(&*app.alerts, &again, now + at(3_660)).await,
+        Ok(1)
     );
 }

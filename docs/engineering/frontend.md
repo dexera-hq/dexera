@@ -100,11 +100,11 @@ The shell takes `wrapAccount` and `menuItems`, so `features/alerts` (`account-pa
 wraps the account without the features importing each other.
 
 Alerts run on every dashboard page: `AlertsProvider` (`features/alerts/alerts-provider.tsx`)
-loads the person's alerts, notifications (alert triggers and chat mentions) and the market
+loads the person's alerts, notifications (alert triggers, delisted markets and chat mentions) and the market
 catalog, then keeps them current from the alert stream (which also evaluates the alerts and
 sends every new notification), reconnecting with jittered backoff. Each new notification is a
 toast (Arc `toast-stack`; an alert's shows its market's logo and, under its title, only the person's message,
-when there is one; a mention's shows the info icon) and the chime (`chime.ts`, two sine notes from Web
+when there is one; a delisting's shows the market's logo and which alert waits; a mention's shows the info icon) and the chime (`chime.ts`, two sine notes from Web
 Audio at the alert volume), as `delivery` in `lib/ui-preferences.ts` decides: a kind turned off
 shows nowhere (no toast, chime, count or notification center entry), a pause holds toasts and
 the chime, a Focus session hides everything down to the counts until it ends, and deafening
@@ -121,7 +121,7 @@ back and focus returns to the chevron). The Focus tile starts a trading Session 
 its detail picks what the session is for (Session, Backtest or Research, each with its usual
 length) and the length on a dial (`session-dial.tsx`, 5 to 120 minutes, snapping to five),
 applied on Start or Update. The Notifications tile pauses toasts and the chime, and its detail
-chooses the kinds received (Alerts, Chat mentions). The Streaming tile blurs private details
+chooses the kinds received (Alerts, Chat mentions, Delisted markets). The Streaming tile blurs private details
 for screen sharing: the provider marks the document `data-streaming`, and `globals.css` blurs
 anything marked `data-sensitive` (the account's email, alert messages, notification texts that
 quote them or a chat; mark balances and other private figures the same way), while toasts
@@ -213,14 +213,25 @@ reuse Arc; browser tests cover both reference API responses and the local Rust W
 ## Trading terminal
 
 `features/terminal` composes the page: the chart column, with a header (market button,
-interval control, a warning badge while the stream reconnects, and on the right the last price
-and 24 hour statistics) over the chart, beside a full-height tabbed tool panel (`side-panel.tsx`). Each tab
+interval control, a warning badge while the stream reconnects or for a delisted market, and on
+the right the last price and 24 hour statistics) over the chart, beside a full-height tabbed tool panel (`side-panel.tsx`). Each tab
 is one component; panels stay mounted so switching keeps their state. The first tab is the
 assistant chat; the second, Chat, is chat between people; the third, Alerts, comes from
 `features/alerts` through the terminal's `tools` prop
 (`app/dashboard/terminal/terminal-with-tools.tsx`), which gives a tab the chart's market and a
 reader of its live price. Add a terminal tab by appending to the `tabs` list in `terminal.tsx`,
 or another feature's through `tools`.
+
+The catalog travels as one `MarketCatalog` (listed and delisted markets); look markets up with
+`findMarket` and `isDelisted` from `lib/market-format.ts` rather than searching either list.
+The market search lists the catalog's `delisted` markets last, in a "Delisted, history only"
+group. Charting one loads its stored history and opens no stream (`useMarket` with `live`
+false), so it has no ticker; the header's only warning is a "Delisted" badge whose tooltip
+explains that the chart is stored history, with no live prices or alert triggers. The Alerts
+tab's "New alert" buttons are off on a delisted market, and so are Restart, Edit and Copy on an
+alert whose market is delisted (Delete stays, and Restart all leaves those alerts out). Each
+needs a live price the API can't read, so the buttons stay focusable and their tooltips say why
+instead of letting the request fail.
 
 - `lib/focus.ts`: `focusFell` tells whether focus has fallen to the page as the control holding
   it left, and `focusOnClose` returns focus as a layer without a trigger closes (the room

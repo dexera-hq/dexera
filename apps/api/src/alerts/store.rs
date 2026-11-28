@@ -10,7 +10,10 @@ use super::{AlertCondition, AlertFrequency, AlertMetric, AlertSide, AlertStatus}
 use crate::{
     clock::Timestamp,
     market::InstrumentId,
-    notifications::store::{AlertNotice, MemoryNotificationStore, Notice, NotificationRecord},
+    notifications::store::{
+        AlertCause, AlertNotice, MemoryNotificationStore, Notice, NotificationKind,
+        NotificationRecord,
+    },
     store::{AccountId, AlertId, NotificationId, Revision, StoreError, StoreResult},
 };
 
@@ -51,6 +54,15 @@ impl AlertRecord {
     /// The notification the alert leaves when `value` triggers it: a copy of its definition, so
     /// it reads the same after the alert is edited or deleted.
     pub fn notice(&self, value: f64) -> AlertNotice {
+        self.notice_of(AlertCause::Triggered(value))
+    }
+
+    /// The notification the alert leaves when its market is delisted while it runs.
+    pub fn delisted_notice(&self) -> AlertNotice {
+        self.notice_of(AlertCause::Delisted)
+    }
+
+    fn notice_of(&self, cause: AlertCause) -> AlertNotice {
         let definition = &self.definition;
         AlertNotice {
             alert: Some(self.id),
@@ -58,7 +70,7 @@ impl AlertRecord {
             metric: definition.metric,
             condition: definition.condition,
             level: definition.level,
-            value,
+            cause,
             message: definition.message.clone(),
         }
     }
@@ -126,6 +138,16 @@ pub trait AlertStore: Send + Sync {
         after: Option<NotificationId>,
         limit: u32,
     ) -> StoreResult<(Vec<AlertRecord>, Vec<NotificationRecord>)>;
+    /// Tells the owner of every running alert on `instrument` that its market was delisted at
+    /// `delisted_at`: one `delisting` notification each at `now`, in one write. An alert that
+    /// already has one from `delisted_at` on is skipped, so repeating the call adds none. Returns
+    /// how many were stored. Of every owner, as the ingester calls it.
+    async fn notify_delisted(
+        &self,
+        instrument: &InstrumentId,
+        delisted_at: Timestamp,
+        now: Timestamp,
+    ) -> StoreResult<u32>;
 }
 
 #[derive(Debug, Default)]
@@ -323,5 +345,33 @@ impl AlertStore for MemoryAlertStore {
             state.owned(owner),
             self.notifications.after(owner, after, limit),
         ))
+    }
+
+    async fn notify_delisted(
+        &self,
+        instrument: &InstrumentId,
+        delisted_at: Timestamp,
+        now: Timestamp,
+    ) -> StoreResult<u32> {
+        let state = self.available()?;
+        let mut stored = 0;
+        for alert in state.alerts.iter().filter(|alert| {
+            alert.status == AlertStatus::Active && &alert.definition.instrument == instrument
+        }) {
+            let told = self.notifications.any(|record| match &record.notice {
+                Notice::Alert(notice) => {
+                    notice.alert == Some(alert.id)
+                        && record.notice.kind() == NotificationKind::Delisting
+                        && record.created_at >= delisted_at
+                }
+                Notice::Mention(_) => false,
+            });
+            if !told {
+                self.notifications
+                    .insert(alert.owner, Notice::Alert(alert.delisted_notice()), now);
+                stored += 1;
+            }
+        }
+        Ok(stored)
     }
 }

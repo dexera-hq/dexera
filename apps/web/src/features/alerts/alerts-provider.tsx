@@ -28,7 +28,13 @@ import {
 } from "@/components/arc/toast-stack/toast-stack";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { goToLogin } from "@/lib/login";
-import { marketBase } from "@/lib/market-format";
+import {
+  EMPTY_CATALOG,
+  findMarket,
+  isDelisted,
+  type MarketCatalog,
+  marketBase,
+} from "@/lib/market-format";
 import { recordOf } from "@/lib/records";
 import { reconnectDelay, sleep } from "@/lib/sleep";
 import {
@@ -58,7 +64,7 @@ import {
 } from "./api";
 import { playChime } from "./chime";
 import styles from "./control-center.module.css";
-import { mentionTitle, notificationTitle } from "./format";
+import { delistingDetail, delistingTitle, mentionTitle, notificationTitle } from "./format";
 
 /** The longest a browser timer waits. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -84,9 +90,12 @@ type AlertsContext = {
   unread: number;
   /** What the badges show: the unread count, or 0 while a Focus session hides them. */
   badge: number;
-  /** The market catalog, for names and price precision; empty until it loads. */
+  /** The listed markets, for names and price precision; empty until the catalog loads. */
   instruments: readonly Instrument[];
+  /** A listed or delisted market, for naming alerts and notifications. */
   instrument: (id: InstrumentId) => Instrument | undefined;
+  /** Whether the market is no longer listed: its alerts cannot trigger until it returns. */
+  isDelisted: (id: InstrumentId) => boolean;
   create: (request: AlertRequest) => Promise<Alert>;
   edit: (alert: AlertId, request: AlertRequest) => Promise<Alert>;
   restart: (alert: AlertId) => Promise<Alert>;
@@ -156,18 +165,17 @@ function AlertsRuntime({
   const [notifications, setNotifications] = useState<readonly Notification[]>([]);
   /** Unread notifications of each kind older than the loaded page. */
   const [unreadBeyond, setUnreadBeyond] = useState(NO_UNREAD);
-  const [instruments, setInstruments] = useState<readonly Instrument[]>([]);
+  const [catalog, setCatalog] = useState<MarketCatalog>(EMPTY_CATALOG);
   const [openPanel, setOpenPanel] = useState<OpenPanel | null>(null);
   const [controls, setControlsState] = useState(initialControls);
 
   // The stream reads these when a notification arrives, without restarting.
-  const latest = useRef({ controls, instruments });
-  latest.current = { controls, instruments };
+  const latest = useRef({ controls, catalog });
+  latest.current = { controls, catalog };
 
-  const instrument = useCallback(
-    (id: InstrumentId) => instruments.find((item) => item.id === id),
-    [instruments],
-  );
+  const instruments = catalog.instruments;
+  const instrument = useCallback((id: InstrumentId) => findMarket(catalog, id), [catalog]);
+  const marketDelisted = useCallback((id: InstrumentId) => isDelisted(catalog, id), [catalog]);
 
   const setControls = useCallback((update: (current: Controls) => Controls) => {
     setControlsState((current) => {
@@ -179,7 +187,7 @@ function AlertsRuntime({
 
   const announce = useCallback(
     (notification: Notification) => {
-      const { controls, instruments } = latest.current;
+      const { controls, catalog } = latest.current;
       const how = delivery(controls, notification.kind, Date.now());
       if (how.chime) playChime(controls.volume);
       if (!how.toast) return;
@@ -187,11 +195,17 @@ function AlertsRuntime({
       let description: string | undefined;
       let icon: ReactNode;
       if (notification.kind === "alert") {
-        const market = instruments.find((item) => item.id === notification.instrument);
+        const market = findMarket(catalog, notification.instrument);
         icon = <MarketLogo base={marketBase(notification.instrument, market)} />;
         title = notificationTitle(notification, market);
         // The person's own message, if any; while streaming, nothing under the title.
         description = controls.streaming ? undefined : (notification.message ?? undefined);
+      } else if (notification.kind === "delisting") {
+        const market = findMarket(catalog, notification.instrument);
+        icon = <MarketLogo base={marketBase(notification.instrument, market)} />;
+        title = delistingTitle(notification);
+        // Which alert it holds back: the alert's definition, which streaming keeps private.
+        description = controls.streaming ? undefined : delistingDetail(notification, market);
       } else {
         // While streaming, neither the room nor what was said.
         title = controls.streaming
@@ -222,7 +236,7 @@ function AlertsRuntime({
       let failures = 0;
       // Names and precision only; without the catalog, alerts read with their ids.
       void webJson(WEB_API.marketInstruments, isInstrumentList, { signal })
-        .then((list) => setInstruments(list.instruments))
+        .then(setCatalog)
         .catch(() => undefined);
       while (!signal.aborted) {
         try {
@@ -412,6 +426,7 @@ function AlertsRuntime({
       badge,
       instruments,
       instrument,
+      isDelisted: marketDelisted,
       create,
       edit,
       restart,
@@ -437,6 +452,7 @@ function AlertsRuntime({
       badge,
       instruments,
       instrument,
+      marketDelisted,
       create,
       edit,
       restart,

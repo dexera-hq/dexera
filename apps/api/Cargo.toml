@@ -33,6 +33,7 @@ uuid.workspace = true
 web-time.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+futures-channel.workspace = true
 getrandom = { workspace = true, features = ["wasm_js"] }
 tower-service.workspace = true
 uuid = { workspace = true, features = ["js"] }

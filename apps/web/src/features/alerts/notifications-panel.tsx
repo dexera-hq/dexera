@@ -11,7 +11,13 @@ import { avatarSrc } from "@/lib/account";
 import { marketBase } from "@/lib/market-format";
 import { shortAge } from "@/lib/time";
 import { type Placement, useAlerts } from "./alerts-provider";
-import { mentionTitle, notificationDetail, notificationTitle } from "./format";
+import {
+  delistingDetail,
+  delistingTitle,
+  mentionTitle,
+  notificationDetail,
+  notificationTitle,
+} from "./format";
 import { useNow } from "./use-now";
 
 /**
@@ -65,13 +71,23 @@ export function NotificationsPanel({
       };
     }
     const market = instrument(notification.instrument);
+    const icon = <MarketLogo base={marketBase(notification.instrument, market)} />;
+    if (notification.kind === "delisting") {
+      return {
+        ...base,
+        title: delistingTitle(notification),
+        description: delistingDetail(notification, market),
+        sensitive: false,
+        icon,
+      };
+    }
     return {
       ...base,
       title: notificationTitle(notification, market),
       description: notificationDetail(notification, market),
       // The person's own message, when the alert has one.
       sensitive: notification.message != null,
-      icon: <MarketLogo base={marketBase(notification.instrument, market)} />,
+      icon,
     };
   });
   return (
@@ -86,7 +102,7 @@ export function NotificationsPanel({
       onClearRead={clearRead}
       side={side}
       align="end"
-      emptyDescription="Triggered alerts and mentions will appear here."
+      emptyDescription="Triggered alerts, delisted markets and mentions will appear here."
       anchor={children}
     />
   );

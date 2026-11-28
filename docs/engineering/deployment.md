@@ -5,9 +5,11 @@ Owner: Dexera maintainers | Reviewed: 2026-11-27
 Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). A push to
 `main` runs CI; when CI passes, the Deploy workflow runs `node scripts/deploy.mjs`:
 
-1. Find the D1 database named in `apps/api/wrangler.jsonc`, creating it on the first run, and
-   create the `dexera-pictures` R2 bucket the same way.
-2. Apply `apps/api/migrations` to it (`wrangler d1 migrations apply --remote`).
+1. Find the D1 databases named in `apps/api/wrangler.jsonc` (`dexera`, and `dexera-market` for
+   stored market data), creating each on the first run, and create the `dexera-pictures` R2
+   bucket the same way.
+2. Apply each database's migrations (`apps/api/migrations`, `apps/api/market-migrations`) with
+   `wrangler d1 migrations apply --remote`.
 3. Sync `AUTH_SECRET` and `RESEND_API_KEY` to the `dexera-api` Worker.
 4. Deploy `dexera-api` (Rust/wasm, private, no public route).
 5. Build with OpenNext and deploy `dexera-web` on `usedexera.com`.
@@ -75,8 +77,12 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   Migrations are forward-only; write a new migration to undo one. D1 Time Travel can restore data.
 - **Secrets:** rotating `AUTH_SECRET` invalidates outstanding codes, client and login digests
   and private room passwords, but not sessions or account passwords (Argon2id uses no pepper). To end every session, delete the rows in the `sessions` table.
+- **Market ingester:** a cron every minute copies Hyperliquid's catalog and closed candles into
+  `dexera-market` (`market_synced`, `market_catalog_synced`; failures `market_sync_*`). A new
+  deployment fills Hyperliquid's window in about a day.
 - **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
-  expired sessions and old chat join attempts. Picture objects whose delete failed are logged
+  expired sessions, old chat join attempts and delisted markets' short-interval candles older
+  than 90 days. Picture objects whose delete failed are logged
   (`avatar_object_orphaned`) and never served; nothing removes them yet.
 - **Pictures:** the R2 bucket is private; the API serves pictures only to signed-in people.
 

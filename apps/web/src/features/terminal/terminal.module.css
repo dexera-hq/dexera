@@ -102,6 +102,12 @@
   gap: var(--space-3);
 }
 
+/* The Delisted badge's tooltip trigger, shaped like the badge for the shared focus ring. */
+.badgeTrigger {
+  display: inline-flex;
+  border-radius: var(--radius-pill);
+}
+
 .chartPane {
   position: relative;
   min-width: 0;

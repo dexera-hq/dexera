@@ -1,0 +1,826 @@
+//! Market data from Hyperliquid, a perpetual and spot DEX whose public API needs no key and is
+//! free to read.
+//!
+//! The adapter reads the info endpoint (`POST /info`) for the catalog, prices and candles, and
+//! the WebSocket (`/ws`) for live updates. Every response is untrusted: it is parsed into the
+//! types below and checked (finite, positive prices, consistent candles) before it becomes a
+//! `market` value. The HTTP and WebSocket calls go through the `Transport` port, which the
+//! Worker implements with `fetch` and an outbound WebSocket, and tests with recorded replies.
+//!
+//! Hyperliquid limits each IP to a weight budget per minute (allMids costs 2, other info
+//! requests 20 or more), so reads are cached per isolate: the catalog and each market's
+//! 24 hour statistics for a minute, mid prices for a second and 24 hour ranges for five
+//! minutes. Only resolved values are cached. Workers refuse to share a pending request between
+//! requests, so two requests that miss together both read.
+//!
+//! With a `MarketStore`, the catalog comes from storage (`catalog`, written by the ingester in
+//! `sync`) and candle history combines stored candles with Hyperliquid's: older than Hyperliquid
+//! keeps, or all of them when Hyperliquid cannot be read. Until the ingester has stored a
+//! catalog, it is derived from Hyperliquid's markets.
+
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
+
+use async_trait::async_trait;
+use futures_util::{
+    FutureExt, StreamExt,
+    future::{self, Either},
+    stream::{self, BoxStream},
+};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
+use serde_json::{Value, json};
+
+use super::{
+    Candle, DataSource, Instrument, InstrumentId, Interval, MarketData, MarketUpdate,
+    ProviderError, Ticker, history::MarketStore,
+};
+use crate::clock::{Clock, Timer, Timestamp};
+use catalog::{Entry, Listing, Snapshot};
+pub use sync::{DELISTED_NOTICE_WINDOW, SYNC_BUDGET, SyncReport, cadence};
+
+pub const INFO_URL: &str = "https://api.hyperliquid.xyz/info";
+pub const WEBSOCKET_URL: &str = "wss://api.hyperliquid.xyz/ws";
+/// Sent on an idle WebSocket so the server keeps it open; it answers on the `pong` channel.
+pub const PING: &str = r#"{"method":"ping"}"#;
+
+pub const VENUE: &str = "Hyperliquid";
+/// Perpetuals settle in USDC, and the catalog lists the spot markets quoted in it.
+const QUOTE: &str = "USDC";
+/// Hyperliquid keeps the latest 5,000 candles of each interval. Reads older than this many
+/// candles back come from storage, leaving a margin for the window's edge.
+const LIVE_CANDLES: i64 = 4_900;
+
+const CATALOG_TTL: Duration = Duration::from_secs(60);
+const MIDS_TTL: Duration = Duration::from_secs(1);
+const RANGE_TTL: Duration = Duration::from_secs(5 * 60);
+
+/// The open time of the oldest candle of `interval` Hyperliquid still keeps at `now_ms`, give or
+/// take the margin in `LIVE_CANDLES`. Older candles come from storage.
+fn live_horizon(interval: Interval, now_ms: i64) -> i64 {
+    interval.open_of(now_ms) - LIVE_CANDLES * interval.millis()
+}
+
+/// Live updates are sent once a second, carrying the latest state.
+pub const STREAM_TICK: Duration = Duration::from_secs(1);
+/// A stream that hears nothing from Hyperliquid for this long ends with an error; the market
+/// context alone changes every few seconds.
+pub const STREAM_SILENCE: Duration = Duration::from_secs(60);
+
+/// How the adapter reaches Hyperliquid.
+#[async_trait]
+pub trait Transport: Send + Sync {
+    /// Posts `request` to the info endpoint and returns the JSON reply. Failures (network,
+    /// timeout, a non-success status, a body that is not JSON) are logged and returned as
+    /// `ProviderError`.
+    async fn info(&self, request: Value) -> Result<Value, ProviderError>;
+
+    /// Opens a WebSocket, subscribes to each of `subscriptions` (the `subscription` objects of
+    /// Hyperliquid's subscribe messages) and yields each text message. Ends with an error when
+    /// the socket fails or closes. Dropping the stream closes the socket.
+    fn subscribe(
+        &self,
+        subscriptions: Vec<Value>,
+    ) -> BoxStream<'static, Result<String, ProviderError>>;
+}
+
+/// A price or amount, sent by Hyperliquid as a decimal string. Must be finite.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Number(f64);
+
+impl<'de> Deserialize<'de> for Number {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Wire {
+            Text(String),
+            Number(f64),
+        }
+        let value = match Wire::deserialize(deserializer)? {
+            Wire::Text(text) => text.parse::<f64>().map_err(serde::de::Error::custom)?,
+            Wire::Number(number) => number,
+        };
+        if value.is_finite() {
+            Ok(Self(value))
+        } else {
+            Err(serde::de::Error::custom("not a finite number"))
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct AssetContext {
+    mark_px: Number,
+    mid_px: Option<Number>,
+    prev_day_px: Number,
+    day_ntl_vlm: Number,
+    day_base_vlm: Option<Number>,
+}
+
+#[derive(Deserialize)]
+struct WireCandle {
+    t: i64,
+    #[serde(default)]
+    s: Option<String>,
+    #[serde(default)]
+    i: Option<String>,
+    o: Number,
+    h: Number,
+    l: Number,
+    c: Number,
+    v: Number,
+}
+
+impl WireCandle {
+    /// The candle, if its values are consistent.
+    fn candle(&self) -> Option<Candle> {
+        let candle = Candle {
+            time_ms: Timestamp::from_unix_ms(self.t),
+            open: self.o.0,
+            high: self.h.0,
+            low: self.l.0,
+            close: self.c.0,
+            volume: self.v.0,
+        };
+        let consistent = candle.low > 0.0
+            && candle.low <= candle.open.min(candle.close)
+            && candle.high >= candle.open.max(candle.close)
+            && candle.volume >= 0.0;
+        consistent.then_some(candle)
+    }
+}
+
+/// A market's 24 hour statistics as of the last catalog read.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Statistics {
+    mark: f64,
+    mid: Option<f64>,
+    previous_day: f64,
+    base_volume: f64,
+    /// 24 hour volume in the quote asset.
+    notional_volume: f64,
+}
+
+impl Statistics {
+    fn from_context(context: &AssetContext) -> Option<Self> {
+        let mark = context.mark_px.0;
+        let base_volume = match context.day_base_vlm {
+            Some(volume) => volume.0,
+            None => context.day_ntl_vlm.0 / mark,
+        };
+        (mark > 0.0 && base_volume >= 0.0).then_some(Self {
+            mark,
+            mid: context.mid_px.map(|mid| mid.0).filter(|mid| *mid > 0.0),
+            previous_day: context.prev_day_px.0,
+            base_volume,
+            notional_volume: context.day_ntl_vlm.0,
+        })
+    }
+
+    fn last(&self) -> f64 {
+        self.mid.unwrap_or(self.mark)
+    }
+}
+
+/// Highest and lowest trade over roughly the last day, from hourly candles.
+#[derive(Debug, Clone, Copy)]
+struct Range {
+    high: f64,
+    low: f64,
+}
+
+fn ticker(statistics: &Statistics, last: f64, range: Option<Range>, now: Timestamp) -> Ticker {
+    let (high, low) = range.map_or((last, last), |range| {
+        (range.high.max(last), range.low.min(last))
+    });
+    Ticker {
+        time_ms: now,
+        last,
+        // A market listed within the day has no previous price; it shows no change.
+        open_24h: if statistics.previous_day > 0.0 {
+            statistics.previous_day
+        } else {
+            last
+        },
+        high_24h: high,
+        low_24h: low,
+        volume_24h: statistics.base_volume,
+    }
+}
+
+/// A value read at `at`.
+struct Cached<T> {
+    at: Timestamp,
+    value: Arc<T>,
+}
+
+impl<T> Cached<T> {
+    fn fresh(&self, now: Timestamp, ttl: Duration) -> Option<Arc<T>> {
+        (now < self.at + ttl && self.at <= now).then(|| self.value.clone())
+    }
+}
+
+#[derive(Default)]
+struct Cache {
+    snapshot: Option<Cached<Snapshot>>,
+    listing: Option<Cached<Listing>>,
+    mids: Option<Cached<HashMap<String, f64>>>,
+    ranges: HashMap<String, Cached<Range>>,
+}
+
+struct Inner {
+    transport: Arc<dyn Transport>,
+    clock: Arc<dyn Clock>,
+    timer: Arc<dyn Timer>,
+    store: Option<Arc<dyn MarketStore>>,
+    cache: Mutex<Cache>,
+}
+
+/// Hyperliquid's perpetual and spot markets.
+pub struct HyperliquidMarket {
+    inner: Arc<Inner>,
+}
+
+impl HyperliquidMarket {
+    pub fn new(
+        transport: Arc<dyn Transport>,
+        clock: Arc<dyn Clock>,
+        timer: Arc<dyn Timer>,
+    ) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                transport,
+                clock,
+                timer,
+                store: None,
+                cache: Mutex::new(Cache::default()),
+            }),
+        }
+    }
+
+    /// Reads the catalog and history from `store` too, as the ingester writes them.
+    pub fn with_store(self, store: Arc<dyn MarketStore>) -> Self {
+        let inner = Arc::into_inner(self.inner).expect("configured before use");
+        Self {
+            inner: Arc::new(Inner {
+                store: Some(store),
+                ..inner
+            }),
+        }
+    }
+}
+
+impl Inner {
+    fn cache(&self) -> std::sync::MutexGuard<'_, Cache> {
+        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The value in the cache's `slot` while it is younger than `ttl`; otherwise `read`'s, which
+    /// is cached once it resolves.
+    async fn cached<T, F>(
+        &self,
+        slot: fn(&mut Cache) -> &mut Option<Cached<T>>,
+        ttl: Duration,
+        read: impl FnOnce() -> F,
+    ) -> Result<Arc<T>, ProviderError>
+    where
+        F: Future<Output = Result<T, ProviderError>>,
+    {
+        let now = self.clock.now();
+        if let Some(value) = slot(&mut self.cache())
+            .as_ref()
+            .and_then(|cached| cached.fresh(now, ttl))
+        {
+            return Ok(value);
+        }
+        let value = Arc::new(read().await?);
+        *slot(&mut self.cache()) = Some(Cached {
+            at: now,
+            value: value.clone(),
+        });
+        Ok(value)
+    }
+
+    async fn info<T: DeserializeOwned>(&self, request: Value) -> Result<T, ProviderError> {
+        let reply = self.transport.info(request).await?;
+        serde_json::from_value(reply).map_err(|error| {
+            tracing::error!(%error, "hyperliquid_unexpected_reply");
+            ProviderError
+        })
+    }
+
+    /// Every market with its 24 hour statistics, from Hyperliquid.
+    async fn snapshot(&self) -> Result<Arc<Snapshot>, ProviderError> {
+        self.cached(
+            |cache| &mut cache.snapshot,
+            CATALOG_TTL,
+            || async {
+                let (perpetuals, spot) = future::try_join(
+                    self.info(json!({ "type": "metaAndAssetCtxs" })),
+                    self.info(json!({ "type": "spotMetaAndAssetCtxs" })),
+                )
+                .await?;
+                Snapshot::parse(perpetuals, spot)
+            },
+        )
+        .await
+    }
+
+    /// The catalog: stored when the ingester has stored one, otherwise derived from a snapshot
+    /// with the same rules.
+    async fn listing(&self) -> Result<Arc<Listing>, ProviderError> {
+        self.cached(
+            |cache| &mut cache.listing,
+            CATALOG_TTL,
+            || async {
+                let stored = match &self.store {
+                    // The adapter logs a failure; the catalog then comes from Hyperliquid.
+                    Some(store) => store.instruments().await.unwrap_or_default(),
+                    None => Vec::new(),
+                };
+                let records = if stored.is_empty() {
+                    catalog::reconcile(&[], &*self.snapshot().await?, self.clock.now())
+                } else {
+                    stored
+                };
+                Ok(Listing::from_records(records))
+            },
+        )
+        .await
+    }
+
+    /// Forgets the cached catalog, after the ingester changed it.
+    fn forget_listing(&self) {
+        self.cache().listing = None;
+    }
+
+    /// Every market's mid price, by coin.
+    async fn mids(&self) -> Result<Arc<HashMap<String, f64>>, ProviderError> {
+        self.cached(
+            |cache| &mut cache.mids,
+            MIDS_TTL,
+            || async {
+                let mids: HashMap<String, Number> = self.info(json!({ "type": "allMids" })).await?;
+                Ok(mids
+                    .into_iter()
+                    .filter(|(_, mid)| mid.0 > 0.0)
+                    .map(|(coin, mid)| (coin, mid.0))
+                    .collect())
+            },
+        )
+        .await
+    }
+
+    /// Candles of `coin` that open in `[start, end]`, oldest first.
+    async fn candles(
+        &self,
+        coin: &str,
+        interval: Interval,
+        start: i64,
+        end: i64,
+    ) -> Result<Vec<Candle>, ProviderError> {
+        let rows: Vec<WireCandle> = self
+            .info(json!({
+                "type": "candleSnapshot",
+                "req": {
+                    "coin": coin,
+                    "interval": interval.label(),
+                    "startTime": start,
+                    "endTime": end,
+                },
+            }))
+            .await?;
+        let mut candles = rows
+            .iter()
+            .filter(|row| (start..=end).contains(&row.t))
+            .map(|row| {
+                row.candle().ok_or_else(|| {
+                    tracing::error!("hyperliquid_inconsistent_candle");
+                    ProviderError
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        candles.sort_by_key(|candle| candle.time_ms);
+        candles.dedup_by_key(|candle| candle.time_ms);
+        Ok(candles)
+    }
+
+    /// The range of the hourly candles that overlap the last 24 hours.
+    async fn range(&self, coin: &str) -> Result<Option<Range>, ProviderError> {
+        let now = self.clock.now();
+        if let Some(range) = self
+            .cache()
+            .ranges
+            .get(coin)
+            .and_then(|cached| cached.fresh(now, RANGE_TTL))
+        {
+            return Ok(Some(*range));
+        }
+        let end = now.unix_ms();
+        let start = Interval::OneHour.open_of(end - Interval::OneDay.millis());
+        let candles = self.candles(coin, Interval::OneHour, start, end).await?;
+        let Some(range) = candles.iter().fold(None, |range: Option<Range>, candle| {
+            Some(range.map_or(
+                Range {
+                    high: candle.high,
+                    low: candle.low,
+                },
+                |range| Range {
+                    high: range.high.max(candle.high),
+                    low: range.low.min(candle.low),
+                },
+            ))
+        }) else {
+            return Ok(None);
+        };
+        self.cache().ranges.insert(
+            coin.to_owned(),
+            Cached {
+                at: now,
+                value: Arc::new(range),
+            },
+        );
+        Ok(Some(range))
+    }
+
+    /// The ticker of a listed market, or None when Hyperliquid no longer reports it.
+    async fn ticker_of(
+        &self,
+        coin: &str,
+        snapshot: &Snapshot,
+        mids: &HashMap<String, f64>,
+    ) -> Result<Option<Ticker>, ProviderError> {
+        let Some(statistics) = snapshot.statistics(coin) else {
+            return Ok(None);
+        };
+        let last = mids.get(coin).copied().unwrap_or_else(|| statistics.last());
+        let range = self.range(coin).await?;
+        Ok(Some(ticker(statistics, last, range, self.clock.now())))
+    }
+
+    /// Up to `limit` candles of `entry` opening in `[start, end]`: Hyperliquid's for the part it
+    /// still keeps, stored ones for the rest. When Hyperliquid fails, stored candles stand in,
+    /// and only a read with none is an error. A delisted market reads storage alone: its
+    /// latest `limit` candles opening by `end`.
+    async fn history(
+        &self,
+        entry: &Entry,
+        interval: Interval,
+        start: i64,
+        end: i64,
+        limit: u32,
+    ) -> Result<Vec<Candle>, ProviderError> {
+        let from = start.max(live_horizon(interval, self.clock.now().unix_ms()));
+        let live =
+            (entry.listed && end >= from).then(|| self.candles(&entry.coin, interval, from, end));
+        let live = match live {
+            Some(read) => Some(read.await),
+            None => None,
+        };
+        let stored_end = match &live {
+            Some(Ok(_)) => from - 1,
+            _ => end,
+        };
+        // A delisted market's candles stop when it left, so its window is its latest `limit`
+        // stored candles rather than the latest `limit` intervals.
+        let stored_start = if entry.listed { start } else { i64::MIN };
+        let mut stored = Vec::new();
+        if let Some(store) = &self.store
+            && stored_end >= stored_start
+        {
+            match store
+                .candles(
+                    &entry.instrument.id,
+                    interval,
+                    Timestamp::from_unix_ms(stored_start),
+                    Timestamp::from_unix_ms(stored_end),
+                    limit,
+                )
+                .await
+            {
+                Ok(candles) => stored = candles,
+                // The adapter logs why; without stored candles only a failed live read fails.
+                Err(_) if matches!(live, Some(Ok(_))) => {}
+                Err(_) => return Err(ProviderError),
+            }
+        }
+        let mut candles = match live {
+            Some(Ok(live)) => {
+                stored.extend(live);
+                stored
+            }
+            Some(Err(error)) if stored.is_empty() => return Err(error),
+            Some(Err(_)) => {
+                tracing::warn!("hyperliquid_history_from_store");
+                stored
+            }
+            None => stored,
+        };
+        let excess = candles.len().saturating_sub(limit as usize);
+        candles.drain(..excess);
+        Ok(candles)
+    }
+
+    async fn live(
+        self: Arc<Self>,
+        id: InstrumentId,
+        interval: Interval,
+    ) -> BoxStream<'static, Result<MarketUpdate, ProviderError>> {
+        let start = async {
+            let listing = self.listing().await?;
+            let coin = listing.listed(&id).ok_or(ProviderError)?.coin.clone();
+            let (snapshot, mids) = future::try_join(self.snapshot(), self.mids()).await?;
+            let ticker = self
+                .ticker_of(&coin, &snapshot, &mids)
+                .await?
+                .ok_or(ProviderError)?;
+            let end = self.clock.now().unix_ms();
+            let candle = self
+                .candles(&coin, interval, interval.open_of(end), end)
+                .await?
+                .pop();
+            Ok::<_, ProviderError>((coin, ticker, candle))
+        };
+        let (coin, ticker, candle) = match start.await {
+            Ok(start) => start,
+            Err(error) => return stream::once(async move { Err(error) }).boxed(),
+        };
+        let messages = self.transport.subscribe(vec![
+            json!({ "type": "candle", "coin": coin, "interval": interval.label() }),
+            json!({ "type": "activeAssetCtx", "coin": coin }),
+        ]);
+        let now = self.clock.now();
+        let live = Live {
+            messages,
+            coin,
+            interval,
+            candle,
+            closed: None,
+            ticker,
+            heard: now,
+            next: now,
+            ended: false,
+        };
+        let clock = self.clock.clone();
+        let timer = self.timer.clone();
+        stream::unfold(live, move |live| {
+            Live::next(live, clock.clone(), timer.clone())
+        })
+        .boxed()
+    }
+}
+
+/// A WebSocket message: its channel and data.
+#[derive(Deserialize)]
+struct Message {
+    channel: String,
+    #[serde(default)]
+    data: Value,
+}
+
+#[derive(Deserialize)]
+struct ContextMessage {
+    coin: String,
+    ctx: AssetContext,
+}
+
+/// The state of one live stream.
+struct Live {
+    messages: BoxStream<'static, Result<String, ProviderError>>,
+    coin: String,
+    interval: Interval,
+    /// The forming candle; none until the market's first trade in this interval.
+    candle: Option<Candle>,
+    /// The candle that closed since the last update.
+    closed: Option<Candle>,
+    ticker: Ticker,
+    /// When Hyperliquid last sent anything.
+    heard: Timestamp,
+    /// When the next update is due.
+    next: Timestamp,
+    ended: bool,
+}
+
+impl Live {
+    async fn next(
+        mut self,
+        clock: Arc<dyn Clock>,
+        timer: Arc<dyn Timer>,
+    ) -> Option<(Result<MarketUpdate, ProviderError>, Self)> {
+        if self.ended {
+            return None;
+        }
+        loop {
+            let now = clock.now();
+            if self.heard + STREAM_SILENCE <= now {
+                tracing::error!("hyperliquid_stream_silent");
+                return self.fail();
+            }
+            if now >= self.next
+                && let Some(candle) = self.candle
+            {
+                self.next = now + STREAM_TICK;
+                let update = MarketUpdate {
+                    closed: self.closed.take(),
+                    candle,
+                    ticker: Ticker {
+                        time_ms: now,
+                        ..self.ticker
+                    },
+                };
+                return Some((Ok(update), self));
+            }
+            let due = if self.candle.is_some() {
+                self.next
+            } else {
+                self.heard + STREAM_SILENCE
+            };
+            let wait = now.until(due).max(Duration::from_millis(1));
+            let message = match future::select(self.messages.next(), timer.sleep(wait)).await {
+                Either::Left((message, _)) => message,
+                Either::Right(_) => continue,
+            };
+            match message {
+                Some(Ok(text)) => {
+                    self.heard = clock.now();
+                    if self.apply(&text).is_err() {
+                        return self.fail();
+                    }
+                }
+                // The transport logs why.
+                Some(Err(ProviderError)) | None => return self.fail(),
+            }
+        }
+    }
+
+    fn fail(mut self) -> Option<(Result<MarketUpdate, ProviderError>, Self)> {
+        self.ended = true;
+        Some((Err(ProviderError), self))
+    }
+
+    /// Applies one WebSocket message. Messages for other channels or markets are ignored; an
+    /// error message or malformed data for this market is an error.
+    fn apply(&mut self, text: &str) -> Result<(), ProviderError> {
+        let unexpected = |error: serde_json::Error| {
+            tracing::error!(%error, "hyperliquid_unexpected_message");
+            ProviderError
+        };
+        let message: Message = serde_json::from_str(text).map_err(unexpected)?;
+        match message.channel.as_str() {
+            "candle" => {
+                let candles: Vec<WireCandle> = match message.data {
+                    Value::Array(_) => serde_json::from_value(message.data),
+                    data => serde_json::from_value(data).map(|candle| vec![candle]),
+                }
+                .map_err(unexpected)?;
+                let (coin, label) = (self.coin.clone(), self.interval.label());
+                for wire in candles.iter().filter(|wire| {
+                    wire.s.as_deref() == Some(coin.as_str()) && wire.i.as_deref() == Some(label)
+                }) {
+                    let Some(candle) = wire.candle() else {
+                        tracing::error!("hyperliquid_inconsistent_candle");
+                        return Err(ProviderError);
+                    };
+                    self.candle(candle);
+                }
+                Ok(())
+            }
+            "activeAssetCtx" | "activeSpotAssetCtx" => {
+                let context: ContextMessage =
+                    serde_json::from_value(message.data).map_err(unexpected)?;
+                if context.coin == self.coin
+                    && let Some(statistics) = Statistics::from_context(&context.ctx)
+                {
+                    let last = statistics.last();
+                    let range = Range {
+                        high: self.ticker.high_24h,
+                        low: self.ticker.low_24h,
+                    };
+                    self.ticker = ticker(&statistics, last, Some(range), self.ticker.time_ms);
+                }
+                Ok(())
+            }
+            "error" => {
+                tracing::error!("hyperliquid_stream_refused");
+                Err(ProviderError)
+            }
+            // Subscription acknowledgements, pongs.
+            _ => Ok(()),
+        }
+    }
+
+    /// Takes a candle update: the forming candle again, or the next one opening.
+    fn candle(&mut self, candle: Candle) {
+        match self.candle {
+            Some(current) if candle.time_ms < current.time_ms => {}
+            Some(current) if candle.time_ms > current.time_ms => {
+                self.closed = Some(current);
+                self.candle = Some(candle);
+            }
+            _ => self.candle = Some(candle),
+        }
+        self.ticker.high_24h = self.ticker.high_24h.max(candle.high);
+        self.ticker.low_24h = self.ticker.low_24h.min(candle.low);
+    }
+}
+
+#[async_trait]
+impl MarketData for HyperliquidMarket {
+    fn source(&self) -> DataSource {
+        DataSource::Hyperliquid
+    }
+
+    async fn instruments(&self) -> Result<Vec<Instrument>, ProviderError> {
+        Ok(self.inner.listing().await?.instruments(true))
+    }
+
+    async fn delisted(&self) -> Result<Vec<Instrument>, ProviderError> {
+        Ok(self.inner.listing().await?.instruments(false))
+    }
+
+    async fn instrument(&self, id: &InstrumentId) -> Result<Option<Instrument>, ProviderError> {
+        Ok(self
+            .inner
+            .listing()
+            .await?
+            .listed(id)
+            .map(|entry| entry.instrument.clone()))
+    }
+
+    async fn candles(
+        &self,
+        id: &InstrumentId,
+        interval: Interval,
+        before: Option<Timestamp>,
+        limit: u32,
+    ) -> Result<Option<Vec<Candle>>, ProviderError> {
+        let listing = self.inner.listing().await?;
+        let Some(entry) = listing.find(id) else {
+            return Ok(None);
+        };
+        let now = self.inner.clock.now().unix_ms();
+        // A candle is included when it opens strictly before `before`.
+        let end = before.map_or(now, |before| (before.unix_ms() - 1).min(now));
+        let start = interval.open_of(end) - (i64::from(limit) - 1) * interval.millis();
+        Ok(Some(
+            self.inner
+                .history(entry, interval, start, end, limit)
+                .await?,
+        ))
+    }
+
+    async fn ticker(&self, id: &InstrumentId) -> Result<Option<Ticker>, ProviderError> {
+        let listing = self.inner.listing().await?;
+        let Some(entry) = listing.listed(id) else {
+            return Ok(None);
+        };
+        let (snapshot, mids) = future::try_join(self.inner.snapshot(), self.inner.mids()).await?;
+        self.inner.ticker_of(&entry.coin, &snapshot, &mids).await
+    }
+
+    /// Reads the catalog, statistics and mid prices once for every instrument.
+    async fn tickers(&self, ids: &[InstrumentId]) -> HashMap<InstrumentId, Ticker> {
+        let Ok((listing, (snapshot, mids))) = future::try_join(
+            self.inner.listing(),
+            future::try_join(self.inner.snapshot(), self.inner.mids()),
+        )
+        .await
+        else {
+            return HashMap::new();
+        };
+        let reads = ids.iter().filter_map(|id| {
+            let coin = &listing.listed(id)?.coin;
+            let (snapshot, mids) = (&snapshot, &mids);
+            Some(async move {
+                let ticker = self.inner.ticker_of(coin, snapshot, mids).await.ok()??;
+                Some((id.clone(), ticker))
+            })
+        });
+        future::join_all(reads)
+            .await
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
+    fn updates(
+        &self,
+        id: &InstrumentId,
+        interval: Interval,
+    ) -> BoxStream<'static, Result<MarketUpdate, ProviderError>> {
+        self.inner
+            .clone()
+            .live(id.clone(), interval)
+            .flatten_stream()
+            .boxed()
+    }
+}
+
+mod catalog;
+mod sync;
+
+#[cfg(test)]
+mod tests;

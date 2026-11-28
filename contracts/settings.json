@@ -6,9 +6,10 @@
     "CHAT_SIMULATION": "mock",
     "DEXERA_ENVIRONMENT": "local",
     "EMAIL_DELIVERY": "log",
-    "MARKET_DATA": "mock",
+    "MARKET_DATA": "hyperliquid",
     "PORTFOLIO_DATA": "mock"
   },
+  "market_database_binding": "MARKET_DB",
   "pictures_binding": "PICTURES",
   "resend_api_key_prefix": "re_",
   "secrets": [
