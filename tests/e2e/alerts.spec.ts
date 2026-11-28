@@ -377,6 +377,7 @@ test(
     await controls.getByRole("button", { name: "Notification settings" }).click();
     const settings = controls.getByRole("dialog", { name: "Notifications" });
     await settings.getByRole("switch", { name: "Chat mentions" }).click();
+    await settings.getByRole("switch", { name: "Delisted markets" }).click();
     await page.keyboard.press("Escape");
     await expect(settings).toBeHidden();
     await expect(controls.getByRole("button", { name: "Notifications Alerts only" })).toBeVisible();
