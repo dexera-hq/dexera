@@ -1,6 +1,6 @@
 # Frontend
 
-Owner: Dexera maintainers | Reviewed: 2026-10-12
+Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 Use Next App Router and server components by default; put interaction in small client components.
 Keep Rust-owned behavior behind the shared API client. Route handlers validate shape and origin,
@@ -173,6 +173,29 @@ photo is a preloaded local WebP. The card uses semantic surface tokens with back
 and a solid fallback. Page-local corner tokens match the Arc references; the dashboard's
 compact corners are unchanged. See the [redesign plan](../plans/completed/auth-page-redesign.md).
 The [method chooser refinement](../plans/completed/auth-method-chooser.md) records the follow-up.
+
+## Watchlists
+
+The terminal's Watchlist tab (`features/terminal/watchlist-panel.tsx`) and Favorites star use
+`use-watchlists.ts` to load/save the authenticated account's document through `/api/watchlists`.
+Lists contain up to 50 markets; there are at most 10 lists including Favorites. Create, inline
+rename, confirmed delete, add/remove and selecting a row all use actual API state. Selecting
+a row changes the existing chart. Favorites cannot be renamed/deleted; removed markets remain
+removable even when the provider is unavailable. No private lists are kept in localStorage.
+
+Saves are serialized in the browser and conditional on a server revision. A conflict or an
+uncertain failed save keeps the last snapshot and requires Reload before another edit. A
+late initial/focus read cannot overwrite a saved revision. Focusing the window reloads lists;
+reload and signing in on another browser also read the saved state.
+
+`use-watchlist-prices.ts` polls `/api/watchlists/quotes?list=…` about every five seconds while
+the panel intersects the viewport and the document is visible. List changes cancel obsolete
+reads. Prices and signed 24-hour changes use shared market formatting; missing prices say
+Unavailable (or Delisted), retained prices on a transport failure say Delayed, and the local
+mock is labelled Simulated. Changing quotes never writes the watchlist document.
+
+The Next routes only handle session/origin checks, bounded JSON and contract validation. Rust
+owns document validation, limits, market membership, revision checks and price reads.
 
 ## Portfolio
 
