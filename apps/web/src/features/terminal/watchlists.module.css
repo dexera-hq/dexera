@@ -1,0 +1,128 @@
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+}
+
+.selector {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.heading,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.heading {
+  justify-content: space-between;
+}
+
+.heading h2 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.caption {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.markets {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.market {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-md);
+  max-width: 100%;
+  padding: var(--space-1) 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.market[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.market:disabled {
+  cursor: default;
+  color: var(--text-muted);
+}
+
+.market > span,
+.quote {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.priceActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.quote {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.market small,
+.quote small {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.quote small[data-direction="up"] {
+  color: var(--success);
+}
+
+.quote small[data-direction="down"] {
+  color: var(--danger);
+}
+
+.favorite[aria-pressed="true"] {
+  background: var(--surface-muted);
+  color: var(--accent);
+}
+
+@media (pointer: coarse) {
+  .panel {
+    --control-height-sm: var(--control-height-md);
+  }
+
+  .favorite {
+    min-height: var(--control-height-md);
+    min-width: var(--control-height-md);
+  }
+}
