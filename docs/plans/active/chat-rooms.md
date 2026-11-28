@@ -1,6 +1,6 @@
 # Chat rooms between people
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 ## Objective
 
@@ -136,7 +136,7 @@ messages), threads, unread counts and notifications.
 - [ ] Leaving rooms, and moderation.
 
 Names and pictures moved out of the chat on 2026-10-10; the evidence for that change is in
-[the accounts plan](usernames-passwords-pictures.md).
+[the accounts plan](../completed/usernames-passwords-pictures.md).
 
 ## Evidence (2026-10-10, first version)
 

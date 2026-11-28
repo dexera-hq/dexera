@@ -1,6 +1,6 @@
 # Product context
 
-Owner: Dexera maintainers | Reviewed: 2026-10-11
+Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 ## Intended product
 
@@ -54,7 +54,7 @@ unique username and a password, sign in with an email code or a username or addr
 password, and profile pictures stored in R2; changing names and pictures moves to a settings
 page later. See [ADR 0008](../decisions/0008-usernames-and-passwords.md),
 [ADR 0009](../decisions/0009-r2-profile-pictures.md) and
-[the plan](../plans/active/usernames-passwords-pictures.md).
+[the plan](../plans/completed/usernames-passwords-pictures.md).
 
 The owner's request on 2026-10-11 adds a read-only Portfolio demonstration: coherent fictional
 records, equity and drawdown, realized/unrealized P&L, open positions, filtered history and

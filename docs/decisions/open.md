@@ -1,16 +1,16 @@
 # Open decisions
 
-Owner: Dexera maintainers | Reviewed: 2026-10-11
+Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 | Decision                       | Evidence required before choosing                                                                                     |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
 | First product slice            | Agreed user outcome and bounded fixture-based acceptance criteria                                                     |
 | Always-on workload runtime     | Durable Objects, Queues, Containers or another host for automation, with costs and recovery                           |
-| Database beyond auth           | Whether D1 fits portfolio and market data: size, query model, backup/restore and tenancy                              |
-| Historical data and artifacts  | Licenses, history depth, freshness, volume and replay access patterns                                                 |
+| Database beyond auth           | Whether D1 fits portfolio and market data: size, query model, backup/restore, tenancy and the free plan's writes      |
+| Historical data and artifacts  | Licenses, history depth beyond `lean` (free plan, ADR 0011), freshness, volume and replay access patterns             |
 | Chart drawings across devices  | An API store for drawings and chart settings per account, and its size limits (ADR 0010)                              |
 | User-written chart indicators  | Where code from strategies or the marketplace computes (a worker sandbox), its limits and what it may read (ADR 0010) |
-| More market data venues        | Coverage beyond Hyperliquid, deeper history and a fan-out if shared IPs hit its limits (ADR 0011)                     |
+| More market data venues        | Coverage beyond Hyperliquid, deeper history and a fan-out if shared IPs hit its limits, within D1's free writes       |
 | DEXs and wallets               | Spot/perp/order coverage, test environment, signing, revocation and reconciliation                                    |
 | Risk controls                  | Atomic amount/loss limits, concurrent exposure, stop behavior and failure semantics                                   |
 | Strategy runtime               | Language, sandbox escape/resource tests, network isolation and reproducibility                                        |
@@ -27,6 +27,7 @@ were decided on 2026-10-09. Usernames with password sign in
 ([ADR 0008](0008-usernames-and-passwords.md)) and R2 for profile pictures
 ([ADR 0009](0009-r2-profile-pictures.md)) were decided on 2026-10-10, and Dexera's own canvas chart
 ([ADR 0010](0010-own-chart.md)), replacing Lightweight Charts, on 2026-10-11. Hyperliquid became the market data provider on 2026-11-28
-([ADR 0011](0011-hyperliquid-market-data.md)). Queues, KV and Python remain candidates. No job
+([ADR 0011](0011-hyperliquid-market-data.md)), and the same day Dexera stayed on Cloudflare's free
+plan, which caps D1 at 100,000 rows written a day for the whole account. Queues, KV and Python remain candidates. No job
 queue, vendor SDK or infrastructure resource is created speculatively. Add a numbered ADR when
 a concrete workflow resolves a row.

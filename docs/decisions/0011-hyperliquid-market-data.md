@@ -113,6 +113,17 @@ migration adds; a migration could not be applied while writes were blocked. Expi
 each copy to the daily cron, for every market, so the 1m candles stored on the first day
 expire too.
 
+## Amendment (2026-11-28): stay on the free plan
+
+The owner decided on 2026-11-28 that Dexera stays on Cloudflare's free plan for now, since
+production has no real users yet. Production keeps `MARKET_HISTORY=lean`, and
+`apps/api/tests/write_budget.rs` fails if `wrangler.jsonc` sets another mode or if the
+ingester's worst case (cron runs a day times the `lean` row budget) exceeds half of the free
+plan's 100,000 rows a day. The `full` backfill and the market migration recording where each
+pair's stored history starts wait for an upgrade to Workers Paid: that upgrade is what
+triggers them, together with switching to `full`. Until then 1m, 5m and 15m history reaches
+only as far back as Hyperliquid keeps.
+
 ## Alternatives
 
 - **Binance, Bybit, OKX public APIs.** These are free and deep, but they are centralized venues
