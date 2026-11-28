@@ -70,6 +70,12 @@ received, Streaming and the alert volume). Alerts are evaluated while a Dexera t
 with the app closed waits for the always-on runtime decision. See
 [the plan](../plans/active/alerts.md).
 
+The owner's request on 2026-11-28 adds account-persisted watchlists to the terminal: Favorites,
+named lists, adding/removing markets, prices and 24-hour changes, and selecting a market in
+the chart. Limits are 10 lists including Favorites and 50 markets each. These lists notify
+or organize nothing automatically and grant no execution authority. See the
+[watchlists plan](../plans/completed/watchlists.md).
+
 ## Sources read on 2026-10-01
 
 | Notion page                                                                                     | Use                                            |
