@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -18,18 +19,49 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
   CI: "true"
 
-# `pnpm verify` is check, build and smoke in sequence. CI runs the same work in parallel jobs:
-# the browser suite dominates, so it is split into shards that each build what it serves.
+# `pnpm verify` is check, build and smoke in sequence. CI runs the same work in parallel jobs and
+# spends GitHub Free's Actions minutes only where a change needs them (scripts/ci-scope.mjs):
+# - full: `check` and two `smoke` shards, each building what it serves;
+# - docs: only documentation changed, so only the documentation checks run;
+# - reused: a push to `main` whose tree a pull request already verified, with no CI, toolchain
+#   or lockfile change, reuses that result;
+# - draft: draft pull requests run nothing until marked ready for review.
+# Each verifying job uploads a tiny `verified-<tree>-<job>` marker that `reused` looks for.
 # Deploy waits for the whole workflow, so every job gates production.
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
+      tree: ${{ steps.scope.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - id: scope
+        name: Choose the checks this change needs
+        run: node scripts/ci-scope.mjs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          GITHUB_TOKEN: ${{ github.token }}
+
   check:
+    needs: scope
+    if: needs.scope.outputs.scope == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
-          cache-name: rust-check
+          rust-cache: check
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - name: Check
         run: pnpm check
       - name: Check Cloudflare bundles
@@ -45,24 +77,37 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
+      - name: Prepare verification marker
+        run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/verified"
+      - name: Record verification
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-${{ needs.scope.outputs.tree }}-check
+          path: ${{ runner.temp }}/verified
+          retention-days: 7
 
   smoke:
+    needs: scope
+    if: needs.scope.outputs.scope == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # Each shard repeats setup and build; two balance wall time against minutes. Keep
+        # VERIFYING_JOBS in scripts/ci-scope.mjs in step with this list.
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
           browsers: "true"
-          cache-name: rust-smoke
+          rust-cache: wasm
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - name: Build
         run: pnpm build:smoke
-      - name: Smoke (shard ${{ matrix.shard }} of 3)
-        run: pnpm smoke --shard=${{ matrix.shard }}/3
+      - name: Smoke (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
+        run: pnpm smoke --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Retain diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -71,4 +116,37 @@ jobs:
           path: .artifacts/
           include-hidden-files: true
           if-no-files-found: ignore
+          retention-days: 7
+      - name: Prepare verification marker
+        run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/verified"
+      - name: Record verification
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-${{ needs.scope.outputs.tree }}-smoke-${{ matrix.shard }}
+          path: ${{ runner.temp }}/verified
+          retention-days: 7
+
+  docs:
+    needs: scope
+    if: needs.scope.outputs.scope == 'docs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          rust: "false"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check documentation
+        run: |
+          pnpm exec prettier --check '**/*.md'
+          pnpm check:docs
+          node --test tests/harness/docs.test.mjs
+      - name: Prepare verification marker
+        run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/verified"
+      - name: Record verification
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-${{ needs.scope.outputs.tree }}-docs
+          path: ${{ runner.temp }}/verified
           retention-days: 7

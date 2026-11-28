@@ -1,15 +1,26 @@
 name: Set up toolchains
-description: Node, pnpm, the pinned Rust toolchain, cached Cargo state and locked dependencies.
+description: >-
+  Node, pnpm, the pinned Rust toolchain, cached dependency stores and build state, and locked
+  dependencies.
 
+# Caches stay inside GitHub's 10 GB repository quota only when `main` alone saves them: pull
+# requests restore `main`'s entries (a changed lockfile falls back to the newest older entry)
+# and never write their own, which `main` could not read anyway.
 inputs:
+  rust:
+    description: Install the Rust toolchain, Cargo dependencies and worker-build.
+    default: "true"
   browsers:
     description: Also install Chromium for the browser smoke suite.
     default: "false"
-  cache-name:
+  rust-cache:
     description: >-
-      Separates the Cargo cache of jobs that build different targets, so one job cannot save a
-      partial target directory that another job then restores.
-    default: rust-wasm
+      Names the Cargo cache. Jobs that build different targets use different names, so one
+      cannot restore another's unrelated target directory.
+    default: wasm
+  save-cache:
+    description: Save new cache entries. Pass true only on `main`.
+    default: "false"
 
 runs:
   using: composite
@@ -20,28 +31,103 @@ runs:
     - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
       with:
         node-version-file: .node-version
-        cache: pnpm
-    - name: Install pinned Rust toolchain
+        # The pnpm store is cached below, only from `main`.
+        package-manager-cache: false
+    - name: Locate the pnpm store
+      id: pnpm
       shell: bash
-      run: rustup show active-toolchain
-    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      run: echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    - name: Restore the pnpm store
+      id: pnpm-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ~/.cargo/registry
-          ~/.cargo/git
-          ~/.cargo/bin/worker-build
-          ~/.cargo/bin/worker-codegen
-          ~/.cargo/.crates.toml
-          ~/.cargo/.crates2.json
-          target
-        key: ${{ inputs.cache-name }}-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-    - name: Install locked dependencies
+        path: ${{ steps.pnpm.outputs.store }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-${{ runner.os }}-
+    - name: Install Node dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+    - name: Prune the pnpm store
+      if: inputs.save-cache == 'true' && steps.pnpm-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: pnpm store prune
+    - name: Save the pnpm store
+      if: inputs.save-cache == 'true' && steps.pnpm-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm.outputs.store }}
+        key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
+
+    - name: Install pinned Rust toolchain
+      if: inputs.rust == 'true'
       shell: bash
       run: |
-        pnpm install --frozen-lockfile
+        rustup show active-toolchain
+        # Incremental state and debug info only enlarge the cache in CI; release builds and
+        # panic locations are unaffected.
+        echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+        echo "CARGO_PROFILE_DEV_DEBUG=0" >> "$GITHUB_ENV"
+    # Caches registry, git sources and compiled dependencies, dropping the workspace's own
+    # crates, which rebuild on every change anyway.
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      if: inputs.rust == 'true'
+      with:
+        shared-key: ${{ inputs.rust-cache }}
+        save-if: ${{ inputs.save-cache == 'true' }}
+        cache-bin: false
+    # worker-build publishes no binaries and takes almost four minutes to compile, so it has its
+    # own cache keyed only on its version: toolchain and lockfile changes keep it.
+    - name: Locate worker-build
+      id: worker-build
+      if: inputs.rust == 'true'
+      shell: bash
+      run: |
+        version=$(node --input-type=module -e "import { workerBuildVersion } from './scripts/cloudflare.mjs'; console.log(workerBuildVersion())")
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "$HOME/.worker-build/bin" >> "$GITHUB_PATH"
+    - name: Restore worker-build
+      id: worker-build-cache
+      if: inputs.rust == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.worker-build
+        key: worker-build-${{ runner.os }}-${{ steps.worker-build.outputs.version }}
+    - name: Install Cargo dependencies and worker-build
+      if: inputs.rust == 'true'
+      shell: bash
+      run: |
         cargo fetch --locked
-        node scripts/cloudflare.mjs install-worker-build
+        CARGO_INSTALL_ROOT="$HOME/.worker-build" node scripts/cloudflare.mjs install-worker-build
+    # Small enough to save from any branch, so a pull request compiles it at most once.
+    - name: Save worker-build
+      if: inputs.rust == 'true' && steps.worker-build-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.worker-build
+        key: ${{ steps.worker-build-cache.outputs.cache-primary-key }}
+
+    - name: Locate Chromium
+      id: playwright
+      if: inputs.browsers == 'true'
+      shell: bash
+      run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+    - name: Restore Chromium
+      id: playwright-cache
+      if: inputs.browsers == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
     - name: Install Chromium
       if: inputs.browsers == 'true'
       shell: bash
+      # With a restored browser this only installs the system libraries.
       run: pnpm exec playwright install --with-deps chromium
+    - name: Save Chromium
+      if: >-
+        inputs.browsers == 'true' && inputs.save-cache == 'true' &&
+        steps.playwright-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
