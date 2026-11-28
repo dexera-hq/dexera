@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-10-11
+Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -8,6 +8,14 @@ when it has a specific pre-made component that Arc lacks. Icons come from the fr
 registry item and its dependencies before installing it, and record it here.
 
 ## Arc (primary)
+
+Watchlists (2026-11-28) reuse the installed free Arc `select`, `inline-edit`, `input`, `button`,
+`dialog`, `alert`, `empty-state`, `skeleton`, `scroll-area`, `sortable-data-table` and the existing
+market search. No new registry packages or dependencies were installed. The sortable table
+adds one optional layout prop, `minWidth`, to fit compact terminal panels; its default remains
+560px. Source: [Arc sortable table](https://uiarc.dev/components/sortable-data-table).
+Watchlist styling is confined to its CSS module on semantic tokens; free Hugeicons supplies
+Star, Add and Cancel. Deleting a list uses an Arc dialog naming the list and saved-market count.
 
 - Registry: `@uiarc` → `https://uiarc.dev/r/{name}.json`, configured in `components.json`.
 - License: free items are MIT, copyright 2026 Elia Kuratli; the notice is kept in
