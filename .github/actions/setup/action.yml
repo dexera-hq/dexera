@@ -31,6 +31,8 @@ runs:
     - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
       with:
         node-version-file: .node-version
+        # The pnpm store is cached below, only from `main`.
+        package-manager-cache: false
     - name: Locate the pnpm store
       id: pnpm
       shell: bash
@@ -65,19 +67,44 @@ runs:
         # panic locations are unaffected.
         echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
         echo "CARGO_PROFILE_DEV_DEBUG=0" >> "$GITHUB_ENV"
-    # Caches registry, git sources, installed binaries (worker-build) and compiled dependencies,
-    # dropping the workspace's own crates, which rebuild on every change anyway.
+    # Caches registry, git sources and compiled dependencies, dropping the workspace's own
+    # crates, which rebuild on every change anyway.
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       if: inputs.rust == 'true'
       with:
         shared-key: ${{ inputs.rust-cache }}
         save-if: ${{ inputs.save-cache == 'true' }}
+        cache-bin: false
+    # worker-build publishes no binaries and takes almost four minutes to compile, so it has its
+    # own cache keyed only on its version: toolchain and lockfile changes keep it.
+    - name: Locate worker-build
+      id: worker-build
+      if: inputs.rust == 'true'
+      shell: bash
+      run: |
+        version=$(node --input-type=module -e "import { workerBuildVersion } from './scripts/cloudflare.mjs'; console.log(workerBuildVersion())")
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "$HOME/.worker-build/bin" >> "$GITHUB_PATH"
+    - name: Restore worker-build
+      id: worker-build-cache
+      if: inputs.rust == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.worker-build
+        key: worker-build-${{ runner.os }}-${{ steps.worker-build.outputs.version }}
     - name: Install Cargo dependencies and worker-build
       if: inputs.rust == 'true'
       shell: bash
       run: |
         cargo fetch --locked
-        node scripts/cloudflare.mjs install-worker-build
+        CARGO_INSTALL_ROOT="$HOME/.worker-build" node scripts/cloudflare.mjs install-worker-build
+    # Small enough to save from any branch, so a pull request compiles it at most once.
+    - name: Save worker-build
+      if: inputs.rust == 'true' && steps.worker-build-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.worker-build
+        key: ${{ steps.worker-build-cache.outputs.cache-primary-key }}
 
     - name: Locate Chromium
       id: playwright

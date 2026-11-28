@@ -71,7 +71,8 @@ GitHub Free, so CI must fit the organisation's 2,000 Actions minutes a month; a 
 
 When the diff cannot be determined, or a marker lookup fails, the run takes the full scope.
 Only `main` saves caches (Cargo state through `Swatinem/rust-cache`, the pnpm store and
-Chromium); pull requests restore `main`'s entries, falling back to the newest older entry after
+Chromium), except `worker-build`: it publishes no binaries and takes almost four minutes to
+compile, so its small cache is keyed on its version alone and saved from any branch; pull requests restore `main`'s entries, falling back to the newest older entry after
 a lockfile change, which keeps the repository inside GitHub's 10 GB cache quota. Deploy restores
 the smoke shards' Cargo cache, which holds the same release wasm build. Dependabot groups
 updates into one pull request per ecosystem, since each runs the full scope.
