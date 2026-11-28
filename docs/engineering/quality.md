@@ -1,6 +1,6 @@
 # Quality status
 
-Owner: Dexera maintainers | Reviewed: 2026-11-27
+Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 This document distinguishes current evidence from future product evidence. The commands and
 results for the Cloudflare, landing page and sign in work are recorded in
@@ -52,6 +52,28 @@ authentication regression tests passed. This is local UI evidence, not WebAuthn 
 Future tests should target financial arithmetic/state transitions, owner isolation, no duplicate
 orders, deterministic replay, no future-data leakage, sandboxing and failure recovery according
 to [the product sources](../product/context.md). Do not add passing placeholder tests for these.
+
+## Account watchlists (2026-11-28)
+
+The [watchlists change](../plans/completed/watchlists.md) adds bounded account-owned lists,
+conditional revisions, and batch prices to the terminal. Five Rust integration cases cover
+ownership, mutations, malformed/oversized documents, concurrent first writes, no-op saves,
+provider/storage failures and price changes. Two client cases cover generated guards,
+authenticated transport and conflict propagation.
+
+`pnpm check` and `pnpm build` pass locally. The combined Terminal/Watchlists browser run passes
+22 desktop/phone cases; all six Watchlists cases pass again after the final focus and compact
+row refinements. Tests exercise the actual local Worker and D1 migration, persistence after
+reload, concurrent first writes and updates (one 200 and one 409), explicit conflict reload,
+price failure/recovery, session/origin protection and keyboard focus return. Ten visual/layout
+cases cover 320/390/768/1024/1440px, dark/neutral and light/blue. Screenshot review led to a
+two-column row that keeps its remove control visible on phones. The final layout checks
+include that control's bounds, not only the document width.
+
+These are local results against deterministic market data. Hyperliquid adapter behavior is
+covered by its existing tests; live Hyperliquid watchlist traffic, remote migration/deployment,
+load and assistive-technology audits were not exercised. The plan records prerequisites,
+initial failures and artifact locations.
 
 ## Portfolio open exposure (2026-10-16)
 
