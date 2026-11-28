@@ -49,6 +49,8 @@ import type {
   SessionRequest,
   SessionResponse,
   SessionToken,
+  WatchlistQuotes,
+  Watchlists,
 } from "./generated/contract";
 import { API_ENUMS } from "./generated/contract";
 import type { operations, paths } from "./generated/openapi";
@@ -98,9 +100,60 @@ import {
   validateSessionRequest,
   validateSessionResponse,
   validateSessionToken,
+  validateWatchlistQuotes,
+  validateWatchlists,
 } from "./generated/validators.js";
 
 export * from "./generated/contract";
+
+export const isWatchlists: (value: unknown) => value is Watchlists = validateWatchlists;
+export const isWatchlistQuotes: (value: unknown) => value is WatchlistQuotes =
+  validateWatchlistQuotes;
+
+export async function getWatchlists(
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+): Promise<ApiResult<Watchlists>> {
+  return result(
+    await send(transport, "GET", "/v1/watchlists", { ...options, headers: bearer(token) }),
+    200 satisfies Status<"get_watchlists">,
+    isWatchlists,
+    "watchlists",
+  );
+}
+
+export async function putWatchlists(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: Watchlists,
+  options: RequestOptions = {},
+): Promise<ApiResult<Watchlists>> {
+  return result(
+    await send(transport, "PUT", "/v1/watchlists", { ...options, headers: bearer(token), body }),
+    200 satisfies Status<"put_watchlists">,
+    isWatchlists,
+    "watchlists",
+  );
+}
+
+export async function getWatchlistQuotes(
+  transport: ApiTransport,
+  token: SessionToken,
+  list: string,
+  options: RequestOptions = {},
+): Promise<ApiResult<WatchlistQuotes>> {
+  return result(
+    await send(transport, "GET", "/v1/watchlists/quotes", {
+      ...options,
+      headers: bearer(token),
+      query: { list },
+    }),
+    200 satisfies Status<"watchlist_quotes">,
+    isWatchlistQuotes,
+    "watchlist prices",
+  );
+}
 
 /** Every candle interval the API accepts, shortest first. */
 export const INTERVALS = API_ENUMS.Interval;
