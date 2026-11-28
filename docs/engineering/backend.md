@@ -82,6 +82,7 @@ The API trusts `x-dexera-client` (the visitor IP) because only the web Worker ca
 | `EMAIL_FROM`         | Var    | `Dexera <auth@send.usedexera.com>`                                   |
 | `DEXERA_ENVIRONMENT` | Var    | `production` or `local`                                              |
 | `MARKET_DATA`        | Var    | `hyperliquid`, `mock` (local only) or unset; unset answers 503       |
+| `MARKET_HISTORY`     | Var    | `lean` (default, D1 free plan) or `full` (Workers Paid)              |
 | `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset answers 503 |
 | `ASSISTANT`          | Var    | `mock` (local only, needs `MARKET_DATA`) or unset                    |
 | `CHAT_SIMULATION`    | Var    | `mock` (local only) or unset; simulated people chat in public rooms  |
@@ -119,10 +120,10 @@ mid price read. Errors are logged as `hyperliquid_*` events. Run the dev stack o
 `market::history` stores the catalog and candle history behind the `MarketStore` port, in the
 `MARKET_DB` database (D1 adapter in `worker_entry`, memory adapter for tests). The ingester
 (`HyperliquidMarket::sync`) runs on the per-minute cron: it stores the catalog every five
-minutes and copies closed candles, within 150 weight a run. Reads combine stored candles with
-Hyperliquid's, and stored candles stand in when Hyperliquid fails. The daily cron deletes
-delisted markets' short-interval candles after 90 days; listed markets' expire as they are
-copied. Without the binding the adapter reads Hyperliquid alone (`market_store_unconfigured`).
+minutes and copies closed candles forward from its first run, within 150 weight a run and
+the intervals and row budget of `history::HistoryMode` (`MARKET_HISTORY`). Reads combine
+stored candles with Hyperliquid's, and stored candles stand in when Hyperliquid fails. The
+daily cron applies the retention to every market (`history::expire`). Without the binding the adapter reads Hyperliquid alone (`market_store_unconfigured`).
 Local dev runs no cron; trigger one ingester run with
 `curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"`. The
 listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliquid-market-data.md).

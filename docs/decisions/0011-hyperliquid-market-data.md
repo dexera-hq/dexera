@@ -55,12 +55,23 @@ environment, including local development by default.
   binding `MARKET_DB`, migrations in `apps/api/market-migrations`), so backups and restores of
   the account database stay small. It copies each listed market's 1 minute candles hourly and
   its other intervals every six hours, from where the last copy ended, spending at most 150
-  weight a run. A first copy starts as far back as Hyperliquid keeps, so a new deployment fills
-  in about a day. The 1m, 5m and 15m candles are kept for 90 days; 1h, 4h and 1d for good. At
-  about 195 markets that is about 360,000 rows written a day plus as many deleted, and about
-  2.5 GB of storage once the 90 days fill, growing about 0.2 GB a year, inside the Workers Paid
-  plan's included D1 usage. History only reaches back to Hyperliquid's window on the day the
-  ingester first ran.
+  weight a run. Copies run forward only: a pair's first copy is its latest closed candle.
+  `MARKET_HISTORY` sets what is stored, because D1 limits rows written per day for the whole
+  account, the account database included (see the amendment below):
+  - `lean` (the default, for D1's free plan of 100,000 rows written a day): 1h, 4h and 1d
+    candles, kept for good, at most 30 rows a run (43,200 a day). About 195 markets need about
+    11,000 a day and about 0.1 GB a year. 1m, 5m and 15m come from Hyperliquid alone, which
+    keeps about 3.5, 17 and 52 days of them, and have no stored fallback.
+  - `full` (Workers Paid): every interval, at most 1,000 rows a run (1.44 million a day). That
+    is about 360,000 rows written a day plus as many deleted,
+    and about 2.5 GB once the 90 days fill, growing about 0.2 GB a year, inside the plan's
+    included D1 usage.
+
+  A copy that does not fit a run's rows stops partway and records how far it got, so the next
+  run goes on. History reaches back to the first run that stored the interval. 1m, 5m and 15m
+  candles are kept for 90 days, whichever mode stored them; the daily cron deletes older ones
+  for every market, listed or not, about a day's worth each run.
+
 - **Reads.** Candles inside Hyperliquid's window come from Hyperliquid; older ones come from
   storage. When Hyperliquid fails, stored candles stand in and only a read with none is a 503.
   Tickers and live updates still need Hyperliquid.
@@ -86,6 +97,21 @@ environment, including local development by default.
 - The mock stays available locally (`MARKET_DATA=mock`, or `DEXERA_MARKET_DATA=mock` for the dev
   runner) for offline work, and the browser tests and Rust route tests use it, so they stay
   deterministic and need no network.
+
+## Amendment (2026-11-28): fit the free plan
+
+The first deployment copied Hyperliquid's whole window, about 4,900 rows a minute, and used up
+the account's 100,000 rows written a day within about 20 minutes. Writes to both databases
+then failed until midnight UTC, sign-in included. The account is on the free plan, not
+Workers Paid as assumed above. Even without that first copy, every interval needs about 370,000
+rows a day. So copies became forward only, and `MARKET_HISTORY` chooses between `lean` and
+`full`, each with a hard row budget per run. 15m is not in `lean`: it would add 38 days to
+Hyperliquid's 52 for about 80% of the writes once its deletions start. After an upgrade,
+setting `full` stores every interval. Filling the history behind the forward copies, as far as
+Hyperliquid still keeps, needs where each pair's stored history starts, which a later market
+migration adds; a migration could not be applied while writes were blocked. Expiry moved from
+each copy to the daily cron, for every market, so the 1m candles stored on the first day
+expire too.
 
 ## Alternatives
 

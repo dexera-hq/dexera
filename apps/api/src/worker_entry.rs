@@ -42,13 +42,13 @@ use crate::{
     },
     clock::{Clock, SystemClock, Timer, Timestamp},
     config::{
-        Config, ConfigError, DATABASE_BINDING, EmailDelivery, MARKET_DATABASE_BINDING,
+        self, Config, ConfigError, DATABASE_BINDING, EmailDelivery, MARKET_DATABASE_BINDING,
         MarketProvider, PICTURES_BINDING, Provider, Providers, Setting,
     },
     mail::{Email, LogMailer, MailError, Mailer, resend_payload},
     market::{
         Candle, Instrument, InstrumentId, InstrumentKind, Interval, MarketData, ProviderError,
-        history::{self, MarketStore, StoredInstrument, SyncRecord},
+        history::{self, HistoryMode, MarketStore, StoredInstrument, SyncRecord},
         hyperliquid::{self, HyperliquidMarket},
     },
     mock::{
@@ -104,7 +104,13 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     telemetry::init_worker();
     if event.cron() == MARKET_SYNC_CRON {
         if let Some(market) = stored_hyperliquid(&env) {
-            let report = market.sync().await;
+            // An invalid setting falls back to the mode that fits every plan.
+            let mode = config::market_history(|setting| setting_value(&env, setting))
+                .unwrap_or_else(|error| {
+                    tracing::error!(%error, "market_history_invalid");
+                    HistoryMode::Lean
+                });
+            let report = market.sync(mode).await;
             if !report.delisted.is_empty()
                 && let Some(alerts) = alert_services(&env)
                 && alerts::notify_delisted(&*alerts.store, &report.delisted, SystemClock.now())
@@ -117,7 +123,7 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
         return;
     }
     if let Some(store) = market_store(&env) {
-        match history::expire_delisted(&*store, SystemClock.now()).await {
+        match history::expire(&*store, SystemClock.now()).await {
             Ok(()) => tracing::info!("expired_market_candles_deleted"),
             Err(_) => tracing::error!("market_candle_cleanup_failed"),
         }
@@ -3000,8 +3006,10 @@ const SAVE_SYNC: &str = "INSERT INTO market_syncs (instrument, interval, synced_
      VALUES (?1, ?2, ?3) \
      ON CONFLICT (instrument, interval) DO UPDATE SET synced_at = excluded.synced_at";
 
-const DELETE_CANDLES: &str =
-    "DELETE FROM market_candles WHERE instrument = ?1 AND interval = ?2 AND time_ms < ?3";
+/// Expired candles of interval `?1`. The instrument list lets each market's part be found by
+/// the primary key rather than by reading the whole table.
+const DELETE_CANDLES: &str = "DELETE FROM market_candles \
+     WHERE instrument IN (SELECT id FROM market_instruments) AND interval = ?1 AND time_ms < ?2";
 
 #[async_trait]
 impl MarketStore for D1Store {
@@ -3112,7 +3120,6 @@ impl MarketStore for D1Store {
         interval: Interval,
         candles: &[Candle],
         synced_at: Timestamp,
-        expire_before: Option<Timestamp>,
     ) -> StoreResult<()> {
         let pair = || vec![text(id.as_str()), text(interval.label())];
         let mut statements = Vec::new();
@@ -3137,25 +3144,15 @@ impl MarketStore for D1Store {
         let mut values = pair();
         values.push(time(synced_at));
         statements.push((SAVE_SYNC, values));
-        if let Some(before) = expire_before {
-            let mut values = pair();
-            values.push(time(before));
-            statements.push((DELETE_CANDLES, values));
-        }
         self.batch("save_market_candles", statements).await?;
         Ok(())
     }
 
-    async fn delete_candles(
-        &self,
-        id: &InstrumentId,
-        interval: Interval,
-        before: Timestamp,
-    ) -> StoreResult<()> {
+    async fn delete_candles(&self, interval: Interval, before: Timestamp) -> StoreResult<()> {
         self.changes(
             "delete_market_candles",
             DELETE_CANDLES,
-            vec![text(id.as_str()), text(interval.label()), time(before)],
+            vec![text(interval.label()), time(before)],
         )
         .await?;
         Ok(())
