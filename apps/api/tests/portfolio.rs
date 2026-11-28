@@ -79,6 +79,10 @@ async fn snapshots_are_owned_deterministic_bounded_and_history_filters_do_not_to
     assert_eq!(status, 200);
     assert_eq!(value["period"], "30d");
     assert_eq!(value["source"], "simulated");
+    // The offline market mock prices the simulation; it is current, so no notice is due.
+    assert_eq!(value["prices"]["source"], "simulated");
+    assert_eq!(value["prices"]["stale"], false);
+    assert_eq!(value["prices"]["as_of_ms"], value["observed_at_ms"]);
     assert_eq!(value["calculation_version"], 1);
     assert_eq!(get(&app, PATHS[0]).await.1, value);
     let filtered = get(
@@ -149,10 +153,23 @@ async fn revocation_and_expiry_stop_streams_and_reconnections_require_sign_in() 
     }
 }
 
-#[derive(Default)]
 struct Switchable {
     failing: AtomicBool,
     mock: MockPortfolio,
+}
+
+/// An app whose portfolio provider can be switched off.
+fn switchable() -> (TestApp, Arc<Switchable>) {
+    let mut data = None;
+    let app = TestApp::with_portfolio_data(|prices| {
+        let switchable = Arc::new(Switchable {
+            failing: AtomicBool::default(),
+            mock: MockPortfolio::new(prices),
+        });
+        data = Some(switchable.clone());
+        switchable
+    });
+    (app, data.unwrap())
 }
 #[async_trait]
 impl PortfolioData for Switchable {
@@ -170,8 +187,7 @@ impl PortfolioData for Switchable {
 }
 #[tokio::test]
 async fn provider_outages_return_503_or_one_terminal_stream_error_then_recover() {
-    let data = Arc::new(Switchable::default());
-    let app = TestApp::with_portfolio_data(data.clone());
+    let (app, data) = switchable();
     let token = app.session_token().await;
     let response = app.send(authorized(PATHS[1], &token)).await;
     data.failing.store(true, Ordering::SeqCst);
@@ -188,8 +204,7 @@ async fn provider_outages_return_503_or_one_terminal_stream_error_then_recover()
 
 #[tokio::test]
 async fn era_reads_the_same_portfolio_positions_and_latest_trade_and_reports_failed_reads() {
-    let data = Arc::new(Switchable::default());
-    let app = TestApp::with_portfolio_data(data.clone());
+    let (app, data) = switchable();
     let token = app.session_token().await;
     let value = get(&app, PATHS[0]).await.1;
     let ask = || {

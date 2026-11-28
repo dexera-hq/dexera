@@ -144,11 +144,21 @@ listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliq
   and retain its valuation timestamp in their citations. Failed reads are explicit and have no
   fabricated fallback. Only open orders still use the separate hourly `mock::account` simulation.
   Kinds are read for the session owner only; a request cannot name another account.
+- `mock::prices`: `DemoPrices`, one per isolate over the configured `MarketData`, shared by the
+  chat simulation and the portfolio demo. Live quotes of ten perpetuals come from
+  `MarketData::last_prices` at most every five seconds (Hyperliquid's override reuses its cached
+  catalog and mid prices and reads no candles); their 1 hour candles are read once per isolate
+  for the portfolio window, then only new hours when a six-hour slot opens. A failed read keeps
+  the last good values and reports their time. No provider read per request or message, no D1
+  write.
 - `mock::portfolio`: reconstructs six-hour executions and deterministic 6–48-hour holdings from
-  the account seed, with exact terminal perpetual entry/exit/mark prices. Sixty days of daily
-  observations end at the current five-second valuation slot. Older results and fees are carried
-  in opening cash. Cold reconstruction is capped at 65,536 six-hour slots from 2024-01-01;
-  a bounded optional prefix cache changes no results. There is no background task or D1 write.
+  the account seed, priced by `DemoPrices`: an execution or past daily mark is the open of its
+  1 hour candle, the latest mark the live price. The account opens with $25,000 at 00:00 UTC
+  62 days before each day and is replayed to now, so reads in a UTC day agree and the curve's
+  level moves once a day. Sixty days of daily observations end at the current five-second
+  valuation slot. `prices` in the records says where marks came from, when, and whether they
+  are stale; with no real prices at all the account is priced by `mock::market` and labeled
+  simulated and stale. There is no background task or D1 write.
   The port supplies normalized records; `portfolio::calculate` owns statistics, comparisons,
   exposure, asset series and waterfall accounting independently of the mock.
 
@@ -179,7 +189,9 @@ are display values rounded to the instrument's tick, not accounting amounts.
   time is cut into two-minute scenes; whether a scene holds a conversation, which of about 150
   scripts or 115 one-off lines, who of the regulars awake at that hour takes part, and when each
   line, reply, reaction and typo fix lands are functions of the room, the scene and a seed.
-  Lines quote `mock::market` prices. Simulated people also answer real people in their rooms:
+  Lines quote `DemoPrices`' live price of the minute they are said in, kept per asset and
+  minute for 90 minutes so a post, its typo fix and the typing before it agree. Without a quote
+  under a minute old, people pick lines that quote no price. Simulated people also answer real people in their rooms:
   mentions always, greetings, asset names and questions usually, with replies and reactions.
   Unlike the other mocks it writes what it plays, through `SimulationStore`: its people are
   accounts (addresses at `simulated.dexera.invalid`, no password), its rooms public rooms, its

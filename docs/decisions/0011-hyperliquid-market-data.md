@@ -124,6 +124,17 @@ pair's stored history starts wait for an upgrade to Workers Paid: that upgrade i
 triggers them, together with switching to `full`. Until then 1m, 5m and 15m history reaches
 only as far back as Hyperliquid keeps.
 
+## Amendment (2026-11-28): real prices in the local demos
+
+The chat simulation and the portfolio demo read prices through this adapter
+([plan](../plans/active/real-demo-prices.md)). A new `MarketData::last_prices` returns each
+market's last price and 24 hour open from the cached catalog and mid prices, without the
+ticker's day range, so it reads no candles. One `mock::prices::DemoPrices` per isolate reads it
+at most every five seconds, and reads the ten demo perpetuals' 1 hour candles once for the
+portfolio window (about 1,520 each, about 450 weight in all), then only new hours each six-hour
+slot. Both demos stay local only. They write nothing and the ingester is unchanged, so the
+write budget and its tracked markets are unchanged.
+
 ## Alternatives
 
 - **Binance, Bybit, OKX public APIs.** These are free and deep, but they are centralized venues
@@ -140,8 +151,7 @@ only as far back as Hyperliquid keeps.
 
 - The terminal, alerts and the mock assistant's evidence use real Hyperliquid prices in
   production and locally. Responses carry `source: "hyperliquid"`. The chat simulation and the
-  portfolio demo remain local simulations that quote `mock::market` prices, so their numbers
-  differ from the terminal's ([tech debt](../plans/tech-debt.md)).
+  portfolio demo quote the same prices (amendment below).
 - Instruments change with Hyperliquid's listings, and spot markets with a week's low volume.
   An alert on a delisted market waits; its owner gets a notification and the panel marks it.
 - Cloudflare's egress IPs are shared, so another tenant can use up Hyperliquid's per-IP budget.

@@ -85,6 +85,7 @@ export type PortfolioPeriod = Schemas["PortfolioPeriod"];
 export type PortfolioPoint = Schemas["PortfolioPoint"];
 export type PortfolioPosition = Schemas["PortfolioPosition"];
 export type PortfolioPrice = Schemas["PortfolioPrice"];
+export type PortfolioPrices = Schemas["PortfolioPrices"];
 export type PortfolioQuantity = Schemas["PortfolioQuantity"];
 export type PortfolioSide = Schemas["PortfolioSide"];
 export type PortfolioSnapshot = Schemas["PortfolioSnapshot"];

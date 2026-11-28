@@ -30,6 +30,7 @@ use dexera_api::{
         assistant::MockAssistant,
         chat::{MockChat, PictureSource},
         market::MockMarket,
+        prices::DemoPrices,
     },
     notifications::store::MemoryNotificationStore,
     router,
@@ -225,6 +226,9 @@ impl MarketData for ScriptedMarket {
     }
 }
 
+type PortfolioBuilder<'a> =
+    Box<dyn FnOnce(Arc<DemoPrices>) -> Arc<dyn dexera_api::portfolio::PortfolioData> + 'a>;
+
 pub struct TestApp {
     pub router: Router,
     session: Mutex<Option<String>>,
@@ -269,11 +273,14 @@ impl TestApp {
         Self::assemble(clock, providers.then_some(market), simulated, None)
     }
 
-    pub fn with_portfolio_data(data: Arc<dyn dexera_api::portfolio::PortfolioData>) -> Self {
+    /// With the portfolio data `data` builds over the app's demo prices.
+    pub fn with_portfolio_data(
+        data: impl FnOnce(Arc<DemoPrices>) -> Arc<dyn dexera_api::portfolio::PortfolioData>,
+    ) -> Self {
         let clock = Arc::new(FixedClock::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let market = Arc::new(MockMarket::new(clock.clone(), timer));
-        Self::assemble(clock, Some(market), false, Some(data))
+        Self::assemble(clock, Some(market), false, Some(Box::new(data)))
     }
 
     /// The app over memory stores. With a market, the mock assistant answers from it.
@@ -281,8 +288,9 @@ impl TestApp {
         clock: Arc<FixedClock>,
         market: Option<Arc<dyn MarketData>>,
         simulated: bool,
-        portfolio_data: Option<Arc<dyn dexera_api::portfolio::PortfolioData>>,
+        portfolio_data: Option<PortfolioBuilder<'_>>,
     ) -> Self {
+        let prices = Arc::new(DemoPrices::new(market.clone()));
         let store = Arc::new(MemoryStore::default());
         let notifications = Arc::new(MemoryNotificationStore::default());
         let chat = Arc::new(MemoryChatStore::new(store.clone(), notifications.clone()));
@@ -306,6 +314,7 @@ impl TestApp {
                     store.clone(),
                     Some(pictures.clone()),
                     Arc::new(PixelPictures::default()),
+                    prices.clone(),
                 )) as _
             }),
         })
@@ -317,9 +326,10 @@ impl TestApp {
         .with_pictures(pictures.clone());
         if let Some(market) = market {
             let portfolio = Arc::new(dexera_api::portfolio::PortfolioServices {
-                data: portfolio_data.unwrap_or_else(|| {
-                    Arc::new(dexera_api::mock::portfolio::MockPortfolio::default())
-                }),
+                data: match portfolio_data {
+                    Some(build) => build(prices),
+                    None => Arc::new(dexera_api::mock::portfolio::MockPortfolio::new(prices)),
+                },
                 timer: timer.clone(),
             });
             state = state.with_portfolio(portfolio.clone());

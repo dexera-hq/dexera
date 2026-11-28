@@ -11,13 +11,16 @@ use super::{
 };
 use crate::{
     clock::Timestamp,
-    market::{InstrumentId, InstrumentKind},
-    mock::portfolio::MockPortfolio,
-    store::AccountId,
+    market::{DataSource, InstrumentId, InstrumentKind},
 };
 
 const DAY: i64 = 86_400_000;
 const NOW: Timestamp = Timestamp::from_unix_ms(1_800_000_000_000);
+const PRICES: PortfolioPrices = PortfolioPrices {
+    source: DataSource::Simulated,
+    as_of_ms: NOW,
+    stale: false,
+};
 
 fn date(value: &Value) -> Timestamp {
     let text = value.as_str().unwrap();
@@ -33,6 +36,7 @@ fn fixture() -> PortfolioRecords {
         serde_json::from_str(include_str!("../../tests/fixtures/portfolio-v1.json")).unwrap();
     PortfolioRecords {
         source: PortfolioSource::Simulated,
+        prices: PRICES,
         opening_cash: Amount::new(fixture["initialBalanceCents"].as_i64().unwrap()).unwrap(),
         observations: fixture["points"]
             .as_array()
@@ -279,6 +283,7 @@ fn empty_and_one_sided_samples_keep_undefined_ratios_explicit() {
     }
     let empty_records = PortfolioRecords {
         source: PortfolioSource::Simulated,
+        prices: PRICES,
         opening_cash: Amount::ZERO,
         observations: Vec::new(),
         trades: Vec::new(),
@@ -359,77 +364,6 @@ fn records_reject_duplicate_ids_gaps_missing_marks_future_events_and_invalid_amo
     assert!(calculate(&records, &query, Timestamp::from_unix_ms(1)).is_err());
 }
 
-#[tokio::test]
-async fn mock_is_account_specific_reconstructible_bounded_and_uses_perpetual_ticks() {
-    let mock = MockPortfolio::default();
-    let owner = AccountId::new();
-    let records = mock.records(owner, NOW).await.unwrap();
-    let first = calculate(&records, &PortfolioQuery::default(), NOW).unwrap();
-    let repeated = read(
-        &MockPortfolio::default().records(owner, NOW).await.unwrap(),
-        PortfolioPeriod::Month,
-    );
-    assert_eq!(
-        serde_json::to_value(&first).unwrap(),
-        serde_json::to_value(repeated).unwrap()
-    );
-    let other = read(
-        &mock.records(AccountId::new(), NOW).await.unwrap(),
-        PortfolioPeriod::Month,
-    );
-    assert_ne!(first.trades[0].id, other.trades[0].id);
-    assert_eq!(records.observations.len(), 61);
-    assert!(records.trades.len() <= MAX_TRADES);
-    for position in &first.positions {
-        let quote =
-            crate::mock::market::perpetual_price(&position.trade.instrument, NOW.unix_ms() / 1000)
-                .unwrap();
-        assert!((position.mark_price.units() as f64 / 100_000_000.0 - quote).abs() < 1e-8);
-    }
-}
-
-#[tokio::test]
-async fn window_rollover_carries_cash_and_closed_trades_and_never_rewrites_executions() {
-    let mock = MockPortfolio::default();
-    let owner = AccountId::new();
-    let before = mock.records(owner, NOW).await.unwrap();
-    let later = Timestamp::from_unix_ms(NOW.unix_ms() + DAY);
-    let after = mock.records(owner, later).await.unwrap();
-    let old = read(&before, PortfolioPeriod::All);
-    let new = read(&after, PortfolioPeriod::All);
-    // The same timestamps have exactly the same cash/equity across a shifted history.
-    for (a, b) in old.curve.iter().skip(1).zip(&new.curve) {
-        assert_eq!(a.at_ms, b.at_ms);
-        assert_eq!(a.cash, b.cash);
-        assert_eq!(a.equity, b.equity);
-    }
-    for trade in before.trades.iter().filter(|t| t.exit.is_some()) {
-        if let Some(same) = after.trades.iter().find(|t| t.id == trade.id) {
-            assert_eq!(same.entry_price, trade.entry_price);
-            assert_eq!(
-                same.exit.as_ref().unwrap().price,
-                trade.exit.as_ref().unwrap().price
-            );
-        }
-    }
-    assert!(
-        after
-            .trades
-            .iter()
-            .any(|t| !before.trades.iter().any(|old| old.id == t.id))
-    );
-    let closed = mock
-        .records(owner, Timestamp::from_unix_ms(NOW.unix_ms() + 2 * DAY))
-        .await
-        .unwrap();
-    assert!(before.trades.iter().filter(|t| t.exit.is_none()).all(|t| {
-        closed
-            .trades
-            .iter()
-            .any(|new| new.id == t.id && new.exit.is_some())
-    }));
-}
-
 #[test]
 fn schemas_hold_collection_bounds_to_the_runtime_limits() {
     let doc = serde_json::to_value(crate::openapi()).unwrap();
@@ -443,6 +377,7 @@ fn sample(prices_cents: &[i64]) -> PortfolioRecords {
     let start = Timestamp::from_unix_ms(1_790_000_000_000);
     PortfolioRecords {
         source: PortfolioSource::Simulated,
+        prices: PRICES,
         opening_cash: Amount::new(100_000).unwrap(),
         trades: Vec::new(),
         observations: prices_cents
@@ -704,42 +639,6 @@ fn pair_exposure_aggregates_open_legs_and_ignores_history_filters() {
             .pairs
             .is_empty()
     );
-}
-
-#[tokio::test]
-async fn midnight_reconstruction_matches_continuous_reads_and_cold_restart() {
-    let mock = MockPortfolio::default();
-    let owner = AccountId::new();
-    let midnight = Timestamp::from_unix_ms(NOW.unix_ms().div_euclid(DAY) * DAY);
-    let before = mock
-        .records(owner, Timestamp::from_unix_ms(midnight.unix_ms() - 5000))
-        .await
-        .unwrap();
-    let after = mock.records(owner, midnight).await.unwrap();
-    assert_eq!(after.observations.len(), 61);
-    assert!(
-        after
-            .trades
-            .iter()
-            .any(|t| t.entry_at == midnight && !before.trades.iter().any(|old| old.id == t.id))
-    );
-    let cold = MockPortfolio::default()
-        .records(owner, midnight)
-        .await
-        .unwrap();
-    assert_eq!(
-        serde_json::to_value(read(&after, PortfolioPeriod::All)).unwrap(),
-        serde_json::to_value(read(&cold, PortfolioPeriod::All)).unwrap()
-    );
-    let young = mock
-        .records(
-            owner,
-            Timestamp::from_unix_ms(crate::mock::market::LISTED_AT_SECONDS * 1000 + 10 * DAY),
-        )
-        .await
-        .unwrap();
-    assert_eq!(young.observations.len(), 11);
-    assert!(read(&young, PortfolioPeriod::Week).previous.is_none());
 }
 
 #[test]

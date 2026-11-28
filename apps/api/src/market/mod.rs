@@ -259,6 +259,33 @@ impl Ticker {
     }
 }
 
+/// A market's latest price and its price 24 hours earlier: a ticker without the day's range,
+/// which costs providers more to read.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LastPrice {
+    pub time_ms: Timestamp,
+    pub last: f64,
+    /// Price 24 hours before `time_ms`.
+    pub open_24h: f64,
+}
+
+impl LastPrice {
+    /// The change over the last 24 hours as a ratio, 0.05 for 5%.
+    pub fn change_24h(&self) -> f64 {
+        self.last / self.open_24h - 1.0
+    }
+}
+
+impl From<Ticker> for LastPrice {
+    fn from(ticker: Ticker) -> Self {
+        Self {
+            time_ms: ticker.time_ms,
+            last: ticker.last,
+            open_24h: ticker.open_24h,
+        }
+    }
+}
+
 /// A live update: the forming candle, the candle that just closed (once per interval), and
 /// the ticker.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
@@ -353,6 +380,16 @@ pub trait MarketData: Send + Sync {
         .into_iter()
         .flatten()
         .collect()
+    }
+
+    /// The latest price of each of `ids` that is listed and could be read, like `tickers` but
+    /// without the 24 hour range. Adapters override it when that range costs a request.
+    async fn last_prices(&self, ids: &[InstrumentId]) -> HashMap<InstrumentId, LastPrice> {
+        self.tickers(ids)
+            .await
+            .into_iter()
+            .map(|(id, ticker)| (id, ticker.into()))
+            .collect()
     }
 
     /// Live updates for a known instrument, starting immediately. Unbounded; routes limit it.

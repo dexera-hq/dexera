@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { API_LIMITS, isPortfolioEvent, isPortfolioSnapshot } from "@dexera/api-client";
-import { dateTime, money, portfolioView } from "../src/features/portfolio/model";
+import { dateTime, money, portfolioView, priceNotice } from "../src/features/portfolio/model";
 import { portfolioQuery } from "../src/lib/server/portfolio";
 import { snapshot } from "./portfolio-fixture";
 
@@ -54,4 +54,18 @@ test("Next validates query shape including duplicates and leaves defaults explic
     `?search=${"x".repeat(101)}`,
   ])
     assert.equal(query(value), undefined, value);
+});
+test("stale or simulated prices are labeled; current ones are not", () => {
+  const view = portfolioView(data)!;
+  assert.equal(priceNotice(view.prices), null);
+  const asOfMs = Date.UTC(2027, 0, 15, 8, 4, 5);
+  assert.deepEqual(priceNotice({ source: "hyperliquid", asOfMs, stale: true }), {
+    badge: "Delayed prices",
+    text: "Hyperliquid is unavailable. Showing its prices from 08:04:05 UTC.",
+  });
+  assert.equal(
+    priceNotice({ source: "simulated", asOfMs, stale: true })!.badge,
+    "Simulated prices",
+  );
+  assert.equal(priceNotice({ source: "hyperliquid", asOfMs, stale: false }), null);
 });

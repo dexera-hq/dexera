@@ -11,10 +11,16 @@ wallet, DEX or real balances are connected. `PORTFOLIO_DATA=mock` is refused out
 configuration; the deployed page shows its unavailable state until a real provider is added.
 
 Every account has its own reproducible six-hour openings, deterministic 6–48-hour holding
-periods, and 60 rolling days of available history. Trades use the terminal's exact perpetual
-instrument prices, with a mock-only USDC/USD parity of 1. Executions retain their IDs and
-historical prices. Reads reconstruct events during absences and carry older results into
-opening cash without portfolio storage or background work. Snapshots revalue every five seconds.
+periods, and 60 rolling days of available history. Positions are simulated; prices are real:
+the terminal's Hyperliquid perpetuals (the market mock offline), with a mock-only USDC/USD
+parity of 1. An execution is priced at the open of the hour it happens in, past daily marks the
+same way, and the latest mark is the live price. Executions retain their IDs and historical
+prices. The account opens with $25,000 at 00:00 UTC, 62 days before each day, and is replayed
+to now without portfolio storage or background work: reads in one UTC day agree, and the
+curve's level moves once a day by the results that left the replay. Snapshots revalue every
+five seconds. When Hyperliquid cannot be read, the last prices read stay in use and the toolbar
+says "Delayed prices" with their time; with none read yet, simulated prices stand in and the
+toolbar says so.
 
 The period selects 7 days, 30 days or all history. It changes performance, drawdown, realized
 P&L, closed-trade statistics and history together. Current portfolio value, open positions

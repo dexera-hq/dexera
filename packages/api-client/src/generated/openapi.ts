@@ -1172,6 +1172,17 @@ export interface components {
         };
         /** @description Nonnegative USD price, eight fractional digits. USDC/USD is 1 only in the local mock. */
         PortfolioPrice: string;
+        /** @description Where the records' prices come from. Positions can be simulated while prices are real. */
+        PortfolioPrices: {
+            /** @description When the latest marks were read. */
+            as_of_ms: components["schemas"]["Timestamp"];
+            source: components["schemas"]["DataSource"];
+            /**
+             * @description True when the latest marks are older than a minute, or stand in for a provider that
+             *     could not be read.
+             */
+            stale: boolean;
+        };
         /** @description Nonnegative base-asset quantity, six fractional digits. */
         PortfolioQuantity: string;
         /** @enum {string} */
@@ -1199,6 +1210,7 @@ export interface components {
             positions: components["schemas"]["PortfolioPosition"][];
             /** @description Absent unless the preceding complete window is available. All-history has none. */
             previous?: components["schemas"]["PortfolioPoint"][] | null;
+            prices: components["schemas"]["PortfolioPrices"];
             source: components["schemas"]["PortfolioSource"];
             stats: components["schemas"]["PortfolioStatistics"];
             trades: components["schemas"]["PortfolioTrade"][];

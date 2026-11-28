@@ -484,6 +484,7 @@ pub fn calculate(
     }
     let mut response = PortfolioSnapshot {
         source: records.source,
+        prices: records.prices,
         currency: PortfolioCurrency::Usd,
         calculation_version: 1,
         observed_at_ms: now,
