@@ -116,3 +116,7 @@ export declare const validateToolCall: ValidateFunction<components["schemas"]["T
 export declare const validateToolName: ValidateFunction<components["schemas"]["ToolName"]>;
 export declare const validateToolStatus: ValidateFunction<components["schemas"]["ToolStatus"]>;
 export declare const validateUsername: ValidateFunction<components["schemas"]["Username"]>;
+export declare const validateWatchlist: ValidateFunction<components["schemas"]["Watchlist"]>;
+export declare const validateWatchlistQuote: ValidateFunction<components["schemas"]["WatchlistQuote"]>;
+export declare const validateWatchlistQuotes: ValidateFunction<components["schemas"]["WatchlistQuotes"]>;
+export declare const validateWatchlists: ValidateFunction<components["schemas"]["Watchlists"]>;

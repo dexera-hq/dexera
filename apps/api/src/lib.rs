@@ -20,6 +20,7 @@ mod schema;
 pub mod sse;
 pub mod store;
 pub mod telemetry;
+pub mod watchlists;
 #[cfg(target_arch = "wasm32")]
 mod worker_entry;
 
@@ -66,9 +67,22 @@ pub struct AppState {
     notifications: Option<Arc<dyn NotificationStore>>,
     pictures: Option<Arc<dyn PictureStore>>,
     portfolio: Option<Arc<portfolio::PortfolioServices>>,
+    watchlists: Option<Arc<dyn watchlists::WatchlistStore>>,
 }
 
 impl AppState {
+    #[must_use]
+    pub fn with_watchlists(mut self, store: Arc<dyn watchlists::WatchlistStore>) -> Self {
+        self.watchlists = Some(store);
+        self
+    }
+
+    fn watchlists(&self) -> Result<&Arc<dyn watchlists::WatchlistStore>, error::ApiError> {
+        self.watchlists
+            .as_ref()
+            .ok_or(error::ApiError::WatchlistsUnavailable)
+    }
+
     pub fn ready(services: impl Into<Arc<Services>>) -> Self {
         Self::unconfigured().with_services(services)
     }
@@ -255,6 +269,9 @@ api!(
     notifications::clear_notifications,
     notifications::mark_notification,
     notifications::delete_notification,
+    watchlists::get_watchlists,
+    watchlists::put_watchlists.layer(DefaultBodyLimit::max(watchlists::BODY_LIMIT_BYTES)),
+    watchlists::watchlist_quotes,
 );
 
 pub fn router(state: AppState) -> Router {
@@ -278,6 +295,7 @@ pub fn router(state: AppState) -> Router {
         (name = "auth", description = "Sign up, sign in with an email code or a password, and server-side sessions"),
         (name = "account", description = "Profile pictures"),
         (name = "portfolio", description = "Account portfolio, calculations and live snapshots"),
+        (name = "watchlists", description = "Account-owned market lists and batched prices"),
         (name = "market", description = "Instruments, candle history and live updates"),
         (name = "assistant", description = "Contextual answers that cite their evidence"),
         (name = "chat", description = "Public and private rooms where people chat"),
@@ -323,6 +341,12 @@ fn client_constants() -> Value {
             "portfolio_search_chars": portfolio::MAX_SEARCH_CHARS,
             "candles": market::MAX_CANDLES,
             "default_candles": market::DEFAULT_CANDLES,
+            "watchlists": watchlists::MAX_LISTS,
+            "watchlist_markets": watchlists::MAX_MARKETS,
+            "watchlist_name_chars": watchlists::MAX_NAME_CHARS,
+            "watchlist_body_bytes": watchlists::BODY_LIMIT_BYTES,
+            "watchlist_favorites_id": watchlists::FAVORITES_ID,
+            "watchlist_favorites_name": watchlists::FAVORITES_NAME,
             "room_message_chars": chat::MAX_MESSAGE_CHARS,
             "room_message_body_bytes": chat::MESSAGE_BODY_LIMIT_BYTES,
             "room_typing_seconds": chat::TYPING_TTL.as_secs(),
