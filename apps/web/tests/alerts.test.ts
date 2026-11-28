@@ -3,6 +3,8 @@ import test from "node:test";
 import { API_LIMITS, type Instrument } from "@dexera/api-client";
 import {
   conditionText,
+  delistingDetail,
+  delistingTitle,
   describeAlert,
   expiryAt,
   expiryBounds,
@@ -125,9 +127,15 @@ test("alerts and notifications read as sentences", () => {
   assert.equal(formatValue("volume_24h", 12_345, btc), "12.35K BTC");
   // Without the catalog, prices keep two decimals and volumes their number.
   assert.equal(formatValue("price", 1.5, undefined), "1.50");
-  const fired = { metric: "price", value: 50_012.5 } as const;
+  const fired = { ...alert, value: 50_012.5 } as const;
   assert.equal(notificationDetail({ ...fired, message: null }, btc), "Price at 50,012.5");
   assert.equal(notificationDetail({ ...fired, message: "Take profit" }, btc), "Take profit");
+  // A delisting names the market and the waiting alert, never the person's message.
+  assert.equal(delistingTitle(alert), "BTC-PERP was delisted");
+  assert.equal(
+    delistingDetail(alert, btc),
+    "Your alert “BTC-PERP crosses above 50,010.0” can’t trigger until it’s listed again.",
+  );
   assert.equal(
     mentionTitle({ author: { name: "maya_chen" }, room_name: "Lobby" }),
     "maya_chen mentioned you in Lobby",
@@ -225,7 +233,7 @@ test("control center settings survive the cookie and refuse malformed values", (
   const controls: Controls = {
     focus: { preset: "backtest", until: 1_800_000_000_000 },
     notifications: false,
-    kinds: { alert: true, mention: false },
+    kinds: { alert: true, mention: false, delisting: true },
     streaming: true,
     volume: 72,
     deafened: true,
@@ -239,7 +247,17 @@ test("control center settings survive the cookie and refuse malformed values", (
   assert.equal(parseControls("3.session_soon.1.11.0.50.0").focus, null, "unknown time");
   assert.equal(odd.notifications, true);
   assert.equal(odd.volume, VOLUME.max);
-  assert.deepEqual(odd.kinds, { alert: true, mention: true }, "a missing kind is on");
+  assert.deepEqual(
+    odd.kinds,
+    { alert: true, mention: true, delisting: true },
+    "a missing kind is on",
+  );
+  // A cookie written before delistings had a setting keeps the others and turns them on.
+  assert.deepEqual(parseControls("3.off.1.10.0.60.0").kinds, {
+    alert: true,
+    mention: false,
+    delisting: true,
+  });
   assert.equal(odd.deafened, false);
   assert.equal(parseControls("3.off.1.11.0.-5.0").volume, VOLUME.min);
   assert.equal(parseControls("3.off.1.11.0.4.1.x").deafened, true, "a trailing field is ignored");
@@ -250,7 +268,10 @@ test("kinds, focus, the pause and deafening decide how a notification arrives", 
   const all = { shown: true, toast: true, chime: true };
   assert.deepEqual(delivery(DEFAULT_CONTROLS, "mention", now), all);
   // A kind turned off shows nowhere.
-  const noMentions = { ...DEFAULT_CONTROLS, kinds: { alert: true, mention: false } };
+  const noMentions = {
+    ...DEFAULT_CONTROLS,
+    kinds: { alert: true, mention: false, delisting: true },
+  };
   assert.deepEqual(delivery(noMentions, "mention", now), {
     shown: false,
     toast: false,

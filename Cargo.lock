@@ -184,6 +184,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64",
+ "futures-channel",
  "futures-util",
  "getrandom",
  "hex",

@@ -38,36 +38,48 @@ function describe(instrument: Instrument): string {
     : `${instrument.name} / ${instrument.quote}`;
 }
 
+/** The results group of markets no longer listed, after the listed ones. */
+const DELISTED_GROUP = "Delisted, history only";
+
+/** A market as a search result, in `group`, tagged with `tag`, which search matches too. */
+function searchItem(instrument: Instrument, group: string, tag: string): CommandItem {
+  return {
+    id: instrument.id,
+    label: instrument.id,
+    description: describe(instrument),
+    group,
+    keywords: [instrument.base, instrument.quote, marketName(instrument), tag],
+    icon: <MarketLogo base={instrument.base} />,
+    trailing: <span className={styles.kind}>{tag}</span>,
+  };
+}
+
 /**
  * The market search: a dialog's content with a search over every instrument, narrowed by type.
  * Render it inside a `Dialog` whose trigger shows the chosen market; `onSelect` receives the
- * picked instrument's id, and the caller closes the dialog.
+ * picked instrument's id, and the caller closes the dialog. Markets in `delisted` come last, in
+ * a group of their own that says only their history remains.
  */
 export function MarketSearchContent({
   instruments,
+  delisted = [],
   onSelect,
 }: {
   instruments: readonly Instrument[];
+  delisted?: readonly Instrument[];
   onSelect: (id: InstrumentId) => void;
 }) {
   const [kind, setKind] = useState<KindFilter>(ALL);
   const kindsId = useId();
 
-  const items = useMemo<CommandItem[]>(
-    () =>
-      instruments
-        .filter((item) => kind === ALL || item.kind === kind)
-        .map((item) => ({
-          id: item.id,
-          label: item.id,
-          description: describe(item),
-          group: GROUP[item.kind],
-          keywords: [item.base, item.quote, marketName(item)],
-          icon: <MarketLogo base={item.base} />,
-          trailing: <span className={styles.kind}>{item.kind}</span>,
-        })),
-    [instruments, kind],
-  );
+  const items = useMemo<CommandItem[]>(() => {
+    const shown = (list: readonly Instrument[]) =>
+      list.filter((item) => kind === ALL || item.kind === kind);
+    return [
+      ...shown(instruments).map((item) => searchItem(item, GROUP[item.kind], item.kind)),
+      ...shown(delisted).map((item) => searchItem(item, DELISTED_GROUP, "delisted")),
+    ];
+  }, [instruments, delisted, kind]);
 
   return (
     <CommandDialog

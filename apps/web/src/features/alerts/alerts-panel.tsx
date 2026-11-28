@@ -52,6 +52,11 @@ type View = (typeof VIEWS)[number];
  * create, edit, copy, restart and delete, one at a time or all of a view's from its menu. New
  * alerts start on the chart's market at its price.
  */
+/** Why a new alert can't be set on the chart's market. */
+const DELISTED_HELP = "This market is delisted, so it has no live prices to alert on.";
+/** Why an alert on a delisted market can't be restarted, edited or copied: each needs a live price. */
+const DELISTED_ROW_HELP = "Its market is delisted, so it has no live price to start from.";
+
 export function AlertsPanel({
   instrument: chartInstrument,
   currentPrice,
@@ -73,7 +78,10 @@ export function AlertsPanel({
     remove,
     restartAll,
     removeAll,
+    isDelisted,
   } = useAlerts();
+  // A delisted market has no live prices, so an alert on it could never trigger.
+  const chartDelisted = isDelisted(chartInstrument);
   const [view, setView] = useState<View>("running");
   const [form, setForm] = useState<AlertForm | null>(null);
   const [failures, setFailures] = useState<Partial<Record<AlertId, string>>>({});
@@ -148,7 +156,10 @@ export function AlertsPanel({
     setView("running");
   };
 
-  const restartable = stopped.filter((alert) => !isLapsed(alert, now));
+  // The API skips alerts on delisted markets, so they don't count toward Restart all.
+  const restartable = stopped.filter(
+    (alert) => !isLapsed(alert, now) && !isDelisted(alert.instrument),
+  );
   const expired = stopped.filter((alert) => isLapsed(alert, now));
   const restartShown = async () => {
     setBulkFailure(null);
@@ -217,13 +228,15 @@ export function AlertsPanel({
           }}
         />
         <div className={styles.toolbarActions}>
-          <Tooltip content="New alert" side="bottom">
+          <Tooltip content={chartDelisted ? DELISTED_HELP : "New alert"} side="bottom">
             <Button
               type="button"
               size="sm"
               variant="ghost"
               className={styles.toolbarButton}
               aria-label="New alert"
+              disabled={chartDelisted}
+              focusableWhenDisabled
               onClick={openNew}
             >
               <Icon icon={Add01Icon} />
@@ -285,9 +298,17 @@ export function AlertsPanel({
                 title="No running alerts"
                 description="Get told when a market crosses a level, once or every time."
                 action={
-                  <Button type="button" size="sm" onClick={openNew}>
-                    New alert
-                  </Button>
+                  chartDelisted ? (
+                    <Tooltip content={DELISTED_HELP} side="bottom">
+                      <Button type="button" size="sm" disabled focusableWhenDisabled>
+                        New alert
+                      </Button>
+                    </Tooltip>
+                  ) : (
+                    <Button type="button" size="sm" onClick={openNew}>
+                      New alert
+                    </Button>
+                  )
                 }
               />
             ) : (
@@ -318,6 +339,7 @@ export function AlertsPanel({
                       now={now}
                       failure={failures[alert.id]}
                       actions={actions}
+                      delisted={isDelisted(alert.instrument)}
                     />
                   )}
                 </Rows>
@@ -520,6 +542,7 @@ const STATUS_LABELS = {
 
 /** Everything about an alert, in the card its row opens on hover. */
 function AlertDetails({ alert, market }: { alert: Alert; market: Instrument | undefined }) {
+  const { isDelisted } = useAlerts();
   const facts: [string, string][] = [
     ["Frequency", FREQUENCY_LABELS[alert.frequency]],
     [
@@ -544,6 +567,7 @@ function AlertDetails({ alert, market }: { alert: Alert; market: Instrument | un
     <div className={styles.details}>
       <p className={styles.detailsLine}>
         {alert.instrument} · <span data-tone={alert.status}>{STATUS_LABELS[alert.status]}</span>
+        {isDelisted(alert.instrument) && " · Market delisted"}
       </p>
       {alert.message && (
         <p className={styles.detailsMessage} data-sensitive>
@@ -572,6 +596,7 @@ function AlertRow({
   now,
   failure,
   actions,
+  delisted,
 }: {
   alert: Alert;
   /** Its place when the list opened, or null if it arrived later. */
@@ -580,6 +605,8 @@ function AlertRow({
   now: number;
   failure: string | undefined;
   actions: RowActions;
+  /** Its market is delisted: restarting, editing and copying are off, deleting stays. */
+  delisted: boolean;
 }) {
   const reduced = useReducedMotion();
   const [restarting, setRestarting] = useState(false);
@@ -666,35 +693,38 @@ function AlertRow({
           <div className={styles.rowActionsSlot} style={{ "--actions": stopped ? 4 : 3 }}>
             <div className={styles.rowActions}>
               {stopped && (
-                <Tooltip content="Restart" side="bottom">
+                <Tooltip content={delisted ? DELISTED_ROW_HELP : "Restart"} side="bottom">
                   <button
                     type="button"
                     className={styles.iconButton}
                     aria-label={`Restart alert on ${title}`}
                     aria-busy={restarting || undefined}
+                    aria-disabled={delisted || undefined}
                     disabled={restarting}
-                    onClick={() => void restartRow()}
+                    onClick={delisted ? undefined : () => void restartRow()}
                   >
                     <Icon icon={Recycle03Icon} />
                   </button>
                 </Tooltip>
               )}
-              <Tooltip content="Edit" side="bottom">
+              <Tooltip content={delisted ? DELISTED_ROW_HELP : "Edit"} side="bottom">
                 <button
                   type="button"
                   className={styles.iconButton}
                   aria-label={`Edit alert on ${title}`}
-                  onClick={() => actions.edit(alert)}
+                  aria-disabled={delisted || undefined}
+                  onClick={delisted ? undefined : () => actions.edit(alert)}
                 >
                   <Icon icon={PencilEdit02Icon} />
                 </button>
               </Tooltip>
-              <Tooltip content="Copy" side="bottom">
+              <Tooltip content={delisted ? DELISTED_ROW_HELP : "Copy"} side="bottom">
                 <button
                   type="button"
                   className={styles.iconButton}
                   aria-label={`Copy alert on ${title}`}
-                  onClick={() => actions.copy(alert)}
+                  aria-disabled={delisted || undefined}
+                  onClick={delisted ? undefined : () => actions.copy(alert)}
                 >
                   <Icon icon={Copy01Icon} />
                 </button>

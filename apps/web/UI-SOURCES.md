@@ -89,7 +89,7 @@ interacting, on 2026-10-10. Differences: corners stop at 10px instead of 30 and 
 accents are the foreground rather than `--accent`, it uses `popover`, `switch` and `button`
 from Arc and Hugeicons, the panel grows to hold a detail instead of having one fixed height,
 there is no text size meter, Focus picks what a session is for (Session, Backtest, Research)
-rather than a mode, the Notifications detail chooses kinds (alerts, chat mentions) rather than
+rather than a mode, the Notifications detail chooses kinds (alerts, chat mentions, delisted markets) rather than
 channels, the third tile is Streaming, the volume icon deafens, and the details have no
 notes or people footers.
 

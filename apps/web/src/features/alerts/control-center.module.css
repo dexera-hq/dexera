@@ -64,9 +64,9 @@
   height: var(--detail-height);
 }
 
-/* Notifications' rows fit the panel as it is, so it covers the tiles without growing. */
+/* Notifications' rows (the pause and one per kind) need only a little more than the tiles. */
 .frame[data-detail="notifications"] {
-  --detail-height: 18.25rem;
+  --detail-height: 20.25rem;
 }
 
 .grid {

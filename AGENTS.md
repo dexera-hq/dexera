@@ -26,7 +26,8 @@ everything else. Setup and commands are in [README.md](README.md).
 - `pnpm check` runs static checks and tests; `pnpm build` builds the Workers and the web app.
 - `pnpm smoke` tests the built stack in a browser; `pnpm verify` runs the full sequence.
 - After an API change, run `pnpm contracts:generate` and review the generated diff.
-- Schema changes are new files in `apps/api/migrations`; never edit an applied migration.
+- Schema changes are new files in `apps/api/migrations` (`apps/api/market-migrations` for stored
+  market data); never edit an applied migration.
 - Inspect logs and browser traces on failure. Fix the cause rather than weakening a gate.
 
 ## UI

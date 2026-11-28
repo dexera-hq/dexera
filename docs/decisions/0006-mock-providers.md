@@ -50,6 +50,13 @@ enabled in production by configuration. Adding a provider means a new adapter an
 for its setting; routes and the frontend do not change. A domain with no provider in
 production returns 503 until one is chosen ([open decisions](open.md)).
 
+## Amendment (2026-11-28): Hyperliquid market data
+
+[ADR 0011](0011-hyperliquid-market-data.md) adds the first real adapter: `MARKET_DATA=hyperliquid`,
+accepted in every environment and the local default. Production market routes now serve
+Hyperliquid instead of answering 503. `MARKET_DATA=mock` remains local only and backs the
+Rust and browser tests.
+
 ## Amendment (2026-10-10): the chat simulation
 
 The owner asked for a busy chat to develop against: people chatting around the clock in

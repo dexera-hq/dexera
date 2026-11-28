@@ -14,6 +14,7 @@ import type {
   CandleSeries,
   ChatRoom,
   CreateRoomRequest,
+  DelistingNotification,
   EmailCodeAccepted,
   EmailCodeRequest,
   ErrorBody,
@@ -67,6 +68,7 @@ import {
   validateCandleSeries,
   validateChatRoom,
   validateCreateRoomRequest,
+  validateDelistingNotification,
   validateEmailCodeAccepted,
   validateEmailCodeRequest,
   validateErrorResponse,
@@ -186,6 +188,7 @@ export const isAlertEvent: Guard<AlertEvent> = validateAlertEvent;
 export const isNotification: Guard<Notification> = validateNotification;
 export const isAlertNotification: Guard<AlertNotification> = validateAlertNotification;
 export const isMentionNotification: Guard<MentionNotification> = validateMentionNotification;
+export const isDelistingNotification: Guard<DelistingNotification> = validateDelistingNotification;
 export const isNotificationList: Guard<NotificationList> = validateNotificationList;
 export const isNotificationUpdate: Guard<NotificationUpdate> = validateNotificationUpdate;
 export const isNotificationKinds: Guard<NotificationKinds> = validateNotificationKinds;

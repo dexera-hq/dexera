@@ -16,6 +16,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 - [Usernames and password sign in](decisions/0008-usernames-and-passwords.md)
 - [R2 for profile pictures](decisions/0009-r2-profile-pictures.md)
 - [Dexera's own canvas chart](decisions/0010-own-chart.md)
+- [Hyperliquid as the market data provider](decisions/0011-hyperliquid-market-data.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -54,6 +55,7 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 - [Active: Usernames, passwords and pictures in R2](plans/active/usernames-passwords-pictures.md)
 - [Active: Alerts, notifications and the control center](plans/active/alerts.md)
 - [Active: Dexera's own chart](plans/active/own-chart.md)
+- [Active: Stored market history and catalog](plans/active/market-history.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
 - [Completed authentication page redesign](plans/completed/auth-page-redesign.md)

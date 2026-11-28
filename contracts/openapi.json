@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Portfolio records, market data and assistant replies come from local mock providers; no trading, wallet or real provider integration is implemented.",
+    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -2329,7 +2329,7 @@
         "tags": [
           "market"
         ],
-        "summary": "Returns candle history, oldest first. The last candle may still be forming.",
+        "summary": "Returns candle history, oldest first. The last candle may still be forming. A delisted\ninstrument returns its stored candles.",
         "operationId": "candles",
         "parameters": [
           {
@@ -2403,7 +2403,7 @@
             }
           },
           "404": {
-            "description": "Unknown instrument",
+            "description": "Unknown instrument, listed or delisted",
             "content": {
               "application/json": {
                 "schema": {
@@ -3922,8 +3922,73 @@
         "type": "string",
         "description": "Where market data came from. Every response names it so the interface can say so.",
         "enum": [
-          "simulated"
+          "simulated",
+          "hyperliquid"
         ]
+      },
+      "DelistingNotification": {
+        "type": "object",
+        "description": "A running alert's market was delisted: the alert keeps running and cannot trigger until the\nmarket is listed again. Carries the alert's definition, as an alert notification does.",
+        "required": [
+          "kind",
+          "id",
+          "instrument",
+          "metric",
+          "condition",
+          "level",
+          "created_at",
+          "read"
+        ],
+        "properties": {
+          "alert": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlertId",
+                "description": "Absent once the alert is deleted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "condition": {
+            "$ref": "#/components/schemas/AlertCondition"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "id": {
+            "$ref": "#/components/schemas/NotificationId"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The `kind` of a delisting.",
+            "enum": [
+              "delisting"
+            ]
+          },
+          "level": {
+            "type": "number",
+            "format": "double"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "metric": {
+            "$ref": "#/components/schemas/AlertMetric"
+          },
+          "read": {
+            "type": "boolean"
+          }
+        }
       },
       "EmailAddress": {
         "type": "string",
@@ -4144,14 +4209,23 @@
         "type": "object",
         "required": [
           "instruments",
+          "delisted",
           "source"
         ],
         "properties": {
+          "delisted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Instrument"
+            },
+            "description": "Markets Dexera no longer lists: the venue delisted them, or a spot market's volume stayed\nlow for a week. Their stored candles can still be read; they have no ticker or live\nupdates. Listed for naming alerts and history."
+          },
           "instruments": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Instrument"
-            }
+            },
+            "description": "The markets the terminal lists, in catalog order."
           },
           "source": {
             "$ref": "#/components/schemas/DataSource"
@@ -4354,6 +4428,9 @@
           },
           {
             "$ref": "#/components/schemas/MentionNotification"
+          },
+          {
+            "$ref": "#/components/schemas/DelistingNotification"
           }
         ],
         "description": "A notification, as the notification center lists it and the alert stream sends it. `kind`\ntells which.",
@@ -4361,6 +4438,7 @@
           "propertyName": "kind",
           "mapping": {
             "alert": "#/components/schemas/AlertNotification",
+            "delisting": "#/components/schemas/DelistingNotification",
             "mention": "#/components/schemas/MentionNotification"
           }
         }
@@ -4370,10 +4448,16 @@
         "description": "Unread notifications of each kind, over all of the person's, including any past the page.",
         "required": [
           "alert",
-          "mention"
+          "mention",
+          "delisting"
         ],
         "properties": {
           "alert": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "delisting": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -4396,7 +4480,8 @@
         "description": "Which kind of notification a record is, as payloads tag it and storage keeps it.",
         "enum": [
           "alert",
-          "mention"
+          "mention",
+          "delisting"
         ]
       },
       "NotificationKinds": {
@@ -4412,7 +4497,7 @@
               "$ref": "#/components/schemas/NotificationKind"
             },
             "description": "Kinds repeated count once.",
-            "maxItems": 2,
+            "maxItems": 3,
             "minItems": 1
           }
         },
@@ -4432,7 +4517,7 @@
               "$ref": "#/components/schemas/NotificationKind"
             },
             "description": "Kinds repeated count once.",
-            "maxItems": 2,
+            "maxItems": 3,
             "minItems": 1
           },
           "read": {

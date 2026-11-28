@@ -179,6 +179,7 @@ impl Stats {
 fn market_label(source: DataSource) -> &'static str {
     match source {
         DataSource::Simulated => "Simulated market data",
+        DataSource::Hyperliquid => "Hyperliquid market data",
     }
 }
 

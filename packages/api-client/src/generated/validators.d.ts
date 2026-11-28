@@ -34,6 +34,7 @@ export declare const validateChatRoom: ValidateFunction<components["schemas"]["C
 export declare const validateCitation: ValidateFunction<components["schemas"]["Citation"]>;
 export declare const validateCreateRoomRequest: ValidateFunction<components["schemas"]["CreateRoomRequest"]>;
 export declare const validateDataSource: ValidateFunction<components["schemas"]["DataSource"]>;
+export declare const validateDelistingNotification: ValidateFunction<components["schemas"]["DelistingNotification"]>;
 export declare const validateEmailAddress: ValidateFunction<components["schemas"]["EmailAddress"]>;
 export declare const validateEmailCode: ValidateFunction<components["schemas"]["EmailCode"]>;
 export declare const validateEmailCodeAccepted: ValidateFunction<components["schemas"]["EmailCodeAccepted"]>;

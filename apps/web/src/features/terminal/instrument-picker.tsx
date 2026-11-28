@@ -5,13 +5,14 @@ import { useEffect, useState } from "react";
 import { Dialog, DialogTrigger } from "@/components/arc/dialog/dialog";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { MarketSearchContent } from "@/components/market-search/market-search";
-import { marketName } from "@/lib/market-format";
+import { type MarketCatalog, marketName } from "@/lib/market-format";
 import { isShortcut, SEARCH_KEY, useShortcut } from "@/lib/shortcut";
 import styles from "./instrument-picker.module.css";
 import selector from "./selector.module.css";
 
 type Props = {
-  instruments: readonly Instrument[];
+  /** Its delisted markets are offered for their history. */
+  catalog: MarketCatalog;
   instrument: Instrument;
   onInstrumentChange: (id: InstrumentId) => void;
 };
@@ -22,7 +23,7 @@ const OPEN_MODAL = '[aria-modal="true"]:not([data-state="closed"])';
  * The market selector: a button showing the market on screen that opens the market search.
  * Cmd or Ctrl plus K opens it from anywhere but an open modal.
  */
-export function InstrumentPicker({ instruments, instrument, onInstrumentChange }: Props) {
+export function InstrumentPicker({ catalog, instrument, onInstrumentChange }: Props) {
   const [open, setOpen] = useState(false);
   const shortcut = useShortcut(SEARCH_KEY);
 
@@ -58,7 +59,8 @@ export function InstrumentPicker({ instruments, instrument, onInstrumentChange }
         </button>
       </DialogTrigger>
       <MarketSearchContent
-        instruments={instruments}
+        instruments={catalog.instruments}
+        delisted={catalog.delisted}
         onSelect={(id) => {
           onInstrumentChange(id);
           setOpen(false);

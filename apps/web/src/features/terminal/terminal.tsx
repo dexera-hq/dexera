@@ -13,7 +13,7 @@ import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
 import { Chart, type ChartHandle } from "@/components/chart/chart";
 import { focusFell } from "@/lib/focus";
-import { marketName } from "@/lib/market-format";
+import { findMarket, isDelisted, type MarketCatalog, marketName } from "@/lib/market-format";
 import { SITE } from "@/lib/site";
 import { failureMessage } from "@/lib/web-client";
 import { fetchInstruments } from "./api";
@@ -87,8 +87,8 @@ export function Terminal({
   return (
     <Workspace
       account={account}
-      instruments={catalog.instruments}
-      initialInstrument={catalog.instruments.find((item) => item.id === initialInstrument) ?? first}
+      catalog={catalog}
+      initialInstrument={(initialInstrument && findMarket(catalog, initialInstrument)) || first}
       initialInterval={isTerminalInterval(initialInterval) ? initialInterval : DEFAULT_INTERVAL}
       tools={tools}
       focusChart={recovered}
@@ -98,14 +98,15 @@ export function Terminal({
 
 function Workspace({
   account,
-  instruments,
+  catalog,
   initialInstrument,
   initialInterval,
   tools,
   focusChart,
 }: {
   account: Account;
-  instruments: readonly Instrument[];
+  /** Its delisted markets can be charted from their stored history, with nothing live. */
+  catalog: MarketCatalog;
   initialInstrument: Instrument;
   initialInterval: TerminalInterval;
   tools: Props["tools"];
@@ -118,17 +119,17 @@ function Workspace({
   useEffect(() => {
     if (focusChart && focusFell()) chart.current?.focus();
   }, [focusChart]);
-  const market = useMarket(instrument.id, interval, chart);
+  const market = useMarket(instrument.id, interval, chart, !isDelisted(catalog, instrument.id));
   const preferences = useChartPreferences(instrument.id);
   const label = marketName(instrument);
   const { ticker } = market;
   const currentPrice = useCallback(() => ticker.get()?.last, [ticker]);
   const changeInstrument = useCallback(
     (id: InstrumentId) => {
-      const next = instruments.find((item) => item.id === id);
+      const next = findMarket(catalog, id);
       if (next) setInstrument(next);
     },
-    [instruments],
+    [catalog],
   );
 
   // Keep the selection in the URL so a reload or a shared link opens the same chart.
@@ -163,7 +164,7 @@ function Workspace({
     <main className={styles.workspace}>
       <div className={styles.chartColumn}>
         <MarketHeader
-          instruments={instruments}
+          catalog={catalog}
           instrument={instrument}
           onInstrumentChange={changeInstrument}
           interval={interval}

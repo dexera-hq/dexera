@@ -1,8 +1,10 @@
-//! The notification center: what happened for a person, of two kinds. An alert that triggers
-//! leaves an `alert` notification (`alerts`), and a chat message that mentions someone who can
-//! read its room leaves them a `mention` (`chat`). Each domain writes its kind through its own
-//! store, in the transaction of the change that causes it; this module owns the records, the
-//! `NotificationStore` port that reads and tidies them, the wire shapes and the routes.
+//! The notification center: what happened for a person, of three kinds. An alert that triggers
+//! leaves an `alert` notification and one whose market is delisted while it runs a `delisting`
+//! (`alerts`), and a chat message that mentions someone who can read its room leaves them a
+//! `mention` (`chat`).
+//! Each domain writes its kind through its own store, in the transaction of the change that
+//! causes it; this module owns the records, the `NotificationStore` port that reads and tidies
+//! them, the wire shapes and the routes.
 //!
 //! Every kind shares one increasing sequence of ids, so the alert stream sends each new
 //! notification after its cursor, whatever its kind, to every open tab. Notifications copy what
@@ -35,8 +37,8 @@ use crate::{
     store::{AccountId, AlertId, AvatarId, MessageId, NotificationId, RoomId, StoreError},
 };
 use store::{
-    AlertNotice, MentionNotice, Notice, NotificationKind, NotificationRecord, NotificationStore,
-    Notifications, UnreadCounts,
+    AlertCause, AlertNotice, MentionNotice, Notice, NotificationKind, NotificationRecord,
+    NotificationStore, Notifications, UnreadCounts,
 };
 
 /// Notifications listed at most, newest first.
@@ -54,6 +56,13 @@ fn unavailable(_: StoreError) -> ApiError {
 #[serde(rename_all = "snake_case")]
 enum AlertKind {
     Alert,
+}
+
+/// The `kind` of a delisting.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum DelistingKind {
+    Delisting,
 }
 
 /// The `kind` of a mention.
@@ -79,6 +88,27 @@ pub struct AlertNotification {
     level: f64,
     /// The value that triggered the alert.
     value: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(min_length = 1, max_length = 200)]
+    message: Option<String>,
+    created_at: Timestamp,
+    read: bool,
+}
+
+/// A running alert's market was delisted: the alert keeps running and cannot trigger until the
+/// market is listed again. Carries the alert's definition, as an alert notification does.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DelistingNotification {
+    #[schema(inline)]
+    kind: DelistingKind,
+    id: NotificationId,
+    /// Absent once the alert is deleted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alert: Option<AlertId>,
+    instrument: InstrumentId,
+    metric: AlertMetric,
+    condition: AlertCondition,
+    level: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(min_length = 1, max_length = 200)]
     message: Option<String>,
@@ -124,12 +154,14 @@ pub struct MentionNotification {
     property_name = "kind",
     mapping(
         ("alert" = "#/components/schemas/AlertNotification"),
-        ("mention" = "#/components/schemas/MentionNotification")
+        ("mention" = "#/components/schemas/MentionNotification"),
+        ("delisting" = "#/components/schemas/DelistingNotification")
     )
 ))]
 pub enum Notification {
     Alert(AlertNotification),
     Mention(MentionNotification),
+    Delisting(DelistingNotification),
 }
 
 impl From<NotificationRecord> for Notification {
@@ -147,7 +179,7 @@ impl From<NotificationRecord> for Notification {
                 metric,
                 condition,
                 level,
-                value,
+                cause: AlertCause::Triggered(value),
                 message,
             }) => Self::Alert(AlertNotification {
                 kind: AlertKind::Alert,
@@ -158,6 +190,26 @@ impl From<NotificationRecord> for Notification {
                 condition,
                 level,
                 value,
+                message,
+                created_at,
+                read,
+            }),
+            Notice::Alert(AlertNotice {
+                alert,
+                instrument,
+                metric,
+                condition,
+                level,
+                cause: AlertCause::Delisted,
+                message,
+            }) => Self::Delisting(DelistingNotification {
+                kind: DelistingKind::Delisting,
+                id,
+                alert,
+                instrument,
+                metric,
+                condition,
+                level,
                 message,
                 created_at,
                 read,
@@ -194,6 +246,8 @@ pub struct NotificationCounts {
     alert: u32,
     #[schema(minimum = 0)]
     mention: u32,
+    #[schema(minimum = 0)]
+    delisting: u32,
 }
 
 impl From<UnreadCounts> for NotificationCounts {
@@ -201,6 +255,7 @@ impl From<UnreadCounts> for NotificationCounts {
         Self {
             alert: counts.alert,
             mention: counts.mention,
+            delisting: counts.delisting,
         }
     }
 }
@@ -227,7 +282,7 @@ pub struct NotificationUpdate {
 pub struct NotificationKinds {
     /// Kinds repeated count once.
     // Utoipa takes literal limits; a test holds the most to the kinds there are.
-    #[schema(min_items = 1, max_items = 2)]
+    #[schema(min_items = 1, max_items = 3)]
     kinds: Vec<NotificationKind>,
 }
 
@@ -237,7 +292,7 @@ pub struct NotificationKinds {
 pub struct NotificationKindsUpdate {
     read: bool,
     /// Kinds repeated count once.
-    #[schema(min_items = 1, max_items = 2)]
+    #[schema(min_items = 1, max_items = 3)]
     kinds: Vec<NotificationKind>,
 }
 
@@ -445,10 +500,13 @@ mod tests {
             schemas["NotificationList"]["properties"]["notifications"]["maxItems"],
             NOTIFICATION_PAGE
         );
-        assert_eq!(
-            schemas["AlertNotification"]["properties"]["message"]["maxLength"],
-            alerts::MAX_MESSAGE_CHARS
-        );
+        for name in ["AlertNotification", "DelistingNotification"] {
+            assert_eq!(
+                schemas[name]["properties"]["message"]["maxLength"],
+                alerts::MAX_MESSAGE_CHARS,
+                "{name}"
+            );
+        }
         for (name, property) in [
             ("NotificationKinds", "kinds"),
             ("NotificationKindsUpdate", "kinds"),
@@ -479,6 +537,7 @@ mod tests {
             let name = match kind {
                 NotificationKind::Alert => "AlertNotification",
                 NotificationKind::Mention => "MentionNotification",
+                NotificationKind::Delisting => "DelistingNotification",
             };
             let kind = kind.as_str();
             assert!(

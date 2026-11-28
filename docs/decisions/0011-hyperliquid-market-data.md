@@ -1,0 +1,116 @@
+# ADR 0011: Hyperliquid as the market data provider
+
+Owner: Dexera maintainers | Reviewed: 2026-11-28
+
+Status: accepted on 2026-11-28 by the owner's request to choose a market data provider,
+preferably free, and use it everywhere. Resolves the "Market data provider" row of
+[open decisions](open.md) for the first provider.
+
+## Context
+
+Market routes (catalog, candles, live updates) were served only by the local mock
+([ADR 0006](0006-mock-providers.md)); production answered 503, so the terminal, alerts and the
+assistant's evidence had no real prices. Dexera trades spot and perpetual markets on DEXs, and
+Hyperliquid was already a candidate. The provider must be free or nearly so, run from a
+Cloudflare Worker (no threads, `fetch` and outbound WebSockets only), cover spot and
+perpetuals, and serve candle history at the terminal's six intervals plus a live feed.
+
+## Decision
+
+`MARKET_DATA=hyperliquid` selects `market::hyperliquid::HyperliquidMarket`, in every
+environment, including local development by default.
+
+- **Source.** Hyperliquid's public info API (`POST https://api.hyperliquid.xyz/info`) and
+  WebSocket (`wss://api.hyperliquid.xyz/ws`). Both are free and need no key or account, so the
+  adapter holds no secret.
+- **Catalog.** Every perpetual that is not delisted (about 180), then the spot markets quoted in
+  USDC with at least $100,000 of 24 hour volume (about 15), by volume. Ids are upper case
+  (`KPEPE-PERP`), and `base` keeps Hyperliquid's name (`kPEPE`). Price decimals follow
+  Hyperliquid's tick rule: five significant figures, capped at 6 (perpetual) or 8 (spot) minus
+  the size decimals. Perpetual names come from a short table and spot names from the token's
+  full name, falling back to the symbol.
+- **History.** `candleSnapshot` for the requested window. Hyperliquid keeps the latest 5,000
+  candles per interval (about 3.5 days of 1 minute candles), so Dexera stores its own copy (see
+  Stored history below) and reads stored candles for anything older.
+- **Ticker.** The last price is the mid (`allMids`). The 24 hour open (the previous day's
+  price) and the base volume come from the catalog's asset contexts. The 24 hour high and low
+  come from the hourly candles that overlap the last day, combined with the last price.
+- **Live updates.** One upstream WebSocket per market stream subscribes to `candle` and
+  `activeAssetCtx` and sends one update each second with the latest state. A stream ends with an
+  error event when the socket fails, refuses the subscription, sends inconsistent data or stays
+  silent for 60 seconds, and the client reconnects as before. The Worker pings an idle socket
+  every 30 seconds and closes it when the client goes.
+- **Budget.** Hyperliquid limits each IP to 1,200 weight a minute. Each isolate caches resolved
+  values only: the catalog with its contexts for a minute (2 × 20 weight), mid prices for a
+  second (2 weight), and each market's day range for five minutes. The alert stream reads
+  every alerted market's ticker through a new `MarketData::tickers`, which shares one catalog
+  and mid price read. Workers refuse to share a pending request between requests, so pending
+  reads are not shared.
+- **Validation.** Replies are untrusted. Numbers must be finite. Prices and marks must be
+  positive, and candles must be consistent (low ≤ open/close ≤ high, volume ≥ 0). A
+  malformed reply is a provider error (503, or an error event on a stream). It is never
+  cached and is logged with an event name only.
+- **Stored history.** A per-minute cron runs an ingester (`market::hyperliquid::sync`) that
+  copies closed candles into `market_candles` in a separate D1 database (`dexera-market`,
+  binding `MARKET_DB`, migrations in `apps/api/market-migrations`), so backups and restores of
+  the account database stay small. It copies each listed market's 1 minute candles hourly and
+  its other intervals every six hours, from where the last copy ended, spending at most 150
+  weight a run. A first copy starts as far back as Hyperliquid keeps, so a new deployment fills
+  in about a day. The 1m, 5m and 15m candles are kept for 90 days; 1h, 4h and 1d for good. At
+  about 195 markets that is about 360,000 rows written a day plus as many deleted, and about
+  2.5 GB of storage once the 90 days fill, growing about 0.2 GB a year, inside the Workers Paid
+  plan's included D1 usage. History only reaches back to Hyperliquid's window on the day the
+  ingester first ran.
+- **Reads.** Candles inside Hyperliquid's window come from Hyperliquid; older ones come from
+  storage. When Hyperliquid fails, stored candles stand in and only a read with none is a 503.
+  Tickers and live updates still need Hyperliquid.
+- **Catalog.** The ingester stores the catalog every five minutes (`market_instruments`), and the
+  API reads it from storage, falling back to Hyperliquid's markets until one is stored. A
+  perpetual is listed until Hyperliquid delists it. A spot market is listed once its daily
+  volume reaches $100,000 and stays listed until it spends seven days below $50,000, so markets
+  near the threshold no longer come and go. A market that stops being listed is kept as
+  delisted: `GET /v1/market/instruments` returns it under `delisted`, its stored candles stay
+  readable (its latest ones when no `before_ms` is given), it has no ticker or stream, and it is
+  listed again if it returns. The terminal's market search offers it in a "Delisted, history
+  only" group; charting it loads stored history, opens no stream and shows a "Delisted" badge whose
+  tooltip explains what that means, and the Alerts tab's "New alert" button is off, as are
+  Restart, Edit and Copy on an alert whose market is delisted, each with a tooltip saying why
+  (they need a live price, so the API would refuse them). Running
+  alerts on it stay running (they trigger again if it returns), and each owner is told once: the
+  ingester reports markets delisted in the last day on every catalog run, and the cron stores an
+  `delisting` notification (its own kind, with the alert's definition and no value) for each
+  running alert without
+  one since that delisting (`alerts::notify_delisted`). Repeating a run adds none, and a failed
+  write is retried by the next catalog run for a day. The alert panel also marks those alerts
+  "Market delisted".
+- The mock stays available locally (`MARKET_DATA=mock`, or `DEXERA_MARKET_DATA=mock` for the dev
+  runner) for offline work, and the browser tests and Rust route tests use it, so they stay
+  deterministic and need no network.
+
+## Alternatives
+
+- **Binance, Bybit, OKX public APIs.** These are free and deep, but they are centralized venues
+  rather than the DEX markets Dexera trades. Binance also refuses requests from US IPs, where
+  a Worker may run.
+- **CoinGecko and CoinMarketCap.** Their free tiers need a key, have low request budgets and
+  coarse candles, and include no perpetuals or live feed.
+- **Paid aggregators (Kaiko, Amberdata, CoinAPI).** They cover more venues but cost money and
+  need a key. That is premature before the product needs more venues.
+- **Polling REST for live updates.** A 1 second `candleSnapshot` poll costs about 1,200 weight a
+  minute for each open chart, the whole IP budget.
+
+## Consequences
+
+- The terminal, alerts and the mock assistant's evidence use real Hyperliquid prices in
+  production and locally. Responses carry `source: "hyperliquid"`. The chat simulation and the
+  portfolio demo remain local simulations that quote `mock::market` prices, so their numbers
+  differ from the terminal's ([tech debt](../plans/tech-debt.md)).
+- Instruments change with Hyperliquid's listings, and spot markets with a week's low volume.
+  An alert on a delisted market waits; its owner gets a notification and the panel marks it.
+- Cloudflare's egress IPs are shared, so another tenant can use up Hyperliquid's per-IP budget.
+  The symptom is 429 replies (`hyperliquid_rejected`). The catalog and stored history then still
+  load, but tickers, alerts and live updates wait, and the ingester stops for the minute. The remedy is a Durable Object
+  that fans out one socket per market, or a dedicated node or proxy. Each of those needs its own
+  decision.
+- Hyperliquid's API terms apply. The data is used to display markets inside Dexera, not
+  redistributed as a feed.

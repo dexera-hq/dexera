@@ -35,6 +35,7 @@ export type ChatRoom = Schemas["ChatRoom"];
 export type Citation = Schemas["Citation"];
 export type CreateRoomRequest = Schemas["CreateRoomRequest"];
 export type DataSource = Schemas["DataSource"];
+export type DelistingNotification = Schemas["DelistingNotification"];
 export type EmailAddress = Schemas["EmailAddress"];
 export type EmailCode = Schemas["EmailCode"];
 export type EmailCodeAccepted = Schemas["EmailCodeAccepted"];
@@ -157,7 +158,8 @@ export const API_ENUMS = {
     "assistant"
   ],
   "DataSource": [
-    "simulated"
+    "simulated",
+    "hyperliquid"
   ],
   "ErrorCode": [
     "invalid_request",
@@ -217,7 +219,8 @@ export const API_ENUMS = {
   ],
   "NotificationKind": [
     "alert",
-    "mention"
+    "mention",
+    "delisting"
   ],
   "PortfolioContributionKind": [
     "cash",

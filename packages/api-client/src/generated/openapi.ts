@@ -471,7 +471,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Returns candle history, oldest first. The last candle may still be forming. */
+        /**
+         * Returns candle history, oldest first. The last candle may still be forming. A delisted
+         *     instrument returns its stored candles.
+         */
         get: operations["candles"];
         put?: never;
         post?: never;
@@ -852,7 +855,28 @@ export interface components {
          * @description Where market data came from. Every response names it so the interface can say so.
          * @enum {string}
          */
-        DataSource: "simulated";
+        DataSource: "simulated" | "hyperliquid";
+        /**
+         * @description A running alert's market was delisted: the alert keeps running and cannot trigger until the
+         *     market is listed again. Carries the alert's definition, as an alert notification does.
+         */
+        DelistingNotification: {
+            alert?: components["schemas"]["AlertId"] | null;
+            condition: components["schemas"]["AlertCondition"];
+            created_at: components["schemas"]["Timestamp"];
+            id: components["schemas"]["NotificationId"];
+            instrument: components["schemas"]["InstrumentId"];
+            /**
+             * @description The `kind` of a delisting. (narrowed to the discriminator's values)
+             * @enum {string}
+             */
+            kind: "delisting";
+            /** Format: double */
+            level: number;
+            message?: string | null;
+            metric: components["schemas"]["AlertMetric"];
+            read: boolean;
+        };
         /** @example name@example.com */
         EmailAddress: string;
         EmailCode: string;
@@ -912,6 +936,13 @@ export interface components {
         /** @enum {string} */
         InstrumentKind: "spot" | "perpetual";
         InstrumentList: {
+            /**
+             * @description Markets Dexera no longer lists: the venue delisted them, or a spot market's volume stayed
+             *     low for a week. Their stored candles can still be read; they have no ticker or live
+             *     updates. Listed for naming alerts and history.
+             */
+            delisted: components["schemas"]["Instrument"][];
+            /** @description The markets the terminal lists, in catalog order. */
             instruments: components["schemas"]["Instrument"][];
             source: components["schemas"]["DataSource"];
         };
@@ -978,11 +1009,13 @@ export interface components {
          * @description A notification, as the notification center lists it and the alert stream sends it. `kind`
          *     tells which.
          */
-        Notification: components["schemas"]["AlertNotification"] | components["schemas"]["MentionNotification"];
+        Notification: components["schemas"]["AlertNotification"] | components["schemas"]["MentionNotification"] | components["schemas"]["DelistingNotification"];
         /** @description Unread notifications of each kind, over all of the person's, including any past the page. */
         NotificationCounts: {
             /** Format: int32 */
             alert: number;
+            /** Format: int32 */
+            delisting: number;
             /** Format: int32 */
             mention: number;
         };
@@ -995,7 +1028,7 @@ export interface components {
          * @description Which kind of notification a record is, as payloads tag it and storage keeps it.
          * @enum {string}
          */
-        NotificationKind: "alert" | "mention";
+        NotificationKind: "alert" | "mention" | "delisting";
         /**
          * @description Kinds of notification to act on together: the ones the person sees, so those they turned off
          *     stay as they are.
@@ -3227,7 +3260,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unknown instrument */
+            /** @description Unknown instrument, listed or delisted */
             404: {
                 headers: {
                     [name: string]: unknown;

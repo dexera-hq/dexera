@@ -10,12 +10,19 @@
     "command": "worker-build --release"
   },
   "observability": { "enabled": true },
-  "triggers": { "crons": ["17 3 * * *"] },
+  // Daily cleanup, and the market data ingester every minute.
+  "triggers": { "crons": ["17 3 * * *", "* * * * *"] },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "dexera",
       "migrations_dir": "migrations"
+    },
+    // Stored market data: the catalog and candle history the ingester copies.
+    {
+      "binding": "MARKET_DB",
+      "database_name": "dexera-market",
+      "migrations_dir": "market-migrations"
     }
   ],
   // Profile pictures. The deploy script creates the bucket on the first run; local dev
@@ -24,7 +31,9 @@
   "vars": {
     "DEXERA_ENVIRONMENT": "production",
     "EMAIL_DELIVERY": "resend",
-    "EMAIL_FROM": "Dexera <auth@send.usedexera.com>"
+    "EMAIL_FROM": "Dexera <auth@send.usedexera.com>",
+    // Hyperliquid's public market data API; it needs no key.
+    "MARKET_DATA": "hyperliquid"
   }
   // Secrets: AUTH_SECRET and RESEND_API_KEY, synced by the deploy workflow.
   // The deploy workflow resolves the D1 database_id by name; local dev uses a local database.

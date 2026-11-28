@@ -40,8 +40,9 @@ Password and email-code states still use the existing API. See the
 - Assistant replies require a session; the browser never sees the token. Model output is
   plain text rendered without HTML, and the assistant is designed to decline buy or sell
   signals. Nothing it returns reaches any execution path (none exists).
-- Mock providers are refused unless `DEXERA_ENVIRONMENT=local`; production market routes answer
-  503 instead of fabricating data, and mock responses are labelled `simulated`. The chat
+- Mock providers are refused unless `DEXERA_ENVIRONMENT=local`; production market routes serve
+  Hyperliquid's public data (no key, validated, `source: "hyperliquid"`) or answer 503 rather
+  than fabricate prices, and mock responses are labelled `simulated`. The chat
   simulation (`CHAT_SIMULATION=mock`) writes simulated accounts, rooms and messages only into
   the local D1, with addresses at the reserved `simulated.dexera.invalid` domain and no
   password. It fetches its people's pictures from constant HTTPS URLs (never a request's

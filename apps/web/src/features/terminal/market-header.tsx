@@ -4,9 +4,10 @@ import type { Instrument, InstrumentId, Ticker } from "@dexera/api-client";
 import { ArrowDownRight01Icon, ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
 import { Badge } from "@/components/arc/badge/badge";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
+import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
 import { AnimatedCounter } from "@/components/rare/animated-counter/animated-counter";
-import { change24h, formatPrice, formatVolume } from "@/lib/market-format";
+import { change24h, formatPrice, formatVolume, type MarketCatalog } from "@/lib/market-format";
 import { useStoreValue, type ValueStore } from "@/lib/value-store";
 import {
   isTerminalInterval,
@@ -24,10 +25,15 @@ const connectionLabel = {
   connecting: "Connecting to live prices",
   live: "Live prices",
   reconnecting: "Reconnecting",
-} as const;
+  history: "Delisted",
+} as const satisfies Record<Connection, string>;
+
+/** What the Delisted badge's tooltip explains. */
+const DELISTED_HELP =
+  "No longer listed on the venue. The chart shows its stored history only: no live prices, and alerts on it can’t trigger until it’s listed again.";
 
 type Props = {
-  instruments: readonly Instrument[];
+  catalog: MarketCatalog;
   instrument: Instrument;
   onInstrumentChange: (id: InstrumentId) => void;
   interval: TerminalInterval;
@@ -38,7 +44,7 @@ type Props = {
 };
 
 export function MarketHeader({
-  instruments,
+  catalog,
   instrument,
   onInstrumentChange,
   interval,
@@ -51,7 +57,7 @@ export function MarketHeader({
       <h1 className={styles.srOnly}>{TERMINAL_TITLE}</h1>
       <div className={styles.market}>
         <InstrumentPicker
-          instruments={instruments}
+          catalog={catalog}
           instrument={instrument}
           onInstrumentChange={onInstrumentChange}
         />
@@ -68,7 +74,16 @@ export function MarketHeader({
         />
         {/* A healthy stream needs no badge; prices that may be stale do. */}
         <span role="status">
-          {connection === "reconnecting" ? (
+          {connection === "history" ? (
+            <Tooltip content={DELISTED_HELP} side="bottom">
+              {/* Focusable, so the explanation reaches the keyboard and screen readers too. */}
+              <span className={styles.badgeTrigger} tabIndex={0}>
+                <Badge size="sm" tone="warning">
+                  {connectionLabel[connection]}
+                </Badge>
+              </span>
+            </Tooltip>
+          ) : connection === "reconnecting" ? (
             <Badge size="sm" tone="warning">
               {connectionLabel[connection]}
             </Badge>

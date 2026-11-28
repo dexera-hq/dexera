@@ -1,5 +1,24 @@
 // How markets and prices read across the dashboard.
-import type { Instrument, InstrumentId, Ticker } from "@dexera/api-client";
+import type { Instrument, InstrumentId, InstrumentList, Ticker } from "@dexera/api-client";
+
+/** The market catalog: the listed markets, and the delisted ones kept for their history. */
+export type MarketCatalog = Pick<InstrumentList, "instruments" | "delisted">;
+
+/** The catalog until it loads. */
+export const EMPTY_CATALOG: MarketCatalog = { instruments: [], delisted: [] };
+
+/** A listed or delisted market. */
+export function findMarket(catalog: MarketCatalog, id: InstrumentId): Instrument | undefined {
+  return (
+    catalog.instruments.find((item) => item.id === id) ??
+    catalog.delisted.find((item) => item.id === id)
+  );
+}
+
+/** Whether the market is no longer listed: it has history but no live prices. */
+export function isDelisted(catalog: MarketCatalog, id: InstrumentId): boolean {
+  return catalog.delisted.some((item) => item.id === id);
+}
 
 /** "BTC perpetual" or "ETH/USDC". */
 export function marketName(instrument: Instrument): string {

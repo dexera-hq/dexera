@@ -11,7 +11,8 @@ flowchart LR
   API --> D1[(D1: accounts, codes, sessions, chat rooms, alerts, notifications)]
   API --> R2[(R2: profile pictures)]
   API -->|HTTPS| Resend[Resend email]
-  API -.->|"local only"| Mocks["Mock providers: market data, assistant, chat simulation"]
+  API -->|"HTTPS, WebSocket"| Hyperliquid[Hyperliquid public market data]
+  API -.->|"local only"| Mocks["Mock providers: market data, portfolio, assistant, chat simulation"]
   Rust[Rust models, routes and constants] --> OpenAPI[Generated OpenAPI]
   OpenAPI --> Client[TS types, constants and standalone validators]
   Client --> Web
@@ -25,7 +26,10 @@ behavior: sign-in codes, accounts with usernames and password hashes, sessions, 
 email, profile pictures, portfolio accounting, market data, the assistant, chat rooms between people, alerts, which
 the account's alert stream evaluates against market data, and notifications of alert triggers
 and chat mentions, which that stream delivers.
-Portfolio records, market data and the assistant come from provider adapters; the only adapters today are local
+Portfolio records, market data and the assistant come from provider adapters. Market data comes
+from Hyperliquid's public API in every environment, and a per-minute ingester copies the
+catalog and closed candles into a separate D1 database so history outlasts Hyperliquid's window
+([ADR 0011](docs/decisions/0011-hyperliquid-market-data.md)). The other adapters are local
 mocks, enabled per provider and refused outside local development, as is the chat simulation
 that fills public rooms with simulated people
 ([ADR 0006](docs/decisions/0006-mock-providers.md)). Live updates, assistant replies and new chat
@@ -66,7 +70,7 @@ A production provider is still required; without one the domain answers 503.
 
 The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `Mailer`,
 `Clock`, `Timer`, `PortfolioData`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1, Resend,
-Worker time and timers, and selects provider adapters (`mock`) from configuration. Credentials,
+Worker time and timers, and selects provider adapters (`market::hyperliquid`, `mock`) from configuration. Credentials,
 ids and times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed
 once at the edge; their schemas in the contract come from the same constants that enforce
 them. Each route is declared once, on its handler, and the router and the contract are both
@@ -96,8 +100,8 @@ Identity has its first slice (accounts with a username and password confirmed by
 code or password sign in, sessions and profile pictures), and people can chat in
 public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alerts on market
 values ([plan](docs/plans/active/alerts.md)). Market data (instruments,
-candles, live updates with provenance) and Intelligence (cited answers that refuse signals)
-have their first routes, served by mock providers. Portfolio has provider-independent accounting
+candles, live updates with provenance) is served by Hyperliquid, and Intelligence (cited
+answers that refuse signals) has its first routes, served by a mock provider. Portfolio has provider-independent accounting
 and account-owned snapshots backed by its local mock. The rest of the map guides later
 implementation; it does not create empty services or frozen domain APIs. Untrusted
 strategy execution will require a separately reviewed isolation boundary.
@@ -114,5 +118,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0010](docs/decisions/0010-own-chart.md): Dexera's own canvas chart.
 - [ADR 0008](docs/decisions/0008-usernames-and-passwords.md): usernames and password sign in.
 - [ADR 0009](docs/decisions/0009-r2-profile-pictures.md): R2 for profile pictures.
+- [ADR 0011](docs/decisions/0011-hyperliquid-market-data.md): Hyperliquid as the market data provider.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

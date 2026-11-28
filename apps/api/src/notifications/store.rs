@@ -20,13 +20,43 @@ use crate::{
 wire_enum!(
     /// Which kind of notification a record is, as payloads tag it and storage keeps it.
     NotificationKind {
+        /// An alert triggered.
         Alert = "alert",
+        /// Someone mentioned the person in a chat room.
         Mention = "mention",
+        /// A running alert's market was delisted; it cannot trigger until it is listed again.
+        Delisting = "delisting",
     }
 );
 
-/// What an alert's trigger records: a copy of the alert's definition, so it reads the same after
-/// the alert is edited or deleted, and the value that triggered it.
+/// Why an alert left a notification.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AlertCause {
+    /// Triggered by this value.
+    Triggered(f64),
+    /// Its market was delisted while it was running.
+    Delisted,
+}
+
+impl AlertCause {
+    /// The kind of notification it leaves.
+    pub const fn kind(self) -> NotificationKind {
+        match self {
+            Self::Triggered(_) => NotificationKind::Alert,
+            Self::Delisted => NotificationKind::Delisting,
+        }
+    }
+
+    pub const fn value(self) -> Option<f64> {
+        match self {
+            Self::Triggered(value) => Some(value),
+            Self::Delisted => None,
+        }
+    }
+}
+
+/// What an alert's trigger, or its market's delisting, records: a copy of the alert's
+/// definition, so it reads the same after the alert is edited or deleted, and the cause.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AlertNotice {
     /// Absent once the alert is deleted.
@@ -35,7 +65,7 @@ pub struct AlertNotice {
     pub metric: AlertMetric,
     pub condition: AlertCondition,
     pub level: f64,
-    pub value: f64,
+    pub cause: AlertCause,
     pub message: Option<String>,
 }
 
@@ -51,7 +81,8 @@ pub struct MentionNotice {
     pub excerpt: String,
 }
 
-/// What a notification is about, by kind.
+/// What a notification is about: an alert's (`alert` and `delisting` kinds, by its cause) or a
+/// mention.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Notice {
     Alert(AlertNotice),
@@ -61,7 +92,7 @@ pub enum Notice {
 impl Notice {
     pub const fn kind(&self) -> NotificationKind {
         match self {
-            Self::Alert(_) => NotificationKind::Alert,
+            Self::Alert(notice) => notice.cause.kind(),
             Self::Mention(_) => NotificationKind::Mention,
         }
     }
@@ -82,6 +113,7 @@ pub struct NotificationRecord {
 pub struct UnreadCounts {
     pub alert: u32,
     pub mention: u32,
+    pub delisting: u32,
 }
 
 impl UnreadCounts {
@@ -90,6 +122,7 @@ impl UnreadCounts {
         match kind {
             NotificationKind::Alert => &mut self.alert,
             NotificationKind::Mention => &mut self.mention,
+            NotificationKind::Delisting => &mut self.delisting,
         }
     }
 }
@@ -171,6 +204,14 @@ impl MemoryNotificationStore {
     /// Every notification stored, for any owner.
     pub fn count(&self) -> usize {
         self.lock().notifications.len()
+    }
+
+    /// Whether any stored notification, of any owner, matches.
+    pub(crate) fn any(&self, matches: impl Fn(&NotificationRecord) -> bool) -> bool {
+        self.lock()
+            .notifications
+            .iter()
+            .any(|stored| matches(&stored.record))
     }
 
     /// Stores a notification under the next id and returns it.
