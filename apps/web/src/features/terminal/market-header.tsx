@@ -2,6 +2,7 @@
 
 import type { Instrument, InstrumentId, Ticker } from "@dexera/api-client";
 import { ArrowDownRight01Icon, ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
+import type { ReactNode } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
@@ -41,6 +42,8 @@ type Props = {
   /** Read inside `Quote` only, so a tick re-renders the price and nothing else. */
   ticker: ValueStore<Ticker>;
   connection: Connection;
+  watchlistAction?: ReactNode;
+  notice?: ReactNode;
 };
 
 export function MarketHeader({
@@ -51,6 +54,8 @@ export function MarketHeader({
   onIntervalChange,
   ticker,
   connection,
+  watchlistAction,
+  notice,
 }: Props) {
   return (
     <header className={styles.header}>
@@ -61,6 +66,7 @@ export function MarketHeader({
           instrument={instrument}
           onInstrumentChange={onInstrumentChange}
         />
+        {watchlistAction}
       </div>
       <div className={styles.tools}>
         <SegmentedControl
@@ -93,6 +99,7 @@ export function MarketHeader({
         </span>
       </div>
       <Quote feed={ticker} instrument={instrument} />
+      {notice && <div className={styles.notice}>{notice}</div>}
     </header>
   );
 }

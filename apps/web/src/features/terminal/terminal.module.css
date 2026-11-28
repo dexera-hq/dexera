@@ -45,7 +45,16 @@
 }
 
 .market {
-  width: 13rem;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 16rem;
+  min-width: 0;
+}
+
+.notice {
+  flex-basis: 100%;
+  min-width: 0;
 }
 
 .quote {
