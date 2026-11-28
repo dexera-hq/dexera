@@ -5007,6 +5007,28 @@
         "maxLength": 24,
         "pattern": "^(0|[1-9][0-9]{0,8})\\.[0-9]{8}$"
       },
+      "PortfolioPrices": {
+        "type": "object",
+        "description": "Where the records' prices come from. Positions can be simulated while prices are real.",
+        "required": [
+          "source",
+          "as_of_ms",
+          "stale"
+        ],
+        "properties": {
+          "as_of_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the latest marks were read."
+          },
+          "source": {
+            "$ref": "#/components/schemas/DataSource"
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "True when the latest marks are older than a minute, or stand in for a provider that\ncould not be read."
+          }
+        }
+      },
       "PortfolioQuantity": {
         "type": "string",
         "description": "Nonnegative base-asset quantity, six fractional digits.",
@@ -5024,6 +5046,7 @@
         "type": "object",
         "required": [
           "source",
+          "prices",
           "currency",
           "calculation_version",
           "observed_at_ms",
@@ -5150,6 +5173,9 @@
             },
             "description": "Absent unless the preceding complete window is available. All-history has none.",
             "maxItems": 366
+          },
+          "prices": {
+            "$ref": "#/components/schemas/PortfolioPrices"
           },
           "source": {
             "$ref": "#/components/schemas/PortfolioSource"

@@ -34,7 +34,7 @@ use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::{
-    Candle, DataSource, Instrument, InstrumentId, Interval, MarketData, MarketUpdate,
+    Candle, DataSource, Instrument, InstrumentId, Interval, LastPrice, MarketData, MarketUpdate,
     ProviderError, Ticker, history::MarketStore,
 };
 use crate::clock::{Clock, Timer, Timestamp};
@@ -803,6 +803,28 @@ impl MarketData for HyperliquidMarket {
             .await
             .into_iter()
             .flatten()
+            .collect()
+    }
+
+    /// The cached catalog and mid prices alone: no day range, so no candle request.
+    async fn last_prices(&self, ids: &[InstrumentId]) -> HashMap<InstrumentId, LastPrice> {
+        let Ok((listing, (snapshot, mids))) = future::try_join(
+            self.inner.listing(),
+            future::try_join(self.inner.snapshot(), self.inner.mids()),
+        )
+        .await
+        else {
+            return HashMap::new();
+        };
+        let now = self.inner.clock.now();
+        ids.iter()
+            .filter_map(|id| {
+                let coin = &listing.listed(id)?.coin;
+                let statistics = snapshot.statistics(coin)?;
+                let last = mids.get(coin).copied().unwrap_or_else(|| statistics.last());
+                let ticker = ticker(statistics, last, None, now);
+                Some((id.clone(), ticker.into()))
+            })
             .collect()
     }
 

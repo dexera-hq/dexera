@@ -370,6 +370,24 @@ async fn many_tickers_share_one_catalog_and_mid_price_read() {
     assert_eq!(fake.count("candleSnapshot"), 3);
 }
 
+#[tokio::test]
+async fn last_prices_read_no_candles() {
+    let fake = Arc::new(Fake::default());
+    let (market, _) = market(&fake);
+    let ids = [id("BTC-PERP"), id("NEWCOIN-PERP"), id("ETH-PERP")];
+    let prices = market.last_prices(&ids).await;
+    assert_eq!(prices.len(), 2);
+    let btc = prices[&id("BTC-PERP")];
+    assert_eq!((btc.last, btc.open_24h), (59_820.5, 60_488.0));
+    assert_eq!(btc.time_ms.unix_ms(), NOW);
+    // Listed today: no previous day price, so no change.
+    assert_eq!(prices[&id("NEWCOIN-PERP")].change_24h(), 0.0);
+    assert_eq!(fake.count("candleSnapshot"), 0);
+    market.last_prices(&ids).await;
+    assert_eq!(fake.count("allMids"), 1);
+    assert_eq!(fake.count("metaAndAssetCtxs"), 1);
+}
+
 fn candle_message(
     coin: &str,
     time: i64,

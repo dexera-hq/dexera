@@ -15,11 +15,31 @@ fn world() -> World {
     }
 }
 
-fn play(world: &World, index: usize) -> Play<'_> {
+/// Live quotes of every asset at `price`, up 2.5% on the day.
+fn quotes(price: f64) -> Quotes {
+    Quotes {
+        live: ASSETS
+            .iter()
+            .map(|asset| (*asset, market::Quote { price, change: 2.5 }))
+            .collect(),
+        minutes: Mutex::new(BTreeMap::new()),
+    }
+}
+
+/// No quote at all, as when the market cannot be read.
+fn unquoted() -> Quotes {
+    Quotes {
+        live: BTreeMap::new(),
+        minutes: Mutex::new(BTreeMap::new()),
+    }
+}
+
+fn play<'a>(world: &'a World, index: usize, quotes: &'a Quotes) -> Play<'a> {
     Play {
         world,
         index,
         real: &[],
+        quotes,
     }
 }
 
@@ -79,7 +99,7 @@ fn rooms_have_valid_names_owners_and_regulars_at_every_hour() {
             .unwrap_or_else(|| panic!("{} has no owner", room.name));
         assert!(owner.hangouts.contains(&room.hangout), "{}", room.name);
         assert!(!room.topics.is_empty());
-        let regulars = play(&world, index).regulars();
+        let regulars = play(&world, index, &unquoted()).regulars();
         assert!(regulars.len() >= 8, "{} has {}", room.name, regulars.len());
         // Someone is around at every hour of the day, so the room never sleeps.
         for hour in 0..24 {
@@ -158,7 +178,8 @@ fn scripts_cast_their_roles_in_order_and_reply_to_earlier_lines() {
 #[test]
 fn lines_are_written_in_each_voice_with_live_prices() {
     let at = DAY_START + 9 * HOUR;
-    let quote = market::quote("BTC", at / 1_000).unwrap();
+    let quotes = quotes(91_234.5);
+    let quote = quotes.at("BTC", at).unwrap();
     let names = ["mira_k", "fernwood"];
     let text = render(
         "{@1} {asset} at {price}, {change} {dir}. {level} next, {floor} under. {0} out",
@@ -166,6 +187,11 @@ fn lines_are_written_in_each_voice_with_live_prices() {
         "BTC",
         at,
         &names,
+        &quotes,
+    );
+    assert!(
+        text.contains("at 91,235, +2.5% up. 92,000 next, 91,000 under."),
+        "{text}"
     );
     assert!(text.starts_with("@fernwood BTC at "), "{text}");
     assert!(text.contains(&price(quote.price)), "{text}");
@@ -173,18 +199,25 @@ fn lines_are_written_in_each_voice_with_live_prices() {
     assert!(!text.contains('{'), "{text}");
 
     assert_eq!(
-        render("I'm Bullish on {asset}.", Voice::Lowercase, "SOL", at, &[]),
+        render(
+            "I'm Bullish on {asset}.",
+            Voice::Lowercase,
+            "SOL",
+            at,
+            &[],
+            &quotes
+        ),
         "i'm bullish on SOL"
     );
     assert_eq!(
-        render("I'm Bullish.", Voice::Casual, "SOL", at, &[]),
+        render("I'm Bullish.", Voice::Casual, "SOL", at, &[], &quotes),
         "im bullish"
     );
     assert_eq!(
-        render("looks fine", Voice::Proper, "SOL", at, &[]),
+        render("looks fine", Voice::Proper, "SOL", at, &[], &quotes),
         "Looks fine."
     );
-    assert_eq!(render("gm?", Voice::Proper, "SOL", at, &[]), "Gm?");
+    assert_eq!(render("gm?", Voice::Proper, "SOL", at, &[], &quotes), "Gm?");
 
     assert_eq!(price(64_210.4), "64,210");
     assert_eq!(price(1_234_567.0), "1,234,567");
@@ -218,7 +251,8 @@ fn typos_swap_two_neighbouring_letters_of_one_word() {
 #[test]
 fn rooms_play_the_same_lines_however_the_time_is_cut() {
     let world = world();
-    let lobby = play(&world, 0);
+    let quotes = quotes(64_210.0);
+    let lobby = play(&world, 0, &quotes);
     let start = DAY_START + 13 * HOUR;
     let whole = lobby.between(start, start + HOUR);
     let mut pieces = Vec::new();
@@ -300,7 +334,8 @@ fn missing_people_and_rooms_are_left_out() {
     let mut world = world();
     let gone = 0;
     world.people[gone] = None;
-    let lobby = play(&world, 0);
+    let quotes = quotes(64_210.0);
+    let lobby = play(&world, 0, &quotes);
     let start = DAY_START + 10 * HOUR;
     assert!(
         lobby
@@ -308,4 +343,65 @@ fn missing_people_and_rooms_are_left_out() {
             .iter()
             .all(|said| said.person != gone)
     );
+}
+
+#[test]
+fn a_minute_keeps_its_quote_and_nearby_minutes_borrow_it() {
+    let at = DAY_START + 9 * HOUR;
+    let first = quotes(100.0);
+    assert_eq!(first.at("ETH", at).unwrap().price, 100.0);
+    // A later play with a new live price keeps the minute already quoted.
+    let second = Quotes {
+        live: quotes(101.0).live,
+        minutes: Mutex::new(first.minutes.into_inner().unwrap()),
+    };
+    assert_eq!(second.at("ETH", at + 30_000).unwrap().price, 100.0);
+    assert_eq!(second.at("ETH", at + 2 * MINUTE_MS).unwrap().price, 101.0);
+    // Without a live price, a minute takes the latest quote shortly before it, then nothing.
+    let offline = Quotes {
+        live: BTreeMap::new(),
+        minutes: Mutex::new(second.minutes.into_inner().unwrap()),
+    };
+    assert_eq!(offline.at("ETH", at + 8 * MINUTE_MS).unwrap().price, 101.0);
+    assert_eq!(offline.at("ETH", at + 30 * MINUTE_MS), None);
+    assert_eq!(offline.at("NOPE", at), None);
+}
+
+#[test]
+fn without_quotes_people_talk_without_prices() {
+    let world = world();
+    let start = DAY_START + 13 * HOUR;
+    let bodies = |quotes: &Quotes| -> Vec<String> {
+        (0..ROOMS.len())
+            .flat_map(|room| play(&world, room, quotes).between(start, start + 2 * HOUR))
+            .filter_map(|said| match said.event {
+                Event::Post { body, .. } | Event::Edit { body, .. } => Some(body),
+                Event::React { .. } => None,
+            })
+            .collect()
+    };
+    // A price nobody would otherwise write marks every quoted line.
+    let quoted = bodies(&quotes(123_456.0));
+    assert!(quoted.iter().any(|body| body.contains("123,456")));
+    let unquoted = bodies(&unquoted());
+    assert!(unquoted.len() >= 100, "{} lines", unquoted.len());
+    for body in &unquoted {
+        assert!(!body.contains("123,456"), "{body}");
+        // An unfilled placeholder would leave its key in the text.
+        for key in ["{", " at price", " price,"] {
+            assert!(!body.contains(key), "{body}");
+        }
+    }
+    // Every priced template has its placeholders recognised.
+    for script in SCRIPTS {
+        for line in script.lines {
+            let keys = placeholders(line.text);
+            assert_eq!(
+                priced(line.text),
+                keys.iter().any(|key| MARKET_KEYS[1..].contains(key)),
+                "{}",
+                line.text
+            );
+        }
+    }
 }

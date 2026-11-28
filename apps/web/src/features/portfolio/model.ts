@@ -157,6 +157,11 @@ export function portfolioView(snapshot: PortfolioSnapshot) {
     observedAtMs: snapshot.observed_at_ms,
     period: snapshot.period,
     source: snapshot.source,
+    prices: {
+      source: snapshot.prices.source,
+      asOfMs: snapshot.prices.as_of_ms,
+      stale: snapshot.prices.stale,
+    },
     start,
     current: pointView(snapshot.current),
     curve,
@@ -248,3 +253,22 @@ export const fullDate = (date: string) =>
   }).format(new Date(date));
 export const dateTime = (date: string) =>
   `${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" }).format(new Date(date))} UTC`;
+
+const noticeTime = new Intl.DateTimeFormat("en-US", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  timeZone: "UTC",
+});
+
+/** What the toolbar says when positions are not valued at current Hyperliquid prices. */
+export function priceNotice(prices: PortfolioView["prices"]) {
+  if (!prices.stale) return null;
+  return prices.source === "simulated"
+    ? { badge: "Simulated prices", text: "Hyperliquid is unavailable. Showing simulated prices." }
+    : {
+        badge: "Delayed prices",
+        text: `Hyperliquid is unavailable. Showing its prices from ${noticeTime.format(prices.asOfMs)} UTC.`,
+      };
+}

@@ -56,6 +56,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 - [Active: Alerts, notifications and the control center](plans/active/alerts.md)
 - [Active: Dexera's own chart](plans/active/own-chart.md)
 - [Active: Stored market history and catalog](plans/active/market-history.md)
+- [Active: Real prices in the chat simulation and portfolio demo](plans/active/real-demo-prices.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
 - [Completed authentication page redesign](plans/completed/auth-page-redesign.md)

@@ -57,6 +57,7 @@ use crate::{
             Event, MockChat, PictureSource, SeedPerson, SeedRoom, Seeded, SimulationStore, Target,
         },
         market::MockMarket,
+        prices::DemoPrices,
     },
     notifications::{
         self,
@@ -217,12 +218,13 @@ fn notification_store(env: &Env) -> Option<Arc<dyn NotificationStore>> {
     Some(Arc::new(D1Store(SendWrapper(database))))
 }
 
-/// The chat simulation over the same D1 database, writing pictures to R2. Local only, as
-/// `Providers` checks.
+/// The chat simulation over the same D1 database, writing pictures to R2 and quoting `prices`.
+/// Local only, as `Providers` checks.
 fn chat_simulation(
     env: &Env,
     services: &Services,
     pictures: Option<Arc<dyn PictureStore>>,
+    prices: Arc<DemoPrices>,
 ) -> Option<Arc<dyn ChatSimulation>> {
     let store = Arc::new(D1Store(SendWrapper(env.d1(DATABASE_BINDING).ok()?)));
     Some(Arc::new(MockChat::new(
@@ -231,6 +233,7 @@ fn chat_simulation(
         services.store.clone(),
         pictures,
         Arc::new(WebPictures),
+        prices,
     )))
 }
 
@@ -256,6 +259,25 @@ fn app(env: &Env) -> axum::Router {
 
 fn state_from(env: &Env) -> AppState {
     let providers = Providers::from_settings(|setting| setting_value(env, setting));
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let timer: Arc<dyn Timer> = Arc::new(WorkerTimer);
+    let market: Option<Arc<dyn MarketData>> = match providers.market {
+        Ok(Some(MarketProvider::Hyperliquid)) => Some(Arc::new(hyperliquid_market(
+            env,
+            clock.clone(),
+            timer.clone(),
+        ))),
+        Ok(Some(MarketProvider::Mock)) => {
+            Some(Arc::new(MockMarket::new(clock.clone(), timer.clone())))
+        }
+        Ok(None) => None,
+        Err(error) => {
+            tracing::error!(reason = %error, "market_data_unconfigured");
+            None
+        }
+    };
+    // The simulations' prices, read once per isolate for both of them.
+    let prices = Arc::new(DemoPrices::new(market.clone()));
     let mut state = match services(env) {
         // Chat, alerts, notifications and pictures need accounts, so they are configured with
         // auth.
@@ -268,7 +290,9 @@ fn state_from(env: &Env) -> AppState {
                 }
             };
             let simulation = match providers.chat_simulation {
-                Ok(Some(Provider::Mock)) => chat_simulation(env, &services, pictures.clone()),
+                Ok(Some(Provider::Mock)) => {
+                    chat_simulation(env, &services, pictures.clone(), prices.clone())
+                }
                 Ok(None) => None,
                 Err(error) => {
                     tracing::error!(reason = %error, "chat_simulation_unconfigured");
@@ -296,26 +320,9 @@ fn state_from(env: &Env) -> AppState {
             AppState::unconfigured()
         }
     };
-    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-    let timer: Arc<dyn Timer> = Arc::new(WorkerTimer);
-    let market: Option<Arc<dyn MarketData>> = match providers.market {
-        Ok(Some(MarketProvider::Hyperliquid)) => Some(Arc::new(hyperliquid_market(
-            env,
-            clock.clone(),
-            timer.clone(),
-        ))),
-        Ok(Some(MarketProvider::Mock)) => {
-            Some(Arc::new(MockMarket::new(clock.clone(), timer.clone())))
-        }
-        Ok(None) => None,
-        Err(error) => {
-            tracing::error!(reason = %error, "market_data_unconfigured");
-            None
-        }
-    };
     let portfolio = match providers.portfolio {
         Ok(Some(Provider::Mock)) => Some(Arc::new(crate::portfolio::PortfolioServices {
-            data: Arc::new(crate::mock::portfolio::MockPortfolio::default()),
+            data: Arc::new(crate::mock::portfolio::MockPortfolio::new(prices)),
             timer: timer.clone(),
         })),
         Ok(None) => None,

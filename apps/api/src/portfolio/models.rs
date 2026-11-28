@@ -6,7 +6,11 @@ use utoipa::{IntoParams, ToSchema};
 use super::amount::{
     PortfolioAmount as Amount, PortfolioPrice as Price, PortfolioQuantity as Quantity,
 };
-use crate::{clock::Timestamp, market::InstrumentId, schema::wire_enum};
+use crate::{
+    clock::Timestamp,
+    market::{DataSource, InstrumentId},
+    schema::wire_enum,
+};
 
 wire_enum!(PortfolioSource { Simulated = "simulated" });
 wire_enum!(PortfolioCurrency { Usd = "USD" });
@@ -71,11 +75,23 @@ pub struct MarkObservation {
     pub prices: BTreeMap<String, Price>,
 }
 
+/// Where the records' prices come from. Positions can be simulated while prices are real.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
+pub struct PortfolioPrices {
+    pub source: DataSource,
+    /// When the latest marks were read.
+    pub as_of_ms: Timestamp,
+    /// True when the latest marks are older than a minute, or stand in for a provider that
+    /// could not be read.
+    pub stale: bool,
+}
+
 /// Cash already includes every entry/exit paid at or before the first observation. Records
 /// include positions carried into that boundary, but no exits at or before it.
 #[derive(Debug, Clone)]
 pub struct PortfolioRecords {
     pub source: PortfolioSource,
+    pub prices: PortfolioPrices,
     pub opening_cash: Amount,
     pub observations: Vec<MarkObservation>,
     pub trades: Vec<TradeRecord>,
@@ -228,6 +244,7 @@ pub struct PortfolioInsights {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PortfolioSnapshot {
     pub source: PortfolioSource,
+    pub prices: PortfolioPrices,
     pub currency: PortfolioCurrency,
     #[schema(minimum = 1, maximum = 1)]
     pub calculation_version: u8,

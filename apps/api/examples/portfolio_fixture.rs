@@ -4,10 +4,10 @@ use std::io::{self, Read};
 
 use dexera_api::{
     clock::Timestamp,
-    market::{InstrumentId, InstrumentKind},
+    market::{DataSource, InstrumentId, InstrumentKind},
     portfolio::{
-        MarkObservation, PortfolioExit, PortfolioQuery, PortfolioRecords, PortfolioSide,
-        PortfolioSource, TradeRecord,
+        MarkObservation, PortfolioExit, PortfolioPrices, PortfolioQuery, PortfolioRecords,
+        PortfolioSide, PortfolioSource, TradeRecord,
         amount::{
             PortfolioAmount as Amount, PortfolioPrice as Price, PortfolioQuantity as Quantity,
         },
@@ -32,6 +32,12 @@ fn main() {
     let query: PortfolioQuery = serde_json::from_value(input["query"].clone()).unwrap();
     let records = PortfolioRecords {
         source: PortfolioSource::Simulated,
+        // The archived scenarios price nothing live; the browser shows no price notice.
+        prices: PortfolioPrices {
+            source: DataSource::Simulated,
+            as_of_ms: Timestamp::from_unix_ms(0),
+            stale: false,
+        },
         opening_cash: Amount::new(fixture["initialBalanceCents"].as_i64().unwrap()).unwrap(),
         observations: fixture["points"]
             .as_array()

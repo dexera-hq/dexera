@@ -57,6 +57,16 @@ accepted in every environment and the local default. Production market routes no
 Hyperliquid instead of answering 503. `MARKET_DATA=mock` remains local only and backs the
 Rust and browser tests.
 
+## Amendment (2026-11-28): real prices in the simulations
+
+The chat simulation and the portfolio demo keep simulated people and positions but quote the
+configured `MarketData` through `mock::prices::DemoPrices` ([ADR 0011](0011-hyperliquid-market-data.md)).
+They are no longer pure functions of a seed and a time: a chat line's price is the live price of
+its minute, and the portfolio is replayed from an account opened at 00:00 UTC 62 days back,
+priced at hourly candle opens. With `MARKET_DATA=mock` (Rust and browser tests) they remain
+deterministic. Without real prices the portfolio uses `mock::market` and says so; the chat
+quotes no price.
+
 ## Amendment (2026-10-10): the chat simulation
 
 The owner asked for a busy chat to develop against: people chatting around the clock in

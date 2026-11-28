@@ -185,6 +185,9 @@ It retains the last snapshot during reconnect, offers Retry and redirects expire
 to login. Chart controls, filters and the drawer survive updates. `model.ts` only maps decimal
 strings to safe display units and formats dates; financial calculations stay in Rust.
 Arc's line chart and sortable tables provide responsive, keyboard-accessible data views.
+`portfolio-toolbar.tsx` shows a warning badge and sentence when the snapshot's `prices` are
+stale: "Delayed prices" with the time of the Hyperliquid prices in use, or "Simulated prices"
+when Hyperliquid could not be read at all. Current prices show nothing.
 `portfolio-toolbar.tsx` keeps the shared period, actual snapshot range/time, connection status
 and in-page section navigation sticky in both the desktop scroll viewport and mobile document.
 A ResizeObserver measures its height for anchor offsets, including wrapped controls and retry
