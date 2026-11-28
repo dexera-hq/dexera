@@ -1,6 +1,6 @@
 # Backend and contracts
 
-Owner: Dexera maintainers | Reviewed: 2026-10-14
+Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 `apps/api` is a Rust crate compiled to WebAssembly and deployed as the private `dexera-api`
 Cloudflare Worker ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). One axum router serves
@@ -68,6 +68,25 @@ request, signed out, each domain's outage) are exported with the contract
 (`ApiError::shared`), so both use the same status and wording. Auth rules are in
 [ADR 0005](../decisions/0005-email-code-auth.md) and [ADR 0008](../decisions/0008-usernames-and-passwords.md).
 The API trusts `x-dexera-client` (the visitor IP) because only the web Worker can reach it.
+
+## Watchlists
+
+`GET, PUT /v1/watchlists` reads/replaces the authenticated account's watchlist document;
+`GET /v1/watchlists/quotes?list=<id>` reads the current prices of a saved list. The web proxies
+use the same methods under `/api/watchlists`. The Rust `WatchlistStore` port has memory and D1
+adapters; migration `0005_watchlists.sql` adds one row per owner, referencing accounts.
+
+A default empty Favorites list is returned without inserting a row. Documents are bounded to
+10 lists and 50 unique instruments per list; names are trimmed single-line text of at most 40
+characters, unique ignoring case. The first list's ID/name are fixed; custom IDs are canonical
+UUIDs. PUT accepts a 32 KiB body, checks newly added instruments against the current catalog,
+then atomically inserts only at revision zero or updates the matching owner/revision. Stale
+edits return 409. No-op saves do not write or increase the revision. Removing existing markets
+does not need the market provider, so an outage/delisting cannot trap them in a list.
+
+Prices use `MarketData::last_prices` in one batch, not tickers' day-range candle requests.
+Unavailable prices are omitted, never zero or fabricated. The caller only names a list in its
+own account document. No quote refresh writes D1, and no background service is added.
 
 ## Configuration
 
