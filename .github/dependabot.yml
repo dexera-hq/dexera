@@ -12,11 +12,15 @@ updates:
     groups:
       javascript:
         patterns: ["*"]
+  # Each update pull request runs the full CI, so updates are grouped into one per ecosystem.
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    groups:
+      rust:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

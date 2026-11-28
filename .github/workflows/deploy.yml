@@ -47,8 +47,11 @@ jobs:
             echo "::notice::Skipping $TARGET; main is now at $tip and deploys on its own run."
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           fi
+      # Restores the smoke shards' Cargo cache, which holds the same release wasm build.
       - if: steps.tip.outputs.deploy == 'true'
         uses: ./.github/actions/setup
+        with:
+          rust-cache: wasm
       - name: Deploy and verify
         if: steps.tip.outputs.deploy == 'true'
         run: node scripts/deploy.mjs
