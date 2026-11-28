@@ -1,6 +1,6 @@
 # Security and release boundaries
 
-Owner: Dexera maintainers | Reviewed: 2026-10-11
+Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 The stack has sign up with a username and password confirmed by an emailed code, sign in with
 a password or a code, and server sessions ([ADR 0005](../decisions/0005-email-code-auth.md),
@@ -88,6 +88,14 @@ Password and email-code states still use the existing API. See the
   is refused unless `DEXERA_ENVIRONMENT=local`.
 - Secrets (`AUTH_SECRET`, `RESEND_API_KEY`, Cloudflare credentials) live in GitHub Actions
   repository secrets and Worker secrets, never in source or fixtures.
+
+## Watchlists
+
+Watchlists are authenticated and owner-scoped. A request never supplies an account ID;
+the store derives it from the session for every read/write. Documents have bounded lists,
+names and instruments; newly added markets must exist in the market catalog. Atomic revision
+checks prevent lost updates, including concurrent first writes. Prices are read-only and
+never reach an execution path. The browser stores no watchlist records in localStorage.
 
 ## Requirements carried from the product specification
 
