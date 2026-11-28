@@ -34,9 +34,9 @@
   },
   "devDependencies": {
     "@types/node": "24.19.4",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.2",
     "@types/react-dom": "19.3.0",
     "typescript": "7.0.2",
-    "wrangler": "4.167.0"
+    "wrangler": "4.168.0"
   }
 }
