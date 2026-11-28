@@ -83,6 +83,15 @@ write their kind through their own store, in the transaction of the change that 
 the alert stream sends `notifications::Notification`. Alerts and chat never depend on each
 other. Split crates only when a dependency or isolation requirement benefits.
 
+## Watchlists
+
+Account watchlists are implemented in `watchlists`: one bounded document per account in the
+auth D1 database, with compare-and-swap revisions for edits. Favorites is always present;
+custom lists retain stable IDs. The terminal composes the panel and a Favorites control beside
+the market picker. Prices are read for the visible list through `MarketData::last_prices`,
+using the adapter's shared caches without candles or extra market streams. Reads and price
+refreshes never write D1. See the [watchlists plan](docs/plans/completed/watchlists.md).
+
 ## Future domain map
 
 | Domain       | Owns                                                    | Boundary to preserve                            |
