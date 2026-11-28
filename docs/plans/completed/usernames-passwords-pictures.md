@@ -1,11 +1,11 @@
 # Usernames, passwords and pictures in R2
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 ## Objective
 
 From the owner's request on 2026-10-10, after the first version of
-[chat rooms](chat-rooms.md):
+[chat rooms](../active/chat-rooms.md):
 
 - Remove picture uploads and name changes from the chat; a settings page will add them later.
 - Sign up asks for a unique username and a password.
@@ -48,7 +48,9 @@ Out of scope: the settings page, password reset and change, passkeys and single 
       and password.
 - [x] Pictures are stored in R2. Replacing or removing one deletes the old object, and a
       replaced picture is never served.
-- [ ] A settings page for changing the username, password and picture.
+- Deferred (2026-11-27): a settings page for changing the username, password and picture.
+  PR #154 (account personalization) was closed without merging; its branch
+  `feat/account-personalization` remains for a later change.
 
 ## Evidence (2026-10-10)
 

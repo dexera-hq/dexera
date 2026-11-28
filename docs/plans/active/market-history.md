@@ -116,10 +116,22 @@ expiry for every market. On `pnpm dev` against Hyperliquid, the first run stored
 record per market, nothing shorter. `EXPLAIN QUERY PLAN` on the expiry delete searches the
 primary key per market rather than scanning the table.
 
+## Decision (2026-11-28): stay on the free plan
+
+The owner decided that Dexera stays on Cloudflare's free plan for now; production has no real
+users yet ([ADR 0011](../../decisions/0011-hyperliquid-market-data.md), second amendment).
+Production keeps `MARKET_HISTORY=lean`. `apps/api/tests/write_budget.rs` checks that
+`wrangler.jsonc` sets `lean` and that the ingester's worst case, 1,440 runs a day at 30 rows,
+stays under half of the free plan's 100,000 rows a day. The `full` backfill and the market
+migration recording where each pair's stored history starts are deferred: an upgrade to
+Workers Paid triggers them, with the switch to `full`. They are not remaining work on the free
+plan.
+
 ## Remaining
 
-- Deploy the fix before 00:00 UTC, then confirm `market_synced` events report `rows` within
-  the `lean` budget and the dashboard's daily rows written stays far below 100,000.
-- After an upgrade to Workers Paid: a market migration recording where each pair's stored
-  history starts, and a backfill in `full` mode back to Hyperliquid's window.
+- Not verified: after the 00:00 UTC reset, confirm in production that `market_synced` events
+  report `rows` within the `lean` budget and that the dashboard's daily rows written stays far
+  below 100,000.
+- The 1m candles stored on 2026-11-28 expire about 90 days later, over about 4 days of roughly
+  29,000 deletes each; check the daily rows written then.
 - Watch for `hyperliquid_rejected`; if it appears, decide on a Durable Object or a relay.

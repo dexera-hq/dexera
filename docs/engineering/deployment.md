@@ -1,6 +1,6 @@
 # Deployment
 
-Owner: Dexera maintainers | Reviewed: 2026-11-27
+Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). A push to
 `main` runs CI; when CI passes, the Deploy workflow runs `node scripts/deploy.mjs`:
@@ -80,8 +80,13 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
 - **Market ingester:** a cron every minute copies Hyperliquid's catalog and closed candles into
   `dexera-market` (`market_synced`, `market_catalog_synced`; failures `market_sync_*`). It
   copies forward only, within a row budget a run set by `MARKET_HISTORY` (`lean` for D1's free
-  plan, `full` for Workers Paid; see ADR 0011). D1's daily write limit covers the whole
-  account, so exceeding it blocks sign-in too.
+  plan, `full` for Workers Paid; see ADR 0011). Production keeps `lean`.
+- **Free plan:** the account stays on Cloudflare's free plan (decided 2026-11-28). D1's
+  100,000 rows written a day are shared by `dexera` and `dexera-market`; past them, every
+  write to either fails until 00:00 UTC, sign-in, sessions, alerts and notifications included.
+  `apps/api/tests/write_budget.rs` keeps the ingester's worst case under half of it. Set a
+  Cloudflare usage notification on D1 rows written (in the dashboard, under Notifications) so
+  a rise is seen before the limit.
 - **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
   expired sessions, old chat join attempts and every market's 1m, 5m and 15m candles older
   than 90 days. Picture objects whose delete failed are logged
