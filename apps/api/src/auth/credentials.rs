@@ -277,7 +277,7 @@ stored_digest!(
     /// Keyed digest of what a password sign in named (a username or an address, lowercased),
     /// or of the account being renamed. Used only for rate limits, so attempts never store what
     /// was typed.
-    LoginDigest
+    AttemptKey
 );
 
 /// A private room's password as typed: kept exactly, never trimmed. `Debug` is redacted, and
@@ -417,9 +417,9 @@ fn room_password_mac(secret: &AuthSecret, room: &RoomId, password: &RoomPassword
     )
 }
 
-impl LoginDigest {
+impl AttemptKey {
     /// `login` is the lowercased username or address the person typed.
-    pub fn new(secret: &AuthSecret, login: &str) -> Self {
+    pub fn sign_in(secret: &AuthSecret, login: &str) -> Self {
         Self::keyed(secret, LOGIN_PURPOSE, login)
     }
 
@@ -515,10 +515,10 @@ mod tests {
 
     #[test]
     fn login_digests_are_keyed() {
-        let digest = LoginDigest::new(&secret("s"), "maya_chen");
-        assert_eq!(digest, LoginDigest::new(&secret("s"), "maya_chen"));
-        assert_ne!(digest, LoginDigest::new(&secret("t"), "maya_chen"));
-        assert_ne!(digest, LoginDigest::new(&secret("s"), "maya"));
+        let digest = AttemptKey::sign_in(&secret("s"), "maya_chen");
+        assert_eq!(digest, AttemptKey::sign_in(&secret("s"), "maya_chen"));
+        assert_ne!(digest, AttemptKey::sign_in(&secret("t"), "maya_chen"));
+        assert_ne!(digest, AttemptKey::sign_in(&secret("s"), "maya"));
         assert!(!digest.as_str().contains("maya"));
     }
 

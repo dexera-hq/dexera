@@ -140,7 +140,8 @@ Settings (`/dashboard/settings`, opened from the account menu) are one page: the
 the preferences. Things are edited where they stand, with icons rather than labelled buttons. The
 picture is one control with a pen on its edge (`portrait-editor.tsx`): it opens the file picker, or
 a menu when there is a picture, and takes a dropped image. A change shows at once and rolls back if
-it fails. `picture.ts` crops it to its centered square and re-encodes it within the API's limit.
+it fails. `picture.ts` crops it to its centered square and re-encodes it within the API's limit. `use-picture.ts` holds the
+change's state and `api.ts` the requests; the component only draws them.
 The name is Arc's `inline-edit`; only Enter or the check renames, and a refused name is kept
 behind Try again.
 
@@ -148,7 +149,9 @@ A save is told where it happened: the pen, or the name's, turns into a check, wi
 for assistive technology. A toast in the dashboard's one stack (`useToastStack`, rendered by
 `AlertsProvider`) shows only with something to do: Undo after removing the picture, Retry after a
 failure. Give each a new id, as one reused while it closes closes with it. What is wrong with a field's value stays on the field. A session that ended
-goes to sign in and back. The page waits for nothing but the account, which the dashboard
+goes to sign in and back: every feature passes a failed request to `leaveIfSignedOut`
+(`lib/login.ts`). Text for assistive technology only composes `components/visually-hidden`, and an
+icon or word that swaps uses `components/swap`, which also honors reduced motion. The page waits for nothing but the account, which the dashboard
 layout already has, so it has no skeleton; a picture that is still downloading gets `Avatar`'s. Preferences come from `features/alerts` (`notification-preferences.tsx`)
 and read and write the same `controls` as the control center
 ([ADR 0014](../decisions/0014-account-settings.md)).

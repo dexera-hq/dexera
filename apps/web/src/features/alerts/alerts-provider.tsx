@@ -27,7 +27,7 @@ import {
   useToastStack,
 } from "@/components/arc/toast-stack/toast-stack";
 import { MarketLogo } from "@/components/market-logo/market-logo";
-import { goToLogin } from "@/lib/login";
+import { leaveIfSignedOut } from "@/lib/login";
 import {
   EMPTY_CATALOG,
   findMarket,
@@ -45,7 +45,7 @@ import {
   rememberControls,
 } from "@/lib/ui-preferences";
 import { WEB_API } from "@/lib/web-api";
-import { failureMessage, isRefused, isSignedOut, webJson } from "@/lib/web-client";
+import { failureMessage, isRefused, webJson } from "@/lib/web-client";
 import { alertSnapshot, newestAlert } from "./alert-state";
 import {
   alertEvents,
@@ -290,7 +290,7 @@ function AlertsRuntime({
           if (!received) failures += 1;
         } catch (error) {
           if (signal.aborted) return;
-          if (isSignedOut(error)) return goToLogin();
+          if (leaveIfSignedOut(error)) return;
           // Without market data the stream is refused but the list may still load; say why.
           setProblem(failureMessage(error, "Alerts are unavailable right now. Try again later."));
           if (isRefused(error) && !loaded) return;

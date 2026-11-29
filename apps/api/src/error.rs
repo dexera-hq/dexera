@@ -412,6 +412,7 @@ impl ApiError {
             ("chat_unavailable", Self::ChatUnavailable),
             ("unknown_room", Self::UnknownRoom),
             ("unknown_message", Self::UnknownMessage),
+            ("invalid_username", Self::InvalidUsername),
             ("unknown_avatar", Self::UnknownAvatar),
             ("pictures_unavailable", Self::PicturesUnavailable),
             ("alerts_unavailable", Self::AlertsUnavailable),

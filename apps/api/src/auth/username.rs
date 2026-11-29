@@ -14,14 +14,14 @@ use serde::Deserialize;
 use utoipa::ToSchema;
 
 use super::{
-    Account, account_outage, authenticate,
-    credentials::{LoginDigest, Username},
+    Account, authenticate,
+    credentials::{AttemptKey, Username},
     ensure_available, session_digest,
 };
 use crate::{
     AppState,
     error::{ApiError, ErrorResponse},
-    store::AttemptLimits,
+    store::Attempt,
 };
 
 /// Username changes are counted over this window.
@@ -57,14 +57,26 @@ pub async fn change_username(
     headers: HeaderMap,
     body: Result<Json<UsernameChange>, JsonRejection>,
 ) -> Result<Json<Account>, ApiError> {
-    let mut account = authenticate(&state, &headers)
+    rename(&state, &headers, body)
         .await
-        .map_err(account_outage)?
-        .account;
+        .map(Json)
+        .map_err(|error| match error {
+            // An outage in account settings' own words.
+            ApiError::AuthUnavailable => ApiError::AccountUnavailable,
+            error => error,
+        })
+}
+
+async fn rename(
+    state: &AppState,
+    headers: &HeaderMap,
+    body: Result<Json<UsernameChange>, JsonRejection>,
+) -> Result<Account, ApiError> {
+    let mut account = authenticate(state, headers).await?.account;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
     let username = Username::parse(&body.username).ok_or(ApiError::InvalidUsername)?;
     if account.username.as_ref() == Some(&username) {
-        return Ok(Json(account.into()));
+        return Ok(account.into());
     }
     let services = state.services()?;
     // Changing only the case keeps the account's own key, which is not taken by anyone else.
@@ -73,45 +85,33 @@ pub async fn change_username(
         .as_ref()
         .is_some_and(|name| name.key() == username.key());
     if !own {
-        ensure_available(services, &username)
-            .await
-            .map_err(account_outage)?;
+        ensure_available(services, &username).await?;
     }
     let now = services.clock.now();
-    if !services
-        .store
-        .reserve_password_attempt(
-            &LoginDigest::username_change(&services.secret, account.id),
-            None,
-            now,
-            &AttemptLimits {
-                window_start: now - USERNAME_WINDOW,
-                max_per_login: MAX_USERNAME_CHANGES,
-                max_per_client: 0,
-            },
-        )
-        .await
-        .map_err(|error| account_outage(error.into()))?
-    {
+    let attempt = Attempt {
+        key: &AttemptKey::username_change(&services.secret, account.id),
+        max_per_key: MAX_USERNAME_CHANGES,
+        client: None,
+        window: USERNAME_WINDOW,
+        now,
+    };
+    if !services.store.admit_attempt(&attempt).await? {
         tracing::warn!("username_change_rate_limited");
         return Err(ApiError::UsernameChangeLimited {
             retry_after: USERNAME_WINDOW,
         });
     }
-    let token = session_digest(&headers).ok_or(ApiError::Unauthenticated)?;
+    let token = session_digest(headers).ok_or(ApiError::Unauthenticated)?;
     if !services
         .store
         .change_username(account.id, &token, &username, now)
-        .await
-        .map_err(|error| account_outage(error.into()))?
+        .await?
     {
         // Either the session ended meanwhile, or another account took the name first.
-        authenticate(&state, &headers)
-            .await
-            .map_err(account_outage)?;
+        authenticate(state, headers).await?;
         return Err(ApiError::UsernameTaken);
     }
     tracing::info!("username_changed");
     account.username = Some(username);
-    Ok(Json(account.into()))
+    Ok(account.into())
 }

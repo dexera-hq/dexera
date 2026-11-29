@@ -1,6 +1,6 @@
 "use client";
 
-import { type Account, isAccountAvatar } from "@dexera/api-client";
+import { type Account, AVATAR_TYPES } from "@dexera/api-client";
 import {
   Delete02Icon,
   ImageUpload01Icon,
@@ -8,38 +8,15 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useRouter } from "next/navigation";
-import { type ComponentProps, type DragEvent, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type DragEvent, useRef, useState } from "react";
 import { Avatar } from "@/components/arc/avatar/avatar";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
-import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import { Icon } from "@/components/icon/icon";
+import { Swap } from "@/components/swap/swap";
 import { displayName } from "@/lib/account";
-import { WEB_API } from "@/lib/web-api";
-import { webEmpty, webJson } from "@/lib/web-client";
-import { settingsFailure } from "./failure";
-import { base64, PictureProblem, preparePicture } from "./picture";
 import styles from "./settings.module.css";
-
-/** How long the pen stays a check after a save. */
-const DONE_MS = 1600;
-
-const put = (image: string) =>
-  webJson(WEB_API.accountAvatar, isAccountAvatar, { method: "PUT", json: { image } });
-
-/** The API reads the type from the bytes and so do browsers, whatever the URL declares. */
-const inline = (image: string) => `data:image/png;base64,${image}`;
-
-/** The shown picture's own bytes, so a removal can be undone; null when they can't be read. */
-async function bytesOf(src: string): Promise<string | null> {
-  try {
-    const response = await fetch(src);
-    return response.ok ? await base64(await response.blob()) : null;
-  } catch {
-    return null;
-  }
-}
+import { usePicture } from "./use-picture";
 
 /**
  * The picture with a pen on its edge; all of it is the control. Without a picture it opens the
@@ -47,102 +24,19 @@ async function bytesOf(src: string): Promise<string | null> {
  * once and roll back if they fail.
  */
 export function PortraitEditor({ account }: { account: Account }) {
-  const router = useRouter();
   const reduced = useReducedMotion();
-  const { toast, dismiss } = useToastStack();
-  // The toast about the last change, which the next one makes stale.
-  const last = useRef<string>(undefined);
+  const { src, phase, upload, remove } = usePicture(account);
   const input = useRef<HTMLInputElement>(null);
-  const busy = useRef(false);
-  const [saving, setSaving] = useState(false);
-  const [done, setDone] = useState(false);
   const [dropping, setDropping] = useState(false);
-  // What this page last saved or is saving (null: no picture), ahead of the server's answer.
-  const [ahead, setAhead] = useState<string | null>();
-  const saved = account.avatar ? WEB_API.avatarImage(account.avatar) : null;
-  const src = ahead === undefined ? saved : ahead;
+  const saving = phase === "saving";
+  const done = phase === "done";
 
-  useEffect(() => {
-    if (!done) return;
-    const timer = window.setTimeout(() => setDone(false), DONE_MS);
-    return () => window.clearTimeout(timer);
-  }, [done]);
-
-  /**
-   * Runs one change. `next` shows at once; a failure brings `before` back. The pen turns into a
-   * check when it is saved, so a toast shows only when there is something to do: undo or retry.
-   * Each toast is new, as one reused while it closes would close with it.
-   */
-  const change = async (
-    before: string | null,
-    prepare: () => Promise<{
-      next: string | null;
-      send: () => Promise<unknown>;
-      undo?: () => void;
-    }>,
-  ) => {
-    if (busy.current) return;
-    busy.current = true;
-    setSaving(true);
-    setDone(false);
-    if (last.current) dismiss(last.current);
-    try {
-      const { next, send, undo } = await prepare();
-      setAhead(next);
-      await send();
-      if (next) setDone(true);
-      else {
-        last.current = toast({
-          type: "success",
-          title: "Picture removed",
-          ...(undo ? { action: { label: "Undo", onClick: undo } } : {}),
-        });
-      }
-      router.refresh();
-    } catch (error) {
-      setAhead(before);
-      const problem = error instanceof PictureProblem;
-      last.current = toast({
-        type: "error",
-        title: problem ? error.message : settingsFailure(error),
-        ...(problem
-          ? {}
-          : {
-              action: { label: "Retry", onClick: () => void change(before, prepare) },
-            }),
-      });
-    } finally {
-      busy.current = false;
-      setSaving(false);
-    }
+  const choose = (files: FileList | null) => {
+    const file = files?.[0];
+    if (file) upload(file);
   };
-
-  const upload = (file: File | undefined) => {
-    if (!file) return;
-    void change(src, async () => {
-      const image = await preparePicture(file);
-      return { next: inline(image), send: () => put(image) };
-    });
-  };
-
-  const restore = (image: string) =>
-    void change(null, async () => ({
-      next: inline(image),
-      send: () => put(image),
-    }));
-
-  const remove = (shown: string) =>
-    void change(shown, async () => {
-      const image = await bytesOf(shown);
-      return {
-        next: null,
-        send: () => webEmpty(WEB_API.accountAvatar, { method: "DELETE" }),
-        ...(image ? { undo: () => restore(image) } : {}),
-      };
-    });
-
   const browse = () => {
-    if (!busy.current) input.current?.click();
+    if (!saving) input.current?.click();
   };
 
   // Without a picture there is nothing to choose between, so the menu gives way to the picker.
@@ -171,21 +65,20 @@ export function PortraitEditor({ account }: { account: Account }) {
   return (
     <>
       {/* The check, in words. */}
-      <span className={styles.status} role="status">
+      <span className={styles.hidden} role="status">
         {done ? "Picture saved" : ""}
       </span>
       <input
         ref={input}
         type="file"
-        className={styles.fileInput}
-        accept="image/png,image/jpeg,image/webp"
+        className={styles.hidden}
+        accept={AVATAR_TYPES.join(",")}
         aria-label="Picture file"
         tabIndex={-1}
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          choose(event.target.files);
           // The same file can be chosen again after a failure.
           event.target.value = "";
-          upload(file);
         }}
       />
       <DropdownMenu
@@ -207,7 +100,7 @@ export function PortraitEditor({ account }: { account: Account }) {
             onDrop={(event: DragEvent) => {
               event.preventDefault();
               setDropping(false);
-              upload(event.dataTransfer.files[0]);
+              choose(event.dataTransfer.files);
             }}
             {...direct}
           >
@@ -249,25 +142,9 @@ export function PortraitEditor({ account }: { account: Account }) {
               )}
             </AnimatePresence>
             <span className={styles.pen} data-done={done ? "" : undefined} aria-hidden="true">
-              <AnimatePresence initial={false}>
-                <motion.span
-                  key={badge.key}
-                  className={styles.penIcon}
-                  initial={swap}
-                  animate={shown}
-                  exit={{ ...swap, transition: { duration: motionTokens.duration.instant } }}
-                  transition={
-                    reduced
-                      ? { duration: motionTokens.duration.instant }
-                      : {
-                          ...motionTokens.spring.snappy,
-                          filter: { duration: motionTokens.duration.fast },
-                        }
-                  }
-                >
-                  <Icon icon={badge.icon} />
-                </motion.span>
-              </AnimatePresence>
+              <Swap id={badge.key}>
+                <Icon icon={badge.icon} />
+              </Swap>
             </span>
           </button>
         }

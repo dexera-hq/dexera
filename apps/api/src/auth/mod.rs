@@ -10,9 +10,9 @@
 //! limited per address and client. Password attempts are limited per username or address and
 //! per client. Limits are enforced by the store in the same atomic step that counts a request.
 
-pub mod account_username;
 pub mod credentials;
 pub mod password;
+pub mod username;
 
 use std::time::Duration;
 
@@ -30,13 +30,13 @@ use crate::{
     error::{ApiError, ErrorResponse},
     mail::sign_in_code_email,
     store::{
-        AccountId, AccountRecord, AttemptLimits, AvatarId, CodeActivity, CodeId, CodeLimits, Login,
+        AccountId, AccountRecord, Attempt, AvatarId, CodeActivity, CodeId, CodeLimits, Login,
         NewAccount, NewEmailCode, NewSession, Registered, RequestWindow, SessionRecord,
         StoreResult,
     },
 };
 use credentials::{
-    ClientDigest, CodeDigest, EmailAddress, EmailCode, LoginDigest, SessionToken, TokenDigest,
+    AttemptKey, ClientDigest, CodeDigest, EmailAddress, EmailCode, SessionToken, TokenDigest,
     Username,
 };
 use password::{AccountPassword, PasswordHash};
@@ -369,20 +369,19 @@ pub async fn create_password_session(
         return Err(ApiError::InvalidCredentials);
     };
     let now = services.clock.now();
-    let limits = AttemptLimits {
-        window_start: now - PASSWORD_WINDOW,
-        max_per_login: MAX_PASSWORD_ATTEMPTS_PER_LOGIN,
-        max_per_client: MAX_PASSWORD_ATTEMPTS_PER_CLIENT,
-    };
+    let client = client_digest(services, &headers);
     // Counted before the password is checked, so every guess spends an attempt.
     if !services
         .store
-        .reserve_password_attempt(
-            &LoginDigest::new(&services.secret, &login.key()),
-            client_digest(services, &headers).as_ref(),
+        .admit_attempt(&Attempt {
+            key: &AttemptKey::sign_in(&services.secret, &login.key()),
+            max_per_key: MAX_PASSWORD_ATTEMPTS_PER_LOGIN,
+            client: client
+                .as_ref()
+                .map(|client| (client, MAX_PASSWORD_ATTEMPTS_PER_CLIENT)),
+            window: PASSWORD_WINDOW,
             now,
-            &limits,
-        )
+        })
         .await?
     {
         tracing::warn!("password_sign_in_rate_limited");
@@ -439,14 +438,6 @@ async fn check_code(
         return Err(ApiError::InvalidCode);
     }
     Ok(active.id)
-}
-
-/// An outage as account settings word it; other errors keep their own words.
-fn account_outage(error: ApiError) -> ApiError {
-    match error {
-        ApiError::AuthUnavailable => ApiError::AccountUnavailable,
-        error => error,
-    }
 }
 
 /// Marks a checked code used; a concurrent request that used it first wins.

@@ -74,8 +74,11 @@ test("a person renames themselves", PHONE, async ({ page, baseURL }, testInfo) =
   await field.fill("x");
   await field.press("Enter");
   await expect(
-    page.locator("main").getByText("Use 3 to 20 letters, numbers or underscores."),
-  ).toBeVisible();
+    page
+      .locator("main")
+      .getByText("Usernames are 3 to 20 letters, numbers or underscores.")
+      .filter({ visible: true }),
+  ).toHaveCount(1);
   await expect(field).toBeFocused();
   await field.fill("support");
   await field.press("Enter");

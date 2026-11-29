@@ -41,9 +41,9 @@ use utoipa_axum::{
 };
 
 use crate::{
-    alerts::AlertServices, assistant::Assistant, auth::account_username,
-    avatar::store::PictureStore, chat::ChatServices, clock::Clock, config::AuthSecret,
-    mail::Mailer, market::MarketData, notifications::store::NotificationStore, store::AuthStore,
+    alerts::AlertServices, assistant::Assistant, auth::username, avatar::store::PictureStore,
+    chat::ChatServices, clock::Clock, config::AuthSecret, mail::Mailer, market::MarketData,
+    notifications::store::NotificationStore, store::AuthStore,
 };
 
 /// Adapters that auth routes need. Absent services make auth and readiness report unavailable.
@@ -222,7 +222,7 @@ api!(
     auth::create_password_session,
     auth::current_session,
     auth::delete_session,
-    account_username::change_username,
+    username::change_username,
     avatar::upload_avatar.layer(DefaultBodyLimit::max(avatar::AVATAR_BODY_LIMIT_BYTES)),
     avatar::delete_avatar,
     avatar::get_avatar,
@@ -274,7 +274,7 @@ pub fn router(state: AppState) -> Router {
         version = "0.1.0",
         description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented."
     ),
-    components(schemas(portfolio::PortfolioOutcome)),
+    components(schemas(portfolio::PortfolioOutcome, avatar::AvatarType)),
     modifiers(&SessionSecurity),
     tags(
         (name = "infrastructure", description = "Process health and readiness"),
@@ -340,8 +340,6 @@ fn client_constants() -> Value {
             "alert_change_max": *alerts::CHANGE_LEVELS.end() as i64,
             "avatar_bytes": avatar::MAX_AVATAR_BYTES,
             "avatar_body_bytes": avatar::AVATAR_BODY_LIMIT_BYTES,
-            "username_min_chars": auth::credentials::Username::MIN_CHARS,
-            "username_max_chars": auth::credentials::Username::MAX_CHARS,
             "password_min_chars": auth::password::AccountPassword::MIN_CHARS,
             "password_max_chars": auth::password::AccountPassword::MAX_CHARS,
             "room_name_min_chars": chat::ROOM_NAME_CHARS.start(),

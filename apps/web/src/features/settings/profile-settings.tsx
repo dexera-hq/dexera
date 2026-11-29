@@ -1,19 +1,17 @@
 "use client";
 
-import { type Account, API_LIMITS, isAccount } from "@dexera/api-client";
+import type { Account } from "@dexera/api-client";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { InlineEdit } from "@/components/arc/inline-edit/inline-edit";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
-import { usernameProblem } from "@/lib/credentials";
-import { WEB_API } from "@/lib/web-api";
-import { webJson } from "@/lib/web-client";
-import { settingsFailure } from "./failure";
+import { USERNAME_RULE, usernameProblem } from "@/lib/credentials";
+import { leaveIfSignedOut } from "@/lib/login";
+import { failureMessage } from "@/lib/web-client";
+import { changeUsername } from "./api";
 import { PortraitEditor } from "./portrait-editor";
 import styles from "./settings.module.css";
-
-const RULE = `${API_LIMITS.username_min_chars} to ${API_LIMITS.username_max_chars} letters, numbers or underscores`;
 
 /** The person as others see them. The picture and the name are edited where they stand. */
 export function ProfileSettings({ account }: { account: Account }) {
@@ -22,7 +20,7 @@ export function ProfileSettings({ account }: { account: Account }) {
   const [renaming, setRenaming] = useState(false);
 
   const rename = async (username: string) => {
-    await webJson(WEB_API.accountUsername, isAccount, { method: "PUT", json: { username } });
+    await changeUsername(username);
     router.refresh();
   };
 
@@ -37,7 +35,10 @@ export function ProfileSettings({ account }: { account: Account }) {
           placeholder="Choose a username"
           validate={(name) => usernameProblem(name) ?? null}
           onSave={rename}
-          failureReason={settingsFailure}
+          failureReason={(error) => {
+            leaveIfSignedOut(error);
+            return failureMessage(error);
+          }}
           brief
           // It names the person everywhere, so only Enter or the check renames.
           leaving="keep"
@@ -59,7 +60,7 @@ export function ProfileSettings({ account }: { account: Account }) {
               }}
               {...(renaming ? {} : { "data-sensitive": "" })}
             >
-              {renaming ? RULE : account.email}
+              {renaming ? USERNAME_RULE : account.email}
             </motion.p>
           </AnimatePresence>
         </div>

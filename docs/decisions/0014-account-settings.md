@@ -12,8 +12,10 @@ Status: accepted on 2026-11-29 by the owner's request. Extends
   same statement, that the session is still live and belongs to that account.
 - `PUT /v1/account/username` follows the sign-up rules. It needs no reauthentication: a username
   is public and grants nothing. Saving the current name again stores nothing and costs nothing.
-- Five changes an hour per account, as keyed digests in `password_attempts`, which sign in also
-  uses. Their purpose differs, so neither counts toward the other. Nothing is hashed with Argon2id.
+- Five changes an hour per account, counted by `AuthStore::admit_attempt`, which password sign in
+  also uses. A key's purpose is part of its digest, so neither counts toward the other; an attempt
+  has a client limit only when it has a client. They are stored in `password_attempts`, whose name
+  is older than this use: renaming a live table would break the Worker that is being replaced.
 - An old username is free for anyone at once, as the owner decided. There is no hold on it.
 
 ## Consequences

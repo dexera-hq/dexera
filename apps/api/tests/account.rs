@@ -5,8 +5,8 @@ mod support;
 use dexera_api::{
     auth::{
         SESSION_TTL,
-        account_username::{MAX_USERNAME_CHANGES, USERNAME_WINDOW},
         credentials::{EmailAddress, SessionToken, Username},
+        username::{MAX_USERNAME_CHANGES, USERNAME_WINDOW},
     },
     clock::Clock,
     store::AuthStore,
@@ -46,6 +46,12 @@ async fn account_changes_need_a_live_session_and_a_well_formed_body() {
         json!({}),
     ] {
         assert_eq!(put(&app, USERNAME_PATH, &token, body).await.0, 400);
+    }
+    // The rule people read, here and in the web application, names the limits that apply.
+    let (_, body) = rename(&app, &token, "x").await;
+    let message = body["error"]["message"].as_str().unwrap();
+    for limit in [Username::MIN_CHARS, Username::MAX_CHARS] {
+        assert!(message.contains(&limit.to_string()), "{message}");
     }
     app.clock.advance(SESSION_TTL);
     assert_eq!(rename(&app, &token, "too_late").await.0, 401);

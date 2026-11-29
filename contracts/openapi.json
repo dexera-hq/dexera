@@ -3804,6 +3804,15 @@
         "description": "A profile picture. Its image is at GET /v1/avatars/{avatar} and never changes.",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
+      "AvatarType": {
+        "type": "string",
+        "description": "The image types pictures are accepted and served as.",
+        "enum": [
+          "image/png",
+          "image/jpeg",
+          "image/webp"
+        ]
+      },
       "AvatarUpload": {
         "type": "object",
         "required": [
@@ -6141,6 +6150,13 @@
         },
         "status": 400
       },
+      "invalid_username": {
+        "error": {
+          "code": "invalid_username",
+          "message": "Usernames are 3 to 20 letters, numbers or underscores."
+        },
+        "status": 400
+      },
       "market_data_unavailable": {
         "error": {
           "code": "unavailable",
@@ -6240,9 +6256,7 @@
       "room_name_min_chars": 3,
       "room_password_max_chars": 64,
       "room_password_min_chars": 6,
-      "room_typing_seconds": 6,
-      "username_max_chars": 20,
-      "username_min_chars": 3
+      "room_typing_seconds": 6
     },
     "passwords_enabled": false
   }

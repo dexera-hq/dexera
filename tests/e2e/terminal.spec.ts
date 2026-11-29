@@ -7,6 +7,7 @@ import {
   hydrated,
   latestCode,
   PHONE,
+  settled,
   signUp,
   test,
 } from "./fixtures";
@@ -77,6 +78,7 @@ test(
     expect((await revoked).status()).toBe(204);
     // A revoked stream can also send us to sign in, with a safe return path.
     await expect(page).toHaveURL((url) => url.pathname === "/login");
+    await settled(page);
     await page.goto("/dashboard/terminal");
     await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fterminal/);
   },

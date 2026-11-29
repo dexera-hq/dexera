@@ -25,6 +25,7 @@ export type AssistantEvent = Schemas["AssistantEvent"];
 export type AssistantRequest = Schemas["AssistantRequest"];
 export type AuthorName = Schemas["AuthorName"];
 export type AvatarId = Schemas["AvatarId"];
+export type AvatarType = Schemas["AvatarType"];
 export type AvatarUpload = Schemas["AvatarUpload"];
 export type Candle = Schemas["Candle"];
 export type CandleSeries = Schemas["CandleSeries"];
@@ -154,6 +155,11 @@ export const API_ENUMS = {
     "open_positions",
     "open_orders",
     "portfolio"
+  ],
+  "AvatarType": [
+    "image/png",
+    "image/jpeg",
+    "image/webp"
   ],
   "ChatRole": [
     "user",
@@ -288,7 +294,7 @@ export const API_ENUMS = {
     "failed"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "RoomVisibility" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "RoomVisibility" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */
@@ -323,9 +329,7 @@ export const API_LIMITS = {
   "room_name_min_chars": 3,
   "room_password_max_chars": 64,
   "room_password_min_chars": 6,
-  "room_typing_seconds": 6,
-  "username_max_chars": 20,
-  "username_min_chars": 3
+  "room_typing_seconds": 6
 } as const;
 
 /** Error responses the web application answers with itself, as the API would. */
@@ -369,6 +373,13 @@ export const API_ERRORS = {
     "error": {
       "code": "invalid_request",
       "message": "The request is not valid."
+    },
+    "status": 400
+  },
+  "invalid_username": {
+    "error": {
+      "code": "invalid_username",
+      "message": "Usernames are 3 to 20 letters, numbers or underscores."
     },
     "status": 400
   },

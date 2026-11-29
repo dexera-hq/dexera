@@ -12,10 +12,10 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import type { ChartHandle } from "@/components/chart/chart";
 import { upsertBar } from "@/components/chart/math";
 import type { ChartBar } from "@/components/chart/types";
-import { goToLogin } from "@/lib/login";
+import { leaveIfSignedOut } from "@/lib/login";
 import { reconnectDelay, sleep } from "@/lib/sleep";
 import { ValueStore } from "@/lib/value-store";
-import { failureMessage, isRefused, isSignedOut, RequestFailed } from "@/lib/web-client";
+import { failureMessage, isRefused, RequestFailed } from "@/lib/web-client";
 import { fetchCandles, marketEvents } from "./api";
 
 /** Candles loaded first, and per page when scrolling back. */
@@ -148,7 +148,7 @@ export function useMarket(
         publish();
         setStatus({ kind: "ready" });
       } catch (error) {
-        if (isSignedOut(error)) return goToLogin();
+        if (leaveIfSignedOut(error)) return;
         if (!signal.aborted) {
           setStatus({
             kind: "error",
@@ -178,7 +178,7 @@ export function useMarket(
         } catch (error) {
           if (signal.aborted) return;
           // The session ended: sign in again and come back.
-          if (isSignedOut(error)) return goToLogin();
+          if (leaveIfSignedOut(error)) return;
           // A 4xx will not fix itself by retrying (for example, an unknown instrument).
           if (isRefused(error)) {
             setStatus({ kind: "error", message: error.message });

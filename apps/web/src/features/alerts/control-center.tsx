@@ -16,6 +16,7 @@ import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/arc/popover/popover";
 import { Switch } from "@/components/arc/switch/switch";
 import { Icon } from "@/components/icon/icon";
+import { Roll, Swap } from "@/components/swap/swap";
 import { snap } from "@/lib/scale";
 import { formatTime, MINUTE_MS } from "@/lib/time";
 import {
@@ -31,7 +32,6 @@ import { type Placement, useAlerts } from "./alerts-provider";
 import styles from "./control-center.module.css";
 import { KIND_COPY, type SetControls } from "./preferences-copy";
 import { SessionDial } from "./session-dial";
-import { Roll, Swap } from "./swap";
 import { useNow } from "./use-now";
 import { VolumeMeter } from "./volume-meter";
 

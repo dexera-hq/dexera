@@ -7,12 +7,12 @@ import {
   VolumeOffIcon,
 } from "@hugeicons/core-free-icons";
 import { Icon } from "@/components/icon/icon";
+import { Swap } from "@/components/swap/swap";
 import { type Controls, VOLUME } from "@/lib/ui-preferences";
 import { playChime } from "./chime";
 import styles from "./control-center.module.css";
 import { LevelMeter } from "./level-meter";
 import type { SetControls } from "./preferences-copy";
-import { Swap } from "./swap";
 
 /** The chime's volume; its icon deafens. In the control center and on the settings page. */
 export function VolumeMeter({

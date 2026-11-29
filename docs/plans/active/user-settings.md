@@ -94,6 +94,25 @@ loading, so its files were aborted. `main` has the race too (11 of 200, against 
 this change's tests moved the shard boundary and put it where the server is still cold. The test now
 waits for the login page: 300 of 300. The network check is unchanged.
 
+## Cleanup of the touched area
+
+At the owner's request, so each fact has one typed source:
+
+- `Attempt` and `AttemptKey` replace the password-only types username changes borrowed.
+- The username rule is the contract's validator and the API's own words; a test ties those words to
+  the limits. Image types are a Rust enum in the contract. A picture carries the type it really is,
+  where Undo and the preview called everything PNG.
+- `leaveIfSignedOut` replaces 16 copies of the session-ended check, `components/visually-hidden`
+  seven copies of its CSS, and `components/swap` a second implementation of the same motion.
+- `features/settings` has `api.ts` and `use-picture.ts`; the component draws.
+- "Signing out of the dashboard" and "portfolio requires a session" wait for the login page
+  (`settled` in the fixtures) before leaving it. The first also caught `LoginRedirect` leaving
+  while its own document was still arriving; it now waits for that. 600 of 600 together.
+
+Then: `pnpm check` and `pnpm build` passed, both CI shards passed (64 and 63), the unsharded
+`pnpm smoke` passed twice (127 of 127), `settings.spec.ts` 39 of 39 in three repeats, and the walk
+passed again. One settings run was discarded: another task's `pkill` stopped its server.
+
 ## Remaining
 
 - Simultaneous username changes are tested on the memory store; on D1 only one at a time.

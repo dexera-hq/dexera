@@ -2,9 +2,9 @@
 
 import { API_ERRORS, type PortfolioSnapshot } from "@dexera/api-client";
 import { useCallback, useEffect, useState } from "react";
-import { goToLogin } from "@/lib/login";
+import { leaveIfSignedOut } from "@/lib/login";
 import { reconnectDelay, sleep } from "@/lib/sleep";
-import { isRefused, isSignedOut, RequestFailed } from "@/lib/web-client";
+import { isRefused, RequestFailed } from "@/lib/web-client";
 import { fetchPortfolio, portfolioEvents } from "./api";
 import { type Outcome, type Period, type PortfolioView, portfolioView, type Side } from "./model";
 
@@ -37,9 +37,8 @@ export function usePortfolio(period: Period, search: string, side: Side | "all",
       setState({ view, loaded: true, status: "ready" });
     };
     const signedOut = (error: unknown) => {
-      if (!isSignedOut(error)) return false;
+      if (!leaveIfSignedOut(error)) return false;
       setState({ view: null, loaded: false, status: "loading" });
-      goToLogin();
       return true;
     };
     void (async () => {

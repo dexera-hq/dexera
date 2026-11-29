@@ -26,7 +26,7 @@ use crate::{
 };
 use image::AvatarImage;
 
-pub use image::{AVATAR_BODY_LIMIT_BYTES, MAX_AVATAR_BASE64, MAX_AVATAR_BYTES};
+pub use image::{AVATAR_BODY_LIMIT_BYTES, AvatarType, MAX_AVATAR_BASE64, MAX_AVATAR_BYTES};
 
 /// Pictures never change under an id, and only signed-in browsers may keep them.
 pub const AVATAR_CACHE_CONTROL: &str = "private, max-age=31536000, immutable";
@@ -182,7 +182,7 @@ pub async fn get_avatar(
     let headers = response.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
-        HeaderValue::from_static(image.kind.content_type()),
+        HeaderValue::from_static(image.kind.as_str()),
     );
     headers.insert(
         header::CACHE_CONTROL,

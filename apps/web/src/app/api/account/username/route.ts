@@ -13,7 +13,9 @@ export const PUT = apiRoute(
   (request) =>
     withJson(request, isUsernameChange, (body) =>
       withSession(async (token) =>
-        resultResponse<Account>(await changeUsername(await apiTransport(), token, body)),
+        resultResponse<Account>(
+          await changeUsername(await apiTransport(), token, body, { signal: request.signal }),
+        ),
       ),
     ),
 );

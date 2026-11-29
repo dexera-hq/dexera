@@ -11,6 +11,7 @@ import type {
   AssistantEvent,
   AssistantRequest,
   AvatarId,
+  AvatarType,
   AvatarUpload,
   CandleSeries,
   ChatRoom,
@@ -50,6 +51,7 @@ import type {
   SessionRequest,
   SessionResponse,
   SessionToken,
+  Username,
   UsernameChange,
 } from "./generated/contract";
 import { API_ENUMS } from "./generated/contract";
@@ -101,6 +103,7 @@ import {
   validateSessionRequest,
   validateSessionResponse,
   validateSessionToken,
+  validateUsername,
   validateUsernameChange,
 } from "./generated/validators.js";
 
@@ -182,6 +185,7 @@ export const isRoomId: Guard<RoomId> = validateRoomId;
 export const isAvatarId: Guard<AvatarId> = validateAvatarId;
 export const isAvatarUpload: Guard<AvatarUpload> = validateAvatarUpload;
 export const isAccount: Guard<Account> = validateAccount;
+export const isUsername: Guard<Username> = validateUsername;
 export const isUsernameChange: Guard<UsernameChange> = validateUsernameChange;
 export const isAccountAvatar: Guard<AccountAvatar> = validateAccountAvatar;
 export const isCreateRoomRequest: Guard<CreateRoomRequest> = validateCreateRoomRequest;
@@ -672,9 +676,8 @@ export async function deleteAvatar(
   return result(response, 204 satisfies Status<"delete_avatar">, empty, "picture response");
 }
 
-/** The image types the API serves pictures as. */
-export const AVATAR_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
-export type AvatarType = (typeof AVATAR_TYPES)[number];
+/** Every image type the API accepts and serves pictures as. */
+export const AVATAR_TYPES = API_ENUMS.AvatarType;
 
 /** A profile picture's bytes and type, and the headers to serve it with. */
 export type AvatarImage = { type: AvatarType; bytes: ArrayBuffer; headers: Headers };

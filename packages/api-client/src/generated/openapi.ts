@@ -810,6 +810,11 @@ export interface components {
         AuthorName: string;
         /** @description A profile picture. Its image is at GET /v1/avatars/{avatar} and never changes. */
         AvatarId: string;
+        /**
+         * @description The image types pictures are accepted and served as.
+         * @enum {string}
+         */
+        AvatarType: "image/png" | "image/jpeg" | "image/webp";
         AvatarUpload: {
             /** @description A PNG, JPEG or WebP image of at most 64 KiB, as standard base64. */
             image: string;

@@ -3,9 +3,9 @@
 import { API_LIMITS, type AssistantContext, type ChatMessage } from "@dexera/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { partTokens, trimParts } from "@/components/arc/chat-thread/chat-thread";
-import { goToLogin } from "@/lib/login";
+import { leaveIfSignedOut } from "@/lib/login";
 import { SITE } from "@/lib/site";
-import { failureMessage, isSignedOut } from "@/lib/web-client";
+import { failureMessage } from "@/lib/web-client";
 import { assistantEvents } from "./api";
 import { clipQuestion, type QuestionPart, questionText } from "./assistant-attachments";
 import { clip } from "./format";
@@ -94,7 +94,7 @@ export function useAssistant() {
         update((turn) => ({ ...turn, status: "stopped" }));
       } else {
         // The session ended: sign in again and come back.
-        if (isSignedOut(error)) goToLogin();
+        leaveIfSignedOut(error);
         update((turn) => ({ ...turn, status: "error", error: failureMessage(error, FAILED) }));
       }
     } finally {
