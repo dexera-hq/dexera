@@ -7,8 +7,8 @@ import { Drawer, DrawerContent, useDrawerItem } from "@/components/arc/drawer/dr
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Input } from "@/components/arc/input/input";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
-import { Skeleton } from "@/components/arc/skeleton/skeleton";
 import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
+import { Loading } from "@/components/loading/loading";
 import { AssetPerformance } from "./asset-performance";
 import { pnlTone } from "./colors";
 import { EquityChange } from "./equity-change";
@@ -28,6 +28,7 @@ import {
 } from "./model";
 import { PerformanceChart } from "./performance-chart";
 import styles from "./portfolio.module.css";
+import { PortfolioSample } from "./portfolio-sample";
 import { PortfolioToolbar, periodLabel } from "./portfolio-toolbar";
 import { TradeStatistics } from "./trade-analytics";
 import { usePortfolio } from "./use-portfolio";
@@ -55,58 +56,55 @@ export function Portfolio() {
       <header className={styles.titleRow}>
         <h1>Portfolio</h1>
       </header>
-      {!source.loaded && source.status === "loading" ? (
-        <PortfolioLoading />
-      ) : !source.loaded && source.status === "error" ? (
-        <Alert tone="warning" title="Portfolio unavailable">
-          <Button variant="secondary" onClick={retry}>
-            Retry loading
-          </Button>
-        </Alert>
-      ) : !source.view ? (
-        <section aria-labelledby="empty-portfolio">
-          <h2 id="empty-portfolio" className={styles.srOnly}>
-            Portfolio overview
-          </h2>
-          <EmptyState
-            title="No portfolio records yet"
-            description="Reload to check for records."
-            action={
-              <Button variant="secondary" onClick={retry}>
-                Reload portfolio
-              </Button>
-            }
-          />
-        </section>
-      ) : (
-        <>
-          <PortfolioData
-            view={source.view}
-            status={source.status}
-            retry={retry}
-            period={period}
-            setPeriod={setPeriod}
-            query={query}
-            setQuery={setQuery}
-            side={side}
-            setSide={setSide}
-            outcome={outcome}
-            setOutcome={setOutcome}
-          />
-        </>
-      )}
+      <Loading
+        loading={!source.loaded && source.status === "loading"}
+        label="Loading portfolio"
+        sample={<PortfolioSample />}
+      >
+        {() => (
+          <div className={styles.body}>
+            {!source.loaded && source.status === "error" ? (
+              <Alert tone="warning" title="Portfolio unavailable">
+                <Button variant="secondary" onClick={retry}>
+                  Retry loading
+                </Button>
+              </Alert>
+            ) : !source.view ? (
+              <section aria-labelledby="empty-portfolio">
+                <h2 id="empty-portfolio" className={styles.srOnly}>
+                  Portfolio overview
+                </h2>
+                <EmptyState
+                  title="No portfolio records yet"
+                  description="Reload to check for records."
+                  action={
+                    <Button variant="secondary" onClick={retry}>
+                      Reload portfolio
+                    </Button>
+                  }
+                />
+              </section>
+            ) : (
+              <>
+                <PortfolioData
+                  view={source.view}
+                  status={source.status}
+                  retry={retry}
+                  period={period}
+                  setPeriod={setPeriod}
+                  query={query}
+                  setQuery={setQuery}
+                  side={side}
+                  setSide={setSide}
+                  outcome={outcome}
+                  setOutcome={setOutcome}
+                />
+              </>
+            )}
+          </div>
+        )}
+      </Loading>
     </main>
-  );
-}
-
-function PortfolioLoading() {
-  return (
-    <section aria-label="Loading portfolio" aria-busy="true" className={styles.loading}>
-      <p role="status">Loading portfolio…</p>
-      <Skeleton lines={1} label="Loading portfolio period" />
-      <Skeleton lines={8} label="Loading performance chart" />
-      <Skeleton lines={5} label="Loading positions and trades" />
-    </section>
   );
 }
 

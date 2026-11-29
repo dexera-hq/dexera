@@ -28,6 +28,16 @@ export function boundaryError(from, to) {
 }
 
 /**
+ * Skullet stores what it shows unless told not to, so only the shared setup, which turns that
+ * off, may import it (ADR 0012).
+ */
+export function packageError(from, specifier) {
+  if (!/^skullet(\/|$)/.test(specifier)) return null;
+  if (from.startsWith("apps/web/src/components/loading/")) return null;
+  return "Only components/loading imports skullet; use its Loading components.";
+}
+
+/**
  * Every module a file names: imports, re-exports, `require`, dynamic `import()`, `import()`
  * types and `import x = require()`. A non-literal specifier is `null`.
  */
@@ -156,6 +166,8 @@ export function checkArchitecture(checkout) {
           );
           continue;
         }
+        const misuse = packageError(sourcePath, specifier);
+        if (misuse) errors.push(`${sourcePath} -> ${specifier}: ${misuse}`);
         const result = resolver.resolveFileSync(file, specifier);
         if (!result.path) {
           // A missing relative module would otherwise be skipped without being checked.

@@ -10,8 +10,8 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
-import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
 import { Chart, type ChartHandle } from "@/components/chart/chart";
+import { LoadingOverlay } from "@/components/loading/loading";
 import { focusFell } from "@/lib/focus";
 import { findMarket, isDelisted, type MarketCatalog, marketName } from "@/lib/market-format";
 import { SITE } from "@/lib/site";
@@ -24,6 +24,7 @@ import {
   TERMINAL_TITLE,
   type TerminalInterval,
 } from "./format";
+import { ChartSample } from "./loading-samples";
 import { MarketHeader } from "./market-header";
 import { RoomsChat } from "./rooms-chat";
 import { type PanelTab, SidePanel } from "./side-panel";
@@ -181,11 +182,11 @@ function Workspace({
             onReachStart={market.loadOlder}
             {...preferences}
           />
-          {market.status.kind === "loading" && (
-            <div className={styles.chartOverlay}>
-              <TextShimmer>Loading chart</TextShimmer>
-            </div>
-          )}
+          <LoadingOverlay
+            loading={market.status.kind === "loading"}
+            label="Loading chart"
+            sample={<ChartSample />}
+          />
           {market.status.kind === "error" && (
             <div className={styles.chartOverlay}>
               <RetryAlert

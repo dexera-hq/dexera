@@ -73,13 +73,11 @@ export function RoomSearch({
     [rooms, onDelete],
   );
   const empty =
-    directory.kind === "loading"
-      ? { title: "Loading rooms", description: "" }
-      : directory.kind === "error"
-        ? { title: directory.message, description: "Open the search again to retry." }
-        : rooms.length === 0
-          ? { title: "No rooms yet", description: "Create the first one." }
-          : { title: "No matching rooms", description: "Try another name." };
+    directory.kind === "error"
+      ? { title: directory.message, description: "Open the search again to retry." }
+      : rooms.length === 0
+        ? { title: "No rooms yet", description: "Create the first one." }
+        : { title: "No matching rooms", description: "Try another name." };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -91,6 +89,7 @@ export function RoomSearch({
         label="Search rooms"
         placeholder="Room name"
         resultsLabel="Rooms"
+        loadingLabel={directory.kind === "loading" ? "Loading rooms" : undefined}
         emptyTitle={empty.title}
         emptyDescription={empty.description}
         onSelect={(item) => {

@@ -2,7 +2,8 @@
 
 Owner: Dexera maintainers | Reviewed: 2026-11-29
 
-Status: **blocked before adoption**. Nothing is installed and no app code has changed.
+Status: implemented, waiting for review. The owner chose to build an unreleased commit on 2026-11-29
+([ADR 0012](../../decisions/0012-skullet-loading.md)).
 
 ## Objective
 
@@ -11,7 +12,7 @@ states everywhere in the web app, consistently and without flicker. Every real w
 gets it; what a skeleton does not fit stays and is listed with its reason. Out of scope: the
 settings page rework and the watchlists of #179, which are open elsewhere.
 
-## Blocker: remembered shapes
+## Why not the published version
 
 `skullet@0.0.3`, the latest published version, cannot meet our sign-out requirement.
 
@@ -39,15 +40,6 @@ Observed in Chromium with made-up values, under a strict CSP:
 Upstream: [#17](https://github.com/lochie/skullet/issues/17) (open), with a fix proposed in
 [#36](https://github.com/lochie/skullet/pull/36) (open).
 
-## Decision needed
-
-1. **Wait for the next release with `remember`** (recommended): then pin it, set
-   `remember={false}` once on the provider, and test that nothing is stored.
-2. Adopt an unreleased commit from source. It works, but ships code no one has released and
-   needs its own build and update policy.
-3. Use only `SkeletonBox` from 0.0.3. It stores nothing, but every skeleton is drawn by hand and
-   nothing is measured, which gives up what Skullet is for.
-
 ## Other checks
 
 | Check            | Result                                                                                                                 |
@@ -62,44 +54,42 @@ Upstream: [#17](https://github.com/lochie/skullet/issues/17) (open), with a fix 
 | Samples          | In the loading DOM, `inert`, `aria-hidden` and unselectable                                                            |
 | Layout           | Wrappers do not pass on height (upstream #10), so full-height panels need care                                         |
 | Remounting       | Content remounts on reveal (upstream #9); subscriptions and `AnimatedCounter` must not sit inside                      |
-| Not yet checked  | Next 16.4 and OpenNext build, Workers runtime, hydration in the app, layout shift, observer cost on live updates       |
 
 ## Inventory
 
 Waits found by reading `apps/web/src`. The app ships one theme (dark); there is no `loading.tsx`
 and no Suspense boundary.
 
-| Wait                                            | Shows today                                                   | Should show                                            |
-| ----------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------ |
-| Dashboard layout (session)                      | Nothing until the server answers                              | Nothing new: it decides access, so no account UI first |
-| `/dashboard/terminal` navigation                | The previous page until the catalog loads                     | Route skeleton of the terminal                         |
-| `/dashboard/portfolio` navigation               | The previous page until the server answers                    | Route skeleton of the portfolio                        |
-| Portfolio, first load (`portfolio.tsx`)         | "Loading portfolio…" and three Arc skeletons, unlike the page | Skeleton of the toolbar, chart, positions and trades   |
-| Portfolio, period, search and filter changes    | Keeps the page, with an "Updating" caption                    | Unchanged                                              |
-| Portfolio, stream and reconnecting              | Keeps the last snapshot, with a notice                        | Unchanged                                              |
-| Alerts (`alerts-panel.tsx`)                     | Three Arc skeletons, each labelled "Loading alerts"           | Skeleton rows, announced once                          |
-| Notifications (`notifications-panel.tsx`)       | The empty state: loading and none look the same               | Skeleton rows; empty only once loaded                  |
-| Alert market names (catalog)                    | Falls back to the instrument id until the catalog loads       | Inside the rows' skeleton                              |
-| Quote (`market-header.tsx`)                     | "–" for price, change and statistics until the first tick     | Skeleton of the values; "–" if none arrives            |
-| Chart, first load and market or interval change | "Loading chart" shimmer text over an empty plot               | Exception below                                        |
-| Chart, older candles                            | Keeps the plot                                                | Unchanged                                              |
-| Room messages (`room-conversation.tsx`)         | "Loading messages" shimmer text                               | Skeleton messages, resting on the bottom               |
-| Room, earlier messages                          | Keeps messages; the button is pending                         | Unchanged                                              |
-| Room directory (`room-search.tsx`)              | "Loading rooms" as an empty result                            | Skeleton rows; the search field stays usable           |
-| Market search (`market-search.tsx`)             | Catalog already loaded with the page                          | No wait                                                |
-| Profile pictures (`avatar.tsx`)                 | Empty until loaded, then fades in; initials if it fails       | Skeleton circle of the same size                       |
+| Wait                                            | Shows today                                                   | Should show                                          |
+| ----------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------- |
+| Portfolio, first load (`portfolio.tsx`)         | "Loading portfolio…" and three Arc skeletons, unlike the page | Skeleton of the toolbar, chart, positions and trades |
+| Portfolio, period, search and filter changes    | Keeps the page, with an "Updating" caption                    | Unchanged                                            |
+| Portfolio, stream and reconnecting              | Keeps the last snapshot, with a notice                        | Unchanged                                            |
+| Alerts (`alerts-panel.tsx`)                     | Three Arc skeletons, each labelled "Loading alerts"           | Skeleton rows, announced once                        |
+| Notifications (`notifications-panel.tsx`)       | The empty state: loading and none look the same               | Skeleton rows; empty only once loaded                |
+| Alert market names (catalog)                    | Falls back to the instrument id until the catalog loads       | Inside the rows' skeleton                            |
+| Quote (`market-header.tsx`)                     | "–" for price, change and statistics until the first tick     | Skeleton of the values; "–" if none arrives          |
+| Chart, first load and market or interval change | "Loading chart" shimmer text over an empty plot               | Skeleton columns laid over the plot                  |
+| Chart, older candles                            | Keeps the plot                                                | Unchanged                                            |
+| Room messages (`room-conversation.tsx`)         | "Loading messages" shimmer text                               | Skeleton messages, resting on the bottom             |
+| Room, earlier messages                          | Keeps messages; the button is pending                         | Unchanged                                            |
+| Room directory (`room-search.tsx`)              | "Loading rooms" as an empty result                            | Skeleton rows; the search field stays usable         |
+| Market search (`market-search.tsx`)             | Catalog already loaded with the page                          | No wait                                              |
+| Profile pictures (`avatar.tsx`)                 | Empty until loaded, then fades in; initials if it fails       | Skeleton circle of the same size                     |
 
 ## Exceptions
 
-| Left alone                                                          | Reason                                                               |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Chart plot                                                          | A canvas sized by its own engine; a measured skeleton has no content |
-| Era's replies, reasoning and tool steps                             | Streamed text with its own live state                                |
-| Typing indicators, toasts, connection badges                        | Status, not content                                                  |
-| Button pending states (sign in, rooms, alerts, status check, retry) | Actions; the button says so                                          |
-| Market logos                                                        | Static, sized SVG files                                              |
-| Landing page still and video                                        | The still shows first by design                                      |
-| `LoginRedirect`                                                     | Leaves the page; nothing will arrive                                 |
+| Left alone                                                          | Reason                                                                                                                                                                                     |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Chart canvas while it streams                                       | Content already shown; its first load has a skeleton                                                                                                                                       |
+| Route navigation and the session check                              | A `loading.tsx` would put a skeleton over the page being left, and stream the page, turning its server redirect to sign in into a client one. No account UI shows before access is decided |
+| Filters and periods of the portfolio                                | The current page stays, with its "Updating" caption                                                                                                                                        |
+| Era's replies, reasoning and tool steps                             | Streamed text with its own live state                                                                                                                                                      |
+| Typing indicators, toasts, connection badges                        | Status, not content                                                                                                                                                                        |
+| Button pending states (sign in, rooms, alerts, status check, retry) | Actions; the button says so                                                                                                                                                                |
+| Market logos                                                        | Static, sized SVG files                                                                                                                                                                    |
+| Landing page still and video                                        | The still shows first by design                                                                                                                                                            |
+| `LoginRedirect`                                                     | Leaves the page; nothing will arrive                                                                                                                                                       |
 
 ## Acceptance criteria
 
@@ -113,14 +103,59 @@ and no Suspense boundary.
 ## Steps
 
 - [x] Review the package, reproduce the privacy claims, take the inventory.
-- [ ] Owner's decision on the blocker.
-- [ ] ADR 0012, ADR 0004, `UI-SOURCES.md`, dependency pinned exactly, shared setup.
-- [ ] Replace each wait in the inventory; remove Arc's skeleton where nothing uses it.
-- [ ] Frontend guide rule, browser tests, measurements, PR.
+- [x] Owner's decision: build an unreleased commit.
+- [x] ADR 0012, ADR 0004, UI sources, vendored build, shared setup.
+- [x] Every wait in the inventory, frontend guide rule, browser tests, measurements.
+- [ ] Review and merge; then tell the threads whose work touches the web UI.
+
+## Changed along the way
+
+- The 150 ms hold is a timer. A CSS delay ran out while React rendered a response that had arrived
+  in 8 ms, so the skeleton flashed.
+- The first privacy test passed with remembering on: the portfolio is too long for Skullet to
+  store. It now uses short lists (an alert with a message, notifications) and client navigation.
+- A `file:` dependency made pnpm reinstall before every script; it is a workspace package.
+- Found and fixed: notifications said "You're all caught up" and alerts counted 0 while loading, and
+  failed notifications read as empty.
 
 ## Validation
 
-Run on 2026-11-29, in a scratch directory outside the repository: `npm pack skullet@0.0.3`,
-`npm audit signatures`, a rebuild of the tag compared with `cmp`, esbuild for the size, and a
-Playwright 1.65.1 script against the published build and `main`. `pnpm check`, `pnpm build` and
-`pnpm smoke` have not been run: no code changed.
+Run on 2026-11-29 on macOS:
+
+- `pnpm check`, `pnpm build` and `pnpm check:bundles`: pass.
+- `CI=1 pnpm smoke --workers=2`: 114 passed. With five workers on a machine under heavy load,
+  `alerts` and the sign-out test failed at times, on the base commit as well (6 of 72 runs there, 10
+  of 72 here); at two workers `alerts` passed 20 of 20.
+- `node scripts/skullet.mjs --write`: the same bytes as a separate rebuild.
+- The OpenNext Worker in `workerd`, against the local API: server-rendered skeleton, no page or
+  hydration errors, both themes. Unexplained 404 console messages appeared there and not under
+  `next start`.
+- Mutations: each of remembering on, no hold, shorter quote values and a wrong sample height fails
+  its test. Either of the two `remember` settings alone keeps anything from being stored.
+
+Cumulative layout shift, before and after:
+
+| Page                     | Before | After  |
+| ------------------------ | ------ | ------ |
+| Terminal, desktop, slow  | 0.0480 | 0.0005 |
+| Terminal, desktop, fast  | 0.0480 | 0.0001 |
+| Terminal, phone, slow    | 0.0650 | 0      |
+| Portfolio, desktop, slow | 0.0001 | 0.0001 |
+| Portfolio, phone, slow   | 0.0019 | 0.0019 |
+
+Live updates in the terminal, main-thread seconds per 20 s (median and range of six runs, the two
+builds alternated):
+
+| Build   | Desktop             | Phone               |
+| ------- | ------------------- | ------------------- |
+| Before  | 1.071 (0.926-1.129) | 0.242 (0.125-0.259) |
+| Skullet | 0.972 (0.966-0.995) | 0.258 (0.126-0.290) |
+
+No difference beyond noise.
+
+## Remaining risks
+
+- Unreleased code without advisories; the exit is in the [debt tracker](../tech-debt.md).
+- Chromium only: Safari, Firefox and real screen readers were not tried.
+- A list longer or shorter than its three sample rows still changes height when it arrives.
+- With JavaScript slow to load, a server-rendered skeleton shows after one second.

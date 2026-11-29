@@ -86,6 +86,8 @@ type AlertsContext = {
   connection: Connection;
   /** Newest first, of the kinds the person receives. */
   notifications: readonly Notification[];
+  /** Whether the notifications have loaded; until then an empty list says nothing. */
+  notificationsLoaded: boolean;
   /** Unread notifications of the kinds the person receives. */
   unread: number;
   /** What the badges show: the unread count, or 0 while a Focus session hides them. */
@@ -163,6 +165,7 @@ function AlertsRuntime({
   const [problem, setProblem] = useState<string | null>(null);
   const [connection, setConnection] = useState<Connection>("connecting");
   const [notifications, setNotifications] = useState<readonly Notification[]>([]);
+  const [notificationsLoaded, setNotificationsLoaded] = useState(false);
   /** Unread notifications of each kind older than the loaded page. */
   const [unreadBeyond, setUnreadBeyond] = useState(NO_UNREAD);
   const [catalog, setCatalog] = useState<MarketCatalog>(EMPTY_CATALOG);
@@ -247,6 +250,7 @@ function AlertsRuntime({
             ]);
             setAlerts(list.alerts);
             setNotifications(page.notifications);
+            setNotificationsLoaded(true);
             setUnreadBeyond(
               recordOf(NOTIFICATION_KINDS, (kind) =>
                 Math.max(
@@ -422,6 +426,8 @@ function AlertsRuntime({
       problem,
       connection,
       notifications: received,
+      // Alerts and notifications load together.
+      notificationsLoaded,
       unread,
       badge,
       instruments,

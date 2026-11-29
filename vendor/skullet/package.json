@@ -1,0 +1,16 @@
+{
+  "name": "skullet",
+  "version": "0.0.3-dexera.8b17ed7",
+  "description": "Smart skeleton states, built by Dexera from an unreleased upstream commit.",
+  "private": true,
+  "license": "MIT",
+  "repository": "https://github.com/lochie/skullet",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./index.d.mts", "default": "./index.mjs" },
+    "./react": { "types": "./react/index.d.mts", "default": "./react/index.mjs" }
+  },
+  "sideEffects": false,
+  "peerDependencies": { "react": ">=18", "react-dom": ">=18" },
+  "devDependencies": { "react": "19.3.1", "react-dom": "19.3.1" }
+}

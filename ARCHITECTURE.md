@@ -53,7 +53,7 @@ center) compose pages; `app/` mounts them. `app/dashboard/layout` wraps every da
 in the shell through `dashboard-frame.tsx`, which puts the alerts provider around it, adds the
 account menu's Notifications and Control center entries and wraps the account with their panels; `app/dashboard/terminal/terminal-with-tools.tsx`
 gives the terminal its Alerts tab the same way, so the features never import each other. Arc registry UI and shared pieces such as the
-wordmark, `icon` (every Hugeicons glyph at Arc's stroke), the `chart` (Dexera's canvas chart: its engine and a registry of view, indicator and drawing tool plugins), `market-logo` and `market-search` live in `components/`. `lib/` holds browser-safe
+wordmark, `icon` (every Hugeicons glyph at Arc's stroke), the `chart` (Dexera's canvas chart: its engine and a registry of view, indicator and drawing tool plugins), `market-logo`, `market-search` and `loading` (the only importer of Skullet) live in `components/`. `lib/` holds browser-safe
 modules: `routes.ts` (every page path), `web-api.ts` (the app's own API routes and their
 types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `market-format.ts` (market names, prices, the 24 hour change),
 `time.ts` (clock, relative and picked times, the millisecond units), `text.ts` (text as the API counts and stores it),
@@ -119,5 +119,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0008](docs/decisions/0008-usernames-and-passwords.md): usernames and password sign in.
 - [ADR 0009](docs/decisions/0009-r2-profile-pictures.md): R2 for profile pictures.
 - [ADR 0011](docs/decisions/0011-hyperliquid-market-data.md): Hyperliquid as the market data provider.
+- [ADR 0012](docs/decisions/0012-skullet-loading.md): Skullet for loading states, built from source.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

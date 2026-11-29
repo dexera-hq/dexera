@@ -9,7 +9,7 @@ async function expectScrollEnd(page: Page) {
         const content = main.parentElement!;
         content.scrollTop = content.scrollHeight;
         window.scrollTo(0, document.documentElement.scrollHeight);
-        const lastSection = main.querySelector(":scope > section:last-of-type")!;
+        const lastSection = main.querySelector("#portfolio-history")!;
         const padding = Number.parseFloat(getComputedStyle(main).paddingBottom);
         return {
           // Wide layouts scroll inside the dashboard; mobile scrolls the document.
