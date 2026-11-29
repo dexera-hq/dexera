@@ -55,44 +55,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/account/password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Says whether the account has a password. */
-        get: operations["password_status"];
-        /** Sets or changes the password and replaces every session of the account with a new one. */
-        put: operations["change_password"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/account/password/email-code": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Emails the account a code that can prove a password change. It is the same code as sign in
-         *     sends, under the same limits; the address is the session's, never the request's.
-         */
-        post: operations["request_password_code"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/account/username": {
         parameters: {
             query?: never;
@@ -270,7 +232,8 @@ export interface paths {
         put?: never;
         /**
          * Signs up: the latest code sent to the address proves it, and the account is created with
-         *     the username and password. An account made before usernames existed gets them instead.
+         *     the username, and the password while passwords are on. An account made before usernames
+         *     existed gets them instead.
          */
         post: operations["register"];
         delete?: never;
@@ -959,7 +922,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "wrong_current_password" | "password_unchanged" | "password_changed" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "unavailable";
+        ErrorCode: "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1109,28 +1072,10 @@ export interface components {
         NotificationUpdate: {
             read: boolean;
         };
-        PasswordChangeRequest: {
-            new_password: components["schemas"]["AccountPassword"];
-            proof: components["schemas"]["PasswordProof"];
-        };
-        /** @description What shows that the person, and not only someone at their open session, asks. */
-        PasswordProof: {
-            /** @enum {string} */
-            method: "current_password";
-            password: string;
-        } | {
-            code: components["schemas"]["EmailCode"];
-            /** @enum {string} */
-            method: "email_code";
-        };
         PasswordSessionRequest: {
             /** @description The account's username or email address. */
             login: string;
             password: components["schemas"]["AccountPassword"];
-        };
-        PasswordStatus: {
-            /** @description Whether the account has a password. Without one, only an emailed code can set it. */
-            set: boolean;
         };
         /** @description USD amount as a decimal string, two fractional digits. Calculated in integer cents. */
         PortfolioAmount: string;
@@ -1345,7 +1290,7 @@ export interface components {
         RegistrationRequest: {
             code: components["schemas"]["EmailCode"];
             email: components["schemas"]["EmailAddress"];
-            password: components["schemas"]["AccountPassword"];
+            password?: components["schemas"]["AccountPassword"] | null;
             username: components["schemas"]["Username"];
         };
         /**
@@ -1639,175 +1584,6 @@ export interface operations {
                 };
             };
             /** @description Pictures are unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    password_status: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Whether a password is set */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PasswordStatus"];
-                };
-            };
-            /** @description Missing, unknown or expired session */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Storage is unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    change_password: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Visitor IP address set by the web application */
-                "x-dexera-client"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasswordChangeRequest"];
-            };
-        };
-        responses: {
-            /** @description The password changed; every earlier session ended */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionCreated"];
-                };
-            };
-            /** @description Malformed request, or an invalid or unchanged password */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing, unknown or expired session */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description The current password or the code is wrong */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description The password or code was changed or used meanwhile */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too many attempts */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Storage is unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    request_password_code: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Visitor IP address set by the web application */
-                "x-dexera-client"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description A code was sent */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EmailCodeAccepted"];
-                };
-            };
-            /** @description Missing, unknown or expired session */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too many codes requested */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Email delivery or storage is unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2414,6 +2190,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description A password was sent while passwords are off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description The username is taken, or the address already has an account */
             409: {
                 headers: {
@@ -2542,6 +2327,15 @@ export interface operations {
             };
             /** @description No account matches that username or address and password */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Passwords are off */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2,9 +2,10 @@
 
 Owner: Dexera maintainers | Reviewed: 2026-10-11
 
-The stack has sign up with a username and password confirmed by an emailed code, sign in with
-a password or a code, and server sessions ([ADR 0005](../decisions/0005-email-code-auth.md),
-[ADR 0008](../decisions/0008-usernames-and-passwords.md)).
+The stack has sign up with a username confirmed by an emailed code, sign in with a code, and
+server sessions ([ADR 0005](../decisions/0005-email-code-auth.md),
+[ADR 0008](../decisions/0008-usernames-and-passwords.md)). Passwords are off
+([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)).
 It has no transaction, wallet, signing or strategy execution capability, and accounts carry no
 entitlements.
 
@@ -13,7 +14,7 @@ preview. Passkey sign-in and provider sign-in show an unavailable message. Passk
 has a separate, explicitly labelled UI preview with username, email, demonstration code
 and simulated creation states. This component cannot call auth callbacks, WebAuthn or
 persistence, and completion never issues a session or follows a dashboard return path.
-Password and email-code states still use the existing API. See the
+The email-code state still uses the existing API. See the
 [method chooser plan](../plans/completed/auth-method-chooser.md) and the
 [passkey preview plan](../plans/completed/passkey-signup-preview.md).
 
@@ -25,18 +26,16 @@ Password and email-code states still use the existing API. See the
   The limits are checked in the same D1 statement that stores a code, so parallel requests
   cannot pass them together. IPv6 clients are limited per /64 network. A failed delivery still
   counts and still invalidates older codes.
-- Passwords are stored only as Argon2id hashes (19 MiB, two passes, a random salt each) and
-  never logged. Password sign in is limited to 10 attempts per username or address and 30 per
+- A username change reaches only the session's own account; a request cannot name another, and
+  the write checks in the same statement that the session is live. Five an hour per account
+  ([ADR 0013](../decisions/0013-account-settings.md)).
+- Passwords are off: the API answers 403 before reading, counting or hashing one. Existing ones
+  stay stored only as Argon2id hashes (19 MiB, two passes, a random salt each) and
+  never logged. When on, password sign in is limited to 10 attempts per username or address and 30 per
   client per 15 minutes, counted before the check; a wrong password, an unknown name and an
   account without a password get the same 401 after the same hashing work. A code signs in only
   to an existing account, and only the right code learns that an address has no account or
   already has one; a taken username is refused before any code is sent (usernames are public).
-- Account settings change only the session's own account; requests cannot name another, and each
-  write checks in the same statement that the session is live. A password change needs the current
-  password or a code emailed to the account, is limited per account and client before any hashing,
-  ends every session of the account and starts a new one, atomically; a password sign in verified
-  just before a change cannot start a session after it. Username changes are limited to five an
-  hour per account ([ADR 0012](../decisions/0012-account-settings.md)).
 - The session token lives only in an `__Host-` cookie: HttpOnly, Secure, SameSite=Lax, Path=/.
 - State-changing auth routes require an `Origin` that matches the `Host` header.
 - Request bodies are size-limited in Next (2 KiB) and the API (4 KiB) and strictly parsed.

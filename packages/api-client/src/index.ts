@@ -34,9 +34,7 @@ import type {
   NotificationKindsUpdate,
   NotificationList,
   NotificationUpdate,
-  PasswordChangeRequest,
   PasswordSessionRequest,
-  PasswordStatus,
   PortfolioEvent,
   PortfolioSnapshot,
   Reaction,
@@ -88,9 +86,7 @@ import {
   validateNotificationKindsUpdate,
   validateNotificationList,
   validateNotificationUpdate,
-  validatePasswordChangeRequest,
   validatePasswordSessionRequest,
-  validatePasswordStatus,
   validatePortfolioEvent,
   validatePortfolioSnapshot,
   validateRegistrationRequest,
@@ -187,8 +183,6 @@ export const isAvatarId: Guard<AvatarId> = validateAvatarId;
 export const isAvatarUpload: Guard<AvatarUpload> = validateAvatarUpload;
 export const isAccount: Guard<Account> = validateAccount;
 export const isUsernameChange: Guard<UsernameChange> = validateUsernameChange;
-export const isPasswordChangeRequest: Guard<PasswordChangeRequest> = validatePasswordChangeRequest;
-export const isPasswordStatus: Guard<PasswordStatus> = validatePasswordStatus;
 export const isAccountAvatar: Guard<AccountAvatar> = validateAccountAvatar;
 export const isCreateRoomRequest: Guard<CreateRoomRequest> = validateCreateRoomRequest;
 export const isAlertId: Guard<AlertId> = validateAlertId;
@@ -625,7 +619,6 @@ export async function joinChatRoom(
   return result(response, 200 satisfies Status<"join_room">, validateChatRoom, "room");
 }
 
-/** Sets the account's profile picture; the API checks its type and size. */
 /** Changes the session's own username. */
 export async function changeUsername(
   transport: ApiTransport,
@@ -646,62 +639,7 @@ export async function changeUsername(
   );
 }
 
-export async function getPasswordStatus(
-  transport: ApiTransport,
-  token: SessionToken,
-  options: RequestOptions = {},
-): Promise<ApiResult<PasswordStatus>> {
-  const response = await send(transport, "GET", "/v1/account/password", {
-    ...options,
-    headers: bearer(token),
-  });
-  return result(
-    response,
-    200 satisfies Status<"password_status">,
-    validatePasswordStatus,
-    "password status",
-  );
-}
-
-/** Emails the session's own address a code that can prove a password change. */
-export async function requestPasswordCode(
-  transport: ApiTransport,
-  token: SessionToken,
-  client: string | undefined,
-  options: RequestOptions = {},
-): Promise<ApiResult<EmailCodeAccepted>> {
-  const response = await send(transport, "POST", "/v1/account/password/email-code", {
-    ...options,
-    headers: { ...bearer(token), ...(client ? { [CLIENT_HEADER]: client } : {}) },
-  });
-  return result(
-    response,
-    202 satisfies Status<"request_password_code">,
-    validateEmailCodeAccepted,
-    "code response",
-  );
-}
-
-/** Changes the password. Every session of the account ends; the answer holds its new one. */
-export async function changePassword(
-  transport: ApiTransport,
-  token: SessionToken,
-  { client, ...body }: PasswordChangeRequest & { client?: string | undefined },
-  options: RequestOptions = {},
-): Promise<ApiResult<SessionCreated>> {
-  const response = await send(transport, "PUT", "/v1/account/password", {
-    ...options,
-    headers: { ...bearer(token), ...(client ? { [CLIENT_HEADER]: client } : {}) },
-    body,
-  });
-  return result(
-    response,
-    200 satisfies Status<"change_password">,
-    validateSessionCreated,
-    "session response",
-  );
-}
-
+/** Sets the account's profile picture; the API checks its type and size. */
 export async function uploadAvatar(
   transport: ApiTransport,
   token: SessionToken,

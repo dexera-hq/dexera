@@ -29,7 +29,7 @@ use crate::{
             ClientDigest, CodeDigest, EmailAddress, LoginDigest, RoomPasswordDigest, TokenDigest,
             Username,
         },
-        password::PasswordHash,
+        password::{PASSWORDS_ENABLED, PasswordHash},
     },
     avatar::{image::AvatarImage, store::PictureStore},
     chat::{
@@ -70,8 +70,8 @@ use crate::{
     store::{
         AccountId, AccountRecord, ActiveCode, AlertId, AttemptLimits, AuthStore, AvatarId,
         CodeActivity, CodeId, CodeLimits, Login, MessageId, NewAccount, NewEmailCode, NewSession,
-        NotificationId, PasswordChange, Registered, RequestWindow, Revision, RoomId, SessionRecord,
-        StoreError, StoreResult,
+        NotificationId, Registered, RequestWindow, Revision, RoomId, SessionRecord, StoreError,
+        StoreResult,
     },
     telemetry,
 };
@@ -382,6 +382,7 @@ fn services_from(env: &Env) -> Result<Services, ConfigError> {
         mailer,
         clock: Arc::new(SystemClock),
         secret: config.secret,
+        passwords: PASSWORDS_ENABLED,
     })
 }
 
@@ -934,62 +935,56 @@ impl AuthStore for D1Store {
     ) -> StoreResult<Registered> {
         let email = text(account.email.as_str());
         let username_key = text(&account.username.key());
-        let hash = text(account.password.as_str());
+        let hash = optional_text(account.password.as_ref().map(PasswordHash::as_str));
         let code = text(&code.to_string());
-        // One transaction. A new address gets one insert, which the unique email and username
-        // keys guard; an address made before usernames existed gains the username and password,
-        // unless the name was taken meanwhile. Either only while the code is unspent, and the
-        // code is spent only when one of them stored this request's password hash, whose salt
-        // no other request shares.
+        // One transaction. The code is claimed first, only while it is unspent and nothing stands
+        // in the way: the name is free and no account with a username has the address. The
+        // account is stored only under that claim, which the last statement turns into the time
+        // the code was spent. Transactions are serialized, so no other request sees a claim.
         let results = self
             .batch(
                 "register_account",
                 vec![
                     (
+                        "UPDATE email_codes SET consumed_at = -1 \
+                         WHERE id = ?1 AND consumed_at IS NULL \
+                           AND NOT EXISTS (SELECT 1 FROM accounts WHERE username_key = ?2) \
+                           AND NOT EXISTS ( \
+                             SELECT 1 FROM accounts WHERE email = ?3 AND username IS NOT NULL)",
+                        vec![code.clone(), username_key.clone(), email.clone()],
+                    ),
+                    // A new address gets an account; one made before usernames existed gains the
+                    // username, and the password when there is one.
+                    (
                         "INSERT INTO accounts \
                            (id, email, username, username_key, password_hash, created_at) \
                          SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS ( \
-                           SELECT 1 FROM email_codes WHERE id = ?7 AND consumed_at IS NULL) \
-                         ON CONFLICT DO NOTHING",
+                           SELECT 1 FROM email_codes WHERE id = ?7 AND consumed_at = -1) \
+                         ON CONFLICT (email) DO UPDATE SET \
+                           username = excluded.username, username_key = excluded.username_key, \
+                           password_hash = COALESCE(excluded.password_hash, password_hash)",
                         vec![
                             text(&account.id.to_string()),
-                            email.clone(),
+                            email,
                             text(account.username.as_str()),
-                            username_key.clone(),
-                            hash.clone(),
+                            username_key,
+                            hash,
                             time(account.created_at),
                             code.clone(),
                         ],
                     ),
                     (
-                        "UPDATE accounts SET username = ?2, username_key = ?3, password_hash = ?4 \
-                         WHERE email = ?1 AND username IS NULL \
-                           AND NOT EXISTS (SELECT 1 FROM accounts WHERE username_key = ?3) \
-                           AND EXISTS ( \
-                             SELECT 1 FROM email_codes WHERE id = ?5 AND consumed_at IS NULL)",
-                        vec![
-                            email.clone(),
-                            text(account.username.as_str()),
-                            username_key,
-                            hash.clone(),
-                            code.clone(),
-                        ],
-                    ),
-                    (
-                        "UPDATE email_codes SET consumed_at = ?2 \
-                         WHERE id = ?1 AND consumed_at IS NULL AND EXISTS ( \
-                           SELECT 1 FROM accounts WHERE email = ?3 AND password_hash = ?4)",
-                        vec![code, time(now), email, hash],
+                        "UPDATE email_codes SET consumed_at = ?2 WHERE id = ?1 AND consumed_at = -1",
+                        vec![code, time(now)],
                     ),
                 ],
             )
             .await?;
-        let created = Self::changed(&results, 0, "register_account")? == 1;
-        let completed = Self::changed(&results, 1, "register_account")? == 1;
+        let claimed = Self::changed(&results, 0, "register_account")? == 1;
         let stored = self.account_by_email(&account.email).await?;
         Ok(match stored {
-            Some(stored) if created => Registered::Created(stored),
-            Some(stored) if completed => Registered::Completed(stored),
+            Some(stored) if claimed && stored.id == account.id => Registered::Created(stored),
+            Some(stored) if claimed => Registered::Completed(stored),
             Some(stored) if stored.username.is_some() => Registered::EmailTaken,
             _ if self.username_taken(&account.username.key()).await? => Registered::UsernameTaken,
             // Nothing stood in the way but the code: another request spent it first.
@@ -1129,28 +1124,6 @@ impl AuthStore for D1Store {
         .map(drop)
     }
 
-    async fn insert_password_session(
-        &self,
-        session: &NewSession,
-        hash: &PasswordHash,
-    ) -> StoreResult<bool> {
-        self.changes(
-            "insert_password_session",
-            "INSERT INTO sessions (token_digest, account_id, created_at, expires_at) \
-             SELECT ?1, ?2, ?3, ?4 WHERE EXISTS ( \
-               SELECT 1 FROM accounts WHERE id = ?2 AND password_hash = ?5)",
-            vec![
-                text(session.token.as_str()),
-                text(&session.account.to_string()),
-                time(session.created_at),
-                time(session.expires_at),
-                text(hash.as_str()),
-            ],
-        )
-        .await
-        .map(|changes| changes == 1)
-    }
-
     async fn change_username(
         &self,
         account: AccountId,
@@ -1174,66 +1147,6 @@ impl AuthStore for D1Store {
         )
         .await
         .map(|changes| changes == 1)
-    }
-
-    async fn change_password(&self, change: &PasswordChange) -> StoreResult<bool> {
-        let session = &change.replacement;
-        let account = text(&session.account.to_string());
-        let hash = text(change.hash.as_str());
-        let code = optional_text(change.code.map(|id| id.to_string()).as_deref());
-        // One transaction. The later statements run only once the first stored this request's
-        // hash, whose salt no other request shares.
-        let results = self
-            .batch(
-                "change_password",
-                vec![
-                    (
-                        "UPDATE accounts SET password_hash = ?2 \
-                         WHERE id = ?1 AND password_hash IS ?3 \
-                           AND EXISTS (SELECT 1 FROM sessions \
-                             WHERE token_digest = ?4 AND account_id = ?1 AND expires_at > ?5) \
-                           AND (?6 IS NULL OR EXISTS (SELECT 1 FROM email_codes \
-                             WHERE id = ?6 AND consumed_at IS NULL))",
-                        vec![
-                            account.clone(),
-                            hash.clone(),
-                            optional_text(change.expected.as_ref().map(PasswordHash::as_str)),
-                            text(change.session.as_str()),
-                            time(session.created_at),
-                            code.clone(),
-                        ],
-                    ),
-                    (
-                        "UPDATE email_codes SET consumed_at = ?2 WHERE id = ?1 AND EXISTS ( \
-                           SELECT 1 FROM accounts WHERE id = ?3 AND password_hash = ?4)",
-                        vec![
-                            code,
-                            time(session.created_at),
-                            account.clone(),
-                            hash.clone(),
-                        ],
-                    ),
-                    (
-                        "DELETE FROM sessions WHERE account_id = ?1 AND EXISTS ( \
-                           SELECT 1 FROM accounts WHERE id = ?1 AND password_hash = ?2)",
-                        vec![account.clone(), hash.clone()],
-                    ),
-                    (
-                        "INSERT INTO sessions (token_digest, account_id, created_at, expires_at) \
-                         SELECT ?1, ?2, ?3, ?4 WHERE EXISTS ( \
-                           SELECT 1 FROM accounts WHERE id = ?2 AND password_hash = ?5)",
-                        vec![
-                            text(session.token.as_str()),
-                            account,
-                            time(session.created_at),
-                            time(session.expires_at),
-                            hash,
-                        ],
-                    ),
-                ],
-            )
-            .await?;
-        Ok(Self::changed(&results, 0, "change_password")? == 1)
     }
 
     async fn session(

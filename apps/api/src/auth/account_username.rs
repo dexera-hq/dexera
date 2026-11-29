@@ -1,7 +1,7 @@
-//! Changing the signed-in account's username ([ADR 0012]). A username is public and grants
+//! Changing the signed-in account's username ([ADR 0013]). A username is public and grants
 //! nothing, so a live session is enough; changes are limited per account.
 //!
-//! [ADR 0012]: ../../../../docs/decisions/0012-account-settings.md
+//! [ADR 0013]: ../../../../docs/decisions/0013-account-settings.md
 
 use std::time::Duration;
 

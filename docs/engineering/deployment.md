@@ -87,6 +87,9 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   `apps/api/tests/write_budget.rs` keeps the ingester's worst case under half of it. Set a
   Cloudflare usage notification on D1 rows written (in the dashboard, under Notifications) so
   a rise is seen before the limit.
+- **CPU on the free plan:** 10 ms a request. Passwords are off because a hash exceeds it
+  ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). A cold code sign in took about
+  16 ms locally, so watch the API's CPU time and `exceededCpu` outcomes.
 - **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
   expired sessions, old chat join attempts and every market's 1m, 5m and 15m candles older
   than 90 days. Picture objects whose delete failed are logged

@@ -59,6 +59,8 @@ export interface InlineEditProps {
   /** Says why a save failed, from what `onSave` rejected with. Without it the message quotes the draft that failed. */
   failureReason?: (error: unknown) => string;
   /** Dexera: what leaving the field does. `keep` leaves it open, for text too weighty to save by accident. */
+  /** Dexera: a failure shows its reason alone, without saying that the saved value is back. */
+  brief?: boolean;
   leaving?: "save" | "keep";
   /** Dexera: as on an input; names and handles want `none`. */
   autoCapitalize?: "none" | "sentences";
@@ -241,6 +243,7 @@ export function InlineEdit({
   render,
   actions = "buttons",
   failureReason,
+  brief = false,
   leaving = "save",
   autoCapitalize,
 }: InlineEditProps) {
@@ -543,7 +546,9 @@ export function InlineEdit({
               />
               <span>
                 {failed.reason
-                  ? `${failed.reason} The last saved ${noun} is back.`
+                  ? brief
+                    ? failed.reason
+                    : `${failed.reason} The last saved ${noun} is back.`
                   : `Couldn’t save “${failed.draft}”, so the last saved ${noun} is back.`}{" "}
                 <button type="button" className={styles.retry} onClick={retry}>
                   Try again

@@ -152,7 +152,7 @@ test(
     await form.getByRole("textbox", { name: "Message" }).fill("Smoke alert");
     await form.getByRole("button", { name: "Create alert" }).click();
     await expect(form).toBeHidden();
-    const toasts = page.getByRole("region", { name: /^Alerts/ });
+    const toasts = page.getByRole("region", { name: /^Notifications/ });
     await expect(toasts.getByText("BTC-PERP went above 1.0")).toBeVisible({ timeout: 15_000 });
     await expect(toasts.getByText("Smoke alert")).toBeVisible();
     const triggered = panel.getByRole("button", { name: "Triggered 1" });
@@ -335,7 +335,9 @@ test("focus hides alerts, badges included, until the session ends", async ({ pag
   await expect(center.getByText(/^BTC-PERP/).first()).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press("Escape");
   await expectEntry(page, "Notifications");
-  await expect(page.getByRole("region", { name: /^Alerts/ }).getByRole("listitem")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: /^Notifications/ }).getByRole("listitem"),
+  ).toHaveCount(0);
 
   // The setting is a cookie, so it holds after a reload.
   await page.reload();

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented.",
+    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -161,230 +161,6 @@
           },
           "503": {
             "description": "Pictures are unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
-    "/v1/account/password": {
-      "get": {
-        "tags": [
-          "account"
-        ],
-        "summary": "Says whether the account has a password.",
-        "operationId": "password_status",
-        "responses": {
-          "200": {
-            "description": "Whether a password is set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PasswordStatus"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, unknown or expired session",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage is unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      },
-      "put": {
-        "tags": [
-          "account"
-        ],
-        "summary": "Sets or changes the password and replaces every session of the account with a new one.",
-        "operationId": "change_password",
-        "parameters": [
-          {
-            "name": "x-dexera-client",
-            "in": "header",
-            "description": "Visitor IP address set by the web application",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PasswordChangeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The password changed; every earlier session ended",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionCreated"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Malformed request, or an invalid or unchanged password",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, unknown or expired session",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The current password or the code is wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The password or code was changed or used meanwhile",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage is unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
-    "/v1/account/password/email-code": {
-      "post": {
-        "tags": [
-          "account"
-        ],
-        "summary": "Emails the account a code that can prove a password change. It is the same code as sign in\nsends, under the same limits; the address is the session's, never the request's.",
-        "operationId": "request_password_code",
-        "parameters": [
-          {
-            "name": "x-dexera-client",
-            "in": "header",
-            "description": "Visitor IP address set by the web application",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "A code was sent",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EmailCodeAccepted"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, unknown or expired session",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many codes requested",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Email delivery or storage is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -1112,7 +888,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Signs up: the latest code sent to the address proves it, and the account is created with\nthe username and password. An account made before usernames existed gets them instead.",
+        "summary": "Signs up: the latest code sent to the address proves it, and the account is created with\nthe username, and the password while passwords are on. An account made before usernames\nexisted gets them instead.",
         "operationId": "register",
         "requestBody": {
           "content": {
@@ -1147,6 +923,16 @@
           },
           "401": {
             "description": "Wrong, expired or used code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password was sent while passwords are off",
             "content": {
               "application/json": {
                 "schema": {
@@ -1327,6 +1113,16 @@
           },
           "401": {
             "description": "No account matches that username or address and password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Passwords are off",
             "content": {
               "application/json": {
                 "schema": {
@@ -4390,9 +4186,7 @@
           "account_exists",
           "no_account",
           "invalid_credentials",
-          "wrong_current_password",
-          "password_unchanged",
-          "password_changed",
+          "passwords_off",
           "too_many_attempts",
           "rate_limited",
           "email_unavailable",
@@ -4871,65 +4665,6 @@
         },
         "additionalProperties": false
       },
-      "PasswordChangeRequest": {
-        "type": "object",
-        "required": [
-          "proof",
-          "new_password"
-        ],
-        "properties": {
-          "new_password": {
-            "$ref": "#/components/schemas/AccountPassword"
-          },
-          "proof": {
-            "$ref": "#/components/schemas/PasswordProof"
-          }
-        },
-        "additionalProperties": false
-      },
-      "PasswordProof": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "password",
-              "method"
-            ],
-            "properties": {
-              "method": {
-                "type": "string",
-                "enum": [
-                  "current_password"
-                ]
-              },
-              "password": {
-                "type": "string",
-                "maxLength": 128,
-                "minLength": 1
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "code",
-              "method"
-            ],
-            "properties": {
-              "code": {
-                "$ref": "#/components/schemas/EmailCode"
-              },
-              "method": {
-                "type": "string",
-                "enum": [
-                  "email_code"
-                ]
-              }
-            }
-          }
-        ],
-        "description": "What shows that the person, and not only someone at their open session, asks."
-      },
       "PasswordSessionRequest": {
         "type": "object",
         "required": [
@@ -4948,18 +4683,6 @@
           }
         },
         "additionalProperties": false
-      },
-      "PasswordStatus": {
-        "type": "object",
-        "required": [
-          "set"
-        ],
-        "properties": {
-          "set": {
-            "type": "boolean",
-            "description": "Whether the account has a password. Without one, only an emailed code can set it."
-          }
-        }
       },
       "PortfolioAmount": {
         "type": "string",
@@ -5810,8 +5533,7 @@
         "required": [
           "email",
           "code",
-          "username",
-          "password"
+          "username"
         ],
         "properties": {
           "code": {
@@ -5821,7 +5543,15 @@
             "$ref": "#/components/schemas/EmailAddress"
           },
           "password": {
-            "$ref": "#/components/schemas/AccountPassword"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountPassword",
+                "description": "Required while passwords are on, and refused while they are off."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "username": {
             "$ref": "#/components/schemas/Username"
@@ -6336,11 +6066,11 @@
     },
     {
       "name": "auth",
-      "description": "Sign up, sign in with an email code or a password, and server-side sessions"
+      "description": "Sign up, sign in with an email code (passwords are off), and server-side sessions"
     },
     {
       "name": "account",
-      "description": "The signed-in account: username, password and profile picture"
+      "description": "The signed-in account: username and profile picture"
     },
     {
       "name": "portfolio",
@@ -6513,6 +6243,7 @@
       "room_typing_seconds": 6,
       "username_max_chars": 20,
       "username_min_chars": 3
-    }
+    },
+    "passwords_enabled": false
   }
 }

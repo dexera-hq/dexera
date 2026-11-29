@@ -275,8 +275,8 @@ stored_digest!(
 );
 stored_digest!(
     /// Keyed digest of what a password sign in named (a username or an address, lowercased),
-    /// or of the account whose credentials are being changed. Used only for rate limits, so
-    /// attempts never store what was typed.
+    /// or of the account being renamed. Used only for rate limits, so attempts never store what
+    /// was typed.
     LoginDigest
 );
 
@@ -315,9 +315,7 @@ const CODE_PURPOSE: &str = "email-code-v1";
 const CLIENT_PURPOSE: &str = "client-v1";
 const ROOM_PASSWORD_PURPOSE: &str = "room-password-v1";
 const LOGIN_PURPOSE: &str = "password-login-v1";
-/// Attempts signed-in people make on their own account, apart from sign in's, so failing to
-/// sign in to someone's account never blocks its owner's settings.
-const PASSWORD_CHANGE_PURPOSE: &str = "password-change-v1";
+/// Username changes are counted apart from password sign ins, per account.
 const USERNAME_CHANGE_PURPOSE: &str = "username-change-v1";
 /// Bytes kept from the client digest: enough to separate visitors, too few to reverse.
 const CLIENT_DIGEST_BYTES: usize = 16;
@@ -425,12 +423,7 @@ impl LoginDigest {
         Self::keyed(secret, LOGIN_PURPOSE, login)
     }
 
-    /// Counts an account's password changes, whatever it is named now.
-    pub fn password_change(secret: &AuthSecret, account: AccountId) -> Self {
-        Self::keyed(secret, PASSWORD_CHANGE_PURPOSE, &account.to_string())
-    }
-
-    /// Counts an account's username changes.
+    /// Counts an account's username changes, whatever it is named now.
     pub fn username_change(secret: &AuthSecret, account: AccountId) -> Self {
         Self::keyed(secret, USERNAME_CHANGE_PURPOSE, &account.to_string())
     }

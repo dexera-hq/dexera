@@ -1,29 +1,16 @@
 /* Settings as rows on one surface: hairlines between, no card inside a card. */
 .section {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-width: 0;
-}
-
-.heading {
-  display: grid;
-  gap: var(--space-1);
 }
 
 .title {
   margin: 0;
   color: var(--foreground);
-  font-size: var(--text-lg);
+  font-size: var(--text-base);
   font-weight: 500;
   letter-spacing: var(--tracking-body);
-}
-
-.description {
-  max-width: 60ch;
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
 }
 
 .group {
@@ -39,26 +26,17 @@
 
 .row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3) var(--space-4);
-  min-height: 72px;
-  padding: var(--space-4) var(--space-5);
-}
-
-.row[data-inline] {
-  flex-wrap: nowrap;
+  gap: var(--space-4);
+  min-height: 60px;
+  padding: var(--space-3) var(--space-5);
 }
 
 .text {
   display: grid;
-  flex: 1 1 160px;
+  flex: 1;
   gap: 2px;
   min-width: 0;
-}
-
-.row[data-inline] .text {
-  flex-basis: 0;
 }
 
 .label {
@@ -67,39 +45,10 @@
   font-weight: 500;
 }
 
-.hint,
-.notice {
+.hint {
   color: var(--text-secondary);
   font-size: var(--text-sm);
   line-height: var(--leading-body);
-}
-
-.notice:empty {
-  display: none;
-}
-
-.notice[data-tone="success"] {
-  color: var(--success);
-}
-
-.notice[data-tone="danger"] {
-  color: var(--danger);
-}
-
-.control {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  min-width: 0;
-  max-width: 100%;
-}
-
-.value {
-  min-width: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
 }
 
 /* A true circle, over the button's own corners and padding. */
@@ -111,10 +60,6 @@
   border-radius: 50%;
 }
 
-.editRow {
-  min-width: 0;
-}
-
 .fold {
   display: grid;
 }
@@ -124,20 +69,11 @@
   overflow: clip;
 }
 
-.form {
-  max-width: 420px;
-  padding: var(--space-1) var(--space-5) var(--space-5);
-}
-
 .block {
   padding: var(--space-5);
 }
 
 @media (pointer: coarse) {
-  .group {
-    --control-height-sm: 44px;
-  }
-
   .group .iconAction {
     width: 44px;
     min-height: 44px;
@@ -147,18 +83,6 @@
 @media (max-width: 560px) {
   .row,
   .block {
-    padding-inline: var(--space-4);
-  }
-
-  /* The value under its label, and the action at the row's end. */
-  .control:has(> .value) {
-    flex: 1 1 100%;
-    flex-wrap: nowrap;
-    justify-content: space-between;
-  }
-
-  .form {
-    max-width: none;
     padding-inline: var(--space-4);
   }
 }

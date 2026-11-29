@@ -27,19 +27,17 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `/sign-in`                                                                   | Permanent redirect to `/login`                                                                   |
 | `/status`                                                                    | API readiness check through the web proxy                                                        |
 | `POST /api/auth/code`                                                        | Sends a code to sign in, or to confirm a sign up (checks the username)                           |
-| `POST /api/auth/registration`                                                | Signs up with the code, a username and a password; sets the cookie                               |
-| `POST /api/auth/password`                                                    | Signs in with a username or address and a password; sets the cookie                              |
+| `POST /api/auth/registration`                                                | Signs up with the code and a username; sets the cookie                                           |
+| `POST /api/auth/password`                                                    | Passwords are off: the API refuses with 403 (ADR 0012)                                           |
 | `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                   |
 | `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture                                                      |
 | `PUT /api/account/username`                                                  | Changes the account's username                                                                   |
-| `PUT /api/account/password`                                                  | Sets or changes the password; replaces the session cookie                                        |
-| `POST /api/account/password/code`                                            | Emails the account a code that proves a password change                                          |
 | `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                                               |
 | `GET /api/health`                                                            | API readiness (`/readyz`)                                                                        |
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                           |
 | `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                  |
 | `/dashboard/portfolio`                                                       | Fictional portfolio, period performance, positions and trade details                             |
-| `/dashboard/settings`, `/security`, `/preferences`                           | Profile, password, and the control center's preferences                                          |
+| `/dashboard/settings`                                                        | The person's name and picture, and the control center's preferences                              |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                   |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                                                  |
 | `GET /api/market/stream`                                                     | Live updates; the API's event stream passed through                                              |
@@ -138,21 +136,21 @@ on the server for the first render. Add a section by
 creating `app/dashboard/<section>/page.tsx`, its path in `ROUTES` and an entry in
 `features/dashboard/nav.ts`; `/dashboard` opens the first entry.
 
-Settings (`/dashboard/settings`, opened from the account menu) are three pages in one frame
-(`features/settings/settings-frame.tsx`), listed once in `sections.ts`: Profile, Security and
-Preferences. Things are edited where they stand, with icons rather than labelled buttons. The
+Settings (`/dashboard/settings`, opened from the account menu) are one page: the person, then
+the preferences. Things are edited where they stand, with icons rather than labelled buttons. The
 picture is one control with a pen on its edge (`portrait-editor.tsx`): it opens the file picker, or
-a menu when there is a picture, takes a dropped image, and offers Undo after a removal. The name is
-Arc's `inline-edit`; only Enter or the check renames, since people sign in with it, and a refused
-name is kept behind Try again. `SettingsEditRow` in `components/settings-list` unfolds a form from
-a pen, focuses its first field, and on save, cancel or Escape returns focus to the pen. Every icon
-has an accessible name and the round ones a tooltip. Forms report in place and send a person
-whose session ended to sign in and back.
-`picture.ts` crops a picture to its centered
-square and re-encodes it within the API's limit before uploading. Preferences come from
-`features/alerts` (`notification-preferences.tsx`) and read and write the same `controls` as the
-control center. The Security section, its page and the `account/password` routes can be removed
-alone ([ADR 0012](../decisions/0012-account-settings.md)).
+a menu when there is a picture, and takes a dropped image. A change shows at once and rolls back if
+it fails. `picture.ts` crops it to its centered square and re-encodes it within the API's limit.
+The name is Arc's `inline-edit`; only Enter or the check renames, and a refused name is kept
+behind Try again.
+
+A save is told where it happened: the pen, or the name's, turns into a check, with the same words
+for assistive technology. A toast in the dashboard's one stack (`useToastStack`, rendered by
+`AlertsProvider`) shows only with something to do: Undo after removing the picture, Retry after a
+failure. Give each a new id, as one reused while it closes closes with it. What is wrong with a field's value stays on the field. A session that ended
+goes to sign in and back. Preferences come from `features/alerts` (`notification-preferences.tsx`)
+and read and write the same `controls` as the control center
+([ADR 0013](../decisions/0013-account-settings.md)).
 
 The content scroll container establishes a positioning context so absolute accessibility
 labels stay inside it. Otherwise those invisible labels can expand the document below the
@@ -173,7 +171,8 @@ has an account signs in to that account with the same code (`register` in
 
 The authentication page opens both modes on Arc's free `login-centered` method chooser:
 passkey first, email fallback and Google/Apple/GitHub. Password sign-in is a separate state
-of that same card. WebAuthn/OAuth are not implemented; passkey sign-in and provider buttons
+of that same card, hidden while the contract's `PASSWORDS_ENABLED` is false
+([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). WebAuthn/OAuth are not implemented; passkey sign-in and provider buttons
 show an inline unavailable message and never invoke the block's simulated success. The owner chose the
 interface first, with these integrations deferred. The header mode switch underlines on
 hover; footer status is only announced to assistive technology.
@@ -186,7 +185,8 @@ credential calls, and never invokes authentication callbacks or the dashboard re
 Completion says no account or passkey was created. Switching modes discards the preview.
 See the [preview plan](../plans/completed/passkey-signup-preview.md).
 
-Email registration still uses `signup-form` and `password-field` with the existing backend.
+Email registration still uses `signup-form` with the existing backend; its `password-field` shows
+only while passwords are on.
 Registration details remain in the shared auth flow so editing an email
 or correcting a field refused during verification preserves the form. Password strength is
 advisory, and both password fields have a reveal control. The original monochrome mountain
@@ -609,9 +609,8 @@ ffmpeg -i source.mp4 -an -filter_complex "[0:v]split[a][b];[b]reverse,trim=start
 Run TypeScript and build checks. The browser smoke suite runs every test on desktop; tests
 tagged `PHONE` (`tests/e2e/fixtures.ts`) also run on a reduced-motion touch phone: touch,
 phone navigation and layout, reduced motion and each feature's main journey. Tests that set
-their own widths or check logic and routes run once. The suite covers landing playback and waitlist states, sign up with a username and password and its
-cookie flags, sign in with a password (username or address) and with an emailed code, wrong
-codes and passwords, a taken username, a code for an address without an account, rate limits,
+their own widths or check logic and routes run once. The suite covers landing playback and waitlist states, sign up with a username and its
+cookie flags, sign in with an emailed code, wrong codes, refused passwords, a taken username, a code for an address without an account, rate limits,
 delivery failure, cross-site refusal, sign out, the status page, and
 the terminal (chart, live updates, interval and market changes, the chart's views, indicators,
 drawing, panning back and returning to the latest price, and its settings and drawings across a reload, cited assistant replies, the

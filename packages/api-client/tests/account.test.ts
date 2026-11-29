@@ -3,15 +3,11 @@ import test from "node:test";
 import {
   type ApiTransport,
   ApiUnavailableError,
-  changePassword,
   changeUsername,
   deleteAvatar,
   getAvatar,
-  getPasswordStatus,
   isAvatarUpload,
-  isPasswordChangeRequest,
   isUsernameChange,
-  requestPasswordCode,
   uploadAvatar,
 } from "../src/index";
 
@@ -90,63 +86,16 @@ test("pictures arrive as bytes of a known image type, or not at all", async () =
   assert.equal(!gone.ok && gone.error.code, "unknown_avatar");
 });
 
-test("usernames and passwords change for the session's own account", async () => {
+test("usernames change for the session's own account", async () => {
   const account = { email: "leo@example.com", username: "leo_new" };
   const seen: Request[] = [];
   const renamed = await changeUsername(respond(200, account, seen), TOKEN, { username: "leo_new" });
   assert.deepEqual(renamed, { ok: true, status: 200, data: account });
   assert.equal(seen[0]?.url, "https://api.internal/v1/account/username");
   assert.equal(seen[0]?.headers.get("authorization"), `Bearer ${TOKEN}`);
-
-  const status = await getPasswordStatus(respond(200, { set: false }, seen), TOKEN);
-  assert.equal(status.ok && status.data.set, false);
-
-  const accepted = { expires_in_seconds: 600, resend_after_seconds: 30 };
-  const sent = await requestPasswordCode(respond(202, accepted, seen), TOKEN, "203.0.113.4");
-  assert.ok(sent.ok);
-  assert.equal(seen[2]?.headers.get("x-dexera-client"), "203.0.113.4");
-  assert.equal(await seen[2]?.text(), "");
-
-  const change = {
-    proof: { method: "email_code", code: "123456" } as const,
-    new_password: "a better password",
-  };
-  const created = {
-    token: "n".repeat(43),
-    expires_at_ms: 1_800_000_000_000,
-    account,
-    account_created: false,
-  };
-  const changed = await changePassword(respond(200, created, seen), TOKEN, {
-    ...change,
-    client: "203.0.113.4",
-  });
-  assert.ok(changed.ok);
-  assert.equal(seen[3]?.headers.get("x-dexera-client"), "203.0.113.4");
-  assert.deepEqual(await seen[3]?.json(), change);
-  // A wrong proof is a refusal, never a reason to sign the person out.
-  const error = { code: "wrong_current_password", message: "That isn't your current password." };
-  const refused = await changePassword(respond(403, { error }), TOKEN, change);
-  assert.equal(!refused.ok && refused.status, 403);
-  await assert.rejects(
-    changePassword(respond(200, { ...created, token: "short" }), TOKEN, change),
-    ApiUnavailableError,
-  );
 });
 
-test("account change guards take one proof and nothing else", () => {
-  const current = { method: "current_password", password: "old" };
-  const request = { proof: current, new_password: "a better password" };
-  assert.equal(isPasswordChangeRequest(request), true);
-  for (const value of [
-    { new_password: "a better password" },
-    { ...request, new_password: "short" },
-    { ...request, email: "other@example.com" },
-    { ...request, proof: { method: "email_code", code: "12345" } },
-    { ...request, proof: { method: "email_code" } },
-  ]) {
-    assert.equal(isPasswordChangeRequest(value), false, JSON.stringify(value));
-  }
+test("a username change takes a name and nothing else", () => {
   assert.equal(isUsernameChange({ username: "leo_new" }), true);
   assert.equal(isUsernameChange({ username: "leo_new", account: "other" }), false);
 });

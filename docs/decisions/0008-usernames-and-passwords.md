@@ -2,7 +2,8 @@
 
 Owner: Dexera maintainers | Reviewed: 2026-10-10
 
-Status: accepted on 2026-10-10 by the owner's request. Amends
+Status: accepted on 2026-10-10 by the owner's request. Its passwords are off since 2026-11-29
+([ADR 0012](0012-passwords-off-on-free-plan.md)); usernames stay. Amends
 [ADR 0005](0005-email-code-auth.md): email codes stay, but they no longer create accounts.
 
 ## Context
@@ -46,8 +47,8 @@ moves to a settings page later.
 Someone can lock another person's password sign in for 15 minutes by guessing their username;
 email code sign in still works then, and the refusal says so. Usernames are public, so checking
 whether one is taken reveals nothing new; addresses stay private until a code proves them.
-Someone who forgets a password signs in with a code and sets a new one in settings
-([ADR 0012](0012-account-settings.md)). A Workers free plan's CPU limit would not fit
+There is no password reset yet: someone who forgets a password signs in with a code, and
+changing the password waits for the settings page. A Workers free plan's CPU limit would not fit
 an Argon2id hash per sign in.
 
 ## References

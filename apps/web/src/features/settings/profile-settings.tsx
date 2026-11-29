@@ -1,21 +1,25 @@
 "use client";
 
 import { type Account, API_LIMITS, isAccount } from "@dexera/api-client";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { InlineEdit } from "@/components/arc/inline-edit/inline-edit";
+import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { usernameProblem } from "@/lib/credentials";
 import { WEB_API } from "@/lib/web-api";
 import { webJson } from "@/lib/web-client";
 import { settingsFailure } from "./failure";
-import { type PictureNotice, PortraitEditor } from "./portrait-editor";
+import { PortraitEditor } from "./portrait-editor";
 import styles from "./settings.module.css";
+
+const RULE = `${API_LIMITS.username_min_chars} to ${API_LIMITS.username_max_chars} letters, numbers or underscores`;
 
 /** The person as others see them. The picture and the name are edited where they stand. */
 export function ProfileSettings({ account }: { account: Account }) {
   const router = useRouter();
+  const reduced = useReducedMotion();
   const [renaming, setRenaming] = useState(false);
-  const [notice, setNotice] = useState<PictureNotice>(null);
 
   const rename = async (username: string) => {
     await webJson(WEB_API.accountUsername, isAccount, { method: "PUT", json: { username } });
@@ -24,7 +28,7 @@ export function ProfileSettings({ account }: { account: Account }) {
 
   return (
     <section className={styles.identity} aria-label="Profile">
-      <PortraitEditor account={account} onNotice={setNotice} />
+      <PortraitEditor account={account} />
       <div className={styles.about}>
         <InlineEdit
           as="h2"
@@ -34,32 +38,31 @@ export function ProfileSettings({ account }: { account: Account }) {
           validate={(name) => usernameProblem(name) ?? null}
           onSave={rename}
           failureReason={settingsFailure}
-          // It is what people sign in with, so only Enter or the check renames.
+          brief
+          // It names the person everywhere, so only Enter or the check renames.
           leaving="keep"
           autoCapitalize="none"
           onEditingChange={setRenaming}
         />
-        <p className={styles.prose}>
-          {renaming ? (
-            `${API_LIMITS.username_min_chars} to ${API_LIMITS.username_max_chars} letters, numbers or underscores. Your old name becomes free for others.`
-          ) : (
-            <span data-sensitive>{account.email}</span>
-          )}
-        </p>
-        {/* Always present, so assistive technology announces what is put in it. */}
-        <div className={styles.notice} data-tone={notice?.tone} role="status">
-          {notice?.text}
-          {notice?.undo && (
-            <button type="button" className={styles.textAction} onClick={notice.undo}>
-              Undo
-            </button>
-          )}
+        {/* The address makes way for the rule while the name is being typed. */}
+        <div className={styles.caption}>
+          <AnimatePresence initial={false} mode="popLayout">
+            <motion.p
+              key={renaming ? "rule" : "email"}
+              className={renaming ? styles.rule : undefined}
+              initial={{ opacity: 0, y: reduced ? 0 : 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: reduced ? 0 : -4 }}
+              transition={{
+                duration: motionTokens.duration.fast,
+                ease: [...motionTokens.ease.enter],
+              }}
+              {...(renaming ? {} : { "data-sensitive": "" })}
+            >
+              {renaming ? RULE : account.email}
+            </motion.p>
+          </AnimatePresence>
         </div>
-        {!renaming && !notice && (
-          <p className={styles.prose}>
-            Chat shows your name and picture. Your email stays private.
-          </p>
-        )}
       </div>
     </section>
   );

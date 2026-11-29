@@ -146,7 +146,7 @@ export function AlertsProvider({
   return (
     <ToastStackProvider duration={6000}>
       <AlertsRuntime initialControls={initialControls}>{children}</AlertsRuntime>
-      <ToastStack label="Alerts" />
+      <ToastStack label="Notifications" />
     </ToastStackProvider>
   );
 }

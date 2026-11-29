@@ -12,6 +12,12 @@ use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
 
 use crate::schema::{self, named_schema};
 
+/// Whether accounts may use passwords. Off while Dexera runs on the Workers free plan: one hash
+/// costs more than its 10 ms of CPU per request (ADR 0012). While off, nothing is hashed, stored
+/// hashes are kept, and the web application shows no password field (`PASSWORDS_ENABLED` in the
+/// contract).
+pub const PASSWORDS_ENABLED: bool = false;
+
 /// A password as typed: kept exactly, never trimmed. `Debug` is redacted.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AccountPassword(String);

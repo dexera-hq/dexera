@@ -4,6 +4,7 @@ import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import {
   IconAction,
   SettingsBlock,
+  SettingsFold,
   SettingsGroup,
   SettingsRow,
   SettingsSwitch,
@@ -23,25 +24,23 @@ export function NotificationPreferences() {
   const session = focused ? controls.focus : null;
   return (
     <>
-      <SettingsGroup
-        title="Notifications"
-        description="Saved in this browser. The control center in your account menu changes the same settings."
-      >
-        {session && (
-          <SettingsRow
-            label={`Focus: ${FOCUS_PRESETS[session.preset].label}`}
-            hint={`Notifications are hidden until ${formatTime(session.until)}.`}
-          >
-            <IconAction
-              icon={Cancel01Icon}
-              label="End session"
-              onClick={() => setControls((current) => ({ ...current, focus: null }))}
-            />
-          </SettingsRow>
-        )}
+      <SettingsGroup title="Notifications">
+        <SettingsFold open={session !== null}>
+          {session && (
+            <SettingsRow
+              label={`Focus: ${FOCUS_PRESETS[session.preset].label}`}
+              hint={`Hidden until ${formatTime(session.until)}`}
+            >
+              <IconAction
+                icon={Cancel01Icon}
+                label="End session"
+                onClick={() => setControls((current) => ({ ...current, focus: null }))}
+              />
+            </SettingsRow>
+          )}
+        </SettingsFold>
         <SettingsSwitch
           label="Pop-ups and sound"
-          hint="Turn off to pause both. Notifications still collect in your account menu."
           checked={controls.notifications}
           onChange={(notifications) => setControls((current) => ({ ...current, notifications }))}
         />
@@ -49,23 +48,21 @@ export function NotificationPreferences() {
           <SettingsSwitch
             key={kind}
             label={KIND_COPY[kind].label}
-            hint={`${KIND_COPY[kind].detail}.`}
+            hint={KIND_COPY[kind].detail}
             checked={controls.kinds[kind]}
             onChange={(on) =>
               setControls((current) => ({ ...current, kinds: { ...current.kinds, [kind]: on } }))
             }
           />
         ))}
-      </SettingsGroup>
-      <SettingsGroup title="Sound">
         <SettingsBlock>
           <VolumeMeter controls={controls} setControls={setControls} />
         </SettingsBlock>
       </SettingsGroup>
-      <SettingsGroup title="Screen sharing">
+      <SettingsGroup title="Privacy">
         <SettingsSwitch
           label="Streaming mode"
-          hint="Blurs your email, alert messages and quoted chat while you share your screen."
+          hint="Blurs private details while you share your screen"
           checked={controls.streaming}
           onChange={(streaming) => setControls((current) => ({ ...current, streaming }))}
         />

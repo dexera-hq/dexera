@@ -28,9 +28,9 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /healthz`                                                              | Liveness only                                                              |
 | `GET /readyz`                                                               | Configuration is valid and D1 answers a query (503 if not)                 |
 | `POST /v1/auth/email-codes`                                                 | Emails a six digit code (202), rate limited; checks a new `username`       |
-| `POST /v1/auth/accounts`                                                    | Signs up: code, username and password; returns a session (201)             |
+| `POST /v1/auth/accounts`                                                    | Signs up: code and username (passwords are off); returns a session (201)   |
 | `POST /v1/auth/session`                                                     | Signs in to an existing account with a code (201)                          |
-| `POST /v1/auth/password-session`                                            | Signs in with a username or address and password (201), limited            |
+| `POST /v1/auth/password-session`                                            | Off: answers 403 `passwords_off` (ADR 0012)                                |
 | `GET /v1/auth/session`                                                      | Returns the account for a bearer token                                     |
 | `DELETE /v1/auth/session`                                                   | Revokes a session (204)                                                    |
 | `GET /v1/market/instruments`                                                | The instrument catalog and its data source; requires a session             |
@@ -39,10 +39,8 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/portfolio`                                                         | Calculated snapshot for the session owner, with period and history filters |
 | `GET /v1/portfolio/stream`                                                  | SSE: immediate snapshot, then every five seconds; session, 10-minute bound |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning and tool calls, citations, text deltas, done; session       |
+| `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0013)                     |
 | `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture       |
-| `PUT /v1/account/username`                                                  | Changes the session's own username, limited                                |
-| `GET, PUT /v1/account/password`                                             | Whether one is set; sets or changes it, replacing every session            |
-| `POST /v1/account/password/email-code`                                      | Emails the session's own address a code that proves the change (202)       |
 | `GET /v1/avatars/{avatar}`                                                  | A picture's image from R2, cached for good; `nosniff`, sandboxed           |
 | `GET /v1/chat/rooms`                                                        | Public rooms and the person's private rooms                                |
 | `POST /v1/chat/rooms`                                                       | Creates a room (201); a password makes it private                          |
@@ -69,8 +67,7 @@ Errors share one shape: `{ "error": { "code", "message", "retry_after_seconds"? 
 are safe to show to people. The responses the web application answers with itself (invalid
 request, signed out, each domain's outage) are exported with the contract
 (`ApiError::shared`), so both use the same status and wording. Auth rules are in
-[ADR 0005](../decisions/0005-email-code-auth.md), [ADR 0008](../decisions/0008-usernames-and-passwords.md)
-and, for account settings, [ADR 0012](../decisions/0012-account-settings.md).
+[ADR 0005](../decisions/0005-email-code-auth.md) and [ADR 0008](../decisions/0008-usernames-and-passwords.md).
 The API trusts `x-dexera-client` (the visitor IP) because only the web Worker can reach it.
 
 ## Configuration
@@ -335,8 +332,11 @@ memory adapters share one `MemoryNotificationStore`, so tests see the same behav
 
 ## Accounts and pictures
 
-Sign up checks the username, then the emailed code, then stores the account with an Argon2id
-hash of the password; a code signs in only to an existing account, and password sign in counts
+Sign up checks the username, then the emailed code, then stores the account; a code signs in only
+to an existing account. Passwords are off (`auth::password::PASSWORDS_ENABLED`,
+[ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)): nothing is hashed, sign up refuses a
+password and password sign in refuses everything, both with 403 `passwords_off`. While they are on,
+sign up also stores an Argon2id hash of the password, and password sign in counts
 each attempt per username or address and per client before checking it (10 and 30 per 15
 minutes, `password_attempts`; the daily cron removes old rows). See
 [ADR 0008](../decisions/0008-usernames-and-passwords.md).
@@ -345,7 +345,7 @@ minutes, `password_attempts`; the daily cron removes old rows). See
 tests) and keeps which picture an account shows in `accounts.avatar_id`. An upload writes the new
 object, points the account at it, then deletes the replaced one; a picture no account shows is
 never served. Bytes are sniffed on upload and again when served
-([ADR 0009](../decisions/0009-r2-profile-pictures.md)). The routes are ready for a settings page;
+([ADR 0009](../decisions/0009-r2-profile-pictures.md)). The settings page uses them;
 the web app does not offer uploads yet.
 
 ## Schema changes

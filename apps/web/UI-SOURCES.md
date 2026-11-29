@@ -97,12 +97,11 @@ notes or people footers.
 `pnpm exec shadcn add @uiarc/signup-form @uiarc/login-centered`. Existing adapted
 files were preserved. The CLI-added `lucide-react` dependency was removed.
 
-The settings page composes the installed `avatar`, `alert`, `button`, `dropdown-menu`,
-`inline-edit`, `input`, `password-field`, `skeleton`, `switch` and `tooltip`. The pen on the
+The settings page composes the installed `avatar`, `button`, `dropdown-menu`, `inline-edit`,
+`skeleton`, `switch`, `toast-stack` and `tooltip`. The pen on the
 picture, the round icon actions and the rows (`components/settings-list`) are Dexera's own, the rows
 after the layout in Arc's free settings example; the Pro `settings-page` and `security-settings`
-blocks were not used or rebuilt. `password-strength` was considered and not installed: its
-composition rules are not Dexera's policy, which is length only.
+blocks were not used or rebuilt.
 
 Install more items with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`, then format.
 Components use CSS modules and the semantic tokens from `foundation.css`, which the root layout
@@ -193,6 +192,8 @@ entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-inp
 - `password-field`: free Hugeicons replace the drawn eye; `error` associates inline errors
   with the input. The reveal button is a 44px target, respects disabled state, and uses the
   shared focus rules. The password reveal animation changes opacity only.
+- `signup-form`: `askPassword` hides the password field and meter; `login-centered` passes it from
+  `passwordSignUp`, off while the contract's `PASSWORDS_ENABLED` is false.
 - `blocks/login-centered`: the `background` slot accepts a page-owned photograph, with a
   translucent surface when backdrop filtering is supported and a solid fallback. It uses
   `signup-form` for registration and `password-field` for password sign-in. The active view
@@ -419,7 +420,7 @@ Motion was additionally checked on the local implementation through frame sample
   `--inline-edit-leading` set the body variant's color and line height. `failureReason` turns
   what `onSave` rejected with into the failure message, in place of quoting the draft.
   `leaving="keep"` leaves the field open when focus moves away, where the default saves;
-  `autoCapitalize` passes through. `--inline-edit-pencil` (opacity) keeps the pencil in sight and
+  `brief` shows a failure's reason alone; `autoCapitalize` passes through. `--inline-edit-pencil` (opacity) keeps the pencil in sight and
   `--inline-edit-action` sizes the actions, as for touch. Side icons opt out of the base
   `max-width`, which shrank them to nothing. Its
   actions share one

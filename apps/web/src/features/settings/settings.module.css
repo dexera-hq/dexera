@@ -9,17 +9,14 @@
 
 .page {
   display: grid;
-  grid-template-columns: 168px minmax(0, 640px);
-  gap: var(--space-8) var(--space-10);
-  align-items: start;
+  gap: var(--space-10);
   width: 100%;
-  max-width: 912px;
+  max-width: 704px;
   margin-inline: auto;
   padding: var(--space-10) var(--space-8) var(--space-16);
 }
 
 .title {
-  grid-column: 1 / -1;
   margin: 0;
   color: var(--foreground);
   font-family: var(--font-display);
@@ -29,126 +26,31 @@
   line-height: var(--leading-display);
 }
 
-.nav {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* The page settles in from the top, once. */
+.page > * {
+  animation: settle var(--duration-considered) var(--ease-enter) both;
 }
 
-/* The links' icons line up with the title. */
-.link {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-control);
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: color var(--duration-fast) var(--ease-standard);
+.page > :nth-child(2) {
+  animation-delay: 40ms;
 }
 
-.link > :not(.highlight) {
-  position: relative;
+.page > :nth-child(3) {
+  animation-delay: 80ms;
 }
 
-.link[aria-current="page"] {
-  color: var(--foreground);
+.page > :nth-child(n + 4) {
+  animation-delay: 120ms;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .link:hover {
-    color: var(--foreground);
+@keyframes settle {
+  from {
+    opacity: 0;
+    translate: 0 8px;
   }
 }
 
-.highlight {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--surface-muted);
-}
-
-.content {
-  display: grid;
-  gap: var(--space-10);
-  min-width: 0;
-}
-
-.fields {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.prose {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-}
-
-.error {
-  margin: 0;
-  color: var(--danger);
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-}
-
-.address {
-  font-weight: 500;
-  color: var(--foreground);
-}
-
-.textAction {
-  min-height: 36px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-small);
-  background: none;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--text-sm);
-  text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 4px;
-  cursor: pointer;
-  transition: color var(--duration-fast) var(--ease-standard);
-}
-
-.textAction:disabled {
-  color: var(--text-muted);
-  text-decoration: none;
-  cursor: default;
-}
-
-.textAction[aria-busy] {
-  color: var(--text-muted);
-  cursor: progress;
-}
-
-.commit {
-  display: inline-flex;
-  margin-inline-start: auto;
-}
-
-.dots {
-  letter-spacing: 0.15em;
-}
-
-/* Profile: the person as others see them, each part edited where it stands. */
+/* The person as others see them, each part edited where it stands. */
 .identity {
   display: flex;
   align-items: flex-start;
@@ -162,8 +64,25 @@
   gap: var(--space-1);
   min-width: 0;
   /* From the top, so the name holds still while what is under it changes. */
-  padding-top: var(--space-4);
+  padding-top: var(--space-5);
   --inline-edit-pencil: 1;
+}
+
+.caption {
+  position: relative;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.caption p {
+  margin: 0;
+}
+
+/* The error says the rule itself. */
+.about:has([data-invalid]) .rule {
+  visibility: hidden;
 }
 
 .portrait {
@@ -179,16 +98,30 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.portrait .face {
-  display: inline-grid;
-  width: 112px;
-  height: 112px;
-  vertical-align: top;
-  transition: opacity var(--duration-fast) var(--ease-standard);
+.faces {
+  display: grid;
+  border-radius: 50%;
+  transition:
+    scale var(--duration-standard) var(--ease-enter),
+    opacity var(--duration-fast) var(--ease-standard);
 }
 
-.portrait[data-dropping] .face,
-.portrait[aria-busy="true"] .face {
+.faceLayer {
+  display: grid;
+  grid-area: 1 / 1;
+}
+
+.portrait .face {
+  width: 112px;
+  height: 112px;
+}
+
+.portrait:active .faces {
+  scale: 0.98;
+}
+
+.portrait[data-dropping] .faces {
+  scale: 1.04;
   opacity: 0.6;
 }
 
@@ -211,6 +144,12 @@
     background var(--duration-fast) var(--ease-standard);
 }
 
+.penIcon {
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+}
+
 .portrait:is([data-state="open"], [data-dropping]) .pen {
   background: var(--foreground);
   color: var(--background);
@@ -221,16 +160,22 @@
     background: var(--foreground);
     color: var(--background);
   }
+}
 
-  .textAction:hover:not(:disabled) {
-    color: var(--foreground);
-  }
+.portrait .pen[data-done] {
+  background: var(--surface-muted);
+  color: var(--success);
 }
 
 /* The picture's edge turns while it is being saved. */
 .progress {
   position: absolute;
   inset: -4px;
+}
+
+.progress > span {
+  position: absolute;
+  inset: 0;
   border: 2px solid var(--foreground);
   border-right-color: transparent;
   border-radius: 50%;
@@ -243,40 +188,8 @@
   }
 }
 
-.notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-3);
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-}
-
-.notice:empty {
-  display: none;
-}
-
-.notice[data-tone="success"] {
-  color: var(--success);
-}
-
-.notice[data-tone="danger"] {
-  color: var(--danger);
-}
-
-@media (pointer: coarse) {
-  .about {
-    --inline-edit-action: 44px;
-  }
-
-  .textAction {
-    min-height: 44px;
-  }
-}
-
-.fileInput,
-.managerField {
+.status,
+.fileInput {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -287,36 +200,21 @@
   border: 0;
 }
 
-@container (max-width: 760px) {
+@media (pointer: coarse) {
+  .about {
+    --inline-edit-action: 44px;
+  }
+}
+
+@container (max-width: 560px) {
   .page {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
-    max-width: 704px;
-    padding: var(--space-6) var(--space-4) var(--space-12);
-  }
-
-  .nav {
-    display: flex;
-    gap: 0;
-    /* The first label, not its highlight, lines up with the title. */
-    margin-inline: calc(var(--space-3) * -1);
-  }
-
-  .link {
-    padding: 0 var(--space-3);
-  }
-
-  .link > svg {
-    display: none;
-  }
-
-  .content {
     gap: var(--space-8);
+    padding: var(--space-6) var(--space-4) var(--space-12);
   }
 
   .identity {
     flex-direction: column;
-    gap: var(--space-5);
+    gap: var(--space-4);
   }
 
   .about {
@@ -326,14 +224,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .link,
-  .pen,
-  .portrait .face,
-  .textAction {
+  .page > *,
+  .progress > span {
+    animation: none;
+  }
+
+  .faces,
+  .pen {
     transition: none;
   }
 
-  .progress {
-    animation: none;
+  .portrait:is(:active, [data-dropping]) .faces {
+    scale: none;
   }
 }

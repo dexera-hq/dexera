@@ -64,10 +64,7 @@ export declare const validateNotificationKinds: ValidateFunction<components["sch
 export declare const validateNotificationKindsUpdate: ValidateFunction<components["schemas"]["NotificationKindsUpdate"]>;
 export declare const validateNotificationList: ValidateFunction<components["schemas"]["NotificationList"]>;
 export declare const validateNotificationUpdate: ValidateFunction<components["schemas"]["NotificationUpdate"]>;
-export declare const validatePasswordChangeRequest: ValidateFunction<components["schemas"]["PasswordChangeRequest"]>;
-export declare const validatePasswordProof: ValidateFunction<components["schemas"]["PasswordProof"]>;
 export declare const validatePasswordSessionRequest: ValidateFunction<components["schemas"]["PasswordSessionRequest"]>;
-export declare const validatePasswordStatus: ValidateFunction<components["schemas"]["PasswordStatus"]>;
 export declare const validatePortfolioAmount: ValidateFunction<components["schemas"]["PortfolioAmount"]>;
 export declare const validatePortfolioAssetExposure: ValidateFunction<components["schemas"]["PortfolioAssetExposure"]>;
 export declare const validatePortfolioAssetSeries: ValidateFunction<components["schemas"]["PortfolioAssetSeries"]>;

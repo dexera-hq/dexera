@@ -326,7 +326,8 @@ pub struct NewAccount {
     pub id: AccountId,
     pub email: EmailAddress,
     pub username: Username,
-    pub password: PasswordHash,
+    /// Absent while passwords are off.
+    pub password: Option<PasswordHash>,
     pub created_at: Timestamp,
 }
 
@@ -334,7 +335,8 @@ pub struct NewAccount {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Registered {
     Created(AccountRecord),
-    /// An account made before usernames existed now has the username and password.
+    /// An account made before usernames existed now has the username, and the password if one
+    /// was given.
     Completed(AccountRecord),
     /// The address already belongs to an account with a username.
     EmailTaken,
@@ -365,20 +367,6 @@ pub struct NewSession {
 pub struct SessionRecord {
     pub account: AccountRecord,
     pub expires_at: Timestamp,
-}
-
-/// A proven password change and the session that replaces every earlier one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PasswordChange {
-    /// The session asking, which must still be live.
-    pub session: TokenDigest,
-    /// The hash the proof was checked against; none when the account had no password.
-    pub expected: Option<PasswordHash>,
-    pub hash: PasswordHash,
-    /// The emailed code that proved it, if one did: spent with the change.
-    pub code: Option<CodeId>,
-    /// Its `created_at` is the time of the change.
-    pub replacement: NewSession,
 }
 
 /// Storage failures are opaque to callers; adapters log their own safe context.
@@ -460,12 +448,6 @@ pub trait AuthStore: Send + Sync {
     /// Whether an account currently shows this picture.
     async fn avatar_in_use(&self, avatar: AvatarId) -> StoreResult<bool>;
     async fn insert_session(&self, session: &NewSession) -> StoreResult<()>;
-    /// Starts a session only while `hash` is the account's password hash. False when it is not.
-    async fn insert_password_session(
-        &self,
-        session: &NewSession,
-        hash: &PasswordHash,
-    ) -> StoreResult<bool>;
     /// Renames the account in one step, while `session` is its live session and no other
     /// account has the name. False otherwise.
     async fn change_username(
@@ -475,10 +457,6 @@ pub trait AuthStore: Send + Sync {
         username: &Username,
         now: Timestamp,
     ) -> StoreResult<bool>;
-    /// Stores the new hash, spends the code, ends every session of the account and starts the
-    /// replacement, in one step: nothing changes unless the session is live, the hash is the
-    /// expected one and the code is unspent.
-    async fn change_password(&self, change: &PasswordChange) -> StoreResult<bool>;
     async fn session(
         &self,
         token: &TokenDigest,
@@ -803,7 +781,9 @@ impl AuthStore for MemoryStore {
         if let Some(index) = existing {
             let stored = &mut state.accounts[index];
             stored.record.username = Some(account.username.clone());
-            stored.password = Some(account.password.clone());
+            if account.password.is_some() {
+                stored.password = account.password.clone();
+            }
             return Ok(Registered::Completed(stored.record.clone()));
         }
         let record = AccountRecord {
@@ -814,7 +794,7 @@ impl AuthStore for MemoryStore {
         };
         state.accounts.push(MemoryAccount {
             record: record.clone(),
-            password: Some(account.password.clone()),
+            password: account.password.clone(),
         });
         Ok(Registered::Created(record))
     }
@@ -893,21 +873,6 @@ impl AuthStore for MemoryStore {
         Ok(())
     }
 
-    async fn insert_password_session(
-        &self,
-        session: &NewSession,
-        hash: &PasswordHash,
-    ) -> StoreResult<bool> {
-        let mut state = self.available()?;
-        let current = state
-            .account_where(|account| account.id == session.account)
-            .is_some_and(|account| account.password.as_ref() == Some(hash));
-        if current {
-            state.sessions.push(session.clone());
-        }
-        Ok(current)
-    }
-
     async fn change_username(
         &self,
         account: AccountId,
@@ -934,42 +899,6 @@ impl AuthStore for MemoryStore {
             .find(|stored| stored.record.id == account)
             .ok_or(StoreError)?;
         stored.record.username = Some(username.clone());
-        Ok(true)
-    }
-
-    async fn change_password(&self, change: &PasswordChange) -> StoreResult<bool> {
-        let mut state = self.available()?;
-        let replacement = &change.replacement;
-        let account = replacement.account;
-        if !state.is_live(account, &change.session, replacement.created_at) {
-            return Ok(false);
-        }
-        let code = match change.code {
-            Some(id) => {
-                let found = state
-                    .codes
-                    .iter()
-                    .position(|entry| entry.code.id == id && !entry.consumed);
-                if found.is_none() {
-                    return Ok(false);
-                }
-                found
-            }
-            None => None,
-        };
-        let Some(stored) = state
-            .accounts
-            .iter_mut()
-            .find(|stored| stored.record.id == account && stored.password == change.expected)
-        else {
-            return Ok(false);
-        };
-        stored.password = Some(change.hash.clone());
-        if let Some(code) = code {
-            state.codes[code].consumed = true;
-        }
-        state.sessions.retain(|session| session.account != account);
-        state.sessions.push(replacement.clone());
         Ok(true)
     }
 
