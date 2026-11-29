@@ -1,10 +1,9 @@
-// Decides how much of CI a run needs, so the private repository stays inside GitHub Free's
-// Actions minutes. Run by the `scope` and `check` jobs in .github/workflows/ci.yml; see
+// Decides how much of CI a run needs, so each tree is proven once and runs answer sooner.
+// Run by the `scope` job in .github/workflows/ci.yml; see
 // docs/engineering/workflow.md. Prints `scope=<full|docs|reused>` and `tree=<hash>` for
 // $GITHUB_OUTPUT. Any doubt resolves to `full`. A pull request compares its merge commit with
 // the base it merges into (the checkout needs `fetch-depth: 2`) and needs no token. A push
-// compares with `before`, and calls the API in the `scope` job alone: `check` is given that
-// job's answer as DECIDED_SCOPE.
+// compares with `before` and calls the API.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 /** The jobs whose success markers prove a tree passed each scope. Keep in step with ci.yml. */
 export const VERIFYING_JOBS = {
-  full: ["check", "smoke-1"],
+  full: ["check", "rust", "bundles", "smoke-1", "smoke-2", "smoke-3", "smoke-4"],
   docs: ["docs"],
 };
 
@@ -121,10 +120,8 @@ export async function pushScope(files, { passed, marked }) {
   return scope;
 }
 
-export async function decide({ event, before, decided }) {
+export async function decide({ event, before }) {
   const tree = git("rev-parse", "HEAD^{tree}");
-  // Only `docs` narrows what `check` runs; `full`, and anything unexpected, runs everything.
-  if (decided) return { scope: decided === "docs" ? "docs" : "full", tree };
   if (event !== "pull_request" && event !== "push") return { scope: "full", tree };
   const files = changedFiles(event === "pull_request" ? parent() : before);
   if (!files) return { scope: "full", tree };
@@ -145,7 +142,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const result = await decide({
     event: process.env.EVENT_NAME,
     before: process.env.BEFORE_SHA,
-    decided: process.env.DECIDED_SCOPE,
   });
   const notes = {
     full: "Running every check.",

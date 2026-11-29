@@ -121,8 +121,9 @@ runs:
     - name: Install Chromium
       if: inputs.browsers == 'true'
       shell: bash
-      # With a restored browser this only installs the system libraries.
-      run: pnpm exec playwright install --with-deps chromium
+      # The runner image ships Chrome, hence the system libraries Chromium needs, and apt takes
+      # some 16 seconds. A missing library fails at the first browser launch.
+      run: pnpm exec playwright install chromium
     - name: Save Chromium
       if: >-
         inputs.browsers == 'true' && inputs.save-cache == 'true' &&

@@ -7,6 +7,7 @@ import {
   API_SETTINGS,
   DATABASE_BINDINGS,
   ROOT as root,
+  workerConfig,
   WRANGLER as wrangler,
 } from "./cloudflare.mjs";
 import { createLogFormatter } from "./log-format.mjs";
@@ -45,7 +46,16 @@ const env = {
   DEXERA_API_ORIGIN: `http://127.0.0.1:${ports.api}`,
 };
 // Wrangler runs the Worker's custom build in its working directory, so start from the crate.
-const apiConfig = resolve(API_DIRECTORY, "wrangler.jsonc");
+// DEXERA_API_PREBUILT=1 serves the Worker that `pnpm build` left in apps/api/build: CI has just
+// built it, and the custom build would optimize the same wasm again in every shard.
+const prebuilt = production && process.env.DEXERA_API_PREBUILT === "1";
+if (prebuilt && !existsSync(resolve(API_DIRECTORY, "build/index.js")))
+  throw new Error("DEXERA_API_PREBUILT is set but apps/api/build is missing. Run pnpm build.");
+const apiConfig = resolve(API_DIRECTORY, prebuilt ? ".wrangler-prebuilt.json" : "wrangler.jsonc");
+if (prebuilt) {
+  const { $schema: _schema, build: _build, ...config } = workerConfig(API_DIRECTORY);
+  writeFileSync(apiConfig, `${JSON.stringify(config, null, 2)}\n`);
+}
 // Development keeps its local D1 between runs; each production smoke run starts empty.
 const d1State = production ? resolve(directory, "d1") : resolve(API_DIRECTORY, ".wrangler/state");
 // The API's local settings (`LOCAL_SETTINGS` in apps/api/src/config.rs): codes are written to

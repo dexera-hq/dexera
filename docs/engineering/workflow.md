@@ -52,46 +52,47 @@ same artifact tree.
 
 ## CI, review and deployment
 
-CI and Deploy share one setup action (`.github/actions/setup`). The repository is private on
-GitHub Free, so CI must fit the organisation's 2,000 Actions minutes a month, counted per job and
-rounded up. `scripts/ci-scope.mjs` decides how much a run needs:
+CI and Deploy share one setup action (`.github/actions/setup`). The repository is public, so
+standard runners cost nothing and CI is arranged for speed. A `scope` job
+(`scripts/ci-scope.mjs`) first decides how much a run needs:
 
-- **full:** `check` runs `pnpm check`, then `pnpm check:bundles`, which builds both Cloudflare
-  bundles with `wrangler deploy --dry-run`; once it passes, `smoke` runs `pnpm build:smoke`
-  (the API Worker, the Next app and the native portfolio fixture program the browser tests
-  compute reference snapshots with) and the browser suite. About 18 billed minutes with warm caches, in sequence.
-- **docs:** every changed file is Markdown or under `docs/`, so `check` runs only Prettier,
-  `pnpm check:docs` and the documentation harness test.
-- **reused:** a push to `main` whose exact tree a pull request already verified reuses that
-  result. Each verifying job uploads a `verified-<tree>-<job>` marker kept for seven days. A
-  squash merge of an up-to-date pull request has the same tree; any other merge runs again. A
-  push that changes `.github/`, a lockfile or a toolchain pin always runs on `main` itself,
-  which also refreshes the caches.
+- **full:** in parallel, `check` runs `pnpm check:web` (no Rust), `rust` runs `pnpm check:rust`,
+  `bundles` builds both Cloudflare bundles with `pnpm check:bundles`, and four `smoke` shards each
+  build what they serve (`pnpm build:smoke`: the API Worker, the Next app and the native portfolio
+  fixture program, at once) and run a quarter of the browser suite. Shards set
+  `DEXERA_API_PREBUILT=1`, so `wrangler dev` serves that Worker instead of building it again.
+- **docs:** every changed file is Markdown or under `docs/`, so only Prettier, `pnpm check:docs`
+  and the documentation harness test run.
+- **reused:** a push to `main` whose exact tree a pull request or the merge queue already verified
+  reuses that result. Each verifying job uploads a `verified-<tree>-<job>` marker kept for seven
+  days, and only markers from this repository's own branches count. A squash merge of an
+  up-to-date pull request has the same tree; any other merge runs again. A push that changes
+  `.github/`, a lockfile or a toolchain pin always runs on `main` itself, which also refreshes
+  the caches.
 
-A pull request decides its scope inside `check`, with no API access. A push first runs a `scope`
-job, the only one with `actions: read`. A push whose predecessor has no successful CI run on
-`main` (failed, cancelled, still running or never started) takes the full scope, as does one
-whose diff or lookups cannot be read: a diff vouches for nothing before it, and Deploy ships the
-whole tree. Draft pull requests start no job until they are marked ready for review, so keep work
-in progress as a draft and merge `main` in once, just before merging.
+A push whose predecessor has no successful CI run on `main` (failed, cancelled, still running or
+never started) takes the full scope, as does one whose diff or lookups cannot be read: a diff
+vouches for nothing before it, and Deploy ships the whole tree. GitHub counts a skipped job as a
+pass, so `verify` fails unless every job the scope calls for succeeded. Drafts run the same checks.
 
-`smoke` is a matrix with one shard. A second repeats setup, build and startup, about three billed
-minutes, to save about six of wall time: set `shard: [1, 2]` and `VERIFYING_JOBS` to change it.
+Pull requests run strangers' code: the workflow uses `pull_request` (never `pull_request_target`),
+read-only tokens that checkout does not keep, no secrets and no self-hosted runner. Logs and
+failure artifacts are public, so neither may hold a real secret.
 
 Only `main` saves caches (Cargo state through `Swatinem/rust-cache`, the pnpm store and
 Chromium), except `worker-build`: it publishes no binaries and takes almost four minutes to
-compile, so its small cache is keyed on its version alone and saved from any branch; pull requests restore `main`'s entries, falling back to the newest older entry after
-a lockfile change, which keeps the repository inside GitHub's 10 GB cache quota. Deploy restores
-the smoke job's Cargo cache, which holds the same release wasm build. Dependabot groups monthly
-updates into one pull request per ecosystem, since each runs the full scope twice; security
-updates ignore that schedule. GitHub bills Dependabot's own update jobs to the same allowance.
+compile, so its small cache is keyed on its version alone and saved from any branch, which only
+that branch can read. Pull requests restore `main`'s entries, falling back to the newest older
+entry after a lockfile change, which keeps the repository inside GitHub's 10 GB cache quota.
+Smoke shard 1 saves the `wasm` Cargo cache that the other shards, `bundles` and Deploy restore.
+Dependabot groups updates into one pull request per ecosystem.
 
 Each job uploads `.artifacts/` on failure. CI records no video,
-which costs the two-core runners the most; traces and screenshots remain. When CI passes for a push to
+which costs the runners the most; traces and screenshots remain. When CI passes for a push to
 `main`, the Deploy workflow releases to Cloudflare; see [deployment](deployment.md). The
 scheduled documentation job checks links, ownership, review age and discoverability; it cannot
 validate the meaning of prose.
 
-Use the PR template to identify behavior, checks and remaining risks. Configure the `check` and
-`smoke` statuses as required checks in GitHub when repository governance is agreed. Merely adding the
+Use the PR template to identify behavior, checks and remaining risks. Require the `verify` status
+in the `main` ruleset; it stands for every other job. Merely adding the
 workflows does not change branch protection or demonstrate a remote passing run.

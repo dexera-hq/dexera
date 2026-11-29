@@ -20,3 +20,4 @@ coverage/
 !.dev.vars.example
 apps/api/build/
 apps/api/.wrangler-deploy.json
+apps/api/.wrangler-prebuilt.json
