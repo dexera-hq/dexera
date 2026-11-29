@@ -178,10 +178,18 @@ The [method chooser refinement](../plans/completed/auth-method-chooser.md) recor
 
 The terminal's Watchlist tab (`features/terminal/watchlist-panel.tsx`) and Favorites star use
 `use-watchlists.ts` to load/save the authenticated account's document through `/api/watchlists`.
-Lists contain up to 50 markets; there are at most 10 lists including Favorites. Create, inline
+Lists contain up to 50 markets; there are at most 10 lists including Favorites. Create,
 rename, confirmed delete, add/remove and selecting a row all use actual API state. Selecting
 a row changes the existing chart. Favorites cannot be renamed/deleted; removed markets remain
 removable even when the provider is unavailable. No private lists are kept in localStorage.
+
+The compact toolbar contains one labelled list selector, an add-market icon and a management
+menu, all with matching 44px controls. The selector's visible value names the list without a
+second heading. The menu contains Add current market and New list, plus Rename list and
+Delete list for custom lists. Name dialogs validate inline and return focus to the menu
+button. Empty lists use the same table shell; counts and source sit below the table without
+instructional or refresh-interval copy. Save failures, list limits and price failures remain
+explicit. See the [UI review](../plans/completed/watchlist-ui-review.md).
 
 Saves are serialized in the browser and conditional on a server revision. A conflict or an
 uncertain failed save keeps the last snapshot and requires Reload before another edit. A

@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-11-29
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -9,13 +9,19 @@ registry item and its dependencies before installing it, and record it here.
 
 ## Arc (primary)
 
-Watchlists (2026-11-28) reuse the installed free Arc `select`, `inline-edit`, `input`, `button`,
-`dialog`, `alert`, `empty-state`, `skeleton`, `scroll-area`, `sortable-data-table` and the existing
-market search. No new registry packages or dependencies were installed. The sortable table
-adds one optional layout prop, `minWidth`, to fit compact terminal panels; its default remains
-560px. Source: [Arc sortable table](https://uiarc.dev/components/sortable-data-table).
-Watchlist styling is confined to its CSS module on semantic tokens; free Hugeicons supplies
-Star, Add and Cancel. Deleting a list uses an Arc dialog naming the list and saved-market count.
+Watchlists (2026-11-28, refined 2026-11-29) reuse the installed free Arc `select`,
+`dropdown-menu`, `tooltip`, `input`, `button`, `dialog`, `alert`, `skeleton`, `scroll-area`,
+`sortable-data-table` and the existing market search. No registry packages or dependencies
+were installed. The sortable table adds optional `minWidth` for compact terminal panels;
+its default remains 560px. Source: [Arc sortable table](https://uiarc.dev/components/sortable-data-table).
+Select adds optional `hideLabel`, retaining the associated label for assistive technology
+and preserving the visible-label default. Select and Dropdown menu choices use 44px touch
+targets with coarse pointers; desktop menu density stays unchanged. Source: [Arc Select](https://uiarc.dev/components/select).
+The follow-up aligns 44px toolbar controls and reuses the existing Dropdown menu for list
+management, replacing the repeated heading and inline rename. Empty lists reuse the table's
+empty state. Concise source/count metadata replaces instructional and refresh-interval copy.
+Styling stays in the feature CSS module on semantic tokens. Free Hugeicons supplies Star,
+Add, Cancel and More horizontal. Delete confirmation names the list and saved-market count.
 
 - Registry: `@uiarc` → `https://uiarc.dev/r/{name}.json`, configured in `components.json`.
 - License: free items are MIT, copyright 2026 Elia Kuratli; the notice is kept in

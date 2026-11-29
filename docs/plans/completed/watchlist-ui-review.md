@@ -1,0 +1,101 @@
+# Watchlist UI review
+
+Owner: Dexera maintainers | Reviewed: 2026-11-29
+
+## Objective and scope
+
+Address the watchlist review feedback about misaligned buttons, unnecessary description
+and inconsistent presentation. Keep the existing account persistence and price behavior.
+This is a frontend presentation change with no API or trading authority changes.
+
+## Acceptance criteria
+
+- The list selector, add-market action and management menu share one aligned toolbar.
+- The selected list name appears once. List management lives in the menu; creation,
+  rename and confirmed deletion remain keyboard accessible and return focus.
+- Remove instructional and refresh-interval copy. Preserve simulated-data identification,
+  delayed/unavailable prices, limits and recoverable save/price errors.
+- Desktop and phone journeys still persist lists and open the selected chart.
+- Long names fit at 320, 390, 768, 1024 and 1440px in dark/neutral and light/blue themes.
+
+## Approach
+
+Reuse installed Arc Select, Button, Dropdown menu, Dialog and Sortable data table. Keep
+semantic tokens and free Hugeicons. Give Select an optional visually hidden label, keeping
+its visible-label default. Replace duplicate headings and inline rename with a menu and
+name dialog; show concise source/count metadata after the market table.
+
+## Evidence and progress
+
+- Inspected the current checkout, original desktop capture, frontend guide, Arc skill,
+  responsive/review guidance and installed Next CSS/client-component documentation.
+- Implemented the compact toolbar using existing Arc controls. Removed the duplicate name,
+  instructional empty-state text and refresh-interval copy. Kept count/source metadata and
+  actionable limit, save and quote errors. Name dialogs keep validation and focus return.
+- Reused the table's empty state so adding the first market keeps the same surface.
+- Select retains an accessible hidden label. Select/Dropdown choices use 44px targets with
+  coarse pointers, while desktop menu density remains unchanged.
+- `pnpm check`: initial run failed the existing client timeout test (10ms abort, observed
+  after 30ms); the next full run passed without changing that test or timeout. Initial log:
+  `.artifacts/watchlist-ui-check.log`; passing log: `.artifacts/watchlist-ui-check-retry.log`.
+- `pnpm build`: passed. Log: `.artifacts/watchlist-ui-build.log`.
+- First combined browser run: 19 passed and 3 failed. All 16 Terminal cases passed.
+  The new selection assertion encountered Arc's separate visible/assistive text copies;
+  it now checks the displayed selection without assuming a single DOM copy. The keyboard
+  rename check exposed incorrect initial focus. The name dialog now explicitly focuses
+  its input through `onOpenAutoFocus`, without a timer or changes to the focus trap.
+- A second Watchlists run passed layout/keyboard and conflict/price recovery checks, but
+  the two main journeys encountered the same duplicate-text issue in Arc's animated error.
+  Validation assertions now check the input's actual invalid state and accessible error
+  description. Application validation was not changed to make the assertion pass.
+- Rebuilt the web application after the focus and metadata layout refinements:
+  `pnpm --filter @dexera/web build`, passed. Log: `.artifacts/watchlist-ui-build-final.log`.
+- Final Watchlists run: `pnpm exec playwright test tests/e2e/watchlists.spec.ts --workers=2`,
+  6 passed. Covers create/rename/delete, duplicate-name error association, reload persistence,
+  row/chart navigation, conflicts and price recovery on desktop/phone, D1 revisions,
+  session/origin protection, toolbar bounds/alignment and keyboard focus return.
+  Log: `.artifacts/watchlist-ui-browser-verified.log`; traces/captures/diagnostics:
+  `.artifacts/watchlist-ui-browser-verified/`.
+- The earlier combined run's 16 Terminal regressions passed. The final rebuild changed
+  name-dialog focus and watchlist metadata placement; the six Watchlists cases above
+  verified those refinements.
+- Ten screenshots cover all five widths in both themes. Reviewed desktop dark, phone light
+  and the narrowest 320px dark layout. Extracted captures:
+  `.artifacts/watchlist-ui-review/watchlist-*.png`.
+- Final `pnpm format:check`, `pnpm check:architecture`, `pnpm check:docs` and
+  `pnpm typecheck` passed after the final code/test refinements. Log:
+  `.artifacts/watchlist-ui-static-final.log`. Restored generated `next-env.d.ts` to its
+  tracked dev-path convention after type generation; no generated-path diff is included.
+- Arc automated sweeps found no new raw colors, heavy weights, decorative gradients,
+  manual focus rings, uppercase transforms or em dashes in the feature changes.
+
+## Arc review
+
+- [x] Reused installed Select, Button, Dropdown menu, Tooltip, Dialog, Input, Alert,
+      Skeleton, Scroll area and Sortable data table; no dependency or Pro reconstruction.
+- [x] Sentence-case copy, semantic tokens, regular/medium type, tabular market numbers,
+      real brand logos and meaningful signed gain/loss colors.
+- [x] One toolbar, shared edges/heights, no duplicate heading or ornamental descriptions.
+      Source/count metadata follows the table rather than leaving a large gap.
+- [x] Real persisted data, empty table, loading, conflict and price-retry states. Local
+      deterministic prices remain explicitly labelled Simulated prices.
+- [x] Long values truncate with the complete name available in the selector. Buttons have
+      accessible names, native keyboard behavior and Arc's existing shared focus styling.
+- [x] Retained library motion/reduced-motion behavior and server-safe initial state.
+- [x] Checked 320/390/768/1024/1440px, dark/neutral and light/blue. Browser assertions
+      measure the toolbar's shared top edge, equal heights and visible remove control.
+- [x] Touch controls and menu choices use at least 44px targets; overlays retain focus
+      trapping, explicit initial field focus, Escape dismissal and trigger focus return.
+
+## References
+
+- [Original watchlist plan](../completed/watchlists.md)
+- [Frontend guide](../../engineering/frontend.md)
+- [UI sources](../../../apps/web/UI-SOURCES.md)
+
+## Remaining limits
+
+Visual/browser checks use deterministic local simulated prices, explicitly labelled in the UI.
+This presentation change does not alter the market adapter, API contracts or persistence rules.
+No remote deployment or full screen-reader audit was performed. The preview stack stops after
+browser verification.

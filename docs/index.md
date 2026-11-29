@@ -34,6 +34,8 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 ## Execution plans
 
+- [Completed: Watchlist UI review](plans/completed/watchlist-ui-review.md)
+
 - [Completed: Account watchlists](plans/completed/watchlists.md)
 
 - [Completed: Portfolio daily workflow](plans/completed/portfolio-workflow.md)
