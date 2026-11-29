@@ -43,11 +43,18 @@ danger zones (the only removal, the picture, can be uploaded again).
 
 - `/dashboard/settings` (Profile), `/security` and `/preferences`. The nav is a column beside the
   content on wide screens, a row above it on phones.
-- A section is one bordered group of rows: name and hint, current value, action. At rest the page
-  reads as a summary, with no open form. Change unfolds the form in its row; Save, Cancel and
-  Escape fold it, and focus returns to Change. One form is open at a time.
-- Forms save explicitly; switches and the volume apply at once. Results show in the row.
-- The picture's removal asks in place (`confirm-morph`).
+- After seeing the first version the owner asked: "Instead of button, we want more creative design
+  (e.g a pen ghost button overlapping with the avatar that means edit, etc.)". So each thing is
+  edited by touching it:
+  - the picture is the control, with a round pen overlapping its edge; click, menu or drop an image;
+    saving turns a ring around it; removal offers Undo instead of asking first;
+  - the name is edited in place, with a check and a cross; leaving the field does not rename;
+  - the password is dots and a pen that becomes a cross while the form is open; a round check saves,
+    and the other ways to prove it's you are written as text;
+  - Preferences' End session is a cross.
+- At rest there is no open form and no labelled button. The one that remains is Try again, when
+  Security could not be loaded.
+- Forms save explicitly; switches and the volume apply at once. Results show in place.
 
 ## Decisions
 
@@ -58,7 +65,7 @@ Recorded in [ADR 0012](../../decisions/0012-account-settings.md).
 - [x] Username: validated, unique, limited, owner only; the account menu shows it after saving.
 - [x] Password: proved by the current password or an emailed code; other sessions end; this
       browser stays signed in; an account without one can set one.
-- [x] Picture: any reasonable photo is cropped and scaled in the browser; removal confirmed.
+- [x] Picture: any reasonable photo is cropped and scaled in the browser; removal can be undone.
 - [x] Preferences and the control center change together, in both directions.
 - [x] Desktop and phone, light and dark (theme attribute swapped), keyboard, loading, saving, error and success.
 - [ ] Removing the Security section leaves the others working (separate by construction; the
@@ -90,7 +97,13 @@ alerts, portfolio and terminal tests at a load average of 31 to 40, with other w
 "Signing out of the dashboard" also fails without this change: 33 of 100 repeats on `main`
 (417cc76), from a stylesheet aborted by the test's own navigation. It was left alone.
 
-The walk found a form whose height froze while an error appeared, clipping Save; fixed. Walk
+Redesign without labelled buttons, the same day: `pnpm check` and `pnpm build` passed, `pnpm smoke
+settings.spec.ts` with three repeats passed 48 of 48, and the full `pnpm smoke` passed 114 of 116;
+the two failures are "signing out of the dashboard" above, on both projects. Walked again on
+`pnpm dev` only, at 1280 and 390 px, with refusals and both themes. It found that `inline-edit`'s
+side icons shrank to 2 px (fixed). A touch screen's larger targets were not measured.
+
+The walk of the first version found a form whose height froze while an error appeared, clipping Save; fixed. Walk
 screenshots are in `.artifacts/user-settings/` (not committed).
 
 ## Remaining

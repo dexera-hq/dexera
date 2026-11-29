@@ -56,46 +56,63 @@ async function photo(page: Page) {
 
 test("a person renames themselves", PHONE, async ({ page, baseURL }, testInfo) => {
   const account = await open(page, baseURL, "rename");
-  const change = page.getByRole("button", { name: "Change username" });
-  const field = page.getByLabel("New username");
-  await change.focus();
+  const name = page.getByRole("button", { name: /^Username: / });
+  const field = page.getByRole("textbox", { name: "Username" });
+  await name.focus();
   await page.keyboard.press("Enter");
   await expect(field).toBeFocused();
   await expect(field).toHaveValue(account.username);
   await page.keyboard.press("Escape");
   await expect(field).toHaveCount(0);
-  await expect(change).toBeFocused();
+  await expect(name).toBeFocused();
 
-  await change.click();
-  for (const [name, problem] of [
-    ["x", "Use 3 to 20 letters, numbers or underscores."],
-    ["support", "That username is taken. Choose another."],
-  ] as const) {
-    await field.fill(name);
-    await page.keyboard.press("Enter");
-    await expect(alertSaying(page, problem)).toBeVisible();
-    await expect(field).toBeFocused();
-  }
+  // Leaving the field neither renames nor loses what was typed.
+  let writes = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/account/username")) writes += 1;
+  });
+  await name.click();
+  await field.fill("half_typed");
+  await page.getByRole("heading", { name: "Settings" }).click();
+  await expect(field).toHaveValue("half_typed");
+  await page.getByRole("button", { name: "Cancel editing" }).click();
+  await expect(name).toHaveText(account.username);
+  expect(writes).toBe(0);
+
+  await name.click();
+  await field.fill("x");
+  await field.press("Enter");
+  await expect(
+    page.locator("main").getByText("Use 3 to 20 letters, numbers or underscores."),
+  ).toBeVisible();
+  await expect(field).toBeFocused();
+  await field.fill("support");
+  await field.press("Enter");
+  await expect(page.locator("main").getByText(/That username is taken/)).toBeVisible();
+  await expect(name).toHaveText(account.username);
   expect(await fitsViewport(page)).toBe(true);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(field).toHaveValue("support");
   const renamed = `n_${account.username}`.slice(0, 20);
   await field.fill(renamed);
-  await page.keyboard.press("Enter");
-  await expect(page.getByText("Username saved.")).toBeVisible();
-  await expect(change).toBeFocused();
+  await page.getByRole("button", { name: "Save username" }).click();
+  await expect(page.getByText("Username saved", { exact: true })).toBeAttached();
+  await expect(name).toBeFocused();
   // The account menu, rendered by the layout, shows the new name.
   await page.reload();
-  await expect(page.locator("main").getByText(renamed, { exact: true })).toBeVisible();
+  await expect(name).toHaveText(renamed);
   await testInfo.attach("profile", { body: await page.screenshot(), contentType: "image/png" });
 });
 
 test("an outage keeps what was typed and can be retried", async ({ page, baseURL }) => {
   await open(page, baseURL, "outage");
   await page.route("**/api/account/username", (route) => route.fulfill({ status: 503, body: "" }));
-  await page.getByRole("button", { name: "Change username" }).click();
-  const field = page.getByLabel("New username");
+  await page.getByRole("button", { name: /^Username: / }).click();
+  const field = page.getByRole("textbox", { name: "Username" });
   await field.fill("kept_name");
-  await page.keyboard.press("Enter");
-  await expect(alertSaying(page, "We couldn't reach Dexera.")).toBeVisible();
+  await field.press("Enter");
+  await expect(page.locator("main").getByText(/We couldn't reach Dexera\./)).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(field).toHaveValue("kept_name");
 });
 
@@ -106,8 +123,8 @@ test("a session that ended goes to sign in and back", async ({ page, baseURL }) 
   );
   await open(page, baseURL, "ended");
   await streaming;
-  await page.getByRole("button", { name: "Change username" }).click();
-  await page.getByLabel("New username").fill("too_late");
+  await page.getByRole("button", { name: /^Username: / }).click();
+  await page.getByRole("textbox", { name: "Username" }).fill("too_late");
   await page.context().clearCookies();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fsettings$/);
@@ -140,23 +157,49 @@ test("a picture is prepared, replaced and removed", PHONE, async ({ page, baseUR
   await expect(page.locator("main").locator('img[src*="/api/avatars/"]')).toBeVisible();
   expect(await fitsViewport(page)).toBe(true);
 
-  await page.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(page.getByRole("group", { name: "Remove picture?" })).toBeVisible();
+  const edit = page.getByRole("button", { name: "Edit picture" });
+  const picture = page.locator("main").locator('img[src*="/api/avatars/"]');
+  const remove = async () => {
+    await edit.click();
+    await page.getByRole("menuitem", { name: "Remove picture" }).click();
+  };
+  await edit.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Choose another" })).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("group", { name: "Remove picture?" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Replace picture" })).toBeVisible();
+  await expect(edit).toBeFocused();
   await page.route("**/api/account/avatar", (route) => route.fulfill({ status: 503, body: "" }));
-  await page.getByRole("button", { name: "Remove", exact: true }).click();
-  const confirm = page.getByRole("group", { name: "Remove picture?" });
-  // Presses right after the question opens are ignored, so a double click never confirms.
-  await page.waitForTimeout(400);
-  await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+  await remove();
   await expect(page.getByText("We couldn't reach Dexera.")).toBeVisible();
+  await expect(picture).toBeVisible();
   await page.unroute("**/api/account/avatar");
-  await page.getByRole("button", { name: "Retry" }).click();
+  await remove();
   await expect(page.getByText("Picture removed.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload picture" })).toBeFocused();
-  await expect(page.locator("main").locator('img[src*="/api/avatars/"]')).toHaveCount(0);
+  await expect(picture).toHaveCount(0);
+
+  // Undo puts the same picture back.
+  const again = page.waitForRequest((request) => request.method() === "PUT");
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect(((await again).postDataJSON() as { image: string }).image).toBe(image);
+  await expect(page.getByText("Picture restored.")).toBeVisible();
+  await expect(edit).toBeFocused();
+  await expect(picture).toBeVisible();
+});
+
+test("a picture can be dropped on the avatar", async ({ page, baseURL }) => {
+  await open(page, baseURL, "drop");
+  const { buffer } = await photo(page);
+  const transfer = await page.evaluateHandle((base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], "photo.png", { type: "image/png" }));
+    return data;
+  }, buffer.toString("base64"));
+  const avatar = page.getByRole("button", { name: "Upload picture" });
+  await avatar.dispatchEvent("dragover", { dataTransfer: transfer });
+  await avatar.dispatchEvent("drop", { dataTransfer: transfer });
+  await expect(page.getByText("Picture saved.")).toBeVisible();
 });
 
 test(

@@ -102,6 +102,15 @@
   overflow-wrap: anywhere;
 }
 
+/* A true circle, over the button's own corners and padding. */
+.group .iconAction {
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 50%;
+}
+
 .editRow {
   min-width: 0;
 }
@@ -127,6 +136,11 @@
 @media (pointer: coarse) {
   .group {
     --control-height-sm: 44px;
+  }
+
+  .group .iconAction {
+    width: 44px;
+    min-height: 44px;
   }
 }
 

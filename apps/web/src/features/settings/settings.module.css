@@ -107,15 +107,172 @@
   line-height: var(--leading-body);
 }
 
-.identity {
+.address {
   font-weight: 500;
   color: var(--foreground);
 }
 
-/* Nothing in Dexera is pill shaped but true circles. */
-.confirm {
-  --radius-pill: var(--radius-control);
-  display: contents;
+.textAction {
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.textAction:disabled {
+  color: var(--text-muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+.textAction[aria-busy] {
+  color: var(--text-muted);
+  cursor: progress;
+}
+
+.commit {
+  display: inline-flex;
+  margin-inline-start: auto;
+}
+
+.dots {
+  letter-spacing: 0.15em;
+}
+
+/* Profile: the person as others see them, each part edited where it stands. */
+.identity {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.about {
+  display: grid;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 0;
+  /* From the top, so the name holds still while what is under it changes. */
+  padding-top: var(--space-4);
+  --inline-edit-pencil: 1;
+}
+
+.portrait {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.portrait .face {
+  display: inline-grid;
+  width: 112px;
+  height: 112px;
+  vertical-align: top;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.portrait[data-dropping] .face,
+.portrait[aria-busy="true"] .face {
+  opacity: 0.6;
+}
+
+/* The pen overlaps the picture's edge; a rim in the page's color cuts it out. */
+.pen {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  z-index: 1;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 3px solid var(--background);
+  border-radius: 50%;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    background var(--duration-fast) var(--ease-standard);
+}
+
+.portrait:is([data-state="open"], [data-dropping]) .pen {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .portrait:hover .pen {
+    background: var(--foreground);
+    color: var(--background);
+  }
+
+  .textAction:hover:not(:disabled) {
+    color: var(--foreground);
+  }
+}
+
+/* The picture's edge turns while it is being saved. */
+.progress {
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--foreground);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: turn 0.9s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+.notice:empty {
+  display: none;
+}
+
+.notice[data-tone="success"] {
+  color: var(--success);
+}
+
+.notice[data-tone="danger"] {
+  color: var(--danger);
+}
+
+@media (pointer: coarse) {
+  .about {
+    --inline-edit-action: 44px;
+  }
+
+  .textAction {
+    min-height: 44px;
+  }
 }
 
 .fileInput,
@@ -156,10 +313,27 @@
   .content {
     gap: var(--space-8);
   }
+
+  .identity {
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  .about {
+    width: 100%;
+    padding-top: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .link {
+  .link,
+  .pen,
+  .portrait .face,
+  .textAction {
     transition: none;
+  }
+
+  .progress {
+    animation: none;
   }
 }

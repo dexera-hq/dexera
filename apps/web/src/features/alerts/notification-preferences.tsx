@@ -1,7 +1,8 @@
 "use client";
 
-import { Button } from "@/components/arc/button/button";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import {
+  IconAction,
   SettingsBlock,
   SettingsGroup,
   SettingsRow,
@@ -31,14 +32,11 @@ export function NotificationPreferences() {
             label={`Focus: ${FOCUS_PRESETS[session.preset].label}`}
             hint={`Notifications are hidden until ${formatTime(session.until)}.`}
           >
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
+            <IconAction
+              icon={Cancel01Icon}
+              label="End session"
               onClick={() => setControls((current) => ({ ...current, focus: null }))}
-            >
-              End session
-            </Button>
+            />
           </SettingsRow>
         )}
         <SettingsSwitch

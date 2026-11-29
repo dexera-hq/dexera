@@ -1,10 +1,14 @@
 "use client";
 
+import { Cancel01Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
+import type { IconSvgElement } from "@hugeicons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useId, useRef } from "react";
-import { Button } from "@/components/arc/button/button";
+import { type ReactNode, type Ref, useEffect, useId, useRef } from "react";
+import { Button, type ButtonProps } from "@/components/arc/button/button";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { Switch } from "@/components/arc/switch/switch";
+import { Tooltip } from "@/components/arc/tooltip/tooltip";
+import { Icon } from "@/components/icon/icon";
 import styles from "./settings-list.module.css";
 
 /** A titled group of settings. Its rows share one bordered surface. */
@@ -28,6 +32,34 @@ export function SettingsGroup({
       </div>
       <div className={styles.group}>{children}</div>
     </section>
+  );
+}
+
+/** A round icon button named by its tooltip. */
+export function IconAction({
+  icon,
+  label,
+  ref,
+  ...props
+}: Omit<ButtonProps, "children" | "size" | "className" | "aria-label"> & {
+  icon: IconSvgElement;
+  label: string;
+  ref?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <Tooltip content={label}>
+      <Button
+        ref={ref}
+        type="button"
+        variant="ghost"
+        size="sm"
+        {...props}
+        className={styles.iconAction}
+        aria-label={label}
+      >
+        <Icon key={label} icon={icon} size={18} />
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -95,7 +127,7 @@ export function SettingsSwitch({
 
 /**
  * A setting that shows its value at rest and unfolds a form to change it. Opening focuses the
- * form's first field; closing returns focus to the action. Escape closes it unless `busy`.
+ * form's first field; closing returns focus to the pen. Escape closes it unless `busy`.
  */
 export function SettingsEditRow({
   value,
@@ -107,7 +139,7 @@ export function SettingsEditRow({
   ...text
 }: RowText & {
   value?: ReactNode;
-  /** The button that opens the form, a verb such as "Change". The label completes its name. */
+  /** What the pen does, a verb such as "Change". The label completes its name. */
   action: string;
   open: boolean;
   busy?: boolean;
@@ -131,20 +163,16 @@ export function SettingsEditRow({
         <Text id={id} {...text} />
         <div className={styles.control}>
           {value && <span className={styles.value}>{value}</span>}
-          <Button
+          <IconAction
             ref={trigger}
-            type="button"
-            variant="secondary"
-            size="sm"
+            icon={open ? Cancel01Icon : PencilEdit02Icon}
+            // The label tells one row's pen from another's.
+            label={`${open ? "Cancel" : action} ${text.label.toLowerCase()}`}
             aria-expanded={open}
             aria-controls={`${id}-form`}
-            // Starts with the visible word, and tells one row's button from another's.
-            aria-label={`${open ? "Cancel" : action} ${text.label.toLowerCase()}`}
             disabled={busy}
             onClick={() => onOpenChange(!open)}
-          >
-            {open ? "Cancel" : action}
-          </Button>
+          />
         </div>
       </div>
       <AnimatePresence initial={false}>

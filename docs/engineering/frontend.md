@@ -140,10 +140,15 @@ creating `app/dashboard/<section>/page.tsx`, its path in `ROUTES` and an entry i
 
 Settings (`/dashboard/settings`, opened from the account menu) are three pages in one frame
 (`features/settings/settings-frame.tsx`), listed once in `sections.ts`: Profile, Security and
-Preferences. Rows come from `components/settings-list`: `SettingsEditRow` shows a value and unfolds
-its form, focuses its first field, and on Save, Cancel or Escape returns focus to the button.
-Forms save explicitly and report in their row, keep what was typed after a failure, and send a
-person whose session ended to sign in and back. `picture.ts` crops a picture to its centered
+Preferences. Things are edited where they stand, with icons rather than labelled buttons. The
+picture is one control with a pen on its edge (`portrait-editor.tsx`): it opens the file picker, or
+a menu when there is a picture, takes a dropped image, and offers Undo after a removal. The name is
+Arc's `inline-edit`; only Enter or the check renames, since people sign in with it, and a refused
+name is kept behind Try again. `SettingsEditRow` in `components/settings-list` unfolds a form from
+a pen, focuses its first field, and on save, cancel or Escape returns focus to the pen. Every icon
+has an accessible name and the round ones a tooltip. Forms report in place and send a person
+whose session ended to sign in and back.
+`picture.ts` crops a picture to its centered
 square and re-encodes it within the API's limit before uploading. Preferences come from
 `features/alerts` (`notification-preferences.tsx`) and read and write the same `controls` as the
 control center. The Security section, its page and the `account/password` routes can be removed

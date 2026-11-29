@@ -1,13 +1,15 @@
 "use client";
 
 import { API_LIMITS, isEmailCodeAccepted } from "@dexera/api-client";
+import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState, useTransition } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { PasswordField } from "@/components/arc/password-field/password-field";
 import {
+  IconAction,
   type RowNotice,
   SettingsBlock,
   SettingsEditRow,
@@ -65,7 +67,7 @@ function PasswordRow({ email, isSet }: { email: string; isSet: boolean }) {
           ? "Changing it signs you out everywhere else."
           : "Without one, you sign in with email codes."
       }
-      value={open ? undefined : isSet ? "Set" : "Not set"}
+      value={open ? undefined : isSet ? <Dots /> : "Not set"}
       action={isSet ? "Change" : "Set"}
       open={open}
       busy={busy}
@@ -90,6 +92,15 @@ function PasswordRow({ email, isSet }: { email: string; isSet: boolean }) {
         }}
       />
     </SettingsEditRow>
+  );
+}
+
+/** A password at rest: never its length, which nobody knows. */
+function Dots() {
+  return (
+    <span className={styles.dots} role="img" aria-label="Set">
+      {"•".repeat(10)}
+    </span>
   );
 }
 
@@ -209,7 +220,7 @@ function PasswordForm({
         <>
           <p className={styles.prose} role="status">
             {sent ? "We sent a sign-in code to " : "Confirm it's you with a code sent to "}
-            <span className={styles.identity} data-sensitive>
+            <span className={styles.address} data-sensitive>
               {email}
             </span>
             .
@@ -266,32 +277,18 @@ function PasswordForm({
         </p>
       )}
       <div className={styles.actions}>
-        {ready ? (
-          <Button type="submit" size="sm" loading={busy}>
-            Save password
-          </Button>
-        ) : (
-          <Button type="button" size="sm" loading={sending} onClick={sendCode}>
+        {!ready && (
+          <TextAction busy={sending} onClick={sendCode}>
             Email me a code
-          </Button>
+          </TextAction>
         )}
         {byCode && sent && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            loading={sending}
-            disabled={busy || wait > 0}
-            onClick={sendCode}
-          >
+          <TextAction busy={sending} disabled={busy || wait > 0} onClick={sendCode}>
             {wait > 0 ? `Resend in ${wait} s` : "Resend code"}
-          </Button>
+          </TextAction>
         )}
         {isSet && !sent && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
+          <TextAction
             disabled={busy || sending}
             onClick={() => {
               setProblem(null);
@@ -300,9 +297,45 @@ function PasswordForm({
             }}
           >
             {byCode ? "Use current password" : "Use an email code"}
-          </Button>
+          </TextAction>
+        )}
+        {ready && (
+          <span className={styles.commit}>
+            <IconAction
+              type="submit"
+              variant="primary"
+              icon={Tick02Icon}
+              label="Save password"
+              loading={busy}
+            />
+          </span>
         )}
       </div>
     </form>
+  );
+}
+
+/** A choice inside the form, written as text so only the check reads as the way to save. */
+function TextAction({
+  busy = false,
+  disabled = false,
+  onClick,
+  children,
+}: {
+  busy?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.textAction}
+      aria-busy={busy || undefined}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {children}
+    </button>
   );
 }

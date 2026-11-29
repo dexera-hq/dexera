@@ -97,15 +97,12 @@ notes or people footers.
 `pnpm exec shadcn add @uiarc/signup-form @uiarc/login-centered`. Existing adapted
 files were preserved. The CLI-added `lucide-react` dependency was removed.
 
-The settings page added the free `confirm-morph` on 2026-11-29 with
-`pnpm exec shadcn add @uiarc/confirm-morph` from `apps/web` (registry response SHA-256, first 16:
-`e803eb72513703a3`), keeping existing shared files. Deliberate changes: its icons come from
-`lib/icons`, the CLI-added `lucide-react` was removed, and it is formatted with Biome; the page
-sets its `--radius-pill` to the control radius. The page also composes `avatar`, `alert`, `button`,
-`input`, `password-field`, `skeleton` and `switch`. Its rows (`components/settings-list`) are
-Dexera's own, after the row layout in Arc's free settings example; the Pro `settings-page` and
-`security-settings` blocks were not used or rebuilt. `password-strength` was considered and not
-installed: its composition rules are not Dexera's policy, which is length only.
+The settings page composes the installed `avatar`, `alert`, `button`, `dropdown-menu`,
+`inline-edit`, `input`, `password-field`, `skeleton`, `switch` and `tooltip`. The pen on the
+picture, the round icon actions and the rows (`components/settings-list`) are Dexera's own, the rows
+after the layout in Arc's free settings example; the Pro `settings-page` and `security-settings`
+blocks were not used or rebuilt. `password-strength` was considered and not installed: its
+composition rules are not Dexera's policy, which is length only.
 
 Install more items with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`, then format.
 Components use CSS modules and the semantic tokens from `foundation.css`, which the root layout
@@ -420,7 +417,11 @@ Motion was additionally checked on the local implementation through frame sample
   "(edited)"); `actions="hint"` replaces the side buttons with a full-width muted field and
   "Escape to cancel · Enter to save" under it, as in Discord. `--inline-edit-ink` and
   `--inline-edit-leading` set the body variant's color and line height. `failureReason` turns
-  what `onSave` rejected with into the failure message, in place of quoting the draft. Its
+  what `onSave` rejected with into the failure message, in place of quoting the draft.
+  `leaving="keep"` leaves the field open when focus moves away, where the default saves;
+  `autoCapitalize` passes through. `--inline-edit-pencil` (opacity) keeps the pencil in sight and
+  `--inline-edit-action` sizes the actions, as for touch. Side icons opt out of the base
+  `max-width`, which shrank them to nothing. Its
   actions share one
   `keepFocus` pointer handler. `lib/icons.tsx` adds `CircleAlert` and `Pencil` for it.
 - `chat-thread`: `ChatComposer`'s `people` makes `mention-input` its plain text box, with
