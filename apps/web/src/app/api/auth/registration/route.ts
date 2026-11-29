@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Signs up with an emailed code, a username and a password, and stores the session token in an
+ * Signs up with an emailed code, a username and, while passwords are on, a password, and stores the session token in an
  * HttpOnly cookie. The Rust API checks the code, the username and the password.
  */
 export const POST = apiRoute(

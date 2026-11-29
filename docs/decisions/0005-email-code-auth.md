@@ -4,7 +4,8 @@ Owner: Dexera maintainers | Reviewed: 2026-10-10
 
 Status: accepted on 2026-10-08 for the first sign in and sign up page. Amended on 2026-10-10 by
 [ADR 0008](0008-usernames-and-passwords.md): sign up now also asks for a username and a password,
-and a code signs in only to an existing account.
+and a code signs in only to an existing account. Since 2026-11-29 passwords are off and codes are
+the only way to sign in ([ADR 0012](0012-passwords-off-on-free-plan.md)).
 
 ## Decision
 

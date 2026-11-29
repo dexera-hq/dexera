@@ -12,7 +12,7 @@ export function schemaNames(document) {
 
 /**
  * A named type for every component schema, and the runtime values types cannot carry: every
- * value of each enum schema, and the `limits` and shared `errors` the API exports under its
+ * value of each enum schema, and the `passwords_enabled` flag, `limits` and shared `errors` the API exports under its
  * `x-dexera` extension.
  */
 export function contractSource(document) {
@@ -22,7 +22,7 @@ export function contractSource(document) {
       .filter(([, schema]) => Array.isArray(schema.enum))
       .map(([name, schema]) => [name, schema.enum]),
   );
-  const { limits, errors } = document["x-dexera"];
+  const { limits, errors, passwords_enabled } = document["x-dexera"];
   const json = (value) => JSON.stringify(value, null, 2);
   const keys = (object) =>
     Object.keys(object)
@@ -39,6 +39,9 @@ export function contractSource(document) {
     `export const API_ENUMS = ${json(enums)} as const satisfies {`,
     `  [Name in ${keys(enums)}]: readonly Schemas[Name][];`,
     "};",
+    "",
+    "/** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */",
+    `export const PASSWORDS_ENABLED: boolean = ${json(passwords_enabled)};`,
     "",
     "/** Limits the API enforces, for clients to respect before sending. */",
     `export const API_LIMITS = ${json(limits)} as const;`,

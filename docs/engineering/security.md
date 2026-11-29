@@ -2,9 +2,10 @@
 
 Owner: Dexera maintainers | Reviewed: 2026-10-11
 
-The stack has sign up with a username and password confirmed by an emailed code, sign in with
-a password or a code, and server sessions ([ADR 0005](../decisions/0005-email-code-auth.md),
-[ADR 0008](../decisions/0008-usernames-and-passwords.md)).
+The stack has sign up with a username confirmed by an emailed code, sign in with a code, and
+server sessions ([ADR 0005](../decisions/0005-email-code-auth.md),
+[ADR 0008](../decisions/0008-usernames-and-passwords.md)). Passwords are off
+([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)).
 It has no transaction, wallet, signing or strategy execution capability, and accounts carry no
 entitlements.
 
@@ -13,7 +14,7 @@ preview. Passkey sign-in and provider sign-in show an unavailable message. Passk
 has a separate, explicitly labelled UI preview with username, email, demonstration code
 and simulated creation states. This component cannot call auth callbacks, WebAuthn or
 persistence, and completion never issues a session or follows a dashboard return path.
-Password and email-code states still use the existing API. See the
+The email-code state still uses the existing API. See the
 [method chooser plan](../plans/completed/auth-method-chooser.md) and the
 [passkey preview plan](../plans/completed/passkey-signup-preview.md).
 
@@ -25,8 +26,9 @@ Password and email-code states still use the existing API. See the
   The limits are checked in the same D1 statement that stores a code, so parallel requests
   cannot pass them together. IPv6 clients are limited per /64 network. A failed delivery still
   counts and still invalidates older codes.
-- Passwords are stored only as Argon2id hashes (19 MiB, two passes, a random salt each) and
-  never logged. Password sign in is limited to 10 attempts per username or address and 30 per
+- Passwords are off: the API answers 403 before reading, counting or hashing one. Existing ones
+  stay stored only as Argon2id hashes (19 MiB, two passes, a random salt each) and
+  never logged. When on, password sign in is limited to 10 attempts per username or address and 30 per
   client per 15 minutes, counted before the check; a wrong password, an unknown name and an
   account without a password get the same 401 after the same hashing work. A code signs in only
   to an existing account, and only the right code learns that an address has no account or

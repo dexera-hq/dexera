@@ -52,6 +52,8 @@ pub struct Services {
     pub mailer: Arc<dyn Mailer>,
     pub clock: Arc<dyn Clock>,
     pub secret: AuthSecret,
+    /// Whether sign up and sign in use passwords. While false no request hashes one.
+    pub passwords: bool,
 }
 
 /// Everything the router serves from. Each domain is optional: an unconfigured domain answers
@@ -269,13 +271,13 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented."
     ),
     components(schemas(portfolio::PortfolioOutcome)),
     modifiers(&SessionSecurity),
     tags(
         (name = "infrastructure", description = "Process health and readiness"),
-        (name = "auth", description = "Sign up, sign in with an email code or a password, and server-side sessions"),
+        (name = "auth", description = "Sign up, sign in with an email code (passwords are off), and server-side sessions"),
         (name = "account", description = "Profile pictures"),
         (name = "portfolio", description = "Account portfolio, calculations and live snapshots"),
         (name = "market", description = "Instruments, candle history and live updates"),
@@ -308,10 +310,11 @@ impl Modify for SessionSecurity {
 }
 
 /// Values clients need beyond the schemas, under the document's `x-dexera` extension:
-/// `limits` they enforce before sending, and the `errors` the web application answers with
+/// `passwords_enabled`, `limits` they enforce before sending, and the `errors` the web application answers with
 /// itself, in the API's wording.
 fn client_constants() -> Value {
     json!({
+        "passwords_enabled": auth::password::PASSWORDS_ENABLED,
         "limits": {
             "body_bytes": BODY_LIMIT_BYTES,
             "assistant_body_bytes": assistant::BODY_LIMIT_BYTES,

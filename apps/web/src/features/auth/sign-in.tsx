@@ -1,5 +1,6 @@
 "use client";
 
+import { PASSWORDS_ENABLED } from "@dexera/api-client";
 import type { Route } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -16,7 +17,8 @@ import { register, requestCode, signInWithPassword, signOut, verifyCode } from "
 import styles from "./sign-in.module.css";
 
 /**
- * Arc's method chooser opens both modes. Email and password states use the existing API;
+ * Arc's method chooser opens both modes. Email codes use the existing API, and passwords do
+ * too while the API accepts them (`PASSWORDS_ENABLED`);
  * passkey sign-up is an isolated UI preview, while passkey sign-in and SSO are unavailable. With `next`
  * (a dashboard path), successful authentication goes there.
  */
@@ -55,9 +57,13 @@ export function SignIn({ account, next }: { account: string | null; next: Route 
       {...(account ? { initialAccount: account } : {})}
       onRequestCode={requestCode}
       onVerifyCode={async (email, code) => continueTo(await verifyCode(email, code))}
-      onPasswordSignIn={async (login, password) =>
-        continueTo(await signInWithPassword(login, password))
-      }
+      {...(PASSWORDS_ENABLED
+        ? {
+            onPasswordSignIn: async (login: string, password: string) =>
+              continueTo(await signInWithPassword(login, password)),
+          }
+        : {})}
+      passwordSignUp={PASSWORDS_ENABLED}
       onRegister={async (details, code) => continueTo(await register(details, code))}
       onSignOut={signOut}
       continueAction={

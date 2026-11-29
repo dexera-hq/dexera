@@ -1,8 +1,9 @@
 //! Sign up, sign in with an email code or a password, and server-side sessions.
 //!
-//! Signing up takes an address, a unique username and a password, and an emailed code proves
-//! the address before the account exists. People then sign in with a code sent to their
-//! address, or with their username or address and password.
+//! Signing up takes an address and a unique username, and an emailed code proves the address
+//! before the account exists. People then sign in with a code sent to their address. With
+//! `Services::passwords` on, sign up also takes a password, and people may sign in with it and
+//! their username or address; it is off for now (`password::PASSWORDS_ENABLED`).
 //!
 //! Codes and session tokens are stored only as digests and passwords only as Argon2id hashes.
 //! Codes are bound to one address, expire after ten minutes, allow five attempts and are rate
@@ -97,8 +98,10 @@ pub struct RegistrationRequest {
     code: String,
     #[schema(value_type = Username)]
     username: String,
-    #[schema(value_type = AccountPassword)]
-    password: String,
+    /// Required while passwords are on, and refused while they are off.
+    #[serde(default)]
+    #[schema(value_type = Option<AccountPassword>)]
+    password: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -260,7 +263,8 @@ pub async fn create_session(
 }
 
 /// Signs up: the latest code sent to the address proves it, and the account is created with
-/// the username and password. An account made before usernames existed gets them instead.
+/// the username, and the password while passwords are on. An account made before usernames
+/// existed gets them instead.
 #[utoipa::path(
     post,
     path = "/v1/auth/accounts",
@@ -270,6 +274,7 @@ pub async fn create_session(
         (status = 201, description = "The account was created and signed in", body = SessionCreated),
         (status = 400, description = "Malformed request, username or password", body = ErrorResponse),
         (status = 401, description = "Wrong, expired or used code", body = ErrorResponse),
+        (status = 403, description = "A password was sent while passwords are off", body = ErrorResponse),
         (status = 409, description = "The username is taken, or the address already has an account", body = ErrorResponse),
         (status = 429, description = "Attempt limit reached for this code", body = ErrorResponse),
         (status = 503, description = "Storage is unavailable", body = ErrorResponse)
@@ -283,13 +288,22 @@ pub async fn register(
     let email = EmailAddress::parse(&body.email).ok_or(ApiError::InvalidEmail)?;
     let code = EmailCode::parse(&body.code).ok_or(ApiError::InvalidCode)?;
     let username = Username::parse(&body.username).ok_or(ApiError::InvalidUsername)?;
-    let password = AccountPassword::parse(&body.password).ok_or(ApiError::InvalidPassword)?;
     let services = state.services()?;
+    // Refused before the code is checked, so no attempt is spent.
+    let password = match (services.passwords, body.password.as_deref()) {
+        (true, password) => Some(
+            password
+                .and_then(AccountPassword::parse)
+                .ok_or(ApiError::InvalidPassword)?,
+        ),
+        (false, None) => None,
+        (false, Some(_)) => return Err(ApiError::PasswordsOff),
+    };
     // A taken name is refused before the code is checked, so no attempt is spent on it.
     ensure_available(services, &username).await?;
     let now = services.clock.now();
     let id = check_code(services, &email, &code, now).await?;
-    let hash = PasswordHash::new(&password)?;
+    let password = password.as_ref().map(PasswordHash::new).transpose()?;
     // The code is spent in the same step that stores the account, so a refusal leaves it
     // usable: with a name taken meanwhile the person can choose another, and an address that
     // already has an account can sign in with it.
@@ -300,7 +314,7 @@ pub async fn register(
                 id: AccountId::new(),
                 email,
                 username,
-                password: hash,
+                password,
                 created_at: now,
             },
             id,
@@ -329,6 +343,7 @@ pub async fn register(
     responses(
         (status = 201, description = "Signed in", body = SessionCreated),
         (status = 400, description = "Malformed request", body = ErrorResponse),
+        (status = 403, description = "Passwords are off", body = ErrorResponse),
         (status = 401, description = "No account matches that username or address and password", body = ErrorResponse),
         (status = 429, description = "Too many attempts", body = ErrorResponse),
         (status = 503, description = "Storage is unavailable", body = ErrorResponse)
@@ -341,6 +356,10 @@ pub async fn create_password_session(
 ) -> Result<(StatusCode, Json<SessionCreated>), ApiError> {
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
     let services = state.services()?;
+    // Before anything is read, counted or hashed.
+    if !services.passwords {
+        return Err(ApiError::PasswordsOff);
+    }
     let (Some(login), Some(password)) = (
         Login::parse(&body.login),
         AccountPassword::parse(&body.password),

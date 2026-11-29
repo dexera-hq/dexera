@@ -4,13 +4,14 @@ use std::sync::atomic::Ordering;
 
 use axum::{body::Body, http::Request};
 use dexera_api::{
-    AppState,
+    AppState, Services,
     auth::{
         CLIENT_HEADER, CODE_TTL, MAX_CODE_ATTEMPTS, MAX_CODES_PER_CLIENT, MAX_CODES_PER_EMAIL,
         MAX_PASSWORD_ATTEMPTS_PER_CLIENT, MAX_PASSWORD_ATTEMPTS_PER_LOGIN, PASSWORD_WINDOW,
         RATE_WINDOW, RESEND_COOLDOWN, SESSION_TTL,
         credentials::{EmailAddress, EmailCode, SessionToken},
     },
+    config::AuthSecret,
     mail::{resend_payload, sign_in_code_email},
     router,
     store::CodeId,
@@ -544,6 +545,98 @@ async fn password_attempts_are_limited_per_name_and_per_client() {
     }
     let (status, _) = app.request_json(from_client("another".into())).await;
     assert_eq!(status, 429);
+}
+
+/// The app as the Worker runs it while `PASSWORDS_ENABLED` is false.
+fn without_passwords(app: &TestApp) -> axum::Router {
+    router(AppState::ready(Services {
+        store: app.store.clone(),
+        mailer: app.mailer.clone(),
+        clock: app.clock.clone(),
+        secret: AuthSecret::parse(Some("test-secret-test-secret-test-secret")).unwrap(),
+        passwords: false,
+    }))
+}
+
+async fn post(router: &axum::Router, path: &str, body: Value) -> (u16, Value) {
+    let response = router
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status().as_u16();
+    (status, support::body_json(response).await)
+}
+
+#[tokio::test]
+async fn with_passwords_off_sign_up_takes_only_a_username_and_a_code() {
+    let app = TestApp::new();
+    let off = without_passwords(&app);
+    request_code(&app, "maya@example.com").await;
+    let code = app.mailer.last_code();
+    let mut body = json!({
+        "email": "maya@example.com", "code": code, "username": "maya", "password": PASSWORD,
+    });
+    // An old page still sending a password is told, and spends no attempt of the code.
+    for _ in 0..=MAX_CODE_ATTEMPTS {
+        assert_eq!(
+            error(&post(&off, ACCOUNTS, body.clone()).await),
+            (403, Some("passwords_off"))
+        );
+    }
+    body.as_object_mut().unwrap().remove("password");
+    let (status, created) = post(&off, ACCOUNTS, body.clone()).await;
+    assert_eq!(status, 201, "{created}");
+    assert_eq!(created["account"]["username"], "maya");
+    assert_eq!(created["account_created"], true);
+    assert_eq!(
+        error(&post(&off, ACCOUNTS, body).await),
+        (409, Some("username_taken"))
+    );
+    // It signs in by code, and with passwords back on it has none that could match.
+    app.clock.advance(RESEND_COOLDOWN);
+    app.sign_in_with_code("maya@example.com").await;
+    assert_eq!(
+        error(&password_sign_in(&app, "maya", PASSWORD).await),
+        (401, Some("invalid_credentials"))
+    );
+}
+
+#[tokio::test]
+async fn with_passwords_off_password_sign_in_is_refused_and_hashes_are_kept() {
+    let app = TestApp::new();
+    let off = without_passwords(&app);
+    app.sign_up("ada@example.com").await;
+    let sessions = app.store.session_count();
+    for (login, password) in [
+        ("ada", PASSWORD),
+        ("ada", "wrong password"),
+        ("nobody", PASSWORD),
+    ] {
+        assert_eq!(
+            error(
+                &post(
+                    &off,
+                    PASSWORD_SESSION,
+                    json!({ "login": login, "password": password })
+                )
+                .await
+            ),
+            (403, Some("passwords_off"))
+        );
+    }
+    // Refused before an attempt was counted.
+    assert_eq!(app.store.password_attempt_count(), 0);
+    assert_eq!(app.store.session_count(), sessions);
+    // An account with a password signs in by code, and keeps the password for later.
+    app.clock.advance(RESEND_COOLDOWN);
+    app.sign_in_with_code("ada@example.com").await;
+    assert_eq!(password_sign_in(&app, "ada", PASSWORD).await.0, 201);
 }
 
 #[test]
