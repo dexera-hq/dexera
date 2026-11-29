@@ -9,21 +9,13 @@ registry item and its dependencies before installing it, and record it here.
 
 ## Arc (primary)
 
-Watchlists (2026-11-28, refined 2026-11-29) reuse the installed free Arc `select`,
-`dropdown-menu`, `tooltip`, `input`, `button`, `dialog`, `alert`, `skeleton`, `scroll-area`,
-`sortable-data-table` and the existing market search. No registry packages or dependencies
-were installed. The sortable table adds optional `minWidth` for compact terminal panels;
-its default remains 560px. Source: [Arc sortable table](https://uiarc.dev/components/sortable-data-table).
-Select adds optional `hideLabel`, retaining the associated label for assistive technology
-and preserving the visible-label default. Select and Dropdown menu choices use 44px touch
-targets with coarse pointers; desktop menu density stays unchanged. Source: [Arc Select](https://uiarc.dev/components/select).
-The follow-up aligns 44px toolbar controls and reuses the existing Dropdown menu for list
-management, replacing the repeated heading and inline rename. Empty lists reuse the table's
-empty state. Concise source/count metadata replaces instructional and refresh-interval copy.
-Styling stays in the feature CSS module on semantic tokens. Free Hugeicons supplies Star,
-Add, Cancel and More horizontal. Delete confirmation names the list and saved-market count.
-The Favorites star fills with its current semantic color only when `aria-pressed` is true;
-the unselected free Hugeicons glyph keeps its outline.
+Watchlists (2026-11-28, refined 2026-11-29) reuse the installed free Arc `dropdown-menu`,
+`inline-edit`, `dialog`, `input`, `button`, `tooltip`, `alert`, `badge`, `empty-state`,
+`scroll-area` and `toast-stack`, with Dexera's market search, `components/rows` (shared with
+Alerts), `components/swap` and `components/loading`. Nothing was installed. The one Arc edit is
+`dropdown-menu`: items are 44px tall with a coarse pointer, in every menu; with a mouse they are
+unchanged. `select` and `sortable-data-table` are as they were before watchlists. Free Hugeicons
+supply the icons. The star fills through CSS, as the free set has only its outline.
 
 - Registry: `@uiarc` → `https://uiarc.dev/r/{name}.json`, configured in `components.json`.
 - License: free items are MIT, copyright 2026 Elia Kuratli; the notice is kept in

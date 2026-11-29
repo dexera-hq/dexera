@@ -87,6 +87,29 @@ semantic accent, accessible name, focus behavior and touch geometry.
   semantic color with no new motion, layout, copy, focus styling or dependency.
 - The development server stays running for the owner's preview.
 
+### Refinement against the app's standards (2026-11-29)
+
+Reviewed live after merging `main`, in every state, then changed. Each line names what it fell
+short of; where this differs from the sections above and below, this is the current design.
+
+- A bordered table for rows that open charts: Alerts' rows. Its headings came loose on phones.
+- 44px controls beside 36px ones: the tool tabs' small controls, 44px on touch.
+- The list selector as a form select: the room and market selectors.
+- Renaming one field in a dialog: `inline-edit`, as Settings does.
+- "Keep list", untitled actions and menu items without icons: Alerts' confirmation and menu.
+- Arc's old skeleton and "Loading" in every row: `components/loading`.
+- A save error shown twice, pushing the chart down: once, in the panel or a toast.
+- Prices blanked by each edit, rows that changed height: refreshes keep content.
+- "5 markets", "Hyperliquid", repeated "Unavailable": removed. The status line speaks when needed.
+- No motion on rows, lists, notices or the star: shared rows, `SettingsFold`, `Roll` and `Swap`.
+- The star over the panel at 901px, with a native tooltip: bounded column, Arc's tooltip.
+- Focus lost after removing a row: it moves to the next.
+
+The first browser run on the production build failed five tests. Two were bugs that development
+hid or missed: shared row styles loading after the panel's (touch targets of 32px), and focus
+sent to a row that was leaving or lost on Escape. Two were class names in a test. All are fixed,
+and the next run passed 28 of 28.
+
 ## Arc review
 
 - [x] Reused installed Select, Button, Dropdown menu, Tooltip, Dialog, Input, Alert,

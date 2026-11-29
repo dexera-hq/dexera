@@ -94,6 +94,16 @@ an initial known timeout-test failure, corrected browser assertions for Arc's se
 visible/assistive text copies, and the actual dialog focus defect found during verification.
 No remote deployment or full assistive-technology audit is implied.
 
+### Watchlist UI refinement (2026-11-29)
+
+The panel now matches the other tool tabs (see the [frontend guide](frontend.md#watchlists) and
+[the review](../plans/completed/watchlist-ui-review.md)). Browser tests add the star's optimistic
+answer and rollback, focus after removing by keyboard, recovery inside the create dialog, stable
+row heights while prices load, prices kept through an edit, the loading, fast and failed states,
+and touch targets on a phone. The header's bounds are checked at 901px, where the star reached
+over the panel. Delisted rows were not seen live, as Hyperliquid's catalog had none that day.
+There is no reordering, so no reorder motion. No screen-reader audit was performed.
+
 ## Portfolio open exposure (2026-10-16)
 
 The [pair sunburst](../plans/completed/portfolio-exposure.md) adds checked Rust aggregation by
