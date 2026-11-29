@@ -1,5 +1,19 @@
+import type { Page } from "@playwright/test";
 import { API_ERRORS } from "../../packages/api-client/src/generated/contract";
 import { expect, fitsViewport, hydrated, PHONE, signUp, test } from "./fixtures";
+
+async function watchlistAction(page: Page, name: string) {
+  await page
+    .getByRole("tabpanel", { name: "Watchlist", exact: true })
+    .getByRole("button", { name: "Watchlist actions", exact: true })
+    .click();
+  const item = page.getByRole("menuitem", { name, exact: true });
+  if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) {
+    const box = await item.boundingBox();
+    expect(box?.height, "menu actions have a phone touch target").toBeGreaterThanOrEqual(44);
+  }
+  await item.click();
+}
 
 test(
   "watchlists persist favorites and named lists and open their markets",
@@ -15,26 +29,40 @@ test(
     await page.getByRole("tab", { name: "Watchlist", exact: true }).click();
     const panel = page.getByRole("tabpanel", { name: "Watchlist", exact: true });
     await expect(panel.getByRole("button", { name: "Open BTC perpetual chart" })).toBeVisible();
-    await expect(panel.getByText("Simulated prices · Refreshes every 5 seconds")).toBeVisible();
+    await expect(panel.getByText("Simulated prices")).toBeVisible();
     await panel.getByRole("button", { name: "Add market", exact: true }).click();
     const search = page.getByRole("dialog", { name: "Market search" });
     await search.getByRole("combobox", { name: "Search markets" }).fill("ETH-PERP");
     await search.getByRole("option", { name: /ETH-PERP/ }).click();
     await panel.getByRole("button", { name: "Open ETH perpetual chart" }).click();
     await expect(page).toHaveURL(/instrument=ETH-PERP/);
-    await panel.getByRole("button", { name: "New list", exact: true }).click();
+    await watchlistAction(page, "New list");
     const create = page.getByRole("dialog", { name: "Create watchlist" });
     await create.getByRole("textbox", { name: "List name" }).fill("Research");
     await create.getByRole("button", { name: "Create list", exact: true }).click();
     await expect(create).toBeHidden();
-    await expect(panel.getByRole("button", { name: "Watchlist name: Research" })).toBeVisible();
-    await panel.getByRole("button", { name: "Add current market", exact: true }).click();
+    await expect(panel.getByRole("combobox", { name: "Watchlist", exact: true })).toContainText(
+      "Research",
+    );
+    await expect(
+      panel.getByRole("button", { name: "Watchlist actions", exact: true }),
+    ).toBeFocused();
+    await watchlistAction(page, "Add current market");
     await expect(panel.getByRole("button", { name: "Open ETH perpetual chart" })).toBeVisible();
-    await panel.getByRole("button", { name: "Watchlist name: Research" }).click();
-    const rename = panel.getByRole("textbox", { name: "Watchlist name" });
-    await rename.fill("Long term");
-    await rename.press("Enter");
-    await expect(panel.getByRole("button", { name: "Watchlist name: Long term" })).toBeVisible();
+    await watchlistAction(page, "Rename list");
+    const rename = page.getByRole("dialog", { name: "Rename watchlist" });
+    const name = rename.getByRole("textbox", { name: "List name" });
+    await expect(name).toBeFocused();
+    await name.fill("Favorites");
+    await rename.getByRole("button", { name: "Save name" }).click();
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(name).toHaveAccessibleDescription("Choose a name you haven't used yet.");
+    await name.fill("Long term");
+    await name.press("Enter");
+    await expect(rename).toBeHidden();
+    await expect(panel.getByRole("combobox", { name: "Watchlist", exact: true })).toContainText(
+      "Long term",
+    );
     expect(await fitsViewport(page)).toBe(true);
     await testInfo.attach("watchlist", {
       body: await page.screenshot({ fullPage: true }),
@@ -47,12 +75,16 @@ test(
     await expect(panel.getByRole("button", { name: "Open ETH perpetual chart" })).toBeVisible();
     await panel.getByRole("button", { name: "Remove ETH perpetual from Long term" }).click();
     await expect(panel.getByText("No markets in this list")).toBeVisible();
-    await panel.getByRole("button", { name: "Delete list", exact: true }).click();
+    await watchlistAction(page, "Delete list");
     const deletion = page.getByRole("dialog", { name: "Delete watchlist", exact: true });
     await deletion.getByRole("button", { name: "Delete watchlist", exact: true }).click();
     await expect(deletion).toBeHidden();
-    await expect(panel.getByRole("button", { name: "New list", exact: true })).toBeFocused();
-    await expect(panel.getByRole("heading", { name: "Favorites", exact: true })).toBeVisible();
+    await expect(
+      panel.getByRole("button", { name: "Watchlist actions", exact: true }),
+    ).toBeFocused();
+    await expect(panel.getByRole("combobox", { name: "Watchlist", exact: true })).toContainText(
+      "Favorites",
+    );
     await expect(panel.getByRole("button", { name: "Open BTC perpetual chart" })).toBeVisible();
     await page.getByRole("button", { name: "Remove market from Favorites", exact: true }).click();
     await expect(panel.getByRole("button", { name: "Open ETH perpetual chart" })).toHaveCount(0);
@@ -77,7 +109,7 @@ test(
       },
     });
     expect(remote.status()).toBe(200);
-    await panel.getByRole("button", { name: "Add current market", exact: true }).click();
+    await watchlistAction(page, "Add current market");
     await expect(panel.getByText(/changed elsewhere/)).toBeVisible();
     await panel.getByRole("button", { name: "Reload watchlists" }).click();
     await expect(panel.getByRole("button", { name: "Open SOL perpetual chart" })).toBeVisible();
@@ -91,7 +123,7 @@ test(
     await expect(panel.getByRole("button", { name: "Open SOL perpetual chart" })).toBeVisible();
     await page.unroute("**/api/watchlists/quotes?*");
     await panel.getByRole("button", { name: "Retry prices" }).click();
-    await expect(panel.getByText("Simulated prices · Refreshes every 5 seconds")).toBeVisible();
+    await expect(panel.getByText("Simulated prices")).toBeVisible();
   },
 );
 
@@ -178,6 +210,24 @@ test("long watchlists fit responsive themes and the search works by keyboard", a
         .getByRole("combobox", { name: "Watchlist", exact: true })
         .boundingBox();
       expect(selector && selector.x >= 0 && selector.x + selector.width <= width).toBeTruthy();
+      const add = await panel
+        .getByRole("button", { name: "Add market", exact: true })
+        .boundingBox();
+      const actions = await panel
+        .getByRole("button", { name: "Watchlist actions", exact: true })
+        .boundingBox();
+      expect(selector && add && actions).toBeTruthy();
+      for (const button of [add!, actions!]) {
+        expect(Math.abs(button.y - selector!.y), "toolbar controls share a top edge").toBeLessThan(
+          1,
+        );
+        expect(
+          Math.abs(button.height - selector!.height),
+          "toolbar controls have equal heights",
+        ).toBeLessThan(1);
+        expect(button.width).toBeGreaterThanOrEqual(44);
+        expect(button.height).toBeGreaterThanOrEqual(44);
+      }
       const remove = await panel
         .getByRole("button", { name: `Remove BTC perpetual from ${name}` })
         .boundingBox();
@@ -188,6 +238,17 @@ test("long watchlists fit responsive themes and the search works by keyboard", a
       });
     }
   }
+  const actions = panel.getByRole("button", { name: "Watchlist actions", exact: true });
+  await actions.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Rename list", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  const rename = page.getByRole("dialog", { name: "Rename watchlist" });
+  await expect(rename.getByRole("textbox", { name: "List name" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(rename).toBeHidden();
+  await expect(actions).toBeFocused();
+  await expect(panel.getByRole("combobox", { name: "Watchlist", exact: true })).toContainText(name);
   await panel.getByRole("button", { name: "Add market", exact: true }).focus();
   await page.keyboard.press("Enter");
   const search = page.getByRole("dialog", { name: "Market search" });
