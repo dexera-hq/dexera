@@ -24,6 +24,8 @@ export const WEB_API = {
   authRegistration: "/api/auth/registration",
   /** POST `PasswordSessionRequest`: `SignedIn`. */
   authPassword: "/api/auth/password",
+  /** PUT `UsernameChange`: `Account`. */
+  accountUsername: "/api/account/username",
   /** PUT `AvatarUpload`: `AccountAvatar`. DELETE: 204. */
   accountAvatar: "/api/account/avatar",
   /** GET: the picture's image (PNG, JPEG or WebP). Never changes, so it caches for good. */

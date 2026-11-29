@@ -1,0 +1,88 @@
+/* Settings as rows on one surface: hairlines between, no card inside a card. */
+.section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-base);
+  font-weight: 500;
+  letter-spacing: var(--tracking-body);
+}
+
+.group {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.group > * + * {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 60px;
+  padding: var(--space-3) var(--space-5);
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.hint {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+/* A true circle, over the button's own corners and padding. */
+.group .iconAction {
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.fold {
+  display: grid;
+}
+
+.foldInner {
+  min-height: 0;
+  overflow: clip;
+}
+
+.block {
+  padding: var(--space-5);
+}
+
+@media (pointer: coarse) {
+  .group .iconAction {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 560px) {
+  .row,
+  .block {
+    padding-inline: var(--space-4);
+  }
+}

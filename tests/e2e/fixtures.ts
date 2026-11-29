@@ -91,6 +91,11 @@ export async function hydrated(page: Page) {
   );
 }
 
+/** Waits until the page has finished loading, so leaving it aborts none of its files. */
+export async function settled(page: Page) {
+  await page.waitForLoadState("networkidle");
+}
+
 export async function fitsViewport(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 }

@@ -48,7 +48,11 @@ test("new usernames and passwords are checked as the API checks them", async () 
   assert.equal(usernameProblem(" Maya_Chen "), undefined);
   assert.equal(usernameProblem(""), "Choose a username.");
   for (const invalid of ["ab", "maya chen", "maya.chen", "mäya", "a".repeat(21)]) {
-    assert.equal(usernameProblem(invalid), "Use 3 to 20 letters, numbers or underscores.", invalid);
+    assert.equal(
+      usernameProblem(invalid),
+      "Usernames are 3 to 20 letters, numbers or underscores.",
+      invalid,
+    );
   }
   assert.equal(passwordProblem("correct horse"), undefined);
   assert.equal(passwordProblem(""), "Choose a password.");

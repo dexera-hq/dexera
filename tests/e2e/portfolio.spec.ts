@@ -1,4 +1,4 @@
-import { expect, fitsViewport, PHONE, signUp } from "./fixtures";
+import { expect, fitsViewport, PHONE, settled, signUp } from "./fixtures";
 
 import { fixture, fulfillPortfolio, source, test } from "./portfolio-fixture";
 
@@ -689,6 +689,7 @@ test(
   async ({ page, baseURL }, testInfo) => {
     await page.goto("/dashboard/portfolio");
     await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fportfolio/);
+    await settled(page);
     await signUp(page.request, baseURL, "pnav");
     await page.goto("/dashboard/terminal");
     if (testInfo.project.name.startsWith("mobile"))

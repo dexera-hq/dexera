@@ -270,12 +270,7 @@
   margin: var(--space-1) 0 0;
 }
 .srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
 }
 .chart:focus-visible,
 .center:focus-visible,

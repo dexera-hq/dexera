@@ -177,6 +177,92 @@
         ]
       }
     },
+    "/v1/account/username": {
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Changes the account's username, under the same rules as sign up. Saving the name it already\nhas changes nothing and does not count toward the limit.",
+        "operationId": "change_username",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsernameChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account with its username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request or username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The username is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/alerts": {
       "get": {
         "tags": [
@@ -3718,6 +3804,15 @@
         "description": "A profile picture. Its image is at GET /v1/avatars/{avatar} and never changes.",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
+      "AvatarType": {
+        "type": "string",
+        "description": "The image types pictures are accepted and served as.",
+        "enum": [
+          "image/png",
+          "image/jpeg",
+          "image/webp"
+        ]
+      },
       "AvatarUpload": {
         "type": "object",
         "required": [
@@ -5951,6 +6046,18 @@
           "maya_chen"
         ],
         "pattern": "^[A-Za-z0-9_]{3,20}$"
+      },
+      "UsernameChange": {
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "username": {
+            "$ref": "#/components/schemas/Username"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "securitySchemes": {
@@ -5972,7 +6079,7 @@
     },
     {
       "name": "account",
-      "description": "Profile pictures"
+      "description": "The signed-in account: username and profile picture"
     },
     {
       "name": "portfolio",
@@ -6001,6 +6108,13 @@
   ],
   "x-dexera": {
     "errors": {
+      "account_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Account settings are unavailable right now. Try again later."
+        },
+        "status": 503
+      },
       "alerts_unavailable": {
         "error": {
           "code": "unavailable",
@@ -6033,6 +6147,13 @@
         "error": {
           "code": "invalid_request",
           "message": "The request is not valid."
+        },
+        "status": 400
+      },
+      "invalid_username": {
+        "error": {
+          "code": "invalid_username",
+          "message": "Usernames are 3 to 20 letters, numbers or underscores."
         },
         "status": 400
       },
@@ -6135,9 +6256,7 @@
       "room_name_min_chars": 3,
       "room_password_max_chars": 64,
       "room_password_min_chars": 6,
-      "room_typing_seconds": 6,
-      "username_max_chars": 20,
-      "username_min_chars": 3
+      "room_typing_seconds": 6
     },
     "passwords_enabled": false
   }

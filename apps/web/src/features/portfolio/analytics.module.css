@@ -67,12 +67,7 @@
   padding-block: var(--space-6);
 }
 .srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
 }
 @media (max-width: 760px) {
   .panel {

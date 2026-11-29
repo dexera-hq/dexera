@@ -19,6 +19,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 - [Hyperliquid as the market data provider](decisions/0011-hyperliquid-market-data.md)
 - [Passwords off on the Workers free plan](decisions/0012-passwords-off-on-free-plan.md)
 - [Skullet for loading states](decisions/0013-skullet-loading.md)
+- [Changing usernames](decisions/0014-account-settings.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -54,6 +55,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 - [Completed: Portfolio demo V1](plans/completed/portfolio-demo.md)
 - [Active: Cloudflare, landing page and sign in](plans/active/cloudflare-landing-auth.md)
 - [Active: Trading terminal](plans/active/trading-terminal.md)
+- [Active: User settings](plans/active/user-settings.md)
 - [Active: Chat rooms between people](plans/active/chat-rooms.md)
 - [Completed: Usernames, passwords and pictures in R2](plans/completed/usernames-passwords-pictures.md)
 - [Active: Alerts, notifications and the control center](plans/active/alerts.md)

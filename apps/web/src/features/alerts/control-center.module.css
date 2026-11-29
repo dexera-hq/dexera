@@ -211,31 +211,6 @@
   }
 }
 
-/* Icons and text that swap with a blur stack their phases in one cell. */
-.swap {
-  display: inline-grid;
-  place-items: center;
-}
-
-.swapPhase {
-  display: grid;
-  grid-area: 1 / 1;
-  place-items: center;
-}
-
-.roll {
-  display: inline-grid;
-  max-width: 100%;
-  overflow: hidden;
-}
-
-.rollPhase {
-  grid-area: 1 / 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Meters: a label row, then the segments. */
 .meters {
   display: grid;

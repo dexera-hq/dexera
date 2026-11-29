@@ -1,6 +1,5 @@
 "use client";
 
-import type { NotificationKind } from "@dexera/api-client";
 import {
   ArrowRight01Icon,
   BellIcon,
@@ -8,10 +7,6 @@ import {
   Cancel01Icon,
   HeadphonesIcon,
   LiveStreaming01Icon,
-  VolumeHighIcon,
-  VolumeLowIcon,
-  VolumeMute01Icon,
-  VolumeOffIcon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
@@ -21,6 +16,7 @@ import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/arc/popover/popover";
 import { Switch } from "@/components/arc/switch/switch";
 import { Icon } from "@/components/icon/icon";
+import { Roll, Swap } from "@/components/swap/swap";
 import { snap } from "@/lib/scale";
 import { formatTime, MINUTE_MS } from "@/lib/time";
 import {
@@ -31,37 +27,20 @@ import {
   FOCUS_PRESETS,
   type FocusPreset,
   NOTIFICATION_KINDS,
-  VOLUME,
 } from "@/lib/ui-preferences";
 import { type Placement, useAlerts } from "./alerts-provider";
-import { playChime } from "./chime";
 import styles from "./control-center.module.css";
-import { LevelMeter } from "./level-meter";
+import { KIND_COPY, type SetControls } from "./preferences-copy";
 import { SessionDial } from "./session-dial";
-import { Roll, Swap } from "./swap";
 import { useNow } from "./use-now";
+import { VolumeMeter } from "./volume-meter";
 
 type DetailId = "focus" | "notifications";
-type SetControls = (update: (current: Controls) => Controls) => void;
 
 /** Tiles grow into their details and shrink back on this spring. */
 const MORPH = motionTokens.spring.morph;
 /** The tiles' corner in px, as motion keeps it round while a tile scales (`--radius-control`). */
 const CORNER = 10;
-
-const KIND_COPY: Record<NotificationKind, { label: string; only: string; detail: string }> = {
-  alert: { label: "Alerts", only: "Alerts only", detail: "When an alert you set triggers" },
-  mention: {
-    label: "Chat mentions",
-    only: "Mentions only",
-    detail: "When someone mentions you in a room",
-  },
-  delisting: {
-    label: "Delisted markets",
-    only: "Delistings only",
-    detail: "When an alert's market is delisted",
-  },
-};
 
 const untilText = (time: number) => `Until ${formatTime(time)}`;
 /** A Focus session of `minutes` from now. */
@@ -171,19 +150,6 @@ function Panel({
   const session = focused ? controls.focus : null;
   const kinds = NOTIFICATION_KINDS.filter((kind) => controls.kinds[kind]);
   const [only] = kinds;
-  const volumeIcon = controls.deafened
-    ? "deafened"
-    : controls.volume === 0
-      ? "mute"
-      : controls.volume < 50
-        ? "low"
-        : ("high" as const);
-  const volumeGlyph = {
-    deafened: VolumeOffIcon,
-    mute: VolumeMute01Icon,
-    low: VolumeLowIcon,
-    high: VolumeHighIcon,
-  }[volumeIcon];
 
   return (
     <>
@@ -247,40 +213,7 @@ function Panel({
           />
         </div>
         <div className={styles.meters}>
-          <LevelMeter
-            label="Alert volume"
-            control={
-              <button
-                type="button"
-                className={styles.meterButton}
-                aria-label="Deafen"
-                aria-pressed={controls.deafened}
-                onClick={() => {
-                  // Undeafening plays the chime, so the person hears what they turned back on.
-                  if (controls.deafened && controls.volume > 0) playChime(controls.volume);
-                  setControls((current) => ({ ...current, deafened: !current.deafened }));
-                }}
-              >
-                <Swap id={volumeIcon}>
-                  <Icon icon={volumeGlyph} size={16} />
-                </Swap>
-              </button>
-            }
-            muted={controls.deafened}
-            value={controls.volume}
-            min={VOLUME.min}
-            max={VOLUME.max}
-            step={VOLUME.step}
-            format={(value) => (controls.deafened ? "Deafened" : `${value}%`)}
-            // Setting a volume undeafens, as it means the person wants to hear it.
-            onChange={(volume) =>
-              setControls((current) => ({ ...current, volume, deafened: false }))
-            }
-            onCommit={(volume) => {
-              setControls((current) => ({ ...current, deafened: false }));
-              playChime(volume);
-            }}
-          />
+          <VolumeMeter controls={controls} setControls={setControls} />
         </div>
       </div>
       <AnimatePresence>

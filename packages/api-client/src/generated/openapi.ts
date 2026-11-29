@@ -55,6 +55,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/account/username": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Changes the account's username, under the same rules as sign up. Saving the name it already
+         *     has changes nothing and does not count toward the limit.
+         */
+        put: operations["change_username"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/alerts": {
         parameters: {
             query?: never;
@@ -790,6 +810,11 @@ export interface components {
         AuthorName: string;
         /** @description A profile picture. Its image is at GET /v1/avatars/{avatar} and never changes. */
         AvatarId: string;
+        /**
+         * @description The image types pictures are accepted and served as.
+         * @enum {string}
+         */
+        AvatarType: "image/png" | "image/jpeg" | "image/webp";
         AvatarUpload: {
             /** @description A PNG, JPEG or WebP image of at most 64 KiB, as standard base64. */
             image: string;
@@ -1422,6 +1447,9 @@ export interface components {
          * @example maya_chen
          */
         Username: string;
+        UsernameChange: {
+            username: components["schemas"]["Username"];
+        };
     };
     responses: never;
     parameters: never;
@@ -1561,6 +1589,75 @@ export interface operations {
                 };
             };
             /** @description Pictures are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_username: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsernameChange"];
+            };
+        };
+        responses: {
+            /** @description The account with its username */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Malformed request or username */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The username is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many changes */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Storage is unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -12,6 +12,7 @@
 
 pub mod credentials;
 pub mod password;
+pub mod username;
 
 use std::time::Duration;
 
@@ -29,13 +30,13 @@ use crate::{
     error::{ApiError, ErrorResponse},
     mail::sign_in_code_email,
     store::{
-        AccountId, AccountRecord, AttemptLimits, AvatarId, CodeActivity, CodeId, CodeLimits, Login,
+        AccountId, AccountRecord, Attempt, AvatarId, CodeActivity, CodeId, CodeLimits, Login,
         NewAccount, NewEmailCode, NewSession, Registered, RequestWindow, SessionRecord,
         StoreResult,
     },
 };
 use credentials::{
-    ClientDigest, CodeDigest, EmailAddress, EmailCode, LoginDigest, SessionToken, TokenDigest,
+    AttemptKey, ClientDigest, CodeDigest, EmailAddress, EmailCode, SessionToken, TokenDigest,
     Username,
 };
 use password::{AccountPassword, PasswordHash};
@@ -368,20 +369,19 @@ pub async fn create_password_session(
         return Err(ApiError::InvalidCredentials);
     };
     let now = services.clock.now();
-    let limits = AttemptLimits {
-        window_start: now - PASSWORD_WINDOW,
-        max_per_login: MAX_PASSWORD_ATTEMPTS_PER_LOGIN,
-        max_per_client: MAX_PASSWORD_ATTEMPTS_PER_CLIENT,
-    };
+    let client = client_digest(services, &headers);
     // Counted before the password is checked, so every guess spends an attempt.
     if !services
         .store
-        .reserve_password_attempt(
-            &LoginDigest::new(&services.secret, &login.key()),
-            client_digest(services, &headers).as_ref(),
+        .admit_attempt(&Attempt {
+            key: &AttemptKey::sign_in(&services.secret, &login.key()),
+            max_per_key: MAX_PASSWORD_ATTEMPTS_PER_LOGIN,
+            client: client
+                .as_ref()
+                .map(|client| (client, MAX_PASSWORD_ATTEMPTS_PER_CLIENT)),
+            window: PASSWORD_WINDOW,
             now,
-            &limits,
-        )
+        })
         .await?
     {
         tracing::warn!("password_sign_in_rate_limited");
