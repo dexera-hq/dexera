@@ -13,6 +13,8 @@ import styles from "./select.module.css";
 export interface SelectProps
   extends Omit<ComponentPropsWithoutRef<typeof SelectPrimitive.Root>, "children"> {
   label: string;
+  /** Dexera: retain the accessible label in compact toolbars without repeating visible context. */
+  hideLabel?: boolean;
   description?: string;
   placeholder?: string;
   id?: string;
@@ -56,6 +58,7 @@ const valueFade: Variants = {
 export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select(
   {
     label,
+    hideLabel = false,
     description,
     placeholder = "Select an option",
     options,
@@ -84,7 +87,9 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
 
   return (
     <div className={styles.field}>
-      <label htmlFor={controlId}>{label}</label>
+      <label htmlFor={controlId} className={hideLabel ? styles.srOnly : undefined}>
+        {label}
+      </label>
       <SelectPrimitive.Root
         {...rootProps}
         disabled={disabled}
