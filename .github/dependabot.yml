@@ -3,7 +3,7 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 3
     ignore:
       # Keep Node types on the runtime's major (.node-version).
@@ -12,11 +12,12 @@ updates:
     groups:
       javascript:
         patterns: ["*"]
-  # Each update pull request runs the full CI, so updates are grouped into one per ecosystem.
+  # Each update pull request runs the full CI and its merge runs it again on `main`, so updates
+  # come monthly, grouped into one per ecosystem. Security updates do not follow the schedule.
   - package-ecosystem: cargo
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 3
     groups:
       rust:
@@ -24,7 +25,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       actions:
         patterns: ["*"]

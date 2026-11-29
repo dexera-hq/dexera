@@ -19,22 +19,49 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
   CI: "true"
 
-# `pnpm verify` is check, build and smoke in sequence. CI runs the same work in parallel jobs and
-# spends GitHub Free's Actions minutes only where a change needs them (scripts/ci-scope.mjs):
-# - full: `check` and two `smoke` shards, each building what it serves;
-# - docs: only documentation changed, so only the documentation checks run;
+# `pnpm verify` is check, build and smoke in sequence. CI spends GitHub Free's Actions minutes
+# only where a change needs them (scripts/ci-scope.mjs):
+# - full: `check`, then `smoke` once `check` passes;
+# - docs: only documentation changed, so `check` runs the documentation checks alone;
 # - reused: a push to `main` whose tree a pull request already verified, with no CI, toolchain
-#   or lockfile change, reuses that result;
-# - draft: draft pull requests run nothing until marked ready for review.
+#   or lockfile change and after a push that passed, reuses that result;
+# - draft pull requests start no job until they are marked ready for review.
+# GitHub bills every job by the started minute, so `check` decides a pull request's scope itself.
+# Only pushes need the API to decide: their `scope` job alone holds `actions: read`.
 # Each verifying job uploads a tiny `verified-<tree>-<job>` marker that `reused` looks for.
-# Deploy waits for the whole workflow, so every job gates production.
+# Deploy waits for the whole workflow, so every job gates production. A scope other than `docs`
+# runs everything: conditions compare against `docs`, never against `full`.
 jobs:
   scope:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - id: scope
+        name: Choose the checks this push needs
+        run: node scripts/ci-scope.mjs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  check:
+    needs: scope
+    # `!cancelled()` because `scope` is skipped, not run, outside pushes.
+    if: >-
+      !cancelled() && !github.event.pull_request.draft &&
+      (needs.scope.result == 'success' || github.event_name != 'push') &&
+      needs.scope.outputs.scope != 'reused'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       tree: ${{ steps.scope.outputs.tree }}
@@ -48,23 +75,24 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE_SHA: ${{ github.event.before }}
-          DRAFT: ${{ github.event.pull_request.draft }}
-          GITHUB_TOKEN: ${{ github.token }}
-
-  check:
-    needs: scope
-    if: needs.scope.outputs.scope == 'full'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          # A push whose `scope` job gave no answer runs everything.
+          DECIDED_SCOPE: ${{ github.event_name == 'push' && (needs.scope.outputs.scope || 'full') || '' }}
       - uses: ./.github/actions/setup
         with:
+          rust: ${{ steps.scope.outputs.scope != 'docs' }}
           rust-cache: check
           save-cache: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check documentation
+        if: steps.scope.outputs.scope == 'docs'
+        run: |
+          pnpm exec prettier --check '**/*.md'
+          pnpm check:docs
+          node --test tests/harness/docs.test.mjs
       - name: Check
+        if: steps.scope.outputs.scope != 'docs'
         run: pnpm check
       - name: Check Cloudflare bundles
+        if: steps.scope.outputs.scope != 'docs'
         env:
           WRANGLER_SEND_METRICS: "false"
         run: pnpm check:bundles
@@ -79,24 +107,33 @@ jobs:
           retention-days: 7
       - name: Prepare verification marker
         run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/verified"
-      - name: Record verification
+      - name: Record documentation verification
+        if: steps.scope.outputs.scope == 'docs'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: verified-${{ needs.scope.outputs.tree }}-check
+          name: verified-${{ steps.scope.outputs.tree }}-docs
+          path: ${{ runner.temp }}/verified
+          retention-days: 7
+      - name: Record verification
+        if: steps.scope.outputs.scope != 'docs'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-${{ steps.scope.outputs.tree }}-check
           path: ${{ runner.temp }}/verified
           retention-days: 7
 
   smoke:
-    needs: scope
-    if: needs.scope.outputs.scope == 'full'
+    needs: check
+    if: >-
+      !cancelled() && needs.check.result == 'success' && needs.check.outputs.scope != 'docs'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        # Each shard repeats setup and build; two balance wall time against minutes. Keep
-        # VERIFYING_JOBS in scripts/ci-scope.mjs in step with this list.
-        shard: [1, 2]
+        # Each shard repeats setup, build and server startup, about three billed minutes, so
+        # one runs. `[1, 2]` buys wall time back; keep VERIFYING_JOBS in scripts/ci-scope.mjs in step.
+        shard: [1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -122,31 +159,6 @@ jobs:
       - name: Record verification
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: verified-${{ needs.scope.outputs.tree }}-smoke-${{ matrix.shard }}
-          path: ${{ runner.temp }}/verified
-          retention-days: 7
-
-  docs:
-    needs: scope
-    if: needs.scope.outputs.scope == 'docs'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-        with:
-          rust: "false"
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
-      - name: Check documentation
-        run: |
-          pnpm exec prettier --check '**/*.md'
-          pnpm check:docs
-          node --test tests/harness/docs.test.mjs
-      - name: Prepare verification marker
-        run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/verified"
-      - name: Record verification
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: verified-${{ needs.scope.outputs.tree }}-docs
+          name: verified-${{ needs.check.outputs.tree }}-smoke-${{ matrix.shard }}
           path: ${{ runner.temp }}/verified
           retention-days: 7
