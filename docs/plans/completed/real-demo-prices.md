@@ -67,11 +67,10 @@ second)` for every entry, exit and daily mark of ten perpetuals, replaying every
   after an outage (see the fallback below).
   Historic daily marks use the same rule; the latest mark is the live price. Trade ids keep the
   2024-01-01 slot numbering.
-- **Chat quotes.** A line quotes the live price of the minute it is said in. Quotes are kept per
-  asset and minute for 90 minutes, so a post and its typo fix, and the typing indicator before
-  it, agree. Lines backfilled when a room is first read quote the price at the time of playing.
-  The intent was that people quote only a price at most a minute old and otherwise pick lines that
-  quote no price. The merged code does not do that during an outage: see Remaining risks.
+- **Chat quotes** (revised in PR #180). Prices decide neither what is said nor when, only the
+  text. A line that quotes a price takes a live quote read within the last minute and is left
+  out when there is none. Its quote is kept for its typo fix alone and never lent to another
+  line. Lines backfilled when a room is first read quote the price at the time of playing.
 - **Fallback and labels.** The portfolio snapshot gains `prices: { source, as_of_ms, stale }`.
   - Live quote at most a minute old: `hyperliquid`, not stale.
   - Hyperliquid failing with cached data: the cached hourly opens and the last good quote (or the
@@ -88,9 +87,10 @@ second)` for every entry, exit and daily mark of ten perpetuals, replaying every
 - With `MARKET_DATA=hyperliquid`, chat lines quote the terminal's last price for their asset and
   the portfolio values open positions at it. Evidence: browser check on `pnpm dev`.
 - A failed market read leaves the portfolio working and labeled stale or simulated, and the chat
-  playing without price lines. Portfolio: met (Rust tests, browser check). Chat: **not met** once it has quoted a price (see
-  Remaining risks); only a cold failure plays without price lines, by unit test. The chat's
-  failure state was not checked in the browser.
+  playing without price lines. Portfolio: met
+  (Rust tests, browser check). Chat: met since PR #180, by a test over the real chat store,
+  simulation and price reader with a two hour outage. The chat's failure state was not checked
+  in the browser.
 - No Hyperliquid request per portfolio read or chat play once warm. Evidence: unit tests that
   count market reads.
 - Owner isolation unchanged: the account seed still comes from the authenticated owner.
@@ -101,8 +101,7 @@ second)` for every entry, exit and daily mark of ten perpetuals, replaying every
 - [x] `MarketData::last_prices` with a Hyperliquid override and tests.
 - [x] `mock::prices::DemoPrices` with tests (caching, refresh, fallback).
 - [x] Portfolio: daily re-opened account over `DemoPrices`, `prices` status, tests.
-- [ ] Chat: quotes from `DemoPrices` and tests are done; price-free lines without a fresh quote
-      fail during an outage.
+- [x] Chat: quotes from `DemoPrices`, priced lines left out without a fresh quote, tests (#180).
 - [x] Wiring in `worker_entry` and test support; contracts regenerated.
 - [x] Web notice for stale or simulated portfolio prices.
 - [x] Docs: ADR 0006 and 0011 amendments, portfolio conventions, backend and frontend guides,
@@ -150,14 +149,13 @@ Merge and deploy (2026-11-28):
 - Squash-merged as `417cc76` at 13:27:11 UTC. CI run 46149686503 on `main` passed, and Deploy run
   46149703173 succeeded. The deployed site was not checked; both demos are local only.
 
+Chat fix after the merge (2026-11-29, PR #180): #178 lent a quote to later minutes without end, so
+during an outage chat repeated a stale price. Its tests checked one loan and a cold start only. The
+new outage test fails with the old rule put back and passes with the fix. `pnpm check` and `pnpm build` passed locally.
+
 ## Remaining risks
 
-- **Defect found on 2026-11-29, after the merge: chat repeats a stale price during an outage.**
-  `Quotes::at` lends a quote up to ten minutes old to a minute without one and stores it under
-  that minute, so it is lent on again. A throwaway test with no live price still got the old
-  quote 120 minutes later. The unit tests missed it: they check one loan and a cold start, not a
-  run of minutes. Nothing in the chat labels the price. Tracked in
-  [tech debt](../tech-debt.md); local only.
+- During an outage a conversation can lose its priced lines and keep the replies to them.
 
 - Cold isolates each spend about 450 weight once; several cold isolates on one IP in the same
   minute could reach Hyperliquid's limit. Local only today, since both demos are refused outside
