@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
+import {
+  type APIRequestContext,
+  test as base,
+  expect,
+  type Page,
+  type Request,
+} from "@playwright/test";
 
 export { expect };
 
@@ -19,6 +25,14 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
       const errors: string[] = [];
       const failedRequests: string[] = [];
       page.on("console", (entry) => consoleEntries.push(`[${entry.type()}] ${entry.text()}`));
+      const requests = new Set<Request>();
+      pending.set(page, requests);
+      page.on("request", (request) => {
+        requests.add(request);
+        requestCounts.set(page, (requestCounts.get(page) ?? 0) + 1);
+      });
+      page.on("requestfinished", (request) => requests.delete(request));
+      page.on("requestfailed", (request) => requests.delete(request));
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("requestfailed", (request) => {
         const failure = request.failure()?.errorText ?? "";
@@ -92,9 +106,28 @@ export async function hydrated(page: Page) {
   );
 }
 
-/** Waits until the page has finished loading, so leaving it aborts none of its files. */
+/** Each page's requests under way, and how many it has made, kept by `browserDiagnostics`. */
+const pending = new WeakMap<Page, Set<Request>>();
+const requestCounts = new WeakMap<Page, number>();
+
+/**
+ * Waits until the page has loaded and requested nothing for half a second, so leaving it aborts
+ * none of its files. Playwright's `networkidle` belongs to the document: after a client-side
+ * navigation it has already passed, whatever the new route is still loading. A page that keeps
+ * a stream open never settles.
+ */
 export async function settled(page: Page) {
-  await page.waitForLoadState("networkidle");
+  await page.waitForLoadState();
+  const requests = pending.get(page);
+  if (!requests) throw new Error("settled needs the browserDiagnostics fixture's page");
+  let quietSince = Date.now();
+  let seen = requestCounts.get(page);
+  await expect(async () => {
+    const count = requestCounts.get(page);
+    if (requests.size > 0 || count !== seen) quietSince = Date.now();
+    seen = count;
+    expect(Date.now() - quietSince, "Milliseconds without a request").toBeGreaterThanOrEqual(500);
+  }).toPass({ timeout: 15_000, intervals: [50] });
 }
 
 export async function fitsViewport(page: Page) {
