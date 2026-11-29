@@ -29,9 +29,9 @@ import { HoverCard } from "@/components/arc/hover-card/hover-card";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
-import { Skeleton } from "@/components/arc/skeleton/skeleton";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
+import { Loading, SampleCircle, SampleRows } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { DeleteButton } from "@/components/rare/delete-button/delete-button";
 import { goToLogin } from "@/lib/login";
@@ -210,8 +210,12 @@ export function AlertsPanel({
         ];
 
   const segments: { value: View; label: string; accessory: ReactNode }[] = [
-    { value: "running", label: "Running", accessory: <Count value={running.length} /> },
-    { value: "triggered", label: "Triggered", accessory: <Count value={stopped.length} /> },
+    { value: "running", label: "Running", accessory: alerts && <Count value={running.length} /> },
+    {
+      value: "triggered",
+      label: "Triggered",
+      accessory: alerts && <Count value={stopped.length} />,
+    },
   ];
 
   return (
@@ -321,29 +325,35 @@ export function AlertsPanel({
             )
           ) : (
             <ScrollArea className={styles.list} focusable={false}>
-              {alerts === null ? (
-                !problem && <LoadingRows />
-              ) : (
-                // Keyed by view: switching views swaps the list at once, and its rows rise in.
-                <Rows
-                  key={view}
-                  label={view === "running" ? "Running alerts" : "Triggered alerts"}
-                  alerts={shown}
-                >
-                  {(alert, opening) => (
-                    <AlertRow
-                      key={alert.id}
-                      alert={alert}
-                      opening={opening}
-                      market={instrument(alert.instrument)}
-                      now={now}
-                      failure={failures[alert.id]}
-                      actions={actions}
-                      delisted={isDelisted(alert.instrument)}
-                    />
-                  )}
-                </Rows>
-              )}
+              <Loading
+                loading={alerts === null && problem === null}
+                label="Loading alerts"
+                sample={<AlertsSample />}
+              >
+                {() =>
+                  alerts !== null && (
+                    // Keyed by view: switching views swaps the list at once, and its rows rise in.
+                    <Rows
+                      key={view}
+                      label={view === "running" ? "Running alerts" : "Triggered alerts"}
+                      alerts={shown}
+                    >
+                      {(alert, opening) => (
+                        <AlertRow
+                          key={alert.id}
+                          alert={alert}
+                          opening={opening}
+                          market={instrument(alert.instrument)}
+                          now={now}
+                          failure={failures[alert.id]}
+                          actions={actions}
+                          delisted={isDelisted(alert.instrument)}
+                        />
+                      )}
+                    </Rows>
+                  )
+                }
+              </Loading>
             </ScrollArea>
           )}
         </motion.div>
@@ -481,12 +491,19 @@ function Count({ value }: { value: number }) {
   );
 }
 
-function LoadingRows() {
+/** Rows as alerts have them, without their actions. */
+function AlertsSample() {
   return (
-    <div className={styles.loading}>
-      {[0, 1, 2].map((key) => (
-        <Skeleton key={key} avatar lines={2} label="Loading alerts" />
-      ))}
+    <div className={styles.rows}>
+      <SampleRows row={styles.row} icon={<SampleCircle size={28} />}>
+        <div className={styles.rowMain}>
+          <div className={styles.rowTitle}>
+            <span className={styles.market}>Filler market</span>
+          </div>
+          <div className={styles.condition}>Filler for a condition</div>
+          <div className={styles.status}>Status</div>
+        </div>
+      </SampleRows>
     </div>
   );
 }

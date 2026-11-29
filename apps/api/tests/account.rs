@@ -1,4 +1,4 @@
-//! Account settings: usernames changed by their owner (ADR 0013).
+//! Account settings: usernames changed by their owner (ADR 0014).
 
 mod support;
 

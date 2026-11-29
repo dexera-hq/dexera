@@ -1,6 +1,7 @@
 packages:
   - apps/web
   - packages/*
+  - vendor/*
 
 allowBuilds:
   esbuild: true

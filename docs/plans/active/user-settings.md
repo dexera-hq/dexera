@@ -60,7 +60,7 @@ danger zones (the only removal, the picture, can be uploaded again).
 
 ## Decisions
 
-Recorded in [ADR 0013](../../decisions/0013-account-settings.md).
+Recorded in [ADR 0014](../../decisions/0014-account-settings.md).
 
 ## Acceptance criteria
 
@@ -76,10 +76,11 @@ session. No UI, contract or test was copied.
 
 ## Evidence (2026-11-29, local)
 
-On the final code, with `main` at 66cb775 merged:
+On the final code, with `main` at cffae43 (#183) merged:
 
-- `pnpm check`, `pnpm build` and the full `pnpm smoke` (113 of 113) passed;
-  `pnpm smoke settings.spec.ts` with three repeats passed 39 of 39.
+- `pnpm check` and `pnpm build` passed, and both of CI's smoke shards run locally (64 and 63).
+- The unsharded `pnpm smoke` passed 125 of 127. The other two were "signing out of the dashboard"
+  (below) and the assistant's citations, intermittent on `main` too (#182), repeated afterwards: 30 of 30.
 - Walked on `pnpm dev` at 1280 and 390 px: refusals, an outage, Undo, Retry, light theme. A touch
   context measured the name's check and cross at 44 px, and reduced motion without the entrance.
 
@@ -87,6 +88,11 @@ Found and fixed on the way: `inline-edit`'s side icons shrank to 2 px; a toast r
 while closing closed with its Undo. An earlier `pnpm check` failed once on the API client's 10 ms
 timer test, which passed on rerun. Earlier full smoke runs failed "signing out of the dashboard", a
 stylesheet aborted by the test's own navigation, which also fails on `main` (33 of 100 at 417cc76).
+
+CI failed twice on a1989db in "portfolio requires a session", which left the login page while it was
+loading, so its files were aborted. `main` has the race too (11 of 200, against 4 of 100 here), but
+this change's tests moved the shard boundary and put it where the server is still cold. The test now
+waits for the login page: 300 of 300. The network check is unchanged.
 
 ## Remaining
 

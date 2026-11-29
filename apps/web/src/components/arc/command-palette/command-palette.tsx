@@ -4,6 +4,7 @@ import type { Transition, ValueAnimationTransition, Variants } from "motion/reac
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from "motion/react";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Loading, SampleCircle, SampleRows } from "@/components/loading/loading";
 import { isShortcut, SEARCH_KEY } from "@/lib/shortcut";
 // Dexera: Hugeicons replace lucide-react (see UI-SOURCES.md).
 import { Command as CommandIcon, Search, X } from "../lib/icons";
@@ -37,6 +38,8 @@ export interface CommandPaletteProps {
   filters?: ReactNode;
   /** Dexera: accessible name of the results list. */
   resultsLabel?: string;
+  /** Dexera: set while the items load; with none yet, skeleton rows take their place. */
+  loadingLabel?: string;
   /** Dexera: copy for the empty state. */
   emptyTitle?: string;
   emptyDescription?: string;
@@ -85,6 +88,7 @@ export function CommandPalette({
   resetOnSelect = true,
   filters,
   resultsLabel = "Command results",
+  loadingLabel,
   emptyTitle = "No matching actions",
   emptyDescription = "Try a different word or clear the search.",
   className,
@@ -460,6 +464,23 @@ export function CommandPalette({
                       </motion.div>
                     ))}
                   </AnimatePresence>
+                </motion.div>
+              ) : loadingLabel ? (
+                // Dexera: leaves at once, so the rows take its place without a blank between.
+                <motion.div key="loading" exit={{ opacity: 0, transition: { duration: 0 } }}>
+                  <Loading
+                    loading
+                    label={loadingLabel}
+                    sample={
+                      <SampleRows row={styles.result} icon={<SampleCircle size={16} />}>
+                        <span className={styles.resultCopy}>
+                          <strong>Filler words</strong>
+                        </span>
+                      </SampleRows>
+                    }
+                  >
+                    {() => null}
+                  </Loading>
                 </motion.div>
               ) : (
                 <motion.div

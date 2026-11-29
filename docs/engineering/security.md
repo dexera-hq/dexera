@@ -28,7 +28,7 @@ The email-code state still uses the existing API. See the
   counts and still invalidates older codes.
 - A username change reaches only the session's own account; a request cannot name another, and
   the write checks in the same statement that the session is live. Five an hour per account
-  ([ADR 0013](../decisions/0013-account-settings.md)).
+  ([ADR 0014](../decisions/0014-account-settings.md)).
 - Passwords are off: the API answers 403 before reading, counting or hashing one. Existing ones
   stay stored only as Argon2id hashes (19 MiB, two passes, a random salt each) and
   never logged. When on, password sign in is limited to 10 attempts per username or address and 30 per

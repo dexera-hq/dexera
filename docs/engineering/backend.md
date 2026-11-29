@@ -39,7 +39,7 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/portfolio`                                                         | Calculated snapshot for the session owner, with period and history filters |
 | `GET /v1/portfolio/stream`                                                  | SSE: immediate snapshot, then every five seconds; session, 10-minute bound |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning and tool calls, citations, text deltas, done; session       |
-| `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0013)                     |
+| `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                     |
 | `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture       |
 | `GET /v1/avatars/{avatar}`                                                  | A picture's image from R2, cached for good; `nosniff`, sandboxed           |
 | `GET /v1/chat/rooms`                                                        | Public rooms and the person's private rooms                                |

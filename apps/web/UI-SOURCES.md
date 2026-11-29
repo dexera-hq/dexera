@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-10-11
+Owner: Dexera maintainers | Reviewed: 2026-11-29
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -98,7 +98,7 @@ notes or people footers.
 files were preserved. The CLI-added `lucide-react` dependency was removed.
 
 The settings page composes the installed `avatar`, `button`, `dropdown-menu`, `inline-edit`,
-`skeleton`, `switch`, `toast-stack` and `tooltip`. The pen on the
+`switch`, `toast-stack` and `tooltip`. The pen on the
 picture, the round icon actions and the rows (`components/settings-list`) are Dexera's own, the rows
 after the layout in Arc's free settings example; the Pro `settings-page` and `security-settings`
 blocks were not used or rebuilt.
@@ -724,3 +724,15 @@ pair legend, zero-side rows without sectors, stable instrument colours, a 340px 
 preservation and immediate reduced-motion updates serve the Portfolio use case. Validation
 and public-reference comparison are recorded in the
 [execution plan](../../docs/plans/completed/portfolio-exposure.md).
+
+## Skullet (loading states)
+
+Source: upstream commit `8b17ed7`, built unmodified into [`vendor/skullet`](../../vendor/skullet/README.md)
+(MIT; hashes in `SHA256SUMS`), by the exception in
+[ADR 0013](../../docs/decisions/0013-skullet-loading.md). Changes to Arc components for it:
+
+- `avatar`: a photo still downloading shows a skeleton.
+- `command-palette`: `loadingLabel` shows skeleton rows while there are no items yet.
+- `notification-center`: `loading` and `error`, which the empty list and its header would otherwise
+  present as nothing to read.
+- `skeleton`: no longer used by features; `line-chart` still imports it.

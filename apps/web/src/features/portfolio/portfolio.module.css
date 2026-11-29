@@ -21,7 +21,14 @@
   padding: var(--space-8);
   color: var(--foreground);
 }
+/* The loaded page, or its skeleton: the page's rows, inside the one element that loads. */
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
 .page > *,
+.body > *,
 .section > *,
 .holdings > *,
 .analysis > * {
@@ -206,9 +213,42 @@
 .mobileLabel {
   display: none;
 }
-.loading {
-  display: grid;
-  gap: var(--space-6);
+/* Sticky, it would stack over the bones drawn on it. */
+.toolbar.sampleToolbar {
+  position: static;
+  z-index: auto;
+  background: none;
+}
+.samplePeriods {
+  width: 228px;
+  max-width: 100%;
+  height: 44px;
+  border-radius: var(--radius-control);
+}
+/* A line box like the rolling counter's. */
+.sampleAmount {
+  display: inline-flex;
+  font-size: var(--counter-text-size);
+  line-height: 1;
+}
+/* The change indicator's line, set by its icon. */
+.sampleChange {
+  min-height: 20.2px;
+}
+.sampleChart {
+  border-radius: var(--radius-small);
+  height: 240px;
+}
+.sampleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+}
+@media (max-width: 620px) {
+  .sampleChart {
+    height: 168px;
+  }
 }
 .detail {
   display: grid;

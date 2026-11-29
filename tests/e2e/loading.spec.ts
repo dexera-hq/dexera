@@ -1,0 +1,350 @@
+import type { Page, Route } from "@playwright/test";
+import { expect, hydrated, PHONE, signUp, test } from "./fixtures";
+import { fixture, fulfillPortfolio, source } from "./portfolio-fixture";
+
+const ALERTS = /\/api\/(alerts|notifications)(\?|$)/;
+const CANDLES = /\/api\/market\/candles/;
+const SHAPES = "skullet:shapes";
+
+/**
+ * Records, frame by frame, the most visible any skeleton (or placeholder value) was, and the
+ * layout shift nobody caused.
+ */
+async function watch(page: Page) {
+  await page.addInitScript(() => {
+    const seen = { opacity: 0, shift: 0 };
+    Object.assign(window, { __loading: seen });
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as (PerformanceEntry & {
+        value: number;
+        hadRecentInput: boolean;
+      })[]) {
+        if (!entry.hadRecentInput) seen.shift += entry.value;
+      }
+    }).observe({ type: "layout-shift", buffered: true });
+    const visible = (element: Element) => {
+      let opacity = 1;
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden") return 0;
+        opacity *= Number(style.opacity);
+      }
+      return element.getClientRects().length ? opacity : 0;
+    };
+    const frame = () => {
+      for (const element of document.querySelectorAll("[skullet-layer], [skullet-bar]")) {
+        seen.opacity = Math.max(seen.opacity, visible(element));
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+const seen = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __loading: { opacity: number; shift: number } }).__loading,
+  );
+
+/** Holds a route until released. */
+function gate() {
+  let release!: () => void;
+  const opened = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { opened, release };
+}
+
+const stream = (page: Page) =>
+  page.route("**/api/portfolio/stream?**", () => new Promise<void>(() => {}));
+const answer = (route: Route) => fulfillPortfolio(route, { json: fixture });
+const skeletons = (page: Page) => page.locator("[skullet-loading]");
+
+test(
+  "a slow portfolio shows a skeleton that nothing can read or use, then swaps in place",
+  PHONE,
+  async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "loadslow");
+    await watch(page);
+    await stream(page);
+    const held = gate();
+    await page.route(source, async (route) => {
+      await held.opened;
+      await answer(route);
+    });
+    await page.goto("/dashboard/portfolio");
+    await expect.poll(async () => (await seen(page)).opacity).toBeGreaterThan(0.9);
+    await expect(page.getByRole("status").filter({ hasText: "Loading portfolio" })).toHaveCount(1);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { name: "Performance" })).toHaveCount(0);
+    const skeleton = main.locator("[skullet-loading]");
+    await expect(skeleton).toHaveAttribute("aria-hidden", "true");
+    await expect(skeleton).toHaveJSProperty("inert", true);
+    await expect(skeleton).toHaveCSS("user-select", "none");
+    // Filler only: no amount, date or count that could be taken for an account's.
+    expect(await skeleton.evaluate((node) => node.textContent)).not.toMatch(/\d/);
+    // Select all and copy reach nothing of it.
+    expect(
+      await page.evaluate(() => {
+        getSelection()?.selectAllChildren(document.body);
+        const text = getSelection()?.toString() ?? "";
+        getSelection()?.removeAllRanges();
+        return text;
+      }),
+    ).not.toContain("Filler");
+    // Where the rows under the toolbar start and end; skeleton and content are different
+    // elements, which the browser's own layout shift score cannot compare.
+    const rows = (scope: string) =>
+      page.evaluate((selector) => {
+        const panel = document.querySelector(`${selector} section[class*="panel"]`);
+        const outer = panel?.getBoundingClientRect();
+        const inner = panel?.querySelector('[class*="metrics"]')?.getBoundingClientRect();
+        return outer && inner ? [outer.left, outer.top, outer.width, inner.top, inner.bottom] : [];
+      }, scope);
+    const before = await rows("main [skullet-loading]");
+    expect(before).toHaveLength(5);
+    held.release();
+    await expect(main.getByRole("heading", { name: "Performance" })).toBeVisible();
+    await expect(skeletons(page)).toHaveCount(0);
+    await page.waitForTimeout(500);
+    const after = await rows("main");
+    expect(after).toHaveLength(5);
+    for (const [edge, value] of after.entries()) {
+      expect(Math.abs(value - before[edge]!), `edge ${edge}`).toBeLessThanOrEqual(2);
+    }
+    expect((await seen(page)).shift).toBeLessThan(0.02);
+  },
+);
+
+test("a fast portfolio never shows a skeleton", PHONE, async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "loadfast");
+  await stream(page);
+  await page.route(source, answer);
+  // Once for the reference calculation, which the fixture then keeps: this one is not fast.
+  await page.goto("/dashboard/portfolio");
+  await expect(page.getByRole("heading", { name: "Performance" })).toBeVisible();
+  await watch(page);
+  await page.goto("/dashboard/portfolio");
+  await expect(page.getByRole("heading", { name: "Performance" })).toBeVisible();
+  await page.waitForTimeout(400);
+  expect((await seen(page)).opacity).toBeLessThan(0.2);
+});
+
+test("a failed portfolio shows its error and no skeleton", PHONE, async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "loadfail");
+  await page.route(source, (route) => route.fulfill({ status: 503, body: "Unavailable" }));
+  await page.goto("/dashboard/portfolio");
+  await expect(page.getByText("Portfolio unavailable")).toBeVisible();
+  await expect(page.getByRole("main").locator("[skullet-loading]")).toHaveCount(0);
+  await expect(page.getByRole("main")).not.toContainText("Filler");
+});
+
+test("a refetch keeps the portfolio on screen", async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "loadkeep");
+  await stream(page);
+  const held = gate();
+  let holding = false;
+  await page.route(source, async (route) => {
+    if (holding) await held.opened;
+    await answer(route);
+  });
+  await page.goto("/dashboard/portfolio");
+  const performance = page.getByRole("heading", { name: "Performance" });
+  await expect(performance).toBeVisible();
+  const before = await performance.elementHandle();
+  holding = true;
+  await page.getByRole("button", { name: "7 days", exact: true }).click();
+  await page.waitForTimeout(400);
+  await expect(skeletons(page)).toHaveCount(0);
+  expect(await before?.evaluate((node) => node.isConnected)).toBe(true);
+  held.release();
+});
+
+test("the terminal holds its place while slow data arrives", PHONE, async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "loadterm");
+  await watch(page);
+  const held = gate();
+  await page.route(CANDLES, async (route) => {
+    await held.opened;
+    await route.continue();
+  });
+  await page.goto("/dashboard/terminal");
+  const chart = page.getByRole("region", { name: /chart$/ });
+  await expect(chart.locator("[skullet-loading]")).toHaveCount(1);
+  const top = (await chart.boundingBox())?.y;
+  await expect.poll(async () => (await seen(page)).opacity).toBeGreaterThan(0.9);
+  await page.waitForTimeout(400);
+  held.release();
+  await expect(chart.locator("[skullet-loading]")).toHaveCount(0);
+  await page.waitForTimeout(600);
+  await expect(page.locator("header p[data-value]")).toHaveAttribute("data-value", /\d/);
+  expect((await chart.boundingBox())?.y).toBe(top);
+  expect((await seen(page)).shift).toBeLessThan(0.02);
+});
+
+test("failed candles show the error, never the chart's skeleton", async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "loadcand");
+  await page.route(CANDLES, (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: "market_data_unavailable", message: "Down" } },
+    }),
+  );
+  await page.goto("/dashboard/terminal");
+  const chart = page.getByRole("region", { name: /chart$/ });
+  await expect(chart.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(chart.locator("[skullet-loading]")).toHaveCount(0);
+});
+
+test("loading, failed and empty notifications read differently", async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "loadnote");
+  const held = gate();
+  let failing = true;
+  await page.route(ALERTS, async (route) => {
+    await held.opened;
+    if (failing) await route.fulfill({ status: 503, body: "Unavailable" });
+    else await route.continue();
+  });
+  await page.goto("/dashboard/terminal");
+  await hydrated(page);
+  await page
+    .getByRole("button", { name: /^Account menu/ })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: "Notifications" }).click();
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  await expect(panel.locator("[skullet-loading]")).toHaveCount(1);
+  await expect(panel.getByText(/All clear|caught up/)).toHaveCount(0);
+  held.release();
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await expect(panel.locator("[skullet-loading]")).toHaveCount(0);
+  await expect(panel.getByText("All clear")).toHaveCount(0);
+  failing = false;
+  await expect(panel.getByText("All clear")).toBeVisible({ timeout: 30_000 });
+});
+
+test("a slow room shows message skeletons over the log", async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "loadroom");
+  const held = gate();
+  await page.route(/\/api\/chat\/rooms\/[^/]+\/messages/, async (route) => {
+    await held.opened;
+    await route.continue();
+  });
+  const rooms = gate();
+  await page.route(/\/api\/chat\/rooms$/, async (route) => {
+    await rooms.opened;
+    await route.continue();
+  });
+  await page.goto("/dashboard/terminal");
+  await hydrated(page);
+  await page
+    .getByRole("tab", { name: "Chat", exact: true })
+    .or(page.getByRole("button", { name: "Chat", exact: true }))
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Choose a room" }).click();
+  const search = page.getByRole("dialog", { name: "Rooms" });
+  await expect(search.locator("[skullet-loading]")).toHaveCount(1);
+  await expect(search.getByText("No rooms yet")).toHaveCount(0);
+  rooms.release();
+  await search.getByRole("option").first().click();
+  const log = page.getByRole("log");
+  await expect(log.locator("..").locator("..").locator("[skullet-loading]")).toHaveCount(1);
+  // The log itself announces and holds nothing of the skeleton.
+  await expect(log).not.toContainText("Filler");
+  held.release();
+  await expect(log.getByRole("listitem").first()).toBeVisible();
+  await expect(log.locator("..").locator("..").locator("[skullet-loading]")).toHaveCount(0);
+});
+
+test("nothing an account saw is remembered, through sign-out and another account", async ({
+  page,
+  baseURL,
+}) => {
+  const SECRET = "Private words of the first account";
+  // Catches a shape that is written and then removed, too.
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("skullet")) sessionStorage.__skulletWrote = "1";
+      write.call(this, key, value);
+    };
+  });
+  const nothingStored = async () => {
+    const found = await page.evaluate(
+      (key) => [localStorage.getItem(key), sessionStorage.__skulletWrote ?? null],
+      SHAPES,
+    );
+    expect(found).toEqual([null, null]);
+  };
+  const account = () =>
+    page.getByRole("button", { name: /^Account menu/ }).filter({ visible: true });
+  await signUp(page.request, baseURL, "loadpriva");
+  const created = await page.request.post("/api/alerts", {
+    data: {
+      instrument: "BTC-PERP",
+      metric: "price",
+      condition: "above",
+      level: 9_000_000,
+      frequency: "once",
+      expires_at: null,
+      message: SECRET,
+    },
+    headers: { Origin: new URL(baseURL ?? "").origin },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  await page.goto("/dashboard/terminal");
+  await hydrated(page);
+  // Short lists: Skullet stores nothing as long as the portfolio, so that alone proves nothing.
+  await page.getByRole("tab", { name: "Alerts" }).click();
+  await expect(page.getByText(SECRET)).toBeVisible();
+  await account().click();
+  await page.getByRole("menuitem", { name: "Notifications" }).click();
+  await expect(page.getByText("All clear")).toBeVisible();
+  await page.waitForTimeout(600);
+  await nothingStored();
+  await page.keyboard.press("Escape");
+  // Signing out leaves without a reload, so what is in memory stays in memory.
+  await account().click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await page.waitForTimeout(600);
+  await nothingStored();
+  // Another account in the same tab, still without a reload, with its lists held back.
+  await signUp(page.request, baseURL, "loadother");
+  const held = gate();
+  await page.route(ALERTS, async (route) => {
+    await held.opened;
+    await route.continue();
+  });
+  await page.evaluate(() =>
+    (window as unknown as { next: { router: { push(to: string): void } } }).next.router.push(
+      "/dashboard/terminal",
+    ),
+  );
+  await page.getByRole("tab", { name: "Alerts" }).click();
+  const list = page.getByRole("tabpanel", { name: "Alerts" });
+  await expect(list.locator("[skullet-loading]")).toHaveCount(1);
+  // Drawn from the sample, not from anything remembered.
+  await expect(list.locator("[skullet-snapshot]")).toBeEmpty();
+  expect(await page.locator("body").innerHTML()).not.toContain(SECRET);
+  held.release();
+  await expect(list.getByText("No running alerts")).toBeVisible();
+  await nothingStored();
+});
+
+test("a debug link cannot show what a skeleton was measured from", async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "loaddebug");
+  const held = gate();
+  await page.route(source, () => held.opened);
+  await page.goto("/dashboard/portfolio?skullet-debug");
+  await expect(page.getByRole("main").locator("[skullet-loading]")).toHaveCount(1);
+  await expect(page.locator("html")).not.toHaveAttribute("skullet-xray");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [...document.body.children].some((node) => node.shadowRoot?.querySelector(".panel")),
+      ),
+    )
+    .toBe(false);
+});

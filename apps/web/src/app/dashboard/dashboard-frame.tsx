@@ -5,6 +5,7 @@ import { BellIcon, Settings01Icon, SlidersHorizontalIcon } from "@hugeicons/core
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/icon/icon";
+import { LoadingProvider } from "@/components/loading/loading-provider";
 import { AccountPanels } from "@/features/alerts/account-panels";
 import { AlertsProvider, useAlerts } from "@/features/alerts/alerts-provider";
 import { DashboardShell, PHONE_LAYOUT } from "@/features/dashboard/dashboard-shell";
@@ -26,9 +27,11 @@ type Props = {
  */
 export function DashboardFrame({ initialControls, ...props }: Props) {
   return (
-    <AlertsProvider initialControls={initialControls}>
-      <Frame {...props} />
-    </AlertsProvider>
+    <LoadingProvider>
+      <AlertsProvider initialControls={initialControls}>
+        <Frame {...props} />
+      </AlertsProvider>
+    </LoadingProvider>
   );
 }
 

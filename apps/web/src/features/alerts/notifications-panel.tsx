@@ -39,6 +39,8 @@ export function NotificationsPanel({
 }) {
   const {
     notifications,
+    notificationsLoaded,
+    problem,
     instrument,
     markRead,
     dismiss,
@@ -94,6 +96,8 @@ export function NotificationsPanel({
     <NotificationCenter
       label="Notifications"
       notifications={items}
+      loading={!notificationsLoaded && problem === null}
+      error={notificationsLoaded ? null : problem}
       open={openPanel?.panel === "notifications" && openPanel.placement === placement}
       onOpenChange={(open) => setOpenPanel(open ? { panel: "notifications", placement } : null)}
       onReadChange={(item, read) => markRead(Number(item.id), read)}
