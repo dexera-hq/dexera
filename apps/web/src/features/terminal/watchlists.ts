@@ -3,7 +3,7 @@ import { cleanText, overLimit } from "@/lib/text";
 
 export const FAVORITES = API_LIMITS.watchlist_favorites_id;
 
-/** Shared by create and inline rename; the server remains authoritative. */
+/** Shared by create and rename; the server remains authoritative. */
 export function watchlistNameProblem(
   value: string,
   lists: readonly Watchlist[],
