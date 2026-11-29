@@ -517,3 +517,10 @@ fn without_quotes_people_talk_without_prices() {
         }
     }
 }
+
+/// The people find assets by word, and "it's" has the word "s": a one letter symbol here would
+/// make ordinary messages read as about a market.
+#[test]
+fn no_asset_the_people_talk_about_is_one_letter() {
+    assert!(ASSETS.iter().all(|asset| asset.len() > 1));
+}

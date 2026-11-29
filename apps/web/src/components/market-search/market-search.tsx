@@ -14,6 +14,7 @@ import { GooeyNav } from "@/components/rare/gooey-nav/gooey-nav";
 import { marketName } from "@/lib/market-format";
 import { keysOf } from "@/lib/records";
 import styles from "./market-search.module.css";
+import { DELISTED_TAG, rankMarket } from "./rank";
 
 const ALL = "all";
 type KindFilter = InstrumentKind | typeof ALL;
@@ -77,7 +78,7 @@ export function MarketSearchContent({
       list.filter((item) => kind === ALL || item.kind === kind);
     return [
       ...shown(instruments).map((item) => searchItem(item, GROUP[item.kind], item.kind)),
-      ...shown(delisted).map((item) => searchItem(item, DELISTED_GROUP, "delisted")),
+      ...shown(delisted).map((item) => searchItem(item, DELISTED_GROUP, DELISTED_TAG)),
     ];
   }, [instruments, delisted, kind]);
 
@@ -87,6 +88,7 @@ export function MarketSearchContent({
       dialogClassName={styles.dialog}
       className={styles.palette}
       items={items}
+      rank={rankMarket}
       label="Search markets"
       placeholder="Symbol or asset name"
       resultsLabel="Markets"

@@ -8,6 +8,8 @@ import {
   getMarketLogo,
   isAssistantEvent,
   isAssistantRequest,
+  isInstrumentId,
+  isInstrumentList,
   isInterval,
   isMarketEvent,
   openMarketStream,
@@ -219,4 +221,43 @@ test("a logo arrives as SVG with its guards, or not at all", async () => {
     "CIGAR-USDC",
   );
   assert.equal(!none.ok && none.error.code, "unknown_logo");
+});
+
+test("a market id has a symbol of one to ten characters and a quote of two to ten", () => {
+  for (const id of ["S-PERP", "W-PERP", "BTC-PERP", "2Z-PERP", "G-USDC", "ABCDEFGHIJ-PERP"]) {
+    assert.ok(isInstrumentId(id), id);
+  }
+  for (const id of [
+    "",
+    "S",
+    "-PERP",
+    "s-PERP",
+    "S-P",
+    "S-",
+    " S-PERP",
+    "S-PERP\n",
+    "S_-PERP",
+    "S-PERP-X",
+    "É-PERP",
+    "ABCDEFGHIJK-PERP",
+  ]) {
+    assert.ok(!isInstrumentId(id), JSON.stringify(id));
+  }
+  const list = (id: string) => ({
+    source: "hyperliquid",
+    instruments: [
+      {
+        id,
+        base: "S",
+        name: "Sonic",
+        quote: "USDC",
+        kind: "perpetual",
+        price_decimals: 5,
+        venue: "Hyperliquid",
+      },
+    ],
+    delisted: [],
+  });
+  assert.ok(isInstrumentList(list("S-PERP")));
+  assert.ok(!isInstrumentList(list("-PERP")));
 });

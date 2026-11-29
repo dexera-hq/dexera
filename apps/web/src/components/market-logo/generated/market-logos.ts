@@ -89,6 +89,7 @@ export const MARKET_LOGOS: Readonly<Record<string, string>> = {
   "RNDR-PERP": "rndr",
   "RSR-PERP": "rsr",
   "RUNE-PERP": "rune",
+  "S-PERP": "sonic",
   "SAND-PERP": "sand",
   "SCR-PERP": "scr",
   "SEI-PERP": "sei",

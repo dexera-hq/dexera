@@ -685,6 +685,37 @@ fn asset_membership_counts_closes_and_round_trips_are_not_flat() {
 }
 
 #[test]
+fn any_perpetuals_asset_is_accepted_and_a_malformed_one_refused() {
+    let with = |asset: &str, instrument: &str| {
+        let mut records = sample(&[10000, 10000, 11000]);
+        for point in &mut records.observations {
+            point
+                .prices
+                .insert(instrument.into(), Price::new(10000 * 1_000_000).unwrap());
+        }
+        let mut trade = execution(&records, 1, Some(2));
+        trade.asset = asset.into();
+        if let Some(id) = InstrumentId::parse(instrument) {
+            trade.instrument = id;
+        }
+        records.trades = vec![trade];
+        calculate(&records, &PortfolioQuery::default(), NOW)
+    };
+    for asset in ["S", "W", "2Z", "0G", "BTC"] {
+        assert!(with(asset, &format!("{asset}-PERP")).is_ok(), "{asset}");
+    }
+    for (asset, instrument) in [
+        ("", "-PERP"),
+        ("s", "s-PERP"),
+        ("S", "W-PERP"),
+        ("S", "S-USDC"),
+        ("ABCDEFGHIJK", "ABCDEFGHIJK-PERP"),
+    ] {
+        assert!(with(asset, instrument).is_err(), "{instrument}");
+    }
+}
+
+#[test]
 fn observation_limits_and_extreme_timestamps_are_rejected_without_panics() {
     let mut records = sample(&[100, 100, 100]);
     records.observations[1].at = Timestamp::from_unix_ms(i64::MIN);

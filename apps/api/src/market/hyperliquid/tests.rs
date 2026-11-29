@@ -231,6 +231,80 @@ async fn the_catalog_lists_live_perpetuals_then_traded_usdc_spot_markets() {
     assert_eq!(market.source(), DataSource::Hyperliquid);
 }
 
+/// Hyperliquid's catalog with the one letter perpetuals `S` and `W`.
+fn one_letter_market(fake: &Fake) {
+    let mut reply = perpetuals();
+    for (coin, mark) in [("S", "0.02661"), ("W", "0.00874")] {
+        let asset = json!({ "szDecimals": 1, "name": coin, "maxLeverage": 5 });
+        reply[0]["universe"].as_array_mut().unwrap().push(asset);
+        let mut context = reply[1][0].clone();
+        context["markPx"] = json!(mark);
+        context["midPx"] = json!(mark);
+        reply[1].as_array_mut().unwrap().push(context);
+    }
+    fake.reply.lock().unwrap().insert("metaAndAssetCtxs", reply);
+    fake.reply.lock().unwrap().insert(
+        "allMids",
+        json!({ "BTC": "59820.5", "S": "0.02662", "W": "0.00875" }),
+    );
+}
+
+#[tokio::test]
+async fn one_letter_markets_work_on_every_path() {
+    let fake = Arc::new(Fake::default());
+    one_letter_market(&fake);
+    *fake.icons.lock().unwrap() = Some(
+        ["S", "W"]
+            .into_iter()
+            .map(|name| (name, r#"<svg><path d="M0 0"/></svg>"#))
+            .collect(),
+    );
+    let (market, _, store) = stored_market(&fake);
+    for (value, coin, name) in [("S-PERP", "S", "Sonic"), ("W-PERP", "W", "Wormhole")] {
+        let id = id(value);
+        let instrument = market.instrument(&id).await.unwrap().unwrap();
+        assert_eq!((instrument.base.as_str(), &*instrument.name), (coin, name));
+        assert!(market.ticker(&id).await.unwrap().is_some(), "{value}");
+        let candles = market
+            .candles(&id, Interval::OneHour, None, 5)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!candles.is_empty(), "{value}");
+        fake.icons_read.lock().unwrap().clear();
+        assert!(market.logo(&id).await.unwrap().is_some(), "{value}");
+        assert_eq!(*fake.icons_read.lock().unwrap(), [coin]);
+        fake.subscriptions.lock().unwrap().clear();
+        let mut updates = market.updates(&id, Interval::OneMinute);
+        assert!(updates.next().await.unwrap().is_ok(), "{value}");
+        assert_eq!(fake.subscriptions.lock().unwrap()[0]["coin"], coin);
+    }
+    // The ingester stores the markets and their candles.
+    for _ in 0..5 {
+        let report = market.sync(HistoryMode::Lean).await;
+        assert!(report.rows <= HistoryMode::Lean.row_budget());
+    }
+    let stored = store.instruments().await.unwrap();
+    for value in ["S-PERP", "W-PERP"] {
+        assert!(record(&stored, value).listed);
+        assert!(!store.stored(&id(value), Interval::OneHour).is_empty());
+    }
+}
+
+#[test]
+fn a_stored_catalog_gains_the_one_letter_markets_once() {
+    let fake = Fake::default();
+    let start = Timestamp::from_unix_ms(NOW);
+    let before = reconcile(&[], &snapshot_of(&fake), start);
+    one_letter_market(&fake);
+    let reply = fake.reply.lock().unwrap()["metaAndAssetCtxs"].clone();
+    let snapshot = snapshot_from(reply, spot());
+    let after = reconcile(&before, &snapshot, start);
+    assert_eq!(after.len(), before.len() + 2);
+    assert!(record(&after, "S-PERP").listed && record(&after, "W-PERP").listed);
+    assert_eq!(reconcile(&after, &snapshot, start), after);
+}
+
 #[test]
 fn price_decimals_keep_five_significant_figures_within_the_tick() {
     assert_eq!(price_decimals(59_816.0, 1), 0);

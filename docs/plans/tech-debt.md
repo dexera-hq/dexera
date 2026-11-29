@@ -24,6 +24,9 @@ Owner: Dexera maintainers | Reviewed: 2026-11-29
 | Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; on Workers Paid: migration, `full`, backfill  |
 | Passwords while off           | Backend owner | Off (ADR 0012); before turning on, let accounts without one set it       |
 | Code sign in CPU, cold        | Backend owner | About 16 ms locally, 10 ms allowed; check production CPU time            |
+| Transitive npm alerts         | Maintainers   | Dependabot opened no pull request for these; refresh lockfile by hand    |
+| Rust advisories               | Maintainers   | `cargo deny check advisories` finds more than Dependabot; run it by hand |
+| Unmaintained `chrono`         | Backend owner | Pulled in by `worker` (RUSTSEC-2026-0543); update when `worker` drops it |
 | Vendored Skullet              | Maintainers   | Unreleased commit; when a release has `remember`, pin it, drop vendor/   |
 
 Open product choices belong in [open decisions](../decisions/open.md). These entries describe

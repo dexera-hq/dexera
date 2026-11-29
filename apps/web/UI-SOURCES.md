@@ -360,7 +360,8 @@ Motion was additionally checked on the local implementation through frame sample
   Sign out on the signed-in card. A new account's welcome reads "Your account is ready."
   without repeating the address.
 - `command-palette` (the market search, `components/market-search`): `filters` renders controls under the search
-  row, `CommandItem.trailing` adds content at the row's end, `CommandItem.keywords` is read only
+  row, `rank` orders a search's results best first within and between groups (`rank.ts`),
+  `CommandItem.trailing` adds content at the row's end, `CommandItem.keywords` is read only
   (an indicator's constant list passes as is), `resultsLabel`, `emptyTitle` and
   `emptyDescription` replace the command wording, and `className` with the
   `--command-row-height`, `--command-icon-size`, `--command-label-width` and
