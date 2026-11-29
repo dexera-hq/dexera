@@ -189,9 +189,9 @@ are display values rounded to the instrument's tick, not accounting amounts.
   time is cut into two-minute scenes; whether a scene holds a conversation, which of about 150
   scripts or 115 one-off lines, who of the regulars awake at that hour takes part, and when each
   line, reply, reaction and typo fix lands are functions of the room, the scene and a seed.
-  Lines quote `DemoPrices`' live price of the minute they are said in, kept per asset and
-  minute for 90 minutes so a post, its typo fix and the typing before it agree. Without a quote
-  under a minute old, people pick lines that quote no price. Simulated people also answer real people in their rooms:
+  Prices decide neither what is said nor when. A line that quotes one takes `DemoPrices`' live
+  price, read within the last minute, and is left out when there is none. Its quote is kept for
+  its typo fix alone, never lent to another line. Simulated people also answer real people in their rooms:
   mentions always, greetings, asset names and questions usually, with replies and reactions.
   Unlike the other mocks it writes what it plays, through `SimulationStore`: its people are
   accounts (addresses at `simulated.dexera.invalid`, no password), its rooms public rooms, its

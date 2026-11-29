@@ -1,6 +1,6 @@
 # Real prices in the chat simulation and portfolio demo
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-11-29
 
 ## Objective
 
@@ -55,28 +55,29 @@ second)` for every entry, exit and daily mark of ten perpetuals, replaying every
   - _Hourly opens_: the 1h candles of the ten perpetuals covering the portfolio window, read once
     per isolate (about 1,520 candles each), then only the new candles when a six-hour slot opens.
     Closed candles never change, so the cache is append only and bounded to the window.
-    Cold start costs ten `candleSnapshot` requests (about 45 weight each, 450 in all) once per
-    isolate, then about ten requests every six hours. Nothing is read per request or per message.
+    Cold start costs ten `candleSnapshot` requests (about 45 weight each, 450 in all) once per isolate, then about ten requests every six hours. These weights are estimates, not
+    measurements. Reads are cached, not made per request or message; requests that miss together
+    can each read.
 - **Portfolio account model.** Replaying every slot since 2024 needs prices Hyperliquid no longer
   keeps at hourly resolution and would cost thousands of weight. Instead the simulated account
   is re-opened with $25,000 at 00:00 UTC each day, 62 days back, and replayed to now: at most a
   few hundred trades, all inside the hourly cache. Within a UTC day every read agrees exactly;
   at midnight the curve's level moves by the results of the day that rolled out of the replay.
-  An execution's price is the open of the 1h candle it happens in, so executions never change.
+  An execution's price is the open of the 1h candle it happens in, so executions change only
+  after an outage (see the fallback below).
   Historic daily marks use the same rule; the latest mark is the live price. Trade ids keep the
   2024-01-01 slot numbering.
-- **Chat quotes.** A line quotes the live price of the minute it is said in. Quotes are kept per
-  asset and minute for 90 minutes, so a post and its typo fix, and the typing indicator before
-  it, agree. Lines backfilled when a room is first read quote the price at the time of playing.
-  Simulated people quote only a price at most a minute old: without one they pick lines that
-  quote no price, so chat never shows a stale or simulated price as real.
+- **Chat quotes** (revised in PR #180). Prices decide neither what is said nor when, only the
+  text. A line that quotes a price takes a live quote read within the last minute and is left
+  out when there is none. Its quote is kept for its typo fix alone and never lent to another
+  line. Lines backfilled when a room is first read quote the price at the time of playing.
 - **Fallback and labels.** The portfolio snapshot gains `prices: { source, as_of_ms, stale }`.
   - Live quote at most a minute old: `hyperliquid`, not stale.
   - Hyperliquid failing with cached data: the cached hourly opens and the last good quote (or the
     last cached candle's close), `stale: true` with the time of that price. Executions in hours
     not yet read take the latest known price and are corrected once the hour is read.
   - No real data at all: `mock::market` prices for everything, `source: simulated`, stale.
-    The web toolbar shows "Prices from Hyperliquid at hh:mm:ss UTC are delayed" or "Hyperliquid is
+    The web toolbar shows "Hyperliquid is unavailable. Showing its prices from hh:mm:ss UTC." or "Hyperliquid is
     unavailable. Showing simulated prices." With `MARKET_DATA=mock` the source is `simulated` and,
     as before, no notice is shown.
 - **No D1 writes, no ingester change.** The write budget test is untouched.
@@ -86,7 +87,10 @@ second)` for every entry, exit and daily mark of ten perpetuals, replaying every
 - With `MARKET_DATA=hyperliquid`, chat lines quote the terminal's last price for their asset and
   the portfolio values open positions at it. Evidence: browser check on `pnpm dev`.
 - A failed market read leaves the portfolio working and labeled stale or simulated, and the chat
-  playing without price lines. Evidence: Rust tests with a failing `MarketData`, browser check.
+  playing without price lines. Portfolio: met
+  (Rust tests, browser check). Chat: met since PR #180, by a test over the real chat store,
+  simulation and price reader with a two hour outage. The chat's failure state was not checked
+  in the browser.
 - No Hyperliquid request per portfolio read or chat play once warm. Evidence: unit tests that
   count market reads.
 - Owner isolation unchanged: the account seed still comes from the authenticated owner.
@@ -97,7 +101,7 @@ second)` for every entry, exit and daily mark of ten perpetuals, replaying every
 - [x] `MarketData::last_prices` with a Hyperliquid override and tests.
 - [x] `mock::prices::DemoPrices` with tests (caching, refresh, fallback).
 - [x] Portfolio: daily re-opened account over `DemoPrices`, `prices` status, tests.
-- [x] Chat: quotes from `DemoPrices`, price-free lines without a fresh quote, tests.
+- [x] Chat: quotes from `DemoPrices`, priced lines left out without a fresh quote, tests (#180).
 - [x] Wiring in `worker_entry` and test support; contracts regenerated.
 - [x] Web notice for stale or simulated portfolio prices.
 - [x] Docs: ADR 0006 and 0011 amendments, portfolio conventions, backend and frontend guides,
@@ -126,7 +130,7 @@ Run on 2026-11-28 in the worktree, macOS, against live Hyperliquid.
   - Chat lines quote live prices: "BTC is underrated at 59,228" while the terminal showed 59,208
     to 59,215; "ETH 1,648" (mid 1,647.75); "DOGE at 0.0566" (0.056572); SOL levels 70 and 71
     (70.80).
-  - A real outage happened during the run (`hyperliquid_timeout`, curl to Hyperliquid timed
+  - Hyperliquid became unreachable from this machine during the run, cause unknown (`hyperliquid_timeout`, curl to Hyperliquid timed
     out): the portfolio kept loading and showed "Delayed prices · Hyperliquid is unavailable.
     Showing its prices from 13:10:15 UTC." with the last prices; it went back to live when
     Hyperliquid answered.
@@ -135,14 +139,28 @@ Run on 2026-11-28 in the worktree, macOS, against live Hyperliquid.
     badge, no horizontal scroll), not during a real outage.
   - Logs: no `hyperliquid_rejected` or 429. Warm portfolio reads 8 to 13 ms, cold 1.1 s, one
     read during the outage 8 s (the adapter's request timeout).
-- Not run: `pnpm smoke` / `pnpm build` (CI runs them). Browser tests use `MARKET_DATA=mock`,
+- Not run locally: `pnpm smoke` / `pnpm build`; CI ran them (below). Browser tests use `MARKET_DATA=mock`,
   where the portfolio's prices are `simulated` and not stale, so no notice appears.
+
+Merge and deploy (2026-11-28):
+
+- [PR #178](https://github.com/dexera-hq/dexera/pull/178), head `48bb994`: CI run 46148576943
+  passed (scope, check, smoke 1 and 2; docs skipped).
+- Squash-merged as `417cc76` at 13:27:11 UTC. CI run 46149686503 on `main` passed, and Deploy run
+  46149703173 succeeded. The deployed site was not checked; both demos are local only.
+
+Chat fix after the merge (2026-11-29, PR #180): #178 lent a quote to later minutes without end, so
+during an outage chat repeated a stale price. Its tests checked one loan and a cold start only. The
+new outage test fails with the old rule put back and passes with the fix. `pnpm check` and `pnpm build` passed locally.
 
 ## Remaining risks
 
+- During an outage a conversation can lose its priced lines and keep the replies to them.
+
 - Cold isolates each spend about 450 weight once; several cold isolates on one IP in the same
   minute could reach Hyperliquid's limit. Local only today, since both demos are refused outside
-  `DEXERA_ENVIRONMENT=local`.
+  `DEXERA_ENVIRONMENT=local`. The owner accepted this risk on 2026-11-29, because only a
+  few developers use the app.
 - The portfolio curve's level moves once a day at 00:00 UTC.
 - While Hyperliquid times out, a portfolio read that is due a live quote waits for the adapter's
   timeout (about 8 s, at most once per five seconds); others use the cached quotes.
