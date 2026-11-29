@@ -1,6 +1,6 @@
 # Technical debt and missing evidence
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-11-29
 
 | Item                          | Owner         | Trigger / next action                                                    |
 | ----------------------------- | ------------- | ------------------------------------------------------------------------ |
@@ -24,6 +24,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 | Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; on Workers Paid: migration, `full`, backfill  |
 | Passwords while off           | Backend owner | Off (ADR 0012); before turning on, let accounts without one set it       |
 | Code sign in CPU, cold        | Backend owner | About 16 ms locally, 10 ms allowed; check production CPU time            |
+| Vendored Skullet              | Maintainers   | Unreleased commit; when a release has `remember`, pin it, drop vendor/   |
 
 Open product choices belong in [open decisions](../decisions/open.md). These entries describe
 missing evidence; they do not imply that a defect was observed in an implemented feature.

@@ -23,6 +23,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { Loading, SampleCircle, SampleRows } from "@/components/loading/loading";
+import { Alert } from "../alert/alert";
 import { Avatar } from "../avatar/avatar";
 // Dexera: Hugeicons replace lucide-react (see UI-SOURCES.md).
 import {
@@ -72,6 +74,10 @@ export interface NotificationCenterProps {
   /** Dexera: where the panel opens beside the trigger. */
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
+  /** Dexera: the first page is on its way, so an empty list means nothing yet. */
+  loading?: boolean;
+  /** Dexera: why the list could not load; shown in its place, never as an empty list. */
+  error?: string | null;
   /** Dexera: what the empty list says. */
   emptyDescription?: string;
   /**
@@ -277,6 +283,8 @@ function NotificationVisual({ item }: { item: NotificationItem }) {
 }
 
 export function NotificationCenter({
+  loading = false,
+  error = null,
   notifications: items,
   label = "Notifications",
   onReadChange,
@@ -306,9 +314,15 @@ export function NotificationCenter({
   const unreadCount = useMemo(() => items.filter((item) => !item.read).length, [items]);
   const readCount = items.length - unreadCount;
   const visible = view === "unread" ? items.filter((item) => !item.read) : items;
-  const summary = unreadCount
-    ? `${unreadCount} update${unreadCount === 1 ? "" : "s"} waiting for you`
-    : "You’re all caught up";
+  // Dexera: nothing is known of the list until it loads, so nothing is said of it.
+  const known = !loading && !error;
+  const summary = !known
+    ? loading
+      ? "Checking for updates"
+      : "Updates unavailable"
+    : unreadCount
+      ? `${unreadCount} update${unreadCount === 1 ? "" : "s"} waiting for you`
+      : "You’re all caught up";
   // Dexera: Clear all read only in the All view, where the read ones show.
   const bulkActions = [
     ...(view === "all" && readCount > 0
@@ -436,9 +450,11 @@ export function NotificationCenter({
             <div>
               <div className={styles.heading}>
                 <h2>{label}</h2>
-                <span className={styles.count}>
-                  <RollingCount value={unreadCount} reduce={reduce} />
-                </span>
+                {known && (
+                  <span className={styles.count}>
+                    <RollingCount value={unreadCount} reduce={reduce} />
+                  </span>
+                )}
               </div>
               <p aria-live="polite">
                 <SwapText reduce={reduce}>{summary}</SwapText>
@@ -515,228 +531,274 @@ export function NotificationCenter({
           {/* Rows collapse their own height on the way out, so the list and the panel close the gap together. */}
           {/* Dexera: the list scrolls in Arc's scroll area with the app's thin overlay bar. */}
           <ScrollArea viewportClassName={styles.listViewport} fade={0} focusable={false}>
-            <div
-              className={styles.list}
-              role="list"
-              aria-label={view === "all" ? "All notifications" : "Unread notifications"}
-            >
-              <AnimatePresence initial={false} custom={bulk}>
-                {visible.map((item, index) => (
-                  <motion.div
-                    key={item.id}
-                    role="listitem"
-                    className={styles.row}
-                    custom={bulk}
-                    variants={{
-                      exit: (isBulk: boolean) =>
-                        reduce
-                          ? fadeOut
-                          : {
-                              height: 0,
-                              opacity: 0,
-                              transition: {
-                                height: {
-                                  ...motionTokens.spring.smooth,
-                                  delay: isBulk ? cascade(index) : 0,
-                                },
-                                opacity: { ...exitFast, delay: isBulk ? cascade(index) : 0 },
-                              },
-                            },
-                    }}
-                    initial={reduce ? { opacity: 0 } : { height: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit="exit"
-                    transition={height}
+            <Loading
+              loading={loading}
+              label="Loading notifications"
+              sample={
+                <div className={styles.list}>
+                  <SampleRows
+                    row={`${styles.item} ${styles.itemMain}`}
+                    icon={<SampleCircle size={28} />}
                   >
-                    <article
-                      className={[
-                        styles.item,
-                        item.read ? styles.itemRead : "",
-                        expandedId === item.id ? styles.itemExpanded : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      style={{ "--index": Math.min(index, 7) }}
-                    >
-                      <div className={styles.itemMain}>
-                        <NotificationVisual item={item} />
-                        <button
-                          ref={(node) => {
-                            if (node) itemRefs.current.set(item.id, node);
-                            else itemRefs.current.delete(item.id);
-                          }}
-                          type="button"
-                          className={styles.itemToggle}
-                          aria-expanded={expandedId === item.id}
-                          aria-label={`${item.title}${item.read ? "" : ", unread"}. ${expandedId === item.id ? "Hide details" : "Show details"}`}
-                          onClick={() =>
-                            setExpandedId((current) => (current === item.id ? null : item.id))
-                          }
-                        >
-                          <span className={styles.itemTitle}>
-                            <strong>{item.title}</strong>
-                            <AnimatePresence initial={false} custom={bulk}>
-                              {!item.read && (
-                                <motion.span
-                                  key="dot"
-                                  className={styles.unreadDot}
-                                  aria-hidden="true"
-                                  custom={bulk}
-                                  variants={{
-                                    exit: (isBulk: boolean) =>
-                                      reduce
-                                        ? fadeOut
-                                        : {
-                                            opacity: 0,
-                                            scale: 0.3,
-                                            transition: {
-                                              ...exitFast,
-                                              delay: isBulk ? cascade(index) : 0,
-                                            },
-                                          },
-                                  }}
-                                  initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.3 }}
-                                  animate={{ opacity: 1, scale: 1 }}
-                                  exit="exit"
-                                  transition={reduce ? instant : motionTokens.spring.snappy}
-                                />
-                              )}
-                            </AnimatePresence>
-                          </span>
-                          <span
-                            className={styles.itemPreview}
-                            data-sensitive={item.sensitive || undefined}
-                          >
-                            {item.description ??
-                              item.preview ??
-                              (item.actor ? `From ${item.actor.name}` : "View update details")}
-                          </span>
-                        </button>
-                        <time className={styles.time}>{item.time}</time>
-                      </div>
-                      <AnimatePresence initial={false}>
-                        {expandedId === item.id && (
-                          <motion.div
-                            className={styles.details}
-                            initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
-                            animate={{ height: "auto", opacity: 1 }}
-                            exit={
+                    <div className={styles.itemToggle}>
+                      <span className={styles.itemTitle}>
+                        <strong>Filler for a title</strong>
+                      </span>
+                      <span className={styles.itemPreview}>Filler for what it says</span>
+                    </div>
+                  </SampleRows>
+                </div>
+              }
+            >
+              {() =>
+                error ? (
+                  <div className={styles.list}>
+                    <Alert tone="danger" title={error} />
+                  </div>
+                ) : (
+                  <div
+                    className={styles.list}
+                    role="list"
+                    aria-label={view === "all" ? "All notifications" : "Unread notifications"}
+                  >
+                    <AnimatePresence initial={false} custom={bulk}>
+                      {visible.map((item, index) => (
+                        <motion.div
+                          key={item.id}
+                          role="listitem"
+                          className={styles.row}
+                          custom={bulk}
+                          variants={{
+                            exit: (isBulk: boolean) =>
                               reduce
                                 ? fadeOut
                                 : {
                                     height: 0,
                                     opacity: 0,
                                     transition: {
-                                      height: motionTokens.spring.smooth,
-                                      opacity: exitFast,
+                                      height: {
+                                        ...motionTokens.spring.smooth,
+                                        delay: isBulk ? cascade(index) : 0,
+                                      },
+                                      opacity: { ...exitFast, delay: isBulk ? cascade(index) : 0 },
                                     },
-                                  }
-                            }
-                            transition={height}
+                                  },
+                          }}
+                          initial={reduce ? { opacity: 0 } : { height: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit="exit"
+                          transition={height}
+                        >
+                          <article
+                            className={[
+                              styles.item,
+                              item.read ? styles.itemRead : "",
+                              expandedId === item.id ? styles.itemExpanded : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ")}
+                            style={{ "--index": Math.min(index, 7) }}
                           >
-                            <p data-sensitive={item.sensitive || undefined}>
-                              {item.description ??
-                                item.preview ??
-                                (item.actor
-                                  ? `${item.actor.name} shared an update with you.`
-                                  : "This update is ready to review.")}
-                            </p>
-                            <div className={styles.itemActions}>
-                              <button type="button" onClick={() => toggleRead(item)}>
-                                <MorphWidth
-                                  reduce={reduce}
-                                  morphKey={item.read ? "read" : "unread"}
-                                >
-                                  <span className={styles.actionIcon}>
-                                    <AnimatePresence mode="popLayout" initial={false}>
-                                      <Swap
-                                        key={item.read ? "unread" : "read"}
-                                        className={styles.actionGlyph}
-                                        initial={reduce ? { opacity: 0 } : iconIn}
-                                        animate={shown}
-                                        exit={
-                                          reduce ? fadeOut : { ...iconIn, transition: exitFast }
+                            <div className={styles.itemMain}>
+                              <NotificationVisual item={item} />
+                              <button
+                                ref={(node) => {
+                                  if (node) itemRefs.current.set(item.id, node);
+                                  else itemRefs.current.delete(item.id);
+                                }}
+                                type="button"
+                                className={styles.itemToggle}
+                                aria-expanded={expandedId === item.id}
+                                aria-label={`${item.title}${item.read ? "" : ", unread"}. ${expandedId === item.id ? "Hide details" : "Show details"}`}
+                                onClick={() =>
+                                  setExpandedId((current) => (current === item.id ? null : item.id))
+                                }
+                              >
+                                <span className={styles.itemTitle}>
+                                  <strong>{item.title}</strong>
+                                  <AnimatePresence initial={false} custom={bulk}>
+                                    {!item.read && (
+                                      <motion.span
+                                        key="dot"
+                                        className={styles.unreadDot}
+                                        aria-hidden="true"
+                                        custom={bulk}
+                                        variants={{
+                                          exit: (isBulk: boolean) =>
+                                            reduce
+                                              ? fadeOut
+                                              : {
+                                                  opacity: 0,
+                                                  scale: 0.3,
+                                                  transition: {
+                                                    ...exitFast,
+                                                    delay: isBulk ? cascade(index) : 0,
+                                                  },
+                                                },
+                                        }}
+                                        initial={
+                                          reduce ? { opacity: 0 } : { opacity: 0, scale: 0.3 }
                                         }
+                                        animate={{ opacity: 1, scale: 1 }}
+                                        exit="exit"
                                         transition={reduce ? instant : motionTokens.spring.snappy}
-                                      >
-                                        {item.read ? (
-                                          <CircleDot
-                                            size={14}
-                                            strokeWidth={1.75}
-                                            aria-hidden="true"
-                                          />
-                                        ) : (
-                                          <Check size={14} strokeWidth={1.75} aria-hidden="true" />
-                                        )}
-                                      </Swap>
-                                    </AnimatePresence>
-                                  </span>
-                                  <SwapText reduce={reduce}>
-                                    {item.read ? "Mark unread" : "Mark read"}
-                                  </SwapText>
-                                </MorphWidth>
+                                      />
+                                    )}
+                                  </AnimatePresence>
+                                </span>
+                                <span
+                                  className={styles.itemPreview}
+                                  data-sensitive={item.sensitive || undefined}
+                                >
+                                  {item.description ??
+                                    item.preview ??
+                                    (item.actor
+                                      ? `From ${item.actor.name}`
+                                      : "View update details")}
+                                </span>
                               </button>
-                              <button type="button" onClick={() => dismiss(item)}>
-                                <X size={14} strokeWidth={1.75} aria-hidden="true" />
-                                Dismiss
-                              </button>
+                              <time className={styles.time}>{item.time}</time>
                             </div>
+                            <AnimatePresence initial={false}>
+                              {expandedId === item.id && (
+                                <motion.div
+                                  className={styles.details}
+                                  initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                                  animate={{ height: "auto", opacity: 1 }}
+                                  exit={
+                                    reduce
+                                      ? fadeOut
+                                      : {
+                                          height: 0,
+                                          opacity: 0,
+                                          transition: {
+                                            height: motionTokens.spring.smooth,
+                                            opacity: exitFast,
+                                          },
+                                        }
+                                  }
+                                  transition={height}
+                                >
+                                  <p data-sensitive={item.sensitive || undefined}>
+                                    {item.description ??
+                                      item.preview ??
+                                      (item.actor
+                                        ? `${item.actor.name} shared an update with you.`
+                                        : "This update is ready to review.")}
+                                  </p>
+                                  <div className={styles.itemActions}>
+                                    <button type="button" onClick={() => toggleRead(item)}>
+                                      <MorphWidth
+                                        reduce={reduce}
+                                        morphKey={item.read ? "read" : "unread"}
+                                      >
+                                        <span className={styles.actionIcon}>
+                                          <AnimatePresence mode="popLayout" initial={false}>
+                                            <Swap
+                                              key={item.read ? "unread" : "read"}
+                                              className={styles.actionGlyph}
+                                              initial={reduce ? { opacity: 0 } : iconIn}
+                                              animate={shown}
+                                              exit={
+                                                reduce
+                                                  ? fadeOut
+                                                  : { ...iconIn, transition: exitFast }
+                                              }
+                                              transition={
+                                                reduce ? instant : motionTokens.spring.snappy
+                                              }
+                                            >
+                                              {item.read ? (
+                                                <CircleDot
+                                                  size={14}
+                                                  strokeWidth={1.75}
+                                                  aria-hidden="true"
+                                                />
+                                              ) : (
+                                                <Check
+                                                  size={14}
+                                                  strokeWidth={1.75}
+                                                  aria-hidden="true"
+                                                />
+                                              )}
+                                            </Swap>
+                                          </AnimatePresence>
+                                        </span>
+                                        <SwapText reduce={reduce}>
+                                          {item.read ? "Mark unread" : "Mark read"}
+                                        </SwapText>
+                                      </MorphWidth>
+                                    </button>
+                                    <button type="button" onClick={() => dismiss(item)}>
+                                      <X size={14} strokeWidth={1.75} aria-hidden="true" />
+                                      Dismiss
+                                    </button>
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </article>
+                        </motion.div>
+                      ))}
+                      {/* The empty state opens its height on the same spring the rows close on, so the panel morphs between them instead of stacking both. After a bulk action it waits for the cascade to get going, so the panel never grows before it shrinks. */}
+                      {visible.length === 0 && (
+                        <motion.div
+                          key="empty"
+                          className={styles.emptyFrame}
+                          initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={
+                            reduce
+                              ? fadeOut
+                              : {
+                                  height: 0,
+                                  opacity: 0,
+                                  transition: {
+                                    height: motionTokens.spring.smooth,
+                                    opacity: exitFast,
+                                  },
+                                }
+                          }
+                          transition={
+                            reduce
+                              ? instant
+                              : {
+                                  height: {
+                                    ...motionTokens.spring.smooth,
+                                    delay: bulk ? cascade(3) : 0,
+                                  },
+                                  opacity: { ...enter, delay: motionTokens.duration.fast },
+                                }
+                          }
+                        >
+                          <motion.div
+                            className={styles.empty}
+                            initial={reduce ? false : { y: 6 }}
+                            animate={{ y: 0 }}
+                            transition={
+                              reduce ? instant : { ...enter, delay: motionTokens.duration.fast }
+                            }
+                          >
+                            <CircleCheck size={24} strokeWidth={1.5} aria-hidden="true" />
+                            <strong>
+                              <SwapText reduce={reduce}>
+                                {view === "unread" ? "Nothing unread" : "All clear"}
+                              </SwapText>
+                            </strong>
+                            <p>
+                              <SwapText reduce={reduce}>
+                                {view === "unread" ? "You’ve seen every update." : emptyDescription}
+                              </SwapText>
+                            </p>
+                            {/* Dexera: no "View all updates" button; the All tab above does the same. */}
                           </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </article>
-                  </motion.div>
-                ))}
-                {/* The empty state opens its height on the same spring the rows close on, so the panel morphs between them instead of stacking both. After a bulk action it waits for the cascade to get going, so the panel never grows before it shrinks. */}
-                {visible.length === 0 && (
-                  <motion.div
-                    key="empty"
-                    className={styles.emptyFrame}
-                    initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={
-                      reduce
-                        ? fadeOut
-                        : {
-                            height: 0,
-                            opacity: 0,
-                            transition: { height: motionTokens.spring.smooth, opacity: exitFast },
-                          }
-                    }
-                    transition={
-                      reduce
-                        ? instant
-                        : {
-                            height: { ...motionTokens.spring.smooth, delay: bulk ? cascade(3) : 0 },
-                            opacity: { ...enter, delay: motionTokens.duration.fast },
-                          }
-                    }
-                  >
-                    <motion.div
-                      className={styles.empty}
-                      initial={reduce ? false : { y: 6 }}
-                      animate={{ y: 0 }}
-                      transition={
-                        reduce ? instant : { ...enter, delay: motionTokens.duration.fast }
-                      }
-                    >
-                      <CircleCheck size={24} strokeWidth={1.5} aria-hidden="true" />
-                      <strong>
-                        <SwapText reduce={reduce}>
-                          {view === "unread" ? "Nothing unread" : "All clear"}
-                        </SwapText>
-                      </strong>
-                      <p>
-                        <SwapText reduce={reduce}>
-                          {view === "unread" ? "You’ve seen every update." : emptyDescription}
-                        </SwapText>
-                      </p>
-                      {/* Dexera: no "View all updates" button; the All tab above does the same. */}
-                    </motion.div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )
+              }
+            </Loading>
           </ScrollArea>
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>

@@ -619,8 +619,8 @@ test("portfolio loading, unavailable source, malformed source and retry are usab
     else await fulfillPortfolio(route, { json: fixture });
   });
   await page.goto("/dashboard/portfolio");
-  await expect(page.getByRole("region", { name: "Loading portfolio" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Loading portfolio" })).toHaveAttribute(
+  await expect(page.getByRole("status").filter({ hasText: "Loading portfolio" })).toHaveCount(1);
+  await expect(page.getByRole("main").locator("[skullet-reveal]")).toHaveAttribute(
     "aria-busy",
     "true",
   );

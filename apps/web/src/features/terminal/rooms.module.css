@@ -94,6 +94,15 @@
   flex-basis: 100%;
 }
 
+/* Holds the log and the skeleton over it. */
+.logFrame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .log {
   flex: 1;
   min-height: 0;

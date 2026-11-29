@@ -14,6 +14,7 @@
       "!!pnpm-lock.yaml",
       "!!apps/web/next-env.d.ts",
       "!!.claude/skills",
+      "!!vendor",
       "!!apps/web/public/media"
     ]
   },

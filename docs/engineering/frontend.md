@@ -1,6 +1,6 @@
 # Frontend
 
-Owner: Dexera maintainers | Reviewed: 2026-10-12
+Owner: Dexera maintainers | Reviewed: 2026-11-29
 
 Use Next App Router and server components by default; put interaction in small client components.
 Keep Rust-owned behavior behind the shared API client. Route handlers validate shape and origin,
@@ -526,6 +526,27 @@ controls and a free Hugeicons `icon`. `type`s are unique per kind; `cursor` (the
   new bar and checks the result against a full recompute, checks every registered drawing tool
   hits its own anchors, and that every plugin is named and its option defaults are valid. A new
   plugin is covered by being in the registry; add tests for its arithmetic.
+
+## Loading content
+
+Every wait for content uses `components/loading`
+([ADR 0013](../decisions/0013-skullet-loading.md)); nothing else imports `skullet`.
+
+- `Loading` wraps content that has to load. `loading` is true only until the first content or
+  its failure: a refetch, a poll, a live update or another page keeps what is shown. Return the
+  error or empty state from its children, so neither looks like loading.
+- `sample` is markup with the content's own classes, so nothing moves when it arrives. Use fixed
+  filler words without digits. Never use account data, amounts, or a component that fetches,
+  subscribes or submits. Give it no `z-index` or sticky position, which would cover the skeleton.
+- `LoadingOverlay` covers content that must stay mounted: the chart, the message log. `LoadingValue`
+  stands for one live value, `LoadingShape` for a picture. They leave live updates unobserved.
+- `fill` is for content whose parent sets its height.
+- Do not set a color, animation, radius, delay or reveal per feature, and never store shapes.
+- Say nothing about a list that has not loaded: no zero count, no "all caught up".
+- Not for buttons' pending states, streamed replies, typing, toasts or status badges.
+
+Add a case to `tests/e2e/loading.spec.ts`: slow, fast and failing. The browser's layout shift score
+cannot compare a skeleton with its content, as they are different elements; compare positions.
 
 ## UI, icons and theme
 

@@ -6,6 +6,7 @@ import { Badge } from "@/components/arc/badge/badge";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
+import { LoadingValue } from "@/components/loading/loading";
 import { AnimatedCounter } from "@/components/rare/animated-counter/animated-counter";
 import { change24h, formatPrice, formatVolume, type MarketCatalog } from "@/lib/market-format";
 import { useStoreValue, type ValueStore } from "@/lib/value-store";
@@ -92,22 +93,32 @@ export function MarketHeader({
           )}
         </span>
       </div>
-      <Quote feed={ticker} instrument={instrument} />
+      <Quote feed={ticker} instrument={instrument} waiting={connection === "connecting"} />
     </header>
   );
 }
 
 /** The last price, 24 hour change and statistics; the only part re-rendered on each tick. */
-function Quote({ feed, instrument }: { feed: ValueStore<Ticker>; instrument: Instrument }) {
+function Quote({
+  feed,
+  instrument,
+  waiting,
+}: {
+  feed: ValueStore<Ticker>;
+  instrument: Instrument;
+  /** The first tick is on its way; without one coming, the values read as unknown. */
+  waiting: boolean;
+}) {
   const ticker = useStoreValue(feed);
   const change = ticker ? change24h(ticker) : 0;
   const decimals = instrument.price_decimals;
+  const missing = (width: string) => (waiting ? <LoadingValue width={width} /> : "–");
   return (
     <div className={styles.quote} aria-live="off">
       {/* data-value carries the formatted price, which the rolling digits only show. */}
       <p className={styles.price} data-value={ticker ? formatPrice(ticker.last, decimals) : ""}>
         <span className={styles.srOnly}>Last price </span>
-        {ticker ? <AnimatedCounter value={ticker.last} decimals={decimals} /> : "–"}
+        {ticker ? <AnimatedCounter value={ticker.last} decimals={decimals} /> : missing("5.7ch")}
       </p>
       <p className={styles.change}>
         {ticker && (
@@ -126,21 +137,35 @@ function Quote({ feed, instrument }: { feed: ValueStore<Ticker>; instrument: Ins
             suffix="%"
           />
         ) : (
-          "–"
+          missing("8ch")
         )}
       </p>
       <dl className={styles.stats}>
         <div>
           <dt>24h high</dt>
-          <dd>{ticker ? <AnimatedCounter value={ticker.high_24h} decimals={decimals} /> : "–"}</dd>
+          <dd>
+            {ticker ? (
+              <AnimatedCounter value={ticker.high_24h} decimals={decimals} />
+            ) : (
+              missing("8ch")
+            )}
+          </dd>
         </div>
         <div>
           <dt>24h low</dt>
-          <dd>{ticker ? <AnimatedCounter value={ticker.low_24h} decimals={decimals} /> : "–"}</dd>
+          <dd>
+            {ticker ? (
+              <AnimatedCounter value={ticker.low_24h} decimals={decimals} />
+            ) : (
+              missing("8ch")
+            )}
+          </dd>
         </div>
         <div>
           <dt>24h volume</dt>
-          <dd>{ticker ? `${formatVolume(ticker.volume_24h)} ${instrument.base}` : "–"}</dd>
+          <dd>
+            {ticker ? `${formatVolume(ticker.volume_24h)} ${instrument.base}` : missing("9ch")}
+          </dd>
         </div>
       </dl>
     </div>
