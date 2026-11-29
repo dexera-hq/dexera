@@ -113,6 +113,10 @@
   color: var(--accent);
 }
 
+.favorite[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
 @media (pointer: coarse) {
   .panel {
     --control-height-sm: var(--control-height-md);

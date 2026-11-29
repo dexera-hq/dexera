@@ -22,6 +22,8 @@ management, replacing the repeated heading and inline rename. Empty lists reuse 
 empty state. Concise source/count metadata replaces instructional and refresh-interval copy.
 Styling stays in the feature CSS module on semantic tokens. Free Hugeicons supplies Star,
 Add, Cancel and More horizontal. Delete confirmation names the list and saved-market count.
+The Favorites star fills with its current semantic color only when `aria-pressed` is true;
+the unselected free Hugeicons glyph keeps its outline.
 
 - Registry: `@uiarc` → `https://uiarc.dev/r/{name}.json`, configured in `components.json`.
 - License: free items are MIT, copyright 2026 Elia Kuratli; the notice is kept in

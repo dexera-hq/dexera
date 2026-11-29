@@ -69,6 +69,24 @@ name dialog; show concise source/count metadata after the market table.
 - Arc automated sweeps found no new raw colors, heavy weights, decorative gradients,
   manual focus rings, uppercase transforms or em dashes in the feature changes.
 
+### Favorites star follow-up (2026-11-29)
+
+At the owner's request, the existing free Hugeicons star fills with `currentColor` when the
+Favorites button is pressed. Unselected markets retain the outline. This CSS-only change
+uses the persisted state already exposed through `aria-pressed`, preserving Arc's Button,
+semantic accent, accessible name, focus behavior and touch geometry.
+
+- `pnpm exec biome check apps/web/src/features/terminal/watchlists.module.css`,
+  `pnpm exec prettier --check apps/web/UI-SOURCES.md` and `pnpm typecheck` passed.
+- `node .artifacts/watchlist-star/check.mjs` passed against the running local app: outline,
+  filled state, persistence after reload, removal, desktop dark and phone light/blue.
+  Rejected add/remove requests retain the previous saved visual state. No browser errors.
+- Reviewed the actual filled and outline button captures. Artifacts:
+  `.artifacts/watchlist-star/`; type-check log: `.artifacts/watchlist-star-typecheck.log`.
+- Arc review: the existing free icon and Button are reused; the CSS uses the inherited
+  semantic color with no new motion, layout, copy, focus styling or dependency.
+- The development server stays running for the owner's preview.
+
 ## Arc review
 
 - [x] Reused installed Select, Button, Dropdown menu, Tooltip, Dialog, Input, Alert,
