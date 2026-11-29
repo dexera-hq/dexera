@@ -57,6 +57,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 - [Active: Dexera's own chart](plans/active/own-chart.md)
 - [Active: Stored market history and catalog](plans/active/market-history.md)
 - [Completed: Real prices in the chat simulation and portfolio demo](plans/completed/real-demo-prices.md)
+- [Active, blocked: Skullet loading states](plans/active/skullet-loading.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
 - [Completed authentication page redesign](plans/completed/auth-page-redesign.md)
