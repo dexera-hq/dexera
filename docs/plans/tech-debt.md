@@ -22,6 +22,8 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
 | D1 free plan writes           | Backend owner | Free plan kept; catalog, alert notice and cleanup writes have no budget  |
 | Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; on Workers Paid: migration, `full`, backfill  |
+| Passwords while off           | Backend owner | Off (ADR 0012); before turning on, let accounts without one set it       |
+| Code sign in CPU, cold        | Backend owner | About 16 ms locally, 10 ms allowed; check production CPU time            |
 
 Open product choices belong in [open decisions](../decisions/open.md). These entries describe
 missing evidence; they do not imply that a defect was observed in an implemented feature.

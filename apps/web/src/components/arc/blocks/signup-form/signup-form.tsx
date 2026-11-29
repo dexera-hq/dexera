@@ -30,6 +30,8 @@ export interface SignupFormProps {
   errors: Partial<Record<Field, string | undefined>>;
   inputRefs: Record<Field, Ref<HTMLInputElement>>;
   submitting: boolean;
+  /** Dexera: shows the password field and its strength meter. */
+  askPassword: boolean;
 }
 
 /** An advisory strength meter, never an additional password acceptance rule. */
@@ -54,6 +56,7 @@ export function SignupForm({
   errors,
   inputRefs,
   submitting,
+  askPassword,
 }: SignupFormProps) {
   const reduce = !!useReducedMotion();
   const feedbackId = useId();
@@ -100,44 +103,46 @@ export function SignupForm({
           error={errors.email}
           readOnly={submitting}
         />
-        <div className={styles.passwordGroup}>
-          <PasswordField
-            ref={inputRefs.password}
-            label="Password"
-            name="new-password"
-            autoComplete="new-password"
-            value={value.password}
-            onChange={(event) => onChange("password", event.target.value)}
-            aria-invalid={errors.password ? true : undefined}
-            aria-describedby={feedbackId}
-            readOnly={submitting}
-          />
-          <div className={styles.feedback}>
-            <span
-              id={feedbackId}
-              className={styles.feedbackText}
-              data-error={errors.password ? true : undefined}
-              role={errors.password ? "alert" : undefined}
-            >
-              <AnimatePresence mode="popLayout" initial={false}>
-                <motion.span
-                  key={feedback.key}
-                  initial={{ opacity: 0, y: reduce ? 0 : 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, transition: { duration: 0 } }}
-                  transition={{ duration: reduce ? 0 : motionTokens.duration.fast }}
-                >
-                  {feedback.text}
-                </motion.span>
-              </AnimatePresence>
-            </span>
-            <span className={styles.meter} data-level={score} aria-hidden="true">
-              {[1, 2, 3, 4].map((bar) => (
-                <span key={bar} data-on={bar <= score || undefined} />
-              ))}
-            </span>
+        {askPassword && (
+          <div className={styles.passwordGroup}>
+            <PasswordField
+              ref={inputRefs.password}
+              label="Password"
+              name="new-password"
+              autoComplete="new-password"
+              value={value.password}
+              onChange={(event) => onChange("password", event.target.value)}
+              aria-invalid={errors.password ? true : undefined}
+              aria-describedby={feedbackId}
+              readOnly={submitting}
+            />
+            <div className={styles.feedback}>
+              <span
+                id={feedbackId}
+                className={styles.feedbackText}
+                data-error={errors.password ? true : undefined}
+                role={errors.password ? "alert" : undefined}
+              >
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span
+                    key={feedback.key}
+                    initial={{ opacity: 0, y: reduce ? 0 : 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, transition: { duration: 0 } }}
+                    transition={{ duration: reduce ? 0 : motionTokens.duration.fast }}
+                  >
+                    {feedback.text}
+                  </motion.span>
+                </AnimatePresence>
+              </span>
+              <span className={styles.meter} data-level={score} aria-hidden="true">
+                {[1, 2, 3, 4].map((bar) => (
+                  <span key={bar} data-on={bar <= score || undefined} />
+                ))}
+              </span>
+            </div>
           </div>
-        </div>
+        )}
         <Button className={styles.wide} type="submit" loading={submitting}>
           Create account
         </Button>

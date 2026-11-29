@@ -39,6 +39,7 @@ enum ErrorCode {
     AccountExists,
     NoAccount,
     InvalidCredentials,
+    PasswordsOff,
     TooManyAttempts,
     RateLimited,
     EmailUnavailable,
@@ -83,6 +84,7 @@ pub enum ApiError {
     AccountExists,
     NoAccount,
     InvalidCredentials,
+    PasswordsOff,
     TooManyAttempts,
     RateLimited { retry_after: Duration },
     SignInRateLimited { retry_after: Duration },
@@ -173,6 +175,12 @@ impl ApiError {
                 StatusCode::UNAUTHORIZED,
                 ErrorCode::InvalidCredentials,
                 "That username, email or password is wrong.",
+                None,
+            ),
+            Self::PasswordsOff => (
+                StatusCode::FORBIDDEN,
+                ErrorCode::PasswordsOff,
+                "Passwords are off for now. Reload the page and use an email code.",
                 None,
             ),
             Self::TooManyAttempts => (

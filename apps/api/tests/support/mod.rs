@@ -303,6 +303,8 @@ impl TestApp {
             mailer: mailer.clone(),
             clock: clock.clone(),
             secret: AuthSecret::parse(Some("test-secret-test-secret-test-secret")).unwrap(),
+            // The password paths stay tested while they are off in the Worker.
+            passwords: true,
         })
         .with_chat(ChatServices {
             store: chat.clone(),

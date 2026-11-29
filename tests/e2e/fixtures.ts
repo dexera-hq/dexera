@@ -95,9 +95,6 @@ export async function fitsViewport(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 }
 
-/** The password every account made by `signUp` has. */
-export const PASSWORD = "correct horse battery";
-
 const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /** A new account's details: a unique address and username (within 20 characters). */
@@ -106,7 +103,6 @@ export function newAccount(label: string) {
   return {
     email: `${label}-${id}@example.com`,
     username: `${label.slice(0, 6)}_${id}`,
-    password: PASSWORD,
   };
 }
 
