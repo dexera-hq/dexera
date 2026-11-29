@@ -56,20 +56,22 @@ impl<'de> Deserialize<'de> for InstrumentId {
 }
 
 impl InstrumentId {
-    /// Characters in the base and in the quote.
-    const PART_LEN: RangeInclusive<usize> = 2..=10;
+    /// Characters in the base. Some assets have a one letter symbol, such as `S` and `W`.
+    const BASE_LEN: RangeInclusive<usize> = 1..=10;
+    /// Characters in the quote.
+    const QUOTE_LEN: RangeInclusive<usize> = 2..=10;
     /// Stands in for the quote in a perpetual's id.
     const PERPETUAL: &str = "PERP";
 
     pub fn parse(value: &str) -> Option<Self> {
         let (base, quote) = value.split_once('-')?;
-        let part = |text: &str| {
-            Self::PART_LEN.contains(&text.len())
+        let part = |text: &str, length: RangeInclusive<usize>| {
+            length.contains(&text.len())
                 && text
                     .bytes()
                     .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
         };
-        (part(base) && part(quote)).then(|| Self(value.to_owned()))
+        (part(base, Self::BASE_LEN) && part(quote, Self::QUOTE_LEN)).then(|| Self(value.to_owned()))
     }
 
     /// The id of `base` quoted in `quote`: `BTC-PERP` for a perpetual, `BTC-USDC` for spot.
@@ -91,12 +93,10 @@ impl InstrumentId {
     }
 
     fn pattern() -> String {
-        let part = format!(
-            "[A-Z0-9]{{{},{}}}",
-            Self::PART_LEN.start(),
-            Self::PART_LEN.end()
-        );
-        format!("^{part}-{part}$")
+        let part = |length: RangeInclusive<usize>| {
+            format!("[A-Z0-9]{{{},{}}}", length.start(), length.end())
+        };
+        format!("^{}-{}$", part(Self::BASE_LEN), part(Self::QUOTE_LEN))
     }
 
     pub fn as_str(&self) -> &str {
@@ -558,13 +558,34 @@ mod tests {
 
     #[test]
     fn instrument_ids_are_base_and_quote() {
-        for valid in ["BTC-PERP", "ETH-USDC", "1INCH-USDT"] {
+        for valid in [
+            "BTC-PERP",
+            "ETH-USDC",
+            "1INCH-USDT",
+            "S-PERP",
+            "W-PERP",
+            "0-USDC",
+            "ABCDEFGHIJ-ABCDEFGHIJ",
+        ] {
             assert_eq!(InstrumentId::parse(valid).unwrap().as_str(), valid);
         }
         for invalid in [
             "btc-perp",
             "BTC",
-            "B-PERP",
+            "s-PERP",
+            "-PERP",
+            "-",
+            " -PERP",
+            " S-PERP",
+            "S-PERP\n",
+            "S",
+            "S-",
+            "S-P",
+            "S--PERP",
+            "S_-PERP",
+            "É-PERP",
+            "ABCDEFGHIJK-PERP",
+            "BTC-ABCDEFGHIJK",
             "BTC-PERP-X",
             "BTC_PERP",
             "",
@@ -572,6 +593,11 @@ mod tests {
         ] {
             assert!(InstrumentId::parse(invalid).is_none(), "{invalid}");
         }
+        assert_eq!(
+            InstrumentId::pattern(),
+            "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$",
+            "the contract states what parse accepts"
+        );
     }
 
     #[test]

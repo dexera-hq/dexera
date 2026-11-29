@@ -15,9 +15,10 @@ fallback elsewhere. Decision and sources: [ADR 0015](../../decisions/0015-market
 | Listed spot markets (17)              | 1      | 6       | 8              | 3       |
 | Delisted perpetuals (56 at the venue) | 0      | 19      | 33             | 4       |
 
-Before, ARB's logo was another project's. Hyperliquid lists 179 perpetuals; `S` and `W` cannot be
-an `InstrumentId` (two characters or more), so the API does not list them. Delisted markets enter
-the catalog only if Dexera listed them first.
+Before, ARB's logo was another project's. Hyperliquid lists 179 perpetuals; `S` and `W` could not
+be an `InstrumentId` then and are listed since
+([ADR 0011](../../decisions/0011-hyperliquid-market-data.md)): `S` carries Sonic's logo and `W`
+shows the venue's. Delisted markets enter the catalog only if Dexera listed them first.
 
 Unresolved:
 

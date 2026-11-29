@@ -465,6 +465,11 @@
       "project": "solana",
       "markets": ["SOL-PERP", "USOL-USDC"]
     },
+    "sonic": {
+      "source": "networks/background/sonic",
+      "project": "sonic-3",
+      "markets": ["S-PERP"]
+    },
     "stable": {
       "source": "networks/background/stable",
       "project": "stable-2",

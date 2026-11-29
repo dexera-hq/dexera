@@ -135,6 +135,28 @@ portfolio window (about 1,520 each, about 450 weight in all), then only new hour
 slot. Both demos stay local only. They write nothing and the ingester is unchanged, so the
 write budget and its tracked markets are unchanged.
 
+## Amendment (2026-11-29): one letter symbols
+
+`InstrumentId` required two to ten characters before the hyphen, so the perpetuals `S` (Sonic) and
+`W` (Wormhole) were dropped. Nothing depended on the minimum. The base is now one to ten
+characters; the quote stays two to ten, and everything else is refused as before. Comparing the
+live catalog with the API found no other perpetual dropped. The portfolio had its own copy of the
+rule, which also refused symbols that start with a digit (`2Z`, `0G`); it now uses `InstrumentId`.
+Chat and the assistant do not look for market ids in text, and the simulated people's closed list
+of assets must have no one letter symbol, since "it's" contains the word "s". Market search ranks
+exact symbols first, because one letter matches almost every row.
+
+Still left out on purpose: delisted perpetuals Dexera never listed, USDC spot markets under the
+volume rule, spot pairs quoted in anything else (`HYPE` in `USDT0` and `USDE`), and the perpetuals
+of Hyperliquid's builder-deployed DEXs (names such as `xyz:TSLA`), which have their own catalogs.
+
+The wider pattern is not readable by older code. While the API is newer than the web app, the web
+app refuses the whole catalog once it holds `S-PERP`; the same is true of a page left open from
+before, until it is reloaded. An API rolled back past this change cannot read the stored catalog:
+it lists Hyperliquid's live markets instead, and the ingester stops until the API is rolled
+forward. Alerts and notifications on these markets would fail to read for their owners. Prefer
+rolling forward.
+
 ## Alternatives
 
 - **Binance, Bybit, OKX public APIs.** These are free and deep, but they are centralized venues

@@ -198,6 +198,29 @@ async fn an_alert_is_armed_from_the_side_the_price_is_on() {
 }
 
 #[tokio::test]
+async fn an_alert_on_a_one_letter_market_fires_and_reads_back() {
+    let (app, market) = TestApp::scripted(100.0);
+    let ada = Person::new(&app, "ada@example.com").await;
+    let request = |instrument: &str| with(crossing_up(110.0), "instrument", json!(instrument));
+    ada.created(request(ScriptedMarket::ONE_LETTER)).await;
+    market.set(at(1), 111.0);
+    ada.stream(0).await;
+    let alerts = ada.alerts().await;
+    assert_eq!(alerts[0]["instrument"], ScriptedMarket::ONE_LETTER);
+    assert_eq!(alerts[0]["trigger_count"], 1);
+    let notifications = ada.notifications().await;
+    assert!(
+        notifications
+            .to_string()
+            .contains(r#""instrument":"S-PERP""#),
+        "{notifications}"
+    );
+    for malformed in ["-PERP", "s-PERP", "S-P", "S"] {
+        assert_eq!(ada.create(request(malformed)).await.0, 400, "{malformed}");
+    }
+}
+
+#[tokio::test]
 async fn invalid_alerts_are_refused_with_their_own_codes() {
     let (app, _) = TestApp::scripted(100.0);
     let person = Person::new(&app, "ada@example.com").await;

@@ -12,6 +12,7 @@ import { motionTokens } from "../lib/motion-tokens";
 import { ScrollArea } from "../scroll-area/scroll-area";
 import { Tooltip } from "../tooltip/tooltip";
 import styles from "./command-palette.module.css";
+import { rankItems } from "./rank";
 
 export interface CommandItem {
   id: string;
@@ -34,6 +35,8 @@ export interface CommandPaletteProps {
   label?: string;
   /** Focus the search field on mount, for a palette that opens on demand. */
   autoFocus?: boolean;
+  /** Dexera: orders the results of a search, lowest first (`rankItems`); ties keep their order. */
+  rank?: (item: CommandItem, query: string) => number;
   /** Dexera: controls under the search row that narrow `items`, such as filter chips. */
   filters?: ReactNode;
   /** Dexera: accessible name of the results list. */
@@ -86,6 +89,7 @@ export function CommandPalette({
   label = "Command palette",
   autoFocus = false,
   resetOnSelect = true,
+  rank,
   filters,
   resultsLabel = "Command results",
   loadingLabel,
@@ -110,14 +114,15 @@ export function CommandPalette({
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     if (!normalized) return items;
-    return items.filter((item) =>
+    const matches = items.filter((item) =>
       [item.label, item.description, item.group, ...(item.keywords ?? [])]
         .filter(Boolean)
         .join(" ")
         .toLowerCase()
         .includes(normalized),
     );
-  }, [items, query]);
+    return rank ? rankItems(matches, (item) => rank(item, normalized)) : matches;
+  }, [items, query, rank]);
   const groupedItems = useMemo(() => {
     const grouped = new Map<string, Array<{ item: CommandItem; index: number }>>();
     filtered.forEach((item, index) => {

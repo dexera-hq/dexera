@@ -43,7 +43,7 @@ export function problems(list, files = readdirSync(FILES), generated = readLooku
     if (!project) found.push(`${name}: names no project`);
     if (markets.length === 0) found.push(`${name}: no market uses it`);
     for (const market of markets) {
-      if (!/^[A-Z0-9]{2,10}-(PERP|USDC)$/.test(market)) found.push(`${market}: not a market id`);
+      if (!/^[A-Z0-9]{1,10}-(PERP|USDC)$/.test(market)) found.push(`${market}: not a market id`);
       if (owners.has(market)) found.push(`${market}: listed by ${owners.get(market)} and ${name}`);
       owners.set(market, name);
       if (!market.endsWith("-PERP") && !list.spotTokens[market]) {
@@ -168,8 +168,6 @@ async function audit(list) {
       token: token.tokenId,
     });
   }
-  // An id needs two characters before the hyphen, so the API lists no other market.
-  for (const id of markets.keys()) if (id.indexOf("-") < 2) markets.delete(id);
 
   const projects = [...new Set(Object.values(list.logos).map(({ project }) => project))];
   const prices = {};

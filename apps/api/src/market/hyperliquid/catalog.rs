@@ -227,7 +227,7 @@ pub(super) fn price_decimals(price: f64, max_decimals: i32) -> u8 {
 }
 
 /// Hyperliquid names spot tokens but not perpetuals; these are the best known assets.
-const NAMES: [(&str, &str); 24] = [
+const NAMES: [(&str, &str); 26] = [
     ("BTC", "Bitcoin"),
     ("ETH", "Ethereum"),
     ("SOL", "Solana"),
@@ -252,6 +252,8 @@ const NAMES: [(&str, &str); 24] = [
     ("UNI", "Uniswap"),
     ("AAVE", "Aave"),
     ("ENA", "Ethena"),
+    ("S", "Sonic"),
+    ("W", "Wormhole"),
 ];
 
 fn name_of(symbol: &str, full_name: Option<&str>) -> String {

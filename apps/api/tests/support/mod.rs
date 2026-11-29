@@ -140,6 +140,8 @@ pub struct ScriptedMarket {
 
 impl ScriptedMarket {
     pub const INSTRUMENT: &str = "BTC-PERP";
+    /// Priced like `INSTRUMENT`, with a one letter symbol.
+    pub const ONE_LETTER: &str = "S-PERP";
 
     pub fn new(clock: Arc<FixedClock>, price: f64) -> Self {
         Self {
@@ -209,7 +211,7 @@ impl MarketData for ScriptedMarket {
         if self.unavailable.load(Ordering::SeqCst) {
             return Err(ProviderError);
         }
-        if id.as_str() != Self::INSTRUMENT {
+        if ![Self::INSTRUMENT, Self::ONE_LETTER].contains(&id.as_str()) {
             return Ok(None);
         }
         let last = self.price();

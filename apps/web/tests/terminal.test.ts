@@ -157,6 +157,10 @@ test("a market's logo is its own, whatever its ticker", () => {
   assert.equal(carriedLogo("NOPE-PERP"), null);
   assert.equal(carriedLogo("constructor"), null);
   assert.equal(monogram("KBONK-PERP"), "KB");
+  // A one letter symbol is its own letter, and only confirmed ones are carried.
+  assert.equal(carriedLogo("S-PERP"), "/assets/markets/sonic.svg");
+  assert.equal(carriedLogo("W-PERP"), null);
+  assert.equal(monogram("W-PERP"), "W");
 });
 
 test("a shortcut is its key with Cmd or Ctrl, in either case, and nothing else", () => {
