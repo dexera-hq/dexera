@@ -127,7 +127,7 @@ only as far back as Hyperliquid keeps.
 ## Amendment (2026-11-28): real prices in the local demos
 
 The chat simulation and the portfolio demo read prices through this adapter
-([plan](../plans/active/real-demo-prices.md)). A new `MarketData::last_prices` returns each
+([plan](../plans/completed/real-demo-prices.md)). A new `MarketData::last_prices` returns each
 market's last price and 24 hour open from the cached catalog and mid prices, without the
 ticker's day range, so it reads no candles. One `mock::prices::DemoPrices` per isolate reads it
 at most every five seconds, and reads the ten demo perpetuals' 1 hour candles once for the

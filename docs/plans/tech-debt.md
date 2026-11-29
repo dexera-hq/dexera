@@ -18,6 +18,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 | Email DMARC reports           | Maintainers   | DMARC is `p=quarantine` with no reports; enable reports, then `p=reject` |
 | Hyperliquid on shared IPs     | Backend owner | 429s stall tickers and live data; history is stored. Then a DO or relay  |
 | Demo price reads per isolate  | Feature owner | Each cold isolate reads ~450 weight of hourly candles for the demos once |
+| Stale chat price in an outage | Feature owner | `Quotes::at` relends old quotes without end; keep their age, then expire |
 | Assistant and market limits   | Backend owner | No per-account rate limit or entitlement yet; add before a real model    |
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
 | D1 free plan writes           | Backend owner | Free plan kept; catalog, alert notice and cleanup writes have no budget  |
