@@ -184,6 +184,12 @@
   opacity: 0.45;
   cursor: default;
 }
+/* Dexera: management actions remain easy to select on phones. */
+@media (pointer: coarse) {
+  .item {
+    min-height: var(--control-height-md);
+  }
+}
 @keyframes menu-exit {
   to {
     --menu-exit: 1;

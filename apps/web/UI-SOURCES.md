@@ -9,6 +9,14 @@ registry item and its dependencies before installing it, and record it here.
 
 ## Arc (primary)
 
+Watchlists (2026-11-28, refined 2026-11-29) reuse the installed free Arc `dropdown-menu`,
+`inline-edit`, `dialog`, `input`, `button`, `tooltip`, `alert`, `badge`, `empty-state`,
+`scroll-area` and `toast-stack`, with Dexera's market search, `components/rows` (shared with
+Alerts), `components/swap` and `components/loading`. Nothing was installed. The one Arc edit is
+`dropdown-menu`: items are 44px tall with a coarse pointer, in every menu; with a mouse they are
+unchanged. `select` and `sortable-data-table` are as they were before watchlists. Free Hugeicons
+supply the icons. The star fills through CSS, as the free set has only its outline.
+
 - Registry: `@uiarc` → `https://uiarc.dev/r/{name}.json`, configured in `components.json`.
 - License: free items are MIT, copyright 2026 Elia Kuratli; the notice is kept in
   `src/components/arc/LICENSE`. Pro items need a licence and are not used.

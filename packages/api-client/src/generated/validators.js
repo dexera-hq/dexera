@@ -1790,7 +1790,7 @@ return errors === 0;
 }
 
 const schema57 = {"type":"object","required":["code","message"],"properties":{"code":{"$ref":"#/$defs/ErrorCode"},"message":{"type":"string","description":"Safe to show to people."},"retry_after_seconds":{"type":["integer","null"],"format":"int32","description":"Present when the caller should wait before retrying.","minimum":1}}};
-const schema58 = {"type":"string","enum":["invalid_request","invalid_email","invalid_code","invalid_username","invalid_password","username_taken","account_exists","no_account","invalid_credentials","passwords_off","too_many_attempts","rate_limited","email_unavailable","unauthenticated","unknown_instrument","unknown_logo","invalid_room_name","invalid_room_password","room_name_taken","room_limit_reached","unknown_room","room_not_owned","unknown_message","message_not_owned","room_join_refused","invalid_avatar","unknown_avatar","invalid_alert_level","invalid_alert_expiry","invalid_alert_message","alert_limit_reached","unknown_alert","alert_expired","unknown_notification","unavailable"]};
+const schema58 = {"type":"string","enum":["watchlist_conflict","unknown_watchlist","invalid_request","invalid_email","invalid_code","invalid_username","invalid_password","username_taken","account_exists","no_account","invalid_credentials","passwords_off","too_many_attempts","rate_limited","email_unavailable","unauthenticated","unknown_instrument","unknown_logo","invalid_room_name","invalid_room_password","room_name_taken","room_limit_reached","unknown_room","room_not_owned","unknown_message","message_not_owned","room_join_refused","invalid_avatar","unknown_avatar","invalid_alert_level","invalid_alert_expiry","invalid_alert_message","alert_limit_reached","unknown_alert","alert_expired","unknown_notification","unavailable"]};
 
 function validate28(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -1810,7 +1810,7 @@ if(typeof data0 !== "string"){
 validate28.errors = [{instancePath:instancePath+"/code",schemaPath:"#/$defs/ErrorCode/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
-if(!(((((((((((((((((((((((((((((((((((data0 === "invalid_request") || (data0 === "invalid_email")) || (data0 === "invalid_code")) || (data0 === "invalid_username")) || (data0 === "invalid_password")) || (data0 === "username_taken")) || (data0 === "account_exists")) || (data0 === "no_account")) || (data0 === "invalid_credentials")) || (data0 === "passwords_off")) || (data0 === "too_many_attempts")) || (data0 === "rate_limited")) || (data0 === "email_unavailable")) || (data0 === "unauthenticated")) || (data0 === "unknown_instrument")) || (data0 === "unknown_logo")) || (data0 === "invalid_room_name")) || (data0 === "invalid_room_password")) || (data0 === "room_name_taken")) || (data0 === "room_limit_reached")) || (data0 === "unknown_room")) || (data0 === "room_not_owned")) || (data0 === "unknown_message")) || (data0 === "message_not_owned")) || (data0 === "room_join_refused")) || (data0 === "invalid_avatar")) || (data0 === "unknown_avatar")) || (data0 === "invalid_alert_level")) || (data0 === "invalid_alert_expiry")) || (data0 === "invalid_alert_message")) || (data0 === "alert_limit_reached")) || (data0 === "unknown_alert")) || (data0 === "alert_expired")) || (data0 === "unknown_notification")) || (data0 === "unavailable"))){
+if(!(((((((((((((((((((((((((((((((((((((data0 === "watchlist_conflict") || (data0 === "unknown_watchlist")) || (data0 === "invalid_request")) || (data0 === "invalid_email")) || (data0 === "invalid_code")) || (data0 === "invalid_username")) || (data0 === "invalid_password")) || (data0 === "username_taken")) || (data0 === "account_exists")) || (data0 === "no_account")) || (data0 === "invalid_credentials")) || (data0 === "passwords_off")) || (data0 === "too_many_attempts")) || (data0 === "rate_limited")) || (data0 === "email_unavailable")) || (data0 === "unauthenticated")) || (data0 === "unknown_instrument")) || (data0 === "unknown_logo")) || (data0 === "invalid_room_name")) || (data0 === "invalid_room_password")) || (data0 === "room_name_taken")) || (data0 === "room_limit_reached")) || (data0 === "unknown_room")) || (data0 === "room_not_owned")) || (data0 === "unknown_message")) || (data0 === "message_not_owned")) || (data0 === "room_join_refused")) || (data0 === "invalid_avatar")) || (data0 === "unknown_avatar")) || (data0 === "invalid_alert_level")) || (data0 === "invalid_alert_expiry")) || (data0 === "invalid_alert_message")) || (data0 === "alert_limit_reached")) || (data0 === "unknown_alert")) || (data0 === "alert_expired")) || (data0 === "unknown_notification")) || (data0 === "unavailable"))){
 validate28.errors = [{instancePath:instancePath+"/code",schemaPath:"#/$defs/ErrorCode/enum",keyword:"enum",params:{allowedValues: schema58.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
@@ -5741,7 +5741,7 @@ if(typeof data0 !== "string"){
 validate72.errors = [{instancePath:instancePath+"/code",schemaPath:"#/$defs/ErrorCode/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
-if(!(((((((((((((((((((((((((((((((((((data0 === "invalid_request") || (data0 === "invalid_email")) || (data0 === "invalid_code")) || (data0 === "invalid_username")) || (data0 === "invalid_password")) || (data0 === "username_taken")) || (data0 === "account_exists")) || (data0 === "no_account")) || (data0 === "invalid_credentials")) || (data0 === "passwords_off")) || (data0 === "too_many_attempts")) || (data0 === "rate_limited")) || (data0 === "email_unavailable")) || (data0 === "unauthenticated")) || (data0 === "unknown_instrument")) || (data0 === "unknown_logo")) || (data0 === "invalid_room_name")) || (data0 === "invalid_room_password")) || (data0 === "room_name_taken")) || (data0 === "room_limit_reached")) || (data0 === "unknown_room")) || (data0 === "room_not_owned")) || (data0 === "unknown_message")) || (data0 === "message_not_owned")) || (data0 === "room_join_refused")) || (data0 === "invalid_avatar")) || (data0 === "unknown_avatar")) || (data0 === "invalid_alert_level")) || (data0 === "invalid_alert_expiry")) || (data0 === "invalid_alert_message")) || (data0 === "alert_limit_reached")) || (data0 === "unknown_alert")) || (data0 === "alert_expired")) || (data0 === "unknown_notification")) || (data0 === "unavailable"))){
+if(!(((((((((((((((((((((((((((((((((((((data0 === "watchlist_conflict") || (data0 === "unknown_watchlist")) || (data0 === "invalid_request")) || (data0 === "invalid_email")) || (data0 === "invalid_code")) || (data0 === "invalid_username")) || (data0 === "invalid_password")) || (data0 === "username_taken")) || (data0 === "account_exists")) || (data0 === "no_account")) || (data0 === "invalid_credentials")) || (data0 === "passwords_off")) || (data0 === "too_many_attempts")) || (data0 === "rate_limited")) || (data0 === "email_unavailable")) || (data0 === "unauthenticated")) || (data0 === "unknown_instrument")) || (data0 === "unknown_logo")) || (data0 === "invalid_room_name")) || (data0 === "invalid_room_password")) || (data0 === "room_name_taken")) || (data0 === "room_limit_reached")) || (data0 === "unknown_room")) || (data0 === "room_not_owned")) || (data0 === "unknown_message")) || (data0 === "message_not_owned")) || (data0 === "room_join_refused")) || (data0 === "invalid_avatar")) || (data0 === "unknown_avatar")) || (data0 === "invalid_alert_level")) || (data0 === "invalid_alert_expiry")) || (data0 === "invalid_alert_message")) || (data0 === "alert_limit_reached")) || (data0 === "unknown_alert")) || (data0 === "alert_expired")) || (data0 === "unknown_notification")) || (data0 === "unavailable"))){
 validate72.errors = [{instancePath:instancePath+"/code",schemaPath:"#/$defs/ErrorCode/enum",keyword:"enum",params:{allowedValues: schema58.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
@@ -5805,7 +5805,7 @@ if(typeof data !== "string"){
 validate73.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "string"},message:"must be string"}];
 return false;
 }
-if(!(((((((((((((((((((((((((((((((((((data === "invalid_request") || (data === "invalid_email")) || (data === "invalid_code")) || (data === "invalid_username")) || (data === "invalid_password")) || (data === "username_taken")) || (data === "account_exists")) || (data === "no_account")) || (data === "invalid_credentials")) || (data === "passwords_off")) || (data === "too_many_attempts")) || (data === "rate_limited")) || (data === "email_unavailable")) || (data === "unauthenticated")) || (data === "unknown_instrument")) || (data === "unknown_logo")) || (data === "invalid_room_name")) || (data === "invalid_room_password")) || (data === "room_name_taken")) || (data === "room_limit_reached")) || (data === "unknown_room")) || (data === "room_not_owned")) || (data === "unknown_message")) || (data === "message_not_owned")) || (data === "room_join_refused")) || (data === "invalid_avatar")) || (data === "unknown_avatar")) || (data === "invalid_alert_level")) || (data === "invalid_alert_expiry")) || (data === "invalid_alert_message")) || (data === "alert_limit_reached")) || (data === "unknown_alert")) || (data === "alert_expired")) || (data === "unknown_notification")) || (data === "unavailable"))){
+if(!(((((((((((((((((((((((((((((((((((((data === "watchlist_conflict") || (data === "unknown_watchlist")) || (data === "invalid_request")) || (data === "invalid_email")) || (data === "invalid_code")) || (data === "invalid_username")) || (data === "invalid_password")) || (data === "username_taken")) || (data === "account_exists")) || (data === "no_account")) || (data === "invalid_credentials")) || (data === "passwords_off")) || (data === "too_many_attempts")) || (data === "rate_limited")) || (data === "email_unavailable")) || (data === "unauthenticated")) || (data === "unknown_instrument")) || (data === "unknown_logo")) || (data === "invalid_room_name")) || (data === "invalid_room_password")) || (data === "room_name_taken")) || (data === "room_limit_reached")) || (data === "unknown_room")) || (data === "room_not_owned")) || (data === "unknown_message")) || (data === "message_not_owned")) || (data === "room_join_refused")) || (data === "invalid_avatar")) || (data === "unknown_avatar")) || (data === "invalid_alert_level")) || (data === "invalid_alert_expiry")) || (data === "invalid_alert_message")) || (data === "alert_limit_reached")) || (data === "unknown_alert")) || (data === "alert_expired")) || (data === "unknown_notification")) || (data === "unavailable"))){
 validate73.errors = [{instancePath,schemaPath:"#/enum",keyword:"enum",params:{allowedValues: schema58.enum},message:"must be equal to one of the allowed values"}];
 return false;
 }
@@ -17712,6 +17712,416 @@ return false;
 }
 }
 validate230.errors = vErrors;
+return errors === 0;
+}
+
+export const validateWatchlist = validate231;
+const schema390 = {"type":"object","required":["id","name","instruments"],"properties":{"id":{"type":"string","description":"`favorites` for the built-in list; otherwise a canonical UUID.","maxLength":36,"minLength":1},"instruments":{"type":"array","items":{"$ref":"#/$defs/InstrumentId"},"maxItems":50},"name":{"type":"string","maxLength":40,"minLength":1}},"additionalProperties":false};
+
+function validate231(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+let vErrors = null;
+let errors = 0;
+if(errors === 0){
+if(data && typeof data == "object" && !Array.isArray(data)){
+let missing0;
+if((((data.id === undefined) && (missing0 = "id")) || ((data.name === undefined) && (missing0 = "name"))) || ((data.instruments === undefined) && (missing0 = "instruments"))){
+validate231.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+return false;
+}
+else {
+const _errs1 = errors;
+for(const key0 in data){
+if(!(((key0 === "id") || (key0 === "instruments")) || (key0 === "name"))){
+validate231.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
+return false;
+break;
+}
+}
+if(_errs1 === errors){
+if(data.id !== undefined){
+let data0 = data.id;
+const _errs2 = errors;
+if(errors === _errs2){
+if(typeof data0 === "string"){
+if(func2(data0) > 36){
+validate231.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/maxLength",keyword:"maxLength",params:{limit: 36},message:"must NOT have more than 36 characters"}];
+return false;
+}
+else {
+if(func2(data0) < 1){
+validate231.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate231.errors = [{instancePath:instancePath+"/id",schemaPath:"#/properties/id/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid0 = _errs2 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.instruments !== undefined){
+let data1 = data.instruments;
+const _errs4 = errors;
+if(errors === _errs4){
+if(Array.isArray(data1)){
+if(data1.length > 50){
+validate231.errors = [{instancePath:instancePath+"/instruments",schemaPath:"#/properties/instruments/maxItems",keyword:"maxItems",params:{limit: 50},message:"must NOT have more than 50 items"}];
+return false;
+}
+else {
+var valid1 = true;
+const len0 = data1.length;
+for(let i0=0; i0<len0; i0++){
+let data2 = data1[i0];
+const _errs6 = errors;
+const _errs7 = errors;
+if(errors === _errs7){
+if(typeof data2 === "string"){
+if(!pattern4.test(data2)){
+validate231.errors = [{instancePath:instancePath+"/instruments/" + i0,schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
+return false;
+}
+}
+else {
+validate231.errors = [{instancePath:instancePath+"/instruments/" + i0,schemaPath:"#/$defs/InstrumentId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid1 = _errs6 === errors;
+if(!valid1){
+break;
+}
+}
+}
+}
+else {
+validate231.errors = [{instancePath:instancePath+"/instruments",schemaPath:"#/properties/instruments/type",keyword:"type",params:{type: "array"},message:"must be array"}];
+return false;
+}
+}
+var valid0 = _errs4 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.name !== undefined){
+let data3 = data.name;
+const _errs9 = errors;
+if(errors === _errs9){
+if(typeof data3 === "string"){
+if(func2(data3) > 40){
+validate231.errors = [{instancePath:instancePath+"/name",schemaPath:"#/properties/name/maxLength",keyword:"maxLength",params:{limit: 40},message:"must NOT have more than 40 characters"}];
+return false;
+}
+else {
+if(func2(data3) < 1){
+validate231.errors = [{instancePath:instancePath+"/name",schemaPath:"#/properties/name/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"}];
+return false;
+}
+}
+}
+else {
+validate231.errors = [{instancePath:instancePath+"/name",schemaPath:"#/properties/name/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid0 = _errs9 === errors;
+}
+else {
+var valid0 = true;
+}
+}
+}
+}
+}
+}
+else {
+validate231.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+validate231.errors = vErrors;
+return errors === 0;
+}
+
+export const validateWatchlistQuote = validate232;
+const schema392 = {"type":"object","required":["instrument","time_ms","last","change_24h"],"properties":{"change_24h":{"type":"number","format":"double","description":"Ratio, as in market tickers: 0.05 means +5%."},"instrument":{"$ref":"#/$defs/InstrumentId"},"last":{"type":"number","format":"double"},"time_ms":{"$ref":"#/$defs/Timestamp"}}};
+
+function validate232(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+let vErrors = null;
+let errors = 0;
+if(errors === 0){
+if(data && typeof data == "object" && !Array.isArray(data)){
+let missing0;
+if(((((data.instrument === undefined) && (missing0 = "instrument")) || ((data.time_ms === undefined) && (missing0 = "time_ms"))) || ((data.last === undefined) && (missing0 = "last"))) || ((data.change_24h === undefined) && (missing0 = "change_24h"))){
+validate232.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+return false;
+}
+else {
+if(data.change_24h !== undefined){
+let data0 = data.change_24h;
+const _errs1 = errors;
+if(errors === _errs1){
+if(!((typeof data0 == "number") && (isFinite(data0)))){
+validate232.errors = [{instancePath:instancePath+"/change_24h",schemaPath:"#/properties/change_24h/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+return false;
+}
+}
+var valid0 = _errs1 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.instrument !== undefined){
+let data1 = data.instrument;
+const _errs3 = errors;
+const _errs4 = errors;
+if(errors === _errs4){
+if(typeof data1 === "string"){
+if(!pattern4.test(data1)){
+validate232.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/pattern",keyword:"pattern",params:{pattern: "^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"},message:"must match pattern \""+"^[A-Z0-9]{1,10}-[A-Z0-9]{2,10}$"+"\""}];
+return false;
+}
+}
+else {
+validate232.errors = [{instancePath:instancePath+"/instrument",schemaPath:"#/$defs/InstrumentId/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+}
+var valid0 = _errs3 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.last !== undefined){
+let data2 = data.last;
+const _errs6 = errors;
+if(errors === _errs6){
+if(!((typeof data2 == "number") && (isFinite(data2)))){
+validate232.errors = [{instancePath:instancePath+"/last",schemaPath:"#/properties/last/type",keyword:"type",params:{type: "number"},message:"must be number"}];
+return false;
+}
+}
+var valid0 = _errs6 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.time_ms !== undefined){
+let data3 = data.time_ms;
+const _errs8 = errors;
+if(!(((typeof data3 == "number") && (!(data3 % 1) && !isNaN(data3))) && (isFinite(data3)))){
+validate232.errors = [{instancePath:instancePath+"/time_ms",schemaPath:"#/$defs/Timestamp/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+var valid0 = _errs8 === errors;
+}
+else {
+var valid0 = true;
+}
+}
+}
+}
+}
+}
+else {
+validate232.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+validate232.errors = vErrors;
+return errors === 0;
+}
+
+export const validateWatchlistQuotes = validate233;
+const schema395 = {"type":"object","required":["source","quotes"],"properties":{"quotes":{"type":"array","items":{"$ref":"#/$defs/WatchlistQuote"},"description":"Missing prices are unavailable, never zero or fabricated.","maxItems":50},"source":{"$ref":"#/$defs/DataSource"}}};
+
+function validate233(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+let vErrors = null;
+let errors = 0;
+if(errors === 0){
+if(data && typeof data == "object" && !Array.isArray(data)){
+let missing0;
+if(((data.source === undefined) && (missing0 = "source")) || ((data.quotes === undefined) && (missing0 = "quotes"))){
+validate233.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+return false;
+}
+else {
+if(data.quotes !== undefined){
+let data0 = data.quotes;
+const _errs1 = errors;
+if(errors === _errs1){
+if(Array.isArray(data0)){
+if(data0.length > 50){
+validate233.errors = [{instancePath:instancePath+"/quotes",schemaPath:"#/properties/quotes/maxItems",keyword:"maxItems",params:{limit: 50},message:"must NOT have more than 50 items"}];
+return false;
+}
+else {
+var valid1 = true;
+const len0 = data0.length;
+for(let i0=0; i0<len0; i0++){
+const _errs3 = errors;
+if(!(validate232(data0[i0], {instancePath:instancePath+"/quotes/" + i0,parentData:data0,parentDataProperty:i0,rootData}))){
+vErrors = vErrors === null ? validate232.errors : vErrors.concat(validate232.errors);
+errors = vErrors.length;
+}
+var valid1 = _errs3 === errors;
+if(!valid1){
+break;
+}
+}
+}
+}
+else {
+validate233.errors = [{instancePath:instancePath+"/quotes",schemaPath:"#/properties/quotes/type",keyword:"type",params:{type: "array"},message:"must be array"}];
+return false;
+}
+}
+var valid0 = _errs1 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.source !== undefined){
+let data2 = data.source;
+const _errs4 = errors;
+if(typeof data2 !== "string"){
+validate233.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/DataSource/type",keyword:"type",params:{type: "string"},message:"must be string"}];
+return false;
+}
+if(!((data2 === "simulated") || (data2 === "hyperliquid"))){
+validate233.errors = [{instancePath:instancePath+"/source",schemaPath:"#/$defs/DataSource/enum",keyword:"enum",params:{allowedValues: schema105.enum},message:"must be equal to one of the allowed values"}];
+return false;
+}
+var valid0 = _errs4 === errors;
+}
+else {
+var valid0 = true;
+}
+}
+}
+}
+else {
+validate233.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+validate233.errors = vErrors;
+return errors === 0;
+}
+
+export const validateWatchlists = validate235;
+const schema397 = {"type":"object","required":["revision","lists"],"properties":{"lists":{"type":"array","items":{"$ref":"#/$defs/Watchlist"},"maxItems":10,"minItems":1},"revision":{"type":"integer","format":"int32","maximum":2147483647,"minimum":0}},"additionalProperties":false};
+
+function validate235(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
+let vErrors = null;
+let errors = 0;
+if(errors === 0){
+if(data && typeof data == "object" && !Array.isArray(data)){
+let missing0;
+if(((data.revision === undefined) && (missing0 = "revision")) || ((data.lists === undefined) && (missing0 = "lists"))){
+validate235.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
+return false;
+}
+else {
+const _errs1 = errors;
+for(const key0 in data){
+if(!((key0 === "lists") || (key0 === "revision"))){
+validate235.errors = [{instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"}];
+return false;
+break;
+}
+}
+if(_errs1 === errors){
+if(data.lists !== undefined){
+let data0 = data.lists;
+const _errs2 = errors;
+if(errors === _errs2){
+if(Array.isArray(data0)){
+if(data0.length > 10){
+validate235.errors = [{instancePath:instancePath+"/lists",schemaPath:"#/properties/lists/maxItems",keyword:"maxItems",params:{limit: 10},message:"must NOT have more than 10 items"}];
+return false;
+}
+else {
+if(data0.length < 1){
+validate235.errors = [{instancePath:instancePath+"/lists",schemaPath:"#/properties/lists/minItems",keyword:"minItems",params:{limit: 1},message:"must NOT have fewer than 1 items"}];
+return false;
+}
+else {
+var valid1 = true;
+const len0 = data0.length;
+for(let i0=0; i0<len0; i0++){
+const _errs4 = errors;
+if(!(validate231(data0[i0], {instancePath:instancePath+"/lists/" + i0,parentData:data0,parentDataProperty:i0,rootData}))){
+vErrors = vErrors === null ? validate231.errors : vErrors.concat(validate231.errors);
+errors = vErrors.length;
+}
+var valid1 = _errs4 === errors;
+if(!valid1){
+break;
+}
+}
+}
+}
+}
+else {
+validate235.errors = [{instancePath:instancePath+"/lists",schemaPath:"#/properties/lists/type",keyword:"type",params:{type: "array"},message:"must be array"}];
+return false;
+}
+}
+var valid0 = _errs2 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.revision !== undefined){
+let data2 = data.revision;
+const _errs5 = errors;
+if(!(((typeof data2 == "number") && (!(data2 % 1) && !isNaN(data2))) && (isFinite(data2)))){
+validate235.errors = [{instancePath:instancePath+"/revision",schemaPath:"#/properties/revision/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs5){
+if((typeof data2 == "number") && (isFinite(data2))){
+if(data2 > 2147483647 || isNaN(data2)){
+validate235.errors = [{instancePath:instancePath+"/revision",schemaPath:"#/properties/revision/maximum",keyword:"maximum",params:{comparison: "<=", limit: 2147483647},message:"must be <= 2147483647"}];
+return false;
+}
+else {
+if(data2 < 0 || isNaN(data2)){
+validate235.errors = [{instancePath:instancePath+"/revision",schemaPath:"#/properties/revision/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
+}
+}
+var valid0 = _errs5 === errors;
+}
+else {
+var valid0 = true;
+}
+}
+}
+}
+}
+else {
+validate235.errors = [{instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"}];
+return false;
+}
+}
+validate235.errors = vErrors;
 return errors === 0;
 }
 

@@ -17,6 +17,10 @@ import {
  * browser. Errors use the Rust API's `ErrorResponse` shape so one guard reads both.
  */
 export const WEB_API = {
+  /** GET/PUT: the account's bounded `Watchlists` document. */
+  watchlists: "/api/watchlists",
+  /** GET `?list`: batch `WatchlistQuotes` for a saved list. */
+  watchlistQuotes: "/api/watchlists/quotes",
   /** POST `EmailCodeRequest`: `EmailCodeAccepted` with 202. */
   authCode: "/api/auth/code",
   /** POST `SessionRequest` (sign in with a code): `SignedIn`. DELETE signs out. */

@@ -647,6 +647,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/watchlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_watchlists"];
+        put: operations["put_watchlists"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/watchlists/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["watchlist_quotes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -947,7 +979,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "unavailable";
+        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1469,6 +1501,33 @@ export interface components {
         Username: string;
         UsernameChange: {
             username: components["schemas"]["Username"];
+        };
+        Watchlist: {
+            /** @description `favorites` for the built-in list; otherwise a canonical UUID. */
+            id: string;
+            instruments: components["schemas"]["InstrumentId"][];
+            name: string;
+        };
+        WatchlistQuote: {
+            /**
+             * Format: double
+             * @description Ratio, as in market tickers: 0.05 means +5%.
+             */
+            change_24h: number;
+            instrument: components["schemas"]["InstrumentId"];
+            /** Format: double */
+            last: number;
+            time_ms: components["schemas"]["Timestamp"];
+        };
+        WatchlistQuotes: {
+            /** @description Missing prices are unavailable, never zero or fabricated. */
+            quotes: components["schemas"]["WatchlistQuote"][];
+            source: components["schemas"]["DataSource"];
+        };
+        Watchlists: {
+            lists: components["schemas"]["Watchlist"][];
+            /** Format: int32 */
+            revision: number;
         };
     };
     responses: never;
@@ -3914,6 +3973,150 @@ export interface operations {
                 };
             };
             /** @description Portfolio is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_watchlists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Watchlists"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_watchlists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Watchlists"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Watchlists"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another edit was saved first; reload before retrying */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    watchlist_quotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistQuotes"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;

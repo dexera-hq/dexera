@@ -1,104 +1,12 @@
 "use client";
 
-import { API_LIMITS, type ChatRoom, type ErrorCode } from "@dexera/api-client";
-import { type FormEvent, type ReactNode, type RefObject, useState } from "react";
-import { Alert } from "@/components/arc/alert/alert";
-import { Button } from "@/components/arc/button/button";
+import { API_LIMITS, type ChatRoom } from "@dexera/api-client";
+import { useState } from "react";
 import { Checkbox } from "@/components/arc/checkbox/checkbox";
-import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { Input } from "@/components/arc/input/input";
-import { focusOnClose } from "@/lib/focus";
-import { leaveIfSignedOut } from "@/lib/login";
-import { errorCode, failureMessage } from "@/lib/web-client";
 import { createRoom, joinRoom } from "./api";
+import { FormDialog, type FormErrors, type OpenedDialog } from "./form-dialog";
 import { lengthError, tidyName } from "./rooms";
-import styles from "./rooms.module.css";
-
-type Field = "name" | "password" | "form";
-type Errors = Partial<Record<Field, string>>;
-
-/** Opens and closes a form dialog; `returnFocus` is where focus goes when it closes. */
-type Opened = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  returnFocus: RefObject<HTMLElement | null>;
-};
-
-/**
- * A dialog holding one form: it submits once at a time and shows each error beside the field it
- * concerns (by the error's code) or above the button. It keeps what it shows as it closes, so it
- * fades out unchanged; the caller mounts it afresh for each opening (a new `key`).
- */
-function FormDialog<T>({
-  open,
-  onOpenChange,
-  returnFocus,
-  title,
-  submit,
-  fieldOf,
-  validate,
-  action,
-  onDone,
-  options,
-  children,
-}: Opened & {
-  title: string;
-  submit: string;
-  /** Which field an error code concerns; anything else shows above the button. */
-  fieldOf: Partial<Record<ErrorCode, Field>>;
-  validate: () => Errors;
-  action: () => Promise<T>;
-  onDone: (result: T) => void;
-  /** Choices that sit beside the submit button, such as a checkbox. */
-  options?: ReactNode;
-  children: (errors: Errors) => ReactNode;
-}) {
-  const [pending, setPending] = useState(false);
-  const [errors, setErrors] = useState<Errors>({});
-
-  const onSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (pending) return;
-    const invalid = validate();
-    setErrors(invalid);
-    if (Object.keys(invalid).length > 0) return;
-    setPending(true);
-    try {
-      const result = await action();
-      // Still pending as it closes, so the button keeps its spinner through the exit.
-      onOpenChange(false);
-      onDone(result);
-    } catch (error) {
-      setPending(false);
-      if (leaveIfSignedOut(error)) return;
-      const code = errorCode(error);
-      const field = code && fieldOf[code];
-      setErrors({ [field ?? "form"]: failureMessage(error) });
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* Opened from the room search, which has closed by then: focus goes back to the room
-          switcher, unless something else has taken it. */}
-      <DialogContent
-        title={title}
-        onCloseAutoFocus={(event) => focusOnClose(event, returnFocus.current)}
-      >
-        <form className={styles.form} onSubmit={(event) => void onSubmit(event)} noValidate>
-          {children(errors)}
-          {errors.form && <Alert tone="danger" title={errors.form} />}
-          <div className={styles.formActions}>
-            {options && <div className={styles.formOptions}>{options}</div>}
-            <Button type="submit" size="sm" loading={pending}>
-              {submit}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 type FieldProps = { value: string; onChange: (value: string) => void; error?: string };
 
@@ -155,7 +63,7 @@ function RoomPasswordInput({
 export function CreateRoomDialog({
   onCreated,
   ...opened
-}: Opened & { onCreated: (room: ChatRoom) => void }) {
+}: OpenedDialog & { onCreated: (room: ChatRoom) => void }) {
   const [name, setName] = useState("");
   const [isPrivate, setIsPrivate] = useState(false);
   const [password, setPassword] = useState("");
@@ -177,7 +85,7 @@ export function CreateRoomDialog({
         invalid_room_password: "password",
       }}
       validate={() => {
-        const errors: Errors = {};
+        const errors: FormErrors = {};
         const nameError = roomNameError(name);
         if (nameError) errors.name = nameError;
         const passwordError = isPrivate && roomPasswordError(password);
@@ -208,7 +116,7 @@ export function CreateRoomDialog({
 export function JoinRoomDialog({
   onJoined,
   ...opened
-}: Opened & { onJoined: (room: ChatRoom) => void }) {
+}: OpenedDialog & { onJoined: (room: ChatRoom) => void }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   return (
@@ -220,7 +128,7 @@ export function JoinRoomDialog({
       validate={() => {
         // The API refuses a join without saying why, but a value outside the limits matches no
         // room, so it says so beside its field.
-        const errors: Errors = {};
+        const errors: FormErrors = {};
         const nameError = tidyName(name) ? roomNameError(name) : "Enter the room's name.";
         if (nameError) errors.name = nameError;
         const passwordError = password ? roomPasswordError(password) : "Enter the room's password.";

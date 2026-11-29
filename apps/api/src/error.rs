@@ -30,6 +30,8 @@ pub struct ErrorBody {
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum ErrorCode {
+    WatchlistConflict,
+    UnknownWatchlist,
     InvalidRequest,
     InvalidEmail,
     InvalidCode,
@@ -76,6 +78,9 @@ pub(crate) struct SharedError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApiError {
+    WatchlistConflict,
+    UnknownWatchlist,
+    WatchlistsUnavailable,
     InvalidRequest,
     InvalidEmail,
     InvalidCode,
@@ -127,6 +132,24 @@ pub enum ApiError {
 impl ApiError {
     fn parts(self) -> (StatusCode, ErrorCode, &'static str, Option<u32>) {
         match self {
+            Self::WatchlistConflict => (
+                StatusCode::CONFLICT,
+                ErrorCode::WatchlistConflict,
+                "Your watchlists changed elsewhere. Reload them before trying again.",
+                None,
+            ),
+            Self::UnknownWatchlist => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownWatchlist,
+                "That watchlist doesn't exist or was deleted.",
+                None,
+            ),
+            Self::WatchlistsUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "Watchlists are unavailable right now. Try again later.",
+                None,
+            ),
             Self::InvalidRequest => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidRequest,
@@ -411,6 +434,7 @@ impl ApiError {
     pub(crate) fn shared() -> BTreeMap<&'static str, SharedError> {
         [
             ("invalid_request", Self::InvalidRequest),
+            ("watchlists_unavailable", Self::WatchlistsUnavailable),
             ("unauthenticated", Self::Unauthenticated),
             ("auth_unavailable", Self::AuthUnavailable),
             ("unknown_logo", Self::UnknownLogo),

@@ -73,6 +73,7 @@ use crate::{
         Registered, RequestWindow, Revision, RoomId, SessionRecord, StoreError, StoreResult,
     },
     telemetry,
+    watchlists::{WatchlistStore, Watchlists},
 };
 
 const RESEND_URL: &str = "https://api.resend.com/emails";
@@ -308,6 +309,9 @@ fn state_from(env: &Env) -> AppState {
             }
             if let Some(store) = notification_store(env) {
                 state = state.with_notifications(store);
+            }
+            if let Ok(database) = env.d1(DATABASE_BINDING) {
+                state = state.with_watchlists(Arc::new(D1Store(SendWrapper(database))));
             }
             if let Some(pictures) = pictures {
                 state = state.with_pictures(pictures);
@@ -636,6 +640,59 @@ impl Mailer for ResendMailer {
 
 /// D1 adapter. Values are bound as parameters; times are Unix milliseconds stored as numbers.
 struct D1Store(SendWrapper<D1Database>);
+
+#[derive(Deserialize)]
+struct WatchlistsRow {
+    revision: u32,
+    lists: String,
+}
+
+#[async_trait]
+impl WatchlistStore for D1Store {
+    async fn load(&self, owner: AccountId) -> StoreResult<Watchlists> {
+        let rows: Vec<WatchlistsRow> = self
+            .all(
+                "watchlists_load",
+                "SELECT revision, lists FROM watchlists WHERE owner_id = ?1",
+                vec![text(&owner.to_string())],
+            )
+            .await?;
+        let Some(row) = rows.into_iter().next() else {
+            return Ok(Watchlists::default());
+        };
+        let doc = Watchlists {
+            revision: row.revision,
+            lists: serde_json::from_str(&row.lists).map_err(|_| StoreError)?,
+        };
+        if !doc.valid() {
+            return Err(StoreError);
+        }
+        Ok(doc)
+    }
+
+    async fn replace(
+        &self,
+        owner: AccountId,
+        expected: u32,
+        next: &Watchlists,
+    ) -> StoreResult<bool> {
+        let lists = serde_json::to_string(&next.lists).map_err(|_| StoreError)?;
+        let sql = if expected == 0 {
+            "INSERT INTO watchlists (owner_id, revision, lists) VALUES (?1, ?2, ?3) ON CONFLICT(owner_id) DO NOTHING"
+        } else {
+            "UPDATE watchlists SET revision = ?2, lists = ?3 WHERE owner_id = ?1 AND revision = ?4"
+        };
+        let mut values = vec![
+            text(&owner.to_string()),
+            JsValue::from(next.revision),
+            text(&lists),
+        ];
+        if expected != 0 {
+            values.push(JsValue::from(expected));
+        }
+        Ok(self.changes("watchlists_replace", sql, values).await? == 1)
+    }
+}
 
 fn text(value: &str) -> JsValue {
     JsValue::from_str(value)

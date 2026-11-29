@@ -69,61 +69,23 @@
   margin-inline: calc(var(--space-2) * -1);
 }
 
-.rows {
-  display: grid;
-  margin: 0;
-  padding: 0 var(--space-2);
-  list-style: none;
-}
-
-/* Each alert's item clips while its height opens or closes. The space between rows is the row's
-   margin inside it, so a closing row takes its share with it. */
-.item {
-  overflow: hidden;
-}
-
-.item + .item > .row {
-  margin-top: 2px;
-}
-
 .empty {
   flex: 1;
   justify-content: center;
   padding-block: var(--space-6);
 }
 
+.rows {
+  composes: rows from "../../components/rows/rows.module.css";
+}
+
 /* One alert: the market's logo, what it watches, then its actions. */
 .row {
-  position: relative;
+  composes: row from "../../components/rows/rows.module.css";
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-2);
-  border-radius: var(--radius-control);
-  transition: background-color var(--duration-fast) var(--ease-standard);
-}
-
-.item + .item > .row::before {
-  content: "";
-  position: absolute;
-  top: -1px;
-  right: var(--space-2);
-  left: calc(var(--space-2) + 28px + var(--space-3));
-  height: 1px;
-  background: var(--border-subtle);
-}
-
-.row:focus-within,
-.row:hover {
-  background: var(--surface-raised);
-}
-
-.row:focus-within::before,
-.row:hover::before,
-.item:has(> .row:focus-within) + .item > .row::before,
-.item:has(> .row:hover) + .item > .row::before {
-  opacity: 0;
 }
 
 .row > :first-child {
@@ -274,6 +236,7 @@
 }
 
 .rowActions {
+  composes: actions from "../../components/rows/rows.module.css";
   position: absolute;
   top: 0;
   right: 0;
@@ -289,29 +252,12 @@
 }
 
 .iconButton {
-  display: inline-grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    color var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard);
+  composes: action from "../../components/rows/rows.module.css";
 }
 
 /* A restart in flight turns its arrows until the list has the restarted alert. */
 .iconButton[aria-busy="true"] {
   cursor: progress;
-}
-
-/* Off but focusable, so its tooltip can say why; styled like Arc's disabled ghost button. */
-.iconButton[aria-disabled="true"] {
-  color: var(--text-muted);
-  cursor: not-allowed;
 }
 
 .iconButton[aria-busy="true"] svg {
@@ -321,28 +267,6 @@
 @keyframes turn {
   to {
     rotate: 360deg;
-  }
-}
-
-/* With a mouse, a row's actions (Restart on a triggered or expired row, then Edit, Copy and
-   delete) wait for its hover or focus; touch always shows them. */
-@media (hover: hover) and (pointer: fine) {
-  .iconButton:hover:not([aria-disabled="true"]) {
-    background: var(--surface-muted);
-    color: var(--foreground);
-  }
-
-  .rowActions > * {
-    opacity: 0;
-    transition: opacity var(--duration-fast) var(--ease-standard);
-  }
-
-  .row:hover .rowActions > *,
-  .row:focus-within .rowActions > *,
-  .rowActions > [data-state="open"],
-  .rowActions:has([aria-expanded="true"]) > *,
-  .rowActions:has([aria-busy="true"]) > * {
-    opacity: 1;
   }
 }
 

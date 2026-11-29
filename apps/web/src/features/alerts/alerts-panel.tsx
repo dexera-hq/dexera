@@ -17,7 +17,7 @@ import {
   PencilEdit02Icon,
   Recycle03Icon,
 } from "@hugeicons/core-free-icons";
-import { AnimatePresence, motion, type Transition, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert as Callout } from "@/components/arc/alert/alert";
 import { Badge } from "@/components/arc/badge/badge";
@@ -34,6 +34,7 @@ import { Icon } from "@/components/icon/icon";
 import { Loading, SampleCircle, SampleRows } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { DeleteButton } from "@/components/rare/delete-button/delete-button";
+import { RowItem, Rows } from "@/components/rows/rows";
 import { leaveIfSignedOut } from "@/lib/login";
 import { marketTitle } from "@/lib/market-format";
 import { DAY_MS, formatMoment, relativeTime } from "@/lib/time";
@@ -336,7 +337,8 @@ export function AlertsPanel({
                     <Rows
                       key={view}
                       label={view === "running" ? "Running alerts" : "Triggered alerts"}
-                      alerts={shown}
+                      items={shown}
+                      idOf={(alert) => alert.id}
                     >
                       {(alert, opening) => (
                         <AlertRow
@@ -453,33 +455,6 @@ function DeleteAllDialog({
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/**
- * A view's list. Rows there when it opens rise in one after another; rows that arrive or leave
- * later open or close their space, so the rows around them slide instead of jumping.
- */
-function Rows({
-  label,
-  alerts,
-  children,
-}: {
-  label: string;
-  alerts: Alert[];
-  children: (alert: Alert, opening: number | null) => ReactNode;
-}) {
-  const opening = useRef<Map<AlertId, number> | null>(null);
-  opening.current ??= new Map(alerts.map((alert, index) => [alert.id, index]));
-  useEffect(() => {
-    opening.current = new Map();
-  }, []);
-  return (
-    <ul className={styles.rows} aria-label={label}>
-      <AnimatePresence>
-        {alerts.map((alert) => children(alert, opening.current?.get(alert.id) ?? null))}
-      </AnimatePresence>
-    </ul>
   );
 }
 
@@ -603,9 +578,6 @@ function AlertDetails({ alert, market }: { alert: Alert; market: Instrument | un
   );
 }
 
-/** The most rows that wait their turn to rise in, so a long list never takes long to appear. */
-const STAGGERED = 8;
-
 function AlertRow({
   alert,
   opening,
@@ -625,7 +597,6 @@ function AlertRow({
   /** Its market is delisted: restarting, editing and copying are off, deleting stays. */
   delisted: boolean;
 }) {
-  const reduced = useReducedMotion();
   const [restarting, setRestarting] = useState(false);
   const mounted = useRef(true);
   useEffect(
@@ -641,43 +612,9 @@ function AlertRow({
     await actions.restart(alert);
     if (mounted.current) setRestarting(false);
   };
-  const delay =
-    opening === null || reduced ? 0 : Math.min(opening, STAGGERED) * motionTokens.stagger.item;
-  const fade: Transition = {
-    duration: motionTokens.duration.standard,
-    ease: [...motionTokens.ease.enter],
-    delay,
-  };
 
   return (
-    // The item clips while its height opens or closes; the row inside keeps its padding.
-    <motion.li
-      className={styles.item}
-      initial={
-        reduced
-          ? { opacity: 0 }
-          : opening === null
-            ? { opacity: 0, height: 0 }
-            : { opacity: 0, y: 8 }
-      }
-      animate={{ opacity: 1, y: 0, height: "auto" }}
-      exit={
-        reduced
-          ? { opacity: 0, transition: { duration: motionTokens.duration.fast } }
-          : {
-              opacity: 0,
-              height: 0,
-              transition: {
-                height: motionTokens.spring.smooth,
-                opacity: {
-                  duration: motionTokens.duration.fast,
-                  ease: [...motionTokens.ease.standard],
-                },
-              },
-            }
-      }
-      transition={{ height: motionTokens.spring.smooth, opacity: fade, y: fade }}
-    >
+    <RowItem opening={opening}>
       <HoverCard
         side="left"
         content={<AlertDetails alert={alert} market={market} />}
@@ -757,6 +694,6 @@ function AlertRow({
           </div>
         </div>
       </HoverCard>
-    </motion.li>
+    </RowItem>
   );
 }

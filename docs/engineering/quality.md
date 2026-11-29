@@ -1,6 +1,6 @@
 # Quality status
 
-Owner: Dexera maintainers | Reviewed: 2026-11-27
+Owner: Dexera maintainers | Reviewed: 2026-11-28
 
 This document distinguishes current evidence from future product evidence. The commands and
 results for the Cloudflare, landing page and sign in work are recorded in
@@ -53,6 +53,56 @@ authentication regression tests passed. This is local UI evidence, not WebAuthn 
 Future tests should target financial arithmetic/state transitions, owner isolation, no duplicate
 orders, deterministic replay, no future-data leakage, sandboxing and failure recovery according
 to [the product sources](../product/context.md). Do not add passing placeholder tests for these.
+
+## Account watchlists (2026-11-28)
+
+The [watchlists change](../plans/completed/watchlists.md) adds bounded account-owned lists,
+conditional revisions, and batch prices to the terminal. Five Rust integration cases cover
+ownership, mutations, malformed/oversized documents, concurrent first writes, no-op saves,
+provider/storage failures and price changes. Two client cases cover generated guards,
+authenticated transport and conflict propagation.
+
+`pnpm check` and `pnpm build` pass locally. The combined Terminal/Watchlists browser run passes
+22 desktop/phone cases; all six Watchlists cases pass again after the final focus and compact
+row refinements. Tests exercise the actual local Worker and D1 migration, persistence after
+reload, concurrent first writes and updates (one 200 and one 409), explicit conflict reload,
+price failure/recovery, session/origin protection and keyboard focus return. Ten visual/layout
+cases cover 320/390/768/1024/1440px, dark/neutral and light/blue. Screenshot review led to a
+two-column row that keeps its remove control visible on phones. The final layout checks
+include that control's bounds, not only the document width.
+
+These are local results against deterministic market data. Hyperliquid adapter behavior is
+covered by its existing tests; live Hyperliquid watchlist traffic, remote migration/deployment,
+load and assistive-technology audits were not exercised. The plan records prerequisites,
+initial failures and artifact locations.
+
+### Watchlist UI review (2026-11-29)
+
+The [UI follow-up](../plans/completed/watchlist-ui-review.md) aligns a compact toolbar,
+removes duplicate headings and instructional/refresh copy, and moves list management to
+Arc's existing menu. Shared Select keeps its accessible label when visually hidden;
+Select/Dropdown choices retain 44px touch targets. The name dialog explicitly focuses its
+field and returns focus after dismissal. Empty lists reuse the existing table shell.
+
+`pnpm check` and `pnpm build` passed locally; the web build passed again after the focus/layout
+refinement. All 16 Terminal browser regressions passed, followed by all six updated Watchlists
+cases. These include duplicate-name errors attached to the input, menu touch targets,
+keyboard open/Escape/focus return and measured toolbar alignment at five widths in both
+themes. Ten captures cover these layouts using local simulated prices; desktop dark,
+phone light and 320px dark received visual review. The plan records
+an initial known timeout-test failure, corrected browser assertions for Arc's separate
+visible/assistive text copies, and the actual dialog focus defect found during verification.
+No remote deployment or full assistive-technology audit is implied.
+
+### Watchlist UI refinement (2026-11-29)
+
+The panel now matches the other tool tabs (see the [frontend guide](frontend.md#watchlists) and
+[the review](../plans/completed/watchlist-ui-review.md)). Browser tests add the star's optimistic
+answer and rollback, focus after removing by keyboard, recovery inside the create dialog, stable
+row heights while prices load, prices kept through an edit, the loading, fast and failed states,
+and touch targets on a phone. The header's bounds are checked at 901px, where the star reached
+over the panel. Delisted rows were not seen live, as Hyperliquid's catalog had none that day.
+There is no reordering, so no reorder motion. No screen-reader audit was performed.
 
 ## Portfolio open exposure (2026-10-16)
 

@@ -36,28 +36,6 @@
   color: var(--text-secondary);
 }
 
-.form {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.formActions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-}
-
-/*
- * Options take the row's start, opposite the button. Arc's checkbox centers its square in a
- * control-height hit area; the negative margin lines the square up with the fields' edge.
- */
-.formOptions {
-  flex: 1;
-  min-width: 0;
-  margin-inline-start: calc(var(--checkbox-inset) * -1);
-}
-
 /* The room switcher, and beside it whether the open room is reconnecting. */
 .header {
   display: flex;

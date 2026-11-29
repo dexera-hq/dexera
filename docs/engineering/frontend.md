@@ -200,6 +200,50 @@ and a solid fallback. Page-local corner tokens match the Arc references; the das
 compact corners are unchanged. See the [redesign plan](../plans/completed/auth-page-redesign.md).
 The [method chooser refinement](../plans/completed/auth-method-chooser.md) records the follow-up.
 
+## Watchlists
+
+The terminal's Watchlist tab (`features/terminal/watchlist-panel.tsx`) and Favorites star use
+`use-watchlists.ts` to load/save the authenticated account's document through `/api/watchlists`.
+Lists contain up to 50 markets; there are at most 10 lists including Favorites. Create,
+rename, confirmed delete, add/remove and selecting a row all use actual API state. Selecting
+a row changes the existing chart. Favorites cannot be renamed/deleted; removed markets remain
+removable even when the provider is unavailable. No private lists are kept in localStorage.
+
+The panel is laid out as Alerts is: a toolbar over a list of rows, and a status line under it.
+The toolbar holds the list selector (Arc's `dropdown-menu` as one choice, drawn as the market's
+and the room's selectors in `selector.module.css`), Add market, which opens the market search,
+and More actions: adding the chart's market, New list and, for a custom list, Rename and Delete.
+Renaming turns the selector into Arc's `inline-edit`; the field opens once the menu has left, as
+an open menu keeps focus. Creating and deleting use `form-dialog.tsx`, the rooms' form dialog,
+which also says why a save failed and reloads in place. A whole row opens its chart, the charted
+market's row is marked (`aria-current`), and Remove waits for hover or focus with a mouse.
+Removing by keyboard moves focus to the next row. Controls are the tool tabs' small size, and
+44px on a touch screen.
+
+Rows come from `components/rows`, which Alerts uses too: they rise in when a list opens, and one
+that arrives or leaves opens or closes its height, so the others slide. With reduced motion they
+only fade. Switching lists cross-fades and rolls the selector's name. Prices are plain text and
+never animate. A row is as tall while its price loads as after. A module that overrides a shared
+row's style doubles its class, as the shared stylesheet can load later in a production build.
+
+The star (`favorite-market.tsx`) fills at once and goes back if the save fails. A failed save is
+told once, where it can be seen: above the list when the panel is on screen, otherwise in a toast
+with Reload. The header never grows for it, so the chart stays still.
+
+Saves are serialized in the browser and conditional on a server revision. A conflict or an
+uncertain failed save keeps the last snapshot and requires Reload before another edit. A
+late initial/focus read cannot overwrite a saved revision. Focusing the window reloads lists;
+reload and signing in on another browser also read the saved state.
+
+`use-watchlist-prices.ts` polls `/api/watchlists/quotes?list=…` about every five seconds while
+the panel intersects the viewport and the document is visible. List changes cancel obsolete
+reads. Prices and signed 24-hour changes use shared market formatting. An edit keeps the prices
+already shown until the new batch arrives. The status line says when prices are delayed, missing
+or simulated, and nothing when they are current; a missing price is a dash. Changing quotes never writes the watchlist document.
+
+The Next routes only handle session/origin checks, bounded JSON and contract validation. Rust
+owns document validation, limits, market membership, revision checks and price reads.
+
 ## Portfolio
 
 `/dashboard/portfolio` composes `features/portfolio` in the existing authenticated shell.

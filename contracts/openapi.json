@@ -3212,6 +3212,187 @@
           }
         ]
       }
+    },
+    "/v1/watchlists": {
+      "get": {
+        "tags": [
+          "watchlists"
+        ],
+        "operationId": "get_watchlists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watchlists"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "watchlists"
+        ],
+        "operationId": "put_watchlists",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Watchlists"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watchlists"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another edit was saved first; reload before retrying",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/watchlists/quotes": {
+      "get": {
+        "tags": [
+          "watchlists"
+        ],
+        "operationId": "watchlist_quotes",
+        "parameters": [
+          {
+            "name": "list",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistQuotes"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -4253,6 +4434,8 @@
       "ErrorCode": {
         "type": "string",
         "enum": [
+          "watchlist_conflict",
+          "unknown_watchlist",
           "invalid_request",
           "invalid_email",
           "invalid_code",
@@ -6126,6 +6309,105 @@
           }
         },
         "additionalProperties": false
+      },
+      "Watchlist": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "instruments"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "`favorites` for the built-in list; otherwise a canonical UUID.",
+            "maxLength": 36,
+            "minLength": 1
+          },
+          "instruments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstrumentId"
+            },
+            "maxItems": 50
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "WatchlistQuote": {
+        "type": "object",
+        "required": [
+          "instrument",
+          "time_ms",
+          "last",
+          "change_24h"
+        ],
+        "properties": {
+          "change_24h": {
+            "type": "number",
+            "format": "double",
+            "description": "Ratio, as in market tickers: 0.05 means +5%."
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "last": {
+            "type": "number",
+            "format": "double"
+          },
+          "time_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "WatchlistQuotes": {
+        "type": "object",
+        "required": [
+          "source",
+          "quotes"
+        ],
+        "properties": {
+          "quotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchlistQuote"
+            },
+            "description": "Missing prices are unavailable, never zero or fabricated.",
+            "maxItems": 50
+          },
+          "source": {
+            "$ref": "#/components/schemas/DataSource"
+          }
+        }
+      },
+      "Watchlists": {
+        "type": "object",
+        "required": [
+          "revision",
+          "lists"
+        ],
+        "properties": {
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Watchlist"
+            },
+            "maxItems": 10,
+            "minItems": 1
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
       }
     },
     "securitySchemes": {
@@ -6152,6 +6434,10 @@
     {
       "name": "portfolio",
       "description": "Account portfolio, calculations and live snapshots"
+    },
+    {
+      "name": "watchlists",
+      "description": "Account-owned market lists and batched prices"
     },
     {
       "name": "market",
@@ -6301,6 +6587,13 @@
           "message": "That room doesn't exist, or you haven't joined it."
         },
         "status": 404
+      },
+      "watchlists_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Watchlists are unavailable right now. Try again later."
+        },
+        "status": 503
       }
     },
     "limits": {
@@ -6331,7 +6624,13 @@
       "room_name_min_chars": 3,
       "room_password_max_chars": 64,
       "room_password_min_chars": 6,
-      "room_typing_seconds": 6
+      "room_typing_seconds": 6,
+      "watchlist_body_bytes": 32768,
+      "watchlist_favorites_id": "favorites",
+      "watchlist_favorites_name": "Favorites",
+      "watchlist_markets": 50,
+      "watchlist_name_chars": 40,
+      "watchlists": 10
     },
     "passwords_enabled": false
   }

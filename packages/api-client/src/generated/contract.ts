@@ -119,6 +119,10 @@ export type ToolName = Schemas["ToolName"];
 export type ToolStatus = Schemas["ToolStatus"];
 export type Username = Schemas["Username"];
 export type UsernameChange = Schemas["UsernameChange"];
+export type Watchlist = Schemas["Watchlist"];
+export type WatchlistQuote = Schemas["WatchlistQuote"];
+export type WatchlistQuotes = Schemas["WatchlistQuotes"];
+export type Watchlists = Schemas["Watchlists"];
 
 /** Every value of each enum schema, in the order the API declares them. */
 export const API_ENUMS = {
@@ -170,6 +174,8 @@ export const API_ENUMS = {
     "hyperliquid"
   ],
   "ErrorCode": [
+    "watchlist_conflict",
+    "unknown_watchlist",
     "invalid_request",
     "invalid_email",
     "invalid_code",
@@ -330,7 +336,13 @@ export const API_LIMITS = {
   "room_name_min_chars": 3,
   "room_password_max_chars": 64,
   "room_password_min_chars": 6,
-  "room_typing_seconds": 6
+  "room_typing_seconds": 6,
+  "watchlist_body_bytes": 32768,
+  "watchlist_favorites_id": "favorites",
+  "watchlist_favorites_name": "Favorites",
+  "watchlist_markets": 50,
+  "watchlist_name_chars": 40,
+  "watchlists": 10
 } as const;
 
 /** Error responses the web application answers with itself, as the API would. */
@@ -460,6 +472,13 @@ export const API_ERRORS = {
       "message": "That room doesn't exist, or you haven't joined it."
     },
     "status": 404
+  },
+  "watchlists_unavailable": {
+    "error": {
+      "code": "unavailable",
+      "message": "Watchlists are unavailable right now. Try again later."
+    },
+    "status": 503
   }
 } as const satisfies Record<
   string,

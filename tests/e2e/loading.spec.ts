@@ -333,6 +333,80 @@ test("nothing an account saw is remembered, through sign-out and another account
   await nothingStored();
 });
 
+const WATCHLISTS = /\/api\/watchlists$/;
+
+test(
+  "a slow watchlist shows a skeleton where its rows will be",
+  PHONE,
+  async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "loadwatch");
+    const saved = await page.request.put("/api/watchlists", {
+      headers: { Origin: new URL(baseURL!).origin },
+      data: {
+        revision: 0,
+        lists: [{ id: "favorites", name: "Favorites", instruments: ["BTC-PERP", "ETH-PERP"] }],
+      },
+    });
+    expect(saved.status()).toBe(200);
+    const held = gate();
+    await page.route(WATCHLISTS, async (route) => {
+      await held.opened;
+      await route.continue();
+    });
+    await page.goto("/dashboard/terminal");
+    await hydrated(page);
+    await page.getByRole("tab", { name: "Watchlist", exact: true }).click();
+    const panel = page.getByRole("tabpanel", { name: "Watchlist", exact: true });
+    const skeleton = panel.locator("[skullet-loading]");
+    await expect(skeleton).toHaveCount(1);
+    await expect(panel.getByText("No markets in this list")).toHaveCount(0);
+    expect(await skeleton.evaluate((node) => node.textContent)).not.toMatch(/\d/);
+    const top = (name: string) =>
+      panel
+        .locator(`[class*="${name}"]`)
+        .first()
+        .evaluate((node) => node.getBoundingClientRect().top);
+    const before = [await top("_toolbar"), await top("_symbol")];
+    held.release();
+    await expect(panel.getByRole("button", { name: "Open BTC perpetual chart" })).toBeVisible();
+    await expect(skeleton).toHaveCount(0);
+    await page.waitForTimeout(600);
+    const after = [await top("_toolbar"), await top("_symbol")];
+    for (const [index, value] of after.entries()) {
+      expect(Math.abs(value - before[index]!)).toBeLessThanOrEqual(2);
+    }
+  },
+);
+
+test("a fast watchlist never shows a skeleton, and a failed one shows its error", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "loadlists");
+  await page.goto("/dashboard/terminal");
+  const panel = page.getByRole("tabpanel", { name: "Watchlist", exact: true });
+  const tab = page.getByRole("tab", { name: "Watchlist", exact: true });
+  await hydrated(page);
+  await page.waitForLoadState("load");
+  await tab.click();
+  await expect(panel.getByText("No markets in this list")).toBeVisible();
+  await expect(panel.locator("[skullet-loading]")).toHaveCount(0);
+  let failing = true;
+  await page.route(WATCHLISTS, (route) =>
+    failing ? route.fulfill({ status: 503, body: "Unavailable" }) : route.continue(),
+  );
+  await page.reload();
+  await hydrated(page);
+  await tab.click();
+  const reload = panel.getByRole("button", { name: "Reload watchlists" });
+  await expect(reload).toBeVisible();
+  await expect(panel.locator("[skullet-loading]")).toHaveCount(0);
+  await expect(panel.getByText("No markets in this list")).toHaveCount(0);
+  failing = false;
+  await reload.click();
+  await expect(panel.getByText("No markets in this list")).toBeVisible();
+});
+
 test("a debug link cannot show what a skeleton was measured from", async ({ page, baseURL }) => {
   await signUp(page.request, baseURL, "loaddebug");
   const held = gate();

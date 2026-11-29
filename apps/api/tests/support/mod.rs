@@ -35,6 +35,7 @@ use dexera_api::{
     notifications::store::MemoryNotificationStore,
     router,
     store::MemoryStore,
+    watchlists::MemoryWatchlistStore,
 };
 use futures_util::{
     future::BoxFuture,
@@ -252,6 +253,7 @@ pub struct TestApp {
     pub alerts: Arc<MemoryAlertStore>,
     pub notifications: Arc<MemoryNotificationStore>,
     pub pictures: Arc<MemoryPictureStore>,
+    pub watchlists: Arc<MemoryWatchlistStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
 }
@@ -311,6 +313,7 @@ impl TestApp {
         let chat = Arc::new(MemoryChatStore::new(store.clone(), notifications.clone()));
         let alerts = Arc::new(MemoryAlertStore::new(notifications.clone()));
         let pictures = Arc::new(MemoryPictureStore::default());
+        let watchlists = Arc::new(MemoryWatchlistStore::default());
         let mailer = Arc::new(RecordingMailer::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let mut state = AppState::ready(Services {
@@ -340,7 +343,8 @@ impl TestApp {
             timer: timer.clone(),
         })
         .with_notifications(notifications.clone())
-        .with_pictures(pictures.clone());
+        .with_pictures(pictures.clone())
+        .with_watchlists(watchlists.clone());
         if let Some(market) = market {
             let portfolio = Arc::new(dexera_api::portfolio::PortfolioServices {
                 data: match portfolio_data {
@@ -363,6 +367,7 @@ impl TestApp {
             alerts,
             notifications,
             pictures,
+            watchlists,
             mailer,
             clock,
         }

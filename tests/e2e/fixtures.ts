@@ -36,6 +36,7 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
             url.pathname === "/api/assistant" ||
             (request.method() === "GET" && url.pathname.startsWith("/api/portfolio")) ||
             (request.method() === "GET" && url.pathname.startsWith("/api/chat/")) ||
+            (request.method() === "GET" && url.pathname.startsWith("/api/watchlists")) ||
             // Every dashboard page streams alerts, and leaving the page ends the stream.
             url.pathname === "/api/alerts/stream");
         if (cancelled) return;
