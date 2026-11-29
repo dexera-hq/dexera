@@ -689,6 +689,8 @@ test(
   async ({ page, baseURL }, testInfo) => {
     await page.goto("/dashboard/portfolio");
     await expect(page).toHaveURL(/\/login\?next=%2Fdashboard%2Fportfolio/);
+    // Leaving while the login page still loads, and prefetches, would abort its files.
+    await page.waitForLoadState("networkidle");
     await signUp(page.request, baseURL, "pnav");
     await page.goto("/dashboard/terminal");
     if (testInfo.project.name.startsWith("mobile"))
