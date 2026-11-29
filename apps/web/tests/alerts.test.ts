@@ -18,7 +18,7 @@ import {
   notificationTitle,
   parseLevel,
 } from "../src/features/alerts/format";
-import { change24h, marketBase, marketTitle } from "../src/lib/market-format";
+import { change24h, marketTitle } from "../src/lib/market-format";
 import { keysOf, recordOf } from "../src/lib/records";
 import { snap } from "../src/lib/scale";
 import { sleep } from "../src/lib/sleep";
@@ -212,8 +212,6 @@ test("the form reads each metric from the ticker as the API does", () => {
 test("markets read from the catalog, or from their id until it loads", () => {
   assert.equal(marketTitle("BTC-PERP", btc), "BTC perpetual");
   assert.equal(marketTitle("BTC-PERP", undefined), "BTC-PERP");
-  assert.equal(marketBase("ETH-PERP", undefined), "ETH");
-  assert.equal(marketBase("BTC-PERP", btc), "BTC");
 });
 
 test("scales snap to their steps and records follow their keys", () => {

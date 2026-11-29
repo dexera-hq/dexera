@@ -19,6 +19,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 - [Hyperliquid as the market data provider](decisions/0011-hyperliquid-market-data.md)
 - [Passwords off on the Workers free plan](decisions/0012-passwords-off-on-free-plan.md)
 - [Skullet for loading states](decisions/0013-skullet-loading.md)
+- [Market logos](decisions/0015-market-logos.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -66,6 +67,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 - [Completed authentication page redesign](plans/completed/auth-page-redesign.md)
 - [Completed authentication method chooser](plans/completed/auth-method-chooser.md)
 - [Completed passkey sign-up preview](plans/completed/passkey-signup-preview.md)
+- [Completed: Market logos](plans/completed/market-logos.md)
 - [Technical debt](plans/tech-debt.md)
 
 The repository records implementation decisions and evidence; Notion remains the product

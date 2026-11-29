@@ -42,6 +42,9 @@ The email-code state still uses the existing API. See the
 - Assistant replies require a session; the browser never sees the token. Model output is
   plain text rendered without HTML, and the assistant is designed to decline buy or sell
   signals. Nothing it returns reaches any execution path (none exists).
+- Market logos from the venue are untrusted SVG: the API rebuilds them from an allowlist, refuses
+  anything that could load, and serves them with `nosniff` and a sandboxing policy to `<img>` only
+  ([ADR 0015](../decisions/0015-market-logos.md)).
 - Mock providers are refused unless `DEXERA_ENVIRONMENT=local`; production market routes serve
   Hyperliquid's public data (no key, validated, `source: "hyperliquid"`) or answer 503 rather
   than fabricate prices, and mock responses are labelled `simulated`. The chat

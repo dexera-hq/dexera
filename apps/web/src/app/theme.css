@@ -47,3 +47,8 @@
   --control-glyph: oklch(0% 0 0);
   --control-thumb-on: oklch(0% 0 0);
 }
+
+/* Behind a market logo that may be a black or a white mark on nothing, in either theme. */
+:root {
+  --market-logo-plate: oklch(60% 0 0);
+}

@@ -30,7 +30,7 @@ import { Icon } from "@/components/icon/icon";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { MarketSearchContent } from "@/components/market-search/market-search";
 import { goToLogin } from "@/lib/login";
-import { marketBase, marketTitle, priceDecimals } from "@/lib/market-format";
+import { marketTitle, priceDecimals } from "@/lib/market-format";
 import { keysOf } from "@/lib/records";
 import { charCount, cleanText, overLimit } from "@/lib/text";
 import { sameDay, timeOf } from "@/lib/time";
@@ -294,7 +294,7 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
               aria-labelledby={marketLabel}
               aria-describedby={errors.instrument ? `${marketLabel}-error` : undefined}
             >
-              <MarketLogo base={marketBase(draft.instrument, instrument)} size={20} />
+              <MarketLogo market={draft.instrument} size={20} />
               <span className={styles.marketName}>{marketTitle(draft.instrument, instrument)}</span>
               <span className={styles.marketId}>{draft.instrument}</span>
               <Icon icon={ArrowDown01Icon} className={styles.marketChevron} />

@@ -119,6 +119,7 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0008](docs/decisions/0008-usernames-and-passwords.md): usernames and password sign in.
 - [ADR 0009](docs/decisions/0009-r2-profile-pictures.md): R2 for profile pictures.
 - [ADR 0011](docs/decisions/0011-hyperliquid-market-data.md): Hyperliquid as the market data provider.
+- [ADR 0015](docs/decisions/0015-market-logos.md): market logos, carried and from the venue.
 - [ADR 0012](docs/decisions/0012-passwords-off-on-free-plan.md): passwords off on the Workers free plan.
 - [ADR 0013](docs/decisions/0013-skullet-loading.md): Skullet for loading states, built from source.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.

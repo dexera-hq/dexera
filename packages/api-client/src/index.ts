@@ -653,8 +653,8 @@ export type AvatarType = (typeof AVATAR_TYPES)[number];
 /** A profile picture's bytes and type, and the headers to serve it with. */
 export type AvatarImage = { type: AvatarType; bytes: ArrayBuffer; headers: Headers };
 
-/** Passed on with a picture: caching, and the guards that keep it an image. */
-const AVATAR_HEADERS = ["cache-control", "content-security-policy", "x-content-type-options"];
+/** Passed on with a picture or logo: caching, and the guards that keep it an image. */
+const IMAGE_HEADERS = ["cache-control", "content-security-policy", "x-content-type-options"];
 
 /** A profile picture. Anything but one of `AVATAR_TYPES` breaks the contract. */
 export async function getAvatar(
@@ -676,13 +676,45 @@ export async function getAvatar(
       throw new ApiUnavailableError("The API returned a picture of an unknown type.");
     }
     const headers = new Headers();
-    for (const name of AVATAR_HEADERS) {
+    for (const name of IMAGE_HEADERS) {
       const value = response.headers.get(name);
       if (value) headers.set(name, value);
     }
     return { ok: true, status: 200, data: { type, bytes: await response.arrayBuffer(), headers } };
   }
   return result(response, 200, (_: unknown): _ is AvatarImage => false, "picture");
+}
+
+/** A market's logo: SVG text the API rebuilt, and the headers to serve it with. */
+export type MarketLogoImage = { svg: string; headers: Headers };
+
+/** A market's logo. Anything but SVG breaks the contract. */
+export async function getMarketLogo(
+  transport: ApiTransport,
+  token: SessionToken,
+  instrument: InstrumentId,
+  options: RequestOptions = {},
+): Promise<ApiResult<MarketLogoImage>> {
+  const type = "image/svg+xml";
+  const response = await send(transport, "GET", "/v1/market/logos/{instrument}", {
+    ...options,
+    headers: bearer(token),
+    params: { instrument },
+    accept: type,
+  });
+  if (response.status === (200 satisfies Status<"get_logo">)) {
+    if (response.headers.get("content-type") !== type) {
+      await response.body?.cancel();
+      throw new ApiUnavailableError("The API returned a logo of an unknown type.");
+    }
+    const headers = new Headers();
+    for (const name of IMAGE_HEADERS) {
+      const value = response.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    return { ok: true, status: 200, data: { svg: await response.text(), headers } };
+  }
+  return result(response, 200, (_: unknown): _ is MarketLogoImage => false, "logo");
 }
 
 export type RoomMessagesQuery = QueryOf<"room_messages">;

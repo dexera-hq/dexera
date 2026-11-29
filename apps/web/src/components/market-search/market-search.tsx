@@ -49,7 +49,7 @@ function searchItem(instrument: Instrument, group: string, tag: string): Command
     description: describe(instrument),
     group,
     keywords: [instrument.base, instrument.quote, marketName(instrument), tag],
-    icon: <MarketLogo base={instrument.base} />,
+    icon: <MarketLogo market={instrument.id} />,
     trailing: <span className={styles.kind}>{tag}</span>,
   };
 }

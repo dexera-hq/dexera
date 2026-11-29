@@ -35,7 +35,7 @@ use serde_json::{Value, json};
 
 use super::{
     Candle, DataSource, Instrument, InstrumentId, Interval, LastPrice, MarketData, MarketUpdate,
-    ProviderError, Ticker, history::MarketStore,
+    ProviderError, Ticker, history::MarketStore, logo::LogoImage,
 };
 use crate::clock::{Clock, Timer, Timestamp};
 use catalog::{Entry, Listing, Snapshot};
@@ -43,6 +43,9 @@ pub use sync::{DELISTED_NOTICE_WINDOW, SYNC_BUDGET, SyncReport, cadence};
 
 pub const INFO_URL: &str = "https://api.hyperliquid.xyz/info";
 pub const WEBSOCKET_URL: &str = "wss://api.hyperliquid.xyz/ws";
+/// Hyperliquid's API has no logos; its app loads them from here, as `<name>.svg`. The path is
+/// not documented (ADR 0015).
+pub const ICONS_URL: &str = "https://app.hyperliquid.xyz/coins/";
 /// Sent on an idle WebSocket so the server keeps it open; it answers on the `pong` channel.
 pub const PING: &str = r#"{"method":"ping"}"#;
 
@@ -55,6 +58,10 @@ const LIVE_CANDLES: i64 = 4_900;
 
 const CATALOG_TTL: Duration = Duration::from_secs(60);
 const MIDS_TTL: Duration = Duration::from_secs(1);
+/// A logo, or that there is none, rarely changes. Only certain answers are kept.
+const LOGO_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+/// Bytes of logos kept per isolate, which has 128 MiB in all. The whole catalog's fit.
+const MAX_LOGO_CACHE: usize = 16 * 1024 * 1024;
 const RANGE_TTL: Duration = Duration::from_secs(5 * 60);
 
 /// The open time of the oldest candle of `interval` Hyperliquid still keeps at `now_ms`, give or
@@ -76,6 +83,10 @@ pub trait Transport: Send + Sync {
     /// timeout, a non-success status, a body that is not JSON) are logged and returned as
     /// `ProviderError`.
     async fn info(&self, request: Value) -> Result<Value, ProviderError>;
+
+    /// The icon file `name` of Hyperliquid's app (`ICONS_URL`), or None when it has no such icon.
+    /// Failures are logged and returned as `ProviderError`.
+    async fn icon(&self, name: &str) -> Result<Option<Vec<u8>>, ProviderError>;
 
     /// Opens a WebSocket, subscribes to each of `subscriptions` (the `subscription` objects of
     /// Hyperliquid's subscribe messages) and yields each text message. Ends with an error when
@@ -229,6 +240,8 @@ struct Cache {
     listing: Option<Cached<Listing>>,
     mids: Option<Cached<HashMap<String, f64>>>,
     ranges: HashMap<String, Cached<Range>>,
+    /// By icon name.
+    logos: HashMap<String, Cached<Option<LogoImage>>>,
 }
 
 struct Inner {
@@ -828,6 +841,46 @@ impl MarketData for HyperliquidMarket {
             .collect()
     }
 
+    async fn logo(&self, id: &InstrumentId) -> Result<Option<LogoImage>, ProviderError> {
+        let listing = self.inner.listing().await?;
+        let Some(name) = listing.find(id).and_then(icons::name) else {
+            return Ok(None);
+        };
+        let now = self.inner.clock.now();
+        if let Some(logo) = self
+            .inner
+            .cache()
+            .logos
+            .get(name)
+            .and_then(|cached| cached.fresh(now, LOGO_TTL))
+        {
+            return Ok(logo.as_ref().clone());
+        }
+        let svg = self.inner.transport.icon(name).await?;
+        let logo = svg.as_deref().and_then(LogoImage::parse);
+        if svg.is_some() && logo.is_none() {
+            tracing::warn!(icon = name, "hyperliquid_icon_refused");
+        }
+        let mut cache = self.inner.cache();
+        let kept: usize = cache
+            .logos
+            .values()
+            .filter_map(|cached| cached.value.as_ref().as_ref())
+            .map(|logo| logo.as_str().len())
+            .sum();
+        if kept >= MAX_LOGO_CACHE {
+            cache.logos.clear();
+        }
+        cache.logos.insert(
+            name.to_owned(),
+            Cached {
+                at: now,
+                value: Arc::new(logo.clone()),
+            },
+        );
+        Ok(logo)
+    }
+
     fn updates(
         &self,
         id: &InstrumentId,
@@ -842,6 +895,7 @@ impl MarketData for HyperliquidMarket {
 }
 
 mod catalog;
+mod icons;
 mod sync;
 
 #[cfg(test)]

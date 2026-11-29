@@ -178,6 +178,7 @@ export const API_ENUMS = {
     "email_unavailable",
     "unauthenticated",
     "unknown_instrument",
+    "unknown_logo",
     "invalid_room_name",
     "invalid_room_password",
     "room_name_taken",
@@ -410,6 +411,13 @@ export const API_ERRORS = {
     "error": {
       "code": "unknown_avatar",
       "message": "That picture is no longer available."
+    },
+    "status": 404
+  },
+  "unknown_logo": {
+    "error": {
+      "code": "unknown_logo",
+      "message": "That market has no logo."
     },
     "status": 404
   },

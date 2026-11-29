@@ -2496,6 +2496,73 @@
         ]
       }
     },
+    "/v1/market/logos/{instrument}": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "A market's logo, when the provider has one Dexera can attribute to that market. The web\napplication carries most logos itself and asks only for the others. Requires a session.",
+        "operationId": "get_logo",
+        "parameters": [
+          {
+            "name": "instrument",
+            "in": "path",
+            "description": "The market, listed or delisted",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/InstrumentId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The logo, rebuilt from an allowlist of SVG",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown market, or it has no logo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Market data or its logos are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/market/stream": {
       "get": {
         "tags": [
@@ -4106,6 +4173,7 @@
           "email_unavailable",
           "unauthenticated",
           "unknown_instrument",
+          "unknown_logo",
           "invalid_room_name",
           "invalid_room_password",
           "room_name_taken",
@@ -6082,6 +6150,13 @@
         "error": {
           "code": "unknown_avatar",
           "message": "That picture is no longer available."
+        },
+        "status": 404
+      },
+      "unknown_logo": {
+        "error": {
+          "code": "unknown_logo",
+          "message": "That market has no logo."
         },
         "status": 404
       },

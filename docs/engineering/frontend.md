@@ -38,6 +38,7 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `/dashboard/portfolio`                                                       | Fictional portfolio, period performance, positions and trade details                             |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                   |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                                                  |
+| `GET /api/market/logos/[instrument]`                                         | A market's logo (SVG) when the app carries none, cached for a day                                |
 | `GET /api/market/stream`                                                     | Live updates; the API's event stream passed through                                              |
 | `POST /api/assistant`                                                        | Streamed assistant reply for the session cookie's account                                        |
 | `GET, POST /api/chat/rooms`                                                  | Room directory, or create a room                                                                 |
@@ -257,8 +258,9 @@ instead of letting the request fail.
   `gooey-nav` as a radio group, through `instrument-picker.tsx`; the shortcut opens it anywhere
   on the page unless a modal is open (`aria-modal`, which Arc's dialogs and drawers set, and its
   own search takes the shortcut); a popover or a modal on its way out does not stop it. The alert form
-  opens the same search. Asset logos (`components/market-logo`) are static SVGs in `public/assets/markets/`, with a monogram for
-  assets that have none. Prices roll with Rare UI's `animated-counter`; the tool panel's tabs
+  opens the same search. Asset logos (`components/market-logo`) are static SVGs in `public/assets/markets/`, else the venue's through
+  our server, else the symbol's first letters, in a circle of fixed size ([ADR 0015](../decisions/0015-market-logos.md)).
+  Pass `MarketLogo` the market's id, never its ticker. Logos load lazily; the letters are content, so they need no skeleton. Prices roll with Rare UI's `animated-counter`; the tool panel's tabs
   are `gooey-nav` with tab semantics.
 - The market header and the tool tabs share one bar height (`--terminal-bar`), and every
   control in those bars is `--control-height-sm` tall, so they line up across the columns.

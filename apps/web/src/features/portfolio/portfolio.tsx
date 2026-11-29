@@ -9,6 +9,7 @@ import { Input } from "@/components/arc/input/input";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
 import { Loading } from "@/components/loading/loading";
+import { MarketLogo } from "@/components/market-logo/market-logo";
 import { AssetPerformance } from "./asset-performance";
 import { pnlTone } from "./colors";
 import { EquityChange } from "./equity-change";
@@ -444,7 +445,8 @@ function PortfolioData({
 function AssetName({ asset }: { asset: string }) {
   return (
     <span className={styles.asset}>
-      <img src={`/assets/markets/${asset.toLowerCase()}.svg`} alt="" width={24} height={24} />
+      {/* The demo trades perpetuals only. */}
+      <MarketLogo market={`${asset}-PERP`} size={24} />
       <span>{asset}</span>
     </span>
   );
