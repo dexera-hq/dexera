@@ -164,12 +164,6 @@
   place-items: center;
   color: var(--text-muted);
 }
-/* Dexera: choices keep the same touch target as their trigger. */
-@media (pointer: coarse) {
-  .item {
-    min-height: var(--control-height-md);
-  }
-}
 @keyframes select-in {
   from {
     opacity: 0;

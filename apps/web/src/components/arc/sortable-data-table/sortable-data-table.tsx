@@ -35,8 +35,6 @@ export type SortableDataTableProps<T extends Record<string, unknown>> = {
   columns: DataColumn<T>[];
   rowKey: keyof T | ((row: T) => string);
   caption?: string;
-  /** Dexera: compact tables in tool panels can set their minimum width. Defaults to 560px. */
-  minWidth?: number;
   emptyMessage?: string;
   /** Sort applied on the first render. */
   defaultSort?: SortState;
@@ -259,7 +257,6 @@ export function SortableDataTable<T extends Record<string, unknown>>({
   columns,
   rowKey,
   caption = "Data table",
-  minWidth,
   emptyMessage = "No rows to show",
   defaultSort,
   onSortChange,
@@ -526,7 +523,6 @@ export function SortableDataTable<T extends Record<string, unknown>>({
           ref={tableRef}
           role="table"
           className={styles.table}
-          style={minWidth === undefined ? undefined : { minWidth }}
           data-fixed={widths ? "" : undefined}
           data-selectable={selectable || undefined}
         >
