@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { goToLogin } from "@/lib/login";
 import { cleanText } from "@/lib/text";
 import { WEB_API } from "@/lib/web-api";
-import { errorCode, failureMessage, isSignedOut, webJson } from "@/lib/web-client";
+import { failureMessage, isSignedOut, webJson } from "@/lib/web-client";
 import { FAVORITES, watchlistNameProblem } from "./watchlists";
 
 /** Account state only. Prices have a separate read loop and never save this document. */
@@ -84,16 +84,11 @@ export function useWatchlists() {
       return next;
     } catch (failure) {
       if (isSignedOut(failure)) goToLogin();
-      const message =
-        failure instanceof Error && !("status" in failure)
-          ? failure.message
-          : failureMessage(failure);
-      setError(message);
+      setError(failureMessage(failure));
       blocked.current = true;
       // A timeout can have committed. Reload before any retry, as for an explicit conflict.
       setConflict(true);
-      if (errorCode(failure) === "watchlist_conflict") setError(failureMessage(failure));
-      throw new Error(message);
+      throw failure;
     } finally {
       saving.current = false;
       setBusy(false);

@@ -18,6 +18,7 @@ import { SITE } from "@/lib/site";
 import { failureMessage } from "@/lib/web-client";
 import { fetchInstruments } from "./api";
 import { AssistantChat } from "./assistant-chat";
+import { FavoriteMarket } from "./favorite-market";
 import {
   DEFAULT_INTERVAL,
   isTerminalInterval,
@@ -32,7 +33,7 @@ import styles from "./terminal.module.css";
 import { useChartPreferences } from "./use-chart-preferences";
 import { useMarket } from "./use-market";
 import { useWatchlists } from "./use-watchlists";
-import { FavoriteMarket, WatchlistPanel } from "./watchlist-panel";
+import { WatchlistPanel } from "./watchlist-panel";
 
 type Account = { name: string; avatarSrc?: string };
 
@@ -125,6 +126,7 @@ function Workspace({
   const market = useMarket(instrument.id, interval, chart, !isDelisted(catalog, instrument.id));
   const preferences = useChartPreferences(instrument.id);
   const watchlists = useWatchlists();
+  const watchlistPanel = useRef<HTMLDivElement>(null);
   const label = marketName(instrument);
   const { ticker } = market;
   const currentPrice = useCallback(() => ticker.get()?.last, [ticker]);
@@ -162,6 +164,7 @@ function Workspace({
         label: "Watchlist",
         content: (
           <WatchlistPanel
+            ref={watchlistPanel}
             state={watchlists}
             catalog={catalog}
             instrument={instrument}
@@ -200,23 +203,10 @@ function Workspace({
           watchlistAction={
             <FavoriteMarket
               state={watchlists}
+              panel={watchlistPanel}
               instrument={instrument.id}
               delisted={isDelisted(catalog, instrument.id)}
             />
-          }
-          notice={
-            watchlists.error ? (
-              <Alert tone="warning" title={watchlists.error}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  loading={watchlists.loading}
-                  onClick={() => void watchlists.reload()}
-                >
-                  Reload watchlists
-                </Button>
-              </Alert>
-            ) : undefined
           }
         />
         <section className={styles.chartPane} aria-label={`${label} chart`}>

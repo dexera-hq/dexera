@@ -1,451 +1,432 @@
 "use client";
 
 import { API_LIMITS, type Instrument, type InstrumentId } from "@dexera/api-client";
-import { Add01Icon, Cancel01Icon, MoreHorizontalIcon, StarIcon } from "@hugeicons/core-free-icons";
-import { type FormEvent, useRef, useState } from "react";
+import {
+  Add01Icon,
+  Delete02Icon,
+  ListViewIcon,
+  MoreHorizontalIcon,
+  PencilEdit02Icon,
+  StarIcon,
+} from "@hugeicons/core-free-icons";
+import { AnimatePresence, motion } from "motion/react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
+import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
-import { Dialog, DialogContent, DialogTrigger } from "@/components/arc/dialog/dialog";
+import { Dialog, DialogTrigger } from "@/components/arc/dialog/dialog";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
-import { Input } from "@/components/arc/input/input";
+import { EmptyState } from "@/components/arc/empty-state/empty-state";
+import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
-import { Select } from "@/components/arc/select/select";
-import { Skeleton } from "@/components/arc/skeleton/skeleton";
-import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
-import { MarketLogo } from "@/components/market-logo/market-logo";
+import { Loading } from "@/components/loading/loading";
 import { MarketSearchContent } from "@/components/market-search/market-search";
-import { focusOnClose } from "@/lib/focus";
-import {
-  findMarket,
-  formatChange,
-  formatPrice,
-  isDelisted,
-  type MarketCatalog,
-  marketTitle,
-  priceDecimals,
-} from "@/lib/market-format";
+import { Rows } from "@/components/rows/rows";
+import { SettingsFold } from "@/components/settings-list/settings-list";
+import { focusFell } from "@/lib/focus";
+import { findMarket, isDelisted, type MarketCatalog, marketName } from "@/lib/market-format";
 import { useWatchlistPrices } from "./use-watchlist-prices";
 import type { WatchlistState } from "./use-watchlists";
-import { FAVORITES, watchlistNameProblem } from "./watchlists";
+import { CreateListDialog, DeleteListDialog } from "./watchlist-dialogs";
+import { MarketRow, WatchlistSample } from "./watchlist-rows";
+import { ListName, ListSelector } from "./watchlist-selector";
+import { FAVORITES } from "./watchlists";
 import styles from "./watchlists.module.css";
 
+/** A price older than this is shown as delayed. */
+const STALE_MS = 60_000;
+
 type Props = {
+  ref: RefObject<HTMLDivElement | null>;
   state: WatchlistState;
   catalog: MarketCatalog;
   instrument: Instrument;
   onSelect: (id: InstrumentId) => void;
 };
 
-export function WatchlistPanel({ state, catalog, instrument, onSelect }: Props) {
-  const root = useRef<HTMLDivElement>(null);
+/** The Watchlist tool: one of the person's lists, its markets' prices, and the lists themselves. */
+export function WatchlistPanel({ ref, state, catalog, instrument, onSelect }: Props) {
+  const { document, busy, conflict, error } = state;
   const menuButton = useRef<HTMLButtonElement>(null);
-  const nameInput = useRef<HTMLInputElement>(null);
-  const openingDialog = useRef(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const selector = useRef<HTMLButtonElement>(null);
+  const notices = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<string>(FAVORITES);
-  const [search, setSearch] = useState(false);
-  const [editing, setEditing] = useState<"create" | "rename">("create");
-  const [naming, setNaming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [nameError, setNameError] = useState<string | null>(null);
-  const document = state.document;
-  const list = document?.lists.find((item) => item.id === selected) ?? document?.lists[0];
-  const prices = useWatchlistPrices(root, list);
-  const disabled = state.busy || state.conflict || !document;
-  const full = (list?.instruments.length ?? 0) >= API_LIMITS.watchlist_markets;
-  const currentIncluded = list?.instruments.includes(instrument.id) ?? false;
-  const known = catalog.instruments.filter((item) => !list?.instruments.includes(item.id));
-  const quoteMap = new Map(prices.feed?.quotes.map((quote) => [quote.instrument, quote]));
-  const run = (action: Promise<unknown>) => {
-    void action.catch(() => {});
+  const [searching, setSearching] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [form, setForm] = useState<"create" | "delete" | null>(null);
+  // Each opening mounts the form afresh, so it starts empty.
+  const [opening, setOpening] = useState(0);
+  // What a menu item opens takes focus, instead of the menu's button. The name's field opens once
+  // the menu has left, as an open menu keeps focus.
+  const handedOver = useRef<"dialog" | "name" | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<InstrumentId | null>(null);
+  const added = useRef<InstrumentId | null>(null);
+  // Kept while a save settles, so the new name shows at once.
+  const [naming, setNaming] = useState<string | null>(null);
+
+  const current = document?.lists.find((item) => item.id === selected) ?? document?.lists[0];
+  const markets = current?.instruments ?? [];
+  const prices = useWatchlistPrices(ref, current);
+  const quotes = new Map(prices.feed?.quotes.map((quote) => [quote.instrument, quote]));
+  const blocked = conflict || !document;
+  const full = markets.length >= API_LIMITS.watchlist_markets;
+  const known = catalog.instruments.filter((item) => !markets.includes(item.id));
+
+  // Reload leaves once it has worked, so its focus goes to the lists it brought back.
+  useEffect(() => {
+    if (error !== null || !notices.current?.contains(globalThis.document.activeElement)) return;
+    selector.current?.focus();
+  }, [error]);
+
+  // Once the name's field has gone, unless focus has moved on.
+  useEffect(() => {
+    if (!renaming) return;
+    return () => {
+      if (focusFell()) menuButton.current?.focus();
+    };
+  }, [renaming]);
+
+  const open = (next: "create" | "delete") => {
+    handedOver.current = "dialog";
+    setOpening((count) => count + 1);
+    setForm(next);
   };
 
-  const openName = (mode: "create" | "rename") => {
-    openingDialog.current = true;
-    setDraft(mode === "rename" ? (list?.name ?? "") : "");
-    setNameError(null);
-    setEditing(mode);
-    setNaming(true);
+  const add = async (id: InstrumentId) => {
+    if (!current || busy) return;
+    setAdding(true);
+    added.current = id;
+    // What went wrong is told above the list.
+    await state.toggle(current.id, id).catch(() => {});
+    setAdding(false);
   };
 
-  const saveName = async (event: FormEvent) => {
-    event.preventDefault();
-    const problem = watchlistNameProblem(
-      draft,
-      document?.lists ?? [],
-      editing === "rename" ? list?.id : undefined,
-    );
-    setNameError(problem);
-    if (problem || disabled || !list || !naming) return;
+  const remove = async (id: InstrumentId, button: HTMLElement) => {
+    if (!current || busy) return;
+    const place = markets.indexOf(id);
+    const next = markets[place + 1] ?? markets[place - 1];
+    setRemoving(id);
     try {
-      if (editing === "rename") {
-        await state.rename(list.id, draft);
-      } else {
-        setSelected(await state.create(draft));
+      await state.toggle(current.id, id);
+      // The row leaves with the button, so focus goes to the next one's, or to adding another.
+      if (button === button.ownerDocument.activeElement) {
+        const target = next && removeButton(button.closest("ul"), next);
+        (target || addButton.current)?.focus({ preventScroll: true });
       }
-      setNaming(false);
-    } catch (error) {
-      setNameError(error instanceof Error ? error.message : "Could not save the list. Try again.");
+    } catch {
+      // Told above the list.
+    }
+    setRemoving(null);
+  };
+
+  const rename = async (name: string) => {
+    if (!current) return;
+    setNaming(name);
+    try {
+      await state.rename(current.id, name);
+    } finally {
+      setNaming(null);
     }
   };
 
-  const rows = (list?.instruments ?? []).map((id) => {
-    const market = findMarket(catalog, id);
-    const quote = quoteMap.get(id);
-    return { id, market, last: quote?.last ?? null, quote };
+  const live = markets.filter((id) => findMarket(catalog, id) && !isDelisted(catalog, id));
+  const missing = live.some((id) => !quotes.has(id));
+  const stale = live.some((id) => {
+    const quote = quotes.get(id);
+    return quote && Date.now() - quote.time_ms > STALE_MS;
   });
-  const missing = rows.some((row) => !row.quote && !isDelisted(catalog, row.id));
-  const delayed =
-    Boolean(prices.error) ||
-    rows.some((row) => row.quote && Date.now() - row.quote.time_ms > 60_000);
+  const delayed = prices.error !== null || stale;
+  const none = live.every((id) => !quotes.has(id));
+  const notice =
+    live.length === 0
+      ? null
+      : prices.error !== null && none
+        ? "Prices unavailable"
+        : delayed
+          ? "Delayed prices"
+          : prices.current && missing
+            ? "Some prices unavailable"
+            : null;
+  const simulated = markets.length > 0 && prices.feed?.source === "simulated";
+
+  const addTip = full
+    ? `This list holds up to ${API_LIMITS.watchlist_markets} markets. Remove one to add another.`
+    : "Add market";
+  const addOff = blocked || full || known.length === 0;
+  const listsFull = (document?.lists.length ?? 0) >= API_LIMITS.watchlists;
+
+  const reload = (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      loading={state.loading}
+      onClick={() => void state.reload()}
+    >
+      Reload watchlists
+    </Button>
+  );
 
   return (
-    <div className={styles.panel} ref={root} aria-label="Watchlists">
-      {state.error && (
-        <Alert tone="warning" title={state.error}>
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={state.loading}
-            onClick={() => void state.reload()}
-          >
-            Reload watchlists
-          </Button>
-        </Alert>
-      )}
-      {!document ? (
-        state.loading ? (
-          <div aria-busy="true">
-            <Skeleton lines={5} label="Loading watchlists" />
-          </div>
-        ) : null
-      ) : (
-        <>
-          <div className={styles.toolbar}>
-            <Select
-              label="Watchlist"
-              hideLabel
-              value={list?.id}
-              options={document.lists.map((item) => ({ value: item.id, label: item.name }))}
-              onValueChange={setSelected}
-              disabled={state.busy}
-            />
-            <Dialog open={search} onOpenChange={setSearch}>
-              <DialogTrigger asChild>
-                <Tooltip
-                  content={full ? "Remove a market to add another" : "Add market"}
-                  side="bottom"
-                >
-                  <Button
-                    variant="secondary"
-                    className={styles.iconButton}
-                    aria-label="Add market"
-                    focusableWhenDisabled
-                    disabled={disabled || full || known.length === 0}
-                  >
-                    <Icon icon={Add01Icon} size={18} />
-                  </Button>
-                </Tooltip>
-              </DialogTrigger>
-              <MarketSearchContent
-                instruments={known}
-                onSelect={(id) => {
-                  setSearch(false);
-                  if (list) run(state.toggle(list.id, id));
-                }}
-              />
-            </Dialog>
-            <DropdownMenu
-              label="Watchlist actions"
-              onCloseAutoFocus={(event) => {
-                if (!openingDialog.current) return;
-                openingDialog.current = false;
-                event.preventDefault();
-              }}
-              trigger={
-                <Tooltip content="Watchlist actions" side="bottom">
-                  <Button
-                    ref={menuButton}
-                    variant="ghost"
-                    className={styles.iconButton}
-                    aria-label="Watchlist actions"
-                  >
-                    <Icon icon={MoreHorizontalIcon} size={18} />
-                  </Button>
-                </Tooltip>
-              }
-              items={[
-                {
-                  label: "Add current market",
-                  disabled:
-                    disabled || currentIncluded || full || isDelisted(catalog, instrument.id),
-                  onSelect: () => {
-                    if (list) run(state.toggle(list.id, instrument.id));
-                  },
-                },
-                {
-                  label: "New list",
-                  separatorBefore: true,
-                  disabled: disabled || document.lists.length >= API_LIMITS.watchlists,
-                  onSelect: () => openName("create"),
-                },
-                ...(list && list.id !== FAVORITES
-                  ? [
-                      {
-                        label: "Rename list",
-                        disabled,
-                        onSelect: () => openName("rename"),
-                      },
-                      {
-                        label: "Delete list",
-                        destructive: true,
-                        disabled,
-                        onSelect: () => {
-                          openingDialog.current = true;
-                          setDeleting(true);
-                        },
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          </div>
-          <Dialog open={naming} onOpenChange={setNaming}>
-            <DialogContent
-              title={editing === "rename" ? "Rename watchlist" : "Create watchlist"}
-              onOpenAutoFocus={(event) => {
-                event.preventDefault();
-                nameInput.current?.focus();
-              }}
-              onCloseAutoFocus={(event) => focusOnClose(event, menuButton.current)}
-            >
-              <form className={styles.form} onSubmit={(event) => void saveName(event)} noValidate>
-                <Input
-                  ref={nameInput}
-                  label="List name"
-                  value={draft}
-                  maxLength={API_LIMITS.watchlist_name_chars * 2}
-                  autoFocus
-                  autoComplete="off"
-                  error={nameError ?? undefined}
-                  onChange={(event) => setDraft(event.target.value)}
-                />
-                {state.conflict && (
-                  <Alert tone="warning" title="Reload your watchlists before trying again." />
+    <div className={styles.panel} ref={ref}>
+      <SettingsFold open={error !== null}>
+        <div className={styles.notice} ref={notices}>
+          <Failure title={error}>{reload}</Failure>
+        </div>
+      </SettingsFold>
+      <Loading
+        fill
+        className={styles.loading}
+        loading={!document && error === null}
+        label="Loading watchlists"
+        sample={<WatchlistSample />}
+      >
+        {() =>
+          document &&
+          current && (
+            <div className={styles.body}>
+              <div className={styles.toolbar}>
+                {renaming ? (
+                  <ListName
+                    list={current}
+                    lists={document.lists}
+                    onSave={rename}
+                    onClose={() => setRenaming(false)}
+                  />
+                ) : (
+                  <ListSelector
+                    ref={selector}
+                    lists={document.lists}
+                    value={current.id}
+                    name={naming ?? current.name}
+                    onChange={setSelected}
+                  />
                 )}
-                <Button type="submit" loading={state.busy} disabled={state.conflict}>
-                  {editing === "rename" ? "Save name" : "Create list"}
-                </Button>
-              </form>
-            </DialogContent>
-          </Dialog>
-          {document.lists.length >= API_LIMITS.watchlists && (
-            <p className={styles.caption}>
-              All {API_LIMITS.watchlists} lists are in use. Delete a custom list to create another.
-            </p>
-          )}
-          {list && (
-            <>
-              <Dialog open={deleting} onOpenChange={setDeleting}>
-                <DialogContent
-                  title="Delete watchlist"
-                  description={`Remove “${list.name}” and its ${list.instruments.length} saved markets?`}
-                  onCloseAutoFocus={(event) => focusOnClose(event, menuButton.current)}
+                <div className={styles.toolbarActions}>
+                  <Dialog open={searching} onOpenChange={setSearching}>
+                    <DialogTrigger asChild>
+                      <Tooltip content={addTip} side="bottom">
+                        <Button
+                          ref={addButton}
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className={styles.toolbarButton}
+                          aria-label="Add market"
+                          focusableWhenDisabled
+                          disabled={addOff}
+                          loading={adding}
+                        >
+                          <Icon icon={Add01Icon} />
+                        </Button>
+                      </Tooltip>
+                    </DialogTrigger>
+                    <MarketSearchContent
+                      instruments={known}
+                      onSelect={(id) => {
+                        setSearching(false);
+                        void add(id);
+                      }}
+                    />
+                  </Dialog>
+                  <DropdownMenu
+                    label="More actions"
+                    onCloseAutoFocus={(event) => {
+                      if (handedOver.current) event.preventDefault();
+                      if (handedOver.current === "name") setRenaming(true);
+                      handedOver.current = null;
+                    }}
+                    trigger={
+                      <Tooltip content="More actions" side="bottom">
+                        <Button
+                          ref={menuButton}
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className={styles.toolbarButton}
+                          aria-label="More actions"
+                        >
+                          <Icon icon={MoreHorizontalIcon} />
+                        </Button>
+                      </Tooltip>
+                    }
+                    items={[
+                      {
+                        label: `Add ${marketName(instrument)}`,
+                        icon: <Icon icon={Add01Icon} />,
+                        disabled:
+                          blocked ||
+                          full ||
+                          markets.includes(instrument.id) ||
+                          isDelisted(catalog, instrument.id),
+                        onSelect: () => void add(instrument.id),
+                      },
+                      {
+                        label: listsFull
+                          ? `New list (limit of ${API_LIMITS.watchlists})`
+                          : "New list",
+                        icon: <Icon icon={ListViewIcon} />,
+                        separatorBefore: true,
+                        disabled: blocked || listsFull,
+                        onSelect: () => open("create"),
+                      },
+                      ...(current.id === FAVORITES
+                        ? []
+                        : [
+                            {
+                              label: "Rename list",
+                              icon: <Icon icon={PencilEdit02Icon} />,
+                              disabled: blocked,
+                              onSelect: () => {
+                                handedOver.current = "name";
+                              },
+                            },
+                            {
+                              label: "Delete list",
+                              icon: <Icon icon={Delete02Icon} />,
+                              destructive: true,
+                              disabled: blocked,
+                              onSelect: () => open("delete"),
+                            },
+                          ]),
+                    ]}
+                  />
+                </div>
+              </div>
+
+              {/* As in Alerts, a list cross-fades with another, and with the empty state. */}
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.div
+                  key={markets.length === 0 ? "empty" : current.id}
+                  className={styles.content}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{
+                    duration: motionTokens.duration.fast,
+                    ease: [...motionTokens.ease.standard],
+                  }}
                 >
-                  {state.conflict && (
-                    <Alert tone="warning" title="Reload your watchlists before trying again." />
-                  )}
-                  <div className={styles.actions}>
-                    <Button variant="secondary" onClick={() => setDeleting(false)}>
-                      Keep list
-                    </Button>
-                    <Button
-                      variant="danger"
-                      loading={state.busy}
-                      disabled={state.conflict}
-                      onClick={() =>
-                        run(
-                          state.remove(list.id).then(() => {
-                            setDeleting(false);
-                            setSelected(FAVORITES);
-                          }),
-                        )
+                  {markets.length === 0 ? (
+                    <EmptyState
+                      className={styles.empty}
+                      icon={<Icon icon={StarIcon} />}
+                      title="No markets in this list"
+                      description="Markets you add show their price here."
+                      action={
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={addOff}
+                          loading={adding}
+                          onClick={() => setSearching(true)}
+                        >
+                          Add a market
+                        </Button>
                       }
-                    >
-                      Delete watchlist
-                    </Button>
-                  </div>
-                </DialogContent>
-              </Dialog>
-              {prices.error && (
-                <Alert
-                  tone="warning"
-                  title="Prices could not refresh. Saved markets are still available."
-                >
-                  <Button variant="secondary" size="sm" onClick={prices.retry}>
+                    />
+                  ) : (
+                    <ScrollArea className={styles.list} focusable={false}>
+                      <Rows label={`${current.name} markets`} items={markets} idOf={(id) => id}>
+                        {(id, place) => (
+                          <MarketRow
+                            key={id}
+                            id={id}
+                            opening={place}
+                            market={findMarket(catalog, id)}
+                            delisted={isDelisted(catalog, id)}
+                            quote={quotes.get(id)}
+                            waiting={!prices.current && prices.error === null}
+                            delayed={delayed}
+                            charted={id === instrument.id}
+                            list={current.name}
+                            blocked={blocked}
+                            removing={removing === id}
+                            onOpen={onSelect}
+                            onRemove={(button) => void remove(id, button)}
+                            onArrived={(item) => {
+                              if (added.current !== id) return;
+                              added.current = null;
+                              // A market added here joins the end, which may be out of view.
+                              const view = item.closest("[data-radix-scroll-area-viewport]");
+                              const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+                              view?.scrollTo({
+                                top: view.scrollHeight,
+                                behavior: calm ? "instant" : "smooth",
+                              });
+                            }}
+                          />
+                        )}
+                      </Rows>
+                    </ScrollArea>
+                  )}
+                </motion.div>
+              </AnimatePresence>
+
+              <footer className={styles.footer} role="status">
+                {busy && <span className={styles.srOnly}>Saving watchlist</span>}
+                {notice && (
+                  <Badge tone="warning" size="sm">
+                    {notice}
+                  </Badge>
+                )}
+                {simulated && <Badge size="sm">Simulated prices</Badge>}
+                {prices.error !== null && live.length > 0 && (
+                  <Button type="button" variant="ghost" size="sm" onClick={prices.retry}>
                     Retry prices
                   </Button>
-                </Alert>
-              )}
-              <ScrollArea
-                className={styles.markets}
-                label="Saved markets"
-                orientation="both"
-                fade={0}
-                focusable={false}
-              >
-                <SortableDataTable
-                  minWidth={280}
-                  rows={rows}
-                  rowKey="id"
-                  caption={`${list.name} markets`}
-                  emptyMessage="No markets in this list"
-                  itemName={{ one: "market", other: "markets" }}
-                  columns={[
-                    {
-                      key: "id",
-                      label: "Market",
-                      render: (_, row) => (
-                        <button
-                          type="button"
-                          className={styles.market}
-                          title={marketTitle(row.id, row.market)}
-                          aria-label={`Open ${marketTitle(row.id, row.market)} chart`}
-                          aria-pressed={row.id === instrument.id}
-                          disabled={!row.market}
-                          onClick={() => onSelect(row.id)}
-                        >
-                          <MarketLogo market={row.id} size={20} />
-                          <span>
-                            <span>{row.market?.base ?? row.id}</span>
-                            <small>
-                              {row.market
-                                ? isDelisted(catalog, row.id)
-                                  ? "Delisted"
-                                  : row.market.kind === "perpetual"
-                                    ? "Perpetual"
-                                    : `/${row.market.quote}`
-                                : "Unavailable"}
-                            </small>
-                          </span>
-                        </button>
-                      ),
-                    },
-                    {
-                      key: "last",
-                      label: "Price / 24h",
-                      numeric: true,
-                      render: (_, row) => (
-                        <div className={styles.priceActions}>
-                          <span className={styles.quote}>
-                            <span>
-                              {row.quote
-                                ? formatPrice(row.quote.last, priceDecimals(row.market))
-                                : "–"}
-                            </span>
-                            <small
-                              data-direction={
-                                row.quote && !delayed
-                                  ? row.quote.change_24h > 0
-                                    ? "up"
-                                    : row.quote.change_24h < 0
-                                      ? "down"
-                                      : undefined
-                                  : undefined
-                              }
-                            >
-                              {row.quote
-                                ? `${formatChange(row.quote.change_24h)}${delayed ? " · Delayed" : ""}`
-                                : isDelisted(catalog, row.id)
-                                  ? "Delisted"
-                                  : prices.feed || prices.error
-                                    ? "Unavailable"
-                                    : "Loading"}
-                            </small>
-                          </span>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            focusableWhenDisabled
-                            disabled={disabled}
-                            aria-label={`Remove ${marketTitle(row.id, row.market)} from ${list.name}`}
-                            onClick={() => run(state.toggle(list.id, row.id))}
-                          >
-                            <Icon icon={Cancel01Icon} size={16} />
-                          </Button>
-                        </div>
-                      ),
-                    },
-                  ]}
-                />
-              </ScrollArea>
-              <div className={styles.metadata}>
-                <p className={styles.caption} role="status">
-                  {state.busy
-                    ? "Saving watchlist…"
-                    : full
-                      ? `${API_LIMITS.watchlist_markets} market limit. Remove one to add another.`
-                      : `${rows.length} ${rows.length === 1 ? "market" : "markets"}`}
-                </p>
-                {rows.length > 0 && (
-                  <p className={styles.caption} role="status">
-                    {delayed
-                      ? "Delayed prices"
-                      : !prices.feed
-                        ? "Loading prices…"
-                        : missing
-                          ? "Some prices are unavailable"
-                          : prices.feed.source === "simulated"
-                            ? "Simulated prices"
-                            : "Hyperliquid"}
-                  </p>
                 )}
-              </div>
-            </>
-          )}
-        </>
-      )}
+              </footer>
+
+              <CreateListDialog
+                key={`create-${opening}`}
+                open={form === "create"}
+                onOpenChange={() => setForm(null)}
+                returnFocus={menuButton}
+                lists={document.lists}
+                blocked={blocked}
+                failure={error}
+                failureAction={reload}
+                create={state.create}
+                onCreated={setSelected}
+              />
+              <DeleteListDialog
+                key={`delete-${opening}`}
+                open={form === "delete"}
+                onOpenChange={() => setForm(null)}
+                returnFocus={menuButton}
+                list={current}
+                blocked={blocked}
+                failure={error}
+                failureAction={reload}
+                remove={state.remove}
+                onRemoved={() => setSelected(FAVORITES)}
+              />
+            </div>
+          )
+        }
+      </Loading>
     </div>
   );
 }
 
-/** One-click Favorites beside the terminal's market picker. Errors stay visible with the control. */
-export function FavoriteMarket({
-  state,
-  instrument,
-  delisted,
-}: {
-  state: WatchlistState;
-  instrument: InstrumentId;
-  delisted: boolean;
-}) {
-  const included = state.document?.lists[0]?.instruments.includes(instrument) ?? false;
-  const full = (state.document?.lists[0]?.instruments.length ?? 0) >= API_LIMITS.watchlist_markets;
+/** The button that removes a market from the list. */
+const removeButton = (rows: HTMLElement | null, id: InstrumentId) =>
+  [...(rows?.querySelectorAll<HTMLElement>("[data-remove]") ?? [])].find(
+    (button) => button.dataset.remove === id,
+  );
+
+/** Keeps its words while the notice folds away. */
+function Failure({ title, children }: { title: string | null; children: ReactNode }) {
+  const shown = useRef(title);
+  if (title !== null) shown.current = title;
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      focusableWhenDisabled
-      className={styles.favorite}
-      aria-label={included ? "Remove market from Favorites" : "Add market to Favorites"}
-      aria-pressed={included}
-      title={
-        !included && full
-          ? `Favorites holds up to ${API_LIMITS.watchlist_markets} markets.`
-          : included
-            ? "Remove from Favorites"
-            : "Add to Favorites"
-      }
-      disabled={
-        !state.document || state.busy || state.conflict || (!included && (full || delisted))
-      }
-      onClick={() => {
-        void state.toggle(FAVORITES, instrument).catch(() => {});
-      }}
-    >
-      <Icon icon={StarIcon} size={18} />
-    </Button>
+    <Alert tone="warning" title={shown.current ?? ""}>
+      {children}
+    </Alert>
   );
 }

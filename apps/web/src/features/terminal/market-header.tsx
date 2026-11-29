@@ -43,8 +43,8 @@ type Props = {
   /** Read inside `Quote` only, so a tick re-renders the price and nothing else. */
   ticker: ValueStore<Ticker>;
   connection: Connection;
+  /** Beside the market button, such as the Favorites star. */
   watchlistAction?: ReactNode;
-  notice?: ReactNode;
 };
 
 export function MarketHeader({
@@ -56,7 +56,6 @@ export function MarketHeader({
   ticker,
   connection,
   watchlistAction,
-  notice,
 }: Props) {
   return (
     <header className={styles.header}>
@@ -100,7 +99,6 @@ export function MarketHeader({
         </span>
       </div>
       <Quote feed={ticker} instrument={instrument} waiting={connection === "connecting"} />
-      {notice && <div className={styles.notice}>{notice}</div>}
     </header>
   );
 }

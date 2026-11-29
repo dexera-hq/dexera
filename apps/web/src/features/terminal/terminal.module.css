@@ -14,6 +14,7 @@
 /* The header's layout follows the column's width, not the window's. */
 .chartColumn {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
@@ -49,11 +50,7 @@
   align-items: center;
   gap: var(--space-1);
   width: 16rem;
-  min-width: 0;
-}
-
-.notice {
-  flex-basis: 100%;
+  max-width: 100%;
   min-width: 0;
 }
 

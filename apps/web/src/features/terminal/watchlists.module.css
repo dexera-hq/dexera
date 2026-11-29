@@ -1,129 +1,272 @@
+/* The Watchlist tool: the list selector, Add market and the lists' menu over the markets, a
+   quiet status line under them. */
 .panel {
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Inside the fold, so the space under a notice opens and closes with it. */
+.notice {
+  padding-bottom: var(--space-3);
+}
+
+.loading {
+  flex: 1;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  min-height: 0;
+}
+
+/* Aligned to the start, so a name's error grows below without moving the buttons. */
+.toolbar {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.toolbarActions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-left: auto;
+}
+
+/* Add market and the lists' menu: square ghost icon buttons. */
+.toolbarButton.toolbarButton,
+.favorite.favorite {
+  aspect-ratio: 1;
+  padding-inline: 0;
+  color: var(--text-secondary);
+}
+
+.toolbarButton.toolbarButton:hover,
+.toolbarButton.toolbarButton[data-state="open"] {
+  color: var(--foreground);
+}
+
+.toolbarButton.toolbarButton[data-disabled] {
+  color: var(--text-muted);
+}
+
+.selector.selector {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.chevron {
+  flex: none;
+  color: var(--text-muted);
+}
+
+/* The name's field stands where the selector did, as tall. */
+.name.name {
+  align-content: center;
+  flex: 1;
+  min-height: var(--control-height-sm);
+  margin-inline-start: 0;
+  padding-block: 1px;
+}
+
+/* Holds the list or the empty state; the one leaving is lifted out of the flow (popLayout). */
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  margin-inline: calc(var(--space-2) * -1);
+}
+
+.empty {
+  flex: 1;
+  justify-content: center;
+  padding-block: var(--space-6);
+}
+
+/* A market's row. Its button covers everything but the remove button, so it is padded instead. */
+.row {
+  composes: row from "../../components/rows/rows.module.css";
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+/* Doubled, as a shared module's styles may load after these. */
+.row.row {
+  padding: 0;
+  padding-right: var(--space-2);
+}
+
+.row[data-charted] {
+  background: var(--surface-muted);
+}
+
+.open,
+.sampleRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--space-3);
   min-width: 0;
-  min-height: 0;
+  padding: var(--space-2);
 }
 
-.toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.iconButton {
-  width: var(--control-height-md);
-  padding-inline: 0;
-}
-
-.actions,
-.metadata {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.metadata {
-  justify-content: space-between;
-}
-
-.form {
-  display: grid;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-.caption {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
-}
-
-.markets {
-  flex: 0 1 auto;
-  min-height: 0;
-  min-width: 0;
-}
-
-.market {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-height-md);
-  max-width: 100%;
-  padding: var(--space-1) 0;
+.open {
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--foreground);
+  color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.market[aria-pressed="true"] {
-  color: var(--accent);
-}
-
-.market:disabled {
-  cursor: default;
+.open:disabled {
   color: var(--text-muted);
+  cursor: default;
 }
 
-.market > span,
-.quote {
+/* Two lines in every state, so a price that arrives never changes its row's height. */
+.market,
+.price {
   display: grid;
-  gap: var(--space-1);
+  align-content: center;
+  gap: 2px;
+  height: calc(var(--text-sm) * 1.35 + 2px + var(--text-xs) * var(--leading-body));
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: 1.35;
 }
 
-.priceActions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
+.symbol {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.quote {
+.kind,
+.change {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+}
+
+.price {
+  justify-items: end;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.market small,
-.quote small {
+.none {
   color: var(--text-muted);
-  font-size: var(--text-xs);
 }
 
-.quote small[data-direction="up"] {
+.change[data-direction="up"] {
   color: var(--success);
 }
 
-.quote small[data-direction="down"] {
+.change[data-direction="down"] {
   color: var(--danger);
 }
 
-.favorite[aria-pressed="true"] {
-  background: var(--surface-muted);
+.waiting {
+  composes: price;
+  gap: 0;
+}
+
+/* Keeps clear of where the remove button will be. */
+.sampleRow {
+  padding-right: calc(var(--space-2) + 32px + var(--space-2));
+}
+
+.sampleRow + .sampleRow {
+  margin-top: 2px;
+}
+
+.rowActions {
+  composes: actions from "../../components/rows/rows.module.css";
+}
+
+.remove {
+  composes: action from "../../components/rows/rows.module.css";
+}
+
+.remove[aria-busy="true"] {
+  cursor: progress;
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+
+/* With nothing to say the line takes no room, and stays mounted so what it says is announced. */
+.footer:not(:has(:not(.srOnly))) {
+  position: absolute;
+}
+
+.favorite.favorite[aria-pressed="true"] {
   color: var(--accent);
 }
 
-.favorite[aria-pressed="true"] svg {
+.starred {
   fill: currentColor;
 }
 
+.selectorSample {
+  flex: 1;
+  height: var(--control-height-sm);
+  border-radius: var(--radius-control);
+}
+
+/* As wide as the toolbar's two buttons. */
+.actionsSample {
+  flex: none;
+  width: calc(2 * var(--control-height-sm) + 2px);
+}
+
+.srOnly {
+  composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
+}
+
 @media (pointer: coarse) {
-  .panel {
-    --control-height-sm: var(--control-height-md);
+  .selector.selector,
+  .selectorSample.selectorSample,
+  .toolbarButton.toolbarButton,
+  .favorite.favorite {
+    min-width: var(--control-height-md);
+    min-height: var(--control-height-md);
   }
 
-  .favorite {
+  .remove.remove {
+    width: var(--control-height-md);
+    height: var(--control-height-md);
+  }
+
+  .name.name {
     min-height: var(--control-height-md);
-    min-width: var(--control-height-md);
+    --inline-edit-action: var(--control-height-md);
+  }
+
+  .panel :is(.notice, .footer) button {
+    min-height: var(--control-height-md);
   }
 }
