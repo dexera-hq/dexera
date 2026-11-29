@@ -5,6 +5,8 @@
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 
+use crate::schema::wire_enum;
+
 /// Largest picture stored, in bytes. The browser scales pictures to well under this.
 pub const MAX_AVATAR_BYTES: usize = 64 * 1024;
 /// The longest base64 text that can decode to `MAX_AVATAR_BYTES`.
@@ -12,22 +14,16 @@ pub const MAX_AVATAR_BASE64: usize = MAX_AVATAR_BYTES.div_ceil(3) * 4;
 /// Holds the largest valid upload with room for its JSON wrapping.
 pub const AVATAR_BODY_LIMIT_BYTES: usize = MAX_AVATAR_BASE64 + 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ImageKind {
-    Png,
-    Jpeg,
-    Webp,
+wire_enum! {
+    /// The image types pictures are accepted and served as.
+    AvatarType {
+        Png = "image/png",
+        Jpeg = "image/jpeg",
+        Webp = "image/webp",
+    }
 }
 
-impl ImageKind {
-    pub const fn content_type(self) -> &'static str {
-        match self {
-            Self::Png => "image/png",
-            Self::Jpeg => "image/jpeg",
-            Self::Webp => "image/webp",
-        }
-    }
-
+impl AvatarType {
     /// The kind the bytes start like, if any.
     fn sniff(bytes: &[u8]) -> Option<Self> {
         if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -45,7 +41,7 @@ impl ImageKind {
 /// A validated picture: a recognized image type within the size limit.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AvatarImage {
-    pub kind: ImageKind,
+    pub kind: AvatarType,
     pub bytes: Vec<u8>,
 }
 
@@ -66,7 +62,7 @@ impl AvatarImage {
             return None;
         }
         Some(Self {
-            kind: ImageKind::sniff(&bytes)?,
+            kind: AvatarType::sniff(&bytes)?,
             bytes,
         })
     }
@@ -93,9 +89,9 @@ mod tests {
         let jpeg = [0xff, 0xd8, 0xff, 0xe0, 0, 0];
         let webp = *b"RIFF\0\0\0\0WEBPVP8 ";
         for (bytes, kind) in [
-            (png.clone(), ImageKind::Png),
-            (jpeg.to_vec(), ImageKind::Jpeg),
-            (webp.to_vec(), ImageKind::Webp),
+            (png.clone(), AvatarType::Png),
+            (jpeg.to_vec(), AvatarType::Jpeg),
+            (webp.to_vec(), AvatarType::Webp),
         ] {
             let image = AvatarImage::parse(&STANDARD.encode(&bytes)).unwrap();
             assert_eq!(image.kind, kind);

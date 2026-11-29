@@ -132,7 +132,7 @@ test("sign up refuses a taken username before sending a code", async ({
   await page.getByRole("textbox", { name: "Username" }).fill("no spaces");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(
-    page.getByText("Use 3 to 20 letters, numbers or underscores.").first(),
+    page.getByText("Usernames are 3 to 20 letters, numbers or underscores.").first(),
   ).toBeVisible();
   expect(codeCount(account.email)).toBe(0);
 });

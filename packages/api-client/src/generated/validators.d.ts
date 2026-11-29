@@ -24,6 +24,7 @@ export declare const validateAssistantEvent: ValidateFunction<components["schema
 export declare const validateAssistantRequest: ValidateFunction<components["schemas"]["AssistantRequest"]>;
 export declare const validateAuthorName: ValidateFunction<components["schemas"]["AuthorName"]>;
 export declare const validateAvatarId: ValidateFunction<components["schemas"]["AvatarId"]>;
+export declare const validateAvatarType: ValidateFunction<components["schemas"]["AvatarType"]>;
 export declare const validateAvatarUpload: ValidateFunction<components["schemas"]["AvatarUpload"]>;
 export declare const validateCandle: ValidateFunction<components["schemas"]["Candle"]>;
 export declare const validateCandleSeries: ValidateFunction<components["schemas"]["CandleSeries"]>;
@@ -116,3 +117,4 @@ export declare const validateToolCall: ValidateFunction<components["schemas"]["T
 export declare const validateToolName: ValidateFunction<components["schemas"]["ToolName"]>;
 export declare const validateToolStatus: ValidateFunction<components["schemas"]["ToolStatus"]>;
 export declare const validateUsername: ValidateFunction<components["schemas"]["Username"]>;
+export declare const validateUsernameChange: ValidateFunction<components["schemas"]["UsernameChange"]>;

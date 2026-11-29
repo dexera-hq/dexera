@@ -5,8 +5,8 @@ import { ArrowDown01Icon, LockIcon, Search01Icon, UserGroupIcon } from "@hugeico
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Icon } from "@/components/icon/icon";
-import { goToLogin } from "@/lib/login";
-import { errorCode, failureMessage, isSignedOut } from "@/lib/web-client";
+import { leaveIfSignedOut } from "@/lib/login";
+import { errorCode, failureMessage } from "@/lib/web-client";
 import { deleteRoom, fetchRooms } from "./api";
 import { RoomConversation } from "./room-conversation";
 import { CreateRoomDialog, JoinRoomDialog } from "./room-dialogs";
@@ -45,7 +45,7 @@ export function RoomsChat() {
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         loaded.current = true;
-        if (isSignedOut(error)) return goToLogin();
+        if (leaveIfSignedOut(error)) return;
         setDirectory((current) =>
           current.kind === "ready"
             ? current
@@ -70,7 +70,7 @@ export function RoomsChat() {
     try {
       await deleteRoom(target.id);
     } catch (failure) {
-      if (isSignedOut(failure)) return goToLogin();
+      if (leaveIfSignedOut(failure)) return;
       if (errorCode(failure) !== "unknown_room") {
         setDeleteError(failureMessage(failure, "The room wasn't deleted."));
         return;

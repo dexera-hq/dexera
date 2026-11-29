@@ -30,12 +30,14 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `POST /api/auth/registration`                                                | Signs up with the code and a username; sets the cookie                                           |
 | `POST /api/auth/password`                                                    | Passwords are off: the API refuses with 403 (ADR 0012)                                           |
 | `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                   |
-| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture (no UI yet)                                          |
+| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture                                                      |
+| `PUT /api/account/username`                                                  | Changes the account's username                                                                   |
 | `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                                               |
 | `GET /api/health`                                                            | API readiness (`/readyz`)                                                                        |
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                           |
 | `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                  |
 | `/dashboard/portfolio`                                                       | Fictional portfolio, period performance, positions and trade details                             |
+| `/dashboard/settings`                                                        | The person's name and picture, and the control center's preferences                              |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                   |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                                                  |
 | `GET /api/market/logos/[instrument]`                                         | A market's logo (SVG) when the app carries none, cached for a day                                |
@@ -134,6 +136,27 @@ settings are the `dexera_controls` cookie (`lib/ui-preferences.ts`), read
 on the server for the first render. Add a section by
 creating `app/dashboard/<section>/page.tsx`, its path in `ROUTES` and an entry in
 `features/dashboard/nav.ts`; `/dashboard` opens the first entry.
+
+Settings (`/dashboard/settings`, opened from the account menu) are one page: the person, then
+the preferences. Things are edited where they stand, with icons rather than labelled buttons. The
+picture is one control with a pen on its edge (`portrait-editor.tsx`): it opens the file picker, or
+a menu when there is a picture, and takes a dropped image. A change shows at once and rolls back if
+it fails. `picture.ts` crops it to its centered square and re-encodes it within the API's limit. `use-picture.ts` holds the
+change's state and `api.ts` the requests; the component only draws them.
+The name is Arc's `inline-edit`; only Enter or the check renames, and a refused name is kept
+behind Try again.
+
+A save is told where it happened: the pen, or the name's, turns into a check, with the same words
+for assistive technology. A toast in the dashboard's one stack (`useToastStack`, rendered by
+`AlertsProvider`) shows only with something to do: Undo after removing the picture, Retry after a
+failure. Give each a new id, as one reused while it closes closes with it. What is wrong with a field's value stays on the field. A session that ended
+goes to sign in and back: every feature passes a failed request to `leaveIfSignedOut`
+(`lib/login.ts`). Text for assistive technology only composes `components/visually-hidden`, and an
+icon or word that swaps uses `components/swap`, which also honors reduced motion. The page waits for nothing but the account, which the dashboard
+layout already has, so it has no skeleton; a picture that is still downloading gets `Avatar`'s. Preferences come from `features/alerts` (`notification-preferences.tsx`)
+and read and write the same `controls` as the control center
+([ADR 0014](../decisions/0014-account-settings.md)).
+
 The content scroll container establishes a positioning context so absolute accessibility
 labels stay inside it. Otherwise those invisible labels can expand the document below the
 viewport-height desktop shell, creating a second scrollbar with an empty page below it.

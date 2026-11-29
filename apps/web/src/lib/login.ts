@@ -1,5 +1,6 @@
 import type { Route } from "next";
 import { isWithin, ROUTES } from "./routes";
+import { isSignedOut } from "./web-client";
 
 const BASE = "https://dexera.invalid";
 
@@ -28,4 +29,11 @@ export function loginHref(next?: string): Route {
 /** Sends the browser to sign in, returning to the current dashboard page afterwards. */
 export function goToLogin() {
   window.location.assign(loginHref(`${window.location.pathname}${window.location.search}`));
+}
+
+/** Goes to sign in when a request failed because the session ended. True when it did. */
+export function leaveIfSignedOut(error: unknown): boolean {
+  if (!isSignedOut(error)) return false;
+  goToLogin();
+  return true;
 }

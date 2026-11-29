@@ -28,7 +28,7 @@
   display: block;
   min-width: 0;
   margin: 0;
-  padding-inline-end: 66px;
+  padding-inline-end: calc(2 * var(--inline-edit-action, 28px) + 10px);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: var(--size);
@@ -172,7 +172,8 @@ textarea.control {
     background: var(--surface-muted);
   }
   .pencil {
-    opacity: 0;
+    /* Dexera: a surface can keep the pencil in sight. */
+    opacity: var(--inline-edit-pencil, 0);
     transition: opacity var(--duration-fast) var(--ease-standard);
   }
   .display:hover ~ .frame .pencil,
@@ -199,14 +200,19 @@ textarea.control {
   transition-duration: var(--duration-considered);
 }
 
+/* Dexera: past the frame's edge there is no width to fill, so the base max-width would shrink icons away. */
+.slot svg {
+  max-width: none;
+}
 /* The slot rides on the frame's edge, so it follows the width morph instead of jumping to the new width. */
 .slot {
   position: absolute;
   top: 50%;
   left: calc(100% + 6px);
   display: grid;
-  min-height: 28px;
-  margin-top: -14px;
+  width: max-content;
+  min-height: var(--inline-edit-action, 28px);
+  margin-top: calc(var(--inline-edit-action, 28px) / -2);
   pointer-events: auto;
 }
 .root[data-multiline] .slot {
@@ -217,7 +223,7 @@ textarea.control {
 .slotItem {
   display: grid;
   grid-area: 1 / 1;
-  min-height: 28px;
+  min-height: var(--inline-edit-action, 28px);
   place-items: center start;
 }
 .actions {
@@ -230,8 +236,9 @@ textarea.control {
 .save,
 .cancel {
   display: grid;
-  width: 28px;
-  height: 28px;
+  /* Dexera: a surface can enlarge the actions, as for touch. */
+  width: var(--inline-edit-action, 28px);
+  height: var(--inline-edit-action, 28px);
   flex: none;
   place-items: center;
   padding: 0;

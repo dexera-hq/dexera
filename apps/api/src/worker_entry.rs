@@ -26,8 +26,7 @@ use crate::{
     auth::{
         self,
         credentials::{
-            ClientDigest, CodeDigest, EmailAddress, LoginDigest, RoomPasswordDigest, TokenDigest,
-            Username,
+            ClientDigest, CodeDigest, EmailAddress, RoomPasswordDigest, TokenDigest, Username,
         },
         password::{PASSWORDS_ENABLED, PasswordHash},
     },
@@ -69,10 +68,9 @@ use crate::{
     },
     router,
     store::{
-        AccountId, AccountRecord, ActiveCode, AlertId, AttemptLimits, AuthStore, AvatarId,
-        CodeActivity, CodeId, CodeLimits, Login, MessageId, NewAccount, NewEmailCode, NewSession,
-        NotificationId, Registered, RequestWindow, Revision, RoomId, SessionRecord, StoreError,
-        StoreResult,
+        AccountId, AccountRecord, ActiveCode, AlertId, Attempt, AuthStore, AvatarId, CodeActivity,
+        CodeId, CodeLimits, Login, MessageId, NewAccount, NewEmailCode, NewSession, NotificationId,
+        Registered, RequestWindow, Revision, RoomId, SessionRecord, StoreError, StoreResult,
     },
     telemetry,
 };
@@ -1098,16 +1096,10 @@ impl AuthStore for D1Store {
         .transpose()
     }
 
-    async fn reserve_password_attempt(
-        &self,
-        login: &LoginDigest,
-        client: Option<&ClientDigest>,
-        now: Timestamp,
-        limits: &AttemptLimits,
-    ) -> StoreResult<bool> {
+    async fn admit_attempt(&self, attempt: &Attempt<'_>) -> StoreResult<bool> {
         // One statement, so the limit checks and the insert are atomic in D1.
         self.changes(
-            "reserve_password_attempt",
+            "admit_attempt",
             "INSERT INTO password_attempts (login_digest, client_digest, created_at) \
              SELECT ?1, ?2, ?3 \
              WHERE (SELECT COUNT(*) FROM password_attempts \
@@ -1115,12 +1107,14 @@ impl AuthStore for D1Store {
                AND (?2 IS NULL OR (SELECT COUNT(*) FROM password_attempts \
                     WHERE client_digest = ?2 AND created_at >= ?4) < ?6)",
             vec![
-                text(login.as_str()),
-                optional_text(client.map(ClientDigest::as_str)),
-                time(now),
-                time(limits.window_start),
-                JsValue::from(limits.max_per_login),
-                JsValue::from(limits.max_per_client),
+                text(attempt.key.as_str()),
+                optional_text(attempt.client.map(|(client, _)| client.as_str())),
+                time(attempt.now),
+                time(attempt.window_start()),
+                JsValue::from(attempt.max_per_key),
+                attempt
+                    .client
+                    .map_or(JsValue::NULL, |(_, max)| JsValue::from(max)),
             ],
         )
         .await
@@ -1189,6 +1183,31 @@ impl AuthStore for D1Store {
         )
         .await
         .map(drop)
+    }
+
+    async fn change_username(
+        &self,
+        account: AccountId,
+        session: &TokenDigest,
+        username: &Username,
+        now: Timestamp,
+    ) -> StoreResult<bool> {
+        self.changes(
+            "change_username",
+            "UPDATE accounts SET username = ?2, username_key = ?3 WHERE id = ?1 \
+               AND NOT EXISTS (SELECT 1 FROM accounts WHERE username_key = ?3 AND id <> ?1) \
+               AND EXISTS (SELECT 1 FROM sessions \
+                 WHERE token_digest = ?4 AND account_id = ?1 AND expires_at > ?5)",
+            vec![
+                text(&account.to_string()),
+                text(username.as_str()),
+                text(&username.key()),
+                text(session.as_str()),
+                time(now),
+            ],
+        )
+        .await
+        .map(|changes| changes == 1)
     }
 
     async fn session(
@@ -2651,7 +2670,7 @@ impl PictureStore for R2Pictures {
             bucket
                 .put(picture_key(id), image.bytes.clone())
                 .http_metadata(HttpMetadata {
-                    content_type: Some(image.kind.content_type().to_owned()),
+                    content_type: Some(image.kind.as_str().to_owned()),
                     ..HttpMetadata::default()
                 })
                 .execute()

@@ -97,6 +97,12 @@ notes or people footers.
 `pnpm exec shadcn add @uiarc/signup-form @uiarc/login-centered`. Existing adapted
 files were preserved. The CLI-added `lucide-react` dependency was removed.
 
+The settings page composes the installed `avatar`, `button`, `dropdown-menu`, `inline-edit`,
+`switch`, `toast-stack` and `tooltip`. The pen on the
+picture, the round icon actions and the rows (`components/settings-list`) are Dexera's own, the rows
+after the layout in Arc's free settings example; the Pro `settings-page` and `security-settings`
+blocks were not used or rebuilt.
+
 Install more items with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`, then format.
 Components use CSS modules and the semantic tokens from `foundation.css`, which the root layout
 imports once. Dexera's own components and pages follow the same pattern; there is no Tailwind. `src/app/theme.css` sets Dexera's black and white values on those tokens.
@@ -412,7 +418,11 @@ Motion was additionally checked on the local implementation through frame sample
   "(edited)"); `actions="hint"` replaces the side buttons with a full-width muted field and
   "Escape to cancel · Enter to save" under it, as in Discord. `--inline-edit-ink` and
   `--inline-edit-leading` set the body variant's color and line height. `failureReason` turns
-  what `onSave` rejected with into the failure message, in place of quoting the draft. Its
+  what `onSave` rejected with into the failure message, in place of quoting the draft.
+  `leaving="keep"` leaves the field open when focus moves away, where the default saves;
+  `brief` shows a failure's reason alone; `autoCapitalize` passes through. `--inline-edit-pencil` (opacity) keeps the pencil in sight and
+  `--inline-edit-action` sizes the actions, as for touch. Side icons opt out of the base
+  `max-width`, which shrank them to nothing. Its
   actions share one
   `keepFocus` pointer handler. `lib/icons.tsx` adds `CircleAlert` and `Pencil` for it.
 - `chat-thread`: `ChatComposer`'s `people` makes `mention-input` its plain text box, with

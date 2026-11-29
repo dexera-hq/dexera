@@ -42,7 +42,7 @@ APT, STX, STRK, MOVE and BLAST use the network's logo instead. Notes on single l
 ## Evidence
 
 - `node scripts/market-logos.mjs --write` and `--audit` (prices, token ids, coverage).
-- `pnpm check`, `pnpm build`, `pnpm check:bundles` and `pnpm smoke` (118 passed). A first smoke run
+- `pnpm check`, `pnpm build`, `pnpm check:bundles` and `pnpm smoke` (131 passed after merging #181). A first smoke run
   failed only in the new spec, whose sign-up used the wrong request context.
 - Chromium on live data, desktop (1280x800) and phone (Pixel 7), dark and light: market search,
   picker, alert dialog, alerts, toast, notifications and portfolio, plus every logo failing.

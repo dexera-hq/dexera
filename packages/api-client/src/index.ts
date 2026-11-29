@@ -1,4 +1,5 @@
 import type {
+  Account,
   AccountAvatar,
   Alert,
   AlertEvent,
@@ -10,6 +11,7 @@ import type {
   AssistantEvent,
   AssistantRequest,
   AvatarId,
+  AvatarType,
   AvatarUpload,
   CandleSeries,
   ChatRoom,
@@ -49,10 +51,13 @@ import type {
   SessionRequest,
   SessionResponse,
   SessionToken,
+  Username,
+  UsernameChange,
 } from "./generated/contract";
 import { API_ENUMS } from "./generated/contract";
 import type { operations, paths } from "./generated/openapi";
 import {
+  validateAccount,
   validateAccountAvatar,
   validateAlert,
   validateAlertEvent,
@@ -98,6 +103,8 @@ import {
   validateSessionRequest,
   validateSessionResponse,
   validateSessionToken,
+  validateUsername,
+  validateUsernameChange,
 } from "./generated/validators.js";
 
 export * from "./generated/contract";
@@ -177,6 +184,9 @@ export const isHealthResponse: Guard<HealthResponse> = validateHealthResponse;
 export const isRoomId: Guard<RoomId> = validateRoomId;
 export const isAvatarId: Guard<AvatarId> = validateAvatarId;
 export const isAvatarUpload: Guard<AvatarUpload> = validateAvatarUpload;
+export const isAccount: Guard<Account> = validateAccount;
+export const isUsername: Guard<Username> = validateUsername;
+export const isUsernameChange: Guard<UsernameChange> = validateUsernameChange;
 export const isAccountAvatar: Guard<AccountAvatar> = validateAccountAvatar;
 export const isCreateRoomRequest: Guard<CreateRoomRequest> = validateCreateRoomRequest;
 export const isAlertId: Guard<AlertId> = validateAlertId;
@@ -613,6 +623,26 @@ export async function joinChatRoom(
   return result(response, 200 satisfies Status<"join_room">, validateChatRoom, "room");
 }
 
+/** Changes the session's own username. */
+export async function changeUsername(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: UsernameChange,
+  options: RequestOptions = {},
+): Promise<ApiResult<Account>> {
+  const response = await send(transport, "PUT", "/v1/account/username", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  return result(
+    response,
+    200 satisfies Status<"change_username">,
+    validateAccount,
+    "account response",
+  );
+}
+
 /** Sets the account's profile picture; the API checks its type and size. */
 export async function uploadAvatar(
   transport: ApiTransport,
@@ -646,9 +676,8 @@ export async function deleteAvatar(
   return result(response, 204 satisfies Status<"delete_avatar">, empty, "picture response");
 }
 
-/** The image types the API serves pictures as. */
-export const AVATAR_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
-export type AvatarType = (typeof AVATAR_TYPES)[number];
+/** Every image type the API accepts and serves pictures as. */
+export const AVATAR_TYPES = API_ENUMS.AvatarType;
 
 /** A profile picture's bytes and type, and the headers to serve it with. */
 export type AvatarImage = { type: AvatarType; bytes: ArrayBuffer; headers: Headers };

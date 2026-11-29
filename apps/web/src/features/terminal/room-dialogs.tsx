@@ -8,8 +8,8 @@ import { Checkbox } from "@/components/arc/checkbox/checkbox";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { Input } from "@/components/arc/input/input";
 import { focusOnClose } from "@/lib/focus";
-import { goToLogin } from "@/lib/login";
-import { errorCode, failureMessage, isSignedOut } from "@/lib/web-client";
+import { leaveIfSignedOut } from "@/lib/login";
+import { errorCode, failureMessage } from "@/lib/web-client";
 import { createRoom, joinRoom } from "./api";
 import { lengthError, tidyName } from "./rooms";
 import styles from "./rooms.module.css";
@@ -70,7 +70,7 @@ function FormDialog<T>({
       onDone(result);
     } catch (error) {
       setPending(false);
-      if (isSignedOut(error)) return goToLogin();
+      if (leaveIfSignedOut(error)) return;
       const code = errorCode(error);
       const field = code && fieldOf[code];
       setErrors({ [field ?? "form"]: failureMessage(error) });

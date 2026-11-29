@@ -8,6 +8,7 @@ export const ROUTES = {
   dashboard: "/dashboard",
   terminal: "/dashboard/terminal",
   portfolio: "/dashboard/portfolio",
+  settings: "/dashboard/settings",
 } as const satisfies Record<string, Route>;
 
 /** True for `section` itself and the pages below it. */

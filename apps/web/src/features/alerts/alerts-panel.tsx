@@ -34,10 +34,10 @@ import { Icon } from "@/components/icon/icon";
 import { Loading, SampleCircle, SampleRows } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { DeleteButton } from "@/components/rare/delete-button/delete-button";
-import { goToLogin } from "@/lib/login";
+import { leaveIfSignedOut } from "@/lib/login";
 import { marketTitle } from "@/lib/market-format";
 import { DAY_MS, formatMoment, relativeTime } from "@/lib/time";
-import { failureMessage, isSignedOut } from "@/lib/web-client";
+import { failureMessage } from "@/lib/web-client";
 import { AlertDialog, type AlertForm } from "./alert-dialog";
 import styles from "./alerts.module.css";
 import { useAlerts } from "./alerts-provider";
@@ -111,7 +111,7 @@ export function AlertsPanel({
   );
 
   const fail = (id: AlertId, error: unknown) => {
-    if (isSignedOut(error)) return goToLogin();
+    if (leaveIfSignedOut(error)) return;
     setFailures((current) => ({ ...current, [id]: failureMessage(error) }));
   };
   const clearFailure = (id: AlertId) =>
@@ -166,7 +166,7 @@ export function AlertsPanel({
     try {
       await restartAll(restartable.map((alert) => alert.id));
     } catch (error) {
-      if (isSignedOut(error)) return goToLogin();
+      if (leaveIfSignedOut(error)) return;
       setBulkFailure(failureMessage(error));
     }
   };
@@ -420,7 +420,7 @@ function DeleteAllDialog({
       await onConfirm(current.alerts.map((alert) => alert.id));
       close();
     } catch (error) {
-      if (isSignedOut(error)) return goToLogin();
+      if (leaveIfSignedOut(error)) return;
       setFailure(failureMessage(error));
     } finally {
       setPending(false);
