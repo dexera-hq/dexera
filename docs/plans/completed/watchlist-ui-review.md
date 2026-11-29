@@ -110,6 +110,11 @@ hid or missed: shared row styles loading after the panel's (touch targets of 32p
 sent to a row that was leaving or lost on Escape. Two were class names in a test. All are fixed,
 and the next run passed 28 of 28.
 
+The first full `pnpm verify` failed one of 145 browser tests, the portfolio's retry test in
+`portfolio.spec.ts`. It races the skeleton's swap: "Portfolio unavailable" is briefly on screen
+twice. Plain `main` (8cecb55) fails it with the same error, once in 24 runs, so it is not from
+this change and is left as it is. After merging that `main`, `pnpm verify` passed.
+
 ## Arc review
 
 - [x] Reused installed Select, Button, Dropdown menu, Tooltip, Dialog, Input, Alert,
