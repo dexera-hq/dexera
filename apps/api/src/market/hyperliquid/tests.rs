@@ -38,6 +38,9 @@ struct Fake {
     requests: Mutex<Vec<Value>>,
     subscriptions: Mutex<Vec<Value>>,
     messages: Mutex<Vec<Result<String, ProviderError>>>,
+    /// The icons Hyperliquid's app has; None when it cannot be reached.
+    icons: Mutex<Option<HashMap<&'static str, &'static str>>>,
+    icons_read: Mutex<Vec<String>>,
     /// Replaces the reply to requests of this type.
     reply: Mutex<HashMap<&'static str, Value>>,
 }
@@ -161,6 +164,13 @@ impl Transport for Fake {
             "candleSnapshot" => candles(&request),
             _ => return Err(ProviderError),
         })
+    }
+
+    async fn icon(&self, name: &str) -> Result<Option<Vec<u8>>, ProviderError> {
+        self.icons_read.lock().unwrap().push(name.to_owned());
+        let icons = self.icons.lock().unwrap();
+        let icons = icons.as_ref().ok_or(ProviderError)?;
+        Ok(icons.get(name).map(|svg| svg.as_bytes().to_vec()))
     }
 
     fn subscribe(
@@ -902,5 +912,83 @@ async fn short_interval_candles_expire_after_ninety_days_for_every_market() {
             };
             assert_eq!(store.stored(market, interval).len(), kept, "{interval:?}");
         }
+    }
+}
+
+#[tokio::test]
+async fn a_market_has_the_icon_that_is_certainly_its_own() {
+    let fake = Arc::new(Fake::default());
+    let drawing = r#"<svg><path d="M0 0"/></svg>"#;
+    *fake.icons.lock().unwrap() = Some(
+        ["BTC", "PEPE", "HYPE_spot", "BTC_spot"]
+            .into_iter()
+            .map(|name| (name, drawing))
+            .collect(),
+    );
+    let (market, steps) = market(&fake);
+    for (market_id, icon) in [
+        ("BTC-PERP", "BTC"),
+        // The perpetual is on a thousand tokens.
+        ("KPEPE-PERP", "PEPE"),
+        // Spot pairs by the pair, not the token's name.
+        ("HYPE-USDC", "HYPE_spot"),
+        ("UBTC-USDC", "BTC_spot"),
+    ] {
+        fake.icons_read.lock().unwrap().clear();
+        assert!(
+            market.logo(&id(market_id)).await.unwrap().is_some(),
+            "{market_id}"
+        );
+        assert_eq!(*fake.icons_read.lock().unwrap(), [icon]);
+    }
+    // Listed, but Hyperliquid has no icon for it. Either answer is read once a day.
+    assert_eq!(market.logo(&id("NEWCOIN-PERP")).await.unwrap(), None);
+    fake.icons_read.lock().unwrap().clear();
+    market.logo(&id("NEWCOIN-PERP")).await.unwrap();
+    market.logo(&id("BTC-PERP")).await.unwrap();
+    assert!(fake.icons_read.lock().unwrap().is_empty());
+    steps.sleep(LOGO_TTL).await;
+    market.logo(&id("BTC-PERP")).await.unwrap();
+    assert_eq!(*fake.icons_read.lock().unwrap(), ["BTC"]);
+    // Not in the catalog, so nothing is read.
+    fake.icons_read.lock().unwrap().clear();
+    assert_eq!(market.logo(&id("NOPE-PERP")).await.unwrap(), None);
+    assert!(fake.icons_read.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_spot_token_never_takes_another_tokens_icon() {
+    let fake = Arc::new(Fake::default());
+    // Anyone can deploy a token under a known name; this one trades as pair 20.
+    let mut reply = spot();
+    reply[0]["universe"][1]["name"] = json!("@20");
+    reply[1][1]["coin"] = json!("@20");
+    fake.reply
+        .lock()
+        .unwrap()
+        .insert("spotMetaAndAssetCtxs", reply);
+    *fake.icons.lock().unwrap() = Some(HashMap::from([(
+        "HYPE_spot",
+        r#"<svg><path d="M0 0"/></svg>"#,
+    )]));
+    let (market, _) = market(&fake);
+    assert!(market.instrument(&id("HYPE-USDC")).await.unwrap().is_some());
+    assert_eq!(market.logo(&id("HYPE-USDC")).await.unwrap(), None);
+    assert!(fake.icons_read.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_unsafe_icon_is_none_and_an_unreachable_one_an_outage() {
+    let fake = Arc::new(Fake::default());
+    let (market, _) = market(&fake);
+    assert!(market.logo(&id("BTC-PERP")).await.is_err());
+    // An outage is not kept.
+    for svg in [
+        "<!doctype html><html></html>",
+        r#"<svg><image href="https://evil.test/x.png"/></svg>"#,
+    ] {
+        let (market, _) = self::market(&fake);
+        *fake.icons.lock().unwrap() = Some(HashMap::from([("BTC", svg)]));
+        assert_eq!(market.logo(&id("BTC-PERP")).await.unwrap(), None);
     }
 }

@@ -1,6 +1,6 @@
 # Frontend
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-11-29
 
 Use Next App Router and server components by default; put interaction in small client components.
 Keep Rust-owned behavior behind the shared API client. Route handlers validate shape and origin,
@@ -27,17 +27,20 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `/sign-in`                                                                   | Permanent redirect to `/login`                                                                   |
 | `/status`                                                                    | API readiness check through the web proxy                                                        |
 | `POST /api/auth/code`                                                        | Sends a code to sign in, or to confirm a sign up (checks the username)                           |
-| `POST /api/auth/registration`                                                | Signs up with the code, a username and a password; sets the cookie                               |
-| `POST /api/auth/password`                                                    | Signs in with a username or address and a password; sets the cookie                              |
+| `POST /api/auth/registration`                                                | Signs up with the code and a username; sets the cookie                                           |
+| `POST /api/auth/password`                                                    | Passwords are off: the API refuses with 403 (ADR 0012)                                           |
 | `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                   |
-| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture (no UI yet)                                          |
+| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture                                                      |
+| `PUT /api/account/username`                                                  | Changes the account's username                                                                   |
 | `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                                               |
 | `GET /api/health`                                                            | API readiness (`/readyz`)                                                                        |
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                           |
 | `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                  |
 | `/dashboard/portfolio`                                                       | Fictional portfolio, period performance, positions and trade details                             |
+| `/dashboard/settings`                                                        | The person's name and picture, and the control center's preferences                              |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                   |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                                                  |
+| `GET /api/market/logos/[instrument]`                                         | A market's logo (SVG) when the app carries none, cached for a day                                |
 | `GET /api/market/stream`                                                     | Live updates; the API's event stream passed through                                              |
 | `POST /api/assistant`                                                        | Streamed assistant reply for the session cookie's account                                        |
 | `GET, POST /api/chat/rooms`                                                  | Room directory, or create a room                                                                 |
@@ -133,6 +136,27 @@ settings are the `dexera_controls` cookie (`lib/ui-preferences.ts`), read
 on the server for the first render. Add a section by
 creating `app/dashboard/<section>/page.tsx`, its path in `ROUTES` and an entry in
 `features/dashboard/nav.ts`; `/dashboard` opens the first entry.
+
+Settings (`/dashboard/settings`, opened from the account menu) are one page: the person, then
+the preferences. Things are edited where they stand, with icons rather than labelled buttons. The
+picture is one control with a pen on its edge (`portrait-editor.tsx`): it opens the file picker, or
+a menu when there is a picture, and takes a dropped image. A change shows at once and rolls back if
+it fails. `picture.ts` crops it to its centered square and re-encodes it within the API's limit. `use-picture.ts` holds the
+change's state and `api.ts` the requests; the component only draws them.
+The name is Arc's `inline-edit`; only Enter or the check renames, and a refused name is kept
+behind Try again.
+
+A save is told where it happened: the pen, or the name's, turns into a check, with the same words
+for assistive technology. A toast in the dashboard's one stack (`useToastStack`, rendered by
+`AlertsProvider`) shows only with something to do: Undo after removing the picture, Retry after a
+failure. Give each a new id, as one reused while it closes closes with it. What is wrong with a field's value stays on the field. A session that ended
+goes to sign in and back: every feature passes a failed request to `leaveIfSignedOut`
+(`lib/login.ts`). Text for assistive technology only composes `components/visually-hidden`, and an
+icon or word that swaps uses `components/swap`, which also honors reduced motion. The page waits for nothing but the account, which the dashboard
+layout already has, so it has no skeleton; a picture that is still downloading gets `Avatar`'s. Preferences come from `features/alerts` (`notification-preferences.tsx`)
+and read and write the same `controls` as the control center
+([ADR 0014](../decisions/0014-account-settings.md)).
+
 The content scroll container establishes a positioning context so absolute accessibility
 labels stay inside it. Otherwise those invisible labels can expand the document below the
 viewport-height desktop shell, creating a second scrollbar with an empty page below it.
@@ -152,7 +176,8 @@ has an account signs in to that account with the same code (`register` in
 
 The authentication page opens both modes on Arc's free `login-centered` method chooser:
 passkey first, email fallback and Google/Apple/GitHub. Password sign-in is a separate state
-of that same card. WebAuthn/OAuth are not implemented; passkey sign-in and provider buttons
+of that same card, hidden while the contract's `PASSWORDS_ENABLED` is false
+([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). WebAuthn/OAuth are not implemented; passkey sign-in and provider buttons
 show an inline unavailable message and never invoke the block's simulated success. The owner chose the
 interface first, with these integrations deferred. The header mode switch underlines on
 hover; footer status is only announced to assistive technology.
@@ -165,7 +190,8 @@ credential calls, and never invokes authentication callbacks or the dashboard re
 Completion says no account or passkey was created. Switching modes discards the preview.
 See the [preview plan](../plans/completed/passkey-signup-preview.md).
 
-Email registration still uses `signup-form` and `password-field` with the existing backend.
+Email registration still uses `signup-form` with the existing backend; its `password-field` shows
+only while passwords are on.
 Registration details remain in the shared auth flow so editing an email
 or correcting a field refused during verification preserves the form. Password strength is
 advisory, and both password fields have a reveal control. The original monochrome mountain
@@ -286,8 +312,9 @@ instead of letting the request fail.
   `gooey-nav` as a radio group, through `instrument-picker.tsx`; the shortcut opens it anywhere
   on the page unless a modal is open (`aria-modal`, which Arc's dialogs and drawers set, and its
   own search takes the shortcut); a popover or a modal on its way out does not stop it. The alert form
-  opens the same search. Asset logos (`components/market-logo`) are static SVGs in `public/assets/markets/`, with a monogram for
-  assets that have none. Prices roll with Rare UI's `animated-counter`; the tool panel's tabs
+  opens the same search. Asset logos (`components/market-logo`) are static SVGs in `public/assets/markets/`, else the venue's through
+  our server, else the symbol's first letters, in a circle of fixed size ([ADR 0015](../decisions/0015-market-logos.md)).
+  Pass `MarketLogo` the market's id, never its ticker. Logos load lazily; the letters are content, so they need no skeleton. Prices roll with Rare UI's `animated-counter`; the tool panel's tabs
   are `gooey-nav` with tab semantics.
 - The market header and the tool tabs share one bar height (`--terminal-bar`), and every
   control in those bars is `--control-height-sm` tall, so they line up across the columns.
@@ -556,6 +583,27 @@ controls and a free Hugeicons `icon`. `type`s are unique per kind; `cursor` (the
   hits its own anchors, and that every plugin is named and its option defaults are valid. A new
   plugin is covered by being in the registry; add tests for its arithmetic.
 
+## Loading content
+
+Every wait for content uses `components/loading`
+([ADR 0013](../decisions/0013-skullet-loading.md)); nothing else imports `skullet`.
+
+- `Loading` wraps content that has to load. `loading` is true only until the first content or
+  its failure: a refetch, a poll, a live update or another page keeps what is shown. Return the
+  error or empty state from its children, so neither looks like loading.
+- `sample` is markup with the content's own classes, so nothing moves when it arrives. Use fixed
+  filler words without digits. Never use account data, amounts, or a component that fetches,
+  subscribes or submits. Give it no `z-index` or sticky position, which would cover the skeleton.
+- `LoadingOverlay` covers content that must stay mounted: the chart, the message log. `LoadingValue`
+  stands for one live value, `LoadingShape` for a picture. They leave live updates unobserved.
+- `fill` is for content whose parent sets its height.
+- Do not set a color, animation, radius, delay or reveal per feature, and never store shapes.
+- Say nothing about a list that has not loaded: no zero count, no "all caught up".
+- Not for buttons' pending states, streamed replies, typing, toasts or status badges.
+
+Add a case to `tests/e2e/loading.spec.ts`: slow, fast and failing. The browser's layout shift score
+cannot compare a skeleton with its content, as they are different elements; compare positions.
+
 ## UI, icons and theme
 
 [Arc](https://uiarc.dev/) is the primary component library ([ADR 0004](../decisions/0004-ui-library.md)).
@@ -619,9 +667,8 @@ ffmpeg -i source.mp4 -an -filter_complex "[0:v]split[a][b];[b]reverse,trim=start
 Run TypeScript and build checks. The browser smoke suite runs every test on desktop; tests
 tagged `PHONE` (`tests/e2e/fixtures.ts`) also run on a reduced-motion touch phone: touch,
 phone navigation and layout, reduced motion and each feature's main journey. Tests that set
-their own widths or check logic and routes run once. The suite covers landing playback and waitlist states, sign up with a username and password and its
-cookie flags, sign in with a password (username or address) and with an emailed code, wrong
-codes and passwords, a taken username, a code for an address without an account, rate limits,
+their own widths or check logic and routes run once. The suite covers landing playback and waitlist states, sign up with a username and its
+cookie flags, sign in with an emailed code, wrong codes, refused passwords, a taken username, a code for an address without an account, rate limits,
 delivery failure, cross-site refusal, sign out, the status page, and
 the terminal (chart, live updates, interval and market changes, the chart's views, indicators,
 drawing, panning back and returning to the latest price, and its settings and drawings across a reload, cited assistant replies, the

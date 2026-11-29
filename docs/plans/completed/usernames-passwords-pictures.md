@@ -48,9 +48,8 @@ Out of scope: the settings page, password reset and change, passkeys and single 
       and password.
 - [x] Pictures are stored in R2. Replacing or removing one deletes the old object, and a
       replaced picture is never served.
-- Deferred (2026-11-27): a settings page for changing the username, password and picture.
-  PR #154 (account personalization) was closed without merging; its branch
-  `feat/account-personalization` remains for a later change.
+- The settings page for the username and picture, deferred on 2026-11-27 when PR #154 was closed,
+  is built in [user settings](../active/user-settings.md).
 
 ## Evidence (2026-10-10)
 

@@ -17,13 +17,14 @@ import {
   TypingDots,
 } from "@/components/arc/chat-thread/chat-thread";
 import type { MentionPerson } from "@/components/arc/mention-input/mention-input";
-import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
 import { Icon } from "@/components/icon/icon";
+import { LoadingOverlay } from "@/components/loading/loading";
 import { focusFell } from "@/lib/focus";
 import { cleanText } from "@/lib/text";
 import { formatTime } from "@/lib/time";
 import { WEB_API } from "@/lib/web-api";
 import { failureMessage } from "@/lib/web-client";
+import { MessagesSample } from "./loading-samples";
 import { type MessageActions, MessageView } from "./room-message";
 import {
   MESSAGE_SELECTOR,
@@ -183,72 +184,74 @@ export function RoomConversation({
           </Badge>
         )}
       </div>
-      <Conversation className={styles.log} aria-label={`Messages in ${room.name}`}>
-        {chat.status.kind === "loading" && (
-          <div className={styles.center}>
-            <TextShimmer>Loading messages</TextShimmer>
-          </div>
-        )}
-        {chat.status.kind === "error" && (
-          <div className={styles.center}>
-            <Alert tone="danger" title={chat.status.message}>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  if (chat.status.kind === "error" && chat.status.gone) return onGone();
-                  // The alert leaves as the room loads again, with the composer still off.
-                  returnFocus.current?.focus();
-                  chat.retry();
-                }}
-              >
-                {chat.status.gone ? "Choose another room" : "Try again"}
-              </Button>
-            </Alert>
-          </div>
-        )}
-        {ready && chat.messages.length === 0 && (
-          <div className={styles.center}>
-            <p className={styles.muted}>No messages yet. Say hello.</p>
-          </div>
-        )}
-        {ready && chat.messages.length > 0 && (
-          <ConversationContent className={styles.logContent}>
-            {chat.hasMore && (
-              <div className={styles.older}>
+      <div className={styles.logFrame}>
+        <Conversation className={styles.log} aria-label={`Messages in ${room.name}`}>
+          {chat.status.kind === "error" && (
+            <div className={styles.center}>
+              <Alert tone="danger" title={chat.status.message}>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="secondary"
                   size="sm"
-                  loading={chat.loadingOlder}
                   onClick={() => {
-                    olderPressed.current = true;
-                    void chat.loadOlder();
+                    if (chat.status.kind === "error" && chat.status.gone) return onGone();
+                    // The alert leaves as the room loads again, with the composer still off.
+                    returnFocus.current?.focus();
+                    chat.retry();
                   }}
                 >
-                  Load earlier messages
+                  {chat.status.gone ? "Choose another room" : "Try again"}
                 </Button>
-              </div>
-            )}
-            <ol ref={list} className={styles.messages}>
-              {chat.messages.map((message, index) => (
-                <MessageView
-                  key={message.id}
-                  message={message}
-                  first={startsRun(chat.messages[index - 1], message)}
-                  active={active === message.id}
-                  picking={picking === message.id}
-                  editing={editing === message.id}
-                  focusable={focused === message.id}
-                  actions={actions}
-                />
-              ))}
-            </ol>
-          </ConversationContent>
-        )}
-        <ConversationScrollButton />
-      </Conversation>
+              </Alert>
+            </div>
+          )}
+          {ready && chat.messages.length === 0 && (
+            <div className={styles.center}>
+              <p className={styles.muted}>No messages yet. Say hello.</p>
+            </div>
+          )}
+          {ready && chat.messages.length > 0 && (
+            <ConversationContent className={styles.logContent}>
+              {chat.hasMore && (
+                <div className={styles.older}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    loading={chat.loadingOlder}
+                    onClick={() => {
+                      olderPressed.current = true;
+                      void chat.loadOlder();
+                    }}
+                  >
+                    Load earlier messages
+                  </Button>
+                </div>
+              )}
+              <ol ref={list} className={styles.messages}>
+                {chat.messages.map((message, index) => (
+                  <MessageView
+                    key={message.id}
+                    message={message}
+                    first={startsRun(chat.messages[index - 1], message)}
+                    active={active === message.id}
+                    picking={picking === message.id}
+                    editing={editing === message.id}
+                    focusable={focused === message.id}
+                    actions={actions}
+                  />
+                ))}
+              </ol>
+            </ConversationContent>
+          )}
+          <ConversationScrollButton />
+        </Conversation>
+        <LoadingOverlay
+          loading={chat.status.kind === "loading"}
+          label="Loading messages"
+          sample={<MessagesSample />}
+        />
+      </div>
       <div className={styles.composer}>
         {(failed || actionError) && (
           <Alert tone="danger" title={failed?.message ?? actionError ?? ""}>

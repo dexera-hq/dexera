@@ -11,8 +11,8 @@ use serde::de::DeserializeOwned;
 use tower_service::Service;
 use worker::{
     Bucket, Context, D1Database, D1PreparedStatement, D1Result, Delay, Env, Fetch, Headers,
-    HttpMetadata, HttpRequest, Method, Request, RequestInit, ScheduleContext, ScheduledEvent,
-    event,
+    HttpMetadata, HttpRequest, Method, Request, RequestInit, RequestRedirect, ScheduleContext,
+    ScheduledEvent, event,
     send::{IntoSendFuture, SendWrapper},
     wasm_bindgen::JsValue,
 };
@@ -26,10 +26,9 @@ use crate::{
     auth::{
         self,
         credentials::{
-            ClientDigest, CodeDigest, EmailAddress, LoginDigest, RoomPasswordDigest, TokenDigest,
-            Username,
+            ClientDigest, CodeDigest, EmailAddress, RoomPasswordDigest, TokenDigest, Username,
         },
-        password::PasswordHash,
+        password::{PASSWORDS_ENABLED, PasswordHash},
     },
     avatar::{image::AvatarImage, store::PictureStore},
     chat::{
@@ -50,6 +49,7 @@ use crate::{
         Candle, Instrument, InstrumentId, InstrumentKind, Interval, MarketData, ProviderError,
         history::{self, HistoryMode, MarketStore, StoredInstrument, SyncRecord},
         hyperliquid::{self, HyperliquidMarket},
+        logo::{LOGO_CONTENT_TYPE, MAX_LOGO_BYTES},
     },
     mock::{
         assistant::MockAssistant,
@@ -68,10 +68,9 @@ use crate::{
     },
     router,
     store::{
-        AccountId, AccountRecord, ActiveCode, AlertId, AttemptLimits, AuthStore, AvatarId,
-        CodeActivity, CodeId, CodeLimits, Login, MessageId, NewAccount, NewEmailCode, NewSession,
-        NotificationId, Registered, RequestWindow, Revision, RoomId, SessionRecord, StoreError,
-        StoreResult,
+        AccountId, AccountRecord, ActiveCode, AlertId, Attempt, AuthStore, AvatarId, CodeActivity,
+        CodeId, CodeLimits, Login, MessageId, NewAccount, NewEmailCode, NewSession, NotificationId,
+        Registered, RequestWindow, Revision, RoomId, SessionRecord, StoreError, StoreResult,
     },
     telemetry,
     watchlists::{WatchlistStore, Watchlists},
@@ -386,6 +385,7 @@ fn services_from(env: &Env) -> Result<Services, ConfigError> {
         mailer,
         clock: Arc::new(SystemClock),
         secret: config.secret,
+        passwords: PASSWORDS_ENABLED,
     })
 }
 
@@ -433,6 +433,72 @@ impl hyperliquid::Transport for WorkerHyperliquid {
             }
             None => {
                 tracing::error!("hyperliquid_timeout");
+                Err(ProviderError)
+            }
+        }
+    }
+
+    async fn icon(&self, name: &str) -> Result<Option<Vec<u8>>, ProviderError> {
+        let url = format!("{}{name}.svg", hyperliquid::ICONS_URL);
+        let read = async move {
+            let headers = Headers::new();
+            headers.set("Accept", LOGO_CONTENT_TYPE)?;
+            headers.set("User-Agent", "dexera-api")?;
+            let mut init = RequestInit::new();
+            init.with_headers(headers)
+                .with_redirect(RequestRedirect::Manual);
+            let request = Request::new_with_init(&url, &init)?;
+            let mut response = Fetch::Request(request).send().await?;
+            match response.status_code() {
+                200 => {}
+                403 | 404 => return Ok(Ok(None)),
+                status => return Ok(Err(status)),
+            }
+            // A missing icon is answered with the app's page.
+            let is_svg = response
+                .headers()
+                .get("Content-Type")?
+                .is_some_and(|value| value.starts_with(LOGO_CONTENT_TYPE));
+            let too_large = response
+                .headers()
+                .get("Content-Length")?
+                .and_then(|length| length.parse::<usize>().ok())
+                .is_some_and(|length| length > MAX_LOGO_BYTES);
+            if !is_svg || too_large {
+                return Ok(Ok(None));
+            }
+            let mut svg = Vec::new();
+            let mut chunks = response.stream()?;
+            while let Some(chunk) = futures_util::StreamExt::next(&mut chunks).await {
+                svg.extend(chunk?);
+                if svg.len() > MAX_LOGO_BYTES {
+                    return Ok(Ok(None));
+                }
+            }
+            Ok::<_, worker::Error>(Ok(Some(svg)))
+        };
+        let outcome = async {
+            let read = std::pin::pin!(read);
+            let timeout = std::pin::pin!(Delay::from(HYPERLIQUID_TIMEOUT));
+            match select(read, timeout).await {
+                Either::Left((result, _)) => Some(result),
+                Either::Right(_) => None,
+            }
+        }
+        .into_send()
+        .await;
+        match outcome {
+            Some(Ok(Ok(icon))) => Ok(icon),
+            Some(Ok(Err(status))) => {
+                tracing::error!(status, "hyperliquid_icon_rejected");
+                Err(ProviderError)
+            }
+            Some(Err(_)) => {
+                tracing::error!("hyperliquid_icon_unreachable");
+                Err(ProviderError)
+            }
+            None => {
+                tracing::error!("hyperliquid_icon_timeout");
                 Err(ProviderError)
             }
         }
@@ -991,62 +1057,56 @@ impl AuthStore for D1Store {
     ) -> StoreResult<Registered> {
         let email = text(account.email.as_str());
         let username_key = text(&account.username.key());
-        let hash = text(account.password.as_str());
+        let hash = optional_text(account.password.as_ref().map(PasswordHash::as_str));
         let code = text(&code.to_string());
-        // One transaction. A new address gets one insert, which the unique email and username
-        // keys guard; an address made before usernames existed gains the username and password,
-        // unless the name was taken meanwhile. Either only while the code is unspent, and the
-        // code is spent only when one of them stored this request's password hash, whose salt
-        // no other request shares.
+        // One transaction. The code is claimed first, only while it is unspent and nothing stands
+        // in the way: the name is free and no account with a username has the address. The
+        // account is stored only under that claim, which the last statement turns into the time
+        // the code was spent. Transactions are serialized, so no other request sees a claim.
         let results = self
             .batch(
                 "register_account",
                 vec![
                     (
+                        "UPDATE email_codes SET consumed_at = -1 \
+                         WHERE id = ?1 AND consumed_at IS NULL \
+                           AND NOT EXISTS (SELECT 1 FROM accounts WHERE username_key = ?2) \
+                           AND NOT EXISTS ( \
+                             SELECT 1 FROM accounts WHERE email = ?3 AND username IS NOT NULL)",
+                        vec![code.clone(), username_key.clone(), email.clone()],
+                    ),
+                    // A new address gets an account; one made before usernames existed gains the
+                    // username, and the password when there is one.
+                    (
                         "INSERT INTO accounts \
                            (id, email, username, username_key, password_hash, created_at) \
                          SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS ( \
-                           SELECT 1 FROM email_codes WHERE id = ?7 AND consumed_at IS NULL) \
-                         ON CONFLICT DO NOTHING",
+                           SELECT 1 FROM email_codes WHERE id = ?7 AND consumed_at = -1) \
+                         ON CONFLICT (email) DO UPDATE SET \
+                           username = excluded.username, username_key = excluded.username_key, \
+                           password_hash = COALESCE(excluded.password_hash, password_hash)",
                         vec![
                             text(&account.id.to_string()),
-                            email.clone(),
+                            email,
                             text(account.username.as_str()),
-                            username_key.clone(),
-                            hash.clone(),
+                            username_key,
+                            hash,
                             time(account.created_at),
                             code.clone(),
                         ],
                     ),
                     (
-                        "UPDATE accounts SET username = ?2, username_key = ?3, password_hash = ?4 \
-                         WHERE email = ?1 AND username IS NULL \
-                           AND NOT EXISTS (SELECT 1 FROM accounts WHERE username_key = ?3) \
-                           AND EXISTS ( \
-                             SELECT 1 FROM email_codes WHERE id = ?5 AND consumed_at IS NULL)",
-                        vec![
-                            email.clone(),
-                            text(account.username.as_str()),
-                            username_key,
-                            hash.clone(),
-                            code.clone(),
-                        ],
-                    ),
-                    (
-                        "UPDATE email_codes SET consumed_at = ?2 \
-                         WHERE id = ?1 AND consumed_at IS NULL AND EXISTS ( \
-                           SELECT 1 FROM accounts WHERE email = ?3 AND password_hash = ?4)",
-                        vec![code, time(now), email, hash],
+                        "UPDATE email_codes SET consumed_at = ?2 WHERE id = ?1 AND consumed_at = -1",
+                        vec![code, time(now)],
                     ),
                 ],
             )
             .await?;
-        let created = Self::changed(&results, 0, "register_account")? == 1;
-        let completed = Self::changed(&results, 1, "register_account")? == 1;
+        let claimed = Self::changed(&results, 0, "register_account")? == 1;
         let stored = self.account_by_email(&account.email).await?;
         Ok(match stored {
-            Some(stored) if created => Registered::Created(stored),
-            Some(stored) if completed => Registered::Completed(stored),
+            Some(stored) if claimed && stored.id == account.id => Registered::Created(stored),
+            Some(stored) if claimed => Registered::Completed(stored),
             Some(stored) if stored.username.is_some() => Registered::EmailTaken,
             _ if self.username_taken(&account.username.key()).await? => Registered::UsernameTaken,
             // Nothing stood in the way but the code: another request spent it first.
@@ -1093,16 +1153,10 @@ impl AuthStore for D1Store {
         .transpose()
     }
 
-    async fn reserve_password_attempt(
-        &self,
-        login: &LoginDigest,
-        client: Option<&ClientDigest>,
-        now: Timestamp,
-        limits: &AttemptLimits,
-    ) -> StoreResult<bool> {
+    async fn admit_attempt(&self, attempt: &Attempt<'_>) -> StoreResult<bool> {
         // One statement, so the limit checks and the insert are atomic in D1.
         self.changes(
-            "reserve_password_attempt",
+            "admit_attempt",
             "INSERT INTO password_attempts (login_digest, client_digest, created_at) \
              SELECT ?1, ?2, ?3 \
              WHERE (SELECT COUNT(*) FROM password_attempts \
@@ -1110,12 +1164,14 @@ impl AuthStore for D1Store {
                AND (?2 IS NULL OR (SELECT COUNT(*) FROM password_attempts \
                     WHERE client_digest = ?2 AND created_at >= ?4) < ?6)",
             vec![
-                text(login.as_str()),
-                optional_text(client.map(ClientDigest::as_str)),
-                time(now),
-                time(limits.window_start),
-                JsValue::from(limits.max_per_login),
-                JsValue::from(limits.max_per_client),
+                text(attempt.key.as_str()),
+                optional_text(attempt.client.map(|(client, _)| client.as_str())),
+                time(attempt.now),
+                time(attempt.window_start()),
+                JsValue::from(attempt.max_per_key),
+                attempt
+                    .client
+                    .map_or(JsValue::NULL, |(_, max)| JsValue::from(max)),
             ],
         )
         .await
@@ -1184,6 +1240,31 @@ impl AuthStore for D1Store {
         )
         .await
         .map(drop)
+    }
+
+    async fn change_username(
+        &self,
+        account: AccountId,
+        session: &TokenDigest,
+        username: &Username,
+        now: Timestamp,
+    ) -> StoreResult<bool> {
+        self.changes(
+            "change_username",
+            "UPDATE accounts SET username = ?2, username_key = ?3 WHERE id = ?1 \
+               AND NOT EXISTS (SELECT 1 FROM accounts WHERE username_key = ?3 AND id <> ?1) \
+               AND EXISTS (SELECT 1 FROM sessions \
+                 WHERE token_digest = ?4 AND account_id = ?1 AND expires_at > ?5)",
+            vec![
+                text(&account.to_string()),
+                text(username.as_str()),
+                text(&username.key()),
+                text(session.as_str()),
+                time(now),
+            ],
+        )
+        .await
+        .map(|changes| changes == 1)
     }
 
     async fn session(
@@ -2646,7 +2727,7 @@ impl PictureStore for R2Pictures {
             bucket
                 .put(picture_key(id), image.bytes.clone())
                 .http_metadata(HttpMetadata {
-                    content_type: Some(image.kind.content_type().to_owned()),
+                    content_type: Some(image.kind.as_str().to_owned()),
                     ..HttpMetadata::default()
                 })
                 .execute()

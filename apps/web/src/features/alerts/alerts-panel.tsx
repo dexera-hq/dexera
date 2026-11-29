@@ -29,15 +29,15 @@ import { HoverCard } from "@/components/arc/hover-card/hover-card";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
-import { Skeleton } from "@/components/arc/skeleton/skeleton";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
+import { Loading, SampleCircle, SampleRows } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { DeleteButton } from "@/components/rare/delete-button/delete-button";
-import { goToLogin } from "@/lib/login";
-import { marketBase, marketTitle } from "@/lib/market-format";
+import { leaveIfSignedOut } from "@/lib/login";
+import { marketTitle } from "@/lib/market-format";
 import { DAY_MS, formatMoment, relativeTime } from "@/lib/time";
-import { failureMessage, isSignedOut } from "@/lib/web-client";
+import { failureMessage } from "@/lib/web-client";
 import { AlertDialog, type AlertForm } from "./alert-dialog";
 import styles from "./alerts.module.css";
 import { useAlerts } from "./alerts-provider";
@@ -111,7 +111,7 @@ export function AlertsPanel({
   );
 
   const fail = (id: AlertId, error: unknown) => {
-    if (isSignedOut(error)) return goToLogin();
+    if (leaveIfSignedOut(error)) return;
     setFailures((current) => ({ ...current, [id]: failureMessage(error) }));
   };
   const clearFailure = (id: AlertId) =>
@@ -166,7 +166,7 @@ export function AlertsPanel({
     try {
       await restartAll(restartable.map((alert) => alert.id));
     } catch (error) {
-      if (isSignedOut(error)) return goToLogin();
+      if (leaveIfSignedOut(error)) return;
       setBulkFailure(failureMessage(error));
     }
   };
@@ -210,8 +210,12 @@ export function AlertsPanel({
         ];
 
   const segments: { value: View; label: string; accessory: ReactNode }[] = [
-    { value: "running", label: "Running", accessory: <Count value={running.length} /> },
-    { value: "triggered", label: "Triggered", accessory: <Count value={stopped.length} /> },
+    { value: "running", label: "Running", accessory: alerts && <Count value={running.length} /> },
+    {
+      value: "triggered",
+      label: "Triggered",
+      accessory: alerts && <Count value={stopped.length} />,
+    },
   ];
 
   return (
@@ -321,29 +325,35 @@ export function AlertsPanel({
             )
           ) : (
             <ScrollArea className={styles.list} focusable={false}>
-              {alerts === null ? (
-                !problem && <LoadingRows />
-              ) : (
-                // Keyed by view: switching views swaps the list at once, and its rows rise in.
-                <Rows
-                  key={view}
-                  label={view === "running" ? "Running alerts" : "Triggered alerts"}
-                  alerts={shown}
-                >
-                  {(alert, opening) => (
-                    <AlertRow
-                      key={alert.id}
-                      alert={alert}
-                      opening={opening}
-                      market={instrument(alert.instrument)}
-                      now={now}
-                      failure={failures[alert.id]}
-                      actions={actions}
-                      delisted={isDelisted(alert.instrument)}
-                    />
-                  )}
-                </Rows>
-              )}
+              <Loading
+                loading={alerts === null && problem === null}
+                label="Loading alerts"
+                sample={<AlertsSample />}
+              >
+                {() =>
+                  alerts !== null && (
+                    // Keyed by view: switching views swaps the list at once, and its rows rise in.
+                    <Rows
+                      key={view}
+                      label={view === "running" ? "Running alerts" : "Triggered alerts"}
+                      alerts={shown}
+                    >
+                      {(alert, opening) => (
+                        <AlertRow
+                          key={alert.id}
+                          alert={alert}
+                          opening={opening}
+                          market={instrument(alert.instrument)}
+                          now={now}
+                          failure={failures[alert.id]}
+                          actions={actions}
+                          delisted={isDelisted(alert.instrument)}
+                        />
+                      )}
+                    </Rows>
+                  )
+                }
+              </Loading>
             </ScrollArea>
           )}
         </motion.div>
@@ -410,7 +420,7 @@ function DeleteAllDialog({
       await onConfirm(current.alerts.map((alert) => alert.id));
       close();
     } catch (error) {
-      if (isSignedOut(error)) return goToLogin();
+      if (leaveIfSignedOut(error)) return;
       setFailure(failureMessage(error));
     } finally {
       setPending(false);
@@ -481,12 +491,19 @@ function Count({ value }: { value: number }) {
   );
 }
 
-function LoadingRows() {
+/** Rows as alerts have them, without their actions. */
+function AlertsSample() {
   return (
-    <div className={styles.loading}>
-      {[0, 1, 2].map((key) => (
-        <Skeleton key={key} avatar lines={2} label="Loading alerts" />
-      ))}
+    <div className={styles.rows}>
+      <SampleRows row={styles.row} icon={<SampleCircle size={28} />}>
+        <div className={styles.rowMain}>
+          <div className={styles.rowTitle}>
+            <span className={styles.market}>Filler market</span>
+          </div>
+          <div className={styles.condition}>Filler for a condition</div>
+          <div className={styles.status}>Status</div>
+        </div>
+      </SampleRows>
     </div>
   );
 }
@@ -667,7 +684,7 @@ function AlertRow({
         className={styles.detailsCard}
       >
         <div className={styles.row} data-status={alert.status}>
-          <MarketLogo base={marketBase(alert.instrument, market)} />
+          <MarketLogo market={alert.instrument} />
           <div className={styles.rowMain}>
             <div className={styles.rowTitle}>
               <span className={styles.market}>{title}</span>

@@ -113,6 +113,12 @@ notes or people footers.
 `pnpm exec shadcn add @uiarc/signup-form @uiarc/login-centered`. Existing adapted
 files were preserved. The CLI-added `lucide-react` dependency was removed.
 
+The settings page composes the installed `avatar`, `button`, `dropdown-menu`, `inline-edit`,
+`switch`, `toast-stack` and `tooltip`. The pen on the
+picture, the round icon actions and the rows (`components/settings-list`) are Dexera's own, the rows
+after the layout in Arc's free settings example; the Pro `settings-page` and `security-settings`
+blocks were not used or rebuilt.
+
 Install more items with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`, then format.
 Components use CSS modules and the semantic tokens from `foundation.css`, which the root layout
 imports once. Dexera's own components and pages follow the same pattern; there is no Tailwind. `src/app/theme.css` sets Dexera's black and white values on those tokens.
@@ -202,6 +208,8 @@ entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-inp
 - `password-field`: free Hugeicons replace the drawn eye; `error` associates inline errors
   with the input. The reveal button is a 44px target, respects disabled state, and uses the
   shared focus rules. The password reveal animation changes opacity only.
+- `signup-form`: `askPassword` hides the password field and meter; `login-centered` passes it from
+  `passwordSignUp`, off while the contract's `PASSWORDS_ENABLED` is false.
 - `blocks/login-centered`: the `background` slot accepts a page-owned photograph, with a
   translucent surface when backdrop filtering is supported and a solid fallback. It uses
   `signup-form` for registration and `password-field` for password sign-in. The active view
@@ -426,7 +434,11 @@ Motion was additionally checked on the local implementation through frame sample
   "(edited)"); `actions="hint"` replaces the side buttons with a full-width muted field and
   "Escape to cancel · Enter to save" under it, as in Discord. `--inline-edit-ink` and
   `--inline-edit-leading` set the body variant's color and line height. `failureReason` turns
-  what `onSave` rejected with into the failure message, in place of quoting the draft. Its
+  what `onSave` rejected with into the failure message, in place of quoting the draft.
+  `leaving="keep"` leaves the field open when focus moves away, where the default saves;
+  `brief` shows a failure's reason alone; `autoCapitalize` passes through. `--inline-edit-pencil` (opacity) keeps the pencil in sight and
+  `--inline-edit-action` sizes the actions, as for touch. Side icons opt out of the base
+  `max-width`, which shrank them to nothing. Its
   actions share one
   `keepFocus` pointer handler. `lib/icons.tsx` adds `CircleAlert` and `Pencil` for it.
 - `chat-thread`: `ChatComposer`'s `people` makes `mention-input` its plain text box, with
@@ -631,13 +643,16 @@ motion.
 
 ### Market logos
 
-Asset logos in `public/assets/markets/` come from
-[web3icons](https://github.com/0xa3k5/web3icons) (`@web3icons/core` 4.0.58, MIT): the
-`tokens/background` variant for BTC, ETH, SOL, XRP, DOGE, LINK, AVAX, SUI and ARB, and
-`networks/background/hyper-evm` (Hyperliquid) for HYPE. They were extracted from the package's
-SVG modules, with the `class` attribute dropped and nothing else changed; the package is not a
-dependency. They keep their brand colors alongside the assistant, market direction and portfolio semantic
-colors on the otherwise neutral theme. Other assets show a monogram.
+Logos in `public/assets/markets/` come from [web3icons](https://github.com/0xa3k5/web3icons)
+(`@web3icons/core` 4.0.58, MIT, notice in `public/assets/markets-LICENSE.txt`). The package is not a
+dependency. `scripts/market-logos.json` lists each logo's source, project and markets. They keep
+their brand colors on the otherwise neutral theme. Other markets show the venue's logo through our
+server, or letters ([ADR 0015](../../docs/decisions/0015-market-logos.md)).
+
+To add one: list it in `market-logos.json`, with a spot market's token id. Run
+`node scripts/market-logos.mjs --write`, which checks the package's integrity, rebuilds each SVG
+through the API's allowlist and writes the files and the lookup. Then run `--audit`, which compares
+live prices and token ids, and compare the drawing with the venue's own. Leave out what you cannot confirm.
 
 ### AI Elements
 
@@ -728,3 +743,15 @@ pair legend, zero-side rows without sectors, stable instrument colours, a 340px 
 preservation and immediate reduced-motion updates serve the Portfolio use case. Validation
 and public-reference comparison are recorded in the
 [execution plan](../../docs/plans/completed/portfolio-exposure.md).
+
+## Skullet (loading states)
+
+Source: upstream commit `8b17ed7`, built unmodified into [`vendor/skullet`](../../vendor/skullet/README.md)
+(MIT; hashes in `SHA256SUMS`), by the exception in
+[ADR 0013](../../docs/decisions/0013-skullet-loading.md). Changes to Arc components for it:
+
+- `avatar`: a photo still downloading shows a skeleton.
+- `command-palette`: `loadingLabel` shows skeleton rows while there are no items yet.
+- `notification-center`: `loading` and `error`, which the empty list and its header would otherwise
+  present as nothing to read.
+- `skeleton`: no longer used by features; `line-chart` still imports it.

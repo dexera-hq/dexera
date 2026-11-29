@@ -9,9 +9,9 @@ import {
   type RoomMessage,
 } from "@dexera/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { goToLogin } from "@/lib/login";
+import { leaveIfSignedOut } from "@/lib/login";
 import { reconnectDelay, sleep } from "@/lib/sleep";
-import { errorCode, failureMessage, isRefused, isSignedOut, RequestFailed } from "@/lib/web-client";
+import { errorCode, failureMessage, isRefused, RequestFailed } from "@/lib/web-client";
 import {
   deleteRoomMessage,
   editRoomMessage,
@@ -75,10 +75,7 @@ export function useRoom(room: RoomId) {
 
     /** Ends the conversation for a failure retrying cannot fix; false for any other. */
     const fatal = (error: unknown): boolean => {
-      if (isSignedOut(error)) {
-        goToLogin();
-        return true;
-      }
+      if (leaveIfSignedOut(error)) return true;
       if (isRefused(error)) {
         setStatus({ kind: "error", message: error.message, gone: error.status === 404 });
         return true;
@@ -148,7 +145,7 @@ export function useRoom(room: RoomId) {
     try {
       return await request;
     } catch (error) {
-      if (isSignedOut(error)) goToLogin();
+      leaveIfSignedOut(error);
       throw error;
     }
   }, []);
@@ -235,7 +232,7 @@ export function useRoom(room: RoomId) {
       update((list) => mergeMessages(list, page.messages));
       setHasMore(page.has_more);
     } catch (error) {
-      if (isSignedOut(error)) goToLogin();
+      leaveIfSignedOut(error);
       // A failed page keeps its button, to try again.
     } finally {
       setLoadingOlder(false);

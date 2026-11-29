@@ -2,6 +2,7 @@ import {
   type AlertId,
   type AvatarId,
   type EmailCodeAccepted,
+  type InstrumentId,
   isEmailCodeAccepted,
   isSessionResponse,
   type MessageId,
@@ -28,6 +29,8 @@ export const WEB_API = {
   authRegistration: "/api/auth/registration",
   /** POST `PasswordSessionRequest`: `SignedIn`. */
   authPassword: "/api/auth/password",
+  /** PUT `UsernameChange`: `Account`. */
+  accountUsername: "/api/account/username",
   /** PUT `AvatarUpload`: `AccountAvatar`. DELETE: 204. */
   accountAvatar: "/api/account/avatar",
   /** GET: the picture's image (PNG, JPEG or WebP). Never changes, so it caches for good. */
@@ -37,6 +40,8 @@ export const WEB_API = {
   portfolioStream: "/api/portfolio/stream",
   /** GET: `InstrumentList`. */
   marketInstruments: "/api/market/instruments",
+  /** GET: the market's logo (SVG), for markets `MarketLogo` carries none for. Cached for a day. */
+  marketLogo: (instrument: InstrumentId) => `/api/market/logos/${instrument}` as const,
   /** GET `?instrument&interval[&limit][&before_ms]`: `CandleSeries`. */
   marketCandles: "/api/market/candles",
   /** GET `?instrument&interval`: an event stream of `MarketEvent`. */

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented.",
+    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -161,6 +161,92 @@
           },
           "503": {
             "description": "Pictures are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/account/username": {
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Changes the account's username, under the same rules as sign up. Saving the name it already\nhas changes nothing and does not count toward the limit.",
+        "operationId": "change_username",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsernameChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account with its username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request or username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The username is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -802,7 +888,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Signs up: the latest code sent to the address proves it, and the account is created with\nthe username and password. An account made before usernames existed gets them instead.",
+        "summary": "Signs up: the latest code sent to the address proves it, and the account is created with\nthe username, and the password while passwords are on. An account made before usernames\nexisted gets them instead.",
         "operationId": "register",
         "requestBody": {
           "content": {
@@ -837,6 +923,16 @@
           },
           "401": {
             "description": "Wrong, expired or used code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password was sent while passwords are off",
             "content": {
               "application/json": {
                 "schema": {
@@ -1017,6 +1113,16 @@
           },
           "401": {
             "description": "No account matches that username or address and password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Passwords are off",
             "content": {
               "application/json": {
                 "schema": {
@@ -2476,6 +2582,73 @@
         ]
       }
     },
+    "/v1/market/logos/{instrument}": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "A market's logo, when the provider has one Dexera can attribute to that market. The web\napplication carries most logos itself and asks only for the others. Requires a session.",
+        "operationId": "get_logo",
+        "parameters": [
+          {
+            "name": "instrument",
+            "in": "path",
+            "description": "The market, listed or delisted",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/InstrumentId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The logo, rebuilt from an allowlist of SVG",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown market, or it has no logo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Market data or its logos are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/market/stream": {
       "get": {
         "tags": [
@@ -3879,6 +4052,15 @@
         "description": "A profile picture. Its image is at GET /v1/avatars/{avatar} and never changes.",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
+      "AvatarType": {
+        "type": "string",
+        "description": "The image types pictures are accepted and served as.",
+        "enum": [
+          "image/png",
+          "image/jpeg",
+          "image/webp"
+        ]
+      },
       "AvatarUpload": {
         "type": "object",
         "required": [
@@ -4263,11 +4445,13 @@
           "account_exists",
           "no_account",
           "invalid_credentials",
+          "passwords_off",
           "too_many_attempts",
           "rate_limited",
           "email_unavailable",
           "unauthenticated",
           "unknown_instrument",
+          "unknown_logo",
           "invalid_room_name",
           "invalid_room_password",
           "room_name_taken",
@@ -5609,8 +5793,7 @@
         "required": [
           "email",
           "code",
-          "username",
-          "password"
+          "username"
         ],
         "properties": {
           "code": {
@@ -5620,7 +5803,15 @@
             "$ref": "#/components/schemas/EmailAddress"
           },
           "password": {
-            "$ref": "#/components/schemas/AccountPassword"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountPassword",
+                "description": "Required while passwords are on, and refused while they are off."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "username": {
             "$ref": "#/components/schemas/Username"
@@ -6107,6 +6298,18 @@
         ],
         "pattern": "^[A-Za-z0-9_]{3,20}$"
       },
+      "UsernameChange": {
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "username": {
+            "$ref": "#/components/schemas/Username"
+          }
+        },
+        "additionalProperties": false
+      },
       "Watchlist": {
         "type": "object",
         "required": [
@@ -6222,11 +6425,11 @@
     },
     {
       "name": "auth",
-      "description": "Sign up, sign in with an email code or a password, and server-side sessions"
+      "description": "Sign up, sign in with an email code (passwords are off), and server-side sessions"
     },
     {
       "name": "account",
-      "description": "Profile pictures"
+      "description": "The signed-in account: username and profile picture"
     },
     {
       "name": "portfolio",
@@ -6259,6 +6462,13 @@
   ],
   "x-dexera": {
     "errors": {
+      "account_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Account settings are unavailable right now. Try again later."
+        },
+        "status": 503
+      },
       "alerts_unavailable": {
         "error": {
           "code": "unavailable",
@@ -6291,6 +6501,13 @@
         "error": {
           "code": "invalid_request",
           "message": "The request is not valid."
+        },
+        "status": 400
+      },
+      "invalid_username": {
+        "error": {
+          "code": "invalid_username",
+          "message": "Usernames are 3 to 20 letters, numbers or underscores."
         },
         "status": 400
       },
@@ -6340,6 +6557,13 @@
         "error": {
           "code": "unknown_avatar",
           "message": "That picture is no longer available."
+        },
+        "status": 404
+      },
+      "unknown_logo": {
+        "error": {
+          "code": "unknown_logo",
+          "message": "That market has no logo."
         },
         "status": 404
       },
@@ -6401,14 +6625,13 @@
       "room_password_max_chars": 64,
       "room_password_min_chars": 6,
       "room_typing_seconds": 6,
-      "username_max_chars": 20,
-      "username_min_chars": 3,
       "watchlist_body_bytes": 32768,
       "watchlist_favorites_id": "favorites",
       "watchlist_favorites_name": "Favorites",
       "watchlist_markets": 50,
       "watchlist_name_chars": 40,
       "watchlists": 10
-    }
+    },
+    "passwords_enabled": false
   }
 }

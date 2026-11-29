@@ -55,6 +55,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/account/username": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Changes the account's username, under the same rules as sign up. Saving the name it already
+         *     has changes nothing and does not count toward the limit.
+         */
+        put: operations["change_username"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/alerts": {
         parameters: {
             query?: never;
@@ -212,7 +232,8 @@ export interface paths {
         put?: never;
         /**
          * Signs up: the latest code sent to the address proves it, and the account is created with
-         *     the username and password. An account made before usernames existed gets them instead.
+         *     the username, and the password while passwords are on. An account made before usernames
+         *     existed gets them instead.
          */
         post: operations["register"];
         delete?: never;
@@ -493,6 +514,26 @@ export interface paths {
         };
         /** Lists the instruments the terminal can chart. */
         get: operations["list_instruments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/market/logos/{instrument}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A market's logo, when the provider has one Dexera can attribute to that market. The web
+         *     application carries most logos itself and asks only for the others. Requires a session.
+         */
+        get: operations["get_logo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -821,6 +862,11 @@ export interface components {
         AuthorName: string;
         /** @description A profile picture. Its image is at GET /v1/avatars/{avatar} and never changes. */
         AvatarId: string;
+        /**
+         * @description The image types pictures are accepted and served as.
+         * @enum {string}
+         */
+        AvatarType: "image/png" | "image/jpeg" | "image/webp";
         AvatarUpload: {
             /** @description A PNG, JPEG or WebP image of at most 64 KiB, as standard base64. */
             image: string;
@@ -933,7 +979,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "unavailable";
+        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1301,7 +1347,7 @@ export interface components {
         RegistrationRequest: {
             code: components["schemas"]["EmailCode"];
             email: components["schemas"]["EmailAddress"];
-            password: components["schemas"]["AccountPassword"];
+            password?: components["schemas"]["AccountPassword"] | null;
             username: components["schemas"]["Username"];
         };
         /**
@@ -1453,6 +1499,9 @@ export interface components {
          * @example maya_chen
          */
         Username: string;
+        UsernameChange: {
+            username: components["schemas"]["Username"];
+        };
         Watchlist: {
             /** @description `favorites` for the built-in list; otherwise a canonical UUID. */
             id: string;
@@ -1619,6 +1668,75 @@ export interface operations {
                 };
             };
             /** @description Pictures are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_username: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsernameChange"];
+            };
+        };
+        responses: {
+            /** @description The account with its username */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Malformed request or username */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The username is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many changes */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Storage is unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2156,6 +2274,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description A password was sent while passwords are off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description The username is taken, or the address already has an account */
             409: {
                 headers: {
@@ -2284,6 +2411,15 @@ export interface operations {
             };
             /** @description No account matches that username or address and password */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Passwords are off */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3379,6 +3515,56 @@ export interface operations {
                 };
             };
             /** @description No market data provider is available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_logo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The market, listed or delisted */
+                instrument: components["schemas"]["InstrumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The logo, rebuilt from an allowlist of SVG */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unknown market, or it has no logo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Market data or its logos are unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

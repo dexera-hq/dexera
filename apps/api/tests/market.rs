@@ -3,10 +3,14 @@ mod support;
 use axum::{body::Body, http::Request};
 use dexera_api::{
     AppState,
-    market::{MAX_CANDLES, MAX_STREAM_UPDATES},
+    market::{
+        MAX_CANDLES, MAX_STREAM_UPDATES,
+        logo::{LOGO_CACHE_CONTROL, LOGO_CONTENT_SECURITY_POLICY, LogoImage},
+    },
     mock::market::LISTED_AT_SECONDS,
     router,
 };
+use http_body_util::BodyExt;
 use serde_json::Value;
 use support::{START, TestApp, events};
 use tower::ServiceExt;
@@ -222,4 +226,47 @@ async fn market_routes_are_unavailable_without_a_provider() {
         .await
         .unwrap();
     assert_eq!(response.status(), 401);
+}
+
+#[tokio::test]
+async fn a_market_without_a_logo_says_so_and_the_answer_keeps() {
+    let app = TestApp::new();
+    for market in ["BTC-PERP", "NOPE-PERP", "..%2F..%2Fsecret", "btc-perp"] {
+        let path = format!("/v1/market/logos/{market}");
+        let response = app.send(authorized(&app, &path).await).await;
+        assert_eq!(response.status(), 404, "{market}");
+        assert_eq!(response.headers()["cache-control"], LOGO_CACHE_CONTROL);
+        let (_, body) = get(&app, &path).await;
+        assert_eq!(body["error"]["code"], "unknown_logo");
+    }
+}
+
+#[tokio::test]
+async fn logos_are_served_as_images_only_to_signed_in_people() {
+    let (app, market) = TestApp::scripted(100.0);
+    let path = "/v1/market/logos/BTC-PERP";
+    let anonymous = Request::get(path).body(Body::empty()).unwrap();
+    assert_eq!(app.send(anonymous).await.status(), 401);
+
+    let drawing = br#"<svg onload="alert(1)"><script>alert(1)</script><path d="M0 0"/></svg>"#;
+    market.set_logo(LogoImage::parse(drawing));
+    let response = app.send(authorized(&app, path).await).await;
+    assert_eq!(response.status(), 200);
+    let headers = response.headers();
+    assert_eq!(headers["content-type"], "image/svg+xml");
+    assert_eq!(headers["cache-control"], LOGO_CACHE_CONTROL);
+    assert_eq!(headers["x-content-type-options"], "nosniff");
+    assert_eq!(
+        headers["content-security-policy"],
+        LOGO_CONTENT_SECURITY_POLICY
+    );
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let body = std::str::from_utf8(&body).unwrap();
+    assert!(body.ends_with(r#"><path d="M0 0"/></svg>"#) && !body.contains("alert"));
+
+    // An outage is answered as one, and is not kept.
+    market.set_unavailable(true);
+    let response = app.send(authorized(&app, path).await).await;
+    assert_eq!(response.status(), 503);
+    assert!(!response.headers().contains_key("cache-control"));
 }

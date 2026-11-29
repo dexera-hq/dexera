@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type HTMLAttributes, useLayoutEffect, useRef, useState } from "react";
+import { LoadingShape } from "@/components/loading/loading";
 import { ArcImage } from "../lib/arc-provider";
 import { motionTokens } from "../lib/motion-tokens";
 import styles from "./avatar.module.css";
@@ -21,10 +22,14 @@ export function Avatar({ name, src, size = "md", status, className, ...props }: 
   const reduceMotion = !!useReducedMotion();
   const image = useRef<HTMLImageElement>(null);
   const [failedSrc, setFailedSrc] = useState<string>();
+  // Dexera: the photo still downloading, shown as a skeleton.
+  const [pendingSrc, setPendingSrc] = useState<string>();
   // A photo that is already decoded shows at once. One that is still loading waits, then fades in from a soft blur.
   useLayoutEffect(() => {
     const node = image.current;
-    if (node && !node.complete) node.dataset.loading = "";
+    if (!node || node.complete) return;
+    node.dataset.loading = "";
+    setPendingSrc(src);
   }, [src]);
   const showImage = src && failedSrc !== src;
   return (
@@ -44,6 +49,7 @@ export function Avatar({ name, src, size = "md", status, className, ...props }: 
           sizes={size === "xl" ? "88px" : size === "lg" ? "48px" : size === "md" ? "36px" : "28px"}
           onLoad={(event) => {
             delete event.currentTarget.dataset.loading;
+            setPendingSrc(undefined);
           }}
           onError={() => setFailedSrc(src)}
         />
@@ -52,6 +58,7 @@ export function Avatar({ name, src, size = "md", status, className, ...props }: 
           {initials}
         </span>
       )}
+      {showImage && pendingSrc === src && <LoadingShape />}
       <AnimatePresence initial={false}>
         {status && (
           <motion.i

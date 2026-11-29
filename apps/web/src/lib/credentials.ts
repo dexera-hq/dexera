@@ -1,21 +1,19 @@
-import { API_LIMITS } from "@dexera/api-client";
+import { API_ERRORS, API_LIMITS, isUsername } from "@dexera/api-client";
 
 /**
  * Browser-side checks for a new username and password, so mistakes show before a code is sent.
  * The API applies the same rules authoritatively (`Username`, `AccountPassword`).
  */
-const USERNAME = /^[A-Za-z0-9_]+$/;
 const CONTROL = /\p{Cc}/u;
+
+/** What a username may be, in the API's words. */
+export const USERNAME_RULE = API_ERRORS.invalid_username.error.message;
 
 /** A message for a username that cannot be accepted, or undefined when it may be. */
 export function usernameProblem(value: string): string | undefined {
   const name = value.trim();
   if (!name) return "Choose a username.";
-  const { username_min_chars: min, username_max_chars: max } = API_LIMITS;
-  if (name.length < min || name.length > max || !USERNAME.test(name)) {
-    return `Use ${min} to ${max} letters, numbers or underscores.`;
-  }
-  return undefined;
+  return isUsername(name) ? undefined : USERNAME_RULE;
 }
 
 /** A message for a new password that cannot be accepted, or undefined when it can. */

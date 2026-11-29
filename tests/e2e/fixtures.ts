@@ -92,12 +92,14 @@ export async function hydrated(page: Page) {
   );
 }
 
+/** Waits until the page has finished loading, so leaving it aborts none of its files. */
+export async function settled(page: Page) {
+  await page.waitForLoadState("networkidle");
+}
+
 export async function fitsViewport(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 }
-
-/** The password every account made by `signUp` has. */
-export const PASSWORD = "correct horse battery";
 
 const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -107,7 +109,6 @@ export function newAccount(label: string) {
   return {
     email: `${label}-${id}@example.com`,
     username: `${label.slice(0, 6)}_${id}`,
-    password: PASSWORD,
   };
 }
 

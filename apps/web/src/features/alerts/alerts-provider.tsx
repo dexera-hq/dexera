@@ -27,14 +27,8 @@ import {
   useToastStack,
 } from "@/components/arc/toast-stack/toast-stack";
 import { MarketLogo } from "@/components/market-logo/market-logo";
-import { goToLogin } from "@/lib/login";
-import {
-  EMPTY_CATALOG,
-  findMarket,
-  isDelisted,
-  type MarketCatalog,
-  marketBase,
-} from "@/lib/market-format";
+import { leaveIfSignedOut } from "@/lib/login";
+import { EMPTY_CATALOG, findMarket, isDelisted, type MarketCatalog } from "@/lib/market-format";
 import { recordOf } from "@/lib/records";
 import { reconnectDelay, sleep } from "@/lib/sleep";
 import {
@@ -45,7 +39,7 @@ import {
   rememberControls,
 } from "@/lib/ui-preferences";
 import { WEB_API } from "@/lib/web-api";
-import { failureMessage, isRefused, isSignedOut, webJson } from "@/lib/web-client";
+import { failureMessage, isRefused, webJson } from "@/lib/web-client";
 import { alertSnapshot, newestAlert } from "./alert-state";
 import {
   alertEvents,
@@ -86,6 +80,8 @@ type AlertsContext = {
   connection: Connection;
   /** Newest first, of the kinds the person receives. */
   notifications: readonly Notification[];
+  /** Whether the notifications have loaded; until then an empty list says nothing. */
+  notificationsLoaded: boolean;
   /** Unread notifications of the kinds the person receives. */
   unread: number;
   /** What the badges show: the unread count, or 0 while a Focus session hides them. */
@@ -146,7 +142,7 @@ export function AlertsProvider({
   return (
     <ToastStackProvider duration={6000}>
       <AlertsRuntime initialControls={initialControls}>{children}</AlertsRuntime>
-      <ToastStack label="Alerts" />
+      <ToastStack label="Notifications" />
     </ToastStackProvider>
   );
 }
@@ -163,6 +159,7 @@ function AlertsRuntime({
   const [problem, setProblem] = useState<string | null>(null);
   const [connection, setConnection] = useState<Connection>("connecting");
   const [notifications, setNotifications] = useState<readonly Notification[]>([]);
+  const [notificationsLoaded, setNotificationsLoaded] = useState(false);
   /** Unread notifications of each kind older than the loaded page. */
   const [unreadBeyond, setUnreadBeyond] = useState(NO_UNREAD);
   const [catalog, setCatalog] = useState<MarketCatalog>(EMPTY_CATALOG);
@@ -196,13 +193,13 @@ function AlertsRuntime({
       let icon: ReactNode;
       if (notification.kind === "alert") {
         const market = findMarket(catalog, notification.instrument);
-        icon = <MarketLogo base={marketBase(notification.instrument, market)} />;
+        icon = <MarketLogo market={notification.instrument} />;
         title = notificationTitle(notification, market);
         // The person's own message, if any; while streaming, nothing under the title.
         description = controls.streaming ? undefined : (notification.message ?? undefined);
       } else if (notification.kind === "delisting") {
         const market = findMarket(catalog, notification.instrument);
-        icon = <MarketLogo base={marketBase(notification.instrument, market)} />;
+        icon = <MarketLogo market={notification.instrument} />;
         title = delistingTitle(notification);
         // Which alert it holds back: the alert's definition, which streaming keeps private.
         description = controls.streaming ? undefined : delistingDetail(notification, market);
@@ -247,6 +244,7 @@ function AlertsRuntime({
             ]);
             setAlerts(list.alerts);
             setNotifications(page.notifications);
+            setNotificationsLoaded(true);
             setUnreadBeyond(
               recordOf(NOTIFICATION_KINDS, (kind) =>
                 Math.max(
@@ -286,7 +284,7 @@ function AlertsRuntime({
           if (!received) failures += 1;
         } catch (error) {
           if (signal.aborted) return;
-          if (isSignedOut(error)) return goToLogin();
+          if (leaveIfSignedOut(error)) return;
           // Without market data the stream is refused but the list may still load; say why.
           setProblem(failureMessage(error, "Alerts are unavailable right now. Try again later."));
           if (isRefused(error) && !loaded) return;
@@ -422,6 +420,8 @@ function AlertsRuntime({
       problem,
       connection,
       notifications: received,
+      // Alerts and notifications load together.
+      notificationsLoaded,
       unread,
       badge,
       instruments,

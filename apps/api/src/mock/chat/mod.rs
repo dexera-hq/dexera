@@ -6,10 +6,10 @@
 //! rooms. Each room's time is cut into two-minute scenes; whether a scene holds a conversation,
 //! which one, who of the room's regulars awake at that hour takes part, and when each line,
 //! reaction and typo fix happens are pure functions of the room, the scene and a seed, like the
-//! market mock. Lines quote the configured market's live prices (`mock::prices`): a line quotes
-//! the price of the minute it is said in, kept for that minute so a post, its typo fix and the
-//! typing before it agree. Without a quote under a minute old, people pick lines that quote no
-//! price, so the chat never shows a stale price as current. People also answer the real people
+//! market mock. Prices decide neither what is said nor when, only the text: a line that quotes
+//! one is said with the configured market's live price (`mock::prices`), read within the last
+//! minute, and is left out when there is none. Its quote is kept for its typo fix alone and
+//! never lent to another line. People also answer the real people
 //! who talk in their rooms: greetings, questions, mentions and assets get replies, and some
 //! messages get reactions.
 //!
@@ -73,10 +73,8 @@ const PICTURES_PER_TEND: usize = 40;
 const PICTURE_ATTEMPTS: u8 = 3;
 /// People shown typing at most.
 const MAX_TYPING: usize = 3;
-/// A minute's quote is kept this long, longer than anything played or typed around it.
+/// A line's quote is kept this many minutes, past its typo fix and the longest backfill.
 const QUOTE_MINUTES: i64 = 90;
-/// A minute without its own quote takes the latest one at most this many minutes before it.
-const QUOTE_REACH: i64 = 10;
 const MINUTE_MS: i64 = 60_000;
 /// Placeholders filled from a quote.
 const PRICED: [&str; 5] = ["{price}", "{change}", "{dir}", "{level}", "{floor}"];
@@ -86,30 +84,33 @@ fn priced(template: &str) -> bool {
     PRICED.iter().any(|key| template.contains(key))
 }
 
-/// The quotes one play uses: the live quotes under a minute old, and the quotes already given
-/// to recent minutes. A minute's quote, once given, does not change.
+/// Sizes a priced line while its timing is worked out, so timing never depends on prices.
+const SIZING: market::Quote = market::Quote {
+    price: 1_000.0,
+    change: 1.0,
+};
+
+/// The quotes one play uses: the live ones read within `FRESH` of `now`, and those that lines
+/// already said were given.
 struct Quotes {
+    now: i64,
     live: BTreeMap<&'static str, market::Quote>,
-    minutes: Mutex<BTreeMap<(&'static str, i64), market::Quote>>,
+    lines: Mutex<BTreeMap<(&'static str, i64), market::Quote>>,
 }
 
 impl Quotes {
-    /// The quote of `asset` for the minute of `at_ms`: the minute's own, the live one, or the
-    /// latest of the minutes just before.
+    /// The quote of `asset` for the line said at `at_ms`: the line's own once it has one,
+    /// otherwise the live one. A line still to come keeps none: it is quoted when it is said.
     fn at(&self, asset: &str, at_ms: i64) -> Option<market::Quote> {
         let asset = ASSETS.iter().copied().find(|known| *known == asset)?;
-        let minute = at_ms.div_euclid(MINUTE_MS);
-        let mut minutes = self.minutes.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(quote) = minutes.get(&(asset, minute)) {
+        let mut lines = self.lines.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(quote) = lines.get(&(asset, at_ms)) {
             return Some(*quote);
         }
-        let quote = self.live.get(asset).copied().or_else(|| {
-            minutes
-                .range((asset, minute - QUOTE_REACH)..(asset, minute))
-                .next_back()
-                .map(|(_, quote)| *quote)
-        })?;
-        minutes.insert((asset, minute), quote);
+        let quote = *self.live.get(asset)?;
+        if at_ms <= self.now {
+            lines.insert((asset, at_ms), quote);
+        }
         Some(quote)
     }
 }
@@ -264,7 +265,7 @@ pub struct MockChat {
     prices: Arc<DemoPrices>,
     /// Seeded once per isolate.
     world: Mutex<Option<World>>,
-    /// The quotes given to recent minutes, by asset and minute.
+    /// The quotes given to lines said recently, by asset and time.
     quotes: Mutex<BTreeMap<(&'static str, i64), market::Quote>>,
 }
 
@@ -308,29 +309,34 @@ impl MockChat {
                 )
             })
             .collect();
-        let minutes = self
+        let lines = self
             .quotes
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone();
         Quotes {
+            now: now.unix_ms(),
             live,
-            minutes: Mutex::new(minutes),
+            lines: Mutex::new(lines),
         }
     }
 
-    /// Keeps the minutes' quotes a play gave, dropping old ones.
+    /// Keeps the quotes a play gave to lines, dropping old ones.
     fn keep_quotes(&self, quotes: Quotes, now: Timestamp) {
-        let oldest = now.unix_ms().div_euclid(MINUTE_MS) - QUOTE_MINUTES;
-        let mut minutes = quotes
-            .minutes
+        let oldest = now.unix_ms() - QUOTE_MINUTES * MINUTE_MS;
+        let said = quotes
+            .lines
             .into_inner()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        minutes.retain(|(_, minute), _| *minute >= oldest);
-        *self
+        let mut lines = self
             .quotes
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = minutes;
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        // Merged, since another room may have been played meanwhile; a line's first quote stays.
+        for (line, quote) in said {
+            lines.entry(line).or_insert(quote);
+        }
+        lines.retain(|(_, at), _| *at >= oldest);
     }
 
     fn world(&self) -> Option<World> {
@@ -634,18 +640,20 @@ impl Play<'_> {
             let asset = room
                 .asset
                 .unwrap_or(ASSETS[index_of(ASSETS.len(), draw(7))]);
-            let quoted = self.quotes.at(asset, at).is_some();
             let singles: Vec<&str> = SINGLES
                 .iter()
-                .filter(|single| single.topic == topic && (quoted || !priced(single.text)))
+                .filter(|single| single.topic == topic)
                 .map(|single| single.text)
                 .collect();
             if let (Some(text), Some(person)) = (
                 pick(&singles, draw(4)),
                 weighted_person(&online, room.hangout, draw(5)),
             ) {
-                let body = render(text, PEOPLE[person].voice, asset, at, &[], self.quotes);
-                let typing = typing_ms(&PEOPLE[person], &body);
+                let voice = PEOPLE[person].voice;
+                let typing = typing_ms(&PEOPLE[person], &sized(text, voice, asset, &[]));
+                let Some(body) = render(text, voice, asset, at, &[], self.quotes) else {
+                    return;
+                };
                 let mut said = self.post(person, at, body, None);
                 said.typing_from = Some(at - typing);
                 out.push(said);
@@ -660,12 +668,8 @@ impl Play<'_> {
         let asset = room
             .asset
             .unwrap_or(ASSETS[index_of(ASSETS.len(), draw(12))]);
-        let quoted = self.quotes.at(asset, start).is_some();
         let scripts: Vec<usize> = (0..SCRIPTS.len())
-            .filter(|index| {
-                SCRIPTS[*index].topic == topic
-                    && (quoted || !SCRIPTS[*index].lines.iter().any(|line| priced(line.text)))
-            })
+            .filter(|index| SCRIPTS[*index].topic == topic)
             .collect();
         if scripts.is_empty() {
             return;
@@ -694,8 +698,7 @@ impl Play<'_> {
             let key = 100 + index as i64 * 16;
             let person = cast[usize::from(line.role)];
             let voice = PEOPLE[person].voice;
-            let body = render(line.text, voice, asset, time, &names, self.quotes);
-            let typing = typing_ms(&PEOPLE[person], &body);
+            let typing = typing_ms(&PEOPLE[person], &sized(line.text, voice, asset, &names));
             if index > 0 {
                 let think = if line.reply_to.is_some() {
                     800.0 + draw(key) * 4_000.0
@@ -707,6 +710,11 @@ impl Play<'_> {
             if time > start + SPAN_MS - 60_000 {
                 break;
             }
+            times.push(time);
+            // No fresh price to quote: the line is left out and the rest keep their times.
+            let Some(body) = render(line.text, voice, asset, time, &names, self.quotes) else {
+                continue;
+            };
             let reply_to = line
                 .reply_to
                 .and_then(|to| times.get(usize::from(to)).map(|at| (to, *at)))
@@ -770,7 +778,6 @@ impl Play<'_> {
                 }
                 None => {}
             }
-            times.push(time);
         }
     }
 
@@ -851,57 +858,37 @@ impl Play<'_> {
             let question = text.contains('?');
             let reply = Target::Message(message.id);
             let replied_asset = asset.or(room.asset).unwrap_or("BTC");
-            let quoted = self.quotes.at(replied_asset, posted).is_some();
-            let unpriced = |replies: &[&'static str]| -> Vec<&'static str> {
-                replies
-                    .iter()
-                    .copied()
-                    .filter(|reply| quoted || !priced(reply))
-                    .collect()
-            };
-            let (mention_replies, greeting_replies, asset_replies, question_replies, acks) = (
-                unpriced(MENTION_REPLIES),
-                unpriced(GREETING_REPLIES),
-                unpriced(ASSET_REPLIES),
-                unpriced(QUESTION_REPLIES),
-                unpriced(ACKS),
-            );
             let answer: Option<(usize, &str, Option<Target>)> = if let Some(person) = mentioned {
-                pick(&mention_replies, draw(1)).map(|text| (person, text, Some(reply)))
+                pick(MENTION_REPLIES, draw(1)).map(|text| (person, text, Some(reply)))
             } else if greeting && draw(2) < 0.85 {
                 weighted_person(&around, room.hangout, draw(3))
-                    .zip(pick(&greeting_replies, draw(4)))
+                    .zip(pick(GREETING_REPLIES, draw(4)))
                     .map(|(person, text)| (person, text, None))
             } else if asset.is_some() && draw(2) < 0.6 {
                 weighted_person(&around, room.hangout, draw(3))
-                    .zip(pick(&asset_replies, draw(4)))
+                    .zip(pick(ASSET_REPLIES, draw(4)))
                     .map(|(person, text)| (person, text, Some(reply)))
             } else if question && draw(2) < 0.7 {
                 weighted_person(&around, room.hangout, draw(3))
-                    .zip(pick(&question_replies, draw(4)))
+                    .zip(pick(QUESTION_REPLIES, draw(4)))
                     .map(|(person, text)| (person, text, Some(reply)))
             } else if draw(2) < 0.25 {
                 weighted_person(&around, room.hangout, draw(3))
-                    .zip(pick(&acks, draw(4)))
+                    .zip(pick(ACKS, draw(4)))
                     .map(|(person, text)| (person, text, None))
             } else {
                 None
             };
             if let Some((person, template, reply_to)) = answer {
                 let filled = template.replace("{name}", name.as_str());
-                let body = render(
-                    &filled,
-                    PEOPLE[person].voice,
-                    replied_asset,
-                    posted,
-                    &[],
-                    self.quotes,
-                );
-                let typing = typing_ms(&PEOPLE[person], &body);
+                let voice = PEOPLE[person].voice;
+                let typing = typing_ms(&PEOPLE[person], &sized(&filled, voice, replied_asset, &[]));
                 let at = posted + 2_500 + (draw(5) * 6_000.0) as i64 + typing;
-                let mut said = self.post(person, at, body, reply_to);
-                said.typing_from = Some(at - typing);
-                out.push(said);
+                if let Some(body) = render(&filled, voice, replied_asset, at, &[], self.quotes) {
+                    let mut said = self.post(person, at, body, reply_to);
+                    said.typing_from = Some(at - typing);
+                    out.push(said);
+                }
             }
             if draw(6) < 0.35 {
                 let reaction = [
@@ -1018,7 +1005,8 @@ fn weighted_person(people: &[usize], hangout: Hangout, draw: f64) -> Option<usiz
     people.last().copied()
 }
 
-/// A line as the person writes it, its placeholders filled. `names` are the cast's usernames.
+/// A line as the person writes it at `at_ms`, or None when it quotes a price and there is no
+/// fresh one.
 fn render(
     template: &str,
     voice: Voice,
@@ -1026,13 +1014,32 @@ fn render(
     at_ms: i64,
     names: &[&str],
     quotes: &Quotes,
+) -> Option<String> {
+    let quote = match priced(template) {
+        true => Some(quotes.at(asset, at_ms)?),
+        false => None,
+    };
+    Some(write(template, voice, asset, names, quote))
+}
+
+/// A line of about the length it will have, whatever the price.
+fn sized(template: &str, voice: Voice, asset: &str, names: &[&str]) -> String {
+    write(template, voice, asset, names, Some(SIZING))
+}
+
+/// A line in the person's voice, its placeholders filled. `names` are the cast's usernames.
+fn write(
+    template: &str,
+    voice: Voice,
+    asset: &str,
+    names: &[&str],
+    quote: Option<market::Quote>,
 ) -> String {
     let template = match voice {
         Voice::Plain | Voice::Proper => template.to_owned(),
         Voice::Lowercase => template.to_lowercase(),
         Voice::Casual => template.to_lowercase().replace('\'', ""),
     };
-    let quote = priced(&template).then(|| quotes.at(asset, at_ms)).flatten();
     let mut text = String::with_capacity(template.len() + 16);
     let mut rest = template.as_str();
     while let Some(open) = rest.find('{') {

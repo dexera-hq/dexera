@@ -61,11 +61,10 @@ Rust and browser tests.
 
 The chat simulation and the portfolio demo keep simulated people and positions but quote the
 configured `MarketData` through `mock::prices::DemoPrices` ([ADR 0011](0011-hyperliquid-market-data.md)).
-They are no longer pure functions of a seed and a time: a chat line's price is the live price of
-its minute, and the portfolio is replayed from an account opened at 00:00 UTC 62 days back,
+They are no longer pure functions of a seed and a time: a chat line's price is the live price when it is said, and the portfolio is replayed from an account opened at 00:00 UTC 62 days back,
 priced at hourly candle opens. With `MARKET_DATA=mock` (Rust and browser tests) they remain
-deterministic. Without real prices the portfolio uses `mock::market` and says so; the chat
-quotes no price.
+deterministic. Without real prices the portfolio uses `mock::market` and says so. The chat
+leaves out lines that quote a price when none was read within the last minute.
 
 ## Amendment (2026-10-10): the chat simulation
 

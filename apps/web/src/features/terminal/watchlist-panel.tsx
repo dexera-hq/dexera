@@ -23,7 +23,6 @@ import {
   formatPrice,
   isDelisted,
   type MarketCatalog,
-  marketBase,
   marketTitle,
   priceDecimals,
 } from "@/lib/market-format";
@@ -318,7 +317,7 @@ export function WatchlistPanel({ state, catalog, instrument, onSelect }: Props) 
                           disabled={!row.market}
                           onClick={() => onSelect(row.id)}
                         >
-                          <MarketLogo base={marketBase(row.id, row.market)} size={20} />
+                          <MarketLogo market={row.id} size={20} />
                           <span>
                             <span>{row.market?.base ?? row.id}</span>
                             <small>

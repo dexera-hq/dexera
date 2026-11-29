@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::{
     auth::{
-        credentials::{ClientDigest, CodeDigest, EmailAddress, LoginDigest, TokenDigest, Username},
+        credentials::{AttemptKey, ClientDigest, CodeDigest, EmailAddress, TokenDigest, Username},
         password::PasswordHash,
     },
     clock::Timestamp,
@@ -326,7 +326,8 @@ pub struct NewAccount {
     pub id: AccountId,
     pub email: EmailAddress,
     pub username: Username,
-    pub password: PasswordHash,
+    /// Absent while passwords are off.
+    pub password: Option<PasswordHash>,
     pub created_at: Timestamp,
 }
 
@@ -334,7 +335,8 @@ pub struct NewAccount {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Registered {
     Created(AccountRecord),
-    /// An account made before usernames existed now has the username and password.
+    /// An account made before usernames existed now has the username, and the password if one
+    /// was given.
     Completed(AccountRecord),
     /// The address already belongs to an account with a username.
     EmailTaken,
@@ -343,14 +345,23 @@ pub enum Registered {
     CodeUsed,
 }
 
-/// Password sign-in attempts checked atomically with their insert: per what was typed, and per
-/// client when the request carried one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AttemptLimits {
-    /// Attempts at or after this count toward the caps.
-    pub window_start: Timestamp,
-    pub max_per_login: u32,
-    pub max_per_client: u32,
+/// One attempt at something limited, such as a password sign in or a username change, checked
+/// atomically with its insert: per key, and per client when the request carried one.
+#[derive(Debug, Clone, Copy)]
+pub struct Attempt<'a> {
+    pub key: &'a AttemptKey,
+    pub max_per_key: u32,
+    /// Counted across keys, up to its own limit.
+    pub client: Option<(&'a ClientDigest, u32)>,
+    /// Earlier attempts this recent count toward the limits.
+    pub window: std::time::Duration,
+    pub now: Timestamp,
+}
+
+impl Attempt<'_> {
+    pub fn window_start(&self) -> Timestamp {
+        self.now - self.window
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -429,14 +440,8 @@ pub trait AuthStore: Send + Sync {
         &self,
         login: &Login,
     ) -> StoreResult<Option<(AccountRecord, Option<PasswordHash>)>>;
-    /// Atomically counts one password sign-in attempt. False once `limits` are reached.
-    async fn reserve_password_attempt(
-        &self,
-        login: &LoginDigest,
-        client: Option<&ClientDigest>,
-        now: Timestamp,
-        limits: &AttemptLimits,
-    ) -> StoreResult<bool>;
+    /// Atomically counts the attempt. False once a limit is reached.
+    async fn admit_attempt(&self, attempt: &Attempt<'_>) -> StoreResult<bool>;
     /// Points the account at a new picture, or none, and returns the one it replaced.
     async fn set_avatar(
         &self,
@@ -446,6 +451,15 @@ pub trait AuthStore: Send + Sync {
     /// Whether an account currently shows this picture.
     async fn avatar_in_use(&self, avatar: AvatarId) -> StoreResult<bool>;
     async fn insert_session(&self, session: &NewSession) -> StoreResult<()>;
+    /// Renames the account in one step, while `session` is its live session and no other
+    /// account has the name. False otherwise.
+    async fn change_username(
+        &self,
+        account: AccountId,
+        session: &TokenDigest,
+        username: &Username,
+        now: Timestamp,
+    ) -> StoreResult<bool>;
     async fn session(
         &self,
         token: &TokenDigest,
@@ -472,7 +486,7 @@ struct MemoryAccount {
 
 #[derive(Debug, Clone)]
 struct MemoryAttempt {
-    login: LoginDigest,
+    key: AttemptKey,
     client: Option<ClientDigest>,
     created_at: Timestamp,
 }
@@ -491,6 +505,12 @@ impl MemoryState {
         self.accounts
             .iter()
             .find(|account| matches(&account.record))
+    }
+
+    fn is_live(&self, account: AccountId, token: &TokenDigest, now: Timestamp) -> bool {
+        self.sessions.iter().any(|session| {
+            session.account == account && &session.token == token && session.expires_at > now
+        })
     }
 
     fn username_taken(&self, key: &str) -> bool {
@@ -764,7 +784,9 @@ impl AuthStore for MemoryStore {
         if let Some(index) = existing {
             let stored = &mut state.accounts[index];
             stored.record.username = Some(account.username.clone());
-            stored.password = Some(account.password.clone());
+            if account.password.is_some() {
+                stored.password = account.password.clone();
+            }
             return Ok(Registered::Completed(stored.record.clone()));
         }
         let record = AccountRecord {
@@ -775,7 +797,7 @@ impl AuthStore for MemoryStore {
         };
         state.accounts.push(MemoryAccount {
             record: record.clone(),
-            password: Some(account.password.clone()),
+            password: account.password.clone(),
         });
         Ok(Registered::Created(record))
     }
@@ -797,33 +819,27 @@ impl AuthStore for MemoryStore {
             .map(|account| (account.record.clone(), account.password.clone())))
     }
 
-    async fn reserve_password_attempt(
-        &self,
-        login: &LoginDigest,
-        client: Option<&ClientDigest>,
-        now: Timestamp,
-        limits: &AttemptLimits,
-    ) -> StoreResult<bool> {
+    async fn admit_attempt(&self, attempt: &Attempt<'_>) -> StoreResult<bool> {
         let mut state = self.available()?;
         let recent = |matches: &dyn Fn(&MemoryAttempt) -> bool| {
             let count = state
                 .attempts
                 .iter()
-                .filter(|attempt| attempt.created_at >= limits.window_start && matches(attempt))
+                .filter(|stored| stored.created_at >= attempt.window_start() && matches(stored))
                 .count();
             u32::try_from(count).unwrap_or(u32::MAX)
         };
-        let login_full = recent(&|attempt| &attempt.login == login) >= limits.max_per_login;
-        let client_full = client.is_some_and(|client| {
-            recent(&|attempt| attempt.client.as_ref() == Some(client)) >= limits.max_per_client
+        let key_full = recent(&|stored| &stored.key == attempt.key) >= attempt.max_per_key;
+        let client_full = attempt.client.is_some_and(|(client, max)| {
+            recent(&|stored| stored.client.as_ref() == Some(client)) >= max
         });
-        if login_full || client_full {
+        if key_full || client_full {
             return Ok(false);
         }
         state.attempts.push(MemoryAttempt {
-            login: login.clone(),
-            client: client.cloned(),
-            created_at: now,
+            key: attempt.key.clone(),
+            client: attempt.client.map(|(client, _)| client.clone()),
+            created_at: attempt.now,
         });
         Ok(true)
     }
@@ -852,6 +868,35 @@ impl AuthStore for MemoryStore {
     async fn insert_session(&self, session: &NewSession) -> StoreResult<()> {
         self.available()?.sessions.push(session.clone());
         Ok(())
+    }
+
+    async fn change_username(
+        &self,
+        account: AccountId,
+        session: &TokenDigest,
+        username: &Username,
+        now: Timestamp,
+    ) -> StoreResult<bool> {
+        let mut state = self.available()?;
+        let taken = state
+            .account_where(|stored| {
+                stored.id != account
+                    && stored
+                        .username
+                        .as_ref()
+                        .is_some_and(|name| name.key() == username.key())
+            })
+            .is_some();
+        if taken || !state.is_live(account, session, now) {
+            return Ok(false);
+        }
+        let stored = state
+            .accounts
+            .iter_mut()
+            .find(|stored| stored.record.id == account)
+            .ok_or(StoreError)?;
+        stored.record.username = Some(username.clone());
+        Ok(true)
     }
 
     async fn session(

@@ -18,19 +18,21 @@ fn world() -> World {
 /// Live quotes of every asset at `price`, up 2.5% on the day.
 fn quotes(price: f64) -> Quotes {
     Quotes {
+        now: i64::MAX,
         live: ASSETS
             .iter()
             .map(|asset| (*asset, market::Quote { price, change: 2.5 }))
             .collect(),
-        minutes: Mutex::new(BTreeMap::new()),
+        lines: Mutex::new(BTreeMap::new()),
     }
 }
 
 /// No quote at all, as when the market cannot be read.
 fn unquoted() -> Quotes {
     Quotes {
+        now: i64::MAX,
         live: BTreeMap::new(),
-        minutes: Mutex::new(BTreeMap::new()),
+        lines: Mutex::new(BTreeMap::new()),
     }
 }
 
@@ -188,7 +190,8 @@ fn lines_are_written_in_each_voice_with_live_prices() {
         at,
         &names,
         &quotes,
-    );
+    )
+    .unwrap();
     assert!(
         text.contains("at 91,235, +2.5% up. 92,000 next, 91,000 under."),
         "{text}"
@@ -206,18 +209,22 @@ fn lines_are_written_in_each_voice_with_live_prices() {
             at,
             &[],
             &quotes
-        ),
+        )
+        .unwrap(),
         "i'm bullish on SOL"
     );
     assert_eq!(
-        render("I'm Bullish.", Voice::Casual, "SOL", at, &[], &quotes),
+        render("I'm Bullish.", Voice::Casual, "SOL", at, &[], &quotes).unwrap(),
         "im bullish"
     );
     assert_eq!(
-        render("looks fine", Voice::Proper, "SOL", at, &[], &quotes),
+        render("looks fine", Voice::Proper, "SOL", at, &[], &quotes).unwrap(),
         "Looks fine."
     );
-    assert_eq!(render("gm?", Voice::Proper, "SOL", at, &[], &quotes), "Gm?");
+    assert_eq!(
+        render("gm?", Voice::Proper, "SOL", at, &[], &quotes).unwrap(),
+        "Gm?"
+    );
 
     assert_eq!(price(64_210.4), "64,210");
     assert_eq!(price(1_234_567.0), "1,234,567");
@@ -346,25 +353,130 @@ fn missing_people_and_rooms_are_left_out() {
 }
 
 #[test]
-fn a_minute_keeps_its_quote_and_nearby_minutes_borrow_it() {
+fn a_line_keeps_its_quote_and_lends_it_to_no_other() {
     let at = DAY_START + 9 * HOUR;
-    let first = quotes(100.0);
+    let first = Quotes {
+        now: at,
+        ..quotes(100.0)
+    };
     assert_eq!(first.at("ETH", at).unwrap().price, 100.0);
-    // A later play with a new live price keeps the minute already quoted.
-    let second = Quotes {
-        live: quotes(101.0).live,
-        minutes: Mutex::new(first.minutes.into_inner().unwrap()),
-    };
-    assert_eq!(second.at("ETH", at + 30_000).unwrap().price, 100.0);
-    assert_eq!(second.at("ETH", at + 2 * MINUTE_MS).unwrap().price, 101.0);
-    // Without a live price, a minute takes the latest quote shortly before it, then nothing.
+    // A line still to come shows its author typing, but keeps no quote.
+    assert_eq!(first.at("ETH", at + 1).unwrap().price, 100.0);
     let offline = Quotes {
-        live: BTreeMap::new(),
-        minutes: Mutex::new(second.minutes.into_inner().unwrap()),
+        lines: first.lines,
+        ..unquoted()
     };
-    assert_eq!(offline.at("ETH", at + 8 * MINUTE_MS).unwrap().price, 101.0);
-    assert_eq!(offline.at("ETH", at + 30 * MINUTE_MS), None);
-    assert_eq!(offline.at("NOPE", at), None);
+    assert_eq!(offline.at("ETH", at).unwrap().price, 100.0);
+    for later in [1, 1_000, MINUTE_MS, 8 * MINUTE_MS, 2 * HOUR] {
+        assert_eq!(offline.at("ETH", at + later), None, "{later}");
+    }
+    assert_eq!(quotes(1.0).at("NOPE", at), None);
+}
+
+#[test]
+fn losing_prices_only_leaves_priced_lines_out() {
+    let world = world();
+    let start = DAY_START + 13 * HOUR;
+    let key = |said: &Said| (said.at, said.person, format!("{:?}", said.event));
+    let mut left_out = 0;
+    for room in 0..ROOMS.len() {
+        let all = |quotes: &Quotes| -> Vec<_> {
+            let play = play(&world, room, quotes);
+            play.between(start, start + 2 * HOUR)
+                .iter()
+                .map(key)
+                .collect()
+        };
+        let online = all(&quotes(123_456.0));
+        let offline = all(&unquoted());
+        left_out += online.len() - offline.len();
+        assert!(offline.iter().all(|said| online.contains(said)));
+        // Longer or shorter prices move nothing.
+        let times = |said: Vec<(i64, usize, String)>| -> Vec<_> {
+            said.into_iter()
+                .filter(|(.., event)| event.starts_with("Post"))
+                .map(|(at, person, _)| (at, person))
+                .collect()
+        };
+        assert_eq!(times(online), times(all(&quotes(0.5))));
+    }
+    assert!(left_out > 0);
+}
+
+struct NoPictures;
+
+#[async_trait]
+impl PictureSource for NoPictures {
+    async fn fetch(&self, _: &str) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+/// The whole path over a long outage: chat store, simulation, price reader and market.
+#[tokio::test]
+async fn a_long_outage_stops_quotes_within_a_minute_and_recovery_resumes_them() {
+    use crate::{
+        chat::store::MemoryChatStore, mock::prices::fixture::FixtureMarket,
+        notifications::store::MemoryNotificationStore, store::MemoryStore,
+    };
+    let mut now = DAY_START + 13 * HOUR;
+    let market = Arc::new(FixtureMarket::at(now));
+    let accounts = Arc::new(MemoryStore::default());
+    let store = Arc::new(MemoryChatStore::new(
+        accounts.clone(),
+        Arc::new(MemoryNotificationStore::default()),
+    ));
+    let prices = Arc::new(DemoPrices::new(Some(market.clone())));
+    let chat = MockChat::new(
+        store.clone(),
+        store.clone(),
+        accounts,
+        None,
+        Arc::new(NoPictures),
+        prices,
+    );
+    let room = room_id(ROOMS.iter().find(|room| room.asset == Some("BTC")).unwrap());
+    // Plays every five seconds, as a room stream does, before, during and after an outage.
+    let mut said = Vec::new();
+    for (failing, minutes) in [(false, 30), (true, 120), (false, 30)] {
+        market.fail(failing);
+        let mut bodies = Vec::new();
+        let began = now;
+        for _ in 0..minutes * 12 {
+            now += 5_000;
+            market.set_now(now);
+            chat.advance(room, Timestamp::from_unix_ms(now)).await;
+            // The last quote before an outage may be said for a minute, and no longer.
+            let since = now - 5_000;
+            if !failing || since >= began + 65_000 {
+                let new = store
+                    .messages(
+                        room,
+                        person_id(&PEOPLE[0]),
+                        MessageRange::Since(Timestamp::from_unix_ms(since)),
+                        100,
+                    )
+                    .await
+                    .unwrap();
+                bodies.extend(
+                    new.into_iter()
+                        .filter(|message| message.created_at.unix_ms() > since)
+                        .map(|message| message.body),
+                );
+            }
+        }
+        said.push(bodies);
+    }
+    // The fixture's BTC trades from 90,000 to 93,000, a number no other line contains.
+    let quoted = |body: &String| {
+        ["89,", "90,", "91,", "92,", "93,", "94,"]
+            .iter()
+            .any(|n| body.contains(n))
+    };
+    assert!(said[0].iter().any(quoted), "{:?}", said[0]);
+    assert!(said[1].len() >= 20, "{} lines", said[1].len());
+    assert!(!said[1].iter().any(quoted), "{:?}", said[1]);
+    assert!(said[2].iter().any(quoted), "{:?}", said[2]);
 }
 
 #[test]

@@ -5,6 +5,7 @@ import {
   ApiUnavailableError,
   getCandles,
   getInstruments,
+  getMarketLogo,
   isAssistantEvent,
   isAssistantRequest,
   isInterval,
@@ -184,4 +185,38 @@ test("a caller's signal does not lift the request timeout", async () => {
 test("queries leave out parameters that are undefined", () => {
   const params = queryParams({ instrument: "BTC-PERP", limit: 5, before_ms: undefined });
   assert.equal(params.toString(), "instrument=BTC-PERP&limit=5");
+});
+
+test("a logo arrives as SVG with its guards, or not at all", async () => {
+  const seen: Request[] = [];
+  const logo = (type: string) =>
+    respond(
+      () =>
+        new Response("<svg/>", {
+          status: 200,
+          headers: {
+            "content-type": type,
+            "content-security-policy": "default-src 'none'; sandbox",
+            "x-other": "1",
+          },
+        }),
+      seen,
+    );
+  const result = await getMarketLogo(logo("image/svg+xml"), TOKEN, "WIF-PERP");
+  assert.ok(result.ok);
+  assert.equal(seen[0]?.url, "https://api.internal/v1/market/logos/WIF-PERP");
+  assert.equal(seen[0]?.headers.get("authorization"), `Bearer ${TOKEN}`);
+  assert.equal(result.data.svg, "<svg/>");
+  assert.equal(result.data.headers.get("content-security-policy"), "default-src 'none'; sandbox");
+  assert.equal(result.data.headers.get("x-other"), null);
+  await assert.rejects(getMarketLogo(logo("text/html"), TOKEN, "WIF-PERP"), ApiUnavailableError);
+
+  const none = await getMarketLogo(
+    respond(
+      jsonResponse(404, { error: { code: "unknown_logo", message: "That market has no logo." } }),
+    ),
+    TOKEN,
+    "CIGAR-USDC",
+  );
+  assert.equal(!none.ok && none.error.code, "unknown_logo");
 });

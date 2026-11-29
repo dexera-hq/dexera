@@ -1,0 +1,597 @@
+{
+  "package": {
+    "name": "@web3icons/core",
+    "version": "4.0.58",
+    "license": "MIT",
+    "integrity": "sha512-22a+C1uHAhhEgSfumj0MisJhZty9ldJIemv1p0QeQaEfq8n/RrM3HptNf7MsAJbcq4jhqoDRGMRvYAgbUTytaA=="
+  },
+  "spotTokens": {
+    "UBTC-USDC": "0x8f254b963e8468305d409b33aa137c67",
+    "UETH-USDC": "0xe1edd30daaf5caac3fe63569e24748da",
+    "USOL-USDC": "0x49b67c39f5566535de22b29b0e51e685",
+    "UZEC-USDC": "0x1c994ad3381d31c86c8c2d74ed89a365",
+    "ONEAR-USDC": "0x20b8c9d2f022ffd2aea4f7962b7b1d8b",
+    "HYPE-USDC": "0x0d01dc56dcaaca66ad901c959b4011ec",
+    "UXPL-USDC": "0x2c54c60600e1d786b2dfc139a38a5a99"
+  },
+  "logos": {
+    "ada": {
+      "source": "tokens/background/ADA",
+      "project": "cardano",
+      "markets": ["ADA-PERP"]
+    },
+    "algo": {
+      "source": "tokens/background/ALGO",
+      "project": "algorand",
+      "markets": ["ALGO-PERP"]
+    },
+    "apex": {
+      "source": "tokens/background/APEX",
+      "project": "apex-token-2",
+      "markets": ["APEX-PERP"]
+    },
+    "apt": {
+      "source": "networks/background/aptos",
+      "project": "aptos",
+      "markets": ["APT-PERP"],
+      "note": "web3icons' tokens/APT draws another project."
+    },
+    "ar": {
+      "source": "tokens/background/AR",
+      "project": "arweave",
+      "markets": ["AR-PERP"]
+    },
+    "arb": {
+      "source": "networks/background/arbitrum-one",
+      "project": "arbitrum",
+      "markets": ["ARB-PERP"],
+      "note": "web3icons' tokens/ARB draws another project (AR+)."
+    },
+    "ark": {
+      "source": "tokens/background/ARK",
+      "project": "ark",
+      "markets": ["ARK-PERP"]
+    },
+    "atom": {
+      "source": "tokens/background/ATOM",
+      "project": "cosmos",
+      "markets": ["ATOM-PERP"]
+    },
+    "avax": {
+      "source": "tokens/background/AVAX",
+      "project": "avalanche-2",
+      "markets": ["AVAX-PERP"]
+    },
+    "axs": {
+      "source": "tokens/background/AXS",
+      "project": "axie-infinity",
+      "markets": ["AXS-PERP"]
+    },
+    "bch": {
+      "source": "tokens/background/BCH",
+      "project": "bitcoin-cash",
+      "markets": ["BCH-PERP"]
+    },
+    "bera": {
+      "source": "networks/background/berachain",
+      "project": "berachain-bera",
+      "markets": ["BERA-PERP"],
+      "note": "The spot token BERA is another asset."
+    },
+    "blast": {
+      "source": "networks/background/blast",
+      "project": "blast",
+      "markets": ["BLAST-PERP"],
+      "note": "web3icons' tokens/BLAST is Blastar."
+    },
+    "blur": {
+      "source": "tokens/background/BLUR",
+      "project": "blur",
+      "markets": ["BLUR-PERP"]
+    },
+    "bnb": {
+      "source": "tokens/background/BNB",
+      "project": "binancecoin",
+      "markets": ["BNB-PERP"]
+    },
+    "bnt": {
+      "source": "tokens/background/BNT",
+      "project": "bancor",
+      "markets": ["BNT-PERP"]
+    },
+    "bsv": {
+      "source": "tokens/background/BSV",
+      "project": "bitcoin-cash-sv",
+      "markets": ["BSV-PERP"]
+    },
+    "btc": {
+      "source": "tokens/background/BTC",
+      "project": "bitcoin",
+      "markets": ["BTC-PERP", "UBTC-USDC"]
+    },
+    "cake": {
+      "source": "tokens/background/CAKE",
+      "project": "pancakeswap-token",
+      "markets": ["CAKE-PERP"]
+    },
+    "cc": {
+      "source": "networks/background/canton",
+      "project": "canton-network",
+      "markets": ["CC-PERP"]
+    },
+    "celo": {
+      "source": "tokens/background/CELO",
+      "project": "celo",
+      "markets": ["CELO-PERP"]
+    },
+    "cfx": {
+      "source": "tokens/background/CFX",
+      "project": "conflux-token",
+      "markets": ["CFX-PERP"]
+    },
+    "comp": {
+      "source": "tokens/background/COMP",
+      "project": "compound-governance-token",
+      "markets": ["COMP-PERP"]
+    },
+    "crv": {
+      "source": "tokens/background/CRV",
+      "project": "curve-dao-token",
+      "markets": ["CRV-PERP"]
+    },
+    "dash": {
+      "source": "tokens/background/DASH",
+      "project": "dash",
+      "markets": ["DASH-PERP"]
+    },
+    "doge": {
+      "source": "tokens/background/DOGE",
+      "project": "dogecoin",
+      "markets": ["DOGE-PERP"]
+    },
+    "dot": {
+      "source": "tokens/background/DOT",
+      "project": "polkadot",
+      "markets": ["DOT-PERP"]
+    },
+    "dydx": {
+      "source": "tokens/background/DYDX",
+      "project": "dydx-chain",
+      "markets": ["DYDX-PERP"]
+    },
+    "ens": {
+      "source": "tokens/background/ENS",
+      "project": "ethereum-name-service",
+      "markets": ["ENS-PERP"]
+    },
+    "etc": {
+      "source": "tokens/background/ETC",
+      "project": "ethereum-classic",
+      "markets": ["ETC-PERP"]
+    },
+    "eth": {
+      "source": "tokens/background/ETH",
+      "project": "ethereum",
+      "markets": ["ETH-PERP", "UETH-USDC"]
+    },
+    "fet": {
+      "source": "tokens/background/FET",
+      "project": "fetch-ai",
+      "markets": ["FET-PERP"]
+    },
+    "fil": {
+      "source": "tokens/background/FIL",
+      "project": "filecoin",
+      "markets": ["FIL-PERP"]
+    },
+    "fogo": {
+      "source": "tokens/background/FOGO",
+      "project": "fogo",
+      "markets": ["FOGO-PERP"]
+    },
+    "ftm": {
+      "source": "tokens/background/FTM",
+      "project": "fantom",
+      "markets": ["FTM-PERP"]
+    },
+    "gala": {
+      "source": "tokens/background/GALA",
+      "project": "gala",
+      "markets": ["GALA-PERP"]
+    },
+    "gas": {
+      "source": "tokens/background/GAS",
+      "project": "gas",
+      "markets": ["GAS-PERP"]
+    },
+    "gmx": {
+      "source": "tokens/background/GMX",
+      "project": "gmx",
+      "markets": ["GMX-PERP"]
+    },
+    "gram": {
+      "source": "tokens/background/GRAM",
+      "project": "the-open-network",
+      "markets": ["GRAM-PERP"],
+      "note": "Toncoin was renamed Gram; web3icons' metadata names an older jetton, but the drawing is the new mark."
+    },
+    "hbar": {
+      "source": "tokens/background/HBAR",
+      "project": "hedera-hashgraph",
+      "markets": ["HBAR-PERP"]
+    },
+    "hemi": {
+      "source": "networks/background/hemi",
+      "project": "hemi",
+      "markets": ["HEMI-PERP"]
+    },
+    "hype": {
+      "source": "networks/background/hyper-evm",
+      "project": "hyperliquid",
+      "markets": ["HYPE-PERP", "HYPE-USDC"]
+    },
+    "icp": {
+      "source": "tokens/background/ICP",
+      "project": "internet-computer",
+      "markets": ["ICP-PERP"]
+    },
+    "ilv": {
+      "source": "tokens/background/ILV",
+      "project": "illuvium",
+      "markets": ["ILV-PERP"]
+    },
+    "inj": {
+      "source": "networks/background/injective",
+      "project": "injective-protocol",
+      "markets": ["INJ-PERP"]
+    },
+    "iota": {
+      "source": "tokens/background/IOTA",
+      "project": "iota",
+      "markets": ["IOTA-PERP"]
+    },
+    "jup": {
+      "source": "tokens/background/JUP",
+      "project": "jupiter-exchange-solana",
+      "markets": ["JUP-PERP"],
+      "note": "web3icons' metadata names Jupiter Project; the drawing is Jupiter's (Solana)."
+    },
+    "kas": {
+      "source": "tokens/background/KAS",
+      "project": "kaspa",
+      "markets": ["KAS-PERP"]
+    },
+    "ldo": {
+      "source": "tokens/background/LDO",
+      "project": "lido-dao",
+      "markets": ["LDO-PERP"]
+    },
+    "linea": {
+      "source": "networks/background/linea",
+      "project": "linea",
+      "markets": ["LINEA-PERP"]
+    },
+    "link": {
+      "source": "tokens/background/LINK",
+      "project": "chainlink",
+      "markets": ["LINK-PERP"]
+    },
+    "loom": {
+      "source": "tokens/background/LOOM",
+      "project": "loom-network-new",
+      "markets": ["LOOM-PERP"]
+    },
+    "ltc": {
+      "source": "tokens/background/LTC",
+      "project": "litecoin",
+      "markets": ["LTC-PERP"]
+    },
+    "lunc": {
+      "source": "tokens/background/LUNC",
+      "project": "terra-luna",
+      "markets": ["KLUNC-PERP"]
+    },
+    "manta": {
+      "source": "networks/background/manta-pacific",
+      "project": "manta-network",
+      "markets": ["MANTA-PERP"]
+    },
+    "matic": {
+      "source": "tokens/background/MATIC",
+      "project": "matic-network",
+      "markets": ["MATIC-PERP"]
+    },
+    "mega": {
+      "source": "networks/background/mega-eth",
+      "project": "megaeth",
+      "markets": ["MEGA-PERP"]
+    },
+    "meme": {
+      "source": "tokens/background/MEME",
+      "project": "memecoin-2",
+      "markets": ["MEME-PERP"],
+      "note": "web3icons' metadata names another Memecoin; the drawing is memecoin-2's."
+    },
+    "mina": {
+      "source": "tokens/background/MINA",
+      "project": "mina-protocol",
+      "markets": ["MINA-PERP"]
+    },
+    "mkr": {
+      "source": "tokens/background/MKR",
+      "project": "maker",
+      "markets": ["MKR-PERP"]
+    },
+    "mnt": {
+      "source": "tokens/background/MNT",
+      "project": "mantle",
+      "markets": ["MNT-PERP"]
+    },
+    "mon": {
+      "source": "networks/background/monad",
+      "project": "monad",
+      "markets": ["MON-PERP"],
+      "note": "The spot token MON is another asset."
+    },
+    "move": {
+      "source": "networks/background/movement",
+      "project": "movement",
+      "markets": ["MOVE-PERP"],
+      "note": "web3icons' tokens/MOVE is BlueMove."
+    },
+    "near": {
+      "source": "tokens/background/NEAR",
+      "project": "near",
+      "markets": ["NEAR-PERP", "ONEAR-USDC"]
+    },
+    "neo": {
+      "source": "tokens/background/NEO",
+      "project": "neo",
+      "markets": ["NEO-PERP"]
+    },
+    "ogn": {
+      "source": "tokens/background/OGN",
+      "project": "origin-protocol",
+      "markets": ["OGN-PERP"]
+    },
+    "op": {
+      "source": "tokens/background/OP",
+      "project": "optimism",
+      "markets": ["OP-PERP"]
+    },
+    "orbs": {
+      "source": "tokens/background/ORBS",
+      "project": "orbs",
+      "markets": ["ORBS-PERP"]
+    },
+    "ordi": {
+      "source": "tokens/background/ORDI",
+      "project": "ordinals",
+      "markets": ["ORDI-PERP"]
+    },
+    "paxg": {
+      "source": "tokens/background/PAXG",
+      "project": "pax-gold",
+      "markets": ["PAXG-PERP"]
+    },
+    "pendle": {
+      "source": "tokens/background/PENDLE",
+      "project": "pendle",
+      "markets": ["PENDLE-PERP"]
+    },
+    "people": {
+      "source": "tokens/background/PEOPLE",
+      "project": "constitutiondao",
+      "markets": ["PEOPLE-PERP"]
+    },
+    "pepe": {
+      "source": "tokens/background/PEPE",
+      "project": "pepe",
+      "markets": ["KPEPE-PERP"]
+    },
+    "pol": {
+      "source": "tokens/background/POL",
+      "project": "polygon-ecosystem-token",
+      "markets": ["POL-PERP"]
+    },
+    "polyx": {
+      "source": "tokens/background/POLYX",
+      "project": "polymesh",
+      "markets": ["POLYX-PERP"]
+    },
+    "popcat": {
+      "source": "tokens/background/POPCAT",
+      "project": "popcat",
+      "markets": ["POPCAT-PERP"]
+    },
+    "pyth": {
+      "source": "tokens/background/PYTH",
+      "project": "pyth-network",
+      "markets": ["PYTH-PERP"]
+    },
+    "rdnt": {
+      "source": "tokens/background/RDNT",
+      "project": "radiant-capital",
+      "markets": ["RDNT-PERP"]
+    },
+    "req": {
+      "source": "tokens/background/REQ",
+      "project": "request-network",
+      "markets": ["REQ-PERP"]
+    },
+    "rlb": {
+      "source": "tokens/background/RLB",
+      "project": "rollbit-coin",
+      "markets": ["RLB-PERP"]
+    },
+    "rndr": {
+      "source": "tokens/background/RNDR",
+      "project": "render-token",
+      "markets": ["RENDER-PERP", "RNDR-PERP"],
+      "note": "RNDR migrated to RENDER, under the same mark."
+    },
+    "rsr": {
+      "source": "tokens/background/RSR",
+      "project": "reserve-rights-token",
+      "markets": ["RSR-PERP"]
+    },
+    "rune": {
+      "source": "tokens/background/RUNE",
+      "project": "thorchain",
+      "markets": ["RUNE-PERP"]
+    },
+    "sand": {
+      "source": "tokens/background/SAND",
+      "project": "the-sandbox",
+      "markets": ["SAND-PERP"]
+    },
+    "scr": {
+      "source": "networks/background/scroll",
+      "project": "scroll",
+      "markets": ["SCR-PERP"]
+    },
+    "sei": {
+      "source": "tokens/background/SEI",
+      "project": "sei-network",
+      "markets": ["SEI-PERP"]
+    },
+    "shib": {
+      "source": "tokens/background/SHIB",
+      "project": "shiba-inu",
+      "markets": ["KSHIB-PERP"]
+    },
+    "sol": {
+      "source": "tokens/background/SOL",
+      "project": "solana",
+      "markets": ["SOL-PERP", "USOL-USDC"]
+    },
+    "stable": {
+      "source": "networks/background/stable",
+      "project": "stable-2",
+      "markets": ["STABLE-PERP"]
+    },
+    "stg": {
+      "source": "tokens/background/STG",
+      "project": "stargate-finance",
+      "markets": ["STG-PERP"]
+    },
+    "strax": {
+      "source": "tokens/background/STRAX",
+      "project": "stratis",
+      "markets": ["STRAX-PERP"]
+    },
+    "strk": {
+      "source": "networks/background/starknet",
+      "project": "starknet",
+      "markets": ["STRK-PERP"],
+      "note": "web3icons' tokens/STRK draws Strike."
+    },
+    "stx": {
+      "source": "networks/background/stacks",
+      "project": "blockstack",
+      "markets": ["STX-PERP"],
+      "note": "web3icons' tokens/STX draws another project."
+    },
+    "sui": {
+      "source": "tokens/background/SUI",
+      "project": "sui",
+      "markets": ["SUI-PERP"]
+    },
+    "sushi": {
+      "source": "tokens/background/SUSHI",
+      "project": "sushi",
+      "markets": ["SUSHI-PERP"]
+    },
+    "tia": {
+      "source": "tokens/background/TIA",
+      "project": "celestia",
+      "markets": ["TIA-PERP"]
+    },
+    "ton": {
+      "source": "networks/background/ton",
+      "project": "the-open-network",
+      "markets": ["TON-PERP"],
+      "note": "Delisted before the rename to Gram, so it keeps Toncoin's mark."
+    },
+    "trb": {
+      "source": "tokens/background/TRB",
+      "project": "tellor",
+      "markets": ["TRB-PERP"]
+    },
+    "trx": {
+      "source": "tokens/background/TRX",
+      "project": "tron",
+      "markets": ["TRX-PERP"]
+    },
+    "uma": {
+      "source": "tokens/background/UMA",
+      "project": "uma",
+      "markets": ["UMA-PERP"]
+    },
+    "uni": {
+      "source": "tokens/background/UNI",
+      "project": "uniswap",
+      "markets": ["UNI-PERP"]
+    },
+    "vine": {
+      "source": "tokens/background/VINE",
+      "project": "vine",
+      "markets": ["VINE-PERP"]
+    },
+    "wld": {
+      "source": "networks/background/world",
+      "project": "worldcoin-wld",
+      "markets": ["WLD-PERP"]
+    },
+    "xai": {
+      "source": "networks/background/xai",
+      "project": "xai-blockchain",
+      "markets": ["XAI-PERP"]
+    },
+    "xlm": {
+      "source": "tokens/background/XLM",
+      "project": "stellar",
+      "markets": ["XLM-PERP"]
+    },
+    "xmr": {
+      "source": "tokens/background/XMR",
+      "project": "monero",
+      "markets": ["XMR-PERP"]
+    },
+    "xpl": {
+      "source": "networks/background/plasma",
+      "project": "plasma",
+      "markets": ["XPL-PERP", "UXPL-USDC"]
+    },
+    "xrp": {
+      "source": "tokens/background/XRP",
+      "project": "ripple",
+      "markets": ["XRP-PERP"]
+    },
+    "zec": {
+      "source": "tokens/background/ZEC",
+      "project": "zcash",
+      "markets": ["ZEC-PERP", "UZEC-USDC"]
+    },
+    "zen": {
+      "source": "tokens/background/ZEN",
+      "project": "zencash",
+      "markets": ["ZEN-PERP"]
+    },
+    "zeta": {
+      "source": "networks/background/zeta-chain",
+      "project": "zetachain",
+      "markets": ["ZETA-PERP"]
+    },
+    "zk": {
+      "source": "networks/background/zksync",
+      "project": "zksync",
+      "markets": ["ZK-PERP"]
+    },
+    "zora": {
+      "source": "networks/background/zora",
+      "project": "zora",
+      "markets": ["ZORA-PERP"]
+    }
+  }
+}

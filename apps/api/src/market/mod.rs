@@ -10,6 +10,7 @@
 
 pub mod history;
 pub mod hyperliquid;
+pub mod logo;
 
 use std::{collections::HashMap, fmt, ops::RangeInclusive, time::Duration};
 
@@ -32,6 +33,7 @@ use crate::{
     schema::{self, named_schema, wire_enum},
     sse,
 };
+use logo::LogoImage;
 
 pub const DEFAULT_CANDLES: u32 = 300;
 pub const MAX_CANDLES: u32 = 1000;
@@ -390,6 +392,12 @@ pub trait MarketData: Send + Sync {
             .into_iter()
             .map(|(id, ticker)| (id, ticker.into()))
             .collect()
+    }
+
+    /// The logo of a listed or delisted instrument, or None when the provider has none that is
+    /// certainly that instrument's: a wrong logo is worse than none.
+    async fn logo(&self, _id: &InstrumentId) -> Result<Option<LogoImage>, ProviderError> {
+        Ok(None)
     }
 
     /// Live updates for a known instrument, starting immediately. Unbounded; routes limit it.

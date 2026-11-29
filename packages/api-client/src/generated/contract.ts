@@ -25,6 +25,7 @@ export type AssistantEvent = Schemas["AssistantEvent"];
 export type AssistantRequest = Schemas["AssistantRequest"];
 export type AuthorName = Schemas["AuthorName"];
 export type AvatarId = Schemas["AvatarId"];
+export type AvatarType = Schemas["AvatarType"];
 export type AvatarUpload = Schemas["AvatarUpload"];
 export type Candle = Schemas["Candle"];
 export type CandleSeries = Schemas["CandleSeries"];
@@ -117,6 +118,7 @@ export type ToolCall = Schemas["ToolCall"];
 export type ToolName = Schemas["ToolName"];
 export type ToolStatus = Schemas["ToolStatus"];
 export type Username = Schemas["Username"];
+export type UsernameChange = Schemas["UsernameChange"];
 export type Watchlist = Schemas["Watchlist"];
 export type WatchlistQuote = Schemas["WatchlistQuote"];
 export type WatchlistQuotes = Schemas["WatchlistQuotes"];
@@ -158,6 +160,11 @@ export const API_ENUMS = {
     "open_orders",
     "portfolio"
   ],
+  "AvatarType": [
+    "image/png",
+    "image/jpeg",
+    "image/webp"
+  ],
   "ChatRole": [
     "user",
     "assistant"
@@ -178,11 +185,13 @@ export const API_ENUMS = {
     "account_exists",
     "no_account",
     "invalid_credentials",
+    "passwords_off",
     "too_many_attempts",
     "rate_limited",
     "email_unavailable",
     "unauthenticated",
     "unknown_instrument",
+    "unknown_logo",
     "invalid_room_name",
     "invalid_room_password",
     "room_name_taken",
@@ -292,8 +301,11 @@ export const API_ENUMS = {
     "failed"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "RoomVisibility" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "RoomVisibility" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
 };
+
+/** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */
+export const PASSWORDS_ENABLED: boolean = false;
 
 /** Limits the API enforces, for clients to respect before sending. */
 export const API_LIMITS = {
@@ -325,8 +337,6 @@ export const API_LIMITS = {
   "room_password_max_chars": 64,
   "room_password_min_chars": 6,
   "room_typing_seconds": 6,
-  "username_max_chars": 20,
-  "username_min_chars": 3,
   "watchlist_body_bytes": 32768,
   "watchlist_favorites_id": "favorites",
   "watchlist_favorites_name": "Favorites",
@@ -337,6 +347,13 @@ export const API_LIMITS = {
 
 /** Error responses the web application answers with itself, as the API would. */
 export const API_ERRORS = {
+  "account_unavailable": {
+    "error": {
+      "code": "unavailable",
+      "message": "Account settings are unavailable right now. Try again later."
+    },
+    "status": 503
+  },
   "alerts_unavailable": {
     "error": {
       "code": "unavailable",
@@ -369,6 +386,13 @@ export const API_ERRORS = {
     "error": {
       "code": "invalid_request",
       "message": "The request is not valid."
+    },
+    "status": 400
+  },
+  "invalid_username": {
+    "error": {
+      "code": "invalid_username",
+      "message": "Usernames are 3 to 20 letters, numbers or underscores."
     },
     "status": 400
   },
@@ -418,6 +442,13 @@ export const API_ERRORS = {
     "error": {
       "code": "unknown_avatar",
       "message": "That picture is no longer available."
+    },
+    "status": 404
+  },
+  "unknown_logo": {
+    "error": {
+      "code": "unknown_logo",
+      "message": "That market has no logo."
     },
     "status": 404
   },

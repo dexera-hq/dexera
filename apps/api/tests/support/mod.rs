@@ -24,7 +24,7 @@ use dexera_api::{
     mail::{Email, MailError, Mailer},
     market::{
         Candle, DataSource, Instrument, InstrumentId, InstrumentKind, Interval, MarketData,
-        MarketUpdate, ProviderError, Ticker,
+        MarketUpdate, ProviderError, Ticker, logo::LogoImage,
     },
     mock::{
         assistant::MockAssistant,
@@ -136,6 +136,7 @@ pub struct ScriptedMarket {
     clock: Arc<FixedClock>,
     steps: Mutex<Vec<(Duration, f64)>>,
     unavailable: AtomicBool,
+    logo: Mutex<Option<LogoImage>>,
 }
 
 impl ScriptedMarket {
@@ -146,10 +147,15 @@ impl ScriptedMarket {
             clock,
             steps: Mutex::new(vec![(Duration::ZERO, price)]),
             unavailable: AtomicBool::new(false),
+            logo: Mutex::new(None),
         }
     }
 
-    /// Makes every subsequent ticker read fail, to exercise market data outages.
+    pub fn set_logo(&self, logo: Option<LogoImage>) {
+        *self.logo.lock().unwrap() = logo;
+    }
+
+    /// Makes every subsequent ticker or logo read fail, to exercise market data outages.
     pub fn set_unavailable(&self, unavailable: bool) {
         self.unavailable.store(unavailable, Ordering::SeqCst);
     }
@@ -216,6 +222,13 @@ impl MarketData for ScriptedMarket {
             low_24h: last.min(100.0),
             volume_24h: 1_000.0,
         }))
+    }
+
+    async fn logo(&self, _id: &InstrumentId) -> Result<Option<LogoImage>, ProviderError> {
+        if self.unavailable.load(Ordering::SeqCst) {
+            return Err(ProviderError);
+        }
+        Ok(self.logo.lock().unwrap().clone())
     }
 
     fn updates(
@@ -306,6 +319,8 @@ impl TestApp {
             mailer: mailer.clone(),
             clock: clock.clone(),
             secret: AuthSecret::parse(Some("test-secret-test-secret-test-secret")).unwrap(),
+            // The password paths stay tested while they are off in the Worker.
+            passwords: true,
         })
         .with_chat(ChatServices {
             store: chat.clone(),

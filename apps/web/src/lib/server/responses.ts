@@ -42,6 +42,7 @@ export function emptyResponse(result: ApiResult<undefined>) {
 export type Domain =
   | "watchlists"
   | "auth"
+  | "account"
   | "portfolio"
   | "market"
   | "assistant"
@@ -53,6 +54,7 @@ export type Domain =
 const OUTAGES = {
   watchlists: API_ERRORS.watchlists_unavailable,
   auth: API_ERRORS.auth_unavailable,
+  account: API_ERRORS.account_unavailable,
   market: API_ERRORS.market_data_unavailable,
   portfolio: API_ERRORS.portfolio_unavailable,
   assistant: API_ERRORS.assistant_unavailable,

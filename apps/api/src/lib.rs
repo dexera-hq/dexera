@@ -42,9 +42,17 @@ use utoipa_axum::{
 };
 
 use crate::{
-    alerts::AlertServices, assistant::Assistant, avatar::store::PictureStore, chat::ChatServices,
-    clock::Clock, config::AuthSecret, mail::Mailer, market::MarketData,
-    notifications::store::NotificationStore, store::AuthStore,
+    alerts::AlertServices,
+    assistant::Assistant,
+    auth::username,
+    avatar::store::PictureStore,
+    chat::ChatServices,
+    clock::Clock,
+    config::AuthSecret,
+    mail::Mailer,
+    market::{MarketData, logo},
+    notifications::store::NotificationStore,
+    store::AuthStore,
 };
 
 /// Adapters that auth routes need. Absent services make auth and readiness report unavailable.
@@ -53,6 +61,8 @@ pub struct Services {
     pub mailer: Arc<dyn Mailer>,
     pub clock: Arc<dyn Clock>,
     pub secret: AuthSecret,
+    /// Whether sign up and sign in use passwords. While false no request hashes one.
+    pub passwords: bool,
 }
 
 /// Everything the router serves from. Each domain is optional: an unconfigured domain answers
@@ -234,6 +244,7 @@ api!(
     auth::create_password_session,
     auth::current_session,
     auth::delete_session,
+    username::change_username,
     avatar::upload_avatar.layer(DefaultBodyLimit::max(avatar::AVATAR_BODY_LIMIT_BYTES)),
     avatar::delete_avatar,
     avatar::get_avatar,
@@ -242,6 +253,7 @@ api!(
     market::list_instruments,
     market::candles,
     market::stream,
+    logo::get_logo,
     assistant::reply.layer(DefaultBodyLimit::max(assistant::BODY_LIMIT_BYTES)),
     chat::list_rooms,
     chat::create_room,
@@ -286,14 +298,14 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code or a password, profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented."
     ),
-    components(schemas(portfolio::PortfolioOutcome)),
+    components(schemas(portfolio::PortfolioOutcome, avatar::AvatarType)),
     modifiers(&SessionSecurity),
     tags(
         (name = "infrastructure", description = "Process health and readiness"),
-        (name = "auth", description = "Sign up, sign in with an email code or a password, and server-side sessions"),
-        (name = "account", description = "Profile pictures"),
+        (name = "auth", description = "Sign up, sign in with an email code (passwords are off), and server-side sessions"),
+        (name = "account", description = "The signed-in account: username and profile picture"),
         (name = "portfolio", description = "Account portfolio, calculations and live snapshots"),
         (name = "watchlists", description = "Account-owned market lists and batched prices"),
         (name = "market", description = "Instruments, candle history and live updates"),
@@ -326,10 +338,11 @@ impl Modify for SessionSecurity {
 }
 
 /// Values clients need beyond the schemas, under the document's `x-dexera` extension:
-/// `limits` they enforce before sending, and the `errors` the web application answers with
+/// `passwords_enabled`, `limits` they enforce before sending, and the `errors` the web application answers with
 /// itself, in the API's wording.
 fn client_constants() -> Value {
     json!({
+        "passwords_enabled": auth::password::PASSWORDS_ENABLED,
         "limits": {
             "body_bytes": BODY_LIMIT_BYTES,
             "assistant_body_bytes": assistant::BODY_LIMIT_BYTES,
@@ -360,8 +373,6 @@ fn client_constants() -> Value {
             "alert_change_max": *alerts::CHANGE_LEVELS.end() as i64,
             "avatar_bytes": avatar::MAX_AVATAR_BYTES,
             "avatar_body_bytes": avatar::AVATAR_BODY_LIMIT_BYTES,
-            "username_min_chars": auth::credentials::Username::MIN_CHARS,
-            "username_max_chars": auth::credentials::Username::MAX_CHARS,
             "password_min_chars": auth::password::AccountPassword::MIN_CHARS,
             "password_max_chars": auth::password::AccountPassword::MAX_CHARS,
             "room_name_min_chars": chat::ROOM_NAME_CHARS.start(),

@@ -51,8 +51,9 @@ Resend from `send.usedexera.com`. See ADRs [0003](../decisions/0003-cloudflare-h
 
 The owner's requests on 2026-10-10 add chat rooms between people beside Era, sign up with a
 unique username and a password, sign in with an email code or a username or address and
-password, and profile pictures stored in R2; changing names and pictures moves to a settings
-page later. See [ADR 0008](../decisions/0008-usernames-and-passwords.md),
+password, and profile pictures stored in R2; a settings page changes names and
+pictures ([ADR 0014](../decisions/0014-account-settings.md)). On 2026-11-29 the owner turned passwords off for now, because the free plan's CPU limit
+does not fit a hash ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). See [ADR 0008](../decisions/0008-usernames-and-passwords.md),
 [ADR 0009](../decisions/0009-r2-profile-pictures.md) and
 [the plan](../plans/completed/usernames-passwords-pictures.md).
 

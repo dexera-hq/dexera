@@ -53,7 +53,7 @@ center) compose pages; `app/` mounts them. `app/dashboard/layout` wraps every da
 in the shell through `dashboard-frame.tsx`, which puts the alerts provider around it, adds the
 account menu's Notifications and Control center entries and wraps the account with their panels; `app/dashboard/terminal/terminal-with-tools.tsx`
 gives the terminal its Alerts tab the same way, so the features never import each other. Arc registry UI and shared pieces such as the
-wordmark, `icon` (every Hugeicons glyph at Arc's stroke), the `chart` (Dexera's canvas chart: its engine and a registry of view, indicator and drawing tool plugins), `market-logo` and `market-search` live in `components/`. `lib/` holds browser-safe
+wordmark, `icon` (every Hugeicons glyph at Arc's stroke), the `chart` (Dexera's canvas chart: its engine and a registry of view, indicator and drawing tool plugins), `market-logo`, `market-search` and `loading` (the only importer of Skullet) live in `components/`. `lib/` holds browser-safe
 modules: `routes.ts` (every page path), `web-api.ts` (the app's own API routes and their
 types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `market-format.ts` (market names, prices, the 24 hour change),
 `time.ts` (clock, relative and picked times, the millisecond units), `text.ts` (text as the API counts and stores it),
@@ -105,8 +105,8 @@ refreshes never write D1. See the [watchlists plan](docs/plans/completed/watchli
 | Intelligence | Context, evidence, output, proposals                    | Retrieved text and model output are untrusted   |
 | Identity     | Accounts, sessions, resource ownership, entitlements    | Subscription access grants no signing authority |
 
-Identity has its first slice (accounts with a username and password confirmed by email,
-code or password sign in, sessions and profile pictures), and people can chat in
+Identity has its first slice (accounts with a username confirmed by email,
+code sign in, passwords that are off for now, sessions and profile pictures), and people can chat in
 public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alerts on market
 values ([plan](docs/plans/active/alerts.md)). Market data (instruments,
 candles, live updates with provenance) is served by Hyperliquid, and Intelligence (cited
@@ -128,5 +128,8 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0008](docs/decisions/0008-usernames-and-passwords.md): usernames and password sign in.
 - [ADR 0009](docs/decisions/0009-r2-profile-pictures.md): R2 for profile pictures.
 - [ADR 0011](docs/decisions/0011-hyperliquid-market-data.md): Hyperliquid as the market data provider.
+- [ADR 0015](docs/decisions/0015-market-logos.md): market logos, carried and from the venue.
+- [ADR 0012](docs/decisions/0012-passwords-off-on-free-plan.md): passwords off on the Workers free plan.
+- [ADR 0013](docs/decisions/0013-skullet-loading.md): Skullet for loading states, built from source.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

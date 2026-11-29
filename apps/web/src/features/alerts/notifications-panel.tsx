@@ -8,7 +8,6 @@ import {
 } from "@/components/arc/notification-center/notification-center";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { avatarSrc } from "@/lib/account";
-import { marketBase } from "@/lib/market-format";
 import { shortAge } from "@/lib/time";
 import { type Placement, useAlerts } from "./alerts-provider";
 import {
@@ -39,6 +38,8 @@ export function NotificationsPanel({
 }) {
   const {
     notifications,
+    notificationsLoaded,
+    problem,
     instrument,
     markRead,
     dismiss,
@@ -71,7 +72,7 @@ export function NotificationsPanel({
       };
     }
     const market = instrument(notification.instrument);
-    const icon = <MarketLogo base={marketBase(notification.instrument, market)} />;
+    const icon = <MarketLogo market={notification.instrument} />;
     if (notification.kind === "delisting") {
       return {
         ...base,
@@ -94,6 +95,8 @@ export function NotificationsPanel({
     <NotificationCenter
       label="Notifications"
       notifications={items}
+      loading={!notificationsLoaded && problem === null}
+      error={notificationsLoaded ? null : problem}
       open={openPanel?.panel === "notifications" && openPanel.placement === placement}
       onOpenChange={(open) => setOpenPanel(open ? { panel: "notifications", placement } : null)}
       onReadChange={(item, read) => markRead(Number(item.id), read)}

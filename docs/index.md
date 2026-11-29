@@ -17,6 +17,10 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 - [R2 for profile pictures](decisions/0009-r2-profile-pictures.md)
 - [Dexera's own canvas chart](decisions/0010-own-chart.md)
 - [Hyperliquid as the market data provider](decisions/0011-hyperliquid-market-data.md)
+- [Passwords off on the Workers free plan](decisions/0012-passwords-off-on-free-plan.md)
+- [Skullet for loading states](decisions/0013-skullet-loading.md)
+- [Changing usernames](decisions/0014-account-settings.md)
+- [Market logos](decisions/0015-market-logos.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -30,6 +34,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 - [Quality status](engineering/quality.md)
 - [Maintenance and documentation review](engineering/maintenance.md)
 - [UI sources: Arc and Hugeicons](../apps/web/UI-SOURCES.md)
+- [Skullet, built from source](../vendor/skullet/README.md)
 - [Arc agent skill](../.claude/skills/arc/SKILL.md)
 
 ## Execution plans
@@ -55,17 +60,20 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 - [Completed: Portfolio demo V1](plans/completed/portfolio-demo.md)
 - [Active: Cloudflare, landing page and sign in](plans/active/cloudflare-landing-auth.md)
 - [Active: Trading terminal](plans/active/trading-terminal.md)
+- [Active: User settings](plans/active/user-settings.md)
 - [Active: Chat rooms between people](plans/active/chat-rooms.md)
 - [Completed: Usernames, passwords and pictures in R2](plans/completed/usernames-passwords-pictures.md)
 - [Active: Alerts, notifications and the control center](plans/active/alerts.md)
 - [Active: Dexera's own chart](plans/active/own-chart.md)
 - [Active: Stored market history and catalog](plans/active/market-history.md)
-- [Active: Real prices in the chat simulation and portfolio demo](plans/active/real-demo-prices.md)
+- [Completed: Real prices in the chat simulation and portfolio demo](plans/completed/real-demo-prices.md)
+- [Active: Skullet loading states](plans/active/skullet-loading.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
 - [Completed authentication page redesign](plans/completed/auth-page-redesign.md)
 - [Completed authentication method chooser](plans/completed/auth-method-chooser.md)
 - [Completed passkey sign-up preview](plans/completed/passkey-signup-preview.md)
+- [Completed: Market logos](plans/completed/market-logos.md)
 - [Technical debt](plans/tech-debt.md)
 
 The repository records implementation decisions and evidence; Notion remains the product

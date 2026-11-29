@@ -29,12 +29,12 @@ import { TimePicker } from "@/components/arc/time-picker/time-picker";
 import { Icon } from "@/components/icon/icon";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { MarketSearchContent } from "@/components/market-search/market-search";
-import { goToLogin } from "@/lib/login";
-import { marketBase, marketTitle, priceDecimals } from "@/lib/market-format";
+import { leaveIfSignedOut } from "@/lib/login";
+import { marketTitle, priceDecimals } from "@/lib/market-format";
 import { keysOf } from "@/lib/records";
 import { charCount, cleanText, overLimit } from "@/lib/text";
 import { sameDay, timeOf } from "@/lib/time";
-import { errorCode, failureMessage, isSignedOut } from "@/lib/web-client";
+import { errorCode, failureMessage } from "@/lib/web-client";
 import styles from "./alerts.module.css";
 import { fetchTicker } from "./api";
 import {
@@ -258,7 +258,7 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
       await onSubmit(form, request);
       onClose();
     } catch (error) {
-      if (isSignedOut(error)) return goToLogin();
+      if (leaveIfSignedOut(error)) return;
       const code = errorCode(error);
       setErrors({ [(code && FIELD_OF[code]) ?? "form"]: failureMessage(error) });
     } finally {
@@ -294,7 +294,7 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
               aria-labelledby={marketLabel}
               aria-describedby={errors.instrument ? `${marketLabel}-error` : undefined}
             >
-              <MarketLogo base={marketBase(draft.instrument, instrument)} size={20} />
+              <MarketLogo market={draft.instrument} size={20} />
               <span className={styles.marketName}>{marketTitle(draft.instrument, instrument)}</span>
               <span className={styles.marketId}>{draft.instrument}</span>
               <Icon icon={ArrowDown01Icon} className={styles.marketChevron} />
