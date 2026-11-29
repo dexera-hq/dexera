@@ -11,7 +11,17 @@ import { fileURLToPath } from "node:url";
 
 /** The jobs whose success markers prove a tree passed each scope. Keep in step with ci.yml. */
 export const VERIFYING_JOBS = {
-  full: ["check", "rust", "bundles", "smoke-1", "smoke-2", "smoke-3", "smoke-4"],
+  full: [
+    "check",
+    "rust",
+    "bundles",
+    "smoke-1",
+    "smoke-2",
+    "smoke-3",
+    "smoke-4",
+    "smoke-5",
+    "smoke-6",
+  ],
   docs: ["docs"],
 };
 

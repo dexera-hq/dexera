@@ -58,9 +58,9 @@ standard runners cost nothing and CI is arranged for speed. A `scope` job
 
 - **full:** in parallel, `check` runs `pnpm check:web` (no Rust), `rust` runs `pnpm check:rust`
   (with the web unit tests, which run the Rust fixture program),
-  `bundles` builds both Cloudflare bundles with `pnpm check:bundles`, and four `smoke` shards each
+  `bundles` builds both Cloudflare bundles with `pnpm check:bundles`, and six `smoke` shards each
   build what they serve (`pnpm build:smoke`: the API Worker, the Next app and the native portfolio
-  fixture program, at once) and run a quarter of the browser suite. Shards set
+  fixture program, at once) and run a sixth of the browser suite. Shards set
   `DEXERA_API_PREBUILT=1`, so `wrangler dev` serves that Worker instead of building it again.
 - **docs:** every changed file is Markdown or under `docs/`, so only Prettier, `pnpm check:docs`
   and the documentation harness test run.
