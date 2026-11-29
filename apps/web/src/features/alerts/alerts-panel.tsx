@@ -35,7 +35,7 @@ import { Loading, SampleCircle, SampleRows } from "@/components/loading/loading"
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { DeleteButton } from "@/components/rare/delete-button/delete-button";
 import { leaveIfSignedOut } from "@/lib/login";
-import { marketBase, marketTitle } from "@/lib/market-format";
+import { marketTitle } from "@/lib/market-format";
 import { DAY_MS, formatMoment, relativeTime } from "@/lib/time";
 import { failureMessage } from "@/lib/web-client";
 import { AlertDialog, type AlertForm } from "./alert-dialog";
@@ -684,7 +684,7 @@ function AlertRow({
         className={styles.detailsCard}
       >
         <div className={styles.row} data-status={alert.status}>
-          <MarketLogo base={marketBase(alert.instrument, market)} />
+          <MarketLogo market={alert.instrument} />
           <div className={styles.rowMain}>
             <div className={styles.rowTitle}>
               <span className={styles.market}>{title}</span>

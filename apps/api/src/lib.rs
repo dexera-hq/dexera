@@ -41,9 +41,17 @@ use utoipa_axum::{
 };
 
 use crate::{
-    alerts::AlertServices, assistant::Assistant, auth::username, avatar::store::PictureStore,
-    chat::ChatServices, clock::Clock, config::AuthSecret, mail::Mailer, market::MarketData,
-    notifications::store::NotificationStore, store::AuthStore,
+    alerts::AlertServices,
+    assistant::Assistant,
+    auth::username,
+    avatar::store::PictureStore,
+    chat::ChatServices,
+    clock::Clock,
+    config::AuthSecret,
+    mail::Mailer,
+    market::{MarketData, logo},
+    notifications::store::NotificationStore,
+    store::AuthStore,
 };
 
 /// Adapters that auth routes need. Absent services make auth and readiness report unavailable.
@@ -231,6 +239,7 @@ api!(
     market::list_instruments,
     market::candles,
     market::stream,
+    logo::get_logo,
     assistant::reply.layer(DefaultBodyLimit::max(assistant::BODY_LIMIT_BYTES)),
     chat::list_rooms,
     chat::create_room,

@@ -28,13 +28,7 @@ import {
 } from "@/components/arc/toast-stack/toast-stack";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { leaveIfSignedOut } from "@/lib/login";
-import {
-  EMPTY_CATALOG,
-  findMarket,
-  isDelisted,
-  type MarketCatalog,
-  marketBase,
-} from "@/lib/market-format";
+import { EMPTY_CATALOG, findMarket, isDelisted, type MarketCatalog } from "@/lib/market-format";
 import { recordOf } from "@/lib/records";
 import { reconnectDelay, sleep } from "@/lib/sleep";
 import {
@@ -199,13 +193,13 @@ function AlertsRuntime({
       let icon: ReactNode;
       if (notification.kind === "alert") {
         const market = findMarket(catalog, notification.instrument);
-        icon = <MarketLogo base={marketBase(notification.instrument, market)} />;
+        icon = <MarketLogo market={notification.instrument} />;
         title = notificationTitle(notification, market);
         // The person's own message, if any; while streaming, nothing under the title.
         description = controls.streaming ? undefined : (notification.message ?? undefined);
       } else if (notification.kind === "delisting") {
         const market = findMarket(catalog, notification.instrument);
-        icon = <MarketLogo base={marketBase(notification.instrument, market)} />;
+        icon = <MarketLogo market={notification.instrument} />;
         title = delistingTitle(notification);
         // Which alert it holds back: the alert's definition, which streaming keeps private.
         description = controls.streaming ? undefined : delistingDetail(notification, market);

@@ -32,11 +32,6 @@ export function marketTitle(id: InstrumentId, instrument: Instrument | undefined
   return instrument ? marketName(instrument) : id;
 }
 
-/** The market's base asset, for its logo: read from the id ("BTC-PERP") until the catalog loads. */
-export function marketBase(id: InstrumentId, instrument: Instrument | undefined): string {
-  return instrument?.base ?? id.split("-")[0] ?? id;
-}
-
 /** The market's price precision; two decimals until the catalog that sets it loads. */
 export function priceDecimals(instrument: Instrument | undefined): number {
   return instrument?.price_decimals ?? 2;

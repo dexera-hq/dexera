@@ -170,10 +170,6 @@
   font-size: var(--text-sm);
   color: var(--foreground);
 }
-.asset img {
-  border-radius: var(--radius-pill);
-  flex: none;
-}
 .tradeButton {
   display: flex;
   align-items: center;

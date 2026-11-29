@@ -11,8 +11,8 @@ use serde::de::DeserializeOwned;
 use tower_service::Service;
 use worker::{
     Bucket, Context, D1Database, D1PreparedStatement, D1Result, Delay, Env, Fetch, Headers,
-    HttpMetadata, HttpRequest, Method, Request, RequestInit, ScheduleContext, ScheduledEvent,
-    event,
+    HttpMetadata, HttpRequest, Method, Request, RequestInit, RequestRedirect, ScheduleContext,
+    ScheduledEvent, event,
     send::{IntoSendFuture, SendWrapper},
     wasm_bindgen::JsValue,
 };
@@ -49,6 +49,7 @@ use crate::{
         Candle, Instrument, InstrumentId, InstrumentKind, Interval, MarketData, ProviderError,
         history::{self, HistoryMode, MarketStore, StoredInstrument, SyncRecord},
         hyperliquid::{self, HyperliquidMarket},
+        logo::{LOGO_CONTENT_TYPE, MAX_LOGO_BYTES},
     },
     mock::{
         assistant::MockAssistant,
@@ -428,6 +429,72 @@ impl hyperliquid::Transport for WorkerHyperliquid {
             }
             None => {
                 tracing::error!("hyperliquid_timeout");
+                Err(ProviderError)
+            }
+        }
+    }
+
+    async fn icon(&self, name: &str) -> Result<Option<Vec<u8>>, ProviderError> {
+        let url = format!("{}{name}.svg", hyperliquid::ICONS_URL);
+        let read = async move {
+            let headers = Headers::new();
+            headers.set("Accept", LOGO_CONTENT_TYPE)?;
+            headers.set("User-Agent", "dexera-api")?;
+            let mut init = RequestInit::new();
+            init.with_headers(headers)
+                .with_redirect(RequestRedirect::Manual);
+            let request = Request::new_with_init(&url, &init)?;
+            let mut response = Fetch::Request(request).send().await?;
+            match response.status_code() {
+                200 => {}
+                403 | 404 => return Ok(Ok(None)),
+                status => return Ok(Err(status)),
+            }
+            // A missing icon is answered with the app's page.
+            let is_svg = response
+                .headers()
+                .get("Content-Type")?
+                .is_some_and(|value| value.starts_with(LOGO_CONTENT_TYPE));
+            let too_large = response
+                .headers()
+                .get("Content-Length")?
+                .and_then(|length| length.parse::<usize>().ok())
+                .is_some_and(|length| length > MAX_LOGO_BYTES);
+            if !is_svg || too_large {
+                return Ok(Ok(None));
+            }
+            let mut svg = Vec::new();
+            let mut chunks = response.stream()?;
+            while let Some(chunk) = futures_util::StreamExt::next(&mut chunks).await {
+                svg.extend(chunk?);
+                if svg.len() > MAX_LOGO_BYTES {
+                    return Ok(Ok(None));
+                }
+            }
+            Ok::<_, worker::Error>(Ok(Some(svg)))
+        };
+        let outcome = async {
+            let read = std::pin::pin!(read);
+            let timeout = std::pin::pin!(Delay::from(HYPERLIQUID_TIMEOUT));
+            match select(read, timeout).await {
+                Either::Left((result, _)) => Some(result),
+                Either::Right(_) => None,
+            }
+        }
+        .into_send()
+        .await;
+        match outcome {
+            Some(Ok(Ok(icon))) => Ok(icon),
+            Some(Ok(Err(status))) => {
+                tracing::error!(status, "hyperliquid_icon_rejected");
+                Err(ProviderError)
+            }
+            Some(Err(_)) => {
+                tracing::error!("hyperliquid_icon_unreachable");
+                Err(ProviderError)
+            }
+            None => {
+                tracing::error!("hyperliquid_icon_timeout");
                 Err(ProviderError)
             }
         }

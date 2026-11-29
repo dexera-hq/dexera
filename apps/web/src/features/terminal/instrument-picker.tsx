@@ -50,7 +50,7 @@ export function InstrumentPicker({ catalog, instrument, onInstrumentChange }: Pr
           aria-label={`Market: ${marketName(instrument)}. Change market`}
           aria-keyshortcuts="Meta+K Control+K"
         >
-          <MarketLogo base={instrument.base} size={20} />
+          <MarketLogo market={instrument.id} size={20} />
           <span className={selector.label}>{marketName(instrument)}</span>
           {/* The shortcut is announced through aria-keyshortcuts; the hint is for the eye. */}
           <kbd className={styles.shortcut} aria-hidden="true">

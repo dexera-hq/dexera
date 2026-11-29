@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
 import test from "node:test";
 import type { AssistantEvent, Candle, Ticker } from "@dexera/api-client";
 import type { ChartBar } from "../src/components/chart/types";
-import { LOGO_ASSETS, logoPath } from "../src/components/market-logo/market-logos";
+import { carriedLogo, monogram } from "../src/components/market-logo/market-logos";
 import { clip, sourceHref } from "../src/features/terminal/format";
 import { applyEvent, isThinking, type Reply } from "../src/features/terminal/reply";
 import { continuesFrom, overlay } from "../src/features/terminal/use-market";
@@ -146,11 +145,18 @@ test("a reply is built from its events in order", () => {
   assert.deepEqual([failed.status, failed.error], ["error", "Down"]);
 });
 
-test("every logo asset has a file and every file is listed", () => {
-  const files = readdirSync(new URL("../public/assets/markets", import.meta.url)).sort();
-  const listed = [...LOGO_ASSETS].map((base) => logoPath(base)?.split("/").at(-1)).sort();
-  assert.deepEqual(listed, files);
-  assert.equal(logoPath("NOPE"), null);
+test("a market's logo is its own, whatever its ticker", () => {
+  assert.equal(carriedLogo("BTC-PERP"), "/assets/markets/btc.svg");
+  // Perpetuals on a thousand tokens and wrapped spot tokens take the underlying's.
+  assert.equal(carriedLogo("KPEPE-PERP"), "/assets/markets/pepe.svg");
+  assert.equal(carriedLogo("UBTC-USDC"), "/assets/markets/btc.svg");
+  // The spot tokens under these tickers are other assets.
+  for (const id of ["MON", "BERA", "TRUMP", "PUMP", "BTC"]) {
+    assert.equal(carriedLogo(`${id}-USDC`), null);
+  }
+  assert.equal(carriedLogo("NOPE-PERP"), null);
+  assert.equal(carriedLogo("constructor"), null);
+  assert.equal(monogram("KBONK-PERP"), "KB");
 });
 
 test("a shortcut is its key with Cmd or Ctrl, in either case, and nothing else", () => {

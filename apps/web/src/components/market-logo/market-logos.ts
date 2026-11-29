@@ -1,18 +1,15 @@
-/** Base assets with a logo in `public/assets/markets`; see UI-SOURCES.md for the source. */
-export const LOGO_ASSETS: ReadonlySet<string> = new Set([
-  "BTC",
-  "ETH",
-  "SOL",
-  "HYPE",
-  "XRP",
-  "DOGE",
-  "LINK",
-  "AVAX",
-  "SUI",
-  "ARB",
-]);
+import type { InstrumentId } from "@dexera/api-client";
+import { MARKET_LOGOS } from "./generated/market-logos";
 
-/** The public path of the asset's logo, or null for an asset without one. */
-export function logoPath(base: string): string | null {
-  return LOGO_ASSETS.has(base) ? `/assets/markets/${base.toLowerCase()}.svg` : null;
+/**
+ * The path of the logo the app carries for a market, or null. By market rather than by asset:
+ * anyone can deploy a spot token under a known ticker, such as `MON` or `TRUMP`.
+ */
+export function carriedLogo(market: InstrumentId): string | null {
+  return Object.hasOwn(MARKET_LOGOS, market) ? `/assets/markets/${MARKET_LOGOS[market]}.svg` : null;
+}
+
+/** What stands in for a logo: the start of the asset's symbol. */
+export function monogram(market: InstrumentId): string {
+  return market.split("-", 1)[0]?.slice(0, 2) ?? "";
 }

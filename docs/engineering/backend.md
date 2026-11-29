@@ -35,6 +35,7 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `DELETE /v1/auth/session`                                                   | Revokes a session (204)                                                    |
 | `GET /v1/market/instruments`                                                | The instrument catalog and its data source; requires a session             |
 | `GET /v1/market/candles`                                                    | Candle history, oldest first; `before_ms` pages back; session              |
+| `GET /v1/market/logos/{instrument}`                                         | The venue's logo, rebuilt from an SVG allowlist, cached for a day; session |
 | `GET /v1/market/stream`                                                     | SSE: forming candle, closed candle and ticker each second; session         |
 | `GET /v1/portfolio`                                                         | Calculated snapshot for the session owner, with period and history filters |
 | `GET /v1/portfolio/stream`                                                  | SSE: immediate snapshot, then every five seconds; session, 10-minute bound |

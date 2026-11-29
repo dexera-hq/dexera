@@ -627,13 +627,16 @@ motion.
 
 ### Market logos
 
-Asset logos in `public/assets/markets/` come from
-[web3icons](https://github.com/0xa3k5/web3icons) (`@web3icons/core` 4.0.58, MIT): the
-`tokens/background` variant for BTC, ETH, SOL, XRP, DOGE, LINK, AVAX, SUI and ARB, and
-`networks/background/hyper-evm` (Hyperliquid) for HYPE. They were extracted from the package's
-SVG modules, with the `class` attribute dropped and nothing else changed; the package is not a
-dependency. They keep their brand colors alongside the assistant, market direction and portfolio semantic
-colors on the otherwise neutral theme. Other assets show a monogram.
+Logos in `public/assets/markets/` come from [web3icons](https://github.com/0xa3k5/web3icons)
+(`@web3icons/core` 4.0.58, MIT, notice in `public/assets/markets-LICENSE.txt`). The package is not a
+dependency. `scripts/market-logos.json` lists each logo's source, project and markets. They keep
+their brand colors on the otherwise neutral theme. Other markets show the venue's logo through our
+server, or letters ([ADR 0015](../../docs/decisions/0015-market-logos.md)).
+
+To add one: list it in `market-logos.json`, with a spot market's token id. Run
+`node scripts/market-logos.mjs --write`, which checks the package's integrity, rebuilds each SVG
+through the API's allowlist and writes the files and the lookup. Then run `--audit`, which compares
+live prices and token ids, and compare the drawing with the venue's own. Leave out what you cannot confirm.
 
 ### AI Elements
 
