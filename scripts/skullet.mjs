@@ -1,4 +1,4 @@
-// Rebuilds vendor/skullet from its upstream commit (ADR 0012). Without arguments it compares the
+// Rebuilds vendor/skullet from its upstream commit (ADR 0013). Without arguments it compares the
 // result with the checked-in files; `--write` replaces them. Runs upstream's build, with the
 // lockfile frozen, no install scripts and none of this shell's environment. Needs network.
 import { execFileSync } from "node:child_process";

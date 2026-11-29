@@ -156,6 +156,8 @@ test("contract guards come from the Rust schemas", () => {
     password: "correct horse",
   };
   assert.equal(isRegistrationRequest(signUp), true);
+  const { password: _password, ...withoutPassword } = signUp;
+  assert.equal(isRegistrationRequest(withoutPassword), true);
   assert.equal(isRegistrationRequest({ ...signUp, password: "short" }), false);
   assert.equal(isRegistrationRequest({ ...signUp, username: "ab" }), false);
   assert.equal(isPasswordSessionRequest({ login: "maya_chen", password: "correct horse" }), true);

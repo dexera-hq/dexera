@@ -186,6 +186,8 @@ entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-inp
 - `password-field`: free Hugeicons replace the drawn eye; `error` associates inline errors
   with the input. The reveal button is a 44px target, respects disabled state, and uses the
   shared focus rules. The password reveal animation changes opacity only.
+- `signup-form`: `askPassword` hides the password field and meter; `login-centered` passes it from
+  `passwordSignUp`, off while the contract's `PASSWORDS_ENABLED` is false.
 - `blocks/login-centered`: the `background` slot accepts a page-owned photograph, with a
   translucent surface when backdrop filtering is supported and a solid fallback. It uses
   `signup-form` for registration and `password-field` for password sign-in. The active view
@@ -717,7 +719,7 @@ and public-reference comparison are recorded in the
 
 Source: upstream commit `8b17ed7`, built unmodified into [`vendor/skullet`](../../vendor/skullet/README.md)
 (MIT; hashes in `SHA256SUMS`), by the exception in
-[ADR 0012](../../docs/decisions/0012-skullet-loading.md). Changes to Arc components for it:
+[ADR 0013](../../docs/decisions/0013-skullet-loading.md). Changes to Arc components for it:
 
 - `avatar`: a photo still downloading shows a skeleton.
 - `command-palette`: `loadingLabel` shows skeleton rows while there are no items yet.

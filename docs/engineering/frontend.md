@@ -27,8 +27,8 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `/sign-in`                                                                   | Permanent redirect to `/login`                                                                   |
 | `/status`                                                                    | API readiness check through the web proxy                                                        |
 | `POST /api/auth/code`                                                        | Sends a code to sign in, or to confirm a sign up (checks the username)                           |
-| `POST /api/auth/registration`                                                | Signs up with the code, a username and a password; sets the cookie                               |
-| `POST /api/auth/password`                                                    | Signs in with a username or address and a password; sets the cookie                              |
+| `POST /api/auth/registration`                                                | Signs up with the code and a username; sets the cookie                                           |
+| `POST /api/auth/password`                                                    | Passwords are off: the API refuses with 403 (ADR 0012)                                           |
 | `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                   |
 | `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture (no UI yet)                                          |
 | `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                                               |
@@ -152,7 +152,8 @@ has an account signs in to that account with the same code (`register` in
 
 The authentication page opens both modes on Arc's free `login-centered` method chooser:
 passkey first, email fallback and Google/Apple/GitHub. Password sign-in is a separate state
-of that same card. WebAuthn/OAuth are not implemented; passkey sign-in and provider buttons
+of that same card, hidden while the contract's `PASSWORDS_ENABLED` is false
+([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). WebAuthn/OAuth are not implemented; passkey sign-in and provider buttons
 show an inline unavailable message and never invoke the block's simulated success. The owner chose the
 interface first, with these integrations deferred. The header mode switch underlines on
 hover; footer status is only announced to assistive technology.
@@ -165,7 +166,8 @@ credential calls, and never invokes authentication callbacks or the dashboard re
 Completion says no account or passkey was created. Switching modes discards the preview.
 See the [preview plan](../plans/completed/passkey-signup-preview.md).
 
-Email registration still uses `signup-form` and `password-field` with the existing backend.
+Email registration still uses `signup-form` with the existing backend; its `password-field` shows
+only while passwords are on.
 Registration details remain in the shared auth flow so editing an email
 or correcting a field refused during verification preserves the form. Password strength is
 advisory, and both password fields have a reveal control. The original monochrome mountain
@@ -528,7 +530,7 @@ controls and a free Hugeicons `icon`. `type`s are unique per kind; `cursor` (the
 ## Loading content
 
 Every wait for content uses `components/loading`
-([ADR 0012](../decisions/0012-skullet-loading.md)); nothing else imports `skullet`.
+([ADR 0013](../decisions/0013-skullet-loading.md)); nothing else imports `skullet`.
 
 - `Loading` wraps content that has to load. `loading` is true only until the first content or
   its failure: a refetch, a poll, a live update or another page keeps what is shown. Return the
@@ -609,9 +611,8 @@ ffmpeg -i source.mp4 -an -filter_complex "[0:v]split[a][b];[b]reverse,trim=start
 Run TypeScript and build checks. The browser smoke suite runs every test on desktop; tests
 tagged `PHONE` (`tests/e2e/fixtures.ts`) also run on a reduced-motion touch phone: touch,
 phone navigation and layout, reduced motion and each feature's main journey. Tests that set
-their own widths or check logic and routes run once. The suite covers landing playback and waitlist states, sign up with a username and password and its
-cookie flags, sign in with a password (username or address) and with an emailed code, wrong
-codes and passwords, a taken username, a code for an address without an account, rate limits,
+their own widths or check logic and routes run once. The suite covers landing playback and waitlist states, sign up with a username and its
+cookie flags, sign in with an emailed code, wrong codes, refused passwords, a taken username, a code for an address without an account, rate limits,
 delivery failure, cross-site refusal, sign out, the status page, and
 the terminal (chart, live updates, interval and market changes, the chart's views, indicators,
 drawing, panning back and returning to the latest price, and its settings and drawings across a reload, cited assistant replies, the

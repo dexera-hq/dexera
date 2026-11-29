@@ -212,7 +212,8 @@ export interface paths {
         put?: never;
         /**
          * Signs up: the latest code sent to the address proves it, and the account is created with
-         *     the username and password. An account made before usernames existed gets them instead.
+         *     the username, and the password while passwords are on. An account made before usernames
+         *     existed gets them instead.
          */
         post: operations["register"];
         delete?: never;
@@ -901,7 +902,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "unavailable";
+        ErrorCode: "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1269,7 +1270,7 @@ export interface components {
         RegistrationRequest: {
             code: components["schemas"]["EmailCode"];
             email: components["schemas"]["EmailAddress"];
-            password: components["schemas"]["AccountPassword"];
+            password?: components["schemas"]["AccountPassword"] | null;
             username: components["schemas"]["Username"];
         };
         /**
@@ -2097,6 +2098,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description A password was sent while passwords are off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description The username is taken, or the address already has an account */
             409: {
                 headers: {
@@ -2225,6 +2235,15 @@ export interface operations {
             };
             /** @description No account matches that username or address and password */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Passwords are off */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

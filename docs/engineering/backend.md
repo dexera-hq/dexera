@@ -28,9 +28,9 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /healthz`                                                              | Liveness only                                                              |
 | `GET /readyz`                                                               | Configuration is valid and D1 answers a query (503 if not)                 |
 | `POST /v1/auth/email-codes`                                                 | Emails a six digit code (202), rate limited; checks a new `username`       |
-| `POST /v1/auth/accounts`                                                    | Signs up: code, username and password; returns a session (201)             |
+| `POST /v1/auth/accounts`                                                    | Signs up: code and username (passwords are off); returns a session (201)   |
 | `POST /v1/auth/session`                                                     | Signs in to an existing account with a code (201)                          |
-| `POST /v1/auth/password-session`                                            | Signs in with a username or address and password (201), limited            |
+| `POST /v1/auth/password-session`                                            | Off: answers 403 `passwords_off` (ADR 0012)                                |
 | `GET /v1/auth/session`                                                      | Returns the account for a bearer token                                     |
 | `DELETE /v1/auth/session`                                                   | Revokes a session (204)                                                    |
 | `GET /v1/market/instruments`                                                | The instrument catalog and its data source; requires a session             |
@@ -331,8 +331,11 @@ memory adapters share one `MemoryNotificationStore`, so tests see the same behav
 
 ## Accounts and pictures
 
-Sign up checks the username, then the emailed code, then stores the account with an Argon2id
-hash of the password; a code signs in only to an existing account, and password sign in counts
+Sign up checks the username, then the emailed code, then stores the account; a code signs in only
+to an existing account. Passwords are off (`auth::password::PASSWORDS_ENABLED`,
+[ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)): nothing is hashed, sign up refuses a
+password and password sign in refuses everything, both with 403 `passwords_off`. While they are on,
+sign up also stores an Argon2id hash of the password, and password sign in counts
 each attempt per username or address and per client before checking it (10 and 30 per 15
 minutes, `password_attempts`; the daily cron removes old rows). See
 [ADR 0008](../decisions/0008-usernames-and-passwords.md).

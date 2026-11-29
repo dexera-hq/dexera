@@ -326,7 +326,8 @@ pub struct NewAccount {
     pub id: AccountId,
     pub email: EmailAddress,
     pub username: Username,
-    pub password: PasswordHash,
+    /// Absent while passwords are off.
+    pub password: Option<PasswordHash>,
     pub created_at: Timestamp,
 }
 
@@ -334,7 +335,8 @@ pub struct NewAccount {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Registered {
     Created(AccountRecord),
-    /// An account made before usernames existed now has the username and password.
+    /// An account made before usernames existed now has the username, and the password if one
+    /// was given.
     Completed(AccountRecord),
     /// The address already belongs to an account with a username.
     EmailTaken,
@@ -764,7 +766,9 @@ impl AuthStore for MemoryStore {
         if let Some(index) = existing {
             let stored = &mut state.accounts[index];
             stored.record.username = Some(account.username.clone());
-            stored.password = Some(account.password.clone());
+            if account.password.is_some() {
+                stored.password = account.password.clone();
+            }
             return Ok(Registered::Completed(stored.record.clone()));
         }
         let record = AccountRecord {
@@ -775,7 +779,7 @@ impl AuthStore for MemoryStore {
         };
         state.accounts.push(MemoryAccount {
             record: record.clone(),
-            password: Some(account.password.clone()),
+            password: account.password.clone(),
         });
         Ok(Registered::Created(record))
     }

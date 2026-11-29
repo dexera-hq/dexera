@@ -172,6 +172,7 @@ export const API_ENUMS = {
     "account_exists",
     "no_account",
     "invalid_credentials",
+    "passwords_off",
     "too_many_attempts",
     "rate_limited",
     "email_unavailable",
@@ -288,6 +289,9 @@ export const API_ENUMS = {
 } as const satisfies {
   [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "RoomVisibility" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
 };
+
+/** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */
+export const PASSWORDS_ENABLED: boolean = false;
 
 /** Limits the API enforces, for clients to respect before sending. */
 export const API_LIMITS = {

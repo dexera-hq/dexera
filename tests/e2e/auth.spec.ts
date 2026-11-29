@@ -18,14 +18,8 @@ async function requestCode(page: Page, email: string) {
   await page.goto("/login");
   await hydrated(page);
   await page.getByRole("button", { name: "Use email instead" }).click();
-  await leftPasswordStep(page);
   await page.getByRole("textbox", { name: "Email", exact: true }).fill(email);
   await page.getByRole("button", { name: "Send code" }).click();
-}
-
-/** Waits for the password step to finish leaving, so its fields are not matched. */
-async function leftPasswordStep(page: Page) {
-  await expect(page.getByRole("textbox", { name: "Username or email" })).toHaveCount(0);
 }
 
 /** Fills sign up's form and continues to the code step. */
@@ -35,10 +29,9 @@ async function startSignUp(page: Page, account: ReturnType<typeof newAccount>) {
   await page.getByRole("button", { name: "Sign up" }).click();
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
   await page.getByRole("button", { name: "Use email instead" }).click();
-  await leftPasswordStep(page);
   await page.getByRole("textbox", { name: "Email", exact: true }).fill(account.email);
   await page.getByRole("textbox", { name: "Username" }).fill(account.username);
-  await page.getByLabel("Password", { exact: true }).fill(account.password);
+  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Create account" }).click();
 }
 
@@ -49,7 +42,7 @@ async function signOut(page: Page) {
 }
 
 test(
-  "a new account signs up with a username and password, then signs in each way",
+  "a new account signs up with a username, then signs in with a code",
   PHONE,
   async ({ page, context }, testInfo) => {
     // The code step waits out the resend cooldown of the sign-up code.
@@ -89,34 +82,10 @@ test(
     await signOut(page);
     expect((await context.cookies()).some((entry) => entry.name === SESSION_COOKIE)).toBe(false);
 
-    // A wrong password is refused; the username in other capitals and the right one sign in.
-    await page.getByRole("button", { name: "Use your password instead" }).click();
-    await page.getByRole("textbox", { name: "Username or email" }).fill(account.username);
-    await page.getByLabel("Password", { exact: true }).fill("wrong password");
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(
-      page.getByText("That username, email or password is wrong.").first(),
-    ).toBeVisible();
-    await page
-      .getByRole("textbox", { name: "Username or email" })
-      .fill(account.username.toUpperCase());
-    await page.getByLabel("Password", { exact: true }).fill(account.password);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
-    await expect(page.locator("dd", { hasText: "Password" })).toBeVisible();
-    await signOut(page);
-
-    // The address with the password works too.
-    await page.getByRole("button", { name: "Use your password instead" }).click();
-    await page.getByRole("textbox", { name: "Username or email" }).fill(account.email);
-    await page.getByLabel("Password", { exact: true }).fill(account.password);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
-    await signOut(page);
-
-    // And so does an emailed code, once the sign-up code's resend cooldown has passed.
+    // No password is offered, and an emailed code signs in once the sign-up code's resend
+    // cooldown has passed.
+    await expect(page.getByText(/use your password/i)).toHaveCount(0);
     await page.getByRole("button", { name: "Use email instead" }).click();
-    await leftPasswordStep(page);
     await page.getByRole("textbox", { name: "Email", exact: true }).fill(account.email);
     const sent = codeCount(account.email);
     await expect(async () => {
@@ -161,12 +130,10 @@ test("sign up refuses a taken username before sending a code", async ({
   expect(codeCount(account.email)).toBe(0);
   // Rules the browser can check are shown before anything is sent.
   await page.getByRole("textbox", { name: "Username" }).fill("no spaces");
-  await page.getByLabel("Password", { exact: true }).fill("short");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(
     page.getByText("Use 3 to 20 letters, numbers or underscores.").first(),
   ).toBeVisible();
-  await expect(page.getByText("Use at least 8 characters.").first()).toBeVisible();
   expect(codeCount(account.email)).toBe(0);
 });
 
@@ -203,7 +170,6 @@ test("a username taken during verification restores the details and focuses the 
   await expect(page.getByRole("textbox", { name: "Email", exact: true })).toHaveValue(
     account.email,
   );
-  await expect(page.getByLabel("Password", { exact: true })).toHaveValue(account.password);
 });
 
 test("signing up with an address that has an account signs in to it", async ({
@@ -319,6 +285,26 @@ test("auth routes refuse cross-site and malformed requests", async ({ request, b
     headers: { Origin: origin },
   });
   expect(noPassword.status()).toBe(400);
+  // Passwords are off: refused however they arrive, also from a page opened before they were.
+  const refused = [
+    await request.post("/api/auth/password", {
+      data: { login: "someone", password: "correct horse battery" },
+      headers: { Origin: origin },
+    }),
+    await request.post("/api/auth/registration", {
+      data: {
+        email: "person@example.com",
+        code: "123456",
+        username: "someone",
+        password: "correct horse battery",
+      },
+      headers: { Origin: origin },
+    }),
+  ];
+  for (const response of refused) {
+    expect(response.status()).toBe(403);
+    expect((await response.json()).error.code).toBe("passwords_off");
+  }
   const signedOut = await request.delete("/api/auth/session", { headers: { Origin: origin } });
   expect(signedOut.status()).toBe(204);
 });

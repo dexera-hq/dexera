@@ -96,8 +96,8 @@ other. Split crates only when a dependency or isolation requirement benefits.
 | Intelligence | Context, evidence, output, proposals                    | Retrieved text and model output are untrusted   |
 | Identity     | Accounts, sessions, resource ownership, entitlements    | Subscription access grants no signing authority |
 
-Identity has its first slice (accounts with a username and password confirmed by email,
-code or password sign in, sessions and profile pictures), and people can chat in
+Identity has its first slice (accounts with a username confirmed by email,
+code sign in, passwords that are off for now, sessions and profile pictures), and people can chat in
 public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alerts on market
 values ([plan](docs/plans/active/alerts.md)). Market data (instruments,
 candles, live updates with provenance) is served by Hyperliquid, and Intelligence (cited
@@ -119,6 +119,7 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0008](docs/decisions/0008-usernames-and-passwords.md): usernames and password sign in.
 - [ADR 0009](docs/decisions/0009-r2-profile-pictures.md): R2 for profile pictures.
 - [ADR 0011](docs/decisions/0011-hyperliquid-market-data.md): Hyperliquid as the market data provider.
-- [ADR 0012](docs/decisions/0012-skullet-loading.md): Skullet for loading states, built from source.
+- [ADR 0012](docs/decisions/0012-passwords-off-on-free-plan.md): passwords off on the Workers free plan.
+- [ADR 0013](docs/decisions/0013-skullet-loading.md): Skullet for loading states, built from source.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

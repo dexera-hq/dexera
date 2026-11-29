@@ -1,4 +1,4 @@
-# ADR 0012: Skullet for loading states, built from source
+# ADR 0013: Skullet for loading states, built from source
 
 Owner: Dexera maintainers | Reviewed: 2026-11-29
 

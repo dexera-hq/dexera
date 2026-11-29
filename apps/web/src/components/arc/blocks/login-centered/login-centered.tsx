@@ -67,7 +67,8 @@ export type LoginVerifyResult =
 export type LoginRegistration = {
   email: string;
   username: string;
-  password: string;
+  /** Present when sign up asks for a password. */
+  password?: string;
 };
 export interface LoginCenteredProps {
   /** The code the simulated email contains. Ignored when onRequestCode and onVerifyCode are set. */
@@ -88,7 +89,9 @@ export interface LoginCenteredProps {
   onRequestCode?: (email: string, mode: Mode, username?: string) => Promise<LoginCodeResult>;
   /** Dexera: enables the password state, reached from the method chooser or email state. */
   onPasswordSignIn?: (login: string, password: string) => Promise<LoginVerifyResult>;
-  /** Dexera: sign up asks for a username and password, and the code step creates the account. */
+  /** Dexera: whether sign up with `onRegister` also asks for a password. */
+  passwordSignUp?: boolean;
+  /** Dexera: sign up asks for a username, and the code step creates the account. */
   onRegister?: (details: LoginRegistration, code: string) => Promise<LoginVerifyResult>;
   /** Dexera: verifies a real code. Without it the code step is simulated. */
   onVerifyCode?: (email: string, code: string, mode: Mode) => Promise<LoginVerifyResult>;
@@ -328,6 +331,7 @@ export function LoginCentered({
   onVerifyCode,
   onPasswordSignIn,
   onRegister,
+  passwordSignUp = true,
   onSignOut,
   initialAccount,
   continueAction,
@@ -398,8 +402,9 @@ export function LoginCentered({
     ((touched || attempted) && emailProblem(email)) || fieldErrors.email || requestError;
   const custom: StepCustom = { direction, reduce };
   const signingUp = mode === "sign-up";
-  // Dexera: sign up asks for a username and password when it can create the account.
+  // Dexera: sign up asks for a username, and unless turned off a password, when it can create the account.
   const registering = signingUp && !!onRegister;
+  const askPassword = registering && passwordSignUp;
   const usernameError = (attempted && usernameProblem(username)) || fieldErrors.username;
   const newPasswordError = (attempted && passwordProblem(password)) || fieldErrors.password;
   const loginError = attempted && !login.trim() ? "Enter your username or email." : undefined;
@@ -535,7 +540,7 @@ export function LoginCentered({
       emailRef.current?.focus();
       return;
     }
-    if (registering && passwordProblem(password)) {
+    if (askPassword && passwordProblem(password)) {
       passwordRef.current?.focus();
       return;
     }
@@ -647,10 +652,14 @@ export function LoginCentered({
       go("email", -1, { field });
     };
     if (registering && onRegister) {
-      const details = { email: account, username: username.trim(), password };
+      const details = {
+        email: account,
+        username: username.trim(),
+        ...(askPassword && { password }),
+      };
       whenCurrent(onRegister(details, value), (result) => {
         if (result.ok) accepted(result.account, result.created);
-        else if (result.field === "username" || result.field === "password")
+        else if (result.field === "username" || (askPassword && result.field === "password"))
           refusedField(result.field, result.message);
         else rejected(result.message);
       });
@@ -1113,6 +1122,7 @@ export function LoginCentered({
                           password: passwordRef,
                         }}
                         submitting={busy === "email"}
+                        askPassword={askPassword}
                         onSubmit={submitEmail}
                         onEmailBlur={() => {
                           if (email.trim()) setTouched(true);

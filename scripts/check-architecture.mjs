@@ -29,7 +29,7 @@ export function boundaryError(from, to) {
 
 /**
  * Skullet stores what it shows unless told not to, so only the shared setup, which turns that
- * off, may import it (ADR 0012).
+ * off, may import it (ADR 0013).
  */
 export function packageError(from, specifier) {
   if (!/^skullet(\/|$)/.test(specifier)) return null;

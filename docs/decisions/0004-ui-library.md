@@ -36,4 +36,4 @@ and series palette; they do not change surfaces, controls or accounting.
 ## Loading states exception (2026-11-29)
 
 At the owner's request, loading states use Skullet although Arc has a `skeleton`
-([ADR 0012](0012-skullet-loading.md)). Arc's `skeleton` stays only as a part of its `line-chart`.
+([ADR 0013](0013-skullet-loading.md)). Arc's `skeleton` stays only as a part of its `line-chart`.

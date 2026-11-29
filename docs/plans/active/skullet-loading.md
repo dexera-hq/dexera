@@ -3,7 +3,7 @@
 Owner: Dexera maintainers | Reviewed: 2026-11-29
 
 Status: implemented, waiting for review. The owner chose to build an unreleased commit on 2026-11-29
-([ADR 0012](../../decisions/0012-skullet-loading.md)).
+([ADR 0013](../../decisions/0013-skullet-loading.md)).
 
 ## Objective
 
@@ -104,7 +104,7 @@ and no Suspense boundary.
 
 - [x] Review the package, reproduce the privacy claims, take the inventory.
 - [x] Owner's decision: build an unreleased commit.
-- [x] ADR 0012, ADR 0004, UI sources, vendored build, shared setup.
+- [x] ADR 0013, ADR 0004, UI sources, vendored build, shared setup.
 - [x] Every wait in the inventory, frontend guide rule, browser tests, measurements.
 - [ ] Review and merge; then tell the threads whose work touches the web UI.
 
