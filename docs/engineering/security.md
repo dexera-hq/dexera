@@ -31,6 +31,12 @@ Password and email-code states still use the existing API. See the
   account without a password get the same 401 after the same hashing work. A code signs in only
   to an existing account, and only the right code learns that an address has no account or
   already has one; a taken username is refused before any code is sent (usernames are public).
+- Account settings change only the session's own account; requests cannot name another, and each
+  write checks in the same statement that the session is live. A password change needs the current
+  password or a code emailed to the account, is limited per account and client before any hashing,
+  ends every session of the account and starts a new one, atomically; a password sign in verified
+  just before a change cannot start a session after it. Username changes are limited to five an
+  hour per account ([ADR 0012](../decisions/0012-account-settings.md)).
 - The session token lives only in an `__Host-` cookie: HttpOnly, Secure, SameSite=Lax, Path=/.
 - State-changing auth routes require an `Origin` that matches the `Host` header.
 - Request bodies are size-limited in Next (2 KiB) and the API (4 KiB) and strictly parsed.

@@ -30,12 +30,16 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `POST /api/auth/registration`                                                | Signs up with the code, a username and a password; sets the cookie                               |
 | `POST /api/auth/password`                                                    | Signs in with a username or address and a password; sets the cookie                              |
 | `POST, DELETE /api/auth/session`                                             | Signs in with a code and sets the session cookie, or signs out                                   |
-| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture (no UI yet)                                          |
+| `PUT, DELETE /api/account/avatar`                                            | Set or remove the account's profile picture                                                      |
+| `PUT /api/account/username`                                                  | Changes the account's username                                                                   |
+| `PUT /api/account/password`                                                  | Sets or changes the password; replaces the session cookie                                        |
+| `POST /api/account/password/code`                                            | Emails the account a code that proves a password change                                          |
 | `GET /api/avatars/[avatar]`                                                  | A profile picture, with the API's type and headers                                               |
 | `GET /api/health`                                                            | API readiness (`/readyz`)                                                                        |
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                           |
 | `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                  |
 | `/dashboard/portfolio`                                                       | Fictional portfolio, period performance, positions and trade details                             |
+| `/dashboard/settings`, `/security`, `/preferences`                           | Profile, password, and the control center's preferences                                          |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                   |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                                                  |
 | `GET /api/market/stream`                                                     | Live updates; the API's event stream passed through                                              |
@@ -133,6 +137,18 @@ settings are the `dexera_controls` cookie (`lib/ui-preferences.ts`), read
 on the server for the first render. Add a section by
 creating `app/dashboard/<section>/page.tsx`, its path in `ROUTES` and an entry in
 `features/dashboard/nav.ts`; `/dashboard` opens the first entry.
+
+Settings (`/dashboard/settings`, opened from the account menu) are three pages in one frame
+(`features/settings/settings-frame.tsx`), listed once in `sections.ts`: Profile, Security and
+Preferences. Rows come from `components/settings-list`: `SettingsEditRow` shows a value and unfolds
+its form, focuses its first field, and on Save, Cancel or Escape returns focus to the button.
+Forms save explicitly and report in their row, keep what was typed after a failure, and send a
+person whose session ended to sign in and back. `picture.ts` crops a picture to its centered
+square and re-encodes it within the API's limit before uploading. Preferences come from
+`features/alerts` (`notification-preferences.tsx`) and read and write the same `controls` as the
+control center. The Security section, its page and the `account/password` routes can be removed
+alone ([ADR 0012](../decisions/0012-account-settings.md)).
+
 The content scroll container establishes a positioning context so absolute accessibility
 labels stay inside it. Otherwise those invisible labels can expand the document below the
 viewport-height desktop shell, creating a second scrollbar with an empty page below it.

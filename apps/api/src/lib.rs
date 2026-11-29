@@ -41,9 +41,17 @@ use utoipa_axum::{
 };
 
 use crate::{
-    alerts::AlertServices, assistant::Assistant, avatar::store::PictureStore, chat::ChatServices,
-    clock::Clock, config::AuthSecret, mail::Mailer, market::MarketData,
-    notifications::store::NotificationStore, store::AuthStore,
+    alerts::AlertServices,
+    assistant::Assistant,
+    auth::{account_password, account_username},
+    avatar::store::PictureStore,
+    chat::ChatServices,
+    clock::Clock,
+    config::AuthSecret,
+    mail::Mailer,
+    market::MarketData,
+    notifications::store::NotificationStore,
+    store::AuthStore,
 };
 
 /// Adapters that auth routes need. Absent services make auth and readiness report unavailable.
@@ -220,6 +228,10 @@ api!(
     auth::create_password_session,
     auth::current_session,
     auth::delete_session,
+    account_username::change_username,
+    account_password::password_status,
+    account_password::request_password_code,
+    account_password::change_password,
     avatar::upload_avatar.layer(DefaultBodyLimit::max(avatar::AVATAR_BODY_LIMIT_BYTES)),
     avatar::delete_avatar,
     avatar::get_avatar,
@@ -276,7 +288,7 @@ pub fn router(state: AppState) -> Router {
     tags(
         (name = "infrastructure", description = "Process health and readiness"),
         (name = "auth", description = "Sign up, sign in with an email code or a password, and server-side sessions"),
-        (name = "account", description = "Profile pictures"),
+        (name = "account", description = "The signed-in account: username, password and profile picture"),
         (name = "portfolio", description = "Account portfolio, calculations and live snapshots"),
         (name = "market", description = "Instruments, candle history and live updates"),
         (name = "assistant", description = "Contextual answers that cite their evidence"),

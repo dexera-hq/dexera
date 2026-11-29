@@ -9,6 +9,8 @@
 //! limited per address and client. Password attempts are limited per username or address and
 //! per client. Limits are enforced by the store in the same atomic step that counts a request.
 
+pub mod account_password;
+pub mod account_username;
 pub mod credentials;
 pub mod password;
 
@@ -180,8 +182,17 @@ pub async fn request_code(
     if let Some(username) = &username {
         ensure_available(services, username).await?;
     }
+    send_code(services, &headers, email).await
+}
+
+/// Stores a fresh code for the address and emails it, within the code limits.
+async fn send_code(
+    services: &Services,
+    headers: &HeaderMap,
+    email: EmailAddress,
+) -> Result<(StatusCode, Json<EmailCodeAccepted>), ApiError> {
     let now = services.clock.now();
-    let client = client_digest(services, &headers);
+    let client = client_digest(services, headers);
 
     let id = CodeId::new();
     let code = EmailCode::generate()?;
@@ -256,7 +267,7 @@ pub async fn create_session(
         .account_by_email(&email)
         .await?
         .ok_or(ApiError::NoAccount)?;
-    start_session(services, account, false, "email_code").await
+    start_session(services, account, false, "email_code", None).await
 }
 
 /// Signs up: the latest code sent to the address proves it, and the account is created with
@@ -315,7 +326,7 @@ pub async fn register(
         Registered::UsernameTaken => return Err(ApiError::UsernameTaken),
         Registered::CodeUsed => return Err(ApiError::InvalidCode),
     };
-    start_session(services, account, created, "sign_up").await
+    start_session(services, account, created, "sign_up", None).await
 }
 
 /// Signs in with a username or email address and the account's password. Any mismatch gets
@@ -381,7 +392,7 @@ pub async fn create_password_session(
         tracing::info!("password_sign_in_refused");
         return Err(ApiError::InvalidCredentials);
     }
-    start_session(services, account, false, "password").await
+    start_session(services, account, false, "password", Some(&hash)).await
 }
 
 /// Refuses a username that another account has, or one reserved for Dexera.
@@ -421,6 +432,14 @@ async fn check_code(
     Ok(active.id)
 }
 
+/// An outage as account settings word it; other errors keep their own words.
+fn account_outage(error: ApiError) -> ApiError {
+    match error {
+        ApiError::AuthUnavailable => ApiError::AccountUnavailable,
+        error => error,
+    }
+}
+
 /// Marks a checked code used; a concurrent request that used it first wins.
 async fn use_code(services: &Services, id: CodeId, now: Timestamp) -> Result<(), ApiError> {
     if services.store.consume_code(id, now).await? {
@@ -435,19 +454,31 @@ async fn start_session(
     account: AccountRecord,
     account_created: bool,
     method: &'static str,
+    // A password sign in's checked hash: the session starts only while it is still current, so
+    // a password changed meanwhile cannot sign in.
+    checked: Option<&PasswordHash>,
 ) -> Result<(StatusCode, Json<SessionCreated>), ApiError> {
     let now = services.clock.now();
     let token = SessionToken::generate()?;
     let expires_at = now + SESSION_TTL;
-    services
-        .store
-        .insert_session(&NewSession {
-            token: token.digest(),
-            account: account.id,
-            created_at: now,
-            expires_at,
-        })
-        .await?;
+    let session = NewSession {
+        token: token.digest(),
+        account: account.id,
+        created_at: now,
+        expires_at,
+    };
+    if let Some(hash) = checked {
+        if !services
+            .store
+            .insert_password_session(&session, hash)
+            .await?
+        {
+            tracing::info!("password_sign_in_superseded");
+            return Err(ApiError::InvalidCredentials);
+        }
+    } else {
+        services.store.insert_session(&session).await?;
+    }
     tracing::info!(account_created, method, "session_created");
     Ok((
         StatusCode::CREATED,

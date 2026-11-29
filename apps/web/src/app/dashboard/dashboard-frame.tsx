@@ -1,12 +1,14 @@
 "use client";
 
 import type { Account } from "@dexera/api-client";
-import { BellIcon, SlidersHorizontalIcon } from "@hugeicons/core-free-icons";
+import { BellIcon, Settings01Icon, SlidersHorizontalIcon } from "@hugeicons/core-free-icons";
+import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/icon/icon";
 import { AccountPanels } from "@/features/alerts/account-panels";
 import { AlertsProvider, useAlerts } from "@/features/alerts/alerts-provider";
 import { DashboardShell, PHONE_LAYOUT } from "@/features/dashboard/dashboard-shell";
+import { ROUTES } from "@/lib/routes";
 import type { Controls } from "@/lib/ui-preferences";
 
 type Props = {
@@ -32,6 +34,7 @@ export function DashboardFrame({ initialControls, ...props }: Props) {
 
 function Frame({ account, initiallyCollapsed, children }: Omit<Props, "initialControls">) {
   const { badge, focused, controls, setOpenPanel } = useAlerts();
+  const router = useRouter();
   // The menu closes and focuses the account first, so the panel opens once that has settled,
   // beside the account that is shown: the sidebar's, or the phone top bar's.
   const open = (panel: "notifications" | "controls") =>
@@ -62,6 +65,11 @@ function Frame({ account, initiallyCollapsed, children }: Omit<Props, "initialCo
               ? {}
               : { detail: "Paused" }),
           onSelect: () => open("controls"),
+        },
+        {
+          label: "Settings",
+          icon: <Icon icon={Settings01Icon} />,
+          onSelect: () => router.push(ROUTES.settings),
         },
       ]}
     >

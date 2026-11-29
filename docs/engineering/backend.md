@@ -40,6 +40,9 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/portfolio/stream`                                                  | SSE: immediate snapshot, then every five seconds; session, 10-minute bound |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning and tool calls, citations, text deltas, done; session       |
 | `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture       |
+| `PUT /v1/account/username`                                                  | Changes the session's own username, limited                                |
+| `GET, PUT /v1/account/password`                                             | Whether one is set; sets or changes it, replacing every session            |
+| `POST /v1/account/password/email-code`                                      | Emails the session's own address a code that proves the change (202)       |
 | `GET /v1/avatars/{avatar}`                                                  | A picture's image from R2, cached for good; `nosniff`, sandboxed           |
 | `GET /v1/chat/rooms`                                                        | Public rooms and the person's private rooms                                |
 | `POST /v1/chat/rooms`                                                       | Creates a room (201); a password makes it private                          |
@@ -66,7 +69,8 @@ Errors share one shape: `{ "error": { "code", "message", "retry_after_seconds"? 
 are safe to show to people. The responses the web application answers with itself (invalid
 request, signed out, each domain's outage) are exported with the contract
 (`ApiError::shared`), so both use the same status and wording. Auth rules are in
-[ADR 0005](../decisions/0005-email-code-auth.md) and [ADR 0008](../decisions/0008-usernames-and-passwords.md).
+[ADR 0005](../decisions/0005-email-code-auth.md), [ADR 0008](../decisions/0008-usernames-and-passwords.md)
+and, for account settings, [ADR 0012](../decisions/0012-account-settings.md).
 The API trusts `x-dexera-client` (the visitor IP) because only the web Worker can reach it.
 
 ## Configuration

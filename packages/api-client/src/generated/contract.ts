@@ -65,7 +65,10 @@ export type NotificationKinds = Schemas["NotificationKinds"];
 export type NotificationKindsUpdate = Schemas["NotificationKindsUpdate"];
 export type NotificationList = Schemas["NotificationList"];
 export type NotificationUpdate = Schemas["NotificationUpdate"];
+export type PasswordChangeRequest = Schemas["PasswordChangeRequest"];
+export type PasswordProof = Schemas["PasswordProof"];
 export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
+export type PasswordStatus = Schemas["PasswordStatus"];
 export type PortfolioAmount = Schemas["PortfolioAmount"];
 export type PortfolioAssetExposure = Schemas["PortfolioAssetExposure"];
 export type PortfolioAssetSeries = Schemas["PortfolioAssetSeries"];
@@ -117,6 +120,7 @@ export type ToolCall = Schemas["ToolCall"];
 export type ToolName = Schemas["ToolName"];
 export type ToolStatus = Schemas["ToolStatus"];
 export type Username = Schemas["Username"];
+export type UsernameChange = Schemas["UsernameChange"];
 
 /** Every value of each enum schema, in the order the API declares them. */
 export const API_ENUMS = {
@@ -172,6 +176,9 @@ export const API_ENUMS = {
     "account_exists",
     "no_account",
     "invalid_credentials",
+    "wrong_current_password",
+    "password_unchanged",
+    "password_changed",
     "too_many_attempts",
     "rate_limited",
     "email_unavailable",
@@ -325,6 +332,13 @@ export const API_LIMITS = {
 
 /** Error responses the web application answers with itself, as the API would. */
 export const API_ERRORS = {
+  "account_unavailable": {
+    "error": {
+      "code": "unavailable",
+      "message": "Account settings are unavailable right now. Try again later."
+    },
+    "status": 503
+  },
   "alerts_unavailable": {
     "error": {
       "code": "unavailable",

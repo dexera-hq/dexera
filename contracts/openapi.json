@@ -177,6 +177,316 @@
         ]
       }
     },
+    "/v1/account/password": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Says whether the account has a password.",
+        "operationId": "password_status",
+        "responses": {
+          "200": {
+            "description": "Whether a password is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Sets or changes the password and replaces every session of the account with a new one.",
+        "operationId": "change_password",
+        "parameters": [
+          {
+            "name": "x-dexera-client",
+            "in": "header",
+            "description": "Visitor IP address set by the web application",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The password changed; every earlier session ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, or an invalid or unchanged password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The current password or the code is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The password or code was changed or used meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/account/password/email-code": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Emails the account a code that can prove a password change. It is the same code as sign in\nsends, under the same limits; the address is the session's, never the request's.",
+        "operationId": "request_password_code",
+        "parameters": [
+          {
+            "name": "x-dexera-client",
+            "in": "header",
+            "description": "Visitor IP address set by the web application",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "A code was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCodeAccepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many codes requested",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Email delivery or storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/account/username": {
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Changes the account's username, under the same rules as sign up. Saving the name it already\nhas changes nothing and does not count toward the limit.",
+        "operationId": "change_username",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsernameChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account with its username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request or username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The username is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/alerts": {
       "get": {
         "tags": [
@@ -4080,6 +4390,9 @@
           "account_exists",
           "no_account",
           "invalid_credentials",
+          "wrong_current_password",
+          "password_unchanged",
+          "password_changed",
           "too_many_attempts",
           "rate_limited",
           "email_unavailable",
@@ -4558,6 +4871,65 @@
         },
         "additionalProperties": false
       },
+      "PasswordChangeRequest": {
+        "type": "object",
+        "required": [
+          "proof",
+          "new_password"
+        ],
+        "properties": {
+          "new_password": {
+            "$ref": "#/components/schemas/AccountPassword"
+          },
+          "proof": {
+            "$ref": "#/components/schemas/PasswordProof"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordProof": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "password",
+              "method"
+            ],
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "current_password"
+                ]
+              },
+              "password": {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code",
+              "method"
+            ],
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/EmailCode"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "email_code"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What shows that the person, and not only someone at their open session, asks."
+      },
       "PasswordSessionRequest": {
         "type": "object",
         "required": [
@@ -4576,6 +4948,18 @@
           }
         },
         "additionalProperties": false
+      },
+      "PasswordStatus": {
+        "type": "object",
+        "required": [
+          "set"
+        ],
+        "properties": {
+          "set": {
+            "type": "boolean",
+            "description": "Whether the account has a password. Without one, only an emailed code can set it."
+          }
+        }
       },
       "PortfolioAmount": {
         "type": "string",
@@ -5923,6 +6307,18 @@
           "maya_chen"
         ],
         "pattern": "^[A-Za-z0-9_]{3,20}$"
+      },
+      "UsernameChange": {
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "username": {
+            "$ref": "#/components/schemas/Username"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "securitySchemes": {
@@ -5944,7 +6340,7 @@
     },
     {
       "name": "account",
-      "description": "Profile pictures"
+      "description": "The signed-in account: username, password and profile picture"
     },
     {
       "name": "portfolio",
@@ -5973,6 +6369,13 @@
   ],
   "x-dexera": {
     "errors": {
+      "account_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Account settings are unavailable right now. Try again later."
+        },
+        "status": 503
+      },
       "alerts_unavailable": {
         "error": {
           "code": "unavailable",

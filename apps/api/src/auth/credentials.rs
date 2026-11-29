@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use crate::{
     config::AuthSecret,
     schema::{self, named_schema},
-    store::{CodeId, RoomId},
+    store::{AccountId, CodeId, RoomId},
 };
 
 type HmacSha256 = hmac::Hmac<Sha256>;
@@ -275,7 +275,8 @@ stored_digest!(
 );
 stored_digest!(
     /// Keyed digest of what a password sign in named (a username or an address, lowercased),
-    /// used only for rate limits, so attempts never store what was typed.
+    /// or of the account whose credentials are being changed. Used only for rate limits, so
+    /// attempts never store what was typed.
     LoginDigest
 );
 
@@ -314,6 +315,10 @@ const CODE_PURPOSE: &str = "email-code-v1";
 const CLIENT_PURPOSE: &str = "client-v1";
 const ROOM_PASSWORD_PURPOSE: &str = "room-password-v1";
 const LOGIN_PURPOSE: &str = "password-login-v1";
+/// Attempts signed-in people make on their own account, apart from sign in's, so failing to
+/// sign in to someone's account never blocks its owner's settings.
+const PASSWORD_CHANGE_PURPOSE: &str = "password-change-v1";
+const USERNAME_CHANGE_PURPOSE: &str = "username-change-v1";
 /// Bytes kept from the client digest: enough to separate visitors, too few to reverse.
 const CLIENT_DIGEST_BYTES: usize = 16;
 /// IPv6 clients are grouped by their /64 network: one subscriber usually holds a whole /64, so
@@ -417,10 +422,22 @@ fn room_password_mac(secret: &AuthSecret, room: &RoomId, password: &RoomPassword
 impl LoginDigest {
     /// `login` is the lowercased username or address the person typed.
     pub fn new(secret: &AuthSecret, login: &str) -> Self {
+        Self::keyed(secret, LOGIN_PURPOSE, login)
+    }
+
+    /// Counts an account's password changes, whatever it is named now.
+    pub fn password_change(secret: &AuthSecret, account: AccountId) -> Self {
+        Self::keyed(secret, PASSWORD_CHANGE_PURPOSE, &account.to_string())
+    }
+
+    /// Counts an account's username changes.
+    pub fn username_change(secret: &AuthSecret, account: AccountId) -> Self {
+        Self::keyed(secret, USERNAME_CHANGE_PURPOSE, &account.to_string())
+    }
+
+    fn keyed(secret: &AuthSecret, purpose: &str, value: &str) -> Self {
         Self(hex::encode(
-            keyed(secret, LOGIN_PURPOSE, &[login])
-                .finalize()
-                .into_bytes(),
+            keyed(secret, purpose, &[value]).finalize().into_bytes(),
         ))
     }
 }

@@ -48,9 +48,8 @@ Out of scope: the settings page, password reset and change, passkeys and single 
       and password.
 - [x] Pictures are stored in R2. Replacing or removing one deletes the old object, and a
       replaced picture is never served.
-- Deferred (2026-11-27): a settings page for changing the username, password and picture.
-  PR #154 (account personalization) was closed without merging; its branch
-  `feat/account-personalization` remains for a later change.
+- The settings page for changing the username, password and picture, deferred on 2026-11-27 when
+  PR #154 was closed, is built in [user settings](../active/user-settings.md).
 
 ## Evidence (2026-10-10)
 
@@ -83,8 +82,8 @@ migrations by dropping the unreleased `chat_profiles` and `chat_avatars` tables.
   The Workers free plan's CPU limit would not fit it.
 - Anyone who knows a username can lock its password sign in for 15 minutes; email codes still
   work then.
-- There is no password reset or change until settings exist; email code sign in covers a
-  forgotten password.
+- A forgotten password is replaced in [settings](../active/user-settings.md) after signing in with
+  an email code.
 - R2 objects whose delete failed are never served but are not swept.
 - Accounts made before usernames show a generated name until they sign up again with their
   address.

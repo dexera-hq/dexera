@@ -97,6 +97,16 @@ notes or people footers.
 `pnpm exec shadcn add @uiarc/signup-form @uiarc/login-centered`. Existing adapted
 files were preserved. The CLI-added `lucide-react` dependency was removed.
 
+The settings page added the free `confirm-morph` on 2026-11-29 with
+`pnpm exec shadcn add @uiarc/confirm-morph` from `apps/web` (registry response SHA-256, first 16:
+`e803eb72513703a3`), keeping existing shared files. Deliberate changes: its icons come from
+`lib/icons`, the CLI-added `lucide-react` was removed, and it is formatted with Biome; the page
+sets its `--radius-pill` to the control radius. The page also composes `avatar`, `alert`, `button`,
+`input`, `password-field`, `skeleton` and `switch`. Its rows (`components/settings-list`) are
+Dexera's own, after the row layout in Arc's free settings example; the Pro `settings-page` and
+`security-settings` blocks were not used or rebuilt. `password-strength` was considered and not
+installed: its composition rules are not Dexera's policy, which is length only.
+
 Install more items with `pnpm exec shadcn add @uiarc/<id>` from `apps/web`, then format.
 Components use CSS modules and the semantic tokens from `foundation.css`, which the root layout
 imports once. Dexera's own components and pages follow the same pattern; there is no Tailwind. `src/app/theme.css` sets Dexera's black and white values on those tokens.
