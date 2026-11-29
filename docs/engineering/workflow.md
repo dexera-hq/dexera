@@ -56,7 +56,8 @@ CI and Deploy share one setup action (`.github/actions/setup`). The repository i
 standard runners cost nothing and CI is arranged for speed. A `scope` job
 (`scripts/ci-scope.mjs`) first decides how much a run needs:
 
-- **full:** in parallel, `check` runs `pnpm check:web` (no Rust), `rust` runs `pnpm check:rust`,
+- **full:** in parallel, `check` runs `pnpm check:web` (no Rust), `rust` runs `pnpm check:rust`
+  (with the web unit tests, which run the Rust fixture program),
   `bundles` builds both Cloudflare bundles with `pnpm check:bundles`, and four `smoke` shards each
   build what they serve (`pnpm build:smoke`: the API Worker, the Next app and the native portfolio
   fixture program, at once) and run a quarter of the browser suite. Shards set

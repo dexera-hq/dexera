@@ -226,10 +226,9 @@ test("every verifying job runs its command, in full", () => {
     "typecheck",
     "test:harness",
     "test:client",
-    "test:web",
   ])
     assert.ok(scripts["check:web"].split(" && ").includes(`pnpm ${part}`), part);
-  for (const part of ["format:check:rust", "contracts:check", "lint:rust", "test:rust"])
+  for (const part of ["format:check:rust", "contracts:check", "lint:rust", "test:rust", "test:web"])
     assert.ok(scripts["check:rust"].split(" && ").includes(`pnpm ${part}`), part);
 });
 
