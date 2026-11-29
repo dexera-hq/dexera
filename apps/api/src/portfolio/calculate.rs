@@ -8,7 +8,10 @@ use super::{
     amount::{PortfolioAmount as Amount, marked, notional},
     models::*,
 };
-use crate::clock::{DAY, Timestamp};
+use crate::{
+    clock::{DAY, Timestamp},
+    market::{InstrumentId, InstrumentKind},
+};
 
 pub(super) const DAY_MS: i64 = DAY.as_millis() as i64;
 
@@ -33,15 +36,10 @@ fn validate(records: &PortfolioRecords, now: Timestamp) -> Result<(), PortfolioE
         || last.at > now
         || first.prices.is_empty()
         || first.prices.len() > MAX_ASSETS
-        || first.prices.keys().any(|id| {
-            id.strip_suffix("-PERP").is_none_or(|asset| {
-                !(2..=10).contains(&asset.len())
-                    || !asset.starts_with(|c: char| c.is_ascii_uppercase())
-                    || !asset
-                        .bytes()
-                        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-            })
-        })
+        || first
+            .prices
+            .keys()
+            .any(|id| InstrumentId::parse(id).is_none() || !id.ends_with("-PERP"))
         || records
             .observations
             .windows(2)
@@ -61,13 +59,7 @@ fn validate(records: &PortfolioRecords, now: Timestamp) -> Result<(), PortfolioE
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
             || !ids.insert(&t.id)
-            || !(2..=10).contains(&t.asset.len())
-            || !t.asset.starts_with(|c: char| c.is_ascii_uppercase())
-            || !t
-                .asset
-                .bytes()
-                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
-            || t.instrument.as_str() != format!("{}-PERP", t.asset)
+            || !t.instrument.is(&t.asset, "USDC", InstrumentKind::Perpetual)
             || !first.prices.contains_key(t.instrument.as_str())
             || t.quantity.units() <= 0
             || t.entry_price.units() <= 0
