@@ -1,6 +1,6 @@
 # Alerts, notifications and the control center
 
-Owner: Dexera maintainers | Reviewed: 2026-10-10
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Objective
 
@@ -272,8 +272,16 @@ migrations are one.
 - Alerts only evaluate while a stream is open: a crossing that happens and reverses while no tab
   is open is missed; one that holds is reported on the next open. Durable evaluation waits for
   the always-on runtime decision.
-- Prices are the mock provider's display values.
+- Prices come from Hyperliquid in production since #172 ([ADR 0011](../../decisions/0011-hyperliquid-market-data.md)); browser tests use the mock.
 - A mention copies the author's picture id; once they replace the picture it is no longer
   served, and the client shows initials.
 - Simulated people mention each other, which stores notifications for simulated accounts in
   local development; the daily cron removes them after 30 days.
+
+## Closing evidence (2026-11-30)
+
+The six criteria are met, on the evidence above and by `apps/api/tests/alerts.rs` and `tests/e2e/alerts.spec.ts`. Merged
+in #138.
+CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed.
+Production triggers were not checked. Evaluation with no tab open was out of scope and is in
+[technical debt](../tech-debt.md).

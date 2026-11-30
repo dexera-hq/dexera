@@ -1,6 +1,6 @@
 # Cloudflare hosting, waitlist landing page and sign in
 
-Owner: Dexera maintainers | Reviewed: 2026-11-27
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Objective
 
@@ -37,7 +37,7 @@ Out of scope: storing waitlist sign-ups, passkeys, single sign-on, legal pages a
       workerd locally.
 - [x] Deploy workflow and script: D1, migrations, secrets, both Workers, live readiness check.
 - [x] First production deployment passes its post-deploy check: the four repository secrets
-      were added on 2026-10-08 and every Deploy run since 2026-10-17 has ended with
+      were added on 2026-10-08, and Deploy run 46335381373 for `af5de04` (2026-11-30) ended with
       `Deployed and verified https://usedexera.com`.
 - [x] A real code is delivered through Resend to an inbox (owner-confirmed, 2026-11-27).
 
@@ -103,9 +103,14 @@ Review fixes, macOS, 2026-10-09:
   for requests to overlap; it guards the single-code outcome, not the race itself.
 - Not fixed: anyone can spend an address's hourly limits (see technical debt).
 
-## Remaining work and risks
+## Remaining risks
 
-- Add the repository secrets, merge, and confirm the Deploy workflow's check.
-- If `usedexera.com` already has an apex DNS record, the custom domain attach will conflict.
 - Sign-ups are open to any address; accounts have no entitlements yet.
 - Follow-ups are tracked in [technical debt](../tech-debt.md).
+
+## Closing evidence (2026-11-30)
+
+Every criterion is met on the evidence recorded above, not repeated here, and CI run 46334988671 on `af5de04`
+(full scope, with the landing and auth browser tests) passed before that deploy. Sign in has
+since changed: #140 shows passkey and provider choices that answer "unavailable", where this
+plan hid them, and sign up asks for a username ([ADR 0008](../../decisions/0008-usernames-and-passwords.md)).

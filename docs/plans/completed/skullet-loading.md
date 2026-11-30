@@ -1,8 +1,8 @@
 # Skullet loading states
 
-Owner: Dexera maintainers | Reviewed: 2026-11-29
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
-Status: implemented, waiting for review. The owner chose to build an unreleased commit on 2026-11-29
+Status: completed, merged in #183. The owner chose to build an unreleased commit on 2026-11-29
 ([ADR 0013](../../decisions/0013-skullet-loading.md)).
 
 ## Objective
@@ -106,7 +106,7 @@ and no Suspense boundary.
 - [x] Owner's decision: build an unreleased commit.
 - [x] ADR 0013, ADR 0004, UI sources, vendored build, shared setup.
 - [x] Every wait in the inventory, frontend guide rule, browser tests, measurements.
-- [ ] Review and merge; then tell the threads whose work touches the web UI.
+- [x] Review and merge (#183).
 
 ## Changed along the way
 
@@ -159,3 +159,12 @@ No difference beyond noise.
 - Chromium only: Safari, Firefox and real screen readers were not tried.
 - A list longer or shorter than its three sample rows still changes height when it arrives.
 - With JavaScript slow to load, a server-rendered skeleton shows after one second.
+
+## Closing evidence (2026-11-30)
+
+Every criterion is met, on the evidence above and with `tests/e2e/loading.spec.ts`, the `pnpm check:architecture` rule and
+the measurements above. The live update measurement was not repeated.
+CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed.
+Telling others who work on the web UI is not recorded in the repository; the watchlists (#179),
+merged later, use the shared loading setup. Untested browsers and screen readers are in
+[technical debt](../tech-debt.md).

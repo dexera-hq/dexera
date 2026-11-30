@@ -1,6 +1,6 @@
 # Documentation map
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Product and decisions
 
@@ -58,16 +58,16 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 - [Plan guide and template](plans/README.md)
 - [Completed: Portfolio analytics](plans/completed/portfolio-analytics.md)
 - [Completed: Portfolio demo V1](plans/completed/portfolio-demo.md)
-- [Active: Cloudflare, landing page and sign in](plans/active/cloudflare-landing-auth.md)
+- [Completed: Cloudflare, landing page and sign in](plans/completed/cloudflare-landing-auth.md)
 - [Active: Trading terminal](plans/active/trading-terminal.md)
-- [Active: User settings](plans/active/user-settings.md)
+- [Completed: User settings](plans/completed/user-settings.md)
 - [Active: Chat rooms between people](plans/active/chat-rooms.md)
 - [Completed: Usernames, passwords and pictures in R2](plans/completed/usernames-passwords-pictures.md)
-- [Active: Alerts, notifications and the control center](plans/active/alerts.md)
-- [Active: Dexera's own chart](plans/active/own-chart.md)
+- [Completed: Alerts, notifications and the control center](plans/completed/alerts.md)
+- [Completed: Dexera's own chart](plans/completed/own-chart.md)
 - [Active: Stored market history and catalog](plans/active/market-history.md)
 - [Completed: Real prices in the chat simulation and portfolio demo](plans/completed/real-demo-prices.md)
-- [Active: Skullet loading states](plans/active/skullet-loading.md)
+- [Completed: Skullet loading states](plans/completed/skullet-loading.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
 - [Completed authentication page redesign](plans/completed/auth-page-redesign.md)

@@ -1,6 +1,6 @@
 # Trading terminal
 
-Owner: Dexera maintainers | Reviewed: 2026-10-11
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Objective
 
@@ -12,7 +12,7 @@ backend answers and streams mock data, and everything in the frontend is wired t
 system must be fast, efficient and able to mock every route and later connected service.
 
 Out of scope: real market data, news or model providers, orders, wallets, drawings and
-indicators (since added by the [own chart](own-chart.md)), per-account limits and entitlements
+indicators (since added by the [own chart](../completed/own-chart.md)), per-account limits and entitlements
 for the assistant.
 
 ## Decisions
@@ -27,7 +27,7 @@ for the assistant.
   Next route handlers or need Durable Objects.
 - Lightweight Charts sat behind Dexera's own `TradingChart` props
   ([ADR 0007](../../decisions/0007-interim-chart-library.md)); since 2026-10-11 Dexera's own
-  canvas chart replaces it ([ADR 0010](../../decisions/0010-own-chart.md), [plan](own-chart.md)).
+  canvas chart replaces it ([ADR 0010](../../decisions/0010-own-chart.md), [plan](../completed/own-chart.md)).
 - The dashboard is signed-in only: pages redirect to `/login?next=<path>` on the server, the
   layout falls back to a client redirect with the current URL, and sign in returns to `next`
   (dashboard paths only, so it is not an open redirect). The market and assistant routes
@@ -70,7 +70,9 @@ for the assistant.
 - [x] Failure states: unknown instrument, invalid queries, missing session, cross-site posts,
       provider outage (503 with retry), stream drops (backoff and catch-up).
 - [x] Desktop and phone smoke tests of the terminal.
-- [ ] A real market data provider, news source and model, each a new adapter.
+- [x] A real market data provider as a new adapter: Hyperliquid (#172,
+      [ADR 0011](../../decisions/0011-hyperliquid-market-data.md)).
+- [ ] A real news source and model, each a new adapter.
 
 ## Evidence (2026-10-09)
 
@@ -89,9 +91,14 @@ Chromium reports `ERR_ABORTED` for any fetch body read with `getReader()`, even 
 end (confirmed with a probe comparing `text()` and `getReader()`), so the smoke fixture exempts
 the event stream routes from its failed-request check and the tests assert their content.
 
+## Remaining
+
+Kept active on 2026-11-30: Era still has only the local mock, so a news source and a model are
+missing. Both wait for [open decisions](../../decisions/open.md). The other criteria are met, and
+CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed.
+
 ## Remaining risks
 
-- Production has no market data provider, so the deployed terminal shows its error state.
 - The assistant and market routes have no per-account rate limit or entitlement.
 - History pages accumulate in memory during a long session.
 - Era's avatar ports bloub, which recreates the x.ai bot avatar's motion design. bloub's MIT

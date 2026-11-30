@@ -124,12 +124,13 @@ the current stack. Their design and acceptance tests belong in later plans.
 Notion requires reviewed signing/permissions, code isolation, tested caps/stop/reconciliation,
 privacy and venue/legal feasibility. Production releases require explicit approval, a rollback
 target and post-deployment evidence. CI/preview environments must never gain real signing access.
-The current deploy workflow ships the landing page and sign in only.
+The current deploy workflow ships the whole application, which has no real-funds access.
 
 ## Repository hygiene
 
 Commit environment examples only. Avoid logging bodies, raw URLs, secrets, wallets, private trade
 details or prompts. Review new dependency licenses and registry source before installation.
 Pinned versions and lockfiles support reproducibility; they do not prove dependency safety.
-Keep GitHub permissions minimal; the deploy job reads repository contents only. Add
-provider-specific secret scanning and supply-chain policy as integrations grow.
+Keep GitHub permissions minimal; the deploy job reads repository contents only. GitHub
+secret scanning with push protection is on. Add provider-specific scanning and supply-chain
+policy as integrations grow.

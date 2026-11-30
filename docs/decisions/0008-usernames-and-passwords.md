@@ -3,7 +3,8 @@
 Owner: Dexera maintainers | Reviewed: 2026-10-10
 
 Status: accepted on 2026-10-10 by the owner's request. Its passwords are off since 2026-11-29
-([ADR 0012](0012-passwords-off-on-free-plan.md)); usernames stay. Amends
+([ADR 0012](0012-passwords-off-on-free-plan.md)); usernames stay, and can be changed
+since ([ADR 0014](0014-account-settings.md)). Amends
 [ADR 0005](0005-email-code-auth.md): email codes stay, but they no longer create accounts.
 
 ## Context

@@ -307,7 +307,7 @@ notification after its cursor, of every kind, and the alerts whenever their revi
 statuses change. It checks its session every 15 reads and ends at the session's expiry or after
 ten minutes. Notifications copy the alert's definition and the triggering value, so they read
 the same after the alert is edited or deleted (`alert_id` is then null). Nothing evaluates while
-no stream is open; see [the plan](../plans/active/alerts.md).
+no stream is open; see [the plan](../plans/completed/alerts.md).
 
 ## Notifications
 

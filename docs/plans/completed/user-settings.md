@@ -1,6 +1,6 @@
 # User settings
 
-Owner: Dexera maintainers | Reviewed: 2026-11-29
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Objective
 
@@ -16,11 +16,11 @@ get no placeholder.
 
 - [ADR 0008](../../decisions/0008-usernames-and-passwords.md),
   [ADR 0009](../../decisions/0009-r2-profile-pictures.md) and
-  [the plan that deferred this page](../completed/usernames-passwords-pictures.md).
+  [the plan that deferred this page](usernames-passwords-pictures.md).
 - PR #154 (`feat/account-personalization`, closed unmerged). Its review comment, "Retravaille
   l'UI/UX, c'est pas beau", says the look was the problem. Its screenshots show every field open
   in one long stack, each with its own Save button, at the same visual weight.
-- PR #179 (`feat/watchlist`, open) takes migration 0005. This work needs no migration.
+- PR #179 (`feat/watchlist`, since merged) took migration 0005. This work needs no migration.
 
 ## Design
 
@@ -113,8 +113,16 @@ Then: `pnpm check` and `pnpm build` passed, both CI shards passed (64 and 63), t
 `pnpm smoke` passed twice (127 of 127), `settings.spec.ts` 39 of 39 in three repeats, and the walk
 passed again. One settings run was discarded: another task's `pkill` stopped its server.
 
-## Remaining
+## Remaining limits
 
 - Simultaneous username changes are tested on the memory store; on D1 only one at a time.
 - Safari, Firefox, a screen reader and a real phone were not tried, nor touch target sizes measured.
 - The app ships dark only; light was checked by swapping the theme attribute.
+
+## Closing evidence (2026-11-30)
+
+Every criterion is met, on the evidence above and with `apps/api/tests/account.rs` and `tests/e2e/settings.spec.ts`; light
+and dark were checked by hand, as above. Merged in #181.
+CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed.
+The limits above are in [technical debt](../tech-debt.md). A production picture upload has no
+result of its own (see [quality](../../engineering/quality.md)).
