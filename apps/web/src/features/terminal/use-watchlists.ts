@@ -10,6 +10,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { goToLogin } from "@/lib/login";
 import { cleanText } from "@/lib/text";
+import { useDeadline } from "@/lib/use-deadline";
 import { WEB_API } from "@/lib/web-api";
 import { failureMessage, isRateLimited, isSignedOut, retryAfter, webJson } from "@/lib/web-client";
 import { FAVORITES, watchlistNameProblem } from "./watchlists";
@@ -68,14 +69,10 @@ export function useWatchlists() {
     };
   }, [reload]);
 
-  useEffect(() => {
-    if (limited === null) return;
-    const timer = window.setTimeout(() => {
-      setLimited(null);
-      if (!blocked.current) setError(null);
-    }, limited - Date.now());
-    return () => window.clearTimeout(timer);
-  }, [limited]);
+  useDeadline(limited, () => {
+    setLimited(null);
+    if (!blocked.current) setError(null);
+  });
 
   const edit = useCallback(async (change: (lists: Watchlist[]) => Watchlist[]) => {
     if (saving.current) throw new Error("Wait for the current save to finish.");

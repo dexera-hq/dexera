@@ -14,7 +14,7 @@ use crate::{
         password::PasswordHash,
     },
     clock::Timestamp,
-    limits::Quota,
+    limits::{Admission, Full, Window},
     schema::named_schema,
 };
 
@@ -274,42 +274,14 @@ pub struct ActiveCode {
     pub digest: CodeDigest,
 }
 
-/// Code requests made by one address or one client since a cutoff.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct RequestWindow {
-    pub count: u32,
-    pub oldest: Option<Timestamp>,
-    pub latest: Option<Timestamp>,
-}
-
-impl RequestWindow {
-    fn from_times(times: impl Iterator<Item = Timestamp> + Clone) -> Self {
-        Self {
-            count: u32::try_from(times.clone().count()).unwrap_or(u32::MAX),
-            oldest: times.clone().min(),
-            latest: times.max(),
-        }
-    }
-}
-
-/// Request limits checked atomically with a code insert, so concurrent requests cannot all
-/// pass a check made before any of them is stored.
+/// The limits one code request meets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CodeLimits {
-    /// Any code for the address created after this refuses the request (resend cooldown).
-    pub cooldown_start: Timestamp,
-    /// Codes created at or after this count toward the caps.
-    pub window_start: Timestamp,
-    pub max_per_email: u32,
-    pub max_per_client: u32,
-}
-
-/// Recent code requests, used to tell a refused request when to retry.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct CodeActivity {
-    pub email: RequestWindow,
-    /// Empty when the request carried no client value.
-    pub client: RequestWindow,
+    /// Between two codes for one address.
+    pub cooldown: Window,
+    pub email: Window,
+    /// When the request carried a client value.
+    pub client: Window,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -345,28 +317,16 @@ pub enum Registered {
     /// Another request spent the code first.
     CodeUsed,
     /// Too many accounts were created from the network the code was asked from.
-    TooMany {
-        retry_at: Timestamp,
-    },
+    Refused(Full),
 }
 
 /// One attempt at something limited, such as a password sign in or a username change, checked
 /// atomically with its insert: per key, and per client when the request carried one.
 #[derive(Debug, Clone, Copy)]
 pub struct Attempt<'a> {
-    pub key: &'a AttemptKey,
-    pub max_per_key: u32,
+    pub key: (&'a AttemptKey, Window),
     /// Counted across keys, up to its own limit.
-    pub client: Option<(&'a ClientDigest, u32)>,
-    /// Earlier attempts this recent count toward the limits.
-    pub window: std::time::Duration,
-    pub now: Timestamp,
-}
-
-impl Attempt<'_> {
-    pub fn window_start(&self) -> Timestamp {
-        self.now - self.window
-    }
+    pub client: Option<(&'a ClientDigest, Window)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -401,18 +361,12 @@ pub type StoreResult<T> = Result<T, StoreError>;
 #[async_trait]
 pub trait AuthStore: Send + Sync {
     async fn ping(&self) -> StoreResult<()>;
-    async fn code_activity(
-        &self,
-        email: &EmailAddress,
-        client: Option<&ClientDigest>,
-        since: Timestamp,
-    ) -> StoreResult<CodeActivity>;
-    /// Stores the code unless `limits` refuse it, in one atomic step. False when refused.
+    /// Stores the code unless one of `limits` refuses it, in one atomic step.
     async fn insert_code_within(
         &self,
         code: &NewEmailCode,
         limits: &CodeLimits,
-    ) -> StoreResult<bool>;
+    ) -> StoreResult<Admission>;
     /// Makes the code unusable while keeping it, so it still counts toward the limits and
     /// still supersedes older codes.
     async fn revoke_code(&self, id: CodeId, now: Timestamp) -> StoreResult<()>;
@@ -438,18 +392,15 @@ pub trait AuthStore: Send + Sync {
         &self,
         account: &NewAccount,
         code: CodeId,
-        limit: Quota,
-        now: Timestamp,
+        window: Window,
     ) -> StoreResult<Registered>;
     /// The account a password sign in names, with its password hash if it has one.
     async fn password_account(
         &self,
         login: &Login,
     ) -> StoreResult<Option<(AccountRecord, Option<PasswordHash>)>>;
-    /// Atomically counts the attempt. False once a limit is reached.
-    async fn admit_attempt(&self, attempt: &Attempt<'_>) -> StoreResult<bool>;
-    /// When a refused attempt would be admitted, if a limit still holds it back.
-    async fn attempt_retry(&self, attempt: &Attempt<'_>) -> StoreResult<Option<Timestamp>>;
+    /// Atomically counts the attempt, unless one of its limits refuses it.
+    async fn admit_attempt(&self, attempt: &Attempt<'_>) -> StoreResult<Admission>;
     /// Points the account at a new picture, or none, and returns the one it replaced.
     async fn set_avatar(
         &self,
@@ -645,65 +596,34 @@ impl AuthStore for MemoryStore {
         self.available().map(drop)
     }
 
-    async fn code_activity(
-        &self,
-        email: &EmailAddress,
-        client: Option<&ClientDigest>,
-        since: Timestamp,
-    ) -> StoreResult<CodeActivity> {
-        let state = self.available()?;
-        let recent = state
-            .codes
-            .iter()
-            .map(|entry| &entry.code)
-            .filter(|code| code.created_at >= since);
-        Ok(CodeActivity {
-            email: RequestWindow::from_times(
-                recent
-                    .clone()
-                    .filter(|code| &code.email == email)
-                    .map(|code| code.created_at),
-            ),
-            client: RequestWindow::from_times(
-                recent
-                    .filter(|code| client.is_some() && code.client.as_ref() == client)
-                    .map(|code| code.created_at),
-            ),
-        })
-    }
-
     async fn insert_code_within(
         &self,
         code: &NewEmailCode,
         limits: &CodeLimits,
-    ) -> StoreResult<bool> {
+    ) -> StoreResult<Admission> {
         let mut state = self.available()?;
-        let recent = || {
-            state
-                .codes
-                .iter()
-                .map(|entry| &entry.code)
-                .filter(|stored| stored.created_at >= limits.window_start)
+        let sent = |window: &Window, matches: &dyn Fn(&NewEmailCode) -> bool| {
+            let sent = state.codes.iter().map(|entry| &entry.code);
+            window.of(sent
+                .filter(|stored| matches(stored))
+                .map(|stored| stored.created_at))
         };
-        let count = |matches: &dyn Fn(&NewEmailCode) -> bool| {
-            u32::try_from(recent().filter(|stored| matches(stored)).count()).unwrap_or(u32::MAX)
-        };
-        let cooling_down = state.codes.iter().any(|entry| {
-            entry.code.email == code.email && entry.code.created_at > limits.cooldown_start
-        });
-        let email_full = count(&|stored| stored.email == code.email) >= limits.max_per_email;
-        let client_full = code.client.as_ref().is_some_and(|client| {
-            count(&|stored| stored.client.as_ref() == Some(client)) >= limits.max_per_client
-        });
-        if cooling_down || email_full || client_full {
-            return Ok(false);
+        let refused = Full::longest([
+            sent(&limits.cooldown, &|stored| stored.email == code.email),
+            sent(&limits.email, &|stored| stored.email == code.email),
+            sent(&limits.client, &|stored| {
+                code.client.is_some() && stored.client == code.client
+            }),
+        ]);
+        if let Some(full) = refused {
+            return Ok(Admission::Refused(full));
         }
         state.codes.push(MemoryCode {
             code: code.clone(),
             attempts: 0,
             consumed: false,
         });
-        Ok(true)
+        Ok(Admission::Admitted(()))
     }
 
     async fn revoke_code(&self, id: CodeId, _now: Timestamp) -> StoreResult<()> {
@@ -771,8 +691,7 @@ impl AuthStore for MemoryStore {
         &self,
         account: &NewAccount,
         code: CodeId,
-        limit: Quota,
-        now: Timestamp,
+        window: Window,
     ) -> StoreResult<Registered> {
         let mut state = self.available()?;
         let Some(code) = state
@@ -793,26 +712,17 @@ impl AuthStore for MemoryStore {
             return Ok(Registered::UsernameTaken);
         }
         let client = state.codes[code].code.client.clone();
-        let mut created: Vec<Timestamp> = state
-            .accounts
-            .iter()
-            .filter(|account| {
-                client.is_some()
-                    && account.created_at >= now - limit.per
-                    && state.codes.iter().any(|sent| {
-                        sent.consumed
-                            && sent.code.client == client
-                            && sent.code.email == account.record.email
-                            && sent.code.created_at >= now - limit.per
-                    })
-            })
-            .map(|account| account.created_at)
-            .collect();
-        created.sort_by(|a, b| b.cmp(a));
-        if let Some(oldest) = created.get(limit.max.saturating_sub(1) as usize) {
-            return Ok(Registered::TooMany {
-                retry_at: *oldest + limit.per,
-            });
+        let created = state.accounts.iter().filter(|account| {
+            client.is_some()
+                && state.codes.iter().any(|sent| {
+                    sent.consumed
+                        && sent.code.client == client
+                        && sent.code.email == account.record.email
+                        && sent.code.created_at >= window.since()
+                })
+        });
+        if let Some(full) = window.of(created.map(|account| account.created_at)) {
+            return Ok(Registered::Refused(full));
         }
         state.codes[code].consumed = true;
         if let Some(index) = existing {
@@ -854,48 +764,31 @@ impl AuthStore for MemoryStore {
             .map(|account| (account.record.clone(), account.password.clone())))
     }
 
-    async fn admit_attempt(&self, attempt: &Attempt<'_>) -> StoreResult<bool> {
+    async fn admit_attempt(&self, attempt: &Attempt<'_>) -> StoreResult<Admission> {
         let mut state = self.available()?;
-        let recent = |matches: &dyn Fn(&MemoryAttempt) -> bool| {
-            let count = state
+        let made = |window: &Window, matches: &dyn Fn(&MemoryAttempt) -> bool| {
+            window.of(state
                 .attempts
                 .iter()
-                .filter(|stored| stored.created_at >= attempt.window_start() && matches(stored))
-                .count();
-            u32::try_from(count).unwrap_or(u32::MAX)
+                .filter(|stored| matches(stored))
+                .map(|stored| stored.created_at))
         };
-        let key_full = recent(&|stored| &stored.key == attempt.key) >= attempt.max_per_key;
-        let client_full = attempt.client.is_some_and(|(client, max)| {
-            recent(&|stored| stored.client.as_ref() == Some(client)) >= max
-        });
-        if key_full || client_full {
-            return Ok(false);
+        let (key, window) = attempt.key;
+        let refused = Full::longest([
+            made(&window, &|stored| &stored.key == key),
+            attempt.client.and_then(|(client, window)| {
+                made(&window, &|stored| stored.client.as_ref() == Some(client))
+            }),
+        ]);
+        if let Some(full) = refused {
+            return Ok(Admission::Refused(full));
         }
         state.attempts.push(MemoryAttempt {
-            key: attempt.key.clone(),
+            key: key.clone(),
             client: attempt.client.map(|(client, _)| client.clone()),
-            created_at: attempt.now,
+            created_at: window.now,
         });
-        Ok(true)
-    }
-
-    async fn attempt_retry(&self, attempt: &Attempt<'_>) -> StoreResult<Option<Timestamp>> {
-        let state = self.available()?;
-        let full = |max: u32, matches: &dyn Fn(&MemoryAttempt) -> bool| {
-            let mut times: Vec<Timestamp> = state
-                .attempts
-                .iter()
-                .filter(|stored| stored.created_at >= attempt.window_start() && matches(stored))
-                .map(|stored| stored.created_at)
-                .collect();
-            times.sort_by(|a, b| b.cmp(a));
-            times.get(max.saturating_sub(1) as usize).copied()
-        };
-        let key = full(attempt.max_per_key, &|stored| &stored.key == attempt.key);
-        let client = attempt
-            .client
-            .and_then(|(client, max)| full(max, &|stored| stored.client.as_ref() == Some(client)));
-        Ok(key.max(client).map(|at| at + attempt.window))
+        Ok(Admission::Admitted(()))
     }
 
     async fn set_avatar(

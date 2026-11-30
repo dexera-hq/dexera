@@ -220,7 +220,8 @@ entry or in the component's own (`switch`, `select`, `toast-stack`, `mention-inp
   email, verification code, passkey creation and preview completion remain inside the
   existing card. `login-motion.ts` shares the original panel transitions. Back navigation,
   field/code errors, resend cooldown and cancellation retain the relevant draft values.
-  The preview discloses code `482913` and cannot call live auth callbacks, WebAuthn or
+  The wait between codes defaults to the API's (`API_RATE_LIMITS`), and a limit's message leaves
+  through `useDeadline`. The preview discloses code `482913` and cannot call live auth callbacks, WebAuthn or
   persistence. It never renders authenticated completion or the dashboard action. Leaving
   the flow discards its local state and timers. See the
   [passkey sign-up preview plan](../../docs/plans/completed/passkey-signup-preview.md).

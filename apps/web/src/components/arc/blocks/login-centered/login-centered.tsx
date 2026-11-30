@@ -1,5 +1,6 @@
 "use client";
 
+import { API_RATE_LIMITS } from "@dexera/api-client";
 import {
   AppleIcon,
   FingerprintPatternIcon,
@@ -33,6 +34,7 @@ import {
 } from "react";
 import { passwordProblem, usernameProblem } from "@/lib/credentials";
 import { emailProblem } from "@/lib/email";
+import { useDeadline } from "@/lib/use-deadline";
 import { Button } from "../../button/button";
 import { Input } from "../../input/input";
 import { motionTokens } from "../../lib/motion-tokens";
@@ -52,17 +54,22 @@ export type LoginMode = Mode;
 /** Dexera: the sign-up field a failure concerns; without one it shows on the current step. */
 export type LoginField = "email" | "username" | "password";
 type FocusTarget = Step | { field: "username" | "password" };
+/** Dexera: a failure, and how long to wait when a limit refused the request. */
+export type LoginFailure = {
+  ok: false;
+  message: string;
+  field?: LoginField;
+  retryAfterSeconds?: number;
+};
 /** Result of sending a code. A failure message is shown under the field it concerns. */
 export type LoginCodeResult =
   | { ok: true; resendAfterSeconds?: number; expiresInSeconds?: number }
-  | { ok: false; message: string; field?: LoginField; retryAfterSeconds?: number };
+  | LoginFailure;
 /**
  * Result of checking a code or a password. `account` is the name to show, and `created` says
  * whether this request created the account.
  */
-export type LoginVerifyResult =
-  | { ok: true; account: string; created: boolean }
-  | { ok: false; message: string; field?: LoginField; retryAfterSeconds?: number };
+export type LoginVerifyResult = { ok: true; account: string; created: boolean } | LoginFailure;
 /** Dexera: what sign up asks for besides the code. */
 export type LoginRegistration = {
   email: string;
@@ -115,7 +122,7 @@ export interface LoginCenteredProps {
   className?: string;
 }
 
-const RESEND_SECONDS = 30;
+const RESEND_SECONDS: number = API_RATE_LIMITS.resend_code.quotas[0].seconds;
 /** Dexera: provider marks come from the free Hugeicons set, like every other product icon. */
 const allProviders: Provider[] = ["Google", "Apple", "GitHub"];
 const providerIcons = { Google: GoogleIcon, Apple: AppleIcon, GitHub: GithubIcon };
@@ -418,20 +425,13 @@ export function LoginCentered({
   // Dexera: a message about a limit leaves when the limit ends. Nothing is turned off meanwhile:
   // another address, login or method may still work.
   const [limitedUntil, setLimitedUntil] = useState<number | null>(null);
-  useEffect(() => {
-    if (limitedUntil === null) return;
-    const timer = window.setTimeout(
-      () => {
-        setLimitedUntil(null);
-        setRequestError("");
-        setFieldErrors({});
-        setCodeError("");
-        setStatus("You can try again now");
-      },
-      Math.max(0, limitedUntil - Date.now()),
-    );
-    return () => window.clearTimeout(timer);
-  }, [limitedUntil]);
+  useDeadline(limitedUntil, () => {
+    setLimitedUntil(null);
+    setRequestError("");
+    setFieldErrors({});
+    setCodeError("");
+    setStatus("You can try again now");
+  });
   const limited = (result: { retryAfterSeconds?: number }) =>
     setLimitedUntil(result.retryAfterSeconds ? Date.now() + result.retryAfterSeconds * 1000 : null);
   useEffect(() => {

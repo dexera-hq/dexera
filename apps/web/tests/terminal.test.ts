@@ -142,7 +142,7 @@ test("a reply is built from its events in order", () => {
     type: "error",
     error: { code: "unavailable", message: "Down" },
   });
-  assert.deepEqual([failed.status, failed.error], ["error", "Down"]);
+  assert.deepEqual([failed.status, failed.failure?.message], ["error", "Down"]);
 });
 
 test("a market's logo is its own, whatever its ticker", () => {

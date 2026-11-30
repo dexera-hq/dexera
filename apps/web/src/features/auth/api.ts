@@ -1,6 +1,7 @@
 import type { ErrorCode } from "@dexera/api-client";
 import type {
   LoginCodeResult,
+  LoginFailure,
   LoginField,
   LoginRegistration,
   LoginVerifyResult,
@@ -18,7 +19,7 @@ const FIELDS: Partial<Record<ErrorCode, LoginField>> = {
 };
 
 /** The route's user-safe message, or a generic one for anything unexpected. */
-function failure(error: unknown) {
+function failure(error: unknown): LoginFailure {
   const code = errorCode(error);
   const field = code && FIELDS[code];
   const wait = isRateLimited(error) ? Math.ceil(retryAfter(error) / 1000) : 0;
@@ -27,7 +28,7 @@ function failure(error: unknown) {
     message: failureMessage(error),
     ...(field ? { field } : {}),
     ...(wait ? { retryAfterSeconds: wait } : {}),
-  } as const;
+  };
 }
 
 const signedIn = ({ session, account_created }: SignedIn): LoginVerifyResult => ({

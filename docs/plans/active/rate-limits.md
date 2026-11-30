@@ -25,6 +25,12 @@ new Cloudflare service or binding.
 1. The layer, the table, the defaults, streams per account and the client's handling of waits
    (`feat/rate-limits`). Done.
 2. Limits per action, coalescing and what each screen shows (`feat/action-limits`, stacked). Done.
+3. The edge rule (`feat/auth-firewall`, stacked). Done.
+4. One of everything (`refactor/rate-limits`, stacked). Done: the table split by how a limit is
+   counted, one `Window` and `Admission` for every exact limit, and in the web one deadline, one
+   form submission, one jitter and one wording. It also fixed exact windows counting a row for one
+   millisecond too long, which refused a retry made exactly when told, and put the wait between two
+   codes and the network's code limit under their own names.
 
 ## Inventory on 2026-11-30, before this work
 
@@ -95,3 +101,10 @@ message then sent, with no 429 and no horizontal scroll.
 The edge rule was applied to `usedexera.com` on 2026-11-30 with `pnpm firewall apply`, and read back
 as committed. From one address and data center, 63 of 90 requests in two seconds passed and all 87
 after them got 429; the session route answered meanwhile, and the blocked route did 14 seconds later.
+
+Step 4, on 2026-11-30: `pnpm check`, `pnpm build` and the whole browser suite (`--workers 3`) passed.
+On the built Worker and local D1, in parallel: 1 of 6 codes to one address, 20 of 30 from one
+network, 3 of 10 repeats, 30 messages in all, 10 room guesses by one account and 20 by four, and 5 of
+8 username changes were admitted, and a code asked for at the moment a refusal named was sent. Rows
+read and written by posts, edits and reactions are as before, and every refusal's read is an index
+search. Asking a code too soon reads up to three rows or ranges in three queries, where it was one.

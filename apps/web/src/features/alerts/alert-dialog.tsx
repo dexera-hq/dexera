@@ -27,10 +27,10 @@ import SegmentedControl from "@/components/arc/segmented-control/segmented-contr
 import { Select } from "@/components/arc/select/select";
 import { TimePicker } from "@/components/arc/time-picker/time-picker";
 import { CooldownNotice } from "@/components/cooldown/cooldown";
-import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { Icon } from "@/components/icon/icon";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { MarketSearchContent } from "@/components/market-search/market-search";
+import { type Problems, useSubmission } from "@/components/submission/use-submission";
 import { leaveIfSignedOut } from "@/lib/login";
 import { marketTitle, priceDecimals } from "@/lib/market-format";
 import { keysOf } from "@/lib/records";
@@ -73,8 +73,8 @@ type Draft = {
   message: string;
 };
 
-type Field = "instrument" | "level" | "expiry" | "message" | "form";
-type Errors = Partial<Record<Field, string>>;
+type Field = "instrument" | "level" | "expiry" | "message";
+type Errors = Problems<Field>;
 
 /** The field whose error a change to each part of the draft clears. */
 const FIELD_OF_DRAFT = {
@@ -184,9 +184,8 @@ export function AlertDialog({
 
 function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { form: AlertForm }) {
   const [draft, setDraft] = useState(() => draftOf(form, instruments, Date.now()));
-  const [errors, setErrors] = useState<Errors>({});
-  const [pending, setPending] = useState(false);
-  const limit = useCooldown();
+  const submission = useSubmission(FIELD_OF);
+  const { problems: errors, setProblems: setErrors, pending, limit, held } = submission;
   const [searching, setSearching] = useState(false);
   // When the form opened bounds the expiration: no past time, nothing past the API's limit.
   const [offered] = useState(() => offeredAt(Date.now()));
@@ -232,9 +231,8 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
 
   const message = cleanText(draft.message);
   const messageLength = charCount(message);
-  const submit = async (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (pending || limit.cooldown) return;
     const level = parseLevel(draft.level);
     const invalid: Errors = {};
     const levelError = levelProblem(draft.metric, level);
@@ -245,8 +243,7 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
     }
     const messageError = overLimit(message, API_LIMITS.alert_message_chars);
     if (messageError) invalid.message = messageError;
-    setErrors(invalid);
-    if (Object.keys(invalid).length > 0 || level === null) return;
+    if (level === null) return setErrors(invalid);
     const request: AlertRequest = {
       instrument: draft.instrument,
       metric: draft.metric,
@@ -256,18 +253,7 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
       ...(draft.expiresAt === null ? {} : { expires_at: draft.expiresAt }),
       ...(message ? { message } : {}),
     };
-    setPending(true);
-    try {
-      await onSubmit(form, request);
-      onClose();
-    } catch (error) {
-      if (leaveIfSignedOut(error)) return;
-      if (limit.holdFor(error)) return;
-      const code = errorCode(error);
-      setErrors({ [(code && FIELD_OF[code]) ?? "form"]: failureMessage(error) });
-    } finally {
-      setPending(false);
-    }
+    void submission.submit(invalid, () => onSubmit(form, request), onClose);
   };
 
   const currentLevel = current === null ? undefined : levelText(draft.metric, current, decimals);
@@ -284,7 +270,7 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
   const stopped = form.kind === "edit" && form.alert.status !== "active";
 
   return (
-    <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate>
+    <form className={styles.form} onSubmit={submit} noValidate>
       <div className={styles.field}>
         <span id={marketLabel} className={styles.fieldLabel}>
           Market
@@ -423,13 +409,7 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
           Cancel
         </Button>
-        <Button
-          type="submit"
-          size="sm"
-          loading={pending}
-          disabled={limit.cooldown !== null}
-          focusableWhenDisabled
-        >
+        <Button type="submit" size="sm" loading={pending} disabled={held} focusableWhenDisabled>
           {form.kind === "edit" ? (stopped ? "Save and restart" : "Save alert") : "Create alert"}
         </Button>
       </div>

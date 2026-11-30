@@ -138,12 +138,16 @@ test("the page counts messages as the API does, and forgets ones that came to no
 });
 
 test("a refusal at the edge is a limit like any other", async (context) => {
+  // How long the edge's own rule, which the page cannot read, blocks for.
+  const firewall: { RULE: { ratelimit: { mitigation_timeout: number } } } = await import(
+    new URL("../../../scripts/firewall.mjs", import.meta.url).href
+  );
   let headers: Record<string, string> = {};
   context.mock.method(globalThis, "fetch", async () => {
     return new Response("<h1>error 1015</h1>", { status: 429, headers });
   });
   const refused = () => webEmpty("/api/auth/code", { method: "POST" }).catch((error) => error);
-  assert.equal(retryAfter(await refused()), 10_000);
+  assert.equal(retryAfter(await refused()), firewall.RULE.ratelimit.mitigation_timeout * 1_000);
   headers = { "retry-after": "7" };
   assert.ok(isRateLimited(await refused()));
   assert.equal(retryAfter(await refused()), 7_000);
@@ -157,5 +161,6 @@ test("waiting stops when the page leaves", async () => {
 });
 
 test("the limits clients read come from the contract", () => {
-  assert.deepEqual(API_RATE_LIMITS.post_message, [{ max: 30, seconds: 60 }]);
+  assert.deepEqual(API_RATE_LIMITS.post_message.quotas, [{ max: 30, seconds: 60 }]);
+  assert.ok(API_RATE_LIMITS.post_message.message);
 });

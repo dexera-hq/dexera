@@ -30,11 +30,13 @@ import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
+import { CooldownNotice } from "@/components/cooldown/cooldown";
 import { Icon } from "@/components/icon/icon";
 import { Loading, SampleCircle, SampleRows } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { DeleteButton } from "@/components/rare/delete-button/delete-button";
 import { RowItem, Rows } from "@/components/rows/rows";
+import { useSubmission } from "@/components/submission/use-submission";
 import { leaveIfSignedOut } from "@/lib/login";
 import { marketTitle } from "@/lib/market-format";
 import { DAY_MS, formatMoment, relativeTime } from "@/lib/time";
@@ -400,8 +402,7 @@ function DeleteAllDialog({
   onClose: () => void;
   onConfirm: (alerts: AlertId[]) => Promise<void>;
 }) {
-  const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const { pending, problems, limit, held, submit, reset } = useSubmission();
   // Kept while the dialog leaves, so its copy does not change on the way out.
   const shown = useRef(deletion);
   if (deletion) shown.current = deletion;
@@ -410,23 +411,14 @@ function DeleteAllDialog({
   const noun = count === 1 ? "alert" : "alerts";
   const kind = current?.view ?? "";
   const close = () => {
-    setFailure(null);
+    reset();
     onClose();
   };
 
-  const confirm = async () => {
+  const confirm = () => {
     if (!current) return;
-    setPending(true);
-    setFailure(null);
-    try {
-      await onConfirm(current.alerts.map((alert) => alert.id));
-      close();
-    } catch (error) {
-      if (leaveIfSignedOut(error)) return;
-      setFailure(failureMessage(error));
-    } finally {
-      setPending(false);
-    }
+    const alerts = current.alerts.map((alert) => alert.id);
+    void submit({}, () => onConfirm(alerts), close);
   };
 
   return (
@@ -437,7 +429,8 @@ function DeleteAllDialog({
         className={styles.confirm}
       >
         <div className={styles.form}>
-          {failure && <Callout tone="danger" title={failure} />}
+          <CooldownNotice {...limit} />
+          {problems.form && <Callout tone="danger" title={problems.form} />}
           <div className={styles.formActions}>
             <Button type="button" variant="ghost" size="sm" onClick={close}>
               Cancel
@@ -447,7 +440,9 @@ function DeleteAllDialog({
               variant="danger"
               size="sm"
               loading={pending}
-              onClick={() => void confirm()}
+              disabled={held}
+              focusableWhenDisabled
+              onClick={confirm}
             >
               Delete {count} {noun}
             </Button>

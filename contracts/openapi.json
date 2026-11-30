@@ -7063,194 +7063,287 @@
     },
     "passwords_enabled": false,
     "rate_limits": {
-      "anonymous": [
-        {
-          "max": 60,
-          "seconds": 60
-        }
-      ],
-      "asset": [
-        {
-          "max": 1000,
-          "seconds": 50
-        }
-      ],
-      "assistant_reply": [
-        {
-          "max": 20,
-          "seconds": 120
-        },
-        {
-          "max": 200,
-          "seconds": 3600
-        }
-      ],
-      "auth": [
-        {
-          "max": 60,
-          "seconds": 60
-        }
-      ],
-      "change_username": [
-        {
-          "max": 5,
-          "seconds": 3600
-        }
-      ],
-      "create_room": [
-        {
-          "max": 40,
-          "seconds": 3600
-        }
-      ],
-      "edit_message": [
-        {
-          "max": 30,
-          "seconds": 60
-        },
-        {
-          "max": 150,
-          "seconds": 3600
-        }
-      ],
-      "email_code": [
-        {
-          "max": 5,
-          "seconds": 3600
-        }
-      ],
-      "email_code_client": [
-        {
-          "max": 20,
-          "seconds": 3600
-        }
-      ],
-      "expensive": [
-        {
-          "max": 120,
-          "seconds": 40
-        }
-      ],
-      "find_room": [
-        {
-          "max": 10,
-          "seconds": 900
-        }
-      ],
-      "guess_room_password": [
-        {
-          "max": 20,
-          "seconds": 900
-        }
-      ],
-      "mention": [
-        {
-          "max": 60,
-          "seconds": 120
-        }
-      ],
-      "password_client": [
-        {
-          "max": 30,
-          "seconds": 900
-        }
-      ],
-      "password_login": [
-        {
-          "max": 10,
-          "seconds": 900
-        }
-      ],
-      "post": [
-        {
-          "max": 180,
-          "seconds": 60
-        }
-      ],
-      "post_message": [
-        {
-          "max": 30,
-          "seconds": 60
-        }
-      ],
-      "react": [
-        {
-          "max": 60,
-          "seconds": 60
-        }
-      ],
-      "read": [
-        {
-          "max": 240,
-          "seconds": 30
-        }
-      ],
-      "repeat_message": [
-        {
-          "max": 3,
-          "seconds": 60
-        }
-      ],
-      "save_alert": [
-        {
-          "max": 120,
-          "seconds": 60
-        },
-        {
-          "max": 400,
-          "seconds": 3600
-        }
-      ],
-      "save_picture": [
-        {
-          "max": 20,
-          "seconds": 600
-        }
-      ],
-      "save_watchlists": [
-        {
-          "max": 60,
-          "seconds": 60
-        },
-        {
-          "max": 400,
-          "seconds": 3600
-        }
-      ],
-      "sign_up": [
-        {
-          "max": 30,
-          "seconds": 86400
-        }
-      ],
-      "stream": [
-        {
-          "max": 240,
-          "seconds": 60
-        }
-      ],
-      "typing": [
-        {
-          "max": 60,
-          "seconds": 60
-        }
-      ],
-      "unverified": [
-        {
-          "max": 600,
-          "seconds": 60
-        }
-      ],
-      "write": [
-        {
-          "max": 120,
-          "seconds": 60
-        },
-        {
-          "max": 900,
-          "seconds": 3600
-        }
-      ]
+      "anonymous": {
+        "message": "You're going a little fast. Give it a moment.",
+        "quotas": [
+          {
+            "max": 60,
+            "seconds": 60
+          }
+        ]
+      },
+      "asset": {
+        "message": "You're going a little fast. Give it a moment.",
+        "quotas": [
+          {
+            "max": 1000,
+            "seconds": 50
+          }
+        ]
+      },
+      "assistant_reply": {
+        "message": "That's a lot of questions at once. Give Era a moment.",
+        "quotas": [
+          {
+            "max": 20,
+            "seconds": 120
+          },
+          {
+            "max": 200,
+            "seconds": 3600
+          }
+        ]
+      },
+      "auth": {
+        "message": "Too many sign-in requests from your network.",
+        "quotas": [
+          {
+            "max": 60,
+            "seconds": 60
+          }
+        ]
+      },
+      "change_username": {
+        "message": "You've changed your username too often.",
+        "quotas": [
+          {
+            "max": 5,
+            "seconds": 3600
+          }
+        ]
+      },
+      "create_room": {
+        "message": "You've created a lot of rooms.",
+        "quotas": [
+          {
+            "max": 40,
+            "seconds": 3600
+          }
+        ]
+      },
+      "edit_message": {
+        "message": "You're editing messages quickly. Give it a moment.",
+        "quotas": [
+          {
+            "max": 30,
+            "seconds": 60
+          },
+          {
+            "max": 150,
+            "seconds": 3600
+          }
+        ]
+      },
+      "email_code": {
+        "message": "Too many codes requested.",
+        "quotas": [
+          {
+            "max": 5,
+            "seconds": 3600
+          }
+        ]
+      },
+      "email_code_client": {
+        "message": "Too many codes requested.",
+        "quotas": [
+          {
+            "max": 20,
+            "seconds": 3600
+          }
+        ]
+      },
+      "expensive": {
+        "message": "You're going a little fast. Give it a moment.",
+        "quotas": [
+          {
+            "max": 120,
+            "seconds": 40
+          }
+        ]
+      },
+      "find_room": {
+        "message": "Too many attempts to join.",
+        "quotas": [
+          {
+            "max": 10,
+            "seconds": 900
+          }
+        ]
+      },
+      "guess_room_password": {
+        "message": "Too many attempts to join.",
+        "quotas": [
+          {
+            "max": 20,
+            "seconds": 900
+          }
+        ]
+      },
+      "mention": {
+        "message": "You've mentioned a lot of people. Give them a moment.",
+        "quotas": [
+          {
+            "max": 60,
+            "seconds": 120
+          }
+        ]
+      },
+      "password_client": {
+        "message": "Too many sign-in attempts. An email code still works.",
+        "quotas": [
+          {
+            "max": 30,
+            "seconds": 900
+          }
+        ]
+      },
+      "password_login": {
+        "message": "Too many sign-in attempts. An email code still works.",
+        "quotas": [
+          {
+            "max": 10,
+            "seconds": 900
+          }
+        ]
+      },
+      "post": {
+        "message": "You're going a little fast. Give it a moment.",
+        "quotas": [
+          {
+            "max": 180,
+            "seconds": 60
+          }
+        ]
+      },
+      "post_message": {
+        "message": "You're sending messages quickly. Give the room a moment.",
+        "quotas": [
+          {
+            "max": 30,
+            "seconds": 60
+          }
+        ]
+      },
+      "react": {
+        "message": "You're reacting quickly. Give it a moment.",
+        "quotas": [
+          {
+            "max": 60,
+            "seconds": 60
+          }
+        ]
+      },
+      "read": {
+        "message": "You're going a little fast. Give it a moment.",
+        "quotas": [
+          {
+            "max": 240,
+            "seconds": 30
+          }
+        ]
+      },
+      "repeat_message": {
+        "message": "You've already sent that a few times.",
+        "quotas": [
+          {
+            "max": 3,
+            "seconds": 60
+          }
+        ]
+      },
+      "resend_code": {
+        "message": "We just sent you a code.",
+        "quotas": [
+          {
+            "max": 1,
+            "seconds": 30
+          }
+        ]
+      },
+      "save_alert": {
+        "message": "You're changing alerts quickly. Give it a moment.",
+        "quotas": [
+          {
+            "max": 120,
+            "seconds": 60
+          },
+          {
+            "max": 400,
+            "seconds": 3600
+          }
+        ]
+      },
+      "save_picture": {
+        "message": "You've changed your picture a lot.",
+        "quotas": [
+          {
+            "max": 20,
+            "seconds": 600
+          }
+        ]
+      },
+      "save_watchlists": {
+        "message": "You're changing watchlists quickly. Give it a moment.",
+        "quotas": [
+          {
+            "max": 60,
+            "seconds": 60
+          },
+          {
+            "max": 400,
+            "seconds": 3600
+          }
+        ]
+      },
+      "sign_up": {
+        "message": "Too many new accounts from your network.",
+        "quotas": [
+          {
+            "max": 30,
+            "seconds": 86400
+          }
+        ]
+      },
+      "stream": {
+        "message": "Live updates are catching up. They'll resume on their own.",
+        "quotas": [
+          {
+            "max": 240,
+            "seconds": 60
+          }
+        ]
+      },
+      "typing": {
+        "message": "You're going a little fast. Give it a moment.",
+        "quotas": [
+          {
+            "max": 60,
+            "seconds": 60
+          }
+        ]
+      },
+      "unverified": {
+        "message": "You're going a little fast. Give it a moment.",
+        "quotas": [
+          {
+            "max": 600,
+            "seconds": 60
+          }
+        ]
+      },
+      "write": {
+        "message": "You're going a little fast. Give it a moment.",
+        "quotas": [
+          {
+            "max": 120,
+            "seconds": 60
+          },
+          {
+            "max": 900,
+            "seconds": 3600
+          }
+        ]
+      }
     }
   }
 }

@@ -1,19 +1,17 @@
 "use client";
 
 import type { ErrorCode } from "@dexera/api-client";
-import { type FormEvent, type ReactNode, type RefObject, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, type RefObject, useRef } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { CooldownNotice } from "@/components/cooldown/cooldown";
-import { useCooldown } from "@/components/cooldown/use-cooldown";
+import { type Problems, useSubmission } from "@/components/submission/use-submission";
 import { focusOnClose } from "@/lib/focus";
-import { leaveIfSignedOut } from "@/lib/login";
-import { errorCode, failureMessage } from "@/lib/web-client";
 import styles from "./form-dialog.module.css";
 
-type Field = "name" | "password" | "form";
-export type FormErrors = Partial<Record<Field, string>>;
+type Field = "name" | "password";
+export type FormErrors = Problems<Field>;
 
 /** Opens and closes a form dialog; `returnFocus` is where focus goes when it closes. */
 export type OpenedDialog = {
@@ -64,34 +62,18 @@ export function FormDialog<T>({
   children?: (errors: FormErrors) => ReactNode;
 }) {
   const form = useRef<HTMLFormElement>(null);
-  const [pending, setPending] = useState(false);
-  const [errors, setErrors] = useState<FormErrors>({});
+  const { pending, problems, limit, held, submit: run } = useSubmission(fieldOf);
 
-  const limit = useCooldown();
-
-  const onSubmit = async (event: FormEvent) => {
+  const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (pending || blocked || limit.cooldown) return;
-    const invalid = validate();
-    setErrors(invalid);
-    if (Object.keys(invalid).length > 0) return;
-    setPending(true);
-    try {
-      const result = await action();
-      // Still pending as it closes, so the button keeps its spinner through the exit.
+    if (blocked) return;
+    void run(validate(), action, (result) => {
       onOpenChange(false);
       onDone(result);
-    } catch (error) {
-      setPending(false);
-      if (leaveIfSignedOut(error)) return;
-      if (limit.holdFor(error)) return;
-      const code = errorCode(error);
-      const field = code && fieldOf[code];
-      setErrors({ [field ?? "form"]: failureMessage(error) });
-    }
+    });
   };
 
-  const problem = failure === undefined ? errors.form : failure;
+  const problem = failure === undefined ? problems.form : failure;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -108,15 +90,10 @@ export function FormDialog<T>({
         }}
         onCloseAutoFocus={(event) => focusOnClose(event, returnFocus.current)}
       >
-        <form
-          ref={form}
-          className={styles.form}
-          onSubmit={(event) => void onSubmit(event)}
-          noValidate
-        >
-          {children?.(errors)}
+        <form ref={form} className={styles.form} onSubmit={onSubmit} noValidate>
+          {children?.(problems)}
           <CooldownNotice {...limit} />
-          {problem && !limit.cooldown && (
+          {problem && !held && (
             <Alert tone="danger" title={problem}>
               {failureAction}
             </Alert>
@@ -133,7 +110,7 @@ export function FormDialog<T>({
               size="sm"
               variant={destructive ? "danger" : "primary"}
               loading={pending}
-              disabled={blocked || limit.cooldown !== null}
+              disabled={blocked || held}
               focusableWhenDisabled
             >
               {submit}

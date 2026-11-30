@@ -169,18 +169,15 @@ impl AppState {
     /// Spends `cost` of an account's allowance for an action with a limit of its own.
     fn spend(
         &self,
-        limit: limits::Limit,
+        action: limits::Action,
         account: store::AccountId,
         cost: u32,
     ) -> Result<(), error::ApiError> {
         let now = self.services()?.clock.now();
         let subject = limits::Subject::Account(account);
         self.limiter
-            .spend(limit, &subject, cost, now)
-            .map_err(|retry_after| {
-                tracing::warn!(limit = limit.rule().name, "rate_limited");
-                error::ApiError::RateLimited { limit, retry_after }
-            })
+            .spend(action, &subject, cost, now)
+            .map_err(|wait| limits::Limit::from(action).refusal(wait))
     }
 
     fn services(&self) -> Result<&Services, error::ApiError> {
@@ -423,7 +420,7 @@ fn client_constants() -> Value {
             "room_password_min_chars": auth::credentials::RoomPassword::MIN_CHARS,
             "room_password_max_chars": auth::credentials::RoomPassword::MAX_CHARS,
         },
-        // Every rate limit by name, each an allowance refilled evenly over its seconds.
+        // Every rate limit by name: its words, and allowances of so many in so many seconds.
         "rate_limits": limits::client_table(),
         "errors": error::ApiError::shared(),
     })

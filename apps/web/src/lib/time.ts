@@ -67,6 +67,9 @@ export function waitText(ms: number): string {
   return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
 
+/** When a wait of `ms` ends, as a sentence. */
+export const retryText = (ms: number) => `Try again in ${waitText(ms)}.`;
+
 /** `value` in two digits, as clocks show hours, minutes and seconds. */
 export const pad = (value: number) => String(value).padStart(2, "0");
 

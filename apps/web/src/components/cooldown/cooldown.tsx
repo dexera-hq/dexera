@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
-import { waitText } from "@/lib/time";
+import { retryText } from "@/lib/time";
 import styles from "./cooldown.module.css";
 import type { Cooldown } from "./use-cooldown";
 
@@ -10,7 +10,7 @@ import type { Cooldown } from "./use-cooldown";
  *  second, then that it is over. */
 export function Countdown({ until }: { until: number }) {
   const [now, setNow] = useState(() => Date.now());
-  const [announced] = useState(() => waitText(until - Date.now()));
+  const [announced] = useState(() => retryText(until - Date.now()));
   const left = until - now;
   useEffect(() => {
     if (left <= 0) return;
@@ -22,9 +22,9 @@ export function Countdown({ until }: { until: number }) {
   return (
     <>
       <span aria-hidden className={styles.time}>
-        Try again in {waitText(left)}.
+        {retryText(left)}
       </span>
-      <span className={styles.srOnly}>Try again in {announced}.</span>
+      <span className={styles.srOnly}>{announced}</span>
     </>
   );
 }

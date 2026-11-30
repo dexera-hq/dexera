@@ -6,12 +6,11 @@ use axum::{body::Body, http::Request};
 use dexera_api::{
     AppState, Services,
     auth::{
-        CLIENT_HEADER, CODE_TTL, MAX_CODE_ATTEMPTS, MAX_CODES_PER_CLIENT, MAX_CODES_PER_EMAIL,
-        MAX_PASSWORD_ATTEMPTS_PER_CLIENT, MAX_PASSWORD_ATTEMPTS_PER_LOGIN, PASSWORD_WINDOW,
-        RATE_WINDOW, RESEND_COOLDOWN, SESSION_TTL,
+        CLIENT_HEADER, CODE_TTL, MAX_CODE_ATTEMPTS, SESSION_TTL,
         credentials::{EmailAddress, EmailCode, SessionToken},
     },
     config::AuthSecret,
+    limits::Exact,
     mail::{resend_payload, sign_in_code_email},
     router,
     store::CodeId,
@@ -77,7 +76,7 @@ async fn a_code_signs_in_an_existing_account_and_the_session_can_be_ended() {
         body,
         json!({
             "expires_in_seconds": CODE_TTL.as_secs(),
-            "resend_after_seconds": RESEND_COOLDOWN.as_secs()
+            "resend_after_seconds": Exact::ResendCode.quota().per.as_secs()
         })
     );
     let sent = app.mailer.sent.lock().unwrap()[0].clone();
@@ -149,7 +148,7 @@ async fn codes_are_single_use_bound_to_the_address_and_expire() {
         (401, Some("invalid_code"))
     );
 
-    app.clock.advance(RESEND_COOLDOWN);
+    app.clock.advance(Exact::ResendCode.quota().per);
     request_code(&app, "a@example.com").await;
     let code = app.mailer.last_code();
     app.clock.advance(CODE_TTL);
@@ -163,7 +162,7 @@ async fn a_new_code_replaces_the_previous_one() {
     existing(&app, "a@example.com");
     request_code(&app, "a@example.com").await;
     let first = app.mailer.last_code();
-    app.clock.advance(RESEND_COOLDOWN);
+    app.clock.advance(Exact::ResendCode.quota().per);
     request_code(&app, "a@example.com").await;
     let second = app.mailer.last_code();
     if first != second {
@@ -204,25 +203,25 @@ async fn code_requests_are_rate_limited_per_address_and_client() {
         )
         .await;
     assert_eq!(response.status(), 429);
-    let cooldown = RESEND_COOLDOWN.as_secs();
+    let cooldown = Exact::ResendCode.quota().per.as_secs();
     assert_eq!(response.headers()["retry-after"], cooldown.to_string());
     let body = support::body_json(response).await;
     assert_eq!(body["error"]["code"], "rate_limited");
     assert_eq!(body["error"]["retry_after_seconds"], cooldown);
 
-    for _ in 1..MAX_CODES_PER_EMAIL {
-        app.clock.advance(RESEND_COOLDOWN);
+    for _ in 1..Exact::EmailCode.quota().max {
+        app.clock.advance(Exact::ResendCode.quota().per);
         assert_eq!(request_code(&app, "a@example.com").await.0, 202);
     }
-    app.clock.advance(RESEND_COOLDOWN);
+    app.clock.advance(Exact::ResendCode.quota().per);
     let (status, body) = request_code(&app, "a@example.com").await;
     assert_eq!(status, 429);
-    let elapsed = cooldown * u64::from(MAX_CODES_PER_EMAIL);
+    let elapsed = cooldown * u64::from(Exact::EmailCode.quota().max);
     assert_eq!(
         body["error"]["retry_after_seconds"],
-        RATE_WINDOW.as_secs() - elapsed
+        Exact::EmailCode.quota().per.as_secs() - elapsed
     );
-    assert_eq!(app.mailer.count(), MAX_CODES_PER_EMAIL as usize);
+    assert_eq!(app.mailer.count(), Exact::EmailCode.quota().max as usize);
 
     let from_client = |email: String| {
         Request::post(CODES)
@@ -231,7 +230,7 @@ async fn code_requests_are_rate_limited_per_address_and_client() {
             .body(Body::from(json!({ "email": email }).to_string()))
             .unwrap()
     };
-    for index in 0..MAX_CODES_PER_CLIENT {
+    for index in 0..Exact::EmailCodeClient.quota().max {
         let (status, _) = app
             .request_json(from_client(format!("person{index}@example.com")))
             .await;
@@ -252,7 +251,7 @@ async fn a_failed_delivery_is_counted_and_still_supersedes_older_codes() {
     existing(&app, "a@example.com");
     request_code(&app, "a@example.com").await;
     let delivered = app.mailer.last_code();
-    app.clock.advance(RESEND_COOLDOWN);
+    app.clock.advance(Exact::ResendCode.quota().per);
     app.mailer.failing.store(true, Ordering::SeqCst);
     let (status, body) = request_code(&app, "a@example.com").await;
     assert_eq!(
@@ -263,7 +262,7 @@ async fn a_failed_delivery_is_counted_and_still_supersedes_older_codes() {
     assert_eq!(app.store.code_count(), 2);
     assert_eq!(verify(&app, "a@example.com", &delivered).await.0, 401);
     assert_eq!(request_code(&app, "a@example.com").await.0, 429);
-    app.clock.advance(RESEND_COOLDOWN);
+    app.clock.advance(Exact::ResendCode.quota().per);
     assert_eq!(request_code(&app, "a@example.com").await.0, 202);
     let latest = app.mailer.last_code();
     assert_eq!(verify(&app, "a@example.com", &latest).await.0, 201);
@@ -378,7 +377,7 @@ async fn sign_up_creates_an_account_with_a_unique_username_and_password() {
         assert_eq!(body["account_created"], false);
     }
     // And an email code still signs in.
-    app.clock.advance(RESEND_COOLDOWN);
+    app.clock.advance(Exact::ResendCode.quota().per);
     app.sign_in_with_code("maya@example.com").await;
 
     // Usernames are unique ignoring case, and names that could pass for Dexera are refused,
@@ -456,7 +455,7 @@ async fn sign_up_checks_everything_before_spending_the_code() {
 async fn sign_up_with_an_address_that_has_an_account() {
     let app = TestApp::new();
     app.sign_up("ada@example.com").await;
-    app.clock.advance(RESEND_COOLDOWN);
+    app.clock.advance(Exact::ResendCode.quota().per);
     // Only someone with the code learns the address already has an account.
     assert_eq!(
         error(&app.register("ada@example.com", "ada_two", PASSWORD).await),
@@ -508,7 +507,7 @@ async fn wrong_passwords_and_unknown_names_are_refused_alike() {
 async fn password_attempts_are_limited_per_name_and_per_client() {
     let app = TestApp::new();
     app.sign_up("ada@example.com").await;
-    for _ in 0..MAX_PASSWORD_ATTEMPTS_PER_LOGIN {
+    for _ in 0..Exact::PasswordLogin.quota().max {
         assert_eq!(password_sign_in(&app, "ada", "wrong password").await.0, 401);
     }
     // Every attempt counts, so even the right password waits; so does the same name in capitals.
@@ -518,7 +517,7 @@ async fn password_attempts_are_limited_per_name_and_per_client() {
         assert_eq!(body["error"]["code"], "rate_limited");
         assert_eq!(
             body["error"]["retry_after_seconds"],
-            PASSWORD_WINDOW.as_secs()
+            Exact::PasswordLogin.quota().per.as_secs()
         );
     }
     // The address is counted on its own, and the window passes.
@@ -526,8 +525,7 @@ async fn password_attempts_are_limited_per_name_and_per_client() {
         password_sign_in(&app, "ada@example.com", PASSWORD).await.0,
         201
     );
-    app.clock
-        .advance(PASSWORD_WINDOW + std::time::Duration::from_millis(1));
+    app.clock.advance(Exact::PasswordLogin.quota().per);
     assert_eq!(password_sign_in(&app, "ada", PASSWORD).await.0, 201);
 
     let from_client = |login: String| {
@@ -539,7 +537,7 @@ async fn password_attempts_are_limited_per_name_and_per_client() {
             ))
             .unwrap()
     };
-    for index in 0..MAX_PASSWORD_ATTEMPTS_PER_CLIENT {
+    for index in 0..Exact::PasswordClient.quota().max {
         let (status, _) = app.request_json(from_client(format!("guess{index}"))).await;
         assert_eq!(status, 401);
     }
@@ -599,7 +597,7 @@ async fn with_passwords_off_sign_up_takes_only_a_username_and_a_code() {
         (409, Some("username_taken"))
     );
     // It signs in by code, and with passwords back on it has none that could match.
-    app.clock.advance(RESEND_COOLDOWN);
+    app.clock.advance(Exact::ResendCode.quota().per);
     app.sign_in_with_code("maya@example.com").await;
     assert_eq!(
         error(&password_sign_in(&app, "maya", PASSWORD).await),
@@ -634,7 +632,7 @@ async fn with_passwords_off_password_sign_in_is_refused_and_hashes_are_kept() {
     assert_eq!(app.store.password_attempt_count(), 0);
     assert_eq!(app.store.session_count(), sessions);
     // An account with a password signs in by code, and keeps the password for later.
-    app.clock.advance(RESEND_COOLDOWN);
+    app.clock.advance(Exact::ResendCode.quota().per);
     app.sign_in_with_code("ada@example.com").await;
     assert_eq!(password_sign_in(&app, "ada", PASSWORD).await.0, 201);
 }

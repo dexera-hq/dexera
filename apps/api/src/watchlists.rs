@@ -20,7 +20,7 @@ use crate::{
     AppState, auth,
     clock::Timestamp,
     error::{ApiError, ErrorResponse},
-    limits::Limit,
+    limits::Action,
     market::{DataSource, InstrumentId},
     store::{AccountId, StoreError, StoreResult},
 };
@@ -179,7 +179,7 @@ pub async fn put_watchlists(
     if !next.valid() || next.revision == MAX_REVISION {
         return Err(ApiError::InvalidRequest);
     }
-    state.spend(Limit::SaveWatchlists, owner, 1)?;
+    state.spend(Action::SaveWatchlists, owner, 1)?;
     let store = state.watchlists()?;
     let current = store.load(owner).await.map_err(unavailable)?;
     if next.revision != current.revision {
