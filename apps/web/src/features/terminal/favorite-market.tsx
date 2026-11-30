@@ -13,10 +13,17 @@ import type { WatchlistState } from "./use-watchlists";
 import { FAVORITES } from "./watchlists";
 import styles from "./watchlists.module.css";
 
-/** Whether any of it is on screen: the panel's tab is open, and a phone has scrolled to it. */
+/** Whether any of it is on screen: the panel and its tab are open, and a phone has scrolled to it. */
 function onScreen(element: HTMLElement | null) {
   const box = element?.getBoundingClientRect();
-  return Boolean(box && box.height > 0 && box.top < window.innerHeight && box.bottom > 0);
+  return Boolean(
+    box &&
+      box.height > 0 &&
+      box.top < window.innerHeight &&
+      box.bottom > 0 &&
+      // A collapsed panel keeps its content past the window's edge.
+      box.left < window.innerWidth,
+  );
 }
 
 /**

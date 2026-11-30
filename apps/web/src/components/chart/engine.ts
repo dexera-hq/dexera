@@ -882,6 +882,9 @@ export class ChartEngine {
     for (const canvas of [this.base, this.overlay]) {
       canvas.width = Math.max(1, Math.round(rect.width * dpr));
       canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      // Exactly its own pixels, so a pane a fraction of a pixel wide never stretches it.
+      canvas.style.width = `${canvas.width / dpr}px`;
+      canvas.style.height = `${canvas.height / dpr}px`;
     }
     this.clamp();
     this.invalidate();

@@ -1,27 +1,25 @@
 /* Wide screens: sidebar and content side by side, filling the viewport. Phones: a top bar,
    a navigation drawer, and content that scrolls with the page. */
 .shell {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
   height: 100dvh;
   background: var(--background);
+}
+
+/* The divider's grab area leans over the sidebar's padding, off the section's own controls. */
+.panes {
+  --grab-before: 9px;
+  --grab-after: 3px;
 }
 
 .sidebar {
   display: flex;
   flex-direction: column;
+  flex: 1;
   gap: var(--space-4);
-  width: 15rem;
   min-height: 0;
   padding: var(--space-3);
-  border-right: 1px solid var(--border);
   background: var(--surface);
   overflow: hidden;
-  transition: width var(--duration-standard) var(--ease-standard);
-}
-
-.shell[data-collapsed="true"] .sidebar {
-  width: 4.25rem;
 }
 
 .sidebarTop {
@@ -122,6 +120,7 @@
 
 /* A scroll area (`ScrollArea`), whose viewport scrolls the page. */
 .content {
+  flex: 1;
   /* Keep absolute accessibility labels inside this scroll container. */
   position: relative;
   min-width: 0;
@@ -130,7 +129,7 @@
 
 /* Only the inner viewport scrolls. Hidden overflow also permits native anchors/focus to
    scroll this outer wrapper, which can move a page's sticky controls off screen. */
-.shell > .content {
+.shell .content[data-orientation] {
   overflow: clip;
 }
 
@@ -151,16 +150,25 @@
   border: 0;
 }
 
-/* PHONE_LAYOUT in dashboard-shell.tsx names this breakpoint. */
+/* The rail's controls are nearer its edge than the padding of an open sidebar's rows. */
+@media (pointer: coarse) {
+  .panes {
+    --grab-before: 16px;
+    --grab-after: 8px;
+  }
+}
+
+/* PHONE_LAYOUT in lib/layout.ts names this breakpoint. */
 @media (max-width: 900px) {
   .shell {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     height: auto;
     min-height: 100dvh;
   }
 
-  .sidebar {
+  .panes > .sidebarPane.sidebarPane.sidebarPane {
     display: none;
   }
 
@@ -181,14 +189,13 @@
   }
 
   /* The document scrolls instead; the selectors outweigh the scroll area's own. */
-  .shell > .content[data-orientation],
-  .shell > .content[data-orientation] > .contentViewport {
+  .shell .content[data-orientation],
+  .shell .content[data-orientation] > .contentViewport {
     overflow: visible;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sidebar,
   .iconButton,
   .navLink {
     transition: none;

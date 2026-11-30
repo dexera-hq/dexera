@@ -6,12 +6,49 @@ import { isOneOf, type NotificationKind } from "@dexera/api-client";
 import { keysOf, recordOf } from "./records";
 import { type Scale, snap } from "./scale";
 
-export const SIDEBAR_COOKIE = "dexera_sidebar";
-export const SIDEBAR_COLLAPSED = "collapsed";
+/**
+ * The panes whose width and collapsed state are remembered, in px. The divider takes one pixel
+ * beside them: with it the sidebar is 15rem, or 4.25rem as its rail of icons.
+ */
+export const PANES = {
+  sidebar: { cookie: "dexera_sidebar", min: 200, max: 360, initial: 239, collapsed: 67 },
+  tools: { cookie: "dexera_tools", min: 320, max: 720, initial: 416, collapsed: 28 },
+} as const;
+export type PaneId = keyof typeof PANES;
+export type PaneState = { width: number; collapsed: boolean };
 
-export function rememberSidebar(collapsed: boolean) {
-  document.cookie = `${SIDEBAR_COOKIE}=${collapsed ? SIDEBAR_COLLAPSED : "expanded"}; Path=/; Max-Age=31536000; SameSite=Lax`;
+export const isPaneId = (id: string): id is PaneId => Object.hasOwn(PANES, id);
+
+/** The pane from its cookie's value, `expanded` or `collapsed` and its width; anything malformed is
+ *  the default, and a width outside the limits is the nearest one inside. */
+export function parsePane(id: PaneId, value: string | undefined): PaneState {
+  const { min, max, initial } = PANES[id];
+  const [, state, width] = /^(expanded|collapsed)(?:\.(\d{1,5}))?$/.exec(value ?? "") ?? [];
+  return {
+    width: width === undefined ? initial : Math.min(max, Math.max(min, Number(width))),
+    collapsed: state === "collapsed",
+  };
 }
+
+export function serializePane({ width, collapsed }: PaneState): string {
+  return `${collapsed ? "collapsed" : "expanded"}.${Math.round(width)}`;
+}
+
+/** Panes changed since this page loaded, which a section kept by the router does not know. */
+const changed = new Map<PaneId, PaneState>();
+
+export function rememberPane(id: PaneId, state: PaneState) {
+  changed.set(id, state);
+  try {
+    document.cookie = `${PANES[id].cookie}=${serializePane(state)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  } catch {
+    // Cookies are unavailable here: the layout lasts as long as the page.
+  }
+}
+
+/** What a pane starts from: the state the server read, unless it changed on this page since. */
+export const startingPane = (id: PaneId, fromServer: PaneState): PaneState =>
+  changed.get(id) ?? fromServer;
 
 /** The control center's settings: which notifications reach the person, and when. */
 export const CONTROLS_COOKIE = "dexera_controls";

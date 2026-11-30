@@ -10,11 +10,14 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
+import { ResizablePanel } from "@/components/arc/resizable-panels/resizable-panels";
 import { Chart, type ChartHandle } from "@/components/chart/chart";
 import { LoadingOverlay } from "@/components/loading/loading";
+import { Panes, paneProps } from "@/components/panes/panes";
 import { focusFell } from "@/lib/focus";
 import { findMarket, isDelisted, type MarketCatalog, marketName } from "@/lib/market-format";
 import { SITE } from "@/lib/site";
+import { type PaneState, startingPane } from "@/lib/ui-preferences";
 import { failureMessage } from "@/lib/web-client";
 import { fetchInstruments } from "./api";
 import { AssistantChat } from "./assistant-chat";
@@ -35,6 +38,9 @@ import { useMarket } from "./use-market";
 import { useWatchlists } from "./use-watchlists";
 import { WatchlistPanel } from "./watchlist-panel";
 
+/** The narrowest chart; with the tools at theirs, what the dashboard keeps for a section. */
+const CHART_MIN = 320;
+
 type Account = { name: string; avatarSrc?: string };
 
 /** What a tool tab from outside the terminal can read: the chart's market and its price. */
@@ -52,6 +58,8 @@ type Props = {
   /** From the URL; ignored unless valid. */
   initialInstrument: string | null;
   initialInterval: string | null;
+  /** The tool panel's width and state, from its preference cookie. */
+  initialTools: PaneState;
   /** More tool tabs after Era and Chat, such as Alerts. */
   tools?: (context: ToolContext) => PanelTab[];
 };
@@ -62,6 +70,7 @@ export function Terminal({
   catalog: serverCatalog,
   initialInstrument,
   initialInterval,
+  initialTools,
   tools,
 }: Props) {
   const [catalog, setCatalog] = useState(serverCatalog);
@@ -94,6 +103,7 @@ export function Terminal({
       catalog={catalog}
       initialInstrument={(initialInstrument && findMarket(catalog, initialInstrument)) || first}
       initialInterval={isTerminalInterval(initialInterval) ? initialInterval : DEFAULT_INTERVAL}
+      initialTools={initialTools}
       tools={tools}
       focusChart={recovered}
     />
@@ -105,6 +115,7 @@ function Workspace({
   catalog,
   initialInstrument,
   initialInterval,
+  initialTools,
   tools,
   focusChart,
 }: {
@@ -113,11 +124,13 @@ function Workspace({
   catalog: MarketCatalog;
   initialInstrument: Instrument;
   initialInterval: TerminalInterval;
+  initialTools: PaneState;
   tools: Props["tools"];
   /** The plot takes focus as the workspace appears, from a control that went with the page before. */
   focusChart: boolean;
 }) {
   const [instrument, setInstrument] = useState(initialInstrument);
+  const [toolsPane] = useState(() => startingPane("tools", initialTools));
   const [interval, setInterval] = useState(initialInterval);
   const chart = useRef<ChartHandle>(null);
   useEffect(() => {
@@ -191,54 +204,64 @@ function Workspace({
 
   return (
     <main className={styles.workspace}>
-      <div className={styles.chartColumn}>
-        <MarketHeader
-          catalog={catalog}
-          instrument={instrument}
-          onInstrumentChange={changeInstrument}
-          interval={interval}
-          onIntervalChange={setInterval}
-          ticker={ticker}
-          connection={market.connection}
-          watchlistAction={
-            <FavoriteMarket
-              state={watchlists}
-              panel={watchlistPanel}
-              instrument={instrument.id}
-              delisted={isDelisted(catalog, instrument.id)}
+      <Panes label="Terminal layout" className={styles.panes}>
+        <ResizablePanel id="chart" label="Chart" defaultSize={1000} minSize={CHART_MIN}>
+          <div className={styles.chartColumn}>
+            <MarketHeader
+              catalog={catalog}
+              instrument={instrument}
+              onInstrumentChange={changeInstrument}
+              interval={interval}
+              onIntervalChange={setInterval}
+              ticker={ticker}
+              connection={market.connection}
+              watchlistAction={
+                <FavoriteMarket
+                  state={watchlists}
+                  panel={watchlistPanel}
+                  instrument={instrument.id}
+                  delisted={isDelisted(catalog, instrument.id)}
+                />
+              }
             />
-          }
-        />
-        <section className={styles.chartPane} aria-label={`${label} chart`}>
-          <Chart
-            ref={chart}
-            bars={market.bars}
-            precision={instrument.price_decimals}
-            label={`${label}, ${interval}`}
-            onReachStart={market.loadOlder}
-            {...preferences}
-          />
-          <LoadingOverlay
-            loading={market.status.kind === "loading"}
-            label="Loading chart"
-            sample={<ChartSample />}
-          />
-          {market.status.kind === "error" && (
-            <div className={styles.chartOverlay}>
-              <RetryAlert
-                message={market.status.message}
-                onRetry={() => {
-                  // The alert leaves as the chart loads again, so focus goes to the plot.
-                  chart.current?.focus();
-                  market.retry();
-                }}
-                className={styles.chartAlert}
+            <section className={styles.chartPane} aria-label={`${label} chart`}>
+              <Chart
+                ref={chart}
+                bars={market.bars}
+                precision={instrument.price_decimals}
+                label={`${label}, ${interval}`}
+                onReachStart={market.loadOlder}
+                {...preferences}
               />
-            </div>
-          )}
-        </section>
-      </div>
-      <SidePanel tabs={tabs} />
+              <LoadingOverlay
+                loading={market.status.kind === "loading"}
+                label="Loading chart"
+                sample={<ChartSample />}
+              />
+              {market.status.kind === "error" && (
+                <div className={styles.chartOverlay}>
+                  <RetryAlert
+                    message={market.status.message}
+                    onRetry={() => {
+                      // The alert leaves as the chart loads again, so focus goes to the plot.
+                      chart.current?.focus();
+                      market.retry();
+                    }}
+                    className={styles.chartAlert}
+                  />
+                </div>
+              )}
+            </section>
+          </div>
+        </ResizablePanel>
+        <ResizablePanel
+          {...paneProps("tools", toolsPane)}
+          label="Tools"
+          className={styles.toolsPane}
+        >
+          <SidePanel tabs={tabs} />
+        </ResizablePanel>
+      </Panes>
     </main>
   );
 }

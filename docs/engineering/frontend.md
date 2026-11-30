@@ -114,8 +114,7 @@ what the person typed when refused, says when it works again and re-enables by i
 
 Every dashboard section renders inside `features/dashboard`'s shell, mounted by
 `app/dashboard/layout.tsx`. Wide screens get a sidebar (wordmark, section links, account) that
-collapses to an icon rail with tooltips; the choice is kept in the `dexera_sidebar` cookie so
-the server renders the same width. Phones get a top bar with the account and a navigation
+resizes and collapses to an icon rail with tooltips (see [Panes](#panes)). Phones get a top bar with the account and a navigation
 drawer. The account uses Arc's `user-menu`; signing out returns to `/login`. Its menu opens
 the notifications (with the unread count at the entry's end) and the control center ("Focus
 on" during a Focus session, "Paused" while notifications are paused), each a panel beside the
@@ -221,6 +220,30 @@ photo is a preloaded local WebP. The card uses semantic surface tokens with back
 and a solid fallback. Page-local corner tokens match the Arc references; the dashboard's
 compact corners are unchanged. See the [redesign plan](../plans/completed/auth-page-redesign.md).
 The [method chooser refinement](../plans/completed/auth-method-chooser.md) records the follow-up.
+
+## Panes
+
+People resize two pairs of panes with Arc's `resizable-panels`, through `components/panes`: the
+dashboard's sidebar beside every section, and the terminal's chart beside its tools. The sidebar
+and the tools keep their width in px while the other pane takes the rest, so a larger window
+widens the chart. `PANES` in `lib/ui-preferences.ts` holds their limits, defaults and cookies
+(`dexera_sidebar`, `dexera_tools`: `expanded` or `collapsed`, and the width). The server reads the
+cookies, so the first paint has the layout; anything malformed is the default. A cookie is written
+as soon as a resize has its destination. A window too small for the saved layout squeezes it through
+CSS and gives it back.
+
+- Collapsing has one mechanism, the group's: the sidebar's button calls its `toggle`, and
+  `onCollapsedChange` switches the navigation to icons, during a drag too. The sidebar's rail stays
+  usable (`keepContent`); the tools leave a 28px strip with the restore tab, beside the chart rather
+  than over its price axis. Hidden content stays mounted and is inert, and it is moved out of view so
+  that an IntersectionObserver inside it (the watchlist's polling) sees it gone. Alerts run in the
+  dashboard's provider, so they carry on.
+- A divider's grab area leans away from the chart (`--grab-before`, `--grab-after`), so the price
+  axis and the toolbox keep their gestures.
+- Phones (`PHONE_LAYOUT` in `lib/layout.ts`) have no panes: `panes.module.css` shows the same
+  elements in one column, so crossing the breakpoint remounts nothing.
+- The chart redraws in the frame its size changes, from the same right edge at the same candle
+  width.
 
 ## Watchlists
 

@@ -5,10 +5,19 @@
   /* Both top bars (market header, tool tabs) share this height, so their controls and bottom
      borders line up across the columns. Every control in them is --control-height-sm tall. */
   --terminal-bar: calc(var(--control-height-sm) + 2 * var(--space-3));
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 26rem);
   height: 100%;
   background: var(--background);
+}
+
+/* The divider's grab area leans over the tools' padding, off the chart's price axis. */
+.panes {
+  --grab-before: 1px;
+  --grab-after: 11px;
+}
+
+/* Collapsed, what is left of the tools is their edge. */
+.toolsPane {
+  background: var(--surface);
 }
 
 /* The header's layout follows the column's width, not the window's. */
@@ -16,9 +25,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
+  flex: 1;
   min-width: 0;
   min-height: 0;
-  border-right: 1px solid var(--border);
   container: chart / inline-size;
 }
 
@@ -137,6 +146,7 @@
 
 .side {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
@@ -161,6 +171,12 @@
   min-height: 0;
   padding: var(--space-3) var(--space-4) var(--space-4);
   color: var(--foreground);
+}
+
+@media (pointer: coarse) {
+  .panes {
+    --grab-after: 20px;
+  }
 }
 
 /* With a fine pointer, the interval control and the tabs take the bar's control height
@@ -208,11 +224,9 @@
   .workspace {
     --terminal-bar: auto;
     height: auto;
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .chartColumn {
-    border-right: 0;
     border-bottom: 1px solid var(--border);
   }
 

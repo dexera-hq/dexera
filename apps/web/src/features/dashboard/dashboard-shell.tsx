@@ -4,29 +4,34 @@ import type { Account as AccountRecord } from "@dexera/api-client";
 import { Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Drawer, DrawerContent, DrawerTrigger } from "@/components/arc/drawer/drawer";
+import {
+  ResizablePanel,
+  type ResizablePanelsHandle,
+} from "@/components/arc/resizable-panels/resizable-panels";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { UserMenu, type UserMenuItem } from "@/components/arc/user-menu/user-menu";
 import { Icon } from "@/components/icon/icon";
+import { Panes, paneProps } from "@/components/panes/panes";
 import { HookSidebar } from "@/components/rare/hook-sidebar/hook-sidebar";
 import { Wordmark } from "@/components/wordmark/wordmark";
 import { accountPortrait } from "@/lib/account";
 import { isWithin, ROUTES } from "@/lib/routes";
 import { signOut } from "@/lib/sign-out";
-import { rememberSidebar } from "@/lib/ui-preferences";
+import { type PaneState, startingPane } from "@/lib/ui-preferences";
 import styles from "./dashboard.module.css";
 import { NAV_ITEMS } from "./nav";
 
-/** When the shell trades the sidebar for the top bar; the stylesheet's breakpoint. */
-export const PHONE_LAYOUT = "(max-width: 900px)";
+/** The least a section gets beside the sidebar: the terminal's chart and tools, and their divider. */
+const SECTION_MIN = 641;
 
 type Props = {
   /** The signed-in account; the layout redirects signed-out visitors to sign in. */
   account: AccountRecord;
   /** From the preference cookie, so the first render matches the browser. */
-  initiallyCollapsed: boolean;
+  initialSidebar: PaneState;
   /**
    * Wraps the account in the sidebar and in the phone top bar, for panels its menu opens beside
    * it, such as notifications.
@@ -38,52 +43,23 @@ type Props = {
 };
 
 /**
- * The dashboard frame: a collapsible sidebar on wide screens, a top bar with a navigation
+ * The dashboard frame: a sidebar that resizes and collapses to a rail on wide screens, a top bar with a navigation
  * drawer on phones, and the active section beside or below it.
  */
 export function DashboardShell({
   account,
-  initiallyCollapsed,
+  initialSidebar,
   wrapAccount = (account) => account,
   menuItems,
   children,
 }: Props) {
-  const [collapsed, setCollapsed] = useState(initiallyCollapsed);
+  const [start] = useState(() => startingPane("sidebar", initialSidebar));
+  const [collapsed, setCollapsed] = useState(start.collapsed);
+  const panes = useRef<ResizablePanelsHandle>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-
-  const toggle = () => {
-    setCollapsed((current) => {
-      rememberSidebar(!current);
-      return !current;
-    });
-  };
 
   return (
     <div className={styles.shell} data-collapsed={collapsed}>
-      <aside className={styles.sidebar} aria-label="Dashboard">
-        <div className={styles.sidebarTop}>
-          {!collapsed && <Wordmark href={ROUTES.dashboard} />}
-          <Tooltip content={collapsed ? "Expand sidebar" : "Collapse sidebar"} side="bottom">
-            <button
-              type="button"
-              className={styles.iconButton}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              aria-expanded={!collapsed}
-              onClick={toggle}
-            >
-              <Icon icon={SidebarLeftIcon} size={18} />
-            </button>
-          </Tooltip>
-        </div>
-        <Navigation collapsed={collapsed} />
-        <div className={styles.sidebarFoot}>
-          {wrapAccount(
-            <Account account={account} collapsed={collapsed} items={menuItems} />,
-            "sidebar",
-          )}
-        </div>
-      </aside>
-
       <header className={styles.topbar}>
         <Wordmark href={ROUTES.dashboard} />
         <div className={styles.topbarActions}>
@@ -101,16 +77,55 @@ export function DashboardShell({
         </div>
       </header>
 
-      {/* The page scrolls in Arc's scroll area with the thin overlay bar; on a phone the document does. */}
-      <ScrollArea
-        className={styles.content}
-        viewportClassName={styles.contentViewport}
-        orientation="both"
-        fade={0}
-        focusable={false}
+      <Panes
+        ref={panes}
+        label="Dashboard layout"
+        className={styles.panes}
+        onCollapsedChange={(_, next) => setCollapsed(next)}
       >
-        {children}
-      </ScrollArea>
+        <ResizablePanel
+          {...paneProps("sidebar", start)}
+          label="Sidebar"
+          keepContent
+          className={styles.sidebarPane}
+        >
+          <aside className={styles.sidebar} aria-label="Dashboard">
+            <div className={styles.sidebarTop}>
+              {!collapsed && <Wordmark href={ROUTES.dashboard} />}
+              <Tooltip content={collapsed ? "Expand sidebar" : "Collapse sidebar"} side="bottom">
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                  aria-expanded={!collapsed}
+                  onClick={() => panes.current?.toggle("sidebar")}
+                >
+                  <Icon icon={SidebarLeftIcon} size={18} />
+                </button>
+              </Tooltip>
+            </div>
+            <Navigation collapsed={collapsed} />
+            <div className={styles.sidebarFoot}>
+              {wrapAccount(
+                <Account account={account} collapsed={collapsed} items={menuItems} />,
+                "sidebar",
+              )}
+            </div>
+          </aside>
+        </ResizablePanel>
+        <ResizablePanel id="section" label="Section" defaultSize={1000} minSize={SECTION_MIN}>
+          {/* The page scrolls in Arc's scroll area with the thin overlay bar; on a phone the document does. */}
+          <ScrollArea
+            className={styles.content}
+            viewportClassName={styles.contentViewport}
+            orientation="both"
+            fade={0}
+            focusable={false}
+          >
+            {children}
+          </ScrollArea>
+        </ResizablePanel>
+      </Panes>
     </div>
   );
 }

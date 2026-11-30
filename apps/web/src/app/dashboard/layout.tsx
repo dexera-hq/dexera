@@ -3,12 +3,7 @@ import type { ReactNode } from "react";
 import { LoginRedirect } from "@/features/dashboard/login-redirect";
 import { SessionUnavailable } from "@/features/dashboard/session-unavailable";
 import { sessionState } from "@/lib/server/account";
-import {
-  CONTROLS_COOKIE,
-  parseControls,
-  SIDEBAR_COLLAPSED,
-  SIDEBAR_COOKIE,
-} from "@/lib/ui-preferences";
+import { CONTROLS_COOKIE, PANES, parseControls, parsePane } from "@/lib/ui-preferences";
 import { DashboardFrame } from "./dashboard-frame";
 
 /**
@@ -24,7 +19,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   return (
     <DashboardFrame
       account={session.account}
-      initiallyCollapsed={store.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED}
+      initialSidebar={parsePane("sidebar", store.get(PANES.sidebar.cookie)?.value)}
       initialControls={parseControls(store.get(CONTROLS_COOKIE)?.value)}
     >
       {children}

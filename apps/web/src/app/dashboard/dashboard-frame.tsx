@@ -8,13 +8,14 @@ import { Icon } from "@/components/icon/icon";
 import { LoadingProvider } from "@/components/loading/loading-provider";
 import { AccountPanels } from "@/features/alerts/account-panels";
 import { AlertsProvider, useAlerts } from "@/features/alerts/alerts-provider";
-import { DashboardShell, PHONE_LAYOUT } from "@/features/dashboard/dashboard-shell";
+import { DashboardShell } from "@/features/dashboard/dashboard-shell";
+import { PHONE_LAYOUT } from "@/lib/layout";
 import { ROUTES } from "@/lib/routes";
-import type { Controls } from "@/lib/ui-preferences";
+import type { Controls, PaneState } from "@/lib/ui-preferences";
 
 type Props = {
   account: Account;
-  initiallyCollapsed: boolean;
+  initialSidebar: PaneState;
   initialControls: Controls;
   children: ReactNode;
 };
@@ -35,7 +36,7 @@ export function DashboardFrame({ initialControls, ...props }: Props) {
   );
 }
 
-function Frame({ account, initiallyCollapsed, children }: Omit<Props, "initialControls">) {
+function Frame({ account, initialSidebar, children }: Omit<Props, "initialControls">) {
   const { badge, focused, controls, setOpenPanel } = useAlerts();
   const router = useRouter();
   // The menu closes and focuses the account first, so the panel opens once that has settled,
@@ -50,7 +51,7 @@ function Frame({ account, initiallyCollapsed, children }: Omit<Props, "initialCo
   return (
     <DashboardShell
       account={account}
-      initiallyCollapsed={initiallyCollapsed}
+      initialSidebar={initialSidebar}
       wrapAccount={(menu, placement) => <AccountPanels placement={placement}>{menu}</AccountPanels>}
       menuItems={[
         {

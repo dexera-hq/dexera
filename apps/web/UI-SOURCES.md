@@ -64,6 +64,7 @@ supply the icons. The star fills through CSS, as the free set has only its outli
 | `time-picker`           | `1ead4f69820e5c33` | `time-picker/`                     |
 | `color-picker`          | `546e651df3a4615e` | `color-picker/`                    |
 | `text-morph`            | `13b71d8e9977f731` | `text-morph/`                      |
+| `resizable-panels`      | `f4540fe73762ec09` | `resizable-panels/`                |
 
 The second group was installed on 2026-10-09 for the trading terminal, with
 `@radix-ui/react-tabs` 1.1.22, `@radix-ui/react-dialog` 1.2.0 and `@radix-ui/react-tooltip`
@@ -104,6 +105,10 @@ notes or people footers.
 `signup-form` and `password-field` were installed on 2026-10-11 with
 `pnpm exec shadcn add @uiarc/signup-form @uiarc/login-centered`. Existing adapted
 files were preserved. The CLI-added `lucide-react` dependency was removed.
+
+`resizable-panels` was added on 2026-11-30 for the sidebar and the terminal (changes below). The CLI
+stopped to ask about overwriting the shared motion tokens, so its two files were written from the
+registry item; the `lucide-react` dependency the CLI had added was removed.
 
 The settings page composes the installed `avatar`, `button`, `dropdown-menu`, `inline-edit`,
 `switch`, `toast-stack` and `tooltip`. The pen on the
@@ -692,6 +697,24 @@ existing `tone` prop, and Line chart its existing series `color` prop. No regist
 or dependency is added. P&L colors are based on values; zero and missing results are neutral. At the owner’s
 2026-10-12 request, Long/Short labels and exposure bars now use gain/loss tokens (green/red)
 respectively, while P&L colors remain independent of trade direction. Existing signs, labels and dashed references remain.
+
+### Resizable panels (2026-11-30)
+
+Additions to `resizable-panels`, each marked `Dexera` in its source:
+
+- `fixed` panes hold a width in px while the group resizes. Shares would widen the sidebar with the
+  window, and the server cannot turn a saved width into a share without knowing the window's.
+  `restoreSizes` keeps the chosen width through collapsing and a window too small for it.
+- `resetSize` is what a double-click returns to, as `defaultSize` is the saved layout.
+- `collapsedSize` leaves a strip for the restore tab, or a rail whose content stays usable with
+  `keepContent`. The collapse shows during the drag, and hidden content keeps its width, so nothing
+  in it reflows or loses its place.
+- `onLayoutChange` is called once the destination is known, also with each pane's id, width and
+  state. `onCollapsedChange`, `toggle` (through `ref`) and `stacked` are new.
+- Content is clipped with `overflow: clip`, so focus cannot scroll a pane; hidden content is moved
+  out of the strip for IntersectionObservers; child selectors let groups nest; the grab area is
+  set per group; a lost pointer capture ends the drag.
+- The chevrons come from `lib/icons`.
 
 ### Portfolio chart presentation (2026-10-13)
 
