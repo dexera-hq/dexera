@@ -6,7 +6,8 @@ Status: accepted on 2026-11-30 for what is built, by the owner's request: "start
 limiting behavior in our app (but which feel very good to the user, to really prevent
 useless/harmful spamming, so a real limiting, not just to play around our limits, something like
 real apps does, and not only to messages, but to everything that makes sense, and it should be a
-default from now on". The proposals at the end are not accepted: each needs the owner's decision.
+default from now on". The owner accepted the edge rule the same day; the other proposals at the end each need
+their decision.
 
 ## Decision
 
@@ -99,6 +100,15 @@ the bounded execution authority a person grants, per wallet and market, exact an
 closed, never escalated or retried by a page, and independent of these. Passing a limit here must
 never be a reason an order is accepted.
 
+## The edge
+
+`scripts/firewall.mjs` holds the zone's one free rate limiting rule: 60 requests in 10 seconds from
+one address to `/api/auth/`, then a block of 10 seconds, before any Worker request is spent. It
+leaves out `/api/auth/session`: signing out shares that path, and the free plan cannot match by
+method. `pnpm firewall` reports drift and `pnpm firewall apply` repairs it; a person runs them, with
+a token of their own, so the deploy token does not gain control of the firewall. The web client
+reads the edge's 429, which is a page, as a limit with its wait.
+
 ## Proposals, each needing the owner's decision
 
 1. **Rate Limiting binding** for the anonymous and auth classes. It would make floods from one
@@ -107,5 +117,4 @@ never be a reason an order is accepted.
 2. **Durable Objects** for streams per account and hourly write budgets. One object an account, one
    request per stream open or write, no polling: within the free plan up to roughly 100,000 such
    requests a day, shared with whatever else uses them. The only exact answer across isolates.
-3. **The one free WAF rule** on `/api/auth/`, the only thing that stops a flood before it costs a
-   Worker request (100,000 a day on the free plan). Configured in the dashboard, no code.
+3. **The one free WAF rule** on `/api/auth/`: accepted by the owner on 2026-11-30, see below.

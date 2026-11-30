@@ -137,6 +137,18 @@ test("the page counts messages as the API does, and forgets ones that came to no
   assert.equal(limit.fullUntil(1_000), null);
 });
 
+test("a refusal at the edge is a limit like any other", async (context) => {
+  let headers: Record<string, string> = {};
+  context.mock.method(globalThis, "fetch", async () => {
+    return new Response("<h1>error 1015</h1>", { status: 429, headers });
+  });
+  const refused = () => webEmpty("/api/auth/code", { method: "POST" }).catch((error) => error);
+  assert.equal(retryAfter(await refused()), 10_000);
+  headers = { "retry-after": "7" };
+  assert.ok(isRateLimited(await refused()));
+  assert.equal(retryAfter(await refused()), 7_000);
+});
+
 test("waiting stops when the page leaves", async () => {
   const controller = new AbortController();
   const waiting = patiently(() => Promise.reject(limited(5)), controller.signal);

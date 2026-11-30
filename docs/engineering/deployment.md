@@ -43,6 +43,15 @@ API token permissions: Account › Workers Scripts: Edit, Account › D1: Edit, 
 R2 Storage: Edit, Account › Account Settings: Read, and for the `usedexera.com` zone: Workers Routes: Edit, DNS: Edit and
 Zone: Read.
 
+The edge's rate limiting rule ([ADR 0016](../decisions/0016-rate-limits.md)) is applied by hand, once
+and after it changes, with a separate short-lived token for the `usedexera.com` zone: Zone WAF: Edit
+and Zone: Read.
+
+```sh
+CLOUDFLARE_API_TOKEN=... pnpm firewall        # says whether the zone has the rule
+CLOUDFLARE_API_TOKEN=... pnpm firewall apply  # makes it so
+```
+
 `usedexera.com` is attached to the web Worker as a custom domain. If the apex already has a
 DNS record pointing elsewhere, remove it first or the deploy reports a conflict. Email is sent
 from `Dexera <auth@send.usedexera.com>`; change `EMAIL_FROM` in `apps/api/wrangler.jsonc`.
