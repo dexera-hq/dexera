@@ -25,7 +25,7 @@ Both applications run on Cloudflare ([ADR 0003](docs/decisions/0003-cloudflare-h
 Next owns routing, rendering, browser interaction and the session cookie. Rust owns backend
 behavior: sign-in codes, accounts with usernames and password hashes, sessions, rate limits,
 email, profile pictures, portfolio accounting, market data, the assistant, chat rooms between people, alerts, which
-the account's alert stream evaluates against market data, and notifications of alert triggers
+the account's alert stream keeps and evaluates against market data, and notifications of alert triggers
 and chat mentions, which that stream delivers.
 Portfolio records, market data and the assistant come from provider adapters. Market data comes
 from Hyperliquid's public API in every environment, and a per-minute ingester copies the
@@ -59,7 +59,7 @@ modules: `routes.ts` (every page path), `web-api.ts` (the app's own API routes a
 types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `market-format.ts` (market names, prices, the 24 hour change),
 `time.ts` (clock, relative and picked times, the millisecond units), `text.ts` (text as the API counts and stores it),
 `scale.ts` (clamping and stepped values), `records.ts` (typed record keys and records built from a key list),
-`ui-preferences.ts` (the sidebar and control center cookies), `sleep.ts`; `lib/server/` holds
+`ui-preferences.ts` (the sidebar and control center cookies), `sleep.ts`, `live-stream.ts`; `lib/server/` holds
 the server-only helpers (API transport, session cookie, route wrappers, origin and body
 checks). Wire contracts generated from Rust live in `packages/api-client/`.
 

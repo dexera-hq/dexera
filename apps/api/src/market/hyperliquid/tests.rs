@@ -5,7 +5,7 @@ use futures_util::future::BoxFuture;
 use super::*;
 use crate::market::{
     InstrumentKind,
-    history::{self, Delisting, HistoryMode, MemoryMarketStore, StoredInstrument},
+    history::{self, Delisting, FullReads, HistoryMode, MemoryMarketStore, StoredInstrument},
 };
 use catalog::{KEEP_SPOT_VOLUME, LOW_VOLUME_GRACE, MIN_SPOT_VOLUME, price_decimals, reconcile};
 
@@ -446,12 +446,13 @@ async fn many_tickers_share_one_catalog_and_mid_price_read() {
     assert_eq!(tickers[&id("HYPE-USDC")].last, 63.9);
     assert_eq!(fake.count("metaAndAssetCtxs"), 1);
     assert_eq!(fake.count("allMids"), 1);
-    assert_eq!(fake.count("candleSnapshot"), 3);
-    // A second later the mids are read again; the ranges are still fresh.
+    // No candles: they would take a request for each market.
+    assert_eq!(fake.count("candleSnapshot"), 0);
+    // A second later the mids are read again.
     steps.sleep(MIDS_TTL).await;
     market.tickers(&ids).await;
     assert_eq!(fake.count("allMids"), 2);
-    assert_eq!(fake.count("candleSnapshot"), 3);
+    assert_eq!(fake.count("candleSnapshot"), 0);
 }
 
 #[tokio::test]
@@ -751,6 +752,93 @@ async fn the_ingester_stores_the_catalog_and_copies_forward_within_its_budgets()
     let stored = store.stored(&btc, Interval::OneHour);
     assert_eq!(stored.len(), 7);
     assert!(contiguous(&stored, HOUR));
+}
+
+#[tokio::test]
+async fn once_every_pair_was_copied_a_run_reads_no_catalog_or_sync_records() {
+    let fake = Arc::new(Fake::default());
+    let (market, steps, store) = stored_market(&fake);
+    sync_minutes(&market, &steps, HistoryMode::Lean, 10).await;
+    let read = store.full_reads();
+    // Every fifth run reads the catalog; none reads every sync record.
+    sync_minutes(&market, &steps, HistoryMode::Lean, 60).await;
+    assert_eq!(
+        store.full_reads(),
+        FullReads {
+            catalog: read.catalog + 12,
+            ..read
+        }
+    );
+    // What is due is still found: six hours later every pair is copied again.
+    steps.sleep(cadence(Interval::OneHour)).await;
+    let mut copies = 0;
+    for _ in 0..10 {
+        copies += market.sync(HistoryMode::Lean).await.copies;
+        steps.sleep(Duration::from_secs(60)).await;
+    }
+    let pairs = 3 * market.instruments().await.unwrap().len();
+    assert_eq!(copies, pairs);
+    assert_eq!(store.full_reads().syncs, read.syncs);
+
+    // Another mode stores other intervals, which were never copied.
+    sync_minutes(&market, &steps, HistoryMode::Full, 10).await;
+    let hour = store.stored(&id("BTC-PERP"), Interval::OneMinute);
+    assert!(!hour.is_empty());
+    let syncs = store.full_reads().syncs;
+    sync_minutes(&market, &steps, HistoryMode::Full, 10).await;
+    assert_eq!(store.full_reads().syncs, syncs);
+
+    // The daily cleanup has the next run check every pair once.
+    history::expire(&*store, steps.now()).await.unwrap();
+    sync_minutes(&market, &steps, HistoryMode::Full, 10).await;
+    assert_eq!(store.full_reads().syncs, syncs + 1);
+}
+
+#[tokio::test]
+async fn a_market_listed_later_is_copied_at_once() {
+    let fake = Arc::new(Fake::default());
+    let (market, steps, store) = stored_market(&fake);
+    sync_minutes(&market, &steps, HistoryMode::Lean, 11).await;
+    let mut records = store.instruments().await.unwrap();
+    let btc = records
+        .iter_mut()
+        .find(|record| record.instrument.id == id("BTC-PERP"))
+        .unwrap();
+    btc.instrument.id = id("LATER-PERP");
+    let later = btc.clone();
+    // As a catalog run saves a market that was not listed before.
+    store.save_instruments(&[later], true).await.unwrap();
+    market.sync(HistoryMode::Lean).await;
+    assert!(
+        !store
+            .stored(&id("LATER-PERP"), Interval::OneHour)
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn the_stored_catalog_is_read_again_only_when_it_changed() {
+    let fake = Arc::new(Fake::default());
+    let (market, steps, store) = stored_market(&fake);
+    market.sync(HistoryMode::Lean).await;
+    market.instruments().await.unwrap();
+    let reads = store.full_reads().catalog;
+    for _ in 0..5 {
+        steps.sleep(CATALOG_TTL).await;
+        market.instruments().await.unwrap();
+    }
+    assert_eq!(store.full_reads().catalog, reads);
+    // Another isolate's ingester delists a market.
+    let mut records = store.instruments().await.unwrap();
+    let btc = records
+        .iter_mut()
+        .find(|record| record.instrument.id == id("BTC-PERP"))
+        .unwrap();
+    btc.listed = false;
+    let btc = btc.clone();
+    store.save_instruments(&[btc], false).await.unwrap();
+    steps.sleep(CATALOG_TTL).await;
+    assert_eq!(market.instrument(&id("BTC-PERP")).await, Ok(None));
 }
 
 #[tokio::test]

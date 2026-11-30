@@ -69,7 +69,7 @@ test("a limit's refusal is not final, unlike other refusals", () => {
 
 test("streams never reconnect before a limit's wait, and not all at once", () => {
   for (let index = 0; index < 50; index += 1) {
-    const wait = reconnectDelay(1, undefined, 60_000);
+    const wait = reconnectDelay(1, 60_000);
     assert.ok(wait >= 60_000 && wait <= 75_000, String(wait));
   }
   assert.ok(reconnectDelay(0) <= 300);
