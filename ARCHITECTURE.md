@@ -59,7 +59,7 @@ modules: `routes.ts` (every page path), `web-api.ts` (the app's own API routes a
 types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `market-format.ts` (market names, prices, the 24 hour change),
 `time.ts` (clock, relative and picked times, the millisecond units), `text.ts` (text as the API counts and stores it),
 `scale.ts` (clamping and stepped values), `records.ts` (typed record keys and records built from a key list),
-`ui-preferences.ts` (the sidebar and control center cookies), `sleep.ts`; `lib/server/` holds
+`ui-preferences.ts` (the sidebar and control center cookies), `sleep.ts`, `live-stream.ts`; `lib/server/` holds
 the server-only helpers (API transport, session cookie, route wrappers, origin and body
 checks). Wire contracts generated from Rust live in `packages/api-client/`.
 

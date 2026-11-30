@@ -19,6 +19,7 @@ use crate::{
     clock::{Timestamp, days},
     market::ProviderError,
     market::{Instrument, InstrumentId, InstrumentKind, history::StoredInstrument},
+    store::CatalogVersion,
 };
 
 /// Hyperliquid prices carry at most five significant figures and at most this many decimals
@@ -354,11 +355,14 @@ pub(super) struct Entry {
 pub(super) struct Listing {
     entries: Vec<Entry>,
     /// The stored catalog's version it was read at; none when it was derived.
-    pub version: Option<i64>,
+    pub version: Option<CatalogVersion>,
 }
 
 impl Listing {
-    pub fn from_records(mut records: Vec<StoredInstrument>, version: Option<i64>) -> Self {
+    pub fn from_records(
+        mut records: Vec<StoredInstrument>,
+        version: Option<CatalogVersion>,
+    ) -> Self {
         records.sort_by_key(|record| (!record.listed, record.position));
         Self {
             entries: records

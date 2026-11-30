@@ -102,7 +102,11 @@ function esmRuntimeImports(code) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const root = resolve(import.meta.dirname, "..");
-  const { openapi: document, settings } = JSON.parse(
+  const {
+    openapi: document,
+    settings,
+    reads,
+  } = JSON.parse(
     execFileSync(
       "cargo",
       ["run", "--quiet", "--locked", "-p", "dexera-api", "--bin", "export-contracts"],
@@ -120,6 +124,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const artifacts = {
     "contracts/openapi.json": `${JSON.stringify(document, null, 2)}\n`,
     "contracts/settings.json": `${JSON.stringify(settings, null, 2)}\n`,
+    "contracts/reads.json": `${JSON.stringify(reads, null, 2)}\n`,
     "packages/api-client/src/generated/openapi.ts": `${header}${types}`,
     "packages/api-client/src/generated/contract.ts": `${header}${contractSource(document)}\n`,
     "packages/api-client/src/generated/validators.js": `${header}${validatorSource(document)}\n`,

@@ -9,9 +9,9 @@ import {
   type RoomMessage,
 } from "@dexera/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { followStream, type StreamConnection } from "@/lib/live-stream";
 import { leaveIfSignedOut } from "@/lib/login";
-import { endedOnTime, reconnectDelay, sleep } from "@/lib/sleep";
-import { errorCode, failureMessage, isRefused, RequestFailed } from "@/lib/web-client";
+import { errorCode, failureMessage, isRefused, type RequestFailed } from "@/lib/web-client";
 import {
   deleteRoomMessage,
   editRoomMessage,
@@ -22,7 +22,6 @@ import {
   setTyping,
 } from "./api";
 import { applyMessage, mergeMessages, restoreMessage, withoutMessage, withReaction } from "./rooms";
-import type { Connection } from "./use-market";
 
 /** Typing is renewed this often while the person types, inside the API's window. */
 const TYPING_RENEW_MS = (API_LIMITS.room_typing_seconds * 1000) / 2;
@@ -42,7 +41,7 @@ export type RoomStatus =
 export function useRoom(room: RoomId) {
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [status, setStatus] = useState<RoomStatus>({ kind: "loading" });
-  const [connection, setConnection] = useState<Connection>("connecting");
+  const [connection, setConnection] = useState<StreamConnection>("connecting");
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [typing, setTypingPeople] = useState<string[]>([]);
@@ -73,15 +72,9 @@ export function useRoom(room: RoomId) {
     setHasMore(false);
     setTypingPeople([]);
 
-    /** Ends the conversation for a failure retrying cannot fix; false for any other. */
-    const fatal = (error: unknown): boolean => {
-      if (leaveIfSignedOut(error)) return true;
-      if (isRefused(error)) {
-        setStatus({ kind: "error", message: error.message, gone: error.status === 404 });
-        return true;
-      }
-      return false;
-    };
+    /** Ends the conversation for a failure retrying cannot fix. */
+    const refused = (error: RequestFailed) =>
+      setStatus({ kind: "error", message: error.message, gone: error.status === 404 });
 
     void (async () => {
       try {
@@ -91,7 +84,8 @@ export function useRoom(room: RoomId) {
         setHasMore(page.has_more);
         setStatus({ kind: "ready" });
       } catch (error) {
-        if (signal.aborted || fatal(error)) return;
+        if (signal.aborted || leaveIfSignedOut(error)) return;
+        if (isRefused(error)) return refused(error);
         setStatus({
           kind: "error",
           message: failureMessage(error, "Messages could not load."),
@@ -100,47 +94,30 @@ export function useRoom(room: RoomId) {
         return;
       }
 
-      let failures = 0;
-      while (!signal.aborted) {
-        let received = false;
-        let told = false;
-        const openedAt = Date.now();
-        try {
-          for await (const event of roomEvents(room, streamed.current, signal)) {
-            if (event.type === "error") {
-              told = true;
-              throw new RequestFailed(event.error.message, 503);
-            }
-            if (!received) {
-              // Each stream says who is typing from scratch.
-              setTypingPeople([]);
-              received = true;
-            }
-            failures = 0;
-            setConnection("live");
-            if (event.type === "message") {
-              const { message } = event;
-              streamed.current = Math.max(streamed.current, message.revision);
-              update((list) => applyMessage(list, message));
-            } else if (event.type === "deleted") {
-              streamed.current = Math.max(streamed.current, event.revision);
-              update((list) => withoutMessage(list, event.id));
-            } else if (event.type === "typing") {
-              setTypingPeople(event.people);
-            }
+      const end = await followStream({
+        signal,
+        open: () => roomEvents(room, streamed.current, signal),
+        receive: (event, first) => {
+          // Each stream says who is typing from scratch.
+          if (first) setTypingPeople([]);
+          setConnection("live");
+          if (event.type === "message") {
+            const { message } = event;
+            streamed.current = Math.max(streamed.current, message.revision);
+            update((list) => applyMessage(list, message));
+          } else if (event.type === "deleted") {
+            streamed.current = Math.max(streamed.current, event.revision);
+            update((list) => withoutMessage(list, event.id));
+          } else if (event.type === "typing") {
+            setTypingPeople(event.people);
           }
-          // A stream that ends without a single event is failing, not finishing.
-          if (!received) failures += 1;
-        } catch (error) {
-          if (signal.aborted || fatal(error)) return;
-          // Cut off by the network or a limit, with nothing said to be wrong: go on at once.
-          if (!received || told || !endedOnTime(failures, openedAt)) failures += 1;
-        }
-        if (endedOnTime(failures, openedAt)) continue;
-        setConnection("reconnecting");
-        setTypingPeople([]);
-        await sleep(reconnectDelay(failures), signal);
-      }
+        },
+        lost: () => {
+          setConnection("reconnecting");
+          setTypingPeople([]);
+        },
+      });
+      if (end.kind === "refused") refused(end.error);
     })();
 
     return () => controller.abort();

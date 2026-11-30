@@ -1,4 +1,5 @@
 import {
+  type ErrorBody,
   type ErrorCode,
   isErrorResponse,
   type Query,
@@ -23,10 +24,15 @@ export class RequestFailed extends Error {
   }
 }
 
+/** The failure an API error describes, in an error response or a stream's last event. */
+export function requestFailure(error: ErrorBody, status: number): RequestFailed {
+  return new RequestFailed(error.message, status, error.code);
+}
+
 /** The failure for an error response's body, in its own words when it has them. */
 function failure(body: unknown, status: number): RequestFailed {
   return isErrorResponse(body)
-    ? new RequestFailed(body.error.message, status, body.error.code)
+    ? requestFailure(body.error, status)
     : new RequestFailed(UNREACHABLE, status);
 }
 

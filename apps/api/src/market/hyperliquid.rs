@@ -913,7 +913,7 @@ impl MarketData for HyperliquidMarket {
 
 mod catalog;
 mod icons;
-mod sync;
+pub(crate) mod sync;
 
 #[cfg(test)]
 mod tests;

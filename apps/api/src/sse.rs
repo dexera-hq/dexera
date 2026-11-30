@@ -22,6 +22,7 @@ use serde::Serialize;
 use crate::{
     clock::{Clock, Timer, Timestamp},
     error::ErrorBody,
+    plan,
 };
 
 pub const CONTENT_TYPE: &str = "text/event-stream; charset=utf-8";
@@ -36,14 +37,9 @@ pub const HEARTBEAT: Duration = Duration::from_secs(15);
 /// After an event, a stream that slows down while quiet reads every `POLL` for this long.
 pub const ACTIVE: Duration = Duration::from_secs(30);
 
-/// D1 queries a stream may make, its request's included. Cloudflare's free plan allows an
-/// invocation 50 and fails the rest, so a stream ends by itself before that and the client
-/// resumes. A batch counts as one query.
-/// <https://developers.cloudflare.com/d1/platform/limits/>
-pub const QUERIES: u32 = 48;
-/// A stream reads again only with this much of its budget left: the check, the read and what a
-/// change adds to it.
-const NEXT_READ: u32 = 5;
+/// D1 queries a stream may make, its request's included: all but two of what the plan allows the
+/// invocation, so a stream ends by itself before its queries fail and the client resumes.
+pub const QUERIES: u32 = plan::QUERIES_PER_INVOCATION - 2;
 
 /// The reconnection delay polling streams ask clients to wait.
 pub const POLL_RETRY: Duration = Duration::from_secs(2);
@@ -71,17 +67,25 @@ where
     response
 }
 
-/// What one invocation may still spend on D1 queries. Whatever a stream does counts here before
-/// it is done, so a stream ends between two reads rather than at the plan's limit.
+/// What one invocation may still spend on D1 queries. A query counts before it is made, so a
+/// stream ends between two reads rather than at the plan's limit.
 pub struct Budget(AtomicU32);
 
+impl Default for Budget {
+    fn default() -> Self {
+        Self(AtomicU32::new(QUERIES))
+    }
+}
+
 impl Budget {
-    /// `spent`: queries the request made before its stream started.
-    pub fn after(spent: u32) -> Arc<Self> {
-        Arc::new(Self(AtomicU32::new(QUERIES.saturating_sub(spent))))
+    /// Runs `query`, which makes one query or one batch.
+    pub async fn query<F: Future>(&self, query: F) -> F::Output {
+        self.reserve(1);
+        query.await
     }
 
-    pub fn spend(&self, queries: u32) {
+    /// Puts queries aside for a read that does not count its own.
+    pub fn reserve(&self, queries: u32) {
         self.0
             .store(self.left().saturating_sub(queries), Ordering::Relaxed);
     }
@@ -91,6 +95,17 @@ impl Budget {
     }
 }
 
+/// How a kind of stream reads.
+#[derive(Debug, Clone, Copy)]
+pub struct Rhythm {
+    /// The most reads, `MAX_POLLS` or fewer.
+    pub polls: usize,
+    /// How often to read while nothing happens: `POLL`, or longer for streams that only relay.
+    pub quiet: Duration,
+    /// The queries one read takes at most, its check included. A stream with fewer left ends.
+    pub queries: u32,
+}
+
 /// What paces a polling stream and when it must end.
 pub struct Pacing {
     pub timer: Arc<dyn Timer>,
@@ -98,10 +113,7 @@ pub struct Pacing {
     /// The session's expiry. Nothing is sent past it; the reconnect is refused and signs out.
     pub expires_at: Timestamp,
     pub budget: Arc<Budget>,
-    /// The most reads, `MAX_POLLS` or fewer.
-    pub polls: usize,
-    /// How often to read while nothing happens: `POLL`, or longer for streams that only relay.
-    pub quiet: Duration,
+    pub rhythm: Rhythm,
 }
 
 /// The two events every polling stream sends besides its own, in the domain's event type.
@@ -125,13 +137,13 @@ struct Polls<S> {
     ended: bool,
 }
 
-/// A stream that reads every `POLL` (every `pacing.quiet` while nothing happens) with `read`,
+/// A stream that reads every `POLL` (every `rhythm.quiet` while nothing happens) with `read`,
 /// which takes the domain's state (such as the last id sent) and gives it back with the events it
-/// found, or nothing to end the stream. It ends after `pacing.polls` reads, before its query
+/// found, or nothing to end the stream. It ends after `rhythm.polls` reads, before its query
 /// budget runs out, at the session's expiry, when `allowed` says no (asked on the first read and
 /// every `HEARTBEAT` after: the session ended, or what it watches is gone), or on an error, which
-/// it sends as its last event. A quiet stream sends a heartbeat. `allowed` and `read` spend the
-/// budget themselves.
+/// it sends as its last event. A quiet stream sends a heartbeat. `allowed` and `read` query
+/// on the budget themselves.
 pub fn polling<S, E, Allowed, AllowedFuture, Read, ReadFuture>(
     pacing: Pacing,
     state: S,
@@ -160,11 +172,14 @@ where
         let shared = shared.clone();
         async move {
             let (pacing, signals, allowed, read) = &*shared;
-            if polls.ended || polls.polls >= pacing.polls || pacing.budget.left() < NEXT_READ {
+            if polls.ended
+                || polls.polls >= pacing.rhythm.polls
+                || pacing.budget.left() < pacing.rhythm.queries
+            {
                 return None;
             }
             let pace = if polls.quiet >= ACTIVE {
-                pacing.quiet
+                pacing.rhythm.quiet
             } else {
                 POLL
             };

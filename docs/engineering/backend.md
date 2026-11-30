@@ -259,9 +259,10 @@ room and alert streams share one polling loop (`sse::polling`): a heartbeat on t
 read and every 15 seconds after, and as often (from the first read) a check that it may go on, here that its session is still live and the person can still open the
 room; it ends then, or at the session's expiry, so signing out or deleting the room stops it
 within 15 seconds. Cloudflare's free plan allows an invocation 50 D1 queries, so every stream
-counts its own (`sse::Budget`) and ends before the limit; clients reopen it at once from where it
-was. A stream that makes a new query spends it there, and one its request makes is passed to
-`Budget::after`. The daily cron deletes join
+runs under an `auth::stream::StreamSession`, which authenticates it, checks its session and runs
+its queries through one budget (`sse::Budget`); clients reopen it at once from where it was. A new
+query goes through `session.query`, and raises `queries` in the stream's `RHYTHM` when one read can
+make it. What the plan allows is in `plan.rs`. The daily cron deletes join
 attempts past their window and lapsed typing marks. The
 design and its limits are in [the chat plan](../plans/active/chat-rooms.md).
 
@@ -308,8 +309,9 @@ transaction (a trigger for notifications, `MOVE_ALERT_VERSION` for alerts: a new
 must move it too). When it moved, the stream reads the alerts and the notifications after its
 cursor in one D1 batch. Each second it evaluates the kept alerts against the tickers of the
 instruments they watch, read at once, and writes only when a value changes side or an alert
-expires. Streams' statements are in `apps/api/sql`, and `tests/harness/stream-reads.test.mjs`
-fails when one reads more rows than its budget ([plan](../plans/active/stream-reads.md)). A ticker that cannot be read, or an
+expires. The statements streams and the ingester repeat are in `sql.rs`, exported with their pace
+and the plan's limit (`plan::manifest`) as `contracts/reads.json`; `tests/harness/stream-reads.test.mjs`
+runs those and fails when one reads more rows than its budget ([plan](../plans/active/stream-reads.md)). A ticker that cannot be read, or an
 instrument no longer listed, holds back only its own alerts that second; the stream does not
 end for it. A write (`AlertStore::update_alert`, which writes only the evaluation state)
 requires the revision it was computed from, and the notification is inserted in the same batch only if the alert carries that
@@ -398,7 +400,7 @@ Worker goes live, so a migration must work with the previous Worker version stil
    Enums are named schemas, never inlined. Utoipa takes literal `maxItems` and `maximum`; a test
    next to the route holds them to the constants.
 2. Run `pnpm contracts:generate`.
-3. Review `contracts/openapi.json`, `contracts/settings.json` and the files in
+3. Review `contracts/openapi.json`, `contracts/settings.json`, `contracts/reads.json` and the files in
    `packages/api-client/src/generated/`.
 4. Add contract/behavior tests, then run `pnpm check`.
 

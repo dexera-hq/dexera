@@ -8,7 +8,8 @@ use dexera_api::{
     auth::{SESSION_TTL, credentials::EmailAddress},
     chat::{
         JOIN_WINDOW, MAX_JOIN_ATTEMPTS, MAX_MESSAGES_PER_WINDOW, MAX_OWNED_ROOMS,
-        MAX_PASSWORD_GUESSES_PER_ROOM, MESSAGE_WINDOW, QUIET_POLL, TYPING_TTL,
+        MAX_PASSWORD_GUESSES_PER_ROOM, MESSAGE_WINDOW, QUIET_POLL, SHORTEST_STREAM, TYPING_EVERY,
+        TYPING_TTL,
     },
     clock::Clock,
     router,
@@ -462,7 +463,8 @@ async fn streams_send_new_messages_in_order_then_heartbeats() {
     let lasted = opened.until(app.clock.now());
     assert!(quiet.iter().all(|event| event["type"] == "heartbeat"));
     assert!(quiet.len() as u32 >= lasted.as_secs() as u32 / HEARTBEAT.as_secs() as u32);
-    assert!((58..120).contains(&lasted.as_secs()), "{lasted:?}");
+    assert!(lasted >= SHORTEST_STREAM, "{lasted:?}");
+    assert!(lasted < 2 * SHORTEST_STREAM, "{lasted:?}");
     assert_eq!(bob.stream(&room, -1).await.status(), 400);
 }
 
@@ -582,15 +584,21 @@ async fn a_quiet_stream_reads_the_room_within_its_budget() {
     let app = TestApp::new();
     let ada = Person::new(&app, "ada@example.com").await;
     let (_, room) = ada.create("Quiet room", None).await;
-    let (reads, typing) = app.chat.reads();
+    let before = app.chat.reads();
     let opened = app.clock.now();
     events(ada.stream(&id(&room), 0).await, usize::MAX).await;
     let seconds = opened.until(app.clock.now()).as_secs() as usize;
-    let (reads, typing) = (app.chat.reads().0 - reads, app.chat.reads().1 - typing);
+    let after = app.chat.reads();
+    let reads = after.activity - before.activity;
+    let typing = after.typing - before.typing;
+    let poll = QUIET_POLL.as_secs() as usize;
     // One row each (tests/harness/stream-reads.test.mjs): the revision every two seconds, and
     // who is typing every four.
-    assert!(reads <= seconds / 2 + 1, "{reads} in {seconds}s");
-    assert!(typing <= seconds / 4 + 1, "{typing} in {seconds}s");
+    assert!(reads <= seconds / poll + 1, "{reads} in {seconds}s");
+    assert!(
+        typing <= seconds / (poll * TYPING_EVERY as usize) + 1,
+        "{typing} in {seconds}s"
+    );
 }
 
 #[tokio::test]

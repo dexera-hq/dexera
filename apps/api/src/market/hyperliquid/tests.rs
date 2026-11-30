@@ -5,7 +5,7 @@ use futures_util::future::BoxFuture;
 use super::*;
 use crate::market::{
     InstrumentKind,
-    history::{self, Delisting, HistoryMode, MemoryMarketStore, StoredInstrument},
+    history::{self, Delisting, FullReads, HistoryMode, MemoryMarketStore, StoredInstrument},
 };
 use catalog::{KEEP_SPOT_VOLUME, LOW_VOLUME_GRACE, MIN_SPOT_VOLUME, price_decimals, reconcile};
 
@@ -759,10 +759,16 @@ async fn once_every_pair_was_copied_a_run_reads_no_catalog_or_sync_records() {
     let fake = Arc::new(Fake::default());
     let (market, steps, store) = stored_market(&fake);
     sync_minutes(&market, &steps, HistoryMode::Lean, 10).await;
-    let (catalog, syncs) = store.full_reads();
+    let read = store.full_reads();
     // Every fifth run reads the catalog; none reads every sync record.
     sync_minutes(&market, &steps, HistoryMode::Lean, 60).await;
-    assert_eq!(store.full_reads(), (catalog + 12, syncs));
+    assert_eq!(
+        store.full_reads(),
+        FullReads {
+            catalog: read.catalog + 12,
+            ..read
+        }
+    );
     // What is due is still found: six hours later every pair is copied again.
     steps.sleep(cadence(Interval::OneHour)).await;
     let mut copies = 0;
@@ -772,20 +778,20 @@ async fn once_every_pair_was_copied_a_run_reads_no_catalog_or_sync_records() {
     }
     let pairs = 3 * market.instruments().await.unwrap().len();
     assert_eq!(copies, pairs);
-    assert_eq!(store.full_reads().1, syncs);
+    assert_eq!(store.full_reads().syncs, read.syncs);
 
     // Another mode stores other intervals, which were never copied.
     sync_minutes(&market, &steps, HistoryMode::Full, 10).await;
     let hour = store.stored(&id("BTC-PERP"), Interval::OneMinute);
     assert!(!hour.is_empty());
-    let (_, syncs) = store.full_reads();
+    let syncs = store.full_reads().syncs;
     sync_minutes(&market, &steps, HistoryMode::Full, 10).await;
-    assert_eq!(store.full_reads().1, syncs);
+    assert_eq!(store.full_reads().syncs, syncs);
 
     // The daily cleanup has the next run check every pair once.
     history::expire(&*store, steps.now()).await.unwrap();
     sync_minutes(&market, &steps, HistoryMode::Full, 10).await;
-    assert_eq!(store.full_reads().1, syncs + 1);
+    assert_eq!(store.full_reads().syncs, syncs + 1);
 }
 
 #[tokio::test]
@@ -816,12 +822,12 @@ async fn the_stored_catalog_is_read_again_only_when_it_changed() {
     let (market, steps, store) = stored_market(&fake);
     market.sync(HistoryMode::Lean).await;
     market.instruments().await.unwrap();
-    let (reads, _) = store.full_reads();
+    let reads = store.full_reads().catalog;
     for _ in 0..5 {
         steps.sleep(CATALOG_TTL).await;
         market.instruments().await.unwrap();
     }
-    assert_eq!(store.full_reads().0, reads);
+    assert_eq!(store.full_reads().catalog, reads);
     // Another isolate's ingester delists a market.
     let mut records = store.instruments().await.unwrap();
     let btc = records

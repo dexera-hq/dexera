@@ -27,10 +27,9 @@ import {
   useToastStack,
 } from "@/components/arc/toast-stack/toast-stack";
 import { MarketLogo } from "@/components/market-logo/market-logo";
-import { leaveIfSignedOut } from "@/lib/login";
+import { followStream, type StreamConnection } from "@/lib/live-stream";
 import { EMPTY_CATALOG, findMarket, isDelisted, type MarketCatalog } from "@/lib/market-format";
 import { recordOf } from "@/lib/records";
-import { endedOnTime, reconnectDelay, sleep } from "@/lib/sleep";
 import {
   type Controls,
   delivery,
@@ -39,7 +38,7 @@ import {
   rememberControls,
 } from "@/lib/ui-preferences";
 import { WEB_API } from "@/lib/web-api";
-import { failureMessage, isRefused, webJson } from "@/lib/web-client";
+import { failureMessage, isRefused, type RequestFailed, webJson } from "@/lib/web-client";
 import { alertSnapshot, newestAlert } from "./alert-state";
 import {
   alertEvents,
@@ -64,8 +63,6 @@ import { delistingDetail, delistingTitle, mentionTitle, notificationTitle } from
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const NO_UNREAD = recordOf(NOTIFICATION_KINDS, () => 0);
 
-export type Connection = "connecting" | "live" | "reconnecting";
-
 /** Where the shell shows the account the panels open beside: the sidebar, or the phone top bar. */
 export type Placement = "sidebar" | "topbar";
 
@@ -77,7 +74,7 @@ type AlertsContext = {
   alerts: readonly Alert[] | null;
   /** Why the alerts could not load, while they cannot. */
   problem: string | null;
-  connection: Connection;
+  connection: StreamConnection;
   /** Newest first, of the kinds the person receives. */
   notifications: readonly Notification[];
   /** Whether the notifications have loaded; until then an empty list says nothing. */
@@ -157,7 +154,7 @@ function AlertsRuntime({
   const { toast } = useToastStack();
   const [alerts, setAlerts] = useState<readonly Alert[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [connection, setConnection] = useState<Connection>("connecting");
+  const [connection, setConnection] = useState<StreamConnection>("connecting");
   const [notifications, setNotifications] = useState<readonly Notification[]>([]);
   const [notificationsLoaded, setNotificationsLoaded] = useState(false);
   /** Unread notifications of each kind older than the loaded page. */
@@ -222,90 +219,70 @@ function AlertsRuntime({
   );
 
   // Alerts, notifications and the catalog load at once; the stream then keeps them current
-  // from the newest notification, reconnecting with jittered backoff.
+  // from the newest notification.
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const run = async () => {
-      let loaded = false;
-      // The newest notification sent so far, once there is one.
-      let cursor: NotificationId | undefined;
-      let failures = 0;
-      let resumed = false;
-      // Names and precision only; without the catalog, alerts read with their ids.
-      void webJson(WEB_API.marketInstruments, isInstrumentList, { signal })
-        .then(setCatalog)
-        .catch(() => undefined);
-      while (!signal.aborted) {
-        let openedAt = Date.now();
-        let received = false;
-        let told = false;
-        try {
-          if (!loaded) {
-            const [list, page] = await Promise.all([
-              fetchAlerts(signal),
-              fetchNotifications(signal),
-            ]);
-            setAlerts(list.alerts);
-            setNotifications(page.notifications);
-            setNotificationsLoaded(true);
-            setUnreadBeyond(
-              recordOf(NOTIFICATION_KINDS, (kind) =>
-                Math.max(
-                  0,
-                  page.unread[kind] -
-                    page.notifications.filter((item) => item.kind === kind && !item.read).length,
-                ),
-              ),
-            );
-            setProblem(null);
-            cursor = page.notifications[0]?.id;
-            loaded = true;
-          }
-          if (!resumed) setConnection(failures === 0 ? "connecting" : "reconnecting");
-          openedAt = Date.now();
-          for await (const event of alertEvents(cursor, signal)) {
-            received = true;
-            failures = 0;
-            setConnection("live");
-            setProblem(null);
-            if (event.type === "alerts") {
-              setAlerts((current) => alertSnapshot(current, event.alerts));
-            } else if (event.type === "notification") {
-              const notification = event.notification;
-              cursor = Math.max(cursor ?? notification.id, notification.id);
-              setNotifications((current) =>
-                current.some((item) => item.id === notification.id)
-                  ? current
-                  : [notification, ...current],
-              );
-              announce(notification);
-            } else if (event.type === "error") {
-              told = true;
-              throw new Error(event.error.message);
-            }
-          }
-          // A stream that ends without a single event is failing, not finishing.
-          if (!received) failures += 1;
-        } catch (error) {
-          if (signal.aborted) return;
-          if (leaveIfSignedOut(error)) return;
-          // Cut off by the network or a limit, with nothing said to be wrong: go on at once.
-          resumed = received && !told && endedOnTime(failures, openedAt);
-          if (resumed) continue;
-          // Without market data the stream is refused but the list may still load; say why.
-          setProblem(failureMessage(error, "Alerts are unavailable right now. Try again later."));
-          if (isRefused(error) && !loaded) return;
-          failures += 1;
-        }
-        if (signal.aborted) return;
-        resumed = endedOnTime(failures, openedAt);
-        if (resumed) continue;
-        setConnection("reconnecting");
-        await sleep(reconnectDelay(failures, 500), signal);
-      }
+    let loaded = false;
+    // The newest notification sent so far, once there is one.
+    let cursor: NotificationId | undefined;
+    // Names and precision only; without the catalog, alerts read with their ids.
+    void webJson(WEB_API.marketInstruments, isInstrumentList, { signal })
+      .then(setCatalog)
+      .catch(() => undefined);
+
+    const load = async () => {
+      const [list, page] = await Promise.all([fetchAlerts(signal), fetchNotifications(signal)]);
+      setAlerts(list.alerts);
+      setNotifications(page.notifications);
+      setNotificationsLoaded(true);
+      setUnreadBeyond(
+        recordOf(NOTIFICATION_KINDS, (kind) =>
+          Math.max(
+            0,
+            page.unread[kind] -
+              page.notifications.filter((item) => item.kind === kind && !item.read).length,
+          ),
+        ),
+      );
+      setProblem(null);
+      cursor = page.notifications[0]?.id;
+      loaded = true;
     };
-    void run();
+    // Without market data the stream is refused but the list may still load; say why.
+    const tell = (error: unknown) =>
+      setProblem(failureMessage(error, "Alerts are unavailable right now. Try again later."));
+
+    void followStream({
+      signal,
+      open: async function* () {
+        if (!loaded) await load();
+        yield* alertEvents(cursor, signal);
+      },
+      receive: (event) => {
+        setConnection("live");
+        setProblem(null);
+        if (event.type === "alerts") {
+          setAlerts((current) => alertSnapshot(current, event.alerts));
+        } else if (event.type === "notification") {
+          const { notification } = event;
+          cursor = Math.max(cursor ?? notification.id, notification.id);
+          setNotifications((current) =>
+            current.some((item) => item.id === notification.id)
+              ? current
+              : [notification, ...current],
+          );
+          announce(notification);
+        }
+      },
+      lost: (error) => {
+        setConnection("reconnecting");
+        if (error) tell(error);
+      },
+      final: (error): error is RequestFailed => isRefused(error) && !loaded,
+    }).then((end) => {
+      if (end.kind === "refused") tell(end.error);
+    });
     return () => controller.abort();
   }, [announce]);
 

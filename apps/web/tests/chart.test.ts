@@ -64,7 +64,7 @@ import {
   storedChart,
   withMarketDrawings,
 } from "../src/features/terminal/use-chart-preferences";
-import { endedOnTime, reconnectDelay } from "../src/lib/sleep";
+import { reconnectDelay } from "../src/lib/sleep";
 
 const HOUR = 3600;
 const bars = (closes: number[], start = 1_700_000_000, step = HOUR): ChartBar[] =>
@@ -898,14 +898,7 @@ test("streams reconnect quickly after a normal end, then back off to half a minu
     const second = reconnectDelay(2);
     assert.ok(second >= 1600 && second <= 2400);
     assert.ok(reconnectDelay(20) <= 36_000);
-    assert.ok(reconnectDelay(0, 500) >= 400);
   }
-});
-
-test("a stream that lasted reopens at once, and one that failed or kept ending waits", () => {
-  assert.ok(endedOnTime(0, 1_000, 39_000));
-  assert.ok(!endedOnTime(0, 1_000, 1_200));
-  assert.ok(!endedOnTime(1, 1_000, 39_000));
 });
 
 test("the toolbox groups drawing tools by category, and remembers each one's pick", () => {

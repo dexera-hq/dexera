@@ -8,15 +8,16 @@ import { API_DIRECTORY, workerConfig } from "../../scripts/cloudflare.mjs";
 
 /**
  * What open streams and the ingester read, counted by a local D1 as Cloudflare counts it: the
- * statements the Worker runs (apps/api/sql) over the real migrations, in a database where each
- * owner and room has history that must not be read. D1's free plan allows 5 million rows a day.
- * How often a stream runs each statement is held by apps/api/tests/alerts.rs and chat.rs.
+ * statements the Worker runs, over the real migrations, in a database where each owner and room
+ * has history that must not be read. The API exports the statements, their pace and the plan
+ * (contracts/reads.json); apps/api/tests/alerts.rs and chat.rs hold the streams to that pace.
  */
-const FREE_ROWS_READ_PER_DAY = 5_000_000;
+const contract = (name) =>
+  JSON.parse(readFileSync(resolve(import.meta.dirname, "../../contracts", name), "utf8"));
+const READS = contract("reads.json");
+const KINDS = JSON.stringify(contract("openapi.json").components.schemas.NotificationKind.enum);
 const DAY = 24 * 60 * 60;
 
-const sql = (name) => readFileSync(resolve(API_DIRECTORY, "sql", `${name}.sql`), "utf8");
-const KINDS = JSON.stringify(["alert", "mention", "delisting"]);
 const ALERTS = 20;
 const HISTORY = 200;
 const MARKETS = 195;
@@ -55,7 +56,7 @@ const run = (statement, ...values) =>
 
 async function rows(database, name, ...values) {
   const { meta, results } = await database
-    .prepare(sql(name))
+    .prepare(READS.statements[name])
     .bind(...values)
     .all();
   return { read: meta.rows_read, results };
@@ -131,18 +132,20 @@ test("opening an alert stream reads a row per alert and none of the older notifi
   const alerts = await rows(db, "owner_alerts", "ada");
   assert.equal(alerts.results.length, ALERTS);
   assert.equal(alerts.read, ALERTS);
-  assert.ok((await rows(db, "new_notifications", "ada", HISTORY, 50, KINDS)).read <= 1);
+  assert.ok(
+    (await rows(db, "new_notifications", "ada", HISTORY, READS.alerts.batch, KINDS)).read <= 1,
+  );
 });
 
 test("a quiet room reads one row for its messages and one for who is typing", async () => {
   assert.equal((await rows(db, "room_revision", "room")).read, 1);
-  const typing = await rows(db, "room_typing", "room", "ada", 11, 50);
+  const typing = await rows(db, "room_typing", "room", "ada", 11, READS.room.typists);
   assert.equal(typing.results.length, 0);
   assert.ok(typing.read <= 1, `${typing.read} rows`);
 });
 
 test("people typing are found, except the one asking", async () => {
-  const typing = await rows(db, "room_typing", "room", "ada", 5, 50);
+  const typing = await rows(db, "room_typing", "room", "ada", 5, READS.room.typists);
   assert.deepEqual(typing.results.map(({ account_id }) => account_id).sort(), ["bob", "cyd"]);
 });
 
@@ -150,21 +153,18 @@ test("a day of one tab with 20 alerts and a room stays under 5% of the free plan
   const read = async (name, ...values) => (await rows(db, name, ...values)).read;
   const session = await read("session_active", "ada", 5);
   const revision = await read("room_revision", "room");
-  const typing = await read("room_typing", "room", "ada", 11, 50);
-  // Seconds a stream lasts, at the least (the stream tests of alerts.rs and chat.rs).
-  const alertStream = 36;
-  const roomStream = 58;
+  const typing = await read("room_typing", "room", "ada", 11, READS.room.typists);
   // Reading whose session it is takes two rows, and a public room one.
   const alerts =
-    (await read("alert_version", "ada")) * DAY +
-    session * (DAY / 15) +
-    (DAY / alertStream) * (2 + session + (await read("owner_alerts", "ada")) + 2);
+    (await read("alert_version", "ada")) * (DAY / READS.alerts.poll_seconds) +
+    session * (DAY / READS.check_seconds) +
+    (DAY / READS.alerts.shortest_seconds) * (2 + session + (await read("owner_alerts", "ada")) + 2);
   const room =
-    revision * (DAY / 2) +
-    typing * (DAY / 4) +
-    (session + 1) * (DAY / 15) +
-    (DAY / roomStream) * (2 + 1 + session + 1);
-  const share = (alerts + room) / FREE_ROWS_READ_PER_DAY;
+    revision * (DAY / READS.room.poll_seconds) +
+    typing * (DAY / (READS.room.poll_seconds * READS.room.typing_every)) +
+    (session + 1) * (DAY / READS.check_seconds) +
+    (DAY / READS.room.shortest_seconds) * (2 + 1 + session + 1);
+  const share = (alerts + room) / READS.rows_read_per_day;
   assert.ok(share < 0.05, `${Math.round(alerts)} + ${Math.round(room)}: ${share * 100}%`);
 });
 
@@ -181,11 +181,11 @@ test("the version moves with every notification, for its owner alone", async () 
 
 test("an idle ingester run reads a few rows, however many markets are stored", async () => {
   assert.equal((await rows(market, "market_state")).read, 1);
-  const none = await rows(market, "due_syncs", "1h", 20, 8);
+  const none = await rows(market, "due_syncs", "1h", 20, READS.ingester.due_per_interval);
   assert.equal(none.results.length, 0);
   assert.ok(none.read <= 2, `${none.read} rows`);
-  const due = await rows(market, "due_syncs", "1h", 190, 8);
-  assert.equal(due.results.length, 8);
+  const due = await rows(market, "due_syncs", "1h", 190, READS.ingester.due_per_interval);
+  assert.equal(due.results.length, READS.ingester.due_per_interval);
   assert.ok(due.results.every(({ listed }) => listed === 1));
   assert.ok(due.read <= 20, `${due.read} rows`);
   assert.equal((await rows(market, "market_instruments")).read, MARKETS);

@@ -65,7 +65,7 @@ tab costs the same again: 4 all-day tabs use a fifth of the limit, about 20 use 
   it. Whether the two limits are one is not documented. If they are, a query fails after about 24
   seconds and the client resumes from its cursor.
 - **Prices first.** Fewer D1 queries alone would have let a stream outlive its 50 price
-  requests and silently stop triggering. Reads are capped (`MAX_READS`), `tickers` no longer
+  requests and silently stop triggering. Reads are capped (`alerts::MAX_READS`), `tickers` no longer
   reads candles per market, and a stream that read no price ten times in a row ends.
 - **Reopening takes no timer.** A hidden tab's timers run as rarely as once a minute, so a
   stream that lasted five seconds and then ended or was cut is reopened at once, with no
@@ -75,6 +75,11 @@ tab costs the same again: 4 all-day tabs use a fifth of the limit, about 20 use 
 - **Ingester.** `market_state` says whether every pair has a sync record; then a partial index
   finds the due copies. A copy writes one more row (the index), about 2,400 a day, counted inside
   the row budget. The daily cleanup has the next run check every pair again.
+
+- **One home for each fact.** `plan.rs` holds the plan's limits, `sql.rs` the repeated statements
+  and column lists, `auth::stream::StreamSession` the session and budget of every stream, and
+  `lib/live-stream.ts` the browser's loop, which alerts, rooms, the market and the portfolio each
+  had a copy of. Versions are types (`AlertVersion`, `CatalogVersion`).
 
 Not chosen:
 
@@ -90,7 +95,8 @@ Not chosen:
 
 ## Validation
 
-- `tests/harness/stream-reads.test.mjs`: runs the Worker's own SQL (`apps/api/sql`) on local D1
+- `tests/harness/stream-reads.test.mjs`: runs the Worker's own SQL, exported with its pace as
+  `contracts/reads.json`, on local D1
   and fails when a quiet read, an opening stream, an idle ingester run or the day of one tab
   costs more than its budget. `apps/api/tests/alerts.rs` and `chat.rs` hold how often each runs.
 - `apps/api/tests/alerts.rs`: another device, several tabs, owner isolation, 100 triggers at
@@ -109,6 +115,13 @@ Not chosen:
   suites and chat then passed 26 of 26 with two workers. Last: everything up to the browser passed,
   then 145 passed and one failed on an avatar request cancelled at the end of its test; that
   suite then passed 39 of 39 (three times over). Both Worker bundles build.
+- After the cleanup that gave each fact one home: `pnpm check` and `pnpm build` passed. `pnpm
+  verify` passed up to the browser, where 129 tests passed and 17 failed, mostly on timeouts (load average above
+  40, other work running); those suites then passed 99 of 99 with two workers. Measured again on
+  the real Worker: 233,280 rows a day for 20 alerts and 86,400 for a room in separate runs of two
+  minutes (local prices slow the polls, so alerts stay under the bound in the harness), and an idle
+  ingester run reads 4 rows. `apps/web/tests/live-stream.test.ts` fails when any rule of the
+  browser's loop is taken out.
 
 ## Remaining risks
 

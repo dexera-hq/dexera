@@ -127,6 +127,9 @@ pub enum MessageChange {
     NotAuthor,
 }
 
+/// People typing in a room at once that a stream reads at most, to list the first few of.
+pub const MAX_TYPISTS_READ: u32 = 50;
+
 /// Someone typing in a room.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Typist {
@@ -307,6 +310,15 @@ struct JoinAttempt {
     at: Timestamp,
 }
 
+/// How often streams read what.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ChatReads {
+    /// The room's revision.
+    pub activity: usize,
+    /// Who is typing, with it.
+    pub typing: usize,
+}
+
 #[derive(Debug, Default)]
 struct MemoryChat {
     /// How far each simulated room was played.
@@ -319,7 +331,7 @@ struct MemoryChat {
     typing: Vec<TypingMark>,
     join_attempts: Vec<JoinAttempt>,
     /// How often streams read a room, and who types there.
-    reads: (usize, usize),
+    reads: ChatReads,
     unavailable: bool,
 }
 
@@ -348,7 +360,7 @@ impl MemoryChatStore {
     }
 
     /// How often streams read a room, and who types there, so far.
-    pub fn reads(&self) -> (usize, usize) {
+    pub fn reads(&self) -> ChatReads {
         self.lock().reads
     }
 
@@ -903,8 +915,8 @@ impl ChatStore for MemoryChatStore {
         max_typing: Option<u32>,
     ) -> StoreResult<RoomActivity> {
         let mut state = self.available()?;
-        state.reads.0 += 1;
-        state.reads.1 += usize::from(max_typing.is_some());
+        state.reads.activity += 1;
+        state.reads.typing += usize::from(max_typing.is_some());
         let revision = state.revision(room);
         let Some(max_typing) = max_typing else {
             return Ok(RoomActivity {

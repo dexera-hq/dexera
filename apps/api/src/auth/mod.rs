@@ -12,6 +12,7 @@
 
 pub mod credentials;
 pub mod password;
+pub(crate) mod stream;
 pub mod username;
 
 use std::time::Duration;
@@ -547,7 +548,7 @@ pub(crate) async fn authenticate(
 
 /// The request's bearer token as sessions are stored, for a stream that checks its session
 /// again as it runs.
-pub(crate) fn session_digest(headers: &HeaderMap) -> Option<TokenDigest> {
+fn session_digest(headers: &HeaderMap) -> Option<TokenDigest> {
     bearer_token(headers).map(|token| token.digest())
 }
 

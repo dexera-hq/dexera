@@ -19,7 +19,7 @@ use async_trait::async_trait;
 use super::{Candle, Instrument, InstrumentId, Interval};
 use crate::{
     clock::{Timestamp, days},
-    store::StoreResult,
+    store::{CatalogVersion, StoreResult},
 };
 
 /// Candles of the short intervals are kept this long; longer intervals are kept for good.
@@ -125,7 +125,7 @@ pub struct SyncRecord {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MarketState {
     /// Moves on with every change to the stored catalog.
-    pub catalog: i64,
+    pub catalog: CatalogVersion,
     /// The mode whose every listed market and interval has a sync record, so `due_syncs` finds
     /// every copy that is due. None while some may never have been copied.
     pub complete: Option<HistoryMode>,
@@ -139,13 +139,16 @@ pub struct DueCopy {
     pub interval: Interval,
 }
 
+/// Queries reading the stored catalog takes: the state and, when it changed, every instrument.
+pub const CATALOG_QUERIES: u32 = 2;
+
 #[async_trait]
 pub trait MarketStore: Send + Sync {
     async fn state(&self) -> StoreResult<MarketState>;
 
     /// Records that every listed market and interval of `mode` has a sync record, unless the
     /// catalog has moved on from `catalog`, where that was found.
-    async fn set_complete(&self, mode: HistoryMode, catalog: i64) -> StoreResult<()>;
+    async fn set_complete(&self, mode: HistoryMode, catalog: CatalogVersion) -> StoreResult<()>;
 
     /// Forgets what `set_complete` recorded, so the next run checks every pair again.
     async fn recheck(&self) -> StoreResult<()>;
@@ -206,6 +209,13 @@ pub async fn expire(store: &dyn MarketStore, now: Timestamp) -> StoreResult<()> 
 
 type Pair = (InstrumentId, Interval);
 
+/// How often everything was read.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct FullReads {
+    pub catalog: usize,
+    pub syncs: usize,
+}
+
 #[derive(Default)]
 struct MemoryState {
     instruments: Vec<StoredInstrument>,
@@ -213,8 +223,7 @@ struct MemoryState {
     syncs: HashMap<Pair, Timestamp>,
     catalog: i64,
     complete: Option<HistoryMode>,
-    /// How often the whole catalog and every sync record were read.
-    full_reads: (usize, usize),
+    full_reads: FullReads,
 }
 
 /// In-memory `MarketStore` for tests.
@@ -227,7 +236,7 @@ impl MemoryMarketStore {
     }
 
     /// How often the whole catalog and every sync record were read.
-    pub fn full_reads(&self) -> (usize, usize) {
+    pub fn full_reads(&self) -> FullReads {
         self.lock().full_reads
     }
 
@@ -245,21 +254,21 @@ impl MemoryMarketStore {
 impl MarketStore for MemoryMarketStore {
     async fn instruments(&self) -> StoreResult<Vec<StoredInstrument>> {
         let mut state = self.lock();
-        state.full_reads.0 += 1;
+        state.full_reads.catalog += 1;
         Ok(state.instruments.clone())
     }
 
     async fn state(&self) -> StoreResult<MarketState> {
         let state = self.lock();
         Ok(MarketState {
-            catalog: state.catalog,
+            catalog: CatalogVersion::from_stored(state.catalog)?,
             complete: state.complete,
         })
     }
 
-    async fn set_complete(&self, mode: HistoryMode, catalog: i64) -> StoreResult<()> {
+    async fn set_complete(&self, mode: HistoryMode, catalog: CatalogVersion) -> StoreResult<()> {
         let mut state = self.lock();
-        if state.catalog == catalog {
+        if state.catalog == catalog.get() {
             state.complete = Some(mode);
         }
         Ok(())
@@ -343,7 +352,7 @@ impl MarketStore for MemoryMarketStore {
 
     async fn syncs(&self) -> StoreResult<Vec<SyncRecord>> {
         let mut state = self.lock();
-        state.full_reads.1 += 1;
+        state.full_reads.syncs += 1;
         Ok(state
             .syncs
             .iter()

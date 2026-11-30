@@ -6,7 +6,8 @@ use axum::{body::Body, http::Request};
 use dexera_api::{
     alerts::{
         AlertSide, BLIND_READS, MAX_ALERTS, MAX_MESSAGE_CHARS, MAX_READS, REFIRE_INTERVAL,
-        notify_delisted,
+        SHORTEST_STREAM, notify_delisted,
+        store::AlertReads,
         store::{AlertRecord, AlertStore, Restart},
     },
     auth::{RESEND_COOLDOWN, credentials::EmailAddress},
@@ -1378,13 +1379,15 @@ async fn a_quiet_stream_reads_one_version_a_second_and_everything_once() {
     }
     let opened = app.clock.now();
     person.stream(0).await;
-    let seconds = opened.until(app.clock.now()).as_secs() as usize;
-    let (versions, watches) = app.alerts.reads();
+    let lasted = opened.until(app.clock.now());
+    let seconds = lasted.as_secs() as usize;
+    let AlertReads { versions, watches } = app.alerts.reads();
     // What each read costs in rows: tests/harness/stream-reads.test.mjs.
     assert_eq!(watches, 1);
     assert!(versions <= seconds, "{versions} in {seconds}s");
     // It ends by itself, well inside the plan's 50 queries and 50 requests.
-    assert!((36..=MAX_READS).contains(&seconds), "{seconds}s");
+    assert!(lasted >= SHORTEST_STREAM, "{seconds}s");
+    assert!(seconds <= MAX_READS, "{seconds}s");
 }
 
 #[tokio::test]
