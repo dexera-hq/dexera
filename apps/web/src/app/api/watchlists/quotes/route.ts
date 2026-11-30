@@ -7,6 +7,7 @@ import { withSession } from "@/lib/server/session";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+/** For pages opened before the stream of prices existed. Nothing here calls it any more. */
 export const GET = apiRoute(
   { event: "watchlist_prices_unavailable", domain: "watchlists" },
   (request) =>

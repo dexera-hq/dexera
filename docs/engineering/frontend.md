@@ -257,9 +257,11 @@ uncertain failed save keeps the last snapshot and requires Reload before another
 late initial/focus read cannot overwrite a saved revision. Focusing the window reloads lists;
 reload and signing in on another browser also read the saved state.
 
-`use-watchlist-prices.ts` polls `/api/watchlists/quotes?list=…` about every five seconds while
-the panel intersects the viewport and the document is visible. List changes cancel obsolete
-reads. Prices and signed 24-hour changes use shared market formatting. An edit keeps the prices
+`use-watchlist-prices.ts` follows `/api/watchlists/stream?list=…` (`lib/live-stream.ts`), which
+sends prices every five seconds, while the panel intersects the viewport and the document is
+visible. Its list changing opens another stream. A stream that ends, or is silent for 20 seconds,
+opens again; after a failure it is asked for within five seconds, and a limit's short wait is sat
+out without a notice. Prices and signed 24-hour changes use shared market formatting. An edit keeps the prices
 already shown until the new batch arrives. The status line says when prices are delayed, missing
 or simulated, and nothing when they are current; a missing price is a dash. Changing quotes never writes the watchlist document.
 

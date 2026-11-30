@@ -1,13 +1,18 @@
 "use client";
 
-import { isWatchlistQuotes, type Watchlist, type WatchlistQuotes } from "@dexera/api-client";
+import type { Watchlist, WatchlistQuotes } from "@dexera/api-client";
 import { type RefObject, useEffect, useState } from "react";
-import { goToLogin } from "@/lib/login";
-import { sleep } from "@/lib/sleep";
-import { WEB_API } from "@/lib/web-api";
-import { failureMessage, isSignedOut, webJson, withQuery } from "@/lib/web-client";
+import { followStream, unstalled } from "@/lib/live-stream";
+import { failureMessage, isBriefLimit } from "@/lib/web-client";
+import { watchlistEvents } from "./api";
 
-/** Poll one saved list, only when its panel and the browser tab are visible. */
+/** Prices come every five seconds, so a stream silent for this long is dead. It outlasts the
+ *  API's own wait for its provider. */
+const STALL_MS = 20_000;
+/** Give or take its jitter, prices are asked for again within five seconds of failing. */
+const RETRY_MS = 4_000;
+
+/** Follow one saved list's prices, only when its panel and the browser tab are visible. */
 export function useWatchlistPrices(
   root: RefObject<HTMLDivElement | null>,
   list: Watchlist | undefined,
@@ -46,23 +51,20 @@ export function useWatchlistPrices(
     const controller = new AbortController();
     const { signal } = controller;
     void (async () => {
-      while (!signal.aborted) {
-        try {
-          const next = await webJson(
-            withQuery(WEB_API.watchlistQuotes, { list: id }),
-            isWatchlistQuotes,
-            { signal },
-          );
-          if (signal.aborted) return;
-          setLoaded({ key, feed: next });
+      const end = await followStream({
+        signal,
+        open: () => unstalled((live) => watchlistEvents(id, live), signal, STALL_MS),
+        receive: (event) => {
+          if (event.type !== "quotes") return;
+          setLoaded({ key, feed: event });
           setError(null);
-        } catch (failure) {
-          if (signal.aborted) return;
-          if (isSignedOut(failure)) return goToLogin();
-          setError(failureMessage(failure));
-        }
-        await sleep(5000, signal);
-      }
+        },
+        lost: (failure) => {
+          if (failure && !isBriefLimit(failure)) setError(failureMessage(failure));
+        },
+        maxWaitMs: RETRY_MS,
+      });
+      if (end.kind === "refused") setError(failureMessage(end.error));
     })();
     return () => controller.abort();
   }, [id, key, empty, visible, attempt]);

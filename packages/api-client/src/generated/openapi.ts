@@ -672,7 +672,33 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * One batch of a list's prices. The terminal follows `watchlist_stream`; pages opened before it
+         *     existed still ask here.
+         */
         get: operations["watchlist_quotes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/watchlists/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Streams the prices of one of the person's lists every five seconds, the first at once, for its
+         *     markets as the stream opened. Prices that cannot be read are left out. The stream ends by itself
+         *     within two minutes, at the session's expiry, or within fifteen seconds once the session ends;
+         *     clients reconnect at once, and when they change the list.
+         */
+        get: operations["watchlist_stream"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1509,6 +1535,18 @@ export interface components {
             id: string;
             instruments: components["schemas"]["InstrumentId"][];
             name: string;
+        };
+        /** @description One server-sent event of `GET /v1/watchlists/stream`. */
+        WatchlistEvent: (components["schemas"]["WatchlistQuotes"] & {
+            /** @enum {string} */
+            type: "quotes";
+        }) | {
+            /** @enum {string} */
+            type: "heartbeat";
+        } | {
+            error: components["schemas"]["ErrorBody"];
+            /** @enum {string} */
+            type: "error";
         };
         WatchlistQuote: {
             /**
@@ -4411,11 +4449,11 @@ export interface operations {
     };
     watchlist_quotes: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query: {
                 list: string;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -4426,6 +4464,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WatchlistQuotes"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    watchlist_stream: {
+        parameters: {
+            query: {
+                list: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An event stream; each `data:` line is one WatchlistEvent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["WatchlistEvent"];
                 };
             };
             400: {

@@ -1,10 +1,18 @@
 mod support;
 
-use dexera_api::watchlists::{
-    MAX_LISTS, MAX_MARKETS, MemoryWatchlistStore, WatchlistStore, Watchlists,
+use std::time::Duration;
+
+use axum::{
+    body::Body,
+    http::{Request, Response},
 };
+use dexera_api::watchlists::{
+    MAX_LISTS, MAX_MARKETS, MAX_READS, MemoryWatchlistStore, PRICE_POLL, SHORTEST_BLIND_STREAM,
+    SHORTEST_STREAM, WatchlistStore, Watchlists,
+};
+use dexera_api::{clock::Clock, plan};
 use serde_json::{Value, json};
-use support::TestApp;
+use support::{LiveStream, TestApp};
 
 const LIST: &str = "10000000-0000-4000-8000-000000000001";
 
@@ -258,4 +266,132 @@ async fn authentication_and_outages_preserve_saved_lists() {
             .0,
         503
     );
+}
+
+const STREAM: &str = "/v1/watchlists/stream?list=favorites";
+
+async fn open(app: &TestApp, token: &str, path: &str) -> Response<Body> {
+    let request = Request::get(path)
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    app.send(request).await
+}
+
+async fn save(app: &TestApp, token: &str) {
+    let mut doc = document();
+    doc["lists"].as_array_mut().unwrap().pop();
+    let saved = app.authorized_json("PUT", "/v1/watchlists", token, Some(doc));
+    assert_eq!(saved.await.0, 200);
+}
+
+/// Every event until the stream ends, with the time since `since` each was sent at.
+async fn all(app: &TestApp, response: Response<Body>) -> Vec<(Duration, Value)> {
+    let since = app.clock.now();
+    let mut stream = LiveStream::new(response);
+    let mut events = Vec::new();
+    while let Some(event) = stream.next().await {
+        events.push((since.until(app.clock.now()), event));
+    }
+    events
+}
+
+#[tokio::test]
+async fn a_stream_sends_fresh_prices_every_five_seconds_and_ends_as_the_next_are_due() {
+    let (app, market) = TestApp::scripted(125.0);
+    let token = app.session_token().await;
+    save(&app, &token).await;
+    let loads = app.watchlists.loads();
+    let opened = app.clock.now();
+    market.set(PRICE_POLL, 130.0);
+    let response = open(&app, &token, STREAM).await;
+    assert_eq!(response.status(), 200);
+    let events = all(&app, response).await;
+    // The list is read once, however many prices are sent.
+    assert_eq!(app.watchlists.loads() - loads, 1);
+    assert_eq!(events.len(), MAX_READS);
+    for (index, (at, event)) in events.iter().enumerate() {
+        assert_eq!(*at, PRICE_POLL * u32::try_from(index).unwrap());
+        assert_eq!(event["type"], "quotes");
+        assert_eq!(
+            event["quotes"][0]["last"],
+            if index == 0 { 125.0 } else { 130.0 }
+        );
+        assert_eq!(event["quotes"][0]["time_ms"], json!(opened + *at));
+    }
+    // Reopened at once, its first prices come when the ended one's next would have.
+    let lasted = opened.until(app.clock.now());
+    assert_eq!(lasted, PRICE_POLL * u32::try_from(MAX_READS).unwrap());
+    assert_eq!(lasted, SHORTEST_STREAM);
+}
+
+#[tokio::test]
+async fn a_stream_without_prices_stays_within_the_plan_and_recovers() {
+    let (app, market) = TestApp::scripted(125.0);
+    let token = app.session_token().await;
+    save(&app, &token).await;
+    market.set_unavailable(true);
+    let opened = app.clock.now();
+    let events = all(&app, open(&app, &token, STREAM).await).await;
+    assert!(events.iter().all(|(_, event)| event["quotes"] == json!([])));
+    assert_eq!(opened.until(app.clock.now()), SHORTEST_BLIND_STREAM);
+    // Each may take two requests for the prices' statistics, two for the catalog and one for mids.
+    assert!(events.len() * 5 <= plan::FETCHES_PER_INVOCATION as usize);
+
+    let mut stream = LiveStream::new(open(&app, &token, STREAM).await);
+    assert_eq!(stream.next().await.unwrap()["quotes"], json!([]));
+    market.set_unavailable(false);
+    assert_eq!(stream.next().await.unwrap()["quotes"][0]["last"], 125.0);
+}
+
+#[tokio::test]
+async fn a_stream_belongs_to_its_session_and_ends_with_it() {
+    let (app, _) = TestApp::scripted(125.0);
+    let alice = app.sign_up("alice@example.com").await;
+    let bob = app.sign_up("bob@example.com").await;
+    let (status, _) = app
+        .authorized_json(
+            "PUT",
+            "/v1/watchlists",
+            &alice,
+            Some(json!({"revision":0,"lists":[
+                {"id":"favorites","name":"Favorites","instruments":["BTC-PERP"]},
+                {"id":LIST,"name":"Research","instruments":["BTC-PERP"]}
+            ]})),
+        )
+        .await;
+    assert_eq!(status, 200);
+    let research = format!("/v1/watchlists/stream?list={LIST}");
+    assert_eq!(open(&app, &alice, &research).await.status(), 200);
+    assert_eq!(open(&app, &bob, &research).await.status(), 404);
+    // The same id names each person's own Favorites.
+    let mut favorites = LiveStream::new(open(&app, &bob, STREAM).await);
+    assert_eq!(favorites.next().await.unwrap()["quotes"], json!([]));
+    assert_eq!(open(&app, "", STREAM).await.status(), 401);
+    for query in ["", "?list=favorites&extra=1", "?list=a&list=b"] {
+        let path = format!("/v1/watchlists/stream{query}");
+        assert_eq!(open(&app, &alice, &path).await.status(), 400, "{query}");
+    }
+    let long = format!("/v1/watchlists/stream?list={}", "x".repeat(37));
+    assert_eq!(open(&app, &alice, &long).await.status(), 400);
+
+    let mut stream = LiveStream::new(open(&app, &alice, STREAM).await);
+    assert!(stream.next().await.is_some());
+    let ended = app.clock.now();
+    let left = app.authorized_json("DELETE", "/v1/auth/session", &alice, None);
+    assert_eq!(left.await.0, 204);
+    while stream.next().await.is_some() {}
+    assert!(ended.until(app.clock.now()) <= Duration::from_secs(15));
+    assert_eq!(open(&app, &alice, STREAM).await.status(), 401);
+}
+
+#[tokio::test]
+async fn a_stream_is_refused_while_its_list_or_prices_have_no_source() {
+    let app = TestApp::new();
+    let token = app.session_token().await;
+    app.watchlists.set_unavailable(true);
+    assert_eq!(open(&app, &token, STREAM).await.status(), 503);
+    let app = TestApp::without_providers();
+    let token = app.session_token().await;
+    assert_eq!(open(&app, &token, STREAM).await.status(), 503);
 }

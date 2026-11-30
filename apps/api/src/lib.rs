@@ -58,6 +58,7 @@ use crate::{
     market::{MarketData, logo},
     notifications::store::NotificationStore,
     store::AuthStore,
+    watchlists::WatchlistServices,
 };
 
 /// Adapters that auth routes need. Absent services make auth and readiness report unavailable.
@@ -82,20 +83,20 @@ pub struct AppState {
     notifications: Option<Arc<dyn NotificationStore>>,
     pictures: Option<Arc<dyn PictureStore>>,
     portfolio: Option<Arc<portfolio::PortfolioServices>>,
-    watchlists: Option<Arc<dyn watchlists::WatchlistStore>>,
+    watchlists: Option<Arc<WatchlistServices>>,
     limiter: Arc<limits::Limiter>,
 }
 
 impl AppState {
     #[must_use]
-    pub fn with_watchlists(mut self, store: Arc<dyn watchlists::WatchlistStore>) -> Self {
-        self.watchlists = Some(store);
+    pub fn with_watchlists(mut self, watchlists: impl Into<Arc<WatchlistServices>>) -> Self {
+        self.watchlists = Some(watchlists.into());
         self
     }
 
-    fn watchlists(&self) -> Result<&Arc<dyn watchlists::WatchlistStore>, error::ApiError> {
+    fn watchlists(&self) -> Result<&WatchlistServices, error::ApiError> {
         self.watchlists
-            .as_ref()
+            .as_deref()
             .ok_or(error::ApiError::WatchlistsUnavailable)
     }
 
@@ -326,6 +327,7 @@ api!(
     watchlists::get_watchlists[READ],
     watchlists::put_watchlists[WRITE].layer(DefaultBodyLimit::max(watchlists::BODY_LIMIT_BYTES)),
     watchlists::watchlist_quotes[READ],
+    watchlists::watchlist_stream[STREAM],
 );
 
 pub fn router(state: AppState) -> Router {

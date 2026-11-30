@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { API_ERRORS, type ErrorBody } from "@dexera/api-client";
-import { followStream, type LiveStream, type StreamEnd } from "../src/lib/live-stream";
+import { followStream, type LiveStream, type StreamEnd, unstalled } from "../src/lib/live-stream";
 import { RequestFailed } from "../src/lib/web-client";
 
 type Event = { type: "tick"; at: number };
@@ -152,4 +152,49 @@ test("a limit, refusing or said by the stream, is waited out", async (t) => {
   const { waits, losses } = await follow(t, [refuse, () => [tick(1), told]]);
   for (const wait of waits) assert.ok(wait >= 20_000, String(wait));
   assert.equal(losses.length, 2);
+});
+
+test("a caller can bound the wait, though not below the one a limit asks for", async (t) => {
+  const refuse = (wait?: number) => () => {
+    throw new RequestFailed("Down.", wait ? 429 : 503, wait ? "rate_limited" : undefined, wait);
+  };
+  const down = [refuse(), refuse(), refuse(), refuse(), refuse(), refuse(20_000)];
+  const { waits } = await follow(t, down, { maxWaitMs: 4_000 });
+  assert.deepEqual(waits.slice(0, 5), [1_000, 2_000, 4_000, 4_000, 4_000]);
+  assert.ok((waits[5] ?? 0) >= 20_000);
+});
+
+/** What a connection lost without a word does: nothing, until it is aborted. */
+const silence = (signal: AbortSignal) =>
+  new Promise<never>((_, fail) => signal.addEventListener("abort", () => fail(signal.reason)));
+
+test("a stream that falls silent is ended, and one the caller leaves goes with it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const how of ["stalls", "left"]) {
+    const caller = new AbortController();
+    let opened: AbortSignal | undefined;
+    const events = unstalled(
+      async function* (signal) {
+        opened = signal;
+        yield 1;
+        yield 2;
+        await silence(signal);
+      },
+      caller.signal,
+      20_000,
+    );
+    assert.equal((await events.next()).value, 1);
+    // The caller taking its time is not silence, and each event starts the wait anew.
+    t.mock.timers.tick(60_000);
+    assert.equal((await events.next()).value, 2);
+    const ended = assert.rejects(events.next());
+    await new Promise(setImmediate);
+    t.mock.timers.tick(19_999);
+    assert.equal(opened?.aborted, false);
+    if (how === "left") caller.abort();
+    else t.mock.timers.tick(1);
+    await ended;
+    assert.equal(opened?.aborted, true);
+    assert.equal(caller.signal.aborted, how === "left");
+  }
 });

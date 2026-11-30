@@ -53,6 +53,7 @@ import type {
   SessionToken,
   Username,
   UsernameChange,
+  WatchlistEvent,
   WatchlistQuotes,
   Watchlists,
 } from "./generated/contract";
@@ -107,6 +108,7 @@ import {
   validateSessionToken,
   validateUsername,
   validateUsernameChange,
+  validateWatchlistEvent,
   validateWatchlistQuotes,
   validateWatchlists,
 } from "./generated/validators.js";
@@ -116,6 +118,8 @@ export * from "./generated/contract";
 export const isWatchlists: (value: unknown) => value is Watchlists = validateWatchlists;
 export const isWatchlistQuotes: (value: unknown) => value is WatchlistQuotes =
   validateWatchlistQuotes;
+
+export const isWatchlistEvent: (value: unknown) => value is WatchlistEvent = validateWatchlistEvent;
 
 export async function getWatchlists(
   transport: ApiTransport,
@@ -160,6 +164,22 @@ export async function getWatchlistQuotes(
     isWatchlistQuotes,
     "watchlist prices",
   );
+}
+
+export type WatchlistStreamQuery = QueryOf<"watchlist_stream">;
+
+/** A saved list's prices; read them with `readEventStream(body, isWatchlistEvent)`. */
+export function openWatchlistStream(
+  transport: ApiTransport,
+  token: SessionToken,
+  query: WatchlistStreamQuery,
+  options: RequestOptions = {},
+): Promise<ApiResult<ReadableStream<Uint8Array>>> {
+  return openStream(transport, "GET", "/v1/watchlists/stream", {
+    ...options,
+    headers: bearer(token),
+    query,
+  });
 }
 
 /** Every candle interval the API accepts, shortest first. */

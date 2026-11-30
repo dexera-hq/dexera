@@ -838,11 +838,12 @@ impl MarketData for HyperliquidMarket {
 
     /// The cached catalog and mid prices alone: no day range, so no candle request.
     async fn last_prices(&self, ids: &[InstrumentId]) -> HashMap<InstrumentId, LastPrice> {
-        let Ok((listing, (snapshot, mids))) = future::try_join(
-            self.inner.listing(),
-            future::try_join(self.inner.snapshot(), self.inner.mids()),
-        )
-        .await
+        // First, and not beside the prices: a failing provider would drop it before it is cached,
+        // and every read of an outage would query the stored catalog again.
+        let Ok(listing) = self.inner.listing().await else {
+            return HashMap::new();
+        };
+        let Ok((snapshot, mids)) = future::try_join(self.inner.snapshot(), self.inner.mids()).await
         else {
             return HashMap::new();
         };
