@@ -99,7 +99,8 @@ CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed.
 
 ## Remaining risks
 
-- The assistant and market routes have no per-account rate limit or entitlement.
+- The assistant and market routes have rate limits per account, counted per isolate
+  ([ADR 0016](../../decisions/0016-rate-limits.md)), and no entitlement.
 - History pages accumulate in memory during a long session.
 - Era's avatar ports bloub, which recreates the x.ai bot avatar's motion design. bloub's MIT
   licence covers its code, not the design; the blue hexagon, forward gaze and Dexera's own

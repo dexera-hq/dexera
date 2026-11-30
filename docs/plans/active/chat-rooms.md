@@ -25,14 +25,15 @@ messages), threads, unread counts and notifications.
 - **Storage and delivery.** Rooms, members and messages are D1 tables
   (`apps/api/migrations/0003_chat.sql`) behind a `ChatStore` port, with a memory adapter for
   tests. New messages reach the browser as a server-sent event stream, like the market stream:
-  each second the API reads the room's latest revision and who is typing in one round trip of
-  two indexed reads, and runs the full message query only when something changed after the
-  client's last revision (every two seconds while quiet since the
-  [stream reads plan](stream-reads.md)). It sends a heartbeat every 15 seconds and ends by itself;
+  the API reads the room's latest revision in one indexed row, each second while something happens
+  and every two seconds while quiet, with who is typing (every other read while nobody is), and
+  runs the full message query only when something changed after the client's last revision
+  ([stream reads plan](stream-reads.md)). It sends a heartbeat every 15 seconds and ends by itself
+  within about a minute, before its invocation's query limit;
   clients reconnect from the last revision they saw, so nothing is missed. This keeps the
   existing transport (Next passes streams through) and needs no Durable Objects. The cost is
-  one cheap D1 round trip per open stream per second; revisit with Durable Objects or
-  WebSockets when rooms get busy.
+  one cheap D1 round trip per open stream every one or two seconds; revisit with Durable Objects
+  or WebSockets when rooms get busy.
 - **Private rooms.** A password makes a room private. It is stored as an HMAC-SHA256 digest
   keyed by `AUTH_SECRET` and bound to the room id (`RoomPasswordDigest`), compared in constant
   time. A slow password hash (Argon2, scrypt) was not used because Worker CPU time per request
@@ -70,7 +71,7 @@ messages), threads, unread counts and notifications.
   deletes only where the person is the owner, in one statement whose `ON DELETE CASCADE`
   removes the members and messages. Someone who can open the room but did not create it gets
   403 `room_not_owned`; anyone else gets the usual 404, so private rooms stay hidden. Every 15
-  reads, open streams check the room and their session, and end once either is gone, so the
+  seconds, open streams check the room and their session, and end once either is gone, so the
   reconnect's 404 or 401 tells the client. Deleting frees the name and a slot toward the 20-room limit.
 - **Message actions.** Hovering, focusing or tapping a message shows Arc's floating button
   group on its top edge: Add reaction, Reply and Copy text for every message, Mention for
@@ -84,13 +85,15 @@ messages), threads, unread counts and notifications.
 - **Changes by revision.** With edits, deletions and reactions, a message can change after it
   is sent, so streams can no longer resume by id. Every change gives the message the room's
   next revision (`MAX + 1` in the statement that makes it; D1 serializes writes), replies to an
-  edited or deleted message get one too, and streams send changes after the client's last
+  edited or deleted message get one too (an edit's 50 newest; an edit or reaction that changes
+  nothing gives none), and streams send changes after the client's last
   revision: a `message` event replaces the client's copy, `deleted` removes it. Clients ignore
   changes to messages older than the page they hold.
 - **Typing.** `PUT /typing` marks the person typing for 6 seconds and clients renew it every 3
   while the draft has text; posting or emptying the draft clears it. A mark keeps when it
   started until it lapses, and people are listed in that order, so renewals never reorder the
-  list or send a new event. Streams read the marks with the revision check and send `typing`
+  list or send a new event. Streams read the marks with the revision check (every other one
+  while nobody types) and send `typing`
   with the other people's usernames when they change.
 - **Migrations.** Nothing of the chat or account profiles had shipped, so on 2026-10-10 the
   four migrations written along the way were folded into two with one definition per table:
@@ -106,7 +109,9 @@ messages), threads, unread counts and notifications.
 - **Limits.** Room names 3 to 40 characters (letters, digits, spaces and `. _ - '`), room
   passwords 6 to 64, messages 1,000 characters of plain text. Each account may
   own 20 rooms and post 30 messages a minute; both are checked in the statement that stores
-  them. The rooms list holds 200; history pages hold 50.
+  them, as is the same longer text a fourth time in a minute. Since 2026-11-30 edits, reactions,
+  typing marks, people mentioned and rooms created have limits of their own, counted in memory
+  ([ADR 0016](../../decisions/0016-rate-limits.md)). The rooms list holds 200; history pages hold 50.
 - **Frontend placement.** The tab is part of `features/terminal` because feature siblings may
   not import each other and the terminal composes its tabs.
 
@@ -226,14 +231,15 @@ CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed).
 
 ## Remaining risks
 
-- Each open stream still makes one cheap D1 round trip a second, growing with viewers rather
-  than activity. Move delivery to a per-room Durable Object before launch.
+- Each open stream still makes one cheap D1 round trip every two seconds while quiet, every second
+  otherwise, growing with viewers rather than activity. Move delivery to a per-room Durable Object before launch.
 - Room passwords use a keyed fast digest rather than a slow hash; a leak of both the database
   and `AUTH_SECRET` would allow offline guessing of weak passwords.
 - There is no moderation, reporting or blocking, and no way to leave a room. A public launch
   needs at least reporting and owner controls.
-- Reactions, edits and typing marks have no rate limit of their own; each changes a revision
-  or a row, so a script could churn a room's stream. Add limits before launch.
+- Limits on reactions, edits, typing and mentions are counted per isolate, so an account that
+  reaches several gets the allowance in each. Posting, repeats and joining are exact. Deleting
+  messages has only its route class's limit.
 - The simulation fetches pictures from public avatar services in local development; offline,
   people show initials. Its lines and the people's pictures are not moderated content, but they
   are fixed in the source and never reach production.

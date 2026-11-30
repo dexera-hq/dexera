@@ -70,7 +70,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Active: Stored market history and catalog](plans/active/market-history.md)
 - [Completed: Real prices in the chat simulation and portfolio demo](plans/completed/real-demo-prices.md)
 - [Completed: Skullet loading states](plans/completed/skullet-loading.md)
-- [Active: Rate limits by default](plans/active/rate-limits.md)
+- [Completed: Rate limits by default](plans/completed/rate-limits.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
 - [Completed authentication page redesign](plans/completed/auth-page-redesign.md)

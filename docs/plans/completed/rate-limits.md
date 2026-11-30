@@ -20,6 +20,16 @@ new Cloudflare service or binding.
 - No D1 row is written for a memory limit; `tests/write_budget.rs` is unchanged.
 - What a person typed survives a refusal, and the page recovers by itself, on desktop and phone.
 
+All met on 2026-11-30, none by a production figure: `api!` and
+`every_documented_operation_has_a_limit_or_a_listed_exemption`; the wait tests in `limits/` and
+`exact_waits_name_the_moment_an_attempt_is_admitted`; the parallel runs on real D1 under step 4 and
+in `limits.spec.ts`; `heavy_normal_use_meets_no_limit`; the memory limiter, which holds no store, and
+`write_budget.rs`, last changed in #177; `limits.spec.ts`, its screens on desktop and phone. #189,
+#191, #193 and #194 are merged, their pull requests' full CI passed, and `main` deployed. The limits
+themselves were not exercised in production, except the edge rule (below). Counting across isolates
+and the Rate Limiting binding wait for the owner's decision on ADR 0016's proposals 1 and 2
+([technical debt](../tech-debt.md)).
+
 ## Steps
 
 1. The layer, the table, the defaults, streams per account and the client's handling of waits
