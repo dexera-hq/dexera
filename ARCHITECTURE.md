@@ -70,7 +70,7 @@ analytics for both the page and Era. The current adapter is a local-only, determ
 A production provider is still required; without one the domain answers 503.
 
 The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `Mailer`,
-`Clock`, `Timer`, `PortfolioData`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1, Resend,
+`Clock`, `Timer`, `PortfolioData`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1 (`worker_entry::d1`, a module per store), Resend,
 Worker time and timers, and selects provider adapters (`market::hyperliquid`, `mock`) from configuration. Credentials,
 ids and times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed
 once at the edge; their schemas in the contract come from the same constants that enforce
@@ -89,7 +89,7 @@ other. Split crates only when a dependency or isolation requirement benefits.
 Account watchlists are implemented in `watchlists`: one bounded document per account in the
 auth D1 database, with compare-and-swap revisions for edits. Favorites is always present;
 custom lists retain stable IDs. The terminal composes the panel and a Favorites control beside
-the market picker. Prices are read for the visible list through `MarketData::last_prices`,
+the market picker. Prices are streamed for the visible list from `MarketData::last_prices`,
 using the adapter's shared caches without candles or extra market streams. Reads and price
 refreshes never write D1. See the [watchlists plan](docs/plans/completed/watchlists.md).
 

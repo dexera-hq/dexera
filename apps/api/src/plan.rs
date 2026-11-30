@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use crate::{alerts, chat, market::hyperliquid::sync, sql, sse};
+use crate::{alerts, chat, market::hyperliquid::sync, sql, sse, watchlists};
 
 /// D1 queries one invocation may make; the rest fail. A batch counts as one.
 pub const QUERIES_PER_INVOCATION: u32 = 50;
@@ -14,11 +14,14 @@ pub const QUERIES_PER_INVOCATION: u32 = 50;
 pub const FETCHES_PER_INVOCATION: u32 = 50;
 /// Rows every database of the account together may read in a day.
 pub const ROWS_READ_PER_DAY: u64 = 5_000_000;
+/// Requests every Worker of the account together may take in a day.
+pub const REQUESTS_PER_DAY: u64 = 100_000;
 
 /// The plan, how open streams are paced and the statements they and the ingester repeat.
 pub fn manifest() -> Value {
     json!({
         "rows_read_per_day": ROWS_READ_PER_DAY,
+        "requests_per_day": REQUESTS_PER_DAY,
         "check_seconds": sse::HEARTBEAT.as_secs(),
         "alerts": {
             "poll_seconds": alerts::RHYTHM.quiet.as_secs(),
@@ -30,6 +33,11 @@ pub fn manifest() -> Value {
             "typing_every": chat::TYPING_EVERY,
             "shortest_seconds": chat::SHORTEST_STREAM.as_secs(),
             "typists": chat::store::MAX_TYPISTS_READ,
+        },
+        "watchlist": {
+            "poll_seconds": watchlists::PRICE_POLL.as_secs(),
+            "shortest_seconds": watchlists::SHORTEST_STREAM.as_secs(),
+            "shortest_blind_seconds": watchlists::SHORTEST_BLIND_STREAM.as_secs(),
         },
         "ingester": { "due_per_interval": sync::DUE_PER_INTERVAL },
         "statements": sql::REPEATED

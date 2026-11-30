@@ -17,6 +17,7 @@ import {
   isRoomEvent,
   isRoomMessage,
   isRoomMessagePage,
+  isWatchlistEvent,
   type JoinRoomRequest,
   type MarketEvent,
   type Reaction,
@@ -26,6 +27,7 @@ import {
   type RoomMessage,
   type RoomMessagePage,
   readEventStream,
+  type WatchlistEvent,
 } from "@dexera/api-client";
 import { WEB_API } from "@/lib/web-api";
 import { webEmpty, webJson, webStream, withQuery } from "@/lib/web-client";
@@ -55,6 +57,15 @@ export async function* assistantEvents(
 ): AsyncGenerator<AssistantEvent> {
   const body = await webStream(WEB_API.assistant, { method: "POST", json: request, signal });
   yield* readEventStream(body, isAssistantEvent);
+}
+
+/** A saved list's prices until the server ends the stream (within two minutes) or `signal` aborts. */
+export async function* watchlistEvents(
+  list: string,
+  signal: AbortSignal,
+): AsyncGenerator<WatchlistEvent> {
+  const path = withQuery(WEB_API.watchlistStream, { list });
+  yield* readEventStream(await webStream(path, { signal }), isWatchlistEvent);
 }
 
 /** Public rooms and the private rooms the person is in. */

@@ -118,12 +118,18 @@ test(
     await panel.getByRole("button", { name: "Reload watchlists" }).click();
     await expect(panel.getByRole("button", { name: "Open SOL perpetual chart" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Open BTC perpetual chart" })).toHaveCount(0);
-    await page.route("**/api/watchlists/quotes?*", (route) =>
+    await page.route("**/api/watchlists/stream?*", (route) =>
       route.fulfill({ status: 503, json: { error: API_ERRORS.watchlists_unavailable.error } }),
     );
-    await expect(panel.getByText("Delayed prices")).toBeVisible({ timeout: 15_000 });
+    // A stream lasts over a minute, so one is made to open: the panel leaves and comes back.
+    await page.getByRole("tab", { name: "Alerts", exact: true }).click();
+    await page.getByRole("tab", { name: "Watchlist", exact: true }).click();
+    // Prices kept from before are delayed; a panel that has none says they are unavailable.
+    await expect(panel.getByText(/Delayed prices|Prices unavailable/)).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(panel.getByRole("button", { name: "Open SOL perpetual chart" })).toBeVisible();
-    await page.unroute("**/api/watchlists/quotes?*");
+    await page.unroute("**/api/watchlists/stream?*");
     await panel.getByRole("button", { name: "Retry prices" }).click();
     await expect(panel.getByText("Simulated prices")).toBeVisible();
   },
@@ -134,7 +140,7 @@ test("watchlist proxies require a session and reject cross-origin edits", async 
   baseURL,
 }) => {
   expect((await page.request.get("/api/watchlists")).status()).toBe(401);
-  expect((await page.request.get("/api/watchlists/quotes?list=favorites")).status()).toBe(401);
+  expect((await page.request.get("/api/watchlists/stream?list=favorites")).status()).toBe(401);
   await signUp(page.request, baseURL, "origin");
   const data = { revision: 0, lists: [{ id: "favorites", name: "Favorites", instruments: [] }] };
   expect(
@@ -146,7 +152,7 @@ test("watchlist proxies require a session and reject cross-origin edits", async 
     ).status(),
   ).toBe(403);
   expect(
-    (await page.request.get("/api/watchlists/quotes?list=favorites&list=other")).status(),
+    (await page.request.get("/api/watchlists/stream?list=favorites&list=other")).status(),
   ).toBe(400);
   expect((await page.request.get("/api/watchlists")).status()).toBe(200);
   const origin = { Origin: new URL(baseURL!).origin };
@@ -372,7 +378,7 @@ test("rows hold their height as prices arrive, and prices stay through an edit",
   let opened = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/api/watchlists/quotes?*", async (route) => {
+  await page.route("**/api/watchlists/stream?*", async (route) => {
     await opened;
     await route.continue().catch(() => {});
   });
@@ -395,4 +401,105 @@ test("rows hold their height as prices arrive, and prices stay through an edit",
   await expect(watchlist(page).getByRole("listitem")).toHaveCount(1);
   await expect(row).toContainText("%");
   release();
+});
+
+const PRICES = /\/api\/watchlists\/stream\?/;
+
+async function openFavorites(page: Page, baseURL: string | undefined, name: string) {
+  await signUp(page.request, baseURL, name);
+  await page.request.put("/api/watchlists", {
+    headers: { Origin: new URL(baseURL!).origin },
+    data: {
+      revision: 0,
+      lists: [{ id: "favorites", name: "Favorites", instruments: ["BTC-PERP", "ETH-PERP"] }],
+    },
+  });
+  await page.goto("/dashboard/terminal");
+  await hydrated(page);
+  await page.getByRole("tab", { name: "Watchlist", exact: true }).click();
+  return watchlist(page).getByRole("button", { name: "Open ETH perpetual chart" });
+}
+
+test("one request keeps prices moving, and only while they can be seen", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  let opened = 0;
+  let ended = 0;
+  let polled = 0;
+  page.on("request", (request) => {
+    if (PRICES.test(request.url())) opened += 1;
+    else if (/\/api\/watchlists\/./.test(request.url())) polled += 1;
+  });
+  for (const event of ["requestfailed", "requestfinished"] as const)
+    page.on(event, (request) => {
+      if (PRICES.test(request.url())) ended += 1;
+    });
+  const row = await openFavorites(page, baseURL, "stream");
+  await expect(row).toContainText("%");
+  const before = await row.textContent();
+  // Two more batches, on the request that brought the first.
+  await expect(row).not.toHaveText(before ?? "", { timeout: 15_000 });
+  expect([opened, ended, polled]).toEqual([1, 0, 0]);
+
+  // A hidden tab ends it and keeps the prices; coming back opens another at once.
+  const show = (state: string) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", { value, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+  await show("hidden");
+  await expect.poll(() => ended).toBe(1);
+  await page.waitForTimeout(6_000);
+  expect(opened).toBe(1);
+  await expect(row).toContainText("%");
+  await show("visible");
+  await expect.poll(() => opened).toBe(2);
+  await expect(row).toContainText("%");
+  await page.getByRole("tab", { name: "Alerts", exact: true }).click();
+  await expect.poll(() => ended).toBe(2);
+});
+
+test("a stream that ends or meets a short limit resumes, and a lost session signs in", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  const quotes = (last: number) =>
+    ["BTC-PERP", "ETH-PERP"].map((instrument) => ({
+      instrument,
+      time_ms: Date.now(),
+      last,
+      change_24h: 0.01,
+    }));
+  const times: number[] = [];
+  await page.route(PRICES, async (route) => {
+    const opened = times.push(Date.now());
+    if (opened === 2)
+      return route.fulfill({
+        status: 429,
+        json: { error: { code: "rate_limited", message: "Wait.", retry_after_seconds: 2 } },
+      });
+    if (opened === 4)
+      return route.fulfill({ status: 401, json: { error: API_ERRORS.unauthenticated.error } });
+    const event = {
+      type: "quotes",
+      source: "simulated",
+      quotes: quotes(opened === 1 ? 1111 : 2222),
+    };
+    await route.fulfill({
+      headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+      body: `data: ${JSON.stringify(event)}\n\n`,
+    });
+  });
+  const login = page.waitForRequest(/\/login\?next=/, { timeout: 50_000 });
+  const row = await openFavorites(page, baseURL, "limit");
+  await expect(row).toContainText("1,111");
+  await expect.poll(() => times.length).toBeGreaterThanOrEqual(2);
+  await expect(watchlist(page).getByText("Delayed prices")).toHaveCount(0);
+  await expect.poll(() => times.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
+  expect((times[2] ?? 0) - (times[1] ?? 0)).toBeGreaterThanOrEqual(1_900);
+  // Only the answer is made up: the session lives, so the sign in page sends the browser back.
+  await login;
 });

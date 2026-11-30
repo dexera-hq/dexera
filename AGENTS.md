@@ -30,6 +30,15 @@ everything else. Setup and commands are in [README.md](README.md).
   market data); never edit an applied migration.
 - Inspect logs and browser traces on failure. Fix the cause rather than weakening a gate.
 
+## No production users yet
+
+Dexera is deployed but nobody depends on it. Make breaking changes in place: replace an API route,
+contract, screen or stored format and delete the old one in the same change, with no deprecated
+copy, compatibility shim or staged rollout for pages or clients already open. This relaxes
+compatibility only: applied migrations stay as they are, and security, owner isolation and
+correctness are unchanged. Ask before deleting production data. Remove this section when the owner
+says there are users.
+
 ## UI
 
 - Use Arc first: follow the skill in [.claude/skills/arc/SKILL.md](.claude/skills/arc/SKILL.md)

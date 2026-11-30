@@ -120,6 +120,7 @@ export type ToolStatus = Schemas["ToolStatus"];
 export type Username = Schemas["Username"];
 export type UsernameChange = Schemas["UsernameChange"];
 export type Watchlist = Schemas["Watchlist"];
+export type WatchlistEvent = Schemas["WatchlistEvent"];
 export type WatchlistQuote = Schemas["WatchlistQuote"];
 export type WatchlistQuotes = Schemas["WatchlistQuotes"];
 export type Watchlists = Schemas["Watchlists"];

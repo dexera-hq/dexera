@@ -19,8 +19,8 @@ import {
 export const WEB_API = {
   /** GET/PUT: the account's bounded `Watchlists` document. */
   watchlists: "/api/watchlists",
-  /** GET `?list`: batch `WatchlistQuotes` for a saved list. */
-  watchlistQuotes: "/api/watchlists/quotes",
+  /** GET `?list`: an event stream of `WatchlistEvent`, the saved list's prices. */
+  watchlistStream: "/api/watchlists/stream",
   /** POST `EmailCodeRequest`: `EmailCodeAccepted` with 202. */
   authCode: "/api/auth/code",
   /** POST `SessionRequest` (sign in with a code): `SignedIn`. DELETE signs out. */

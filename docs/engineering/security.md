@@ -113,7 +113,8 @@ The email-code state still uses the existing API. See the
 Watchlists are authenticated and owner-scoped. A request never supplies an account ID;
 the store derives it from the session for every read/write. Documents have bounded lists,
 names and instruments; newly added markets must exist in the market catalog. Atomic revision
-checks prevent lost updates, including concurrent first writes. Prices are read-only and
+checks prevent lost updates, including concurrent first writes. A stream of prices follows its
+session and ends within fifteen seconds of it. Prices are read-only and
 never reach an execution path. The browser stores no watchlist records in localStorage.
 
 ## Requirements carried from the product specification

@@ -53,6 +53,7 @@ import type {
   SessionToken,
   Username,
   UsernameChange,
+  WatchlistEvent,
   WatchlistQuotes,
   Watchlists,
 } from "./generated/contract";
@@ -107,15 +108,15 @@ import {
   validateSessionToken,
   validateUsername,
   validateUsernameChange,
-  validateWatchlistQuotes,
+  validateWatchlistEvent,
   validateWatchlists,
 } from "./generated/validators.js";
 
 export * from "./generated/contract";
 
 export const isWatchlists: (value: unknown) => value is Watchlists = validateWatchlists;
-export const isWatchlistQuotes: (value: unknown) => value is WatchlistQuotes =
-  validateWatchlistQuotes;
+
+export const isWatchlistEvent: (value: unknown) => value is WatchlistEvent = validateWatchlistEvent;
 
 export async function getWatchlists(
   transport: ApiTransport,
@@ -144,22 +145,20 @@ export async function putWatchlists(
   );
 }
 
-export async function getWatchlistQuotes(
+export type WatchlistStreamQuery = QueryOf<"watchlist_stream">;
+
+/** A saved list's prices; read them with `readEventStream(body, isWatchlistEvent)`. */
+export function openWatchlistStream(
   transport: ApiTransport,
   token: SessionToken,
-  list: string,
+  query: WatchlistStreamQuery,
   options: RequestOptions = {},
-): Promise<ApiResult<WatchlistQuotes>> {
-  return result(
-    await send(transport, "GET", "/v1/watchlists/quotes", {
-      ...options,
-      headers: bearer(token),
-      query: { list },
-    }),
-    200 satisfies Status<"watchlist_quotes">,
-    isWatchlistQuotes,
-    "watchlist prices",
-  );
+): Promise<ApiResult<ReadableStream<Uint8Array>>> {
+  return openStream(transport, "GET", "/v1/watchlists/stream", {
+    ...options,
+    headers: bearer(token),
+    query,
+  });
 }
 
 /** Every candle interval the API accepts, shortest first. */

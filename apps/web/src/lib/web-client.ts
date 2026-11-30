@@ -157,6 +157,11 @@ async function readJson(response: Response, signal: AbortSignal | undefined): Pr
 
 /** The longest wait a request sits out by itself; past it the page says so instead. */
 const PATIENT_MS = 10_000;
+
+/** True when a limit refused the request for a wait short enough that the page says nothing. */
+export const isBriefLimit = (error: unknown) =>
+  isRateLimited(error) && retryAfter(error) <= PATIENT_MS;
+
 const PATIENT_RETRIES = 2;
 
 /**
