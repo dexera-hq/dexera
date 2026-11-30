@@ -8,7 +8,11 @@ use axum::{
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::{clock::whole_seconds, store::StoreError};
+use crate::{
+    clock::whole_seconds,
+    limits::{self, Limit},
+    store::StoreError,
+};
 
 /// Stable error shape for every non-2xx API response.
 #[derive(Debug, Serialize, ToSchema)]
@@ -92,9 +96,15 @@ pub enum ApiError {
     InvalidCredentials,
     PasswordsOff,
     TooManyAttempts,
-    RateLimited { retry_after: Duration },
-    SignInRateLimited { retry_after: Duration },
-    UsernameChangeLimited { retry_after: Duration },
+    /// A limit of the table (`limits::Limit`), in its words, and when it has room again.
+    RateLimited {
+        limit: Limit,
+        retry_after: Duration,
+    },
+    /// A stream ended for a newer one of the account's.
+    StreamReplaced {
+        retry_after: Duration,
+    },
     AccountUnavailable,
     EmailUnavailable,
     Unauthenticated,
@@ -116,7 +126,6 @@ pub enum ApiError {
     InvalidAvatar,
     UnknownAvatar,
     PicturesUnavailable,
-    ChatRateLimited { retry_after: Duration },
     ChatUnavailable,
     InvalidAlertLevel,
     InvalidAlertExpiry,
@@ -216,22 +225,16 @@ impl ApiError {
                 "Too many attempts for this code. Request a new one.",
                 None,
             ),
-            Self::RateLimited { retry_after } => (
+            Self::RateLimited { limit, retry_after } => (
                 StatusCode::TOO_MANY_REQUESTS,
                 ErrorCode::RateLimited,
-                "Too many codes requested. Wait a moment and try again.",
+                limit.rule().message,
                 Some(whole_seconds(retry_after).max(1)),
             ),
-            Self::SignInRateLimited { retry_after } => (
+            Self::StreamReplaced { retry_after } => (
                 StatusCode::TOO_MANY_REQUESTS,
                 ErrorCode::RateLimited,
-                "Too many sign-in attempts. Wait a few minutes, or sign in with an email code.",
-                Some(whole_seconds(retry_after).max(1)),
-            ),
-            Self::UsernameChangeLimited { retry_after } => (
-                StatusCode::TOO_MANY_REQUESTS,
-                ErrorCode::RateLimited,
-                "You've changed your username too often. Try again in an hour.",
+                limits::STREAMS_MESSAGE,
                 Some(whole_seconds(retry_after).max(1)),
             ),
             Self::AccountUnavailable => (
@@ -359,12 +362,6 @@ impl ApiError {
                 ErrorCode::Unavailable,
                 "Pictures are unavailable right now. Try again later.",
                 None,
-            ),
-            Self::ChatRateLimited { retry_after } => (
-                StatusCode::TOO_MANY_REQUESTS,
-                ErrorCode::RateLimited,
-                "You're going too fast. Wait a moment and try again.",
-                Some(whole_seconds(retry_after).max(1)),
             ),
             Self::ChatUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,

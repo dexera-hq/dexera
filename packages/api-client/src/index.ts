@@ -173,7 +173,7 @@ export const ALERT_METRICS = API_ENUMS.AlertMetric;
 export const ALERT_CONDITIONS = API_ENUMS.AlertCondition;
 export const ALERT_FREQUENCIES = API_ENUMS.AlertFrequency;
 
-/** The API reads the visitor's IP address from this header for per-client rate limits. */
+/** The API reads the visitor's IP address from this header on every request, for rate limits. */
 const CLIENT_HEADER = "x-dexera-client" satisfies keyof NonNullable<
   operations["request_code"]["parameters"]["header"]
 >;
@@ -196,6 +196,8 @@ type QueryOf<
  */
 export type ApiTransport = {
   baseUrl: string;
+  /** The visitor's IP address, used only for rate limits. */
+  client?: string | undefined;
   fetch?: (input: Request) => Promise<Response>;
 };
 
@@ -352,6 +354,7 @@ async function send(
     signal: withTimeout(signal, timeoutMs) ?? null,
     headers: {
       Accept: accept,
+      ...(transport.client ? { [CLIENT_HEADER]: transport.client } : {}),
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       ...headers,
     },
@@ -404,16 +407,14 @@ export async function getHealth(
 
 /**
  * Emails a code to sign in, or to confirm a sign up (with `username`, which is checked first).
- * `client` is the visitor IP, used only for rate limiting.
  */
 export async function requestEmailCode(
   transport: ApiTransport,
-  { client, ...body }: EmailCodeRequest & { client?: string | undefined },
+  body: EmailCodeRequest,
   options: RequestOptions = {},
 ): Promise<ApiResult<EmailCodeAccepted>> {
   const response = await send(transport, "POST", "/v1/auth/email-codes", {
     ...options,
-    headers: client ? { [CLIENT_HEADER]: client } : {},
     body,
   });
   return result(
@@ -453,15 +454,14 @@ export async function register(
   );
 }
 
-/** Signs in with a username or address and a password. `client` is as for codes. */
+/** Signs in with a username or address and a password. */
 export async function createPasswordSession(
   transport: ApiTransport,
-  { client, ...body }: PasswordSessionRequest & { client?: string | undefined },
+  body: PasswordSessionRequest,
   options: RequestOptions = {},
 ): Promise<ApiResult<SessionCreated>> {
   const response = await send(transport, "POST", "/v1/auth/password-session", {
     ...options,
-    headers: client ? { [CLIENT_HEADER]: client } : {},
     body,
   });
   return result(

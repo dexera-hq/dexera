@@ -19,6 +19,7 @@ import {
 function transport(status: number, body: unknown, seen: Request[] = []): ApiTransport {
   return {
     baseUrl: "https://api.internal",
+    client: "203.0.113.4",
     fetch: async (request) => {
       seen.push(request);
       return new Response(body === undefined ? null : JSON.stringify(body), {
@@ -36,7 +37,6 @@ test("code requests forward the client hint and validate the accepted response",
   const accepted = { expires_in_seconds: 600, resend_after_seconds: 30 };
   const result = await requestEmailCode(transport(202, accepted, seen), {
     email: "a@example.com",
-    client: "203.0.113.4",
   });
   assert.deepEqual(result, { ok: true, status: 202, data: accepted });
   const request = seen[0];
@@ -117,9 +117,10 @@ test("sign up and password sign in return a session", async () => {
   const signedIn = await createPasswordSession(transport(201, created, seen), {
     login: "maya_chen",
     password: "correct horse",
-    client: "203.0.113.4",
   });
   assert.ok(signedIn.ok);
+  // Every request names the visitor's network, for the limits anonymous ones have.
+  assert.equal(seen[0]?.headers.get("x-dexera-client"), "203.0.113.4");
   assert.equal(seen[1]?.url, "https://api.internal/v1/auth/password-session");
   assert.equal(seen[1]?.headers.get("x-dexera-client"), "203.0.113.4");
   assert.deepEqual(await seen[1]?.json(), { login: "maya_chen", password: "correct horse" });

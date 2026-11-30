@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { API_RATE_LIMITS } from "@dexera/api-client";
+import { reconnectDelay } from "../src/lib/sleep";
+import {
+  isRateLimited,
+  isRefused,
+  patiently,
+  RequestFailed,
+  requestFailure,
+  retryAfter,
+  webEmpty,
+  webJson,
+} from "../src/lib/web-client";
+
+const API = join(import.meta.dirname, "../src/app/api");
+const limited = (seconds?: number) =>
+  requestFailure(
+    {
+      code: "rate_limited",
+      message: "Slow down.",
+      ...(seconds ? { retry_after_seconds: seconds } : {}),
+    },
+    429,
+  );
+
+/**
+ * Limits live in the Rust API, so a web route is limited by calling it, once, with the visitor's
+ * address. These answer without it; add one only with its reason.
+ */
+const OWN_ANSWER: Record<string, string> = {};
+/** Routes that answer in their own shape instead of `apiRoute`'s errors. */
+const OWN_SHAPE: Record<string, string> = {
+  "health/route.ts": "Answers the status page in HealthResponse's shape",
+};
+
+const files = readdirSync(API, { recursive: true, encoding: "utf8" });
+
+test("every web route reaches the API, and so its limits, through the shared transport", () => {
+  const routes = files.filter((file) => /route\.tsx?$/.test(file));
+  assert.ok(routes.length > 30);
+  for (const route of routes) {
+    const source = readFileSync(join(API, route), "utf8");
+    if (!(route in OWN_ANSWER)) assert.match(source, /await apiTransport\(\)/, route);
+    if (!(route in OWN_SHAPE)) assert.match(source, /apiRoute/, route);
+    assert.doesNotMatch(source, /forwarded-for|x-real-ip|DEXERA_API_ORIGIN/i, route);
+  }
+});
+
+test("the visitor's address comes from Cloudflare's header alone", () => {
+  const source = readFileSync(join(API, "../../lib/server/api.ts"), "utf8");
+  assert.match(source, /"cf-connecting-ip"/);
+  assert.doesNotMatch(source, /x-forwarded-for|x-real-ip/i);
+});
+
+test("a limit's refusal is not final, unlike other refusals", () => {
+  assert.equal(isRefused(limited(3)), false);
+  assert.equal(isRateLimited(limited(3)), true);
+  assert.equal(isRefused(new RequestFailed("No.", 404)), true);
+  assert.equal(retryAfter(limited(3)), 3_000);
+  assert.equal(retryAfter(limited()), 1_000);
+  assert.equal(retryAfter(new RequestFailed("No.", 503)), 0);
+});
+
+test("streams never reconnect before a limit's wait, and not all at once", () => {
+  for (let index = 0; index < 50; index += 1) {
+    const wait = reconnectDelay(1, 60_000);
+    assert.ok(wait >= 60_000 && wait <= 75_000, String(wait));
+  }
+  assert.ok(reconnectDelay(0) <= 300);
+});
+
+test("reads wait out a short limit; changes and long waits do not retry", async (context) => {
+  context.mock.method(Math, "random", () => 0);
+  const answers: Response[] = [];
+  let sent = 0;
+  context.mock.method(globalThis, "fetch", async () => {
+    sent += 1;
+    return answers.shift() ?? Response.json({ error: { code: "unavailable", message: "Down" } });
+  });
+  const refusal = (seconds: number) =>
+    Response.json(
+      { error: { code: "rate_limited", message: "Wait.", retry_after_seconds: seconds } },
+      { status: 429 },
+    );
+  const any = (value: unknown): value is unknown => value !== null;
+
+  answers.push(refusal(1), Response.json({ ok: true }));
+  assert.deepEqual(await webJson("/read", any), { ok: true });
+  assert.equal(sent, 2);
+
+  sent = 0;
+  answers.push(refusal(60));
+  await assert.rejects(webJson("/read", any), isRateLimited);
+  assert.equal(sent, 1);
+
+  sent = 0;
+  answers.push(refusal(1));
+  await assert.rejects(webEmpty("/write", { method: "POST" }), isRateLimited);
+  assert.equal(sent, 1);
+});
+
+test("waiting stops when the page leaves", async () => {
+  const controller = new AbortController();
+  const waiting = patiently(() => Promise.reject(limited(5)), controller.signal);
+  setTimeout(() => controller.abort(), 10);
+  await assert.rejects(waiting, { name: "AbortError" });
+});
+
+test("the limits clients read come from the contract", () => {
+  assert.deepEqual(API_RATE_LIMITS.post_message, [{ max: 30, seconds: 60 }]);
+});

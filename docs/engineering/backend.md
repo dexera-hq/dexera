@@ -1,6 +1,6 @@
 # Backend and contracts
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 `apps/api` is a Rust crate compiled to WebAssembly and deployed as the private `dexera-api`
 Cloudflare Worker ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). One axum router serves
@@ -70,6 +70,30 @@ request, signed out, each domain's outage) are exported with the contract
 (`ApiError::shared`), so both use the same status and wording. Auth rules are in
 [ADR 0005](../decisions/0005-email-code-auth.md) and [ADR 0008](../decisions/0008-usernames-and-passwords.md).
 The API trusts `x-dexera-client` (the visitor IP) because only the web Worker can reach it.
+
+## Rate limits
+
+Every route has a limit ([ADR 0016](../decisions/0016-rate-limits.md)). `limits::Limit` is the one
+table: what each allows, why, where it is counted and what the person reads. In `lib.rs`, `api!`
+takes the route's policy in brackets and does not compile without it:
+
+| Class       | For                                                      | Counted for |
+| ----------- | -------------------------------------------------------- | ----------- |
+| `READ`      | Reads of the person's own data or the catalog            | Account     |
+| `ASSET`     | Images that then stay cached                             | Account     |
+| `STREAM`    | Event streams; also at most 24 open of each, per account | Account     |
+| `WRITE`     | Changes                                                  | Account     |
+| `POST`      | What others in a room see                                | Account     |
+| `EXPENSIVE` | Reads that cost a calculation or a provider              | Account     |
+| `AUTH`      | Sign-in, sign-up and codes                               | Network     |
+| `ANONYMOUS` | What needs no session                                    | Network     |
+
+`Policy::Exempt` needs a reason and an entry in `tests/limits.rs`. An action that can do harm on its
+own adds a row to the table. Make it exact, counted in the statement that does the work, when
+passing it matters (money, mail, guesses, what others receive); otherwise memory, with
+the limiter. Never count requests by writing rows. Report the real wait. Choose the number
+from what a person plausibly does, with room to spare, write the reason beside it, and extend
+`heavy_normal_use_meets_no_limit`.
 
 ## Watchlists
 

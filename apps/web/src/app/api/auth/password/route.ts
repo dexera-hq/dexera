@@ -1,6 +1,6 @@
 import { createPasswordSession, isPasswordSessionRequest } from "@dexera/api-client";
 import { apiTransport } from "@/lib/server/api";
-import { apiRoute, clientAddress, withJson } from "@/lib/server/request";
+import { apiRoute, withJson } from "@/lib/server/request";
 import { signedInResponse } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
@@ -15,11 +15,6 @@ export const POST = apiRoute(
   { event: "auth_password_unavailable", domain: "auth", sameOrigin: true },
   (request) =>
     withJson(request, isPasswordSessionRequest, async (body) =>
-      signedInResponse(
-        await createPasswordSession(await apiTransport(), {
-          ...body,
-          client: clientAddress(request),
-        }),
-      ),
+      signedInResponse(await createPasswordSession(await apiTransport(), body)),
     ),
 );

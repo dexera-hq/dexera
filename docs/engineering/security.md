@@ -1,6 +1,6 @@
 # Security and release boundaries
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 The stack has sign up with a username confirmed by an emailed code, sign in with a code, and
 server sessions ([ADR 0005](../decisions/0005-email-code-auth.md),
@@ -36,6 +36,13 @@ The email-code state still uses the existing API. See the
   account without a password get the same 401 after the same hashing work. A code signs in only
   to an existing account, and only the right code learns that an address has no account or
   already has one; a taken username is refused before any code is sent (usernames are public).
+- Every API route is rate limited by class, per account or per network, and tests fail on one that
+  is not ([ADR 0016](../decisions/0016-rate-limits.md)). Memory limits stop floods in the isolate
+  they reach and cost no storage; they are not exact across isolates. What must be exact is counted
+  in the D1 statement that does the work. Limits are public: nothing depends on their being secret.
+- Made up session tokens are counted for the visitor's network before they reach D1. The address
+  comes only from `cf-connecting-ip`, which Cloudflare overwrites; it is kept only as a keyed digest,
+  in memory or in the rows of exact limits, and never logged.
 - The session token lives only in an `__Host-` cookie: HttpOnly, Secure, SameSite=Lax, Path=/.
 - State-changing auth routes require an `Origin` that matches the `Host` header.
 - Request bodies are size-limited in Next (2 KiB) and the API (4 KiB) and strictly parsed.

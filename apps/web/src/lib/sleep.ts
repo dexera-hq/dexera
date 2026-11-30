@@ -6,11 +6,12 @@ const QUICK_MS = 250;
 /**
  * How long a live stream waits before reconnecting after `failures` failures in a row: `QUICK_MS`
  * after one that ended normally (none), then a second doubling up to 30 seconds, each within 20%
- * either way so many clients do not reconnect at once.
+ * either way so many clients do not reconnect at once. Never sooner than `atLeast`, the wait a
+ * limit asked for.
  */
-export function reconnectDelay(failures: number): number {
+export function reconnectDelay(failures: number, atLeast = 0): number {
   const wait = failures === 0 ? QUICK_MS : Math.min(MAX_RECONNECT_MS, 1000 * 2 ** (failures - 1));
-  return wait * (0.8 + Math.random() * 0.4);
+  return Math.max(wait * (0.8 + Math.random() * 0.4), atLeast * (1 + Math.random() * 0.25));
 }
 
 /** Waits `ms`, or less when `signal` aborts first. Leaves no listener on `signal` either way, so

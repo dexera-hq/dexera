@@ -12,12 +12,13 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 | Waitlist storage              | Product owner | The landing form stores nothing; add D1 storage and consent copy         |
 | Passkeys and single sign-on   | Backend owner | The login card shows them as unavailable; implement WebAuthn and OAuth   |
 | Legal pages                   | Product owner | Add terms and privacy pages, then pass their links to the login block    |
-| Edge rate limiting            | Maintainers   | Add Cloudflare WAF limits on `/api/auth/*` if D1 limits see abuse        |
+| Edge rate limiting            | Maintainers   | Decide ADR 0016 proposals 1 and 3 (binding, WAF rule on `/api/auth/`)    |
+| Limits across isolates        | Maintainers   | Streams and hourly writes are per isolate; decide ADR 0016 proposal 2    |
 | Targeted sign-in lockout      | Backend owner | Others can spend an address's hourly limits; add per-client caps if seen |
 | Email DMARC reports           | Maintainers   | DMARC is `p=quarantine` with no reports; enable reports, then `p=reject` |
 | Hyperliquid on shared IPs     | Backend owner | 429s stall tickers and live data; history is stored. Then a DO or relay  |
 | Demo price reads per isolate  | Feature owner | Each cold isolate reads ~450 weight of hourly candles for the demos once |
-| Assistant and market limits   | Backend owner | No per-account rate limit or entitlement yet; add before a real model    |
+| Assistant entitlements        | Backend owner | Rate limited per account; add a budget per plan before a real model      |
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
 | D1 free plan writes           | Backend owner | Free plan kept; catalog, alert notice and cleanup writes have no budget  |
 | D1 free plan reads            | Backend owner | About 20 all-day tabs use the limit; chat on DO WebSockets or Paid next  |

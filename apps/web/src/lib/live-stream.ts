@@ -1,7 +1,7 @@
 import type { ErrorBody } from "@dexera/api-client";
 import { leaveIfSignedOut } from "./login";
 import { reconnectDelay, sleep } from "./sleep";
-import { isRefused, type RequestFailed, requestFailure } from "./web-client";
+import { isRefused, type RequestFailed, requestFailure, retryAfter } from "./web-client";
 
 /** Connecting until the first event, then live; reconnecting while a lost stream is retried. */
 export type StreamConnection = "connecting" | "live" | "reconnecting";
@@ -85,7 +85,7 @@ export async function followStream<Event extends { type: string }>({
     // A stream that ends without a single event is failing, not finishing.
     if (failure || startedAt === null) failures += 1;
     lost(failure?.error);
-    await sleep(reconnectDelay(failures), signal);
+    await sleep(reconnectDelay(failures, retryAfter(failure?.error)), signal);
   }
   return { kind: "aborted" };
 }

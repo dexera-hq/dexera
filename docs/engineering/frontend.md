@@ -1,6 +1,6 @@
 # Frontend
 
-Owner: Dexera maintainers | Reviewed: 2026-11-29
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 Use Next App Router and server components by default; put interaction in small client components.
 Keep Rust-owned behavior behind the shared API client. Route handlers validate shape and origin,
@@ -87,6 +87,18 @@ any failure, `isRefused` tells a 4xx (retrying will not help) from a transient f
 `webEmpty` requests a route that answers 204. The session token lives in the
 `__Host-dexera_session` HttpOnly cookie; scripts never see it, and the server accepts only
 values matching the contract's `SessionToken`.
+
+## Limits
+
+A limit's refusal is `rate_limited` with a wait (`isRateLimited`, `retryAfter` in
+`lib/web-client.ts`). It is not `isRefused`: nothing was done, and it works later. Reads wait and go
+again by themselves (`patiently`); streams pass the wait to `reconnectDelay`. A change is repeated
+only when repeating it is harmless. Read numbers from `API_RATE_LIMITS`, never copy them. Every web
+route reaches the API through `apiTransport`, which carries the visitor's address; a test holds them
+to it ([ADR 0016](../decisions/0016-rate-limits.md)).
+
+A new control that sends something debounces or coalesces it, disables itself while it runs, keeps
+what the person typed when refused, says when it works again and re-enables by itself.
 
 ## Dashboard
 

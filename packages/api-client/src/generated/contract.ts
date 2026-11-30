@@ -345,6 +345,119 @@ export const API_LIMITS = {
   "watchlists": 10
 } as const;
 
+/** Every rate limit by name: allowances that refill evenly over their seconds. */
+export const API_RATE_LIMITS = {
+  "anonymous": [
+    {
+      "max": 60,
+      "seconds": 60
+    }
+  ],
+  "asset": [
+    {
+      "max": 1000,
+      "seconds": 50
+    }
+  ],
+  "auth": [
+    {
+      "max": 60,
+      "seconds": 60
+    }
+  ],
+  "change_username": [
+    {
+      "max": 5,
+      "seconds": 3600
+    }
+  ],
+  "email_code": [
+    {
+      "max": 5,
+      "seconds": 3600
+    }
+  ],
+  "email_code_client": [
+    {
+      "max": 20,
+      "seconds": 3600
+    }
+  ],
+  "expensive": [
+    {
+      "max": 120,
+      "seconds": 40
+    }
+  ],
+  "find_room": [
+    {
+      "max": 10,
+      "seconds": 900
+    }
+  ],
+  "guess_room_password": [
+    {
+      "max": 20,
+      "seconds": 900
+    }
+  ],
+  "password_client": [
+    {
+      "max": 30,
+      "seconds": 900
+    }
+  ],
+  "password_login": [
+    {
+      "max": 10,
+      "seconds": 900
+    }
+  ],
+  "post": [
+    {
+      "max": 180,
+      "seconds": 60
+    }
+  ],
+  "post_message": [
+    {
+      "max": 30,
+      "seconds": 60
+    }
+  ],
+  "read": [
+    {
+      "max": 240,
+      "seconds": 30
+    }
+  ],
+  "stream": [
+    {
+      "max": 120,
+      "seconds": 60
+    }
+  ],
+  "unverified": [
+    {
+      "max": 600,
+      "seconds": 60
+    }
+  ],
+  "write": [
+    {
+      "max": 120,
+      "seconds": 60
+    },
+    {
+      "max": 900,
+      "seconds": 3600
+    }
+  ]
+} as const satisfies Record<
+  string,
+  readonly { max: number; seconds: number }[]
+>;
+
 /** Error responses the web application answers with itself, as the API would. */
 export const API_ERRORS = {
   "account_unavailable": {

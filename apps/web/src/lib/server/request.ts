@@ -56,11 +56,6 @@ export function isSameOrigin(request: Request): boolean {
   }
 }
 
-/** Cloudflare sets this header; clients cannot override it. Absent in local development. */
-export function clientAddress(request: Request): string | undefined {
-  return request.headers.get("cf-connecting-ip")?.trim() || undefined;
-}
-
 /**
  * Wraps a route handler. Any thrown failure (API unreachable, contract violation) becomes a
  * logged, user-safe 503 in the domain's words; a failure because the visitor left is not an

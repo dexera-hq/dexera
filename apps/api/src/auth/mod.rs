@@ -29,6 +29,7 @@ use crate::{
     AppState, Services,
     clock::{DAY, Timestamp, days, whole_seconds},
     error::{ApiError, ErrorResponse},
+    limits::Limit,
     mail::sign_in_code_email,
     store::{
         AccountId, AccountRecord, Attempt, AvatarId, CodeActivity, CodeId, CodeLimits, Login,
@@ -48,15 +49,15 @@ pub const CLIENT_HEADER: &str = "x-dexera-client";
 
 pub const CODE_TTL: Duration = Duration::from_secs(10 * 60);
 pub const RESEND_COOLDOWN: Duration = Duration::from_secs(30);
-pub const RATE_WINDOW: Duration = Duration::from_secs(60 * 60);
-pub const MAX_CODES_PER_EMAIL: u32 = 5;
-pub const MAX_CODES_PER_CLIENT: u32 = 20;
+pub const RATE_WINDOW: Duration = Limit::EmailCode.exact().per;
+pub const MAX_CODES_PER_EMAIL: u32 = Limit::EmailCode.exact().max;
+pub const MAX_CODES_PER_CLIENT: u32 = Limit::EmailCodeClient.exact().max;
 pub const MAX_CODE_ATTEMPTS: u32 = 5;
 pub const SESSION_TTL: Duration = days(30);
 /// Password sign-in attempts are counted over this window.
-pub const PASSWORD_WINDOW: Duration = Duration::from_secs(15 * 60);
-pub const MAX_PASSWORD_ATTEMPTS_PER_LOGIN: u32 = 10;
-pub const MAX_PASSWORD_ATTEMPTS_PER_CLIENT: u32 = 30;
+pub const PASSWORD_WINDOW: Duration = Limit::PasswordLogin.exact().per;
+pub const MAX_PASSWORD_ATTEMPTS_PER_LOGIN: u32 = Limit::PasswordLogin.exact().max;
+pub const MAX_PASSWORD_ATTEMPTS_PER_CLIENT: u32 = Limit::PasswordClient.exact().max;
 /// Codes and password attempts outlive every rate-limit window by this long before the daily
 /// cleanup removes them.
 pub const CODE_RETENTION: Duration = DAY;
@@ -386,7 +387,8 @@ pub async fn create_password_session(
         .await?
     {
         tracing::warn!("password_sign_in_rate_limited");
-        return Err(ApiError::SignInRateLimited {
+        return Err(ApiError::RateLimited {
+            limit: Limit::PasswordLogin,
             retry_after: PASSWORD_WINDOW,
         });
     }
@@ -480,7 +482,7 @@ async fn start_session(
     ))
 }
 
-fn client_digest(services: &Services, headers: &HeaderMap) -> Option<ClientDigest> {
+pub(crate) fn client_digest(services: &Services, headers: &HeaderMap) -> Option<ClientDigest> {
     headers
         .get(CLIENT_HEADER)
         .and_then(|value| value.to_str().ok())
@@ -539,16 +541,18 @@ pub(crate) async fn authenticate(
 ) -> Result<SessionRecord, ApiError> {
     let token = session_digest(headers).ok_or(ApiError::Unauthenticated)?;
     let services = state.services()?;
-    services
+    let session = services
         .store
         .session(&token, services.clock.now())
         .await?
-        .ok_or(ApiError::Unauthenticated)
+        .ok_or(ApiError::Unauthenticated)?;
+    state.limiter.remember(token, session.account.id);
+    Ok(session)
 }
 
 /// The request's bearer token as sessions are stored, for a stream that checks its session
 /// again as it runs.
-fn session_digest(headers: &HeaderMap) -> Option<TokenDigest> {
+pub(crate) fn session_digest(headers: &HeaderMap) -> Option<TokenDigest> {
     bearer_token(headers).map(|token| token.digest())
 }
 
@@ -596,6 +600,7 @@ fn refused(activity: &CodeActivity, now: Timestamp) -> ApiError {
     // shortest wait that could succeed.
     .unwrap_or(now + RESEND_COOLDOWN);
     ApiError::RateLimited {
+        limit: Limit::EmailCode,
         retry_after: now.until(until),
     }
 }

@@ -140,3 +140,16 @@ test("a session that ended signs out, refused or said by the stream", async (t) 
   }
   assert.equal(visited.length, 2);
 });
+
+test("a limit, refusing or said by the stream, is waited out", async (t) => {
+  const refuse = () => {
+    throw new RequestFailed("Slow down.", 429, "rate_limited", 20_000);
+  };
+  const told = {
+    type: "error" as const,
+    error: { code: "rate_limited" as const, message: "Elsewhere.", retry_after_seconds: 20 },
+  };
+  const { waits, losses } = await follow(t, [refuse, () => [tick(1), told]]);
+  for (const wait of waits) assert.ok(wait >= 20_000, String(wait));
+  assert.equal(losses.length, 2);
+});
