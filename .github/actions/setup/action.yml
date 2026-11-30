@@ -25,6 +25,15 @@ inputs:
 runs:
   using: composite
   steps:
+    # Downloads behind the Node steps, which need the network and little CPU. The step below waits
+    # for it and fails if it failed.
+    - name: Start installing the pinned Rust toolchain
+      if: inputs.rust == 'true'
+      shell: bash
+      run: |
+        (rustup toolchain install; echo "$?" > "$RUNNER_TEMP/rustup-status.part"
+         mv "$RUNNER_TEMP/rustup-status.part" "$RUNNER_TEMP/rustup-status") \
+          > "$RUNNER_TEMP/rustup.log" 2>&1 &
     - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
       with:
         run_install: false
@@ -58,10 +67,16 @@ runs:
         path: ${{ steps.pnpm.outputs.store }}
         key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
 
-    - name: Install pinned Rust toolchain
+    - name: Wait for the pinned Rust toolchain
       if: inputs.rust == 'true'
       shell: bash
       run: |
+        for _ in $(seq 600); do
+          if [ -f "$RUNNER_TEMP/rustup-status" ]; then break; fi
+          sleep 0.2
+        done
+        cat "$RUNNER_TEMP/rustup.log"
+        [ "$(cat "$RUNNER_TEMP/rustup-status")" = 0 ]
         rustup show active-toolchain
         # Incremental state and debug info only enlarge the cache in CI; release builds and
         # panic locations are unaffected.
@@ -121,8 +136,9 @@ runs:
     - name: Install Chromium
       if: inputs.browsers == 'true'
       shell: bash
-      # With a restored browser this only installs the system libraries.
-      run: pnpm exec playwright install --with-deps chromium
+      # The runner image ships Chrome, hence the system libraries Chromium needs, and apt takes
+      # some 16 seconds. A missing library fails at the first browser launch.
+      run: pnpm exec playwright install chromium
     - name: Save Chromium
       if: >-
         inputs.browsers == 'true' && inputs.save-cache == 'true' &&

@@ -1,8 +1,9 @@
-// Decides how much of CI a run needs, so the private repository stays inside GitHub Free's
-// Actions minutes. Run by the `scope` job in .github/workflows/ci.yml; see
-// docs/engineering/workflow.md. Prints `scope=<full|docs|reused|draft>` and `tree=<hash>` for
+// Decides how much of CI a run needs, so each tree is proven once and runs answer sooner.
+// Run by the `scope` job in .github/workflows/ci.yml; see
+// docs/engineering/workflow.md. Prints `scope=<full|docs|reused>` and `tree=<hash>` for
 // $GITHUB_OUTPUT. Any doubt resolves to `full`. A pull request compares its merge commit with
-// the base it merges into (the checkout needs `fetch-depth: 2`); a push compares with `before`.
+// the base it merges into (the checkout needs `fetch-depth: 2`) and needs no token. A push
+// compares with `before` and calls the API.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -10,7 +11,17 @@ import { fileURLToPath } from "node:url";
 
 /** The jobs whose success markers prove a tree passed each scope. Keep in step with ci.yml. */
 export const VERIFYING_JOBS = {
-  full: ["check", "smoke-1", "smoke-2"],
+  full: [
+    "check",
+    "rust",
+    "bundles",
+    "smoke-1",
+    "smoke-2",
+    "smoke-3",
+    "smoke-4",
+    "smoke-5",
+    "smoke-6",
+  ],
   docs: ["docs"],
 };
 
@@ -40,7 +51,7 @@ export function markerName(tree, job) {
 }
 
 function git(...args) {
-  return execFileSync("git", args, { encoding: "utf8" }).trim();
+  return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
 function parent() {
@@ -94,37 +105,58 @@ async function markerExists(name) {
   return false;
 }
 
-export async function decide({ event, before, draft }) {
+/**
+ * Whether CI passed on `main` itself for `commit`. A push's diff says nothing about the commits
+ * before it, so a push after a failed, cancelled or unstarted run must verify everything.
+ */
+async function passedOnMain(commit) {
+  const { workflow_runs: runs } = await github(
+    `/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs` +
+      `?head_sha=${commit}&branch=main&event=push&status=success&per_page=1`,
+  );
+  return runs.some(
+    (run) => run.head_sha === commit && run.head_branch === "main" && run.conclusion === "success",
+  );
+}
+
+/** The scope of a push to `main`, from its changed files and two lookups. */
+export async function pushScope(files, { passed, marked }) {
+  if (!(await passed())) return "full";
+  const scope = classify(files);
+  if (reusable(files)) {
+    const found = await Promise.all(VERIFYING_JOBS[scope].map(marked));
+    if (found.every(Boolean)) return "reused";
+  }
+  return scope;
+}
+
+export async function decide({ event, before }) {
   const tree = git("rev-parse", "HEAD^{tree}");
-  if (event === "pull_request" && draft) return { scope: "draft", tree };
   if (event !== "pull_request" && event !== "push") return { scope: "full", tree };
   const files = changedFiles(event === "pull_request" ? parent() : before);
   if (!files) return { scope: "full", tree };
-  const scope = classify(files);
-  if (event === "push" && reusable(files)) {
-    try {
-      const found = await Promise.all(
-        VERIFYING_JOBS[scope].map((job) => markerExists(markerName(tree, job))),
-      );
-      if (found.every(Boolean)) return { scope: "reused", tree };
-    } catch (error) {
-      console.log(`::warning::Could not look up earlier verification: ${error.message}`);
-    }
+  if (event === "pull_request") return { scope: classify(files), tree };
+  try {
+    const scope = await pushScope(files, {
+      passed: () => passedOnMain(before),
+      marked: (job) => markerExists(markerName(tree, job)),
+    });
+    return { scope, tree };
+  } catch (error) {
+    console.log(`::warning::Could not look up earlier verification: ${error.message}`);
+    return { scope: "full", tree };
   }
-  return { scope, tree };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = await decide({
     event: process.env.EVENT_NAME,
     before: process.env.BEFORE_SHA,
-    draft: process.env.DRAFT === "true",
   });
   const notes = {
     full: "Running every check.",
     docs: "Only documentation changed: running the documentation checks.",
     reused: `A pull request already verified tree ${result.tree}: reusing its result.`,
-    draft: "Draft pull request: checks run when it is marked ready for review.",
   };
   console.log(`::notice::${notes[result.scope]}`);
   const output = `scope=${result.scope}\ntree=${result.tree}\n`;

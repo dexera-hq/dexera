@@ -13,7 +13,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  workers: process.env.CI ? 2 : undefined,
+  // GitHub's public runners have four cores; a fourth worker measured no faster.
+  workers: process.env.CI ? 3 : undefined,
   reporter: [
     ["list"],
     ["html", { outputFolder: `${directory}/report`, open: "never" }],

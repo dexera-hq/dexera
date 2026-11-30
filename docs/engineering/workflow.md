@@ -1,6 +1,6 @@
 # Development workflow
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-11-29
 
 ## Fresh checkout
 
@@ -52,37 +52,48 @@ same artifact tree.
 
 ## CI, review and deployment
 
-CI and Deploy share one setup action (`.github/actions/setup`). The repository is private on
-GitHub Free, so CI must fit the organisation's 2,000 Actions minutes a month; a `scope` job
+CI and Deploy share one setup action (`.github/actions/setup`). The repository is public, so
+standard runners cost nothing and CI is arranged for speed. A `scope` job
 (`scripts/ci-scope.mjs`) first decides how much a run needs:
 
-- **full:** `check` runs `pnpm check`, then `pnpm check:bundles`, which builds both Cloudflare
-  bundles with `wrangler deploy --dry-run`; two `smoke` shards each run `pnpm build:smoke`
-  (the API Worker, the Next app and the native portfolio fixture program the browser tests
-  compute reference snapshots with) and half of the browser suite (`pnpm smoke --shard=N/2`).
+- **full:** in parallel, `check` runs `pnpm check:web` (no Rust), `rust` runs `pnpm check:rust`
+  (with the web unit tests, which run the Rust fixture program),
+  `bundles` builds both Cloudflare bundles with `pnpm check:bundles`, and six `smoke` shards each
+  build what they serve (`pnpm build:smoke`: the API Worker, the Next app and the native portfolio
+  fixture program, at once) and run a sixth of the browser suite. Shards set
+  `DEXERA_API_PREBUILT=1`, so `wrangler dev` serves that Worker instead of building it again.
 - **docs:** every changed file is Markdown or under `docs/`, so only Prettier, `pnpm check:docs`
   and the documentation harness test run.
-- **reused:** a push to `main` whose exact tree a pull request already verified reuses that
-  result. Each verifying job uploads a `verified-<tree>-<job>` marker kept for seven days. A
-  squash merge of an up-to-date pull request has the same tree; any other merge runs again. A
-  push that changes `.github/`, a lockfile or a toolchain pin always runs on `main` itself,
-  which also refreshes the caches.
-- **draft:** draft pull requests run nothing until they are marked ready for review.
+- **reused:** a push to `main` whose exact tree a pull request or the merge queue already verified
+  reuses that result. Each verifying job uploads a `verified-<tree>-<job>` marker kept for seven
+  days, and only markers from this repository's own branches count. A squash merge of an
+  up-to-date pull request has the same tree; any other merge runs again. A push that changes
+  `.github/`, a lockfile or a toolchain pin always runs on `main` itself, which also refreshes
+  the caches.
 
-When the diff cannot be determined, or a marker lookup fails, the run takes the full scope.
+A push whose predecessor has no successful CI run on `main` (failed, cancelled, still running or
+never started) takes the full scope, as does one whose diff or lookups cannot be read: a diff
+vouches for nothing before it, and Deploy ships the whole tree. GitHub counts a skipped job as a
+pass, so `verify` fails unless every job the scope calls for succeeded. Drafts run the same checks.
+
+Pull requests run strangers' code: the workflow uses `pull_request` (never `pull_request_target`),
+read-only tokens that checkout does not keep, no secrets and no self-hosted runner. Logs and
+failure artifacts are public, so neither may hold a real secret.
+
 Only `main` saves caches (Cargo state through `Swatinem/rust-cache`, the pnpm store and
 Chromium), except `worker-build`: it publishes no binaries and takes almost four minutes to
-compile, so its small cache is keyed on its version alone and saved from any branch; pull requests restore `main`'s entries, falling back to the newest older entry after
-a lockfile change, which keeps the repository inside GitHub's 10 GB cache quota. Deploy restores
-the smoke shards' Cargo cache, which holds the same release wasm build. Dependabot groups
-updates into one pull request per ecosystem, since each runs the full scope.
+compile, so its small cache is keyed on its version alone and saved from any branch, which only
+that branch can read. Pull requests restore `main`'s entries, falling back to the newest older
+entry after a lockfile change, which keeps the repository inside GitHub's 10 GB cache quota.
+Smoke shard 1 saves the `wasm` Cargo cache that the other shards, `bundles` and Deploy restore.
+Dependabot groups updates into one pull request per ecosystem.
 
 Each job uploads `.artifacts/` on failure. CI records no video,
-which costs the two-core runners the most; traces and screenshots remain. When CI passes for a push to
+which costs the runners the most; traces and screenshots remain. When CI passes for a push to
 `main`, the Deploy workflow releases to Cloudflare; see [deployment](deployment.md). The
 scheduled documentation job checks links, ownership, review age and discoverability; it cannot
 validate the meaning of prose.
 
-Use the PR template to identify behavior, checks and remaining risks. Configure the `scope`, `check`,
-`smoke` and `docs` statuses as required checks in GitHub when repository governance is agreed. Merely adding the
+Use the PR template to identify behavior, checks and remaining risks. Require the `verify` status
+in the `main` ruleset; it stands for every other job. Merely adding the
 workflows does not change branch protection or demonstrate a remote passing run.
