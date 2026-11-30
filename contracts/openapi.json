@@ -523,7 +523,7 @@
         "tags": [
           "alerts"
         ],
-        "summary": "Streams the person's alerts and notifications as server-sent events, evaluating their armed\nalerts every second: the alerts first and whenever they change, then each notification after\n`after`, of every kind. Notifications flow while market data is down; alerts on a market\nthat cannot be read wait for it. The stream ends after ten minutes, on a failure, at the session's expiry, or within\nfifteen seconds once the session ends; clients reconnect from the last notification.",
+        "summary": "Streams the person's alerts and notifications as server-sent events, evaluating their armed\nalerts every second: the alerts first and whenever they change, then each notification after\n`after`, of every kind. Notifications flow while market data is down; alerts on a market\nthat cannot be read wait for it. The stream ends by itself within a minute, on a failure, at the\nsession's expiry, or within fifteen seconds once the session ends; clients reconnect at once\nfrom the last notification.",
         "operationId": "alert_stream",
         "parameters": [
           {
@@ -2231,7 +2231,7 @@
         "tags": [
           "chat"
         ],
-        "summary": "Streams the room's changes after revision `after` as server-sent events, as they happen: new,\nedited and reacted-to messages, deletions, and who else is typing. The stream ends after ten\nminutes, on a storage error, at the session's expiry, or within fifteen seconds once the\nsession ends or the person can no longer open the room (it was deleted); clients reconnect\nfrom the last revision.",
+        "summary": "Streams the room's changes after revision `after` as server-sent events, as they happen: new,\nedited and reacted-to messages, deletions, and who else is typing. A room where nothing\nhappens is read every two seconds. The stream ends by itself after a minute or so, on a storage\nerror, at the session's expiry, or within fifteen seconds once the session ends or the person\ncan no longer open the room (it was deleted); clients reconnect at once from the last\nrevision.",
         "operationId": "room_stream",
         "parameters": [
           {

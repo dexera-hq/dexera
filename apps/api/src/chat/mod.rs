@@ -11,9 +11,9 @@
 //! edit and delete them, and anyone in the room can add reactions from a fixed set. Every change
 //! (a post, an edit, a deletion, a reaction) gives the message the room's next revision, and a
 //! room's stream sends changes in revision order as server-sent events, with who else is
-//! typing: the route checks the room every second with one cheap read and reads changed
-//! messages only when there are some, and the stream ends after ten minutes, when clients
-//! reconnect from the last revision they saw. Creating rooms, looking rooms up by name and
+//! typing: the route checks the room every second (every two while nothing happens) with one
+//! cheap read and reads changed messages only when there are some, and the stream ends before its
+//! invocation's query limit, when clients reconnect from the last revision they saw. Creating rooms, looking rooms up by name and
 //! posting are rate limited per account, and password checks against a private room are limited
 //! per room whoever makes them, each in the same atomic step that counts it. A room's creator
 //! can delete it, with its members and messages. Every fifteen seconds an open stream checks that
@@ -1202,7 +1202,14 @@ struct Cursor {
     after: Revision,
     /// Who was last said to be typing.
     typing: Vec<AuthorName>,
+    /// The last read asked who is typing, and nobody was and nothing had changed. The next one
+    /// asks only for changes, which halves what a quiet room costs.
+    skip_typing: bool,
 }
+
+/// How often a room where nothing happens is read: a message after a silence shows this late at
+/// most, and the conversation it starts is read every second.
+pub const QUIET_POLL: Duration = Duration::from_secs(2);
 
 /// What a stream sends from one read of the room. Each read checks the room's latest revision
 /// and who is typing in one cheap step, and reads the changed messages only when there are some.
@@ -1220,8 +1227,11 @@ async fn read_room(
         }
         None => Vec::new(),
     };
-    let activity = chat.store.activity(room, viewer, now, MAX_TYPING).await?;
+    let max_typing = (!cursor.skip_typing).then_some(MAX_TYPING);
+    chat.budget.spend(1);
+    let activity = chat.store.activity(room, viewer, now, max_typing).await?;
     let records = if activity.revision > cursor.after {
+        chat.budget.spend(1);
         chat.store
             .messages(
                 room,
@@ -1243,8 +1253,10 @@ async fn read_room(
         .collect();
     // People keep their place in the list for as long as they type: real people in the order
     // they started, then simulated ones.
+    let asked = activity.typists.is_some();
     let mut typing: Vec<AuthorName> = activity
         .typists
+        .unwrap_or_default()
         .into_iter()
         .map(|typist| author_name(typist.name, &typist.account))
         .collect();
@@ -1258,6 +1270,7 @@ async fn read_room(
         cursor.typing.clone_from(&typing);
         events.push(RoomEvent::Typing { people: typing });
     }
+    cursor.skip_typing = asked && events.is_empty() && cursor.typing.is_empty();
     Ok(events)
 }
 
@@ -1267,6 +1280,7 @@ struct StreamServices {
     sessions: Arc<dyn AuthStore>,
     clock: Arc<dyn Clock>,
     simulation: Option<Arc<dyn ChatSimulation>>,
+    budget: Arc<sse::Budget>,
 }
 
 /// Whether the stream may go on: its session is still live and the person can still open the
@@ -1278,17 +1292,19 @@ async fn still_allowed(
     viewer: AccountId,
 ) -> Result<bool, StoreError> {
     let now = chat.clock.now();
-    if chat.sessions.session(session, now).await?.is_none() {
+    chat.budget.spend(2);
+    if !chat.sessions.session_active(session, now).await? {
         return Ok(false);
     }
     Ok(chat.store.accessible_room(room, viewer).await?.is_some())
 }
 
 /// Streams the room's changes after revision `after` as server-sent events, as they happen: new,
-/// edited and reacted-to messages, deletions, and who else is typing. The stream ends after ten
-/// minutes, on a storage error, at the session's expiry, or within fifteen seconds once the
-/// session ends or the person can no longer open the room (it was deleted); clients reconnect
-/// from the last revision.
+/// edited and reacted-to messages, deletions, and who else is typing. A room where nothing
+/// happens is read every two seconds. The stream ends by itself after a minute or so, on a storage
+/// error, at the session's expiry, or within fifteen seconds once the session ends or the person
+/// can no longer open the room (it was deleted); clients reconnect at once from the last
+/// revision.
 #[utoipa::path(
     get,
     path = "/v1/chat/rooms/{room}/stream",
@@ -1317,16 +1333,22 @@ pub async fn room_stream(
     let services = state.services()?;
     let chat = state.chat()?;
     open_room(chat, room, viewer).await?;
+    // The request read its session and the room.
+    let budget = sse::Budget::after(2);
     let pacing = sse::Pacing {
         timer: chat.timer.clone(),
         clock: services.clock.clone(),
         expires_at: session.expires_at,
+        budget: budget.clone(),
+        polls: sse::MAX_POLLS,
+        quiet: QUIET_POLL,
     };
     let services = Arc::new(StreamServices {
         store: chat.store.clone(),
         sessions: services.store.clone(),
         clock: services.clock.clone(),
         simulation: chat.simulation.clone(),
+        budget,
     });
     let checks = services.clone();
     let allowed = move || {
@@ -1341,12 +1363,16 @@ pub async fn room_stream(
         let chat = services.clone();
         async move {
             let events = read_room(&chat, room, viewer, &mut cursor).await;
-            (cursor, events.map_err(|error| unavailable(error).body()))
+            (
+                cursor,
+                events.map(Some).map_err(|error| unavailable(error).body()),
+            )
         }
     };
     let start = Cursor {
         after: query.after,
         typing: Vec::new(),
+        skip_typing: false,
     };
     let signals = sse::Signals {
         heartbeat: || RoomEvent::Heartbeat {},

@@ -84,6 +84,21 @@ pub struct Restart {
     pub side: Option<AlertSide>,
 }
 
+/// Where an account's alerts and notifications are: it moves on with every change to its alerts
+/// and every notification it gets, and never back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AlertVersion(pub i64);
+
+/// What a stream keeps between reads, as it stood at one moment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Watched {
+    pub version: AlertVersion,
+    /// Newest first.
+    pub alerts: Vec<AlertRecord>,
+    /// New ones of every kind, oldest first.
+    pub notifications: Vec<NotificationRecord>,
+}
+
 /// Persistence for alerts. D1 in Workers, memory in tests. Every operation is scoped to the
 /// owner, so one account never reads or changes another's alerts or notifications.
 #[async_trait]
@@ -129,15 +144,16 @@ pub trait AlertStore: Send + Sync {
     /// Deletes the owner's alerts among `ids` at once; their notifications stay, without them.
     /// Ids of no alert of the owner's are ignored.
     async fn delete_alerts(&self, owner: AccountId, ids: &[AlertId]) -> StoreResult<()>;
-    /// What a stream reads each second, in one round trip: the owner's alerts, newest first, and
-    /// up to `limit` of their notifications of every kind after `after` (all without it), oldest
-    /// first.
+    /// What a stream reads each second: whether `watch` would find anything changed.
+    async fn version(&self, owner: AccountId) -> StoreResult<AlertVersion>;
+    /// What a stream reads when the version moved, in one transaction: the version, the owner's
+    /// alerts and up to `limit` of their notifications after `after` (all without it).
     async fn watch(
         &self,
         owner: AccountId,
         after: Option<NotificationId>,
         limit: u32,
-    ) -> StoreResult<(Vec<AlertRecord>, Vec<NotificationRecord>)>;
+    ) -> StoreResult<Watched>;
     /// Tells the owner of every running alert on `instrument` that its market was delisted at
     /// `delisted_at`: one `delisting` notification each at `now`, in one write. An alert that
     /// already has one from `delisted_at` on is skipped, so repeating the call adds none. Returns
@@ -154,6 +170,11 @@ pub trait AlertStore: Send + Sync {
 struct MemoryAlerts {
     /// In the order they were created.
     alerts: Vec<AlertRecord>,
+    /// Moves on with every change to any alert.
+    changes: i64,
+    /// How often streams read the version, and everything.
+    versions: usize,
+    watches: usize,
     unavailable: bool,
 }
 
@@ -176,6 +197,17 @@ impl MemoryAlertStore {
     /// Makes every subsequent operation fail, to exercise storage outages.
     pub fn set_unavailable(&self, unavailable: bool) {
         self.lock().unavailable = unavailable;
+    }
+
+    /// How often streams read the version, and everything, so far.
+    pub fn reads(&self) -> (usize, usize) {
+        let state = self.lock();
+        (state.versions, state.watches)
+    }
+
+    /// Both counters only grow, so their sum moves on with either.
+    fn version_of(&self, state: &MemoryAlerts) -> AlertVersion {
+        AlertVersion(state.changes + self.notifications.inserted())
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, MemoryAlerts> {
@@ -231,6 +263,7 @@ impl AlertStore for MemoryAlertStore {
             return Ok(false);
         }
         state.alerts.push(alert.clone());
+        state.changes += 1;
         Ok(true)
     }
 
@@ -251,6 +284,7 @@ impl AlertStore for MemoryAlertStore {
             revision: alert.revision.next(),
             ..alert.clone()
         };
+        state.changes += 1;
         // Stored while the alerts are locked, so the write and its notification land together.
         if let Some(notice) = notification {
             self.notifications
@@ -280,6 +314,7 @@ impl AlertStore for MemoryAlertStore {
         stored.side = side;
         stored.updated_at = now;
         stored.revision = stored.revision.next();
+        state.changes += 1;
         Ok(true)
     }
 
@@ -292,6 +327,7 @@ impl AlertStore for MemoryAlertStore {
         if state.alerts.len() == before {
             return Ok(false);
         }
+        state.changes += 1;
         self.notifications.detach_alert(id);
         Ok(true)
     }
@@ -313,6 +349,7 @@ impl AlertStore for MemoryAlertStore {
                 stored.side = restart.side;
                 stored.updated_at = now;
                 stored.revision = stored.revision.next();
+                state.changes += 1;
             }
         }
         Ok(())
@@ -328,10 +365,17 @@ impl AlertStore for MemoryAlertStore {
             }
             !goes
         });
+        state.changes += 1;
         for id in deleted {
             self.notifications.detach_alert(id);
         }
         Ok(())
+    }
+
+    async fn version(&self, _owner: AccountId) -> StoreResult<AlertVersion> {
+        let mut state = self.available()?;
+        state.versions += 1;
+        Ok(self.version_of(&state))
     }
 
     async fn watch(
@@ -339,12 +383,14 @@ impl AlertStore for MemoryAlertStore {
         owner: AccountId,
         after: Option<NotificationId>,
         limit: u32,
-    ) -> StoreResult<(Vec<AlertRecord>, Vec<NotificationRecord>)> {
-        let state = self.available()?;
-        Ok((
-            state.owned(owner),
-            self.notifications.after(owner, after, limit),
-        ))
+    ) -> StoreResult<Watched> {
+        let mut state = self.available()?;
+        state.watches += 1;
+        Ok(Watched {
+            version: self.version_of(&state),
+            alerts: state.owned(owner),
+            notifications: self.notifications.after(owner, after, limit),
+        })
     }
 
     async fn notify_delisted(

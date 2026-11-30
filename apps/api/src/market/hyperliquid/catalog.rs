@@ -350,13 +350,15 @@ pub(super) struct Entry {
 
 /// The catalog the API serves: the stored catalog, or one derived from a snapshot before the
 /// ingester has stored any.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(super) struct Listing {
     entries: Vec<Entry>,
+    /// The stored catalog's version it was read at; none when it was derived.
+    pub version: Option<i64>,
 }
 
 impl Listing {
-    pub fn from_records(mut records: Vec<StoredInstrument>) -> Self {
+    pub fn from_records(mut records: Vec<StoredInstrument>, version: Option<i64>) -> Self {
         records.sort_by_key(|record| (!record.listed, record.position));
         Self {
             entries: records
@@ -367,6 +369,7 @@ impl Listing {
                     listed: record.listed,
                 })
                 .collect(),
+            version,
         }
     }
 

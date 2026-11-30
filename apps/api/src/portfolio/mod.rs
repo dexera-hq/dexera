@@ -127,20 +127,25 @@ pub async fn portfolio_stream(
     let initial = portfolio
         .snapshot(session.account.id, &query, clock.now())
         .await?;
+    // The request read its session.
+    let budget = sse::Budget::after(1);
     let pacing = sse::Pacing {
         timer: portfolio.timer.clone(),
         clock: clock.clone(),
         expires_at: session.expires_at,
+        budget: budget.clone(),
+        polls: sse::MAX_POLLS,
+        quiet: sse::POLL,
     };
     let sessions = services.store.clone();
     let allowed_clock = clock.clone();
     let allowed = move || {
         let (sessions, clock, token) = (sessions.clone(), allowed_clock.clone(), token.clone());
+        budget.spend(1);
         async move {
             sessions
-                .session(&token, clock.now())
+                .session_active(&token, clock.now())
                 .await
-                .map(|session| session.is_some())
                 .map_err(|_| ApiError::PortfolioUnavailable.body())
         }
     };
@@ -151,16 +156,16 @@ pub async fn portfolio_stream(
             let now = clock.now();
             let slot = now.unix_ms().div_euclid(UPDATE_MS);
             if previous == Some(slot) {
-                return (previous, Ok(Vec::new()));
+                return (previous, Ok(Some(Vec::new())));
             }
             let events = match initial {
                 Some(snapshot) => Ok(snapshot),
                 None => portfolio.snapshot(session.account.id, &query, now).await,
             }
             .map(|snapshot| {
-                vec![PortfolioEvent::Snapshot {
+                Some(vec![PortfolioEvent::Snapshot {
                     snapshot: Box::new(snapshot),
-                }]
+                }])
             })
             .map_err(|error| ApiError::from(error).body());
             (Some(slot), events)

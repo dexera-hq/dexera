@@ -10,7 +10,7 @@ import {
 } from "@dexera/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { leaveIfSignedOut } from "@/lib/login";
-import { reconnectDelay, sleep } from "@/lib/sleep";
+import { endedOnTime, reconnectDelay, sleep } from "@/lib/sleep";
 import { errorCode, failureMessage, isRefused, RequestFailed } from "@/lib/web-client";
 import {
   deleteRoomMessage,
@@ -103,9 +103,14 @@ export function useRoom(room: RoomId) {
       let failures = 0;
       while (!signal.aborted) {
         let received = false;
+        let told = false;
+        const openedAt = Date.now();
         try {
           for await (const event of roomEvents(room, streamed.current, signal)) {
-            if (event.type === "error") throw new RequestFailed(event.error.message, 503);
+            if (event.type === "error") {
+              told = true;
+              throw new RequestFailed(event.error.message, 503);
+            }
             if (!received) {
               // Each stream says who is typing from scratch.
               setTypingPeople([]);
@@ -128,11 +133,12 @@ export function useRoom(room: RoomId) {
           if (!received) failures += 1;
         } catch (error) {
           if (signal.aborted || fatal(error)) return;
-          failures += 1;
+          // Cut off by the network or a limit, with nothing said to be wrong: go on at once.
+          if (!received || told || !endedOnTime(failures, openedAt)) failures += 1;
         }
+        if (endedOnTime(failures, openedAt)) continue;
         setConnection("reconnecting");
         setTypingPeople([]);
-        // A stream that ended normally (its time limit) reconnects almost at once.
         await sleep(reconnectDelay(failures), signal);
       }
     })();

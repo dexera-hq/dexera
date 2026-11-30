@@ -12,16 +12,21 @@
 //! continue from where the last one ended, as far back as Hyperliquid still keeps. A copy that
 //! does not fit the run's rows stops partway and records how far it got, so the next run goes
 //! on from there. Writes are idempotent, so a failed or overlapping run is repaired by the
-//! next. Expired candles are deleted by the daily cron (`history::expire`), not here.
+//! next. Between catalog runs, a run reads one state row and the copies that are due by index;
+//! only while a listed pair was never copied does it read every instrument and sync record.
+//! Expired candles are deleted by the daily cron (`history::expire`), not here.
 
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use super::{HyperliquidMarket, catalog, live_horizon};
 use crate::{
     clock::{DAY, Timestamp},
     market::{
         Interval,
-        history::{Delisting, HistoryMode, StoredInstrument},
+        history::{Delisting, DueCopy, HistoryMode, StoredInstrument},
     },
 };
 
@@ -33,6 +38,11 @@ const CATALOG_EVERY_MINUTES: i64 = 5;
 const CATALOG_WEIGHT: u32 = 40;
 /// A candle request costs this, plus one for every 60 candles returned.
 const CANDLE_WEIGHT: u32 = 20;
+
+/// Rows a copy writes besides its candles: the sync record and its index entry.
+const SYNC_ROWS: usize = 2;
+/// Copies of one interval a run asks for: more than the weight of one run pays for.
+const DUE_PER_INTERVAL: u32 = SYNC_BUDGET / CANDLE_WEIGHT + 1;
 
 /// How often a listed market's candles of `interval` are copied.
 pub const fn cadence(interval: Interval) -> Duration {
@@ -57,7 +67,7 @@ pub struct SyncReport {
     /// Instrument and interval pairs copied.
     pub copies: usize,
     pub candles: usize,
-    /// Candle and sync rows written, within the mode's `row_budget`.
+    /// Candle and sync rows written, the sync index included, within the mode's `row_budget`.
     pub rows: usize,
     /// Estimated Hyperliquid weight spent.
     pub weight: u32,
@@ -73,12 +83,23 @@ impl HyperliquidMarket {
             return report;
         };
         let now = inner.clock.now();
-        let Ok(mut records) = store.instruments().await else {
+        let Ok(state) = store.state().await else {
             return report;
         };
-        if records.is_empty()
-            || now.unix_ms().div_euclid(Interval::OneMinute.millis()) % CATALOG_EVERY_MINUTES == 0
-        {
+        // Every pair has a sync record, so an index finds the copies that are due and a run that
+        // reads no catalog reads a few rows.
+        let mut complete = state.complete == Some(mode);
+        let catalog_run =
+            now.unix_ms().div_euclid(Interval::OneMinute.millis()) % CATALOG_EVERY_MINUTES == 0;
+        let mut records = Vec::new();
+        if catalog_run || !complete {
+            let Ok(stored) = store.instruments().await else {
+                return report;
+            };
+            records = stored;
+        }
+        let mut saved = false;
+        if catalog_run || (!complete && records.is_empty()) {
             report.weight += CATALOG_WEIGHT;
             // A cached snapshot is at most a minute old.
             let Ok(snapshot) = inner.snapshot().await else {
@@ -92,9 +113,19 @@ impl HyperliquidMarket {
                 .cloned()
                 .collect();
             if !changed.is_empty() {
-                if store.save_instruments(&changed).await.is_err() {
+                let listed: HashSet<_> = records
+                    .iter()
+                    .filter(|record| record.listed)
+                    .map(|record| &record.instrument.id)
+                    .collect();
+                let gained = changed
+                    .iter()
+                    .any(|record| record.listed && !listed.contains(&record.instrument.id));
+                if store.save_instruments(&changed, gained).await.is_err() {
                     return report;
                 }
+                saved = true;
+                complete &= !gained;
                 inner.forget_listing();
                 report.instruments = changed.len();
                 tracing::info!(changed = changed.len(), "market_catalog_synced");
@@ -112,34 +143,53 @@ impl HyperliquidMarket {
                 })
                 .collect();
         }
-        let Ok(syncs) = store.syncs().await else {
-            return report;
-        };
-        let synced: HashMap<_, _> = syncs
-            .into_iter()
-            .map(|sync| ((sync.instrument, sync.interval), sync.synced_at))
-            .collect();
-        let mut due: Vec<(Option<Timestamp>, &StoredInstrument, Interval)> = records
+        let stored: Vec<Interval> = Interval::ALL
             .iter()
-            .filter(|record| record.listed)
-            .flat_map(|record| {
-                Interval::ALL
-                    .iter()
-                    .filter(|interval| mode.stores(**interval))
-                    .map(move |&interval| (record, interval))
-            })
-            .filter_map(|(record, interval)| {
-                let at = synced
-                    .get(&(record.instrument.id.clone(), interval))
-                    .copied();
-                at.is_none_or(|at| at + cadence(interval) <= now)
-                    .then_some((at, record, interval))
-            })
+            .copied()
+            .filter(|interval| mode.stores(*interval))
             .collect();
+        // Pairs never copied, when this run looks for them.
+        let mut missing = 0;
+        let mut due = if complete {
+            let overdue: Vec<_> = stored
+                .iter()
+                .map(|&interval| (interval, now - cadence(interval)))
+                .collect();
+            let Ok(due) = store.due_syncs(&overdue, DUE_PER_INTERVAL).await else {
+                return report;
+            };
+            due
+        } else {
+            let Ok(syncs) = store.syncs().await else {
+                return report;
+            };
+            let synced: HashMap<_, _> = syncs
+                .into_iter()
+                .map(|sync| ((sync.instrument, sync.interval), sync.synced_at))
+                .collect();
+            let mut due = Vec::new();
+            for record in records.iter().filter(|record| record.listed) {
+                for &interval in &stored {
+                    let at = synced
+                        .get(&(record.instrument.id.clone(), interval))
+                        .copied();
+                    missing += usize::from(at.is_none());
+                    if at.is_none_or(|at| at + cadence(interval) <= now) {
+                        due.push(DueCopy {
+                            synced_at: at,
+                            record: record.clone(),
+                            interval,
+                        });
+                    }
+                }
+            }
+            due
+        };
         // Never copied first, then the longest overdue; shorter intervals leave Hyperliquid
         // sooner.
-        due.sort_by_key(|(at, _, interval)| (*at, interval.seconds()));
-        for (at, record, interval) in due {
+        due.sort_by_key(|copy| (copy.synced_at, copy.interval.seconds()));
+        for copy in &due {
+            let (at, record, interval) = (copy.synced_at, &copy.record, copy.interval);
             let width = interval.millis();
             let now_ms = now.unix_ms();
             let forming = interval.open_of(now_ms);
@@ -149,8 +199,7 @@ impl HyperliquidMarket {
                 (interval.open_of(at.unix_ms()) - width).max(live_horizon(interval, now_ms))
             });
             let closed = usize::try_from((forming - start) / width).unwrap_or(0);
-            // The rows left, less the sync record.
-            let room = mode.row_budget().saturating_sub(report.rows + 1);
+            let room = mode.row_budget().saturating_sub(report.rows + SYNC_ROWS);
             if room == 0 {
                 break;
             }
@@ -191,7 +240,13 @@ impl HyperliquidMarket {
             }
             report.copies += 1;
             report.candles += copied.len();
-            report.rows += 1 + copied.len();
+            report.rows += SYNC_ROWS + copied.len();
+            missing -= usize::from(at.is_none());
+        }
+        // The catalog that was read is still the stored one, or nothing is recorded. A failure is
+        // logged by the adapter and leaves it to the next run.
+        if !complete && !saved && missing == 0 && !records.is_empty() {
+            let _ = store.set_complete(mode, state.catalog).await;
         }
         tracing::info!(
             copies = report.copies,

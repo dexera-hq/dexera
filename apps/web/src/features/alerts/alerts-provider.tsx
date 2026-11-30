@@ -30,7 +30,7 @@ import { MarketLogo } from "@/components/market-logo/market-logo";
 import { leaveIfSignedOut } from "@/lib/login";
 import { EMPTY_CATALOG, findMarket, isDelisted, type MarketCatalog } from "@/lib/market-format";
 import { recordOf } from "@/lib/records";
-import { reconnectDelay, sleep } from "@/lib/sleep";
+import { endedOnTime, reconnectDelay, sleep } from "@/lib/sleep";
 import {
   type Controls,
   delivery,
@@ -231,11 +231,15 @@ function AlertsRuntime({
       // The newest notification sent so far, once there is one.
       let cursor: NotificationId | undefined;
       let failures = 0;
+      let resumed = false;
       // Names and precision only; without the catalog, alerts read with their ids.
       void webJson(WEB_API.marketInstruments, isInstrumentList, { signal })
         .then(setCatalog)
         .catch(() => undefined);
       while (!signal.aborted) {
+        let openedAt = Date.now();
+        let received = false;
+        let told = false;
         try {
           if (!loaded) {
             const [list, page] = await Promise.all([
@@ -258,8 +262,8 @@ function AlertsRuntime({
             cursor = page.notifications[0]?.id;
             loaded = true;
           }
-          setConnection(failures === 0 ? "connecting" : "reconnecting");
-          let received = false;
+          if (!resumed) setConnection(failures === 0 ? "connecting" : "reconnecting");
+          openedAt = Date.now();
           for await (const event of alertEvents(cursor, signal)) {
             received = true;
             failures = 0;
@@ -277,6 +281,7 @@ function AlertsRuntime({
               );
               announce(notification);
             } else if (event.type === "error") {
+              told = true;
               throw new Error(event.error.message);
             }
           }
@@ -285,14 +290,18 @@ function AlertsRuntime({
         } catch (error) {
           if (signal.aborted) return;
           if (leaveIfSignedOut(error)) return;
+          // Cut off by the network or a limit, with nothing said to be wrong: go on at once.
+          resumed = received && !told && endedOnTime(failures, openedAt);
+          if (resumed) continue;
           // Without market data the stream is refused but the list may still load; say why.
           setProblem(failureMessage(error, "Alerts are unavailable right now. Try again later."));
           if (isRefused(error) && !loaded) return;
           failures += 1;
         }
         if (signal.aborted) return;
+        resumed = endedOnTime(failures, openedAt);
+        if (resumed) continue;
         setConnection("reconnecting");
-        // A stream that ended normally (its time limit) reconnects after half a second.
         await sleep(reconnectDelay(failures, 500), signal);
       }
     };

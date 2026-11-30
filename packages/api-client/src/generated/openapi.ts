@@ -147,8 +147,9 @@ export interface paths {
          * Streams the person's alerts and notifications as server-sent events, evaluating their armed
          *     alerts every second: the alerts first and whenever they change, then each notification after
          *     `after`, of every kind. Notifications flow while market data is down; alerts on a market
-         *     that cannot be read wait for it. The stream ends after ten minutes, on a failure, at the session's expiry, or within
-         *     fifteen seconds once the session ends; clients reconnect from the last notification.
+         *     that cannot be read wait for it. The stream ends by itself within a minute, on a failure, at the
+         *     session's expiry, or within fifteen seconds once the session ends; clients reconnect at once
+         *     from the last notification.
          */
         get: operations["alert_stream"];
         put?: never;
@@ -453,10 +454,11 @@ export interface paths {
         };
         /**
          * Streams the room's changes after revision `after` as server-sent events, as they happen: new,
-         *     edited and reacted-to messages, deletions, and who else is typing. The stream ends after ten
-         *     minutes, on a storage error, at the session's expiry, or within fifteen seconds once the
-         *     session ends or the person can no longer open the room (it was deleted); clients reconnect
-         *     from the last revision.
+         *     edited and reacted-to messages, deletions, and who else is typing. A room where nothing
+         *     happens is read every two seconds. The stream ends by itself after a minute or so, on a storage
+         *     error, at the session's expiry, or within fifteen seconds once the session ends or the person
+         *     can no longer open the room (it was deleted); clients reconnect at once from the last
+         *     revision.
          */
         get: operations["room_stream"];
         put?: never;

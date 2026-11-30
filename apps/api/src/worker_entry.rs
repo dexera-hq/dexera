@@ -2,7 +2,7 @@
 //! market data in its own database), R2 picture storage, Resend delivery, Hyperliquid, timers,
 //! provider selection and the fetch/scheduled events.
 
-use std::{cell::OnceCell, future::Future, sync::Arc, time::Duration};
+use std::{cell::OnceCell, cmp::Reverse, future::Future, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use futures_util::future::{BoxFuture, Either, FutureExt, select};
@@ -21,7 +21,7 @@ use crate::{
     AppState, Services,
     alerts::{
         self, AlertCondition, AlertFrequency, AlertMetric, AlertServices, AlertSide, AlertStatus,
-        store::{AlertDefinition, AlertRecord, AlertStore, Restart},
+        store::{AlertDefinition, AlertRecord, AlertStore, AlertVersion, Restart, Watched},
     },
     auth::{
         self,
@@ -47,7 +47,9 @@ use crate::{
     mail::{Email, LogMailer, MailError, Mailer, resend_payload},
     market::{
         Candle, Instrument, InstrumentId, InstrumentKind, Interval, MarketData, ProviderError,
-        history::{self, HistoryMode, MarketStore, StoredInstrument, SyncRecord},
+        history::{
+            self, DueCopy, HistoryMode, MarketState, MarketStore, StoredInstrument, SyncRecord,
+        },
         hyperliquid::{self, HyperliquidMarket},
         logo::{LOGO_CONTENT_TYPE, MAX_LOGO_BYTES},
     },
@@ -741,6 +743,27 @@ impl D1Store {
         .into_send()
     }
 
+    /// Runs a statement that changes `owner`'s alerts and moves their version on, as one
+    /// transaction, and returns the number of rows the statement changed.
+    async fn change_alerts(
+        &self,
+        owner: AccountId,
+        operation: &'static str,
+        sql: &'static str,
+        values: Vec<JsValue>,
+    ) -> StoreResult<usize> {
+        let results = self
+            .batch(
+                operation,
+                vec![
+                    (sql, values),
+                    (MOVE_ALERT_VERSION, vec![text(&owner.to_string())]),
+                ],
+            )
+            .await?;
+        Self::changed(&results, 0, operation)
+    }
+
     /// Runs a query and returns every row.
     fn all<'a, T: DeserializeOwned + 'a>(
         &'a self,
@@ -1294,6 +1317,17 @@ impl AuthStore for D1Store {
         .transpose()
     }
 
+    async fn session_active(&self, token: &TokenDigest, now: Timestamp) -> StoreResult<bool> {
+        Ok(self
+            .first::<PingRow>(
+                "session_active",
+                include_str!("../sql/session_active.sql"),
+                vec![text(token.as_str()), time(now)],
+            )
+            .await?
+            .is_some())
+    }
+
     async fn delete_session(&self, token: &TokenDigest) -> StoreResult<()> {
         self.changes(
             "delete_session",
@@ -1430,10 +1464,14 @@ struct AuthorRow {
     author_id: String,
 }
 
+/// People typing in a room at once that a stream reads at most, to list the first few of.
+const MAX_TYPISTS_READ: u32 = 50;
+
 #[derive(Deserialize)]
 struct TypistRow {
     account_id: String,
     username: Option<String>,
+    since_at: i64,
 }
 
 #[derive(Deserialize)]
@@ -2055,57 +2093,54 @@ impl ChatStore for D1Store {
         room: RoomId,
         viewer: AccountId,
         now: Timestamp,
-        max_typing: u32,
+        max_typing: Option<u32>,
     ) -> StoreResult<RoomActivity> {
         let room = text(&room.to_string());
-        // Two indexed reads in one round trip; streams make this every second.
-        let results = self
-            .batch(
-                "chat_activity",
+        // One or two indexed rows in one round trip; tests/harness/stream-reads.test.mjs holds
+        // them to that.
+        let mut statements = vec![(include_str!("../sql/room_revision.sql"), vec![room.clone()])];
+        if max_typing.is_some() {
+            statements.push((
+                include_str!("../sql/room_typing.sql"),
                 vec![
-                    (
-                        "SELECT COALESCE(MAX(revision), 0) AS revision FROM chat_messages \
-                         WHERE room_id = ?1",
-                        vec![room.clone()],
-                    ),
-                    (
-                        "SELECT chat_typing.account_id AS account_id, \
-                           accounts.username AS username \
-                         FROM chat_typing \
-                         LEFT JOIN accounts ON accounts.id = chat_typing.account_id \
-                         WHERE room_id = ?1 AND account_id != ?2 AND until_at > ?3 \
-                         ORDER BY since_at, account_id LIMIT ?4",
-                        vec![
-                            room,
-                            text(&viewer.to_string()),
-                            time(now),
-                            JsValue::from(max_typing),
-                        ],
-                    ),
+                    room,
+                    text(&viewer.to_string()),
+                    time(now),
+                    JsValue::from(MAX_TYPISTS_READ),
                 ],
-            )
-            .await?;
-        let [revision, typing] = results.as_slice() else {
-            return Err(StoreError);
-        };
-        let revision = revision
+            ));
+        }
+        let results = self.batch("chat_activity", statements).await?;
+        let revision = results
+            .first()
+            .ok_or(StoreError)?
             .results::<RevisionRow>()
             .map_err(failed("chat_activity"))?
             .first()
             .map_or(Ok(Revision::FIRST), |row| {
                 Revision::from_stored(row.revision)
             })?;
-        let typists = typing
-            .results::<TypistRow>()
-            .map_err(failed("chat_activity"))?
-            .into_iter()
-            .map(|row| {
-                Ok(Typist {
-                    account: AccountId::from_stored(&row.account_id)?,
-                    name: row.username.map(Username::from_stored),
-                })
-            })
-            .collect::<StoreResult<_>>()?;
+        let typists = match (results.get(1), max_typing) {
+            (Some(typing), Some(max_typing)) => {
+                let mut rows = typing
+                    .results::<TypistRow>()
+                    .map_err(failed("chat_activity"))?;
+                // SQLite counts a sort as reading a row even when there is none to sort.
+                rows.sort_by(|a, b| (a.since_at, &a.account_id).cmp(&(b.since_at, &b.account_id)));
+                rows.truncate(usize::try_from(max_typing).unwrap_or(usize::MAX));
+                let typists = rows
+                    .into_iter()
+                    .map(|row| {
+                        Ok(Typist {
+                            account: AccountId::from_stored(&row.account_id)?,
+                            name: row.username.map(Username::from_stored),
+                        })
+                    })
+                    .collect::<StoreResult<_>>()?;
+                Some(typists)
+            }
+            _ => None,
+        };
         Ok(RoomActivity { revision, typists })
     }
 
@@ -2293,15 +2328,32 @@ macro_rules! notification_columns {
     };
 }
 
-/// The owner's (`?1`) alerts, newest first.
-const OWNER_ALERTS: &str = concat!(
-    "SELECT ",
-    alert_columns!(),
-    " FROM alerts WHERE owner_id = ?1 ORDER BY created_at DESC, id"
-);
+/// The owner's (`?1`) alerts. `alert_records` orders them: SQLite counts every row it sorts as
+/// read again.
+const OWNER_ALERTS: &str = include_str!("../sql/owner_alerts.sql");
 
+/// Moves account `?1`'s alert version on, in the transaction of a change to its alerts, so its
+/// streams read them again. A notification does so by itself (migration 0006).
+const MOVE_ALERT_VERSION: &str =
+    "UPDATE accounts SET alert_version = alert_version + 1 WHERE id = ?1";
+
+/// The same, only when alert `?2` now carries the write `?3`.
+const MOVE_ALERT_VERSION_IF_CLAIMED: &str = "UPDATE accounts SET alert_version = alert_version + 1 \
+     WHERE id = ?1 AND EXISTS (SELECT 1 FROM alerts WHERE id = ?2 AND claim = ?3)";
+
+#[derive(Deserialize)]
+struct AlertVersionRow {
+    alert_version: i64,
+}
+
+/// The owner's alerts, newest first.
 fn alert_records(rows: Vec<AlertRow>) -> StoreResult<Vec<AlertRecord>> {
-    rows.into_iter().map(AlertRow::into_record).collect()
+    let mut records = rows
+        .into_iter()
+        .map(AlertRow::into_record)
+        .collect::<StoreResult<Vec<_>>>()?;
+    records.sort_by_cached_key(|alert| (Reverse(alert.created_at), alert.id.to_string()));
+    Ok(records)
 }
 
 fn notification_records(rows: Vec<NotificationRow>) -> StoreResult<Vec<NotificationRecord>> {
@@ -2343,7 +2395,8 @@ impl AlertStore for D1Store {
     async fn insert_alert(&self, alert: &AlertRecord, max: u32) -> StoreResult<bool> {
         let definition = &alert.definition;
         // One statement, so the count and the insert are atomic in D1.
-        self.changes(
+        self.change_alerts(
+            alert.owner,
             "insert_alert",
             concat!(
                 "INSERT INTO alerts (",
@@ -2403,6 +2456,16 @@ impl AlertStore for D1Store {
                 number(alert.revision),
             ],
         )];
+        if notification.is_none() {
+            statements.push((
+                MOVE_ALERT_VERSION_IF_CLAIMED,
+                vec![
+                    text(&alert.owner.to_string()),
+                    text(&alert.id.to_string()),
+                    text(&claim),
+                ],
+            ));
+        }
         if let Some(notice) = notification {
             statements.push((
                 "INSERT INTO notifications (owner_id, kind, alert_id, instrument, metric, \
@@ -2437,7 +2500,8 @@ impl AlertStore for D1Store {
         side: Option<AlertSide>,
         now: Timestamp,
     ) -> StoreResult<bool> {
-        self.changes(
+        self.change_alerts(
+            owner,
             "edit_alert",
             "UPDATE alerts SET instrument = ?3, metric = ?4, condition = ?5, level = ?6, \
                frequency = ?7, expires_at = ?8, message = ?9, status = ?10, side = ?11, \
@@ -2465,7 +2529,8 @@ impl AlertStore for D1Store {
     async fn delete_alert(&self, owner: AccountId, id: AlertId) -> StoreResult<bool> {
         // The schema's ON DELETE SET NULL keeps the alert's notifications without it. D1 counts
         // the rows it changes that way too, so any change means the alert went.
-        self.changes(
+        self.change_alerts(
+            owner,
             "delete_alert",
             "DELETE FROM alerts WHERE id = ?1 AND owner_id = ?2",
             vec![text(&id.to_string()), text(&owner.to_string())],
@@ -2492,7 +2557,8 @@ impl AlertStore for D1Store {
             .collect();
         // One statement, so every restart lands or none does. Each requires the revision its
         // side was computed from, so an alert edited meanwhile keeps the edit.
-        self.changes(
+        self.change_alerts(
+            owner,
             "restart_alerts",
             "UPDATE alerts SET status = ?3, side = json_extract(restart.value, '$.side'), \
                updated_at = ?4, revision = alerts.revision + 1 \
@@ -2515,7 +2581,8 @@ impl AlertStore for D1Store {
         let ids: serde_json::Value = ids.iter().map(ToString::to_string).collect();
         // One statement. The schema's ON DELETE SET NULL keeps their notifications without
         // them; nothing here reads the change count, which D1 inflates with those rows.
-        self.changes(
+        self.change_alerts(
+            owner,
             "delete_alerts",
             "DELETE FROM alerts WHERE owner_id = ?1 AND id IN (SELECT value FROM json_each(?2))",
             vec![text(&owner.to_string()), text(&ids.to_string())],
@@ -2524,31 +2591,42 @@ impl AlertStore for D1Store {
         .map(drop)
     }
 
+    async fn version(&self, owner: AccountId) -> StoreResult<AlertVersion> {
+        // One row; streams read it every second. No account has no alerts.
+        Ok(AlertVersion(
+            self.first::<AlertVersionRow>(
+                "alert_version",
+                include_str!("../sql/alert_version.sql"),
+                vec![text(&owner.to_string())],
+            )
+            .await?
+            .map_or(0, |row| row.alert_version),
+        ))
+    }
+
     async fn watch(
         &self,
         owner: AccountId,
         after: Option<NotificationId>,
         limit: u32,
-    ) -> StoreResult<(Vec<AlertRecord>, Vec<NotificationRecord>)> {
+    ) -> StoreResult<Watched> {
         let owner = text(&owner.to_string());
-        // Two indexed reads in one round trip; streams make this every second.
+        // One transaction, so the version is the one the rest was read at.
         let results = self
             .batch(
                 "watch_alerts",
                 vec![
+                    (
+                        include_str!("../sql/alert_version.sql"),
+                        vec![owner.clone()],
+                    ),
                     (OWNER_ALERTS, vec![owner.clone()]),
                     (
-                        concat!(
-                            "SELECT ",
-                            notification_columns!(),
-                            " FROM notifications \
-                             WHERE owner_id = ?1 AND (?2 IS NULL OR id > ?2) \
-                               AND kind IN (SELECT value FROM json_each(?4)) \
-                             ORDER BY id LIMIT ?3"
-                        ),
+                        include_str!("../sql/new_notifications.sql"),
                         vec![
                             owner,
-                            after.map_or(JsValue::NULL, number),
+                            // Ids start at 1, and a bound is what lets the index start there.
+                            after.map_or(JsValue::from(0), number),
                             JsValue::from(limit),
                             known_kinds(),
                         ],
@@ -2556,13 +2634,22 @@ impl AlertStore for D1Store {
                 ],
             )
             .await?;
-        let [alerts, notifications] = results.as_slice() else {
+        let [version, alerts, notifications] = results.as_slice() else {
             return Err(StoreError);
         };
-        Ok((
-            alert_records(alerts.results().map_err(failed("watch_alerts"))?)?,
-            notification_records(notifications.results().map_err(failed("watch_alerts"))?)?,
-        ))
+        Ok(Watched {
+            version: AlertVersion(
+                version
+                    .results::<AlertVersionRow>()
+                    .map_err(failed("watch_alerts"))?
+                    .first()
+                    .map_or(0, |row| row.alert_version),
+            ),
+            alerts: alert_records(alerts.results().map_err(failed("watch_alerts"))?)?,
+            notifications: notification_records(
+                notifications.results().map_err(failed("watch_alerts"))?,
+            )?,
+        })
     }
 
     async fn notify_delisted(
@@ -3121,6 +3208,19 @@ struct CandleRow {
 }
 
 #[derive(Deserialize)]
+struct MarketStateRow {
+    catalog: i64,
+    complete: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct DueSyncRow {
+    synced_at: i64,
+    #[serde(flatten)]
+    instrument: MarketInstrumentRow,
+}
+
+#[derive(Deserialize)]
 struct SyncRow {
     instrument: String,
     interval: String,
@@ -3151,6 +3251,14 @@ const SAVE_SYNC: &str = "INSERT INTO market_syncs (instrument, interval, synced_
      VALUES (?1, ?2, ?3) \
      ON CONFLICT (instrument, interval) DO UPDATE SET synced_at = excluded.synced_at";
 
+/// Pauses the sync records of delisted markets and resumes those listed again, of the markets in
+/// `?1`, a JSON array of `[id, listed]`.
+const PAUSE_SYNCS: &str = "UPDATE market_syncs \
+     SET paused = NOT json_extract(market.value, '$[1]') \
+     FROM json_each(?1) AS market \
+     WHERE instrument = json_extract(market.value, '$[0]') \
+       AND paused = json_extract(market.value, '$[1]')";
+
 /// Expired candles of interval `?1`. The instrument list lets each market's part be found by
 /// the primary key rather than by reading the whole table.
 const DELETE_CANDLES: &str = "DELETE FROM market_candles \
@@ -3158,12 +3266,77 @@ const DELETE_CANDLES: &str = "DELETE FROM market_candles \
 
 #[async_trait]
 impl MarketStore for D1Store {
+    async fn state(&self) -> StoreResult<MarketState> {
+        // Migration 0002 stores the row.
+        let row = self
+            .first::<MarketStateRow>(
+                "market_state",
+                include_str!("../sql/market_state.sql"),
+                Vec::new(),
+            )
+            .await?
+            .ok_or(StoreError)?;
+        Ok(MarketState {
+            catalog: row.catalog,
+            complete: row.complete.as_deref().and_then(HistoryMode::parse),
+        })
+    }
+
+    async fn set_complete(&self, mode: HistoryMode, catalog: i64) -> StoreResult<()> {
+        self.changes(
+            "market_complete",
+            "UPDATE market_state SET complete = ?1 WHERE id = 1 AND catalog = ?2",
+            vec![text(mode.label()), number(catalog)],
+        )
+        .await
+        .map(drop)
+    }
+
+    async fn recheck(&self) -> StoreResult<()> {
+        self.changes(
+            "market_recheck",
+            "UPDATE market_state SET complete = NULL WHERE id = 1",
+            Vec::new(),
+        )
+        .await
+        .map(drop)
+    }
+
+    async fn due_syncs(
+        &self,
+        intervals: &[(Interval, Timestamp)],
+        limit: u32,
+    ) -> StoreResult<Vec<DueCopy>> {
+        let statements = intervals
+            .iter()
+            .map(|(interval, before)| {
+                (
+                    include_str!("../sql/due_syncs.sql"),
+                    vec![text(interval.label()), time(*before), number(limit)],
+                )
+            })
+            .collect();
+        let results = self.batch("market_due_syncs", statements).await?;
+        let mut due = Vec::new();
+        for ((interval, _), rows) in intervals.iter().zip(results) {
+            for row in rows
+                .results::<DueSyncRow>()
+                .map_err(failed("market_due_syncs"))?
+            {
+                due.push(DueCopy {
+                    synced_at: Some(Timestamp::from_unix_ms(row.synced_at)),
+                    record: row.instrument.into_record()?,
+                    interval: *interval,
+                });
+            }
+        }
+        Ok(due)
+    }
+
     async fn instruments(&self) -> StoreResult<Vec<StoredInstrument>> {
         self.all::<MarketInstrumentRow>(
             "market_instruments",
-            "SELECT id, coin, base, name, quote, kind, price_decimals, venue, position, listed, \
-               listed_at, low_volume_since, delisted_at \
-             FROM market_instruments ORDER BY listed DESC, position, id",
+            include_str!("../sql/market_instruments.sql"),
             Vec::new(),
         )
         .await?
@@ -3172,11 +3345,15 @@ impl MarketStore for D1Store {
         .collect()
     }
 
-    async fn save_instruments(&self, records: &[StoredInstrument]) -> StoreResult<()> {
+    async fn save_instruments(
+        &self,
+        records: &[StoredInstrument],
+        gained: bool,
+    ) -> StoreResult<()> {
         if records.is_empty() {
             return Ok(());
         }
-        let statements = records
+        let mut statements: Vec<_> = records
             .iter()
             .map(|record| {
                 let instrument = &record.instrument;
@@ -3200,6 +3377,17 @@ impl MarketStore for D1Store {
                 )
             })
             .collect();
+        let listed: serde_json::Value = records
+            .iter()
+            .map(|record| serde_json::json!([record.instrument.id.as_str(), record.listed]))
+            .collect();
+        statements.push((PAUSE_SYNCS, vec![text(&listed.to_string())]));
+        statements.push((
+            "UPDATE market_state SET catalog = catalog + 1, \
+               complete = CASE WHEN ?1 THEN NULL ELSE complete END \
+             WHERE id = 1",
+            vec![number(i64::from(gained))],
+        ));
         self.batch("save_market_instruments", statements).await?;
         Ok(())
     }

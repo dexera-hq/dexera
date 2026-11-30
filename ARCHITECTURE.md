@@ -25,7 +25,7 @@ Both applications run on Cloudflare ([ADR 0003](docs/decisions/0003-cloudflare-h
 Next owns routing, rendering, browser interaction and the session cookie. Rust owns backend
 behavior: sign-in codes, accounts with usernames and password hashes, sessions, rate limits,
 email, profile pictures, portfolio accounting, market data, the assistant, chat rooms between people, alerts, which
-the account's alert stream evaluates against market data, and notifications of alert triggers
+the account's alert stream keeps and evaluates against market data, and notifications of alert triggers
 and chat mentions, which that stream delivers.
 Portfolio records, market data and the assistant come from provider adapters. Market data comes
 from Hyperliquid's public API in every environment, and a per-minute ingester copies the

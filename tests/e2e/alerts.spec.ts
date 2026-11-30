@@ -499,3 +499,55 @@ test("the account menu opens its panels beside the collapsed sidebar's account",
     await expect(page.getByRole("button", { name: /^Account menu/ }).first()).toBeFocused();
   }
 });
+
+test("streams that end by themselves reopen without a timer, and nothing is missed or told twice", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop-chromium", "The same client code on every layout.");
+  test.setTimeout(150_000);
+  await signUp(page.request, baseURL, "reopen");
+  const other = await context.newPage();
+  const opened = new Map([page, other].map((tab) => [tab, 0]));
+  for (const tab of opened.keys()) {
+    tab.on("request", (request) => {
+      if (request.url().includes("/api/alerts/stream")) {
+        opened.set(tab, (opened.get(tab) ?? 0) + 1);
+      }
+    });
+    await tab.goto("/dashboard/terminal?instrument=BTC-PERP");
+    await hydrated(tab);
+    // A hidden tab's timers run once a minute; from here, every wait takes far longer.
+    await tab.evaluate(() => {
+      const wait = window.setTimeout.bind(window);
+      window.setTimeout = ((run: () => void, ms = 0) =>
+        wait(run, ms >= 100 && ms <= 2_000 ? 120_000 : ms)) as typeof window.setTimeout;
+    });
+  }
+  const streams = [...opened.values()];
+  await expect
+    .poll(() => [...opened.values()].every((count, tab) => count > (streams[tab] ?? 0)), {
+      timeout: 70_000,
+    })
+    .toBe(true);
+  // Another device's alert, already past its level, reaches both tabs once.
+  const created = await page.request.post("/api/alerts", {
+    headers: { origin: baseURL ?? "" },
+    data: {
+      instrument: "BTC-PERP",
+      metric: "price",
+      condition: "above",
+      level: 1,
+      frequency: "once",
+      message: "Across streams",
+    },
+  });
+  expect(created.status()).toBe(201);
+  for (const tab of opened.keys()) {
+    await expect(tab.getByText("Across streams")).toBeVisible({ timeout: 6_000 });
+    await expect(tab.getByText("Across streams")).toHaveCount(1);
+  }
+  const list = await (await page.request.get("/api/notifications")).json();
+  expect(list.notifications).toHaveLength(1);
+});

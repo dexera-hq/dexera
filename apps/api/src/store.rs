@@ -465,6 +465,10 @@ pub trait AuthStore: Send + Sync {
         token: &TokenDigest,
         now: Timestamp,
     ) -> StoreResult<Option<SessionRecord>>;
+    /// Whether the session is still live, for streams that checked whose it is when they opened.
+    async fn session_active(&self, token: &TokenDigest, now: Timestamp) -> StoreResult<bool> {
+        Ok(self.session(token, now).await?.is_some())
+    }
     async fn delete_session(&self, token: &TokenDigest) -> StoreResult<()>;
     /// Removes codes and password attempts created before the cutoff (older than any
     /// rate-limit window) and expired sessions. Run from the scheduled handler.
