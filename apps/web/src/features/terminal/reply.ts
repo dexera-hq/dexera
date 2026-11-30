@@ -17,9 +17,8 @@ export type Reply = {
   text: string;
   citations: Citation[];
   status: "streaming" | "done" | "stopped" | "error";
-  error?: string;
-  /** The limit that refused the question, when one did. */
-  cooldown?: Cooldown;
+  /** Why it failed; with when the limit that refused the question ends, when one did. */
+  failure?: { message: string } | Cooldown;
   /** When the reply started, in epoch milliseconds. */
   createdAt: number;
 };
@@ -45,7 +44,7 @@ export function applyEvent(reply: Reply, event: AssistantEvent): Reply {
     case "done":
       return { ...reply, status: "done" };
     case "error":
-      return { ...reply, status: "error", error: event.error.message };
+      return { ...reply, status: "error", failure: { message: event.error.message } };
     default:
       return event satisfies never;
   }

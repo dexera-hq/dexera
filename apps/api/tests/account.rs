@@ -6,9 +6,9 @@ use dexera_api::{
     auth::{
         SESSION_TTL,
         credentials::{EmailAddress, SessionToken, Username},
-        username::{MAX_USERNAME_CHANGES, USERNAME_WINDOW},
     },
     clock::Clock,
+    limits::Exact,
     store::AuthStore,
 };
 use serde_json::{Value, json};
@@ -100,7 +100,7 @@ async fn username_changes_are_limited_per_account() {
     let app = TestApp::new();
     let alice = app.sign_up("alice@example.com").await;
     let bob = app.sign_up("bobby@example.com").await;
-    for index in 0..MAX_USERNAME_CHANGES {
+    for index in 0..Exact::ChangeUsername.quota().max {
         assert_eq!(rename(&app, &alice, &format!("name_{index}")).await.0, 200);
         // Neither a taken name nor the current one counts.
         assert_eq!(rename(&app, &alice, "bobby").await.0, 409);
@@ -110,7 +110,7 @@ async fn username_changes_are_limited_per_account() {
     assert_eq!((status, code(&body)), (429, "rate_limited"));
     assert_eq!(body["error"]["retry_after_seconds"], 3600);
     assert_eq!(rename(&app, &bob, "bob_free").await.0, 200);
-    app.clock.advance(USERNAME_WINDOW * 2);
+    app.clock.advance(Exact::ChangeUsername.quota().per * 2);
     assert_eq!(rename(&app, &alice, "one_more").await.0, 200);
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useDeadline } from "@/lib/use-deadline";
 import { isRateLimited, retryAfter } from "@/lib/web-client";
 
 /** A limit someone reached: what to tell them, and when it ends. */
@@ -13,26 +14,15 @@ export function cooldownOf(error: unknown): Cooldown | null {
     : null;
 }
 
-/** The longest a browser timer waits. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
-
 /** The cooldown an action is in, which ends by itself. `ended` is true from then until the next. */
 export function useCooldown() {
   const [cooldown, setCooldown] = useState<Cooldown | null>(null);
   const [ended, setEnded] = useState(false);
 
-  useEffect(() => {
-    if (!cooldown) return;
-    const wait = Math.max(0, cooldown.until - Date.now());
-    const timer = window.setTimeout(
-      () => {
-        setCooldown(null);
-        setEnded(true);
-      },
-      Math.min(wait, MAX_TIMER_MS),
-    );
-    return () => window.clearTimeout(timer);
-  }, [cooldown]);
+  useDeadline(cooldown?.until, () => {
+    setCooldown(null);
+    setEnded(true);
+  });
 
   const hold = useCallback((next: Cooldown) => {
     setEnded(false);

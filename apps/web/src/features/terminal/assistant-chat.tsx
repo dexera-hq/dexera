@@ -373,7 +373,8 @@ function ToolSteps({
 /** Why a question went unanswered. The question stays above; asking again waits for a limit to end. */
 function ReplyFailure({ reply, onRetry }: { reply: Reply; onRetry: () => void }) {
   const { cooldown, ended, hold } = useCooldown();
-  const limit = reply.cooldown;
+  const { failure } = reply;
+  const limit = failure && "until" in failure ? failure : null;
   useEffect(() => {
     if (limit && limit.until > Date.now()) hold(limit);
   }, [limit, hold]);
@@ -381,7 +382,7 @@ function ReplyFailure({ reply, onRetry }: { reply: Reply; onRetry: () => void })
     <>
       <CooldownNotice cooldown={cooldown} ended={ended} />
       {!cooldown && !limit && (
-        <Alert tone="danger" title={reply.error ?? `${SITE.assistant} could not answer.`}>
+        <Alert tone="danger" title={failure?.message ?? `${SITE.assistant} could not answer.`}>
           <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
             Try again
           </Button>

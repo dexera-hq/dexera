@@ -34,9 +34,9 @@ use crate::{
     chat::{
         self, AuthorName, ChatServices, ChatSimulation, Mentions, Reaction, RoomName, author_name,
         store::{
-            AttemptsOf, ChatStore, CreatedRoom, MessageChange, MessageRange, MessageRecord,
-            NewMessage, NewRoom, ReactionCount, ReplyRecord, RoomActivity, RoomRecord, StoredRoom,
-            Typist, WindowLimit,
+            ChatStore, CreatedRoom, JoinAttempt, MessageChange, MessageLimits, MessageRange,
+            MessageRecord, NewMessage, NewRoom, ReactionCount, ReplyRecord, RoomActivity,
+            RoomRecord, StoredRoom, Typist,
         },
     },
     clock::{Clock, SystemClock, Timer, Timestamp},
@@ -44,7 +44,7 @@ use crate::{
         self, Config, ConfigError, DATABASE_BINDING, EmailDelivery, MARKET_DATABASE_BINDING,
         MarketProvider, PICTURES_BINDING, Provider, Providers, Setting,
     },
-    limits::Quota,
+    limits::{Admission, Full, Window},
     mail::{Email, LogMailer, MailError, Mailer, resend_payload},
     market::{
         Candle, Instrument, InstrumentId, InstrumentKind, Interval, MarketData, ProviderError,
@@ -72,9 +72,8 @@ use crate::{
     router, sql,
     store::{
         AccountId, AccountRecord, ActiveCode, AlertId, AlertVersion, Attempt, AuthStore, AvatarId,
-        CatalogVersion, CodeActivity, CodeId, CodeLimits, Login, MessageId, NewAccount,
-        NewEmailCode, NewSession, NotificationId, Registered, RequestWindow, Revision, RoomId,
-        SessionRecord, StoreError, StoreResult,
+        CatalogVersion, CodeId, CodeLimits, Login, MessageId, NewAccount, NewEmailCode, NewSession,
+        NotificationId, Registered, Revision, RoomId, SessionRecord, StoreError, StoreResult,
     },
     telemetry,
     watchlists::{WatchlistStore, Watchlists},
@@ -833,30 +832,29 @@ impl D1Store {
         }
         .into_send()
     }
+
+    /// How `window` stands, read only once its statement has stored nothing. `counted` answers the
+    /// row that has to leave, from the window's start (`?1`) and how many newer rows to skip (`?2`).
+    async fn full(
+        &self,
+        window: &Window,
+        counted: &'static str,
+        values: Vec<JsValue>,
+    ) -> StoreResult<Option<Full>> {
+        let mut bound = vec![
+            time(window.since()),
+            JsValue::from(window.max().saturating_sub(1)),
+        ];
+        bound.extend(values);
+        let row: Option<CreatedRow> = self.first("full_window", counted, bound).await?;
+        Ok(row.map(|row| window.full(Some(Timestamp::from_unix_ms(row.created_at)))))
+    }
 }
 
 #[derive(Deserialize)]
 struct PingRow {
     #[serde(rename = "ok")]
     _ok: i64,
-}
-
-#[derive(Deserialize)]
-struct ActivityRow {
-    email_count: Option<u32>,
-    oldest_email: Option<i64>,
-    latest_email: Option<i64>,
-    client_count: Option<u32>,
-    oldest_client: Option<i64>,
-    latest_client: Option<i64>,
-}
-
-fn window(count: Option<u32>, oldest: Option<i64>, latest: Option<i64>) -> RequestWindow {
-    RequestWindow {
-        count: count.unwrap_or(0),
-        oldest: oldest.map(Timestamp::from_unix_ms),
-        latest: latest.map(Timestamp::from_unix_ms),
-    }
 }
 
 #[derive(Deserialize)]
@@ -890,6 +888,31 @@ impl AccountRow {
 }
 
 /// Columns of an account as `AccountRow` reads them.
+#[derive(Deserialize)]
+struct CreatedRow {
+    created_at: i64,
+}
+
+/// When the `?2`th row before the newest that match since `?1` was made, which is the one whose
+/// leaving makes room in a full window. What it matches starts at `?3`.
+macro_rules! counted {
+    ($table:literal, $matches:literal) => {
+        concat!(
+            "SELECT created_at FROM ",
+            $table,
+            " WHERE ",
+            $matches,
+            " AND created_at >= ?1 ORDER BY created_at DESC LIMIT 1 OFFSET ?2"
+        )
+    };
+}
+
+/// The refusal of a statement that stored nothing. Without a full window, a row left `checked`
+/// since, so trying again at once may work.
+fn refusal<T, const N: usize>(refused: [Option<Full>; N], checked: &Window) -> Admission<T> {
+    Admission::Refused(Full::longest(refused).unwrap_or_else(|| checked.full(None)))
+}
+
 macro_rules! account_columns {
     () => {
         "accounts.id AS id, accounts.email AS email, accounts.username AS username, \
@@ -930,69 +953,58 @@ impl AuthStore for D1Store {
         .ok_or(StoreError)
     }
 
-    async fn code_activity(
-        &self,
-        email: &EmailAddress,
-        client: Option<&ClientDigest>,
-        since: Timestamp,
-    ) -> StoreResult<CodeActivity> {
-        let row: Option<ActivityRow> = self
-            .first(
-                "code_activity",
-                "SELECT \
-                   SUM(CASE WHEN email = ?1 THEN 1 ELSE 0 END) AS email_count, \
-                   MIN(CASE WHEN email = ?1 THEN created_at END) AS oldest_email, \
-                   MAX(CASE WHEN email = ?1 THEN created_at END) AS latest_email, \
-                   SUM(CASE WHEN client_digest = ?2 THEN 1 ELSE 0 END) AS client_count, \
-                   MIN(CASE WHEN client_digest = ?2 THEN created_at END) AS oldest_client, \
-                   MAX(CASE WHEN client_digest = ?2 THEN created_at END) AS latest_client \
-                 FROM email_codes \
-                 WHERE created_at >= ?3 AND (email = ?1 OR client_digest = ?2)",
-                vec![
-                    text(email.as_str()),
-                    optional_text(client.map(ClientDigest::as_str)),
-                    time(since),
-                ],
-            )
-            .await?;
-        Ok(row.map_or_else(CodeActivity::default, |row| CodeActivity {
-            email: window(row.email_count, row.oldest_email, row.latest_email),
-            client: window(row.client_count, row.oldest_client, row.latest_client),
-        }))
-    }
-
     async fn insert_code_within(
         &self,
         code: &NewEmailCode,
         limits: &CodeLimits,
-    ) -> StoreResult<bool> {
+    ) -> StoreResult<Admission> {
+        let email = text(code.email.as_str());
+        let client = optional_text(code.client.as_ref().map(ClientDigest::as_str));
         // One statement, so the limit checks and the insert are atomic in D1.
-        self.changes(
-            "insert_code",
-            "INSERT INTO email_codes \
-               (id, email, code_digest, client_digest, created_at, expires_at, attempts) \
-             SELECT ?1, ?2, ?3, ?4, ?5, ?6, 0 \
-             WHERE NOT EXISTS ( \
-                 SELECT 1 FROM email_codes WHERE email = ?2 AND created_at > ?7) \
-               AND (SELECT COUNT(*) FROM email_codes \
-                    WHERE email = ?2 AND created_at >= ?8) < ?9 \
-               AND (?4 IS NULL OR (SELECT COUNT(*) FROM email_codes \
-                    WHERE client_digest = ?4 AND created_at >= ?8) < ?10)",
-            vec![
-                text(&code.id.to_string()),
-                text(code.email.as_str()),
-                text(code.digest.as_str()),
-                optional_text(code.client.as_ref().map(ClientDigest::as_str)),
-                time(code.created_at),
-                time(code.expires_at),
-                time(limits.cooldown_start),
-                time(limits.window_start),
-                JsValue::from(limits.max_per_email),
-                JsValue::from(limits.max_per_client),
-            ],
-        )
-        .await
-        .map(|changes| changes == 1)
+        let stored = self
+            .changes(
+                "insert_code",
+                "INSERT INTO email_codes \
+                   (id, email, code_digest, client_digest, created_at, expires_at, attempts) \
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6, 0 \
+                 WHERE (SELECT COUNT(*) FROM email_codes \
+                        WHERE email = ?2 AND created_at >= ?7) < ?8 \
+                   AND (SELECT COUNT(*) FROM email_codes \
+                        WHERE email = ?2 AND created_at >= ?9) < ?10 \
+                   AND (?4 IS NULL OR (SELECT COUNT(*) FROM email_codes \
+                        WHERE client_digest = ?4 AND created_at >= ?11) < ?12)",
+                vec![
+                    text(&code.id.to_string()),
+                    email.clone(),
+                    text(code.digest.as_str()),
+                    client.clone(),
+                    time(code.created_at),
+                    time(code.expires_at),
+                    time(limits.cooldown.since()),
+                    JsValue::from(limits.cooldown.max()),
+                    time(limits.email.since()),
+                    JsValue::from(limits.email.max()),
+                    time(limits.client.since()),
+                    JsValue::from(limits.client.max()),
+                ],
+            )
+            .await?;
+        if stored == 1 {
+            return Ok(Admission::Admitted(()));
+        }
+        let by_email = counted!("email_codes", "email = ?3");
+        let refused = [
+            self.full(&limits.cooldown, by_email, vec![email.clone()])
+                .await?,
+            self.full(&limits.email, by_email, vec![email]).await?,
+            self.full(
+                &limits.client,
+                counted!("email_codes", "client_digest = ?3"),
+                vec![client],
+            )
+            .await?,
+        ];
+        Ok(refusal(refused, &limits.cooldown))
     }
 
     async fn revoke_code(&self, id: CodeId, now: Timestamp) -> StoreResult<()> {
@@ -1078,8 +1090,7 @@ impl AuthStore for D1Store {
         &self,
         account: &NewAccount,
         code: CodeId,
-        limit: Quota,
-        now: Timestamp,
+        window: Window,
     ) -> StoreResult<Registered> {
         let email = text(account.email.as_str());
         let username_key = text(&account.username.key());
@@ -1108,8 +1119,8 @@ impl AuthStore for D1Store {
                             code.clone(),
                             username_key.clone(),
                             email.clone(),
-                            time(now - limit.per),
-                            JsValue::from(limit.max),
+                            time(window.since()),
+                            JsValue::from(window.max()),
                         ],
                     ),
                     // A new address gets an account; one made before usernames existed gains the
@@ -1134,7 +1145,7 @@ impl AuthStore for D1Store {
                     ),
                     (
                         "UPDATE email_codes SET consumed_at = ?2 WHERE id = ?1 AND consumed_at = -1",
-                        vec![code.clone(), time(now)],
+                        vec![code.clone(), time(window.now)],
                     ),
                 ],
             )
@@ -1142,28 +1153,22 @@ impl AuthStore for D1Store {
         let claimed = Self::changed(&results, 0, "register_account")? == 1;
         let stored = self.account_by_email(&account.email).await?;
         if !claimed {
-            // The account whose leaving the window makes room for another from this network.
-            let full: Option<CreatedRow> = self
-                .first(
-                    "sign_up_limit",
+            let full = self
+                .full(
+                    &window,
                     "SELECT DISTINCT accounts.id, accounts.created_at AS created_at \
                      FROM email_codes AS code \
                      JOIN email_codes AS sent ON sent.client_digest = code.client_digest \
                      JOIN accounts ON accounts.email = sent.email \
-                     WHERE code.id = ?1 AND code.consumed_at IS NULL \
-                       AND sent.consumed_at IS NOT NULL AND sent.created_at >= ?2 \
-                       AND accounts.created_at >= ?2 \
-                     ORDER BY accounts.created_at DESC LIMIT 1 OFFSET ?3",
-                    vec![
-                        code,
-                        time(now - limit.per),
-                        JsValue::from(limit.max.saturating_sub(1)),
-                    ],
+                     WHERE code.id = ?3 AND code.consumed_at IS NULL \
+                       AND sent.consumed_at IS NOT NULL AND sent.created_at >= ?1 \
+                       AND accounts.created_at >= ?1 \
+                     ORDER BY accounts.created_at DESC LIMIT 1 OFFSET ?2",
+                    vec![code],
                 )
                 .await?;
             if let Some(full) = full {
-                let retry_at = Timestamp::from_unix_ms(full.created_at) + limit.per;
-                return Ok(Registered::TooMany { retry_at });
+                return Ok(Registered::Refused(full));
             }
         }
         Ok(match stored {
@@ -1215,54 +1220,48 @@ impl AuthStore for D1Store {
         .transpose()
     }
 
-    async fn admit_attempt(&self, attempt: &Attempt<'_>) -> StoreResult<bool> {
+    async fn admit_attempt(&self, attempt: &Attempt<'_>) -> StoreResult<Admission> {
+        let (key, window) = attempt.key;
+        let key = text(key.as_str());
+        let client = attempt
+            .client
+            .map(|(client, window)| (text(client.as_str()), window));
+        // Without a client, `?2` is null and the rest of its check is not read.
+        let (digest, of_client) = client.clone().unwrap_or((JsValue::NULL, window));
         // One statement, so the limit checks and the insert are atomic in D1.
-        self.changes(
-            "admit_attempt",
-            "INSERT INTO password_attempts (login_digest, client_digest, created_at) \
-             SELECT ?1, ?2, ?3 \
-             WHERE (SELECT COUNT(*) FROM password_attempts \
-                    WHERE login_digest = ?1 AND created_at >= ?4) < ?5 \
-               AND (?2 IS NULL OR (SELECT COUNT(*) FROM password_attempts \
-                    WHERE client_digest = ?2 AND created_at >= ?4) < ?6)",
-            vec![
-                text(attempt.key.as_str()),
-                optional_text(attempt.client.map(|(client, _)| client.as_str())),
-                time(attempt.now),
-                time(attempt.window_start()),
-                JsValue::from(attempt.max_per_key),
-                attempt
-                    .client
-                    .map_or(JsValue::NULL, |(_, max)| JsValue::from(max)),
-            ],
-        )
-        .await
-        .map(|changes| changes == 1)
-    }
-
-    async fn attempt_retry(&self, attempt: &Attempt<'_>) -> StoreResult<Option<Timestamp>> {
-        let row: Option<CreatedRow> = self
-            .first(
-                "attempt_retry",
-                "SELECT MAX( \
-                   COALESCE((SELECT created_at FROM password_attempts \
-                     WHERE login_digest = ?1 AND created_at >= ?3 \
-                     ORDER BY created_at DESC LIMIT 1 OFFSET ?4), 0), \
-                   COALESCE((SELECT created_at FROM password_attempts \
-                     WHERE client_digest = ?2 AND created_at >= ?3 \
-                     ORDER BY created_at DESC LIMIT 1 OFFSET ?5), 0)) AS created_at",
+        let stored = self
+            .changes(
+                "admit_attempt",
+                "INSERT INTO password_attempts (login_digest, client_digest, created_at) \
+                 SELECT ?1, ?2, ?3 \
+                 WHERE (SELECT COUNT(*) FROM password_attempts \
+                        WHERE login_digest = ?1 AND created_at >= ?4) < ?5 \
+                   AND (?2 IS NULL OR (SELECT COUNT(*) FROM password_attempts \
+                        WHERE client_digest = ?2 AND created_at >= ?6) < ?7)",
                 vec![
-                    text(attempt.key.as_str()),
-                    optional_text(attempt.client.map(|(client, _)| client.as_str())),
-                    time(attempt.window_start()),
-                    JsValue::from(attempt.max_per_key.saturating_sub(1)),
-                    JsValue::from(attempt.client.map_or(0, |(_, max)| max.saturating_sub(1))),
+                    key.clone(),
+                    digest,
+                    time(window.now),
+                    time(window.since()),
+                    JsValue::from(window.max()),
+                    time(of_client.since()),
+                    JsValue::from(of_client.max()),
                 ],
             )
             .await?;
-        Ok(row
-            .filter(|row| row.created_at > 0)
-            .map(|row| Timestamp::from_unix_ms(row.created_at) + attempt.window))
+        if stored == 1 {
+            return Ok(Admission::Admitted(()));
+        }
+        let by_key = counted!("password_attempts", "login_digest = ?3");
+        let by_client = counted!("password_attempts", "client_digest = ?3");
+        let refused = [
+            self.full(&window, by_key, vec![key]).await?,
+            match client {
+                Some((client, window)) => self.full(&window, by_client, vec![client]).await?,
+                None => None,
+            },
+        ];
+        Ok(refusal(refused, &window))
     }
 
     async fn set_avatar(
@@ -1450,17 +1449,6 @@ impl RoomRow {
 #[derive(Deserialize)]
 struct IdRow {
     id: i64,
-}
-
-#[derive(Deserialize)]
-struct CreatedRow {
-    created_at: i64,
-}
-
-#[derive(Deserialize)]
-struct RecentRow {
-    created_at: i64,
-    same: i64,
 }
 
 #[derive(Deserialize)]
@@ -1807,115 +1795,56 @@ impl ChatStore for D1Store {
         .map(drop)
     }
 
-    async fn reserve_join_attempt(
-        &self,
-        account: AccountId,
-        now: Timestamp,
-        limit: &WindowLimit,
-    ) -> StoreResult<bool> {
-        self.changes(
-            "reserve_chat_join",
-            "INSERT INTO chat_join_attempts (account_id, room_id, created_at) \
-             SELECT ?1, NULL, ?2 \
-             WHERE (SELECT COUNT(*) FROM chat_join_attempts \
-                    WHERE account_id = ?1 AND room_id IS NULL AND created_at >= ?3) < ?4",
-            vec![
-                text(&account.to_string()),
-                time(now),
-                time(limit.window_start),
-                JsValue::from(limit.max),
-            ],
-        )
-        .await
-        .map(|changes| changes == 1)
-    }
-
-    async fn reserve_password_guess(
-        &self,
-        room: RoomId,
-        account: AccountId,
-        now: Timestamp,
-        limit: &WindowLimit,
-    ) -> StoreResult<bool> {
-        self.changes(
-            "reserve_chat_password_guess",
-            "INSERT INTO chat_join_attempts (account_id, room_id, created_at) \
-             SELECT ?1, ?2, ?3 \
-             WHERE (SELECT COUNT(*) FROM chat_join_attempts \
-                    WHERE room_id = ?2 AND created_at >= ?4) < ?5",
-            vec![
-                text(&account.to_string()),
-                text(&room.to_string()),
-                time(now),
-                time(limit.window_start),
-                JsValue::from(limit.max),
-            ],
-        )
-        .await
-        .map(|changes| changes == 1)
-    }
-
-    async fn join_attempt(
-        &self,
-        of: AttemptsOf,
-        limit: &WindowLimit,
-    ) -> StoreResult<Option<Timestamp>> {
-        let (sql, id) = match of {
-            AttemptsOf::Account(account) => (
-                "SELECT created_at FROM chat_join_attempts \
-                 WHERE account_id = ?1 AND room_id IS NULL AND created_at >= ?2 \
-                 ORDER BY created_at DESC LIMIT 1 OFFSET ?3",
-                account.to_string(),
+    async fn admit_join(&self, attempt: JoinAttempt, window: Window) -> StoreResult<Admission> {
+        let (account, room) = match attempt {
+            JoinAttempt::Lookup(account) => (text(&account.to_string()), None),
+            JoinAttempt::Guess { room, by } => {
+                (text(&by.to_string()), Some(text(&room.to_string())))
+            }
+        };
+        let (insert, count, counted) = match room.clone() {
+            None => (
+                "INSERT INTO chat_join_attempts (account_id, room_id, created_at) \
+                 SELECT ?1, ?2, ?3 \
+                 WHERE (SELECT COUNT(*) FROM chat_join_attempts \
+                        WHERE account_id = ?1 AND room_id IS NULL AND created_at >= ?4) < ?5",
+                counted!("chat_join_attempts", "account_id = ?3 AND room_id IS NULL"),
+                account.clone(),
             ),
-            AttemptsOf::Room(room) => (
-                "SELECT created_at FROM chat_join_attempts \
-                 WHERE room_id = ?1 AND created_at >= ?2 \
-                 ORDER BY created_at DESC LIMIT 1 OFFSET ?3",
-                room.to_string(),
+            Some(room) => (
+                "INSERT INTO chat_join_attempts (account_id, room_id, created_at) \
+                 SELECT ?1, ?2, ?3 \
+                 WHERE (SELECT COUNT(*) FROM chat_join_attempts \
+                        WHERE room_id = ?2 AND created_at >= ?4) < ?5",
+                counted!("chat_join_attempts", "room_id = ?3"),
+                room,
             ),
         };
-        let row: Option<CreatedRow> = self
-            .first(
-                "chat_join_attempt",
-                sql,
-                vec![
-                    text(&id),
-                    time(limit.window_start),
-                    JsValue::from(limit.max.saturating_sub(1)),
-                ],
-            )
-            .await?;
-        Ok(row.map(|row| Timestamp::from_unix_ms(row.created_at)))
-    }
-
-    async fn recent_messages(
-        &self,
-        author: AccountId,
-        since: Timestamp,
-        body: &str,
-    ) -> StoreResult<Vec<(Timestamp, bool)>> {
-        let rows: Vec<RecentRow> = self
-            .all(
-                "recent_chat_messages",
-                "SELECT created_at, body = ?3 AS same FROM chat_messages \
-                 WHERE author_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC",
-                vec![text(&author.to_string()), time(since), text(body)],
-            )
-            .await?;
-        Ok(rows
-            .into_iter()
-            .map(|row| (Timestamp::from_unix_ms(row.created_at), row.same == 1))
-            .collect())
+        let values = vec![
+            account,
+            room.unwrap_or(JsValue::NULL),
+            time(window.now),
+            time(window.since()),
+            JsValue::from(window.max()),
+        ];
+        if self.changes("admit_chat_join", insert, values).await? == 1 {
+            return Ok(Admission::Admitted(()));
+        }
+        let full = self.full(&window, count, vec![counted]).await?;
+        Ok(refusal([full], &window))
     }
 
     async fn insert_message_within(
         &self,
         message: &NewMessage,
-        limit: &WindowLimit,
-        repeats: Option<u32>,
+        limits: &MessageLimits,
         mentions: Option<&Mentions>,
-    ) -> StoreResult<Option<MessageId>> {
+    ) -> StoreResult<Admission<MessageId>> {
         let room = text(&message.room.to_string());
+        let author = text(&message.author.to_string());
+        // Without a limit on repeats, its window is the other's and `?9` is null, which refuses
+        // nothing.
+        let repeated = limits.repeated.unwrap_or(limits.sent);
         let mut statements = vec![(
             concat!(
                 "INSERT INTO chat_messages \
@@ -1924,20 +1853,24 @@ impl ChatStore for D1Store {
                 next_revision!(),
                 // One read of the author's window answers both limits.
                 " WHERE NOT EXISTS (SELECT 1 FROM ( \
-                   SELECT COUNT(*) AS sent, SUM(body = ?3) AS same FROM chat_messages \
-                   WHERE author_id = ?2 AND created_at >= ?6) \
-                   WHERE sent >= ?7 OR same >= ?8) \
+                   SELECT SUM(created_at >= ?6) AS sent, \
+                     SUM(created_at >= ?8 AND body = ?3) AS same FROM chat_messages \
+                   WHERE author_id = ?2 AND created_at >= MIN(?6, ?8)) \
+                   WHERE sent >= ?7 OR same >= ?9) \
                  RETURNING id"
             ),
             vec![
                 room.clone(),
-                text(&message.author.to_string()),
+                author.clone(),
                 text(&message.body),
                 message.reply_to.map_or(JsValue::NULL, number),
                 time(message.created_at),
-                time(limit.window_start),
-                JsValue::from(limit.max),
-                repeats.map_or(JsValue::NULL, JsValue::from),
+                time(limits.sent.since()),
+                JsValue::from(limits.sent.max()),
+                time(repeated.since()),
+                limits
+                    .repeated
+                    .map_or(JsValue::NULL, |window| JsValue::from(window.max())),
             ],
         )];
         // One transaction: the mentions are stored only with the message.
@@ -1955,14 +1888,25 @@ impl ChatStore for D1Store {
             ));
         }
         let results = self.batch("insert_chat_message", statements).await?;
-        results
+        let stored = results
             .first()
             .ok_or(StoreError)?
             .results::<IdRow>()
-            .map_err(failed("insert_chat_message"))?
-            .first()
-            .map(|row| MessageId::from_stored(row.id))
-            .transpose()
+            .map_err(failed("insert_chat_message"))?;
+        if let Some(row) = stored.first() {
+            return MessageId::from_stored(row.id).map(Admission::Admitted);
+        }
+        // A repeat is refused as one even when the other limit is full too.
+        if let Some(window) = &limits.repeated {
+            let same = counted!("chat_messages", "author_id = ?3 AND body = ?4");
+            let values = vec![author.clone(), text(&message.body)];
+            if let Some(full) = self.full(window, same, values).await? {
+                return Ok(Admission::Refused(full));
+            }
+        }
+        let sent = counted!("chat_messages", "author_id = ?3");
+        let full = self.full(&limits.sent, sent, vec![author]).await?;
+        Ok(refusal([full], &limits.sent))
     }
 
     async fn messages(

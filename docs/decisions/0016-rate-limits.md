@@ -14,11 +14,14 @@ their decision.
 - **Every route has a limit.** `api!` in `lib.rs` takes a policy with each handler: one of eight
   classes or `Exempt` with its reason. A route without one does not compile, and a test fails on
   an exemption it does not list. One layer, `limits::enforce`, applies them.
-- **One table.** `limits::Limit` holds every limit: its allowance, where it is counted, what the
-  person reads, and why that number. It is exported with the contract (`API_RATE_LIMITS`, and
-  `x-dexera-limit` on each operation), so clients copy nothing. Nothing depends on it being secret.
+- **One table.** `limits/table.rs` holds every limit: its allowance, what the person reads, and why
+  that number. How it is counted is its type: a `Class` or `Action` is spent in memory, an `Exact`
+  can only become a `Window`, so neither can be used where the other belongs. It is exported with the contract (`API_RATE_LIMITS`, and
+  `x-dexera-limit` on each operation), with each limit's words, so clients copy nothing. Nothing depends on it being secret.
 - **Two mechanisms.** _Memory_: token buckets in the isolate, no storage. _Exact_: counted by the
-  D1 statement that does the work, so parallel requests cannot pass together.
+  D1 statement that does the work, so parallel requests cannot pass together. A store takes the
+  `Window` and answers an `Admission`: done, or `Full` with the limit that refused and until when.
+  A row exactly as old as the window no longer counts, so a retry at the promised moment passes.
 - **Who is counted.** The account, whichever session or network it uses. Without one, the
   visitor's network as the existing keyed digest (IPv4 address, IPv6 /64). A session the isolate
   has not seen yet counts for its network until it proves real, so made up tokens run out before

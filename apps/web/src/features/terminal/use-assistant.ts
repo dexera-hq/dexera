@@ -88,7 +88,9 @@ export function useAssistant() {
         update((turn) => applyEvent(turn, event));
       }
       update((turn) =>
-        turn.status === "streaming" ? { ...turn, status: "error", error: CUT_OFF } : turn,
+        turn.status === "streaming"
+          ? { ...turn, status: "error", failure: { message: CUT_OFF } }
+          : turn,
       );
     } catch (error) {
       if (request.signal.aborted) {
@@ -96,13 +98,8 @@ export function useAssistant() {
       } else {
         // The session ended: sign in again and come back.
         leaveIfSignedOut(error);
-        const cooldown = cooldownOf(error);
-        update((turn) => ({
-          ...turn,
-          status: "error",
-          error: cooldown?.message ?? failureMessage(error, FAILED),
-          ...(cooldown ? { cooldown } : {}),
-        }));
+        const failure = cooldownOf(error) ?? { message: failureMessage(error, FAILED) };
+        update((turn) => ({ ...turn, status: "error", failure }));
       }
     } finally {
       // A new conversation may have started another request since this one was aborted.

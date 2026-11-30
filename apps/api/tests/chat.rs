@@ -6,12 +6,9 @@ use axum::{body::Body, http::Request};
 use dexera_api::{
     AppState,
     auth::{SESSION_TTL, credentials::EmailAddress},
-    chat::{
-        JOIN_WINDOW, MAX_JOIN_ATTEMPTS, MAX_MESSAGES_PER_WINDOW, MAX_OWNED_ROOMS,
-        MAX_PASSWORD_GUESSES_PER_ROOM, MESSAGE_WINDOW, QUIET_POLL, SHORTEST_STREAM, TYPING_EVERY,
-        TYPING_TTL,
-    },
+    chat::{MAX_OWNED_ROOMS, QUIET_POLL, SHORTEST_STREAM, TYPING_EVERY, TYPING_TTL},
     clock::Clock,
+    limits::Exact,
     router,
     sse::{self, HEARTBEAT},
 };
@@ -328,7 +325,7 @@ async fn joining_by_name_is_rate_limited_per_account() {
     let ada = Person::new(&app, "ada@example.com").await;
     let bob = Person::new(&app, "bob@example.com").await;
     assert_eq!(ada.create("Vault", Some("open sesame")).await.0, 201);
-    for _ in 0..MAX_JOIN_ATTEMPTS {
+    for _ in 0..Exact::FindRoom.quota().max {
         assert_eq!(bob.join("Vault", "guess guess").await.0, 403);
     }
     // Even the right password is refused once the attempts are spent.
@@ -337,12 +334,12 @@ async fn joining_by_name_is_rate_limited_per_account() {
     assert_eq!(body["error"]["code"], "rate_limited");
     assert!(body["error"]["retry_after_seconds"].as_u64().unwrap() > 0);
 
-    app.clock.advance(JOIN_WINDOW + Duration::from_millis(1));
+    app.clock.advance(Exact::FindRoom.quota().per);
     assert_eq!(bob.join("Vault", "open sesame").await.0, 200);
 
     // Being told a name is taken says a room has it, so it spends a lookup too.
     let carol = Person::new(&app, "carol@example.com").await;
-    for _ in 0..MAX_JOIN_ATTEMPTS {
+    for _ in 0..Exact::FindRoom.quota().max {
         assert_eq!(carol.create("VAULT", None).await.0, 409);
     }
     assert_eq!(carol.create("Vault", None).await.0, 429);
@@ -359,10 +356,14 @@ async fn password_guesses_are_limited_per_room_whoever_makes_them() {
     // Guesses spread over many accounts share the room's limit.
     let mut guesses = 0;
     let mut account = 0;
-    while guesses < MAX_PASSWORD_GUESSES_PER_ROOM {
+    while guesses < Exact::GuessRoomPassword.quota().max {
         let guesser = Person::new(&app, &format!("guesser{account}@example.com")).await;
         account += 1;
-        for _ in 0..MAX_JOIN_ATTEMPTS.min(MAX_PASSWORD_GUESSES_PER_ROOM - guesses) {
+        for _ in 0..Exact::FindRoom
+            .quota()
+            .max
+            .min(Exact::GuessRoomPassword.quota().max - guesses)
+        {
             assert_eq!(guesser.join("Vault", "guess guess").await.0, 403);
             guesses += 1;
         }
@@ -376,7 +377,7 @@ async fn password_guesses_are_limited_per_room_whoever_makes_them() {
     assert_eq!(ada.create("Other vault", Some("open sesame")).await.0, 201);
     assert_eq!(bob.join("Other vault", "open sesame").await.0, 200);
 
-    app.clock.advance(JOIN_WINDOW + Duration::from_millis(1));
+    app.clock.advance(Exact::FindRoom.quota().per);
     assert_eq!(bob.join("Vault", "open sesame").await.0, 200);
 }
 
@@ -403,14 +404,14 @@ async fn messages_are_bounded_rate_limited_and_paged() {
         400
     );
 
-    for index in 1..MAX_MESSAGES_PER_WINDOW {
+    for index in 1..Exact::PostMessage.quota().max {
         assert_eq!(ada.say(&room, &format!("message {index}")).await.0, 201);
     }
     let (status, body) = ada.say(&room, "one more").await;
     assert_eq!(status, 429);
     assert_eq!(body["error"]["code"], "rate_limited");
 
-    app.clock.advance(MESSAGE_WINDOW + Duration::from_millis(1));
+    app.clock.advance(Exact::PostMessage.quota().per);
     for index in 0..30 {
         assert_eq!(ada.say(&room, &format!("later {index}")).await.0, 201);
     }

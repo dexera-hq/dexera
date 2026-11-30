@@ -10,8 +10,9 @@ use dexera_api::{
         store::AlertReads,
         store::{AlertRecord, AlertStore, Restart},
     },
-    auth::{RESEND_COOLDOWN, credentials::EmailAddress},
+    auth::credentials::EmailAddress,
     clock::Clock,
+    limits::Exact,
     market::{InstrumentId, history::Delisting},
     store::{AccountId, AuthStore, Revision},
 };
@@ -1480,7 +1481,7 @@ async fn every_trigger_is_delivered_once_however_many_streams_it_takes() {
 async fn a_stream_stops_within_fifteen_seconds_of_signing_out() {
     let (app, _) = TestApp::scripted(100.0);
     let person = Person::new(&app, "ada@example.com").await;
-    app.clock.advance(RESEND_COOLDOWN);
+    app.clock.advance(Exact::ResendCode.quota().per);
     let second = app.sign_in_with_code("ada@example.com").await;
     let mut stream = open(&person, 0).await;
     assert_eq!(stream.next().await.unwrap()["type"], "alerts");

@@ -21,7 +21,7 @@ use utoipa::ToSchema;
 use crate::{
     AppState, auth,
     error::{ApiError, ErrorResponse},
-    limits::Limit,
+    limits::Action,
     schema::{self, named_schema},
     store::{AvatarId, StoreError},
 };
@@ -84,7 +84,7 @@ pub async fn upload_avatar(
     body: Result<Json<AvatarUpload>, JsonRejection>,
 ) -> Result<Json<AccountAvatar>, ApiError> {
     let account = auth::authenticate(&state, &headers).await?.account.id;
-    state.spend(Limit::SavePicture, account, 1)?;
+    state.spend(Action::SavePicture, account, 1)?;
     let Json(body) = body.map_err(|_| ApiError::InvalidAvatar)?;
     let image = AvatarImage::parse(&body.image).ok_or(ApiError::InvalidAvatar)?;
     let pictures = state.pictures()?;
@@ -125,7 +125,7 @@ pub async fn delete_avatar(
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     let account = auth::authenticate(&state, &headers).await?.account.id;
-    state.spend(Limit::SavePicture, account, 1)?;
+    state.spend(Action::SavePicture, account, 1)?;
     let pictures = state.pictures()?;
     let previous = state
         .services()?

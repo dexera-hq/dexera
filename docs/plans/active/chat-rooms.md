@@ -38,7 +38,7 @@ messages), threads, unread counts and notifications.
   time. A slow password hash (Argon2, scrypt) was not used because Worker CPU time per request
   is small; the keyed digest means a database copy alone cannot test guesses. Looking a room up
   by name is limited to 10 per account per 15 minutes, and password checks against one room to
-  20 per 15 minutes from every account together (`MAX_PASSWORD_GUESSES_PER_ROOM`), each counted
+  20 per 15 minutes from every account together (`Exact::GuessRoomPassword`), each counted
   before the check, so spreading guesses over many accounts gains nothing. The price: someone
   guessing can make a private room's newcomers wait out the window; its members are unaffected.
   A wrong name, a wrong password, a missing or malformed one all get the same 403 (malformed

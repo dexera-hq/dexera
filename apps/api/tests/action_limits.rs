@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::{body::Body, http::Request};
 use dexera_api::{
     chat::MIN_REPEATED_CHARS,
-    limits::{Limit, Mechanism},
+    limits::{Action, Exact},
 };
 use futures_util::future::join_all;
 use serde_json::{Value, json};
@@ -29,8 +29,7 @@ async fn room(app: &TestApp, token: &str, name: &str) -> String {
     format!("{ROOMS}/{}", room["id"].as_str().unwrap())
 }
 
-fn burst(limit: Limit) -> u32 {
-    assert_eq!(limit.rule().mechanism, Mechanism::Memory);
+fn burst(limit: Action) -> u32 {
     limit.rule().quotas[0].max
 }
 
@@ -46,7 +45,7 @@ fn wait(body: &Value) -> Duration {
 /// account is untouched, and the wait it names is enough.
 async fn meets(
     app: &TestApp,
-    limit: Limit,
+    limit: Action,
     (ada, bob): (&str, &str),
     method: &str,
     path: &str,
@@ -78,19 +77,19 @@ async fn each_action_has_its_burst_recovers_and_is_the_accounts_own() {
     let message = format!("{hall}/messages/{}", message["id"]);
 
     let rest = Duration::from_secs(3_600);
-    meets(&app, Limit::EditMessage, people, "PATCH", &message, |n| {
+    meets(&app, Action::EditMessage, people, "PATCH", &message, |n| {
         Some(json!({ "body": format!("edit {n}") }))
     })
     .await;
     let reaction = format!("{message}/reactions/fire");
     app.clock.advance(rest);
-    meets(&app, Limit::React, people, "PUT", &reaction, |_| None).await;
+    meets(&app, Action::React, people, "PUT", &reaction, |_| None).await;
     app.clock.advance(rest);
     let typing = format!("{hall}/typing");
-    meets(&app, Limit::Typing, people, "PUT", &typing, |_| None).await;
+    meets(&app, Action::Typing, people, "PUT", &typing, |_| None).await;
     app.clock.advance(rest);
     // Creating and deleting over and over gets around the rooms an account may own.
-    for index in 1..=burst(Limit::CreateRoom) {
+    for index in 1..=burst(Action::CreateRoom) {
         let name = json!({ "name": format!("Room {index}") });
         let (status, made) = app.authorized_json("POST", ROOMS, &ada, Some(name)).await;
         assert_eq!(status, 201, "{index} {made}");
@@ -121,7 +120,7 @@ async fn each_action_has_its_burst_recovers_and_is_the_accounts_own() {
     // The whole burst, then, faster than the class that also counts them.
     let restart = format!("{path}/restart");
     let edit = |_| Some(alert.clone());
-    let limit = Limit::SaveAlert;
+    let limit = Action::SaveAlert;
     for index in 0..burst(limit) {
         let (method, path, body) = if index % 2 == 0 {
             ("PUT", &path, edit(0))
@@ -149,13 +148,13 @@ async fn mentions_count_people_not_messages() {
             .map(|person| format!("@person_{message}_{person} "))
             .collect()
     };
-    for message in 0..burst(Limit::Mention) / 10 {
+    for message in 0..burst(Action::Mention) / 10 {
         let (status, body) = say(&app, &ada, &hall, &crowd(message)).await;
         assert_eq!(status, 201, "{body}");
     }
     let (status, body) = say(&app, &ada, &hall, &crowd(9)).await;
     assert_eq!(status, 429);
-    assert_eq!(body["error"]["message"], Limit::Mention.rule().message);
+    assert_eq!(body["error"]["message"], Action::Mention.rule().message);
     // Talking without mentioning anyone goes on.
     assert_eq!(say(&app, &ada, &hall, "still here").await.0, 201);
     app.clock.advance(wait(&body));
@@ -170,7 +169,7 @@ async fn the_same_sentence_again_and_again_is_refused_short_ones_are_not() {
     let hall = room(&app, &ada, "Hall").await;
     let yard = room(&app, &ada, "Yard").await;
     let spam = "Join my group for free signals";
-    let max = Limit::RepeatMessage.exact().max;
+    let max = Exact::RepeatMessage.quota().max;
     for index in 0..max {
         // In any room.
         let place = if index % 2 == 0 { &hall } else { &yard };
@@ -198,7 +197,7 @@ async fn a_full_minute_of_messages_names_when_the_next_fits() {
     let app = TestApp::new();
     let ada = app.sign_up("ada@example.com").await;
     let hall = room(&app, &ada, "Hall").await;
-    for index in 0..Limit::PostMessage.exact().max {
+    for index in 0..Exact::PostMessage.quota().max {
         assert_eq!(say(&app, &ada, &hall, &format!("{index}")).await.0, 201);
         app.clock.advance(Duration::from_secs(1));
     }
@@ -222,7 +221,7 @@ async fn parallel_messages_cannot_pass_an_exact_limit_together() {
     }))
     .await;
     let stored = answers.iter().filter(|status| **status == 201).count();
-    assert_eq!(stored, Limit::PostMessage.exact().max as usize);
+    assert_eq!(stored, Exact::PostMessage.quota().max as usize);
 }
 
 #[tokio::test]
@@ -281,7 +280,7 @@ async fn sign_up(app: &TestApp, client: &str, name: &str) -> (u16, Value) {
 async fn a_network_creates_so_many_accounts_a_day() {
     let app = TestApp::new();
     const OFFICE: &str = "203.0.113.4";
-    let limit = Limit::SignUp.exact();
+    let limit = Exact::SignUp.quota();
     for index in 0..limit.max {
         let (status, body) = sign_up(&app, OFFICE, &format!("person_{index}")).await;
         assert_eq!(status, 201, "{body}");
@@ -289,7 +288,7 @@ async fn a_network_creates_so_many_accounts_a_day() {
     }
     let (status, body) = sign_up(&app, OFFICE, "one_more").await;
     assert_eq!(status, 429, "{body}");
-    assert_eq!(body["error"]["message"], Limit::SignUp.rule().message);
+    assert_eq!(body["error"]["message"], Exact::SignUp.rule().message);
     let left = limit.per - Duration::from_secs(600 * u64::from(limit.max));
     assert_eq!(wait(&body), left);
     // Another network is free to, and the people already there sign in as ever.
@@ -306,7 +305,7 @@ async fn exact_waits_name_the_moment_an_attempt_is_admitted() {
     let app = TestApp::new();
     app.sign_up("ada@example.com").await;
     let login = json!({ "login": "ada", "password": "not the password" });
-    for _ in 0..Limit::PasswordLogin.exact().max {
+    for _ in 0..Exact::PasswordLogin.quota().max {
         let (status, _) = app
             .post_json("/v1/auth/password-session", login.clone())
             .await;

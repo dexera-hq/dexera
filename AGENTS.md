@@ -49,7 +49,7 @@ everything else. Setup and commands are in [README.md](README.md).
 - Code must run on Cloudflare Workers: no threads or `std::time` in the API, no runtime code
   generation (`eval`, `new Function`) in either Worker.
 - Every API route names a rate limit class in `lib.rs`; an action that can be spammed adds its own
-  row to `limits.rs` ([ADR 0016](docs/decisions/0016-rate-limits.md)). Its screen keeps what the
+  row to `limits/table.rs` ([ADR 0016](docs/decisions/0016-rate-limits.md)). Its screen keeps what the
   person typed and says when it works again. Prefer coalescing to refusing.
 - Keep secrets, private data and signing material out of source, logs and fixtures.
 - A model or strategy never grants itself execution authority. Risk controls and signing stay

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChatRoom, RoomMessage } from "@dexera/api-client";
+import { API_RATE_LIMITS, type ChatRoom, type RoomMessage } from "@dexera/api-client";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -38,9 +38,6 @@ import {
 } from "./rooms";
 import styles from "./rooms.module.css";
 import { useRoom } from "./use-room";
-
-/** Said before the limit is met; the API's own words are the same. */
-const POSTING_QUICKLY = "You're sending messages quickly. Give the room a moment.";
 
 /**
  * One room's messages, live, with a composer, under `header` (the room switcher). Messages offer
@@ -355,7 +352,7 @@ export function RoomConversation({
             }
             const until = chat.nextPostAt();
             if (until !== null) {
-              sending.hold({ message: POSTING_QUICKLY, until });
+              sending.hold({ message: API_RATE_LIMITS.post_message.message, until });
               return false;
             }
             void send(body);

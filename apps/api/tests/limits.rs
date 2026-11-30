@@ -8,7 +8,7 @@ use std::{
 };
 
 use axum::{body::Body, http::Request};
-use dexera_api::limits::{Limit, MAX_STREAMS, Policy};
+use dexera_api::limits::{Action, Class, Exact, Limit, MAX_STREAMS, Policy};
 use futures_util::{StreamExt, future::join_all};
 use serde_json::{Value, json};
 use support::TestApp;
@@ -47,8 +47,9 @@ async fn admitted(
     passed
 }
 
-fn burst(limit: Limit) -> u32 {
+fn burst(limit: impl Into<Limit>) -> u32 {
     limit
+        .into()
         .rule()
         .quotas
         .iter()
@@ -113,21 +114,27 @@ fn every_documented_operation_has_a_limit_or_a_listed_exemption() {
     }
     // The table clients read is the one enforced.
     let table = &document["x-dexera"]["rate_limits"];
-    assert_eq!(table["read"], json!([{ "max": 240, "seconds": 30 }]));
+    assert_eq!(
+        table["read"],
+        json!({
+            "message": Class::Read.rule().message,
+            "quotas": [{ "max": 240, "seconds": 30 }]
+        })
+    );
 }
 
 #[tokio::test]
 async fn every_class_is_enforced_by_the_router_and_recovers_when_it_says() {
     // Each class through a real route, whatever that route answers.
     let cases = [
-        (Limit::Read, "GET", "/v1/chat/rooms"),
-        (Limit::Asset, "GET", "/v1/market/logos/NOPE-PERP"),
-        (Limit::Write, "POST", "/v1/notifications/clear"),
-        (Limit::Post, "PUT", "/v1/chat/rooms/nope/typing"),
-        (Limit::Expensive, "GET", "/v1/market/candles"),
-        (Limit::Stream, "GET", "/v1/chat/rooms/nope/stream?after=0"),
-        (Limit::Auth, "POST", "/v1/auth/session"),
-        (Limit::Anonymous, "GET", "/readyz"),
+        (Class::Read, "GET", "/v1/chat/rooms"),
+        (Class::Asset, "GET", "/v1/market/logos/NOPE-PERP"),
+        (Class::Write, "POST", "/v1/notifications/clear"),
+        (Class::Post, "PUT", "/v1/chat/rooms/nope/typing"),
+        (Class::Expensive, "GET", "/v1/market/candles"),
+        (Class::Stream, "GET", "/v1/chat/rooms/nope/stream?after=0"),
+        (Class::Auth, "POST", "/v1/auth/session"),
+        (Class::Anonymous, "GET", "/readyz"),
     ];
     for (limit, method, path) in cases {
         let app = TestApp::new();
@@ -156,7 +163,7 @@ async fn every_class_is_enforced_by_the_router_and_recovers_when_it_says() {
         assert_eq!(body["error"]["message"], limit.rule().message);
 
         // Other classes go on, and so do sign out and health checks.
-        let other = if limit == Limit::Read {
+        let other = if limit == Class::Read {
             "/v1/market/logos/NOPE-PERP"
         } else {
             "/v1/alerts"
@@ -197,7 +204,7 @@ async fn parallel_requests_cannot_pass_a_class_together() {
     let token = app.session_token().await;
     app.send(request("GET", "/v1/auth/session", Some(&token), None))
         .await;
-    let max = burst(Limit::Write) as usize;
+    let max = burst(Class::Write) as usize;
     let answers = join_all((0..max + 60).map(|_| {
         app.send(request(
             "POST",
@@ -237,7 +244,7 @@ async fn parallel_messages_cannot_pass_the_exact_limit_together() {
     }))
     .await;
     let posted = answers.iter().filter(|(status, _)| *status == 201).count();
-    assert_eq!(posted, Limit::PostMessage.exact().max as usize);
+    assert_eq!(posted, Exact::PostMessage.quota().max as usize);
     assert!(
         answers
             .iter()
@@ -280,7 +287,7 @@ async fn made_up_sessions_run_out_per_network_before_reaching_storage() {
     let member = app.session_token().await;
     app.send(request("GET", "/v1/auth/session", Some(&member), None))
         .await;
-    let max = burst(Limit::Unverified);
+    let max = burst(Action::Unverified);
     let mut passed = 0;
     for index in 0..max + 50 {
         let token = format!("{index:A>43}");

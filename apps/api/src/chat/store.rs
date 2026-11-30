@@ -9,6 +9,7 @@ use super::{Mentions, Reaction, RoomName, author_name};
 use crate::{
     auth::credentials::{EmailAddress, RoomPasswordDigest, Username},
     clock::Timestamp,
+    limits::{Admission, Window},
     mock::chat::{Event, SeedPerson, SeedRoom, Seeded, SimulationStore, Target},
     notifications::store::{MemoryNotificationStore, MentionNotice, Notice},
     store::{
@@ -146,25 +147,24 @@ pub struct RoomActivity {
     pub typists: Option<Vec<Typist>>,
 }
 
-/// Request limits checked atomically with an insert, so concurrent requests cannot all pass a
-/// check made before any of them is stored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WindowLimit {
-    /// Rows created at or after this count toward `max`.
-    pub window_start: Timestamp,
-    pub max: u32,
+/// Whose attempts at joining a window counts.
+#[derive(Debug, Clone, Copy)]
+pub enum JoinAttempt {
+    /// A lookup of a room by its name, counted for the account.
+    Lookup(AccountId),
+    /// A password check against the room, counted whoever makes it.
+    Guess { room: RoomId, by: AccountId },
+}
+
+/// The limits one message meets.
+#[derive(Debug, Clone, Copy)]
+pub struct MessageLimits {
+    pub sent: Window,
+    /// Of messages with the same text, when it is long enough to be counted.
+    pub repeated: Option<Window>,
 }
 
 /// Persistence for chat. D1 in Workers, memory in tests.
-/// Whose attempts at joining a window counts.
-#[derive(Debug, Clone, Copy)]
-pub enum AttemptsOf {
-    /// Lookups by name, by the account.
-    Account(AccountId),
-    /// Password checks against the room, by anyone.
-    Room(RoomId),
-}
-
 #[async_trait]
 pub trait ChatStore: Send + Sync {
     /// Every public room and each private room the viewer owns or joined, private ones first,
@@ -186,48 +186,18 @@ pub trait ChatStore: Send + Sync {
     /// Adds the account to the room's members; joining twice changes nothing.
     async fn add_member(&self, room: RoomId, account: AccountId, now: Timestamp)
     -> StoreResult<()>;
-    /// Atomically counts one lookup of a room by name by the account (joining, or creating a
-    /// room whose name is taken). False once `limit` is reached.
-    async fn reserve_join_attempt(
-        &self,
-        account: AccountId,
-        now: Timestamp,
-        limit: &WindowLimit,
-    ) -> StoreResult<bool>;
-    /// Atomically counts one password check against the private room, whoever makes it. False
-    /// once `limit` is reached.
-    async fn reserve_password_guess(
-        &self,
-        room: RoomId,
-        account: AccountId,
-        now: Timestamp,
-        limit: &WindowLimit,
-    ) -> StoreResult<bool>;
-    /// The `limit.max`th newest attempt in the window, whose leaving it makes room for another.
-    async fn join_attempt(
-        &self,
-        of: AttemptsOf,
-        limit: &WindowLimit,
-    ) -> StoreResult<Option<Timestamp>>;
-    /// The author's messages since then, newest first, and whether each has this body.
-    async fn recent_messages(
-        &self,
-        author: AccountId,
-        since: Timestamp,
-        body: &str,
-    ) -> StoreResult<Vec<(Timestamp, bool)>>;
-    /// Stores the message, at the room's next revision, unless its author reached `limit`, or
-    /// `repeats` messages with the same body, in the limit's window;
+    /// Atomically counts one attempt at joining, unless `window` refuses it.
+    async fn admit_join(&self, attempt: JoinAttempt, window: Window) -> StoreResult<Admission>;
+    /// Stores the message, at the room's next revision, unless one of `limits` refuses it;
     /// returns its id when stored. With it, in the same transaction, each account `mentions`
     /// names that can read the room, other than the author, gets a mention notification that
     /// copies the room's name, the author's name and picture and the excerpt.
     async fn insert_message_within(
         &self,
         message: &NewMessage,
-        limit: &WindowLimit,
-        repeats: Option<u32>,
+        limits: &MessageLimits,
         mentions: Option<&Mentions>,
-    ) -> StoreResult<Option<MessageId>>;
+    ) -> StoreResult<Admission<MessageId>>;
     /// The room's messages in `range`, as `viewer` sees them.
     async fn messages(
         &self,
@@ -326,14 +296,6 @@ struct TypingMark {
     until: Timestamp,
 }
 
-/// A lookup by name (`room` absent) or a password check against a private room.
-#[derive(Debug, Clone, Copy)]
-struct JoinAttempt {
-    account: AccountId,
-    room: Option<RoomId>,
-    at: Timestamp,
-}
-
 /// How often streams read what.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ChatReads {
@@ -353,7 +315,7 @@ struct MemoryChat {
     /// In the order they were added.
     reactions: Vec<StoredReaction>,
     typing: Vec<TypingMark>,
-    join_attempts: Vec<JoinAttempt>,
+    join_attempts: Vec<(JoinAttempt, Timestamp)>,
     /// How often streams read a room, and who types there.
     reads: ChatReads,
     unavailable: bool,
@@ -589,10 +551,6 @@ impl MemoryChatStore {
     }
 }
 
-fn count(times: impl Iterator<Item = Timestamp>, since: Timestamp) -> u32 {
-    u32::try_from(times.filter(|time| *time >= since).count()).unwrap_or(u32::MAX)
-}
-
 #[async_trait]
 impl ChatStore for MemoryChatStore {
     async fn rooms(&self, viewer: AccountId, limit: u32) -> StoreResult<Vec<RoomRecord>> {
@@ -692,131 +650,51 @@ impl ChatStore for MemoryChatStore {
         Ok(())
     }
 
-    async fn reserve_join_attempt(
-        &self,
-        account: AccountId,
-        now: Timestamp,
-        limit: &WindowLimit,
-    ) -> StoreResult<bool> {
+    async fn admit_join(&self, attempt: JoinAttempt, window: Window) -> StoreResult<Admission> {
         let mut state = self.available()?;
-        let recent = count(
-            state
-                .join_attempts
-                .iter()
-                .filter(|attempt| attempt.account == account && attempt.room.is_none())
-                .map(|attempt| attempt.at),
-            limit.window_start,
-        );
-        if recent >= limit.max {
-            return Ok(false);
-        }
-        state.join_attempts.push(JoinAttempt {
-            account,
-            room: None,
-            at: now,
-        });
-        Ok(true)
-    }
-
-    async fn reserve_password_guess(
-        &self,
-        room: RoomId,
-        account: AccountId,
-        now: Timestamp,
-        limit: &WindowLimit,
-    ) -> StoreResult<bool> {
-        let mut state = self.available()?;
-        let recent = count(
-            state
-                .join_attempts
-                .iter()
-                .filter(|attempt| attempt.room == Some(room))
-                .map(|attempt| attempt.at),
-            limit.window_start,
-        );
-        if recent >= limit.max {
-            return Ok(false);
-        }
-        state.join_attempts.push(JoinAttempt {
-            account,
-            room: Some(room),
-            at: now,
-        });
-        Ok(true)
-    }
-
-    async fn join_attempt(
-        &self,
-        of: AttemptsOf,
-        limit: &WindowLimit,
-    ) -> StoreResult<Option<Timestamp>> {
-        let state = self.available()?;
-        let mut times: Vec<Timestamp> = state
+        let made = state
             .join_attempts
             .iter()
-            .filter(|attempt| match of {
-                AttemptsOf::Account(account) => {
-                    attempt.account == account && attempt.room.is_none()
+            .filter(|(stored, _)| match (attempt, stored) {
+                (JoinAttempt::Lookup(account), JoinAttempt::Lookup(by)) => account == *by,
+                (JoinAttempt::Guess { room, .. }, JoinAttempt::Guess { room: at, .. }) => {
+                    room == *at
                 }
-                AttemptsOf::Room(room) => attempt.room == Some(room),
-            })
-            .map(|attempt| attempt.at)
-            .filter(|at| *at >= limit.window_start)
-            .collect();
-        times.sort_by(|a, b| b.cmp(a));
-        Ok(times.get(limit.max.saturating_sub(1) as usize).copied())
-    }
-
-    async fn recent_messages(
-        &self,
-        author: AccountId,
-        since: Timestamp,
-        body: &str,
-    ) -> StoreResult<Vec<(Timestamp, bool)>> {
-        let state = self.available()?;
-        Ok(state
-            .messages
-            .iter()
-            .rev()
-            .map(|stored| &stored.message)
-            .filter(|message| message.author == author && message.created_at >= since)
-            .map(|message| (message.created_at, message.body == body))
-            .collect())
+                _ => false,
+            });
+        if let Some(full) = window.of(made.map(|(_, at)| *at)) {
+            return Ok(Admission::Refused(full));
+        }
+        state.join_attempts.push((attempt, window.now));
+        Ok(Admission::Admitted(()))
     }
 
     async fn insert_message_within(
         &self,
         message: &NewMessage,
-        limit: &WindowLimit,
-        repeats: Option<u32>,
+        limits: &MessageLimits,
         mentions: Option<&Mentions>,
-    ) -> StoreResult<Option<MessageId>> {
+    ) -> StoreResult<Admission<MessageId>> {
         let mut state = self.available()?;
-        let recent = count(
+        let times = |same: bool| {
             state
                 .messages
                 .iter()
-                .filter(|stored| stored.message.author == message.author)
-                .map(|stored| stored.message.created_at),
-            limit.window_start,
-        );
-        let same = state
-            .messages
-            .iter()
-            .filter(|stored| {
-                stored.message.author == message.author
-                    && stored.message.body == message.body
-                    && stored.message.created_at >= limit.window_start
-            })
-            .count();
-        if recent >= limit.max || repeats.is_some_and(|max| same >= max as usize) {
-            return Ok(None);
+                .map(|stored| &stored.message)
+                .filter(move |stored| {
+                    stored.author == message.author && (!same || stored.body == message.body)
+                })
+                .map(|stored| stored.created_at)
+        };
+        let repeated = limits.repeated.and_then(|window| window.of(times(true)));
+        if let Some(full) = repeated.or_else(|| limits.sent.of(times(false))) {
+            return Ok(Admission::Refused(full));
         }
         let id = state.push(message.clone());
         if let Some(mentions) = mentions {
             self.notify(&state, id, mentions);
         }
-        Ok(Some(id))
+        Ok(Admission::Admitted(id))
     }
 
     async fn messages(
@@ -1037,7 +915,7 @@ impl ChatStore for MemoryChatStore {
         let mut state = self.available()?;
         state
             .join_attempts
-            .retain(|attempt| attempt.at >= join_attempts_before);
+            .retain(|(_, at)| *at >= join_attempts_before);
         state.typing.retain(|mark| mark.until > now);
         Ok(())
     }

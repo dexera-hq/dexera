@@ -39,6 +39,7 @@ import {
   NOTIFICATION_KINDS,
   rememberControls,
 } from "@/lib/ui-preferences";
+import { useDeadline } from "@/lib/use-deadline";
 import { WEB_API } from "@/lib/web-api";
 import { failureMessage, isRefused, type RequestFailed, webJson } from "@/lib/web-client";
 import { alertSnapshot, newestAlert } from "./alert-state";
@@ -61,8 +62,6 @@ import { playChime } from "./chime";
 import styles from "./control-center.module.css";
 import { delistingDetail, delistingTitle, mentionTitle, notificationTitle } from "./format";
 
-/** The longest a browser timer waits. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 const NO_UNREAD = recordOf(NOTIFICATION_KINDS, () => 0);
 
 /** Where the shell shows the account the panels open beside: the sidebar, or the phone top bar. */
@@ -404,15 +403,7 @@ function AlertsRuntime({
 
   // Focus ends on time, so the badges come back the moment it does.
   const [, setFocusEnded] = useState(0);
-  const until = controls.focus?.until;
-  useEffect(() => {
-    if (until === undefined || until <= Date.now()) return;
-    const timer = window.setTimeout(
-      () => setFocusEnded(Date.now()),
-      Math.min(MAX_TIMER_MS, until - Date.now() + 50),
-    );
-    return () => window.clearTimeout(timer);
-  }, [until]);
+  useDeadline(controls.focus?.until, () => setFocusEnded(Date.now()));
   const focused = isFocused(controls, Date.now());
 
   // Streaming marks the whole document, so content in portals (menus, popovers) blurs too.

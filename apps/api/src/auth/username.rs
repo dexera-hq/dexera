@@ -3,8 +3,6 @@
 //!
 //! [ADR 0014]: ../../../../docs/decisions/0014-account-settings.md
 
-use std::time::Duration;
-
 use axum::{
     Json,
     extract::{State, rejection::JsonRejection},
@@ -14,20 +12,16 @@ use serde::Deserialize;
 use utoipa::ToSchema;
 
 use super::{
-    Account, attempt_wait, authenticate,
+    Account, authenticate,
     credentials::{AttemptKey, Username},
     ensure_available, session_digest,
 };
 use crate::{
     AppState,
     error::{ApiError, ErrorResponse},
-    limits::Limit,
+    limits::{Exact, Window},
     store::Attempt,
 };
-
-/// Username changes are counted over this window.
-pub const USERNAME_WINDOW: Duration = Limit::ChangeUsername.exact().per;
-pub const MAX_USERNAME_CHANGES: u32 = Limit::ChangeUsername.exact().max;
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -89,20 +83,13 @@ async fn rename(
         ensure_available(services, &username).await?;
     }
     let now = services.clock.now();
-    let attempt = Attempt {
-        key: &AttemptKey::username_change(&services.secret, account.id),
-        max_per_key: MAX_USERNAME_CHANGES,
-        client: None,
-        window: USERNAME_WINDOW,
-        now,
-    };
-    if !services.store.admit_attempt(&attempt).await? {
-        tracing::warn!("username_change_rate_limited");
-        return Err(ApiError::RateLimited {
-            limit: Limit::ChangeUsername,
-            retry_after: attempt_wait(services, &attempt).await?,
-        });
-    }
+    let key = AttemptKey::username_change(&services.secret, account.id);
+    let key = (&key, Window::new(Exact::ChangeUsername, now));
+    services
+        .store
+        .admit_attempt(&Attempt { key, client: None })
+        .await?
+        .admitted(now)?;
     let token = session_digest(headers).ok_or(ApiError::Unauthenticated)?;
     if !services
         .store

@@ -29,12 +29,11 @@ use crate::{
     AppState, Services,
     clock::{DAY, Timestamp, days, whole_seconds},
     error::{ApiError, ErrorResponse},
-    limits::Limit,
+    limits::{Exact, Window},
     mail::sign_in_code_email,
     store::{
-        AccountId, AccountRecord, Attempt, AvatarId, CodeActivity, CodeId, CodeLimits, Login,
-        NewAccount, NewEmailCode, NewSession, Registered, RequestWindow, SessionRecord,
-        StoreResult,
+        AccountId, AccountRecord, Attempt, AvatarId, CodeId, CodeLimits, Login, NewAccount,
+        NewEmailCode, NewSession, Registered, SessionRecord, StoreResult,
     },
 };
 use credentials::{
@@ -48,16 +47,9 @@ use password::{AccountPassword, PasswordHash};
 pub const CLIENT_HEADER: &str = "x-dexera-client";
 
 pub const CODE_TTL: Duration = Duration::from_secs(10 * 60);
-pub const RESEND_COOLDOWN: Duration = Duration::from_secs(30);
-pub const RATE_WINDOW: Duration = Limit::EmailCode.exact().per;
-pub const MAX_CODES_PER_EMAIL: u32 = Limit::EmailCode.exact().max;
-pub const MAX_CODES_PER_CLIENT: u32 = Limit::EmailCodeClient.exact().max;
+/// Wrong guesses one code takes. The code ends there, so nothing is counted over time.
 pub const MAX_CODE_ATTEMPTS: u32 = 5;
 pub const SESSION_TTL: Duration = days(30);
-/// Password sign-in attempts are counted over this window.
-pub const PASSWORD_WINDOW: Duration = Limit::PasswordLogin.exact().per;
-pub const MAX_PASSWORD_ATTEMPTS_PER_LOGIN: u32 = Limit::PasswordLogin.exact().max;
-pub const MAX_PASSWORD_ATTEMPTS_PER_CLIENT: u32 = Limit::PasswordClient.exact().max;
 /// Codes and password attempts outlive every rate-limit window by this long before the daily
 /// cleanup removes them.
 pub const CODE_RETENTION: Duration = DAY;
@@ -199,17 +191,16 @@ pub async fn request_code(
         created_at: now,
         expires_at: now + CODE_TTL,
     };
-    if !services
+    let limits = CodeLimits {
+        cooldown: Window::new(Exact::ResendCode, now),
+        email: Window::new(Exact::EmailCode, now),
+        client: Window::new(Exact::EmailCodeClient, now),
+    };
+    services
         .store
-        .insert_code_within(&issued, &code_limits(now))
+        .insert_code_within(&issued, &limits)
         .await?
-    {
-        let activity = services
-            .store
-            .code_activity(&email, issued.client.as_ref(), now - RATE_WINDOW)
-            .await?;
-        return Err(refused(&activity, now));
-    }
+        .admitted(now)?;
 
     let message = sign_in_code_email(&email, &code, CODE_TTL, id);
     if services.mailer.send(&message).await.is_err() {
@@ -224,7 +215,7 @@ pub async fn request_code(
         StatusCode::ACCEPTED,
         Json(EmailCodeAccepted {
             expires_in_seconds: whole_seconds(CODE_TTL),
-            resend_after_seconds: whole_seconds(RESEND_COOLDOWN),
+            resend_after_seconds: whole_seconds(Exact::ResendCode.quota().per),
         }),
     ))
 }
@@ -321,8 +312,7 @@ pub async fn register(
                 created_at: now,
             },
             id,
-            Limit::SignUp.exact(),
-            now,
+            Window::new(Exact::SignUp, now),
         )
         .await?;
     let (account, created) = match registered {
@@ -331,13 +321,7 @@ pub async fn register(
         // The code proved the address, so saying it has an account reveals nothing new.
         Registered::EmailTaken => return Err(ApiError::AccountExists),
         Registered::UsernameTaken => return Err(ApiError::UsernameTaken),
-        Registered::TooMany { retry_at } => {
-            tracing::warn!("sign_up_rate_limited");
-            return Err(ApiError::RateLimited {
-                limit: Limit::SignUp,
-                retry_after: now.until(retry_at),
-            });
-        }
+        Registered::Refused(full) => return Err(full.refusal(now)),
         Registered::CodeUsed => return Err(ApiError::InvalidCode),
     };
     start_session(services, account, created, "sign_up").await
@@ -381,22 +365,16 @@ pub async fn create_password_session(
     let now = services.clock.now();
     let client = client_digest(services, &headers);
     // Counted before the password is checked, so every guess spends an attempt.
-    let attempt = Attempt {
-        key: &AttemptKey::sign_in(&services.secret, &login.key()),
-        max_per_key: MAX_PASSWORD_ATTEMPTS_PER_LOGIN,
-        client: client
-            .as_ref()
-            .map(|client| (client, MAX_PASSWORD_ATTEMPTS_PER_CLIENT)),
-        window: PASSWORD_WINDOW,
-        now,
-    };
-    if !services.store.admit_attempt(&attempt).await? {
-        tracing::warn!("password_sign_in_rate_limited");
-        return Err(ApiError::RateLimited {
-            limit: Limit::PasswordLogin,
-            retry_after: attempt_wait(services, &attempt).await?,
-        });
-    }
+    let client = client
+        .as_ref()
+        .map(|client| (client, Window::new(Exact::PasswordClient, now)));
+    let key = AttemptKey::sign_in(&services.secret, &login.key());
+    let key = (&key, Window::new(Exact::PasswordLogin, now));
+    services
+        .store
+        .admit_attempt(&Attempt { key, client })
+        .await?
+        .admitted(now)?;
     let found = services.store.password_account(&login).await?;
     let Some((account, Some(hash))) = found else {
         // An unknown name or an account without a password costs the same as a wrong one.
@@ -409,12 +387,6 @@ pub async fn create_password_session(
         return Err(ApiError::InvalidCredentials);
     }
     start_session(services, account, false, "password").await
-}
-
-/// How long until a refused attempt would be admitted.
-async fn attempt_wait(services: &Services, attempt: &Attempt<'_>) -> Result<Duration, ApiError> {
-    let retry_at = services.store.attempt_retry(attempt).await?;
-    Ok(retry_at.map_or(Duration::ZERO, |at| attempt.now.until(at)))
 }
 
 /// Refuses a username that another account has, or one reserved for Dexera.
@@ -574,48 +546,6 @@ pub async fn delete_stale(services: &Services) -> StoreResult<()> {
     services.store.delete_stale(now - CODE_RETENTION, now).await
 }
 
-fn code_limits(now: Timestamp) -> CodeLimits {
-    CodeLimits {
-        cooldown_start: now - RESEND_COOLDOWN,
-        window_start: now - RATE_WINDOW,
-        max_per_email: MAX_CODES_PER_EMAIL,
-        max_per_client: MAX_CODES_PER_CLIENT,
-    }
-}
-
-/// When the window holds `max` requests, the time its oldest request leaves the window.
-fn window_full(window: &RequestWindow, max: u32) -> Option<Timestamp> {
-    (window.count >= max)
-        .then_some(window.oldest)
-        .flatten()
-        .map(|oldest| oldest + RATE_WINDOW)
-}
-
-/// The error for a refused code request, retrying once every limit that applies has passed.
-fn refused(activity: &CodeActivity, now: Timestamp) -> ApiError {
-    let client_full = window_full(&activity.client, MAX_CODES_PER_CLIENT);
-    if client_full.is_some() {
-        tracing::warn!("email_code_client_rate_limited");
-    }
-    let cooldown = activity.email.latest.map(|latest| latest + RESEND_COOLDOWN);
-    let until = [
-        cooldown,
-        window_full(&activity.email, MAX_CODES_PER_EMAIL),
-        client_full,
-    ]
-    .into_iter()
-    .flatten()
-    .filter(|until| now < *until)
-    .max()
-    // A concurrent request took the last slot and the read raced it; the cooldown is the
-    // shortest wait that could succeed.
-    .unwrap_or(now + RESEND_COOLDOWN);
-    ApiError::RateLimited {
-        limit: Limit::EmailCode,
-        retry_after: now.until(until),
-    }
-}
-
 fn bearer_token(headers: &HeaderMap) -> Option<SessionToken> {
     let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
     SessionToken::parse(value.strip_prefix("Bearer ")?)
@@ -639,17 +569,5 @@ mod tests {
             headers.insert(header::AUTHORIZATION, value.parse().unwrap());
             assert_eq!(bearer_token(&headers), expected, "{value}");
         }
-    }
-
-    #[test]
-    fn a_full_window_reopens_when_its_oldest_request_expires() {
-        let oldest = Timestamp::from_unix_ms(1_000);
-        let window = RequestWindow {
-            count: 3,
-            oldest: Some(oldest),
-            latest: Some(oldest),
-        };
-        assert_eq!(window_full(&window, 4), None);
-        assert_eq!(window_full(&window, 3), Some(oldest + RATE_WINDOW));
     }
 }

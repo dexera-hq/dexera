@@ -6,8 +6,8 @@ import {
   queryParams,
   withTimeout,
 } from "@dexera/api-client";
-import { sleep } from "./sleep";
-import { waitText } from "./time";
+import { sleep, withJitter } from "./sleep";
+import { retryText } from "./time";
 
 /** Shown when a web route cannot be reached or answers with something unexpected. */
 export const UNREACHABLE = "We couldn't reach Dexera. Check your connection and try again.";
@@ -84,7 +84,7 @@ export function isRefused(error: unknown): error is RequestFailed {
 /** The message to show for a failed request: the route's own, with when a limit ends, or a generic
  *  one. Where the message can tick, show a `Cooldown` instead. */
 export function failureMessage(error: unknown, fallback = UNREACHABLE): string {
-  if (isRateLimited(error)) return `${error.message} Try again in ${waitText(retryAfter(error))}.`;
+  if (isRateLimited(error)) return `${error.message} ${retryText(retryAfter(error))}`;
   return error instanceof RequestFailed ? error.message : fallback;
 }
 
@@ -157,25 +157,24 @@ async function readJson(response: Response, signal: AbortSignal | undefined): Pr
 
 /** The longest wait a request sits out by itself; past it the page says so instead. */
 const PATIENT_MS = 10_000;
-const READ_RETRIES = 2;
-
-/** Up to a quarter more than `ms`, so pages refused together do not come back together. */
-export const withJitter = (ms: number) => ms * (1 + Math.random() * 0.25);
+const PATIENT_RETRIES = 2;
 
 /**
- * Runs `request`, which changes nothing or is safe to repeat, again after a limit's wait while
- * that is short.
+ * Runs `request`, which changes nothing or is safe to repeat, again after a limit's wait. By
+ * default only while that is short, and twice; `forever` is for what the page cannot show without.
  */
 export async function patiently<T>(
   request: () => Promise<T>,
   signal: AbortSignal = new AbortController().signal,
+  forever = false,
 ): Promise<T> {
   for (let retries = 0; ; retries += 1) {
     try {
       return await request();
     } catch (error) {
       const wait = retryAfter(error);
-      if (!isRateLimited(error) || wait > PATIENT_MS || retries >= READ_RETRIES) throw error;
+      const patient = forever || (wait <= PATIENT_MS && retries < PATIENT_RETRIES);
+      if (!isRateLimited(error) || !patient) throw error;
       await sleep(withJitter(wait), signal);
       signal.throwIfAborted();
     }

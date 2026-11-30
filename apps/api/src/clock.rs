@@ -26,6 +26,9 @@ pub const fn days(count: u64) -> Duration {
 pub struct Timestamp(i64);
 
 impl Timestamp {
+    /// The least two timestamps can differ by.
+    pub const RESOLUTION: Duration = Duration::from_millis(1);
+
     pub const fn from_unix_ms(milliseconds: i64) -> Self {
         Self(milliseconds)
     }

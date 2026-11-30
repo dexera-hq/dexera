@@ -1,5 +1,8 @@
 const MAX_RECONNECT_MS = 30_000;
 
+/** Up to a quarter more than `ms`, so pages refused together do not come back together. */
+export const withJitter = (ms: number) => ms * (1 + Math.random() * 0.25);
+
 /** How long a stream that ended normally waits, when it waits at all. */
 const QUICK_MS = 250;
 
@@ -11,7 +14,7 @@ const QUICK_MS = 250;
  */
 export function reconnectDelay(failures: number, atLeast = 0): number {
   const wait = failures === 0 ? QUICK_MS : Math.min(MAX_RECONNECT_MS, 1000 * 2 ** (failures - 1));
-  return Math.max(wait * (0.8 + Math.random() * 0.4), atLeast * (1 + Math.random() * 0.25));
+  return Math.max(wait * (0.8 + Math.random() * 0.4), withJitter(atLeast));
 }
 
 /** Waits `ms`, or less when `signal` aborts first. Leaves no listener on `signal` either way, so

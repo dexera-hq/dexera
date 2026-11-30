@@ -10,7 +10,7 @@ use utoipa::ToSchema;
 
 use crate::{
     clock::whole_seconds,
-    limits::{self, Limit},
+    limits::{self, Exact, Limit},
     store::StoreError,
 };
 
@@ -103,9 +103,7 @@ pub enum ApiError {
         retry_after: Duration,
     },
     /// A stream ended for a newer one of the account's.
-    StreamReplaced {
-        retry_after: Duration,
-    },
+    StreamReplaced,
     AccountUnavailable,
     EmailUnavailable,
     Unauthenticated,
@@ -140,296 +138,259 @@ pub enum ApiError {
 }
 
 impl ApiError {
-    fn parts(self) -> (StatusCode, ErrorCode, &'static str, Option<u32>) {
+    fn parts(self) -> (StatusCode, ErrorCode, &'static str) {
         match self {
             Self::WatchlistConflict => (
                 StatusCode::CONFLICT,
                 ErrorCode::WatchlistConflict,
                 "Your watchlists changed elsewhere. Reload them before trying again.",
-                None,
             ),
             Self::UnknownWatchlist => (
                 StatusCode::NOT_FOUND,
                 ErrorCode::UnknownWatchlist,
                 "That watchlist doesn't exist or was deleted.",
-                None,
             ),
             Self::WatchlistsUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Watchlists are unavailable right now. Try again later.",
-                None,
             ),
             Self::InvalidRequest => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidRequest,
                 "The request is not valid.",
-                None,
             ),
             Self::InvalidEmail => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidEmail,
                 "Enter a full address, like name@example.com.",
-                None,
             ),
             Self::InvalidCode => (
                 StatusCode::UNAUTHORIZED,
                 ErrorCode::InvalidCode,
                 "That code didn't match or has expired. Check the latest email and try again.",
-                None,
             ),
             Self::InvalidUsername => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidUsername,
                 "Usernames are 3 to 20 letters, numbers or underscores.",
-                None,
             ),
             Self::InvalidPassword => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidPassword,
                 "Passwords are 8 to 128 characters, without line breaks.",
-                None,
             ),
             Self::UsernameTaken => (
                 StatusCode::CONFLICT,
                 ErrorCode::UsernameTaken,
                 "That username is taken. Choose another.",
-                None,
             ),
             Self::AccountExists => (
                 StatusCode::CONFLICT,
                 ErrorCode::AccountExists,
                 "This email already has an account. Sign in instead.",
-                None,
             ),
             Self::NoAccount => (
                 StatusCode::NOT_FOUND,
                 ErrorCode::NoAccount,
                 "No account uses this email yet. Sign up to create one.",
-                None,
             ),
             Self::InvalidCredentials => (
                 StatusCode::UNAUTHORIZED,
                 ErrorCode::InvalidCredentials,
                 "That username, email or password is wrong.",
-                None,
             ),
             Self::PasswordsOff => (
                 StatusCode::FORBIDDEN,
                 ErrorCode::PasswordsOff,
                 "Passwords are off for now. Reload the page and use an email code.",
-                None,
             ),
             Self::TooManyAttempts => (
                 StatusCode::TOO_MANY_REQUESTS,
                 ErrorCode::TooManyAttempts,
                 "Too many attempts for this code. Request a new one.",
-                None,
             ),
-            Self::RateLimited { limit, retry_after } => (
+            Self::RateLimited { limit, .. } => (
                 StatusCode::TOO_MANY_REQUESTS,
                 // Told apart because sending it again later would not help.
-                if limit == Limit::RepeatMessage {
+                if limit == Limit::Exact(Exact::RepeatMessage) {
                     ErrorCode::RepeatedMessage
                 } else {
                     ErrorCode::RateLimited
                 },
                 limit.rule().message,
-                Some(whole_seconds(retry_after).max(1)),
             ),
-            Self::StreamReplaced { retry_after } => (
+            Self::StreamReplaced => (
                 StatusCode::TOO_MANY_REQUESTS,
                 ErrorCode::RateLimited,
                 limits::STREAMS_MESSAGE,
-                Some(whole_seconds(retry_after).max(1)),
             ),
             Self::AccountUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Account settings are unavailable right now. Try again later.",
-                None,
             ),
             Self::EmailUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::EmailUnavailable,
                 "We couldn't send the email. Try again in a moment.",
-                None,
             ),
             Self::Unauthenticated => (
                 StatusCode::UNAUTHORIZED,
                 ErrorCode::Unauthenticated,
                 "Sign in to continue.",
-                None,
             ),
             Self::AuthUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Sign in is unavailable right now. Try again later.",
-                None,
             ),
             Self::UnknownInstrument => (
                 StatusCode::NOT_FOUND,
                 ErrorCode::UnknownInstrument,
                 "That market is not available.",
-                None,
             ),
             Self::UnknownLogo => (
                 StatusCode::NOT_FOUND,
                 ErrorCode::UnknownLogo,
                 "That market has no logo.",
-                None,
             ),
             Self::MarketDataUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Market data is unavailable right now. Try again later.",
-                None,
             ),
             Self::PortfolioUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Portfolio is unavailable right now. Try again later.",
-                None,
             ),
             Self::AssistantUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Era is unavailable right now. Try again later.",
-                None,
             ),
             Self::InvalidRoomName => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidRoomName,
                 "Room names are 3 to 40 letters, numbers or spaces, and may use . _ - '.",
-                None,
             ),
             Self::InvalidRoomPassword => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidRoomPassword,
                 "Passwords are 6 to 64 characters, without line breaks.",
-                None,
             ),
             Self::RoomNameTaken => (
                 StatusCode::CONFLICT,
                 ErrorCode::RoomNameTaken,
                 "That room name is taken. Choose another.",
-                None,
             ),
             Self::RoomLimitReached => (
                 StatusCode::CONFLICT,
                 ErrorCode::RoomLimitReached,
                 "You've created the most rooms allowed.",
-                None,
             ),
             Self::UnknownRoom => (
                 StatusCode::NOT_FOUND,
                 ErrorCode::UnknownRoom,
                 "That room doesn't exist, or you haven't joined it.",
-                None,
             ),
             Self::RoomNotOwned => (
                 StatusCode::FORBIDDEN,
                 ErrorCode::RoomNotOwned,
                 "Only the person who created a room can delete it.",
-                None,
             ),
             Self::UnknownMessage => (
                 StatusCode::NOT_FOUND,
                 ErrorCode::UnknownMessage,
                 "That message doesn't exist or was deleted.",
-                None,
             ),
             Self::MessageNotOwned => (
                 StatusCode::FORBIDDEN,
                 ErrorCode::MessageNotOwned,
                 "Only the person who wrote a message can change it.",
-                None,
             ),
             Self::RoomJoinRefused => (
                 StatusCode::FORBIDDEN,
                 ErrorCode::RoomJoinRefused,
                 "No room matches that name and password.",
-                None,
             ),
             Self::InvalidAvatar => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidAvatar,
                 "Pictures must be PNG, JPEG or WebP images up to 64 KB.",
-                None,
             ),
             Self::UnknownAvatar => (
                 StatusCode::NOT_FOUND,
                 ErrorCode::UnknownAvatar,
                 "That picture is no longer available.",
-                None,
             ),
             Self::PicturesUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Pictures are unavailable right now. Try again later.",
-                None,
             ),
             Self::ChatUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Chat is unavailable right now. Try again later.",
-                None,
             ),
             Self::InvalidAlertLevel => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidAlertLevel,
                 "Enter a level above zero, or a 24h change from -100% to 10,000%.",
-                None,
             ),
             Self::InvalidAlertExpiry => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidAlertExpiry,
                 "Choose an expiration within the next 365 days.",
-                None,
             ),
             Self::InvalidAlertMessage => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidAlertMessage,
                 "Messages are one line of up to 200 characters.",
-                None,
             ),
             Self::AlertLimitReached => (
                 StatusCode::CONFLICT,
                 ErrorCode::AlertLimitReached,
                 "You have the most alerts allowed. Delete one to add another.",
-                None,
             ),
             Self::UnknownAlert => (
                 StatusCode::NOT_FOUND,
                 ErrorCode::UnknownAlert,
                 "That alert doesn't exist or was deleted.",
-                None,
             ),
             Self::AlertExpired => (
                 StatusCode::CONFLICT,
                 ErrorCode::AlertExpired,
                 "This alert's expiration has passed. Edit it to choose a new one.",
-                None,
             ),
             Self::UnknownNotification => (
                 StatusCode::NOT_FOUND,
                 ErrorCode::UnknownNotification,
                 "That notification doesn't exist or was cleared.",
-                None,
             ),
             Self::AlertsUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Alerts are unavailable right now. Try again later.",
-                None,
             ),
             Self::NotificationsUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Notifications are unavailable right now. Try again later.",
-                None,
             ),
         }
+    }
+
+    /// How long the caller should wait before trying again, when that would help.
+    fn retry_after_seconds(self) -> Option<u32> {
+        let wait = match self {
+            Self::RateLimited { retry_after, .. } => retry_after,
+            Self::StreamReplaced => limits::STREAM_WAIT,
+            _ => return None,
+        };
+        Some(whole_seconds(wait).max(1))
     }
 
     /// Errors the web application answers with itself, before calling the API or when it
@@ -472,11 +433,11 @@ impl ApiError {
 
     /// The error as it appears inside a stream event, after the response has started.
     pub(crate) fn body(self) -> ErrorBody {
-        let (_, code, message, retry_after_seconds) = self.parts();
+        let (_, code, message) = self.parts();
         ErrorBody {
             code,
             message,
-            retry_after_seconds,
+            retry_after_seconds: self.retry_after_seconds(),
         }
     }
 }
@@ -497,18 +458,10 @@ impl From<getrandom::Error> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let (status, code, message, retry_after_seconds) = self.parts();
-        let mut response = (
-            status,
-            Json(ErrorResponse {
-                error: ErrorBody {
-                    code,
-                    message,
-                    retry_after_seconds,
-                },
-            }),
-        )
-            .into_response();
+        let (status, ..) = self.parts();
+        let error = self.body();
+        let retry_after_seconds = error.retry_after_seconds;
+        let mut response = (status, Json(ErrorResponse { error })).into_response();
         if let Some(seconds) = retry_after_seconds {
             response
                 .headers_mut()

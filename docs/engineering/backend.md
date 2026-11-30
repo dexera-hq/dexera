@@ -73,8 +73,9 @@ The API trusts `x-dexera-client` (the visitor IP) because only the web Worker ca
 
 ## Rate limits
 
-Every route has a limit ([ADR 0016](../decisions/0016-rate-limits.md)). `limits::Limit` is the one
-table: what each allows, why, where it is counted and what the person reads. In `lib.rs`, `api!`
+Every route has a limit ([ADR 0016](../decisions/0016-rate-limits.md)). `limits/table.rs` is the
+one table: what each allows, why, and what the person reads. `Class` and `Action` are counted in
+memory, `Exact` in D1. In `lib.rs`, `api!`
 takes the route's policy in brackets and does not compile without it:
 
 | Class       | For                                                      | Counted for |
@@ -90,8 +91,11 @@ takes the route's policy in brackets and does not compile without it:
 
 `Policy::Exempt` needs a reason and an entry in `tests/limits.rs`. An action that can do harm on its
 own adds a row to the table. Make it exact, counted in the statement that does the work, when
-passing it matters (money, mail, guesses, what others receive); otherwise memory, with
-`AppState::spend`, before anything is read for it. Never count requests by writing rows. Report the real wait. Choose the number
+passing it matters (money, mail, guesses, what others receive): the store takes a `Window`, counts
+from `since()` up to `max()` in its statement, and answers an `Admission`, whose refusal in D1 is
+`D1Store::full`; the handler ends with `.admitted(now)?`. Otherwise make it an `Action`, with
+`AppState::spend`, before anything is read for it. Both refuse through `Limit::refusal`, which logs
+it; keep no copy of a number in a constant. Never count requests by writing rows. Report the real wait. Choose the number
 from what a person plausibly does, with room to spare, write the reason beside it, and extend
 `heavy_normal_use_meets_no_limit`.
 

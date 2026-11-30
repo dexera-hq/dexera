@@ -19,9 +19,8 @@ import {
   failureMessage,
   isRateLimited,
   isRefused,
+  patiently,
   type RequestFailed,
-  retryAfter,
-  withJitter,
 } from "@/lib/web-client";
 import {
   deleteRoomMessage,
@@ -46,20 +45,8 @@ export type RoomStatus =
 /** Changes of mind about one reaction closer together than this are sent as one. */
 const REACTION_MS = 400;
 
-async function firstPage(room: RoomId, signal: AbortSignal) {
-  for (;;) {
-    try {
-      return await fetchRoomMessages(room, undefined, signal);
-    } catch (error) {
-      if (!isRateLimited(error)) throw error;
-      await sleep(withJitter(retryAfter(error)), signal);
-      signal.throwIfAborted();
-    }
-  }
-}
-
 /** Where the person's own messages stand against the limit, in every room and panel. */
-const posts = new SlidingLimit(API_RATE_LIMITS.post_message[0]);
+const posts = new SlidingLimit(API_RATE_LIMITS.post_message.quotas[0]);
 
 /**
  * One room's conversation: the newest page of history, then every change streamed as it
@@ -119,7 +106,11 @@ export function useRoom(room: RoomId) {
     void (async () => {
       try {
         // A limit ends by itself, so the first page waits for it however long that is.
-        const page = await firstPage(room, signal);
+        const page = await patiently(
+          () => fetchRoomMessages(room, undefined, signal),
+          signal,
+          true,
+        );
         update((list) => mergeMessages(list, page.messages));
         streamed.current = Math.max(0, ...page.messages.map((message) => message.revision));
         setHasMore(page.has_more);
