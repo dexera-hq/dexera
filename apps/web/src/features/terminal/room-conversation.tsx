@@ -17,13 +17,15 @@ import {
   TypingDots,
 } from "@/components/arc/chat-thread/chat-thread";
 import type { MentionPerson } from "@/components/arc/mention-input/mention-input";
+import { CooldownNotice } from "@/components/cooldown/cooldown";
+import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { Icon } from "@/components/icon/icon";
 import { LoadingOverlay } from "@/components/loading/loading";
 import { focusFell } from "@/lib/focus";
 import { cleanText } from "@/lib/text";
 import { formatTime } from "@/lib/time";
 import { WEB_API } from "@/lib/web-api";
-import { failureMessage } from "@/lib/web-client";
+import { errorCode, failureMessage } from "@/lib/web-client";
 import { MessagesSample } from "./loading-samples";
 import { type MessageActions, MessageView } from "./room-message";
 import {
@@ -36,6 +38,9 @@ import {
 } from "./rooms";
 import styles from "./rooms.module.css";
 import { useRoom } from "./use-room";
+
+/** Said before the limit is met; the API's own words are the same. */
+const POSTING_QUICKLY = "You're sending messages quickly. Give the room a moment.";
 
 /**
  * One room's messages, live, with a composer, under `header` (the room switcher). Messages offer
@@ -60,6 +65,10 @@ export function RoomConversation({
   const [picking, setPicking] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [replying, setReplying] = useState<RoomMessage | null>(null);
+  // Sending waits out a limit; what else a limit refuses only says when it works again.
+  const sending = useCooldown();
+  const acting = useCooldown();
+  const draft = useRef("");
   const [actionError, setActionError] = useState<string | null>(null);
   const composer = useRef<ChatComposerHandle>(null);
   // The message whose reaction picker is open keeps its toolbar while the pointer crosses others
@@ -104,13 +113,23 @@ export function RoomConversation({
       await post(body, replyTo?.id);
     } catch (error) {
       setReplying(replyTo);
+      const repeated = errorCode(error) === "repeated_message";
+      if (sending.holdFor(error) || repeated) {
+        if (repeated) setActionError(failureMessage(error));
+        // What they wrote goes back in the box. If they have written on, it waits beside it.
+        if (!draft.current.trim()) return composer.current?.insertText(body);
+        if (!repeated) return setFailed({ text: body, message: "Your last message is waiting." });
+        return;
+      }
       setFailed({ text: body, message: failureMessage(error, "Your message wasn't sent.") });
     }
   };
 
+  const holdActing = acting.holdFor;
   const actions = useMemo<MessageActions>(() => {
-    const failing = (fallback: string) => (error: unknown) =>
-      setActionError(failureMessage(error, fallback));
+    const failing = (fallback: string) => (error: unknown) => {
+      if (!holdActing(error)) setActionError(failureMessage(error, fallback));
+    };
     return {
       activate: (id) => {
         if (pickingRef.current === null) setActive(id);
@@ -153,7 +172,7 @@ export function RoomConversation({
         window.setTimeout(() => delete target.dataset.flash, 1_600);
       },
     };
-  }, [edit, remove, react]);
+  }, [edit, remove, react, holdActing]);
 
   // Typing @ in the composer suggests whoever is typing and the recent authors, with their pictures.
   const people = useMemo<MentionPerson[]>(
@@ -253,13 +272,20 @@ export function RoomConversation({
         />
       </div>
       <div className={styles.composer}>
+        <CooldownNotice {...sending} />
+        <CooldownNotice {...acting} />
         {(failed || actionError) && (
-          <Alert tone="danger" title={failed?.message ?? actionError ?? ""}>
+          <Alert
+            tone={sending.cooldown ? "info" : "danger"}
+            title={failed?.message ?? actionError ?? ""}
+          >
             {failed ? (
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
+                disabled={sending.cooldown !== null}
+                focusableWhenDisabled
                 onClick={() => {
                   // The alert leaves as the message goes again, so focus goes to the composer.
                   composer.current?.focus();
@@ -317,6 +343,7 @@ export function RoomConversation({
           allowAttachments={false}
           placeholder={`Message ${room.name}`}
           disabled={!ready}
+          held={sending.cooldown !== null}
           people={people}
           onSend={(draft) => {
             // Text the API would refuse stays in the box, with why, to be shortened.
@@ -326,9 +353,17 @@ export function RoomConversation({
               setActionError(problem);
               return false;
             }
+            const until = chat.nextPostAt();
+            if (until !== null) {
+              sending.hold({ message: POSTING_QUICKLY, until });
+              return false;
+            }
             void send(body);
           }}
-          onTextChange={chat.draftChanged}
+          onTextChange={(text) => {
+            draft.current = text;
+            chat.draftChanged(text);
+          }}
           onKeyDown={(event, text) => {
             if (event.key === "Escape" && replying) {
               event.preventDefault();

@@ -32,9 +32,23 @@ default from now on". The proposals at the end are not accepted: each needs the 
   within a quarter second counting once, waits longer each time, up
   to ten minutes, in that class alone. Networks are never escalated: one visitor must not lock out
   an office or a phone network.
-- **Reads come back by themselves.** The web client waits and repeats a refused read while the
-  wait is at most ten seconds, twice, with jitter. Changes are never repeated unasked. Streams
-  reconnect after the wait.
+- **Actions have their own limits on top.** A handler spends its action's allowance
+  (`AppState::spend`) before it touches storage: edits, reactions, typing, people mentioned, rooms
+  created, alerts and watchlists saved, pictures, assistant replies. The same text of 16 characters
+  or more a fourth time in a minute, and more than 30 accounts a day from one network, are refused
+  by the statement that stores them.
+- **Nothing is written for nothing.** Setting a reaction to what it is, or saving an edit without a
+  change, writes no row. An edit sends its 50 newest replies again, not all of them; a deletion
+  still sends all.
+- **Short waits are sat out, long ones are shown.** The web client waits and repeats a refused
+  request while the wait is at most ten seconds, twice, with jitter, except a POST, which might do
+  its work when the person no longer expects it, and typing, which would be untrue by then. Streams
+  reconnect after the wait. A longer wait counts down where the action was, keeps what was typed,
+  blocks only that action, and ends by itself.
+- **The page gets there first.** It counts its own messages against the same numbers and says when
+  the next may go before the API has to; it sends a run of reaction toggles as one.
+- **The network limit on new accounts answers after the code**, with the same words for any address,
+  so it says nothing about who has an account.
 
 ## When the limiter cannot answer
 

@@ -45,6 +45,10 @@ The email-code state still uses the existing API. See the
   in memory or in the rows of exact limits, and never logged.
 - The session token lives only in an `__Host-` cookie: HttpOnly, Secure, SameSite=Lax, Path=/.
 - State-changing auth routes require an `Origin` that matches the `Host` header.
+- Mentioning people, repeating a message, reacting, editing and creating rooms have limits of their
+  own, so a room cannot be flooded inside the limit on posting. Accounts created from one network
+  are limited to 30 a day in the statement that creates them, found through the codes' keyed client
+  digests; no new data is stored.
 - Request bodies are size-limited in Next (2 KiB) and the API (4 KiB) and strictly parsed.
 - The dashboard and the market and assistant routes require a session: pages redirect to
   `/login` on the server, and the Rust API checks the bearer token on every market and

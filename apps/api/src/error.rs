@@ -48,6 +48,7 @@ enum ErrorCode {
     PasswordsOff,
     TooManyAttempts,
     RateLimited,
+    RepeatedMessage,
     EmailUnavailable,
     Unauthenticated,
     UnknownInstrument,
@@ -227,7 +228,12 @@ impl ApiError {
             ),
             Self::RateLimited { limit, retry_after } => (
                 StatusCode::TOO_MANY_REQUESTS,
-                ErrorCode::RateLimited,
+                // Told apart because sending it again later would not help.
+                if limit == Limit::RepeatMessage {
+                    ErrorCode::RepeatedMessage
+                } else {
+                    ErrorCode::RateLimited
+                },
                 limit.rule().message,
                 Some(whole_seconds(retry_after).max(1)),
             ),

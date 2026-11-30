@@ -2,40 +2,44 @@
 
 Owner: Dexera maintainers | Reviewed: 2026-11-30
 
-| Item                          | Owner         | Trigger / next action                                                    |
-| ----------------------------- | ------------- | ------------------------------------------------------------------------ |
-| Released API compatibility    | Backend owner | Add breaking-change checks before publishing a stable contract           |
-| Dependency and license policy | Maintainers   | Select repository scanners and allowed licenses before distribution      |
-| Product quality evidence      | Feature owner | Add domain-specific fixtures and full browser paths with first feature   |
-| Always-on automation runtime  | Maintainers   | Choose a durable runtime with the first automated strategy               |
-| Production checks             | Maintainers   | Owner reported "Production works" 2026-11-30; itemize, with rows and CPU |
-| Waitlist storage              | Product owner | The landing form stores nothing; add D1 storage and consent copy         |
-| Passkeys and single sign-on   | Backend owner | The login card shows them as unavailable; implement WebAuthn and OAuth   |
-| Legal pages                   | Product owner | Add terms and privacy pages, then pass their links to the login block    |
-| Edge rate limiting            | Maintainers   | Decide ADR 0016 proposals 1 and 3 (binding, WAF rule on `/api/auth/`)    |
-| Limits across isolates        | Maintainers   | Streams and hourly writes are per isolate; decide ADR 0016 proposal 2    |
-| Targeted sign-in lockout      | Backend owner | Others can spend an address's hourly limits; add per-client caps if seen |
-| Email DMARC reports           | Maintainers   | DMARC is `p=quarantine` with no reports; enable reports, then `p=reject` |
-| Hyperliquid on shared IPs     | Backend owner | 429s stall tickers and live data; history is stored. Then a DO or relay  |
-| Demo price reads per isolate  | Feature owner | Each cold isolate reads ~450 weight of hourly candles for the demos once |
-| Assistant entitlements        | Backend owner | Rate limited per account; add a budget per plan before a real model      |
-| Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
-| D1 free plan writes           | Backend owner | Free plan kept; catalog, alert notice and cleanup writes have no budget  |
-| D1 free plan reads            | Backend owner | About 20 all-day tabs use the limit; chat on DO WebSockets or Paid next  |
-| Stream CPU on the free plan   | Maintainers   | Not measurable locally; check `exceededCpu` on dexera-api in production  |
-| Watchlist price polling       | Feature owner | Visible panel: 17,280 requests, 52,000 rows read a day; slow or stream   |
-| Delisting notices scan alerts | Backend owner | All alerts per recent delisting, every catalog run; index if alerts grow |
-| Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; on Workers Paid: migration, `full`, backfill  |
-| Passwords while off           | Backend owner | Off (ADR 0012); before turning on, let accounts without one set it       |
-| Code sign in CPU, cold        | Backend owner | About 16 ms locally, 10 ms allowed; check production CPU time            |
-| Rust advisories               | Maintainers   | `cargo deny check advisories` finds more than Dependabot; run it by hand |
-| Unmaintained `chrono`         | Backend owner | Pulled in by `worker` (RUSTSEC-2026-0543); update when `worker` drops it |
-| Vendored Skullet              | Maintainers   | Unreleased commit; when a release has `remember`, pin it, drop vendor/   |
-| Alerts with no tab open       | Backend owner | Evaluated only while a stream is open; needs the always-on runtime       |
-| Drawings after sign out       | Feature owner | Kept in the browser's localStorage until an API store exists (ADR 0010)  |
-| Chart three-finger pinch      | Feature owner | Lifting one pinching finger with a third down can jump the zoom once     |
-| Browsers and assistive tech   | Feature owner | Skullet and settings ran in Chromium only; try Safari, Firefox, readers  |
-| Username races on D1          | Backend owner | Simultaneous changes are tested on the memory store only                 |
+| Item                          | Owner         | Trigger / next action                                                     |
+| ----------------------------- | ------------- | ------------------------------------------------------------------------- |
+| Released API compatibility    | Backend owner | Add breaking-change checks before publishing a stable contract            |
+| Dependency and license policy | Maintainers   | Select repository scanners and allowed licenses before distribution       |
+| Product quality evidence      | Feature owner | Add domain-specific fixtures and full browser paths with first feature    |
+| Always-on automation runtime  | Maintainers   | Choose a durable runtime with the first automated strategy                |
+| Production checks             | Maintainers   | Owner reported "Production works" 2026-11-30; itemize, with rows and CPU  |
+| Waitlist storage              | Product owner | The landing form stores nothing; add D1 storage and consent copy          |
+| Passkeys and single sign-on   | Backend owner | The login card shows them as unavailable; implement WebAuthn and OAuth    |
+| Legal pages                   | Product owner | Add terms and privacy pages, then pass their links to the login block     |
+| Edge rate limiting            | Maintainers   | Decide ADR 0016 proposals 1 and 3 (binding, WAF rule on `/api/auth/`)     |
+| Limits across isolates        | Maintainers   | Streams and hourly writes are per isolate; decide ADR 0016 proposal 2     |
+| Old replies after an edit     | Chat owner    | Only the 50 newest replies of an open room refresh; the rest on reload    |
+| Edits of very old messages    | Chat owner    | The search for replies scans the room after it; index `reply_to` if seen  |
+| Reaction picker's exit        | Chat owner    | A click on Add reaction while the picker fades out only dismisses it      |
+| Client timeout test           | Client owner  | `market.test.ts`'s 30 ms margin failed twice under `pnpm check`; find why |
+| Targeted sign-in lockout      | Backend owner | Others can spend an address's hourly limits; add per-client caps if seen  |
+| Email DMARC reports           | Maintainers   | DMARC is `p=quarantine` with no reports; enable reports, then `p=reject`  |
+| Hyperliquid on shared IPs     | Backend owner | 429s stall tickers and live data; history is stored. Then a DO or relay   |
+| Demo price reads per isolate  | Feature owner | Each cold isolate reads ~450 weight of hourly candles for the demos once  |
+| Assistant entitlements        | Backend owner | Rate limited per account; add a budget per plan before a real model       |
+| Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions    |
+| D1 free plan writes           | Backend owner | Free plan kept; catalog, alert notice and cleanup writes have no budget   |
+| D1 free plan reads            | Backend owner | About 20 all-day tabs use the limit; chat on DO WebSockets or Paid next   |
+| Stream CPU on the free plan   | Maintainers   | Not measurable locally; check `exceededCpu` on dexera-api in production   |
+| Watchlist price polling       | Feature owner | Visible panel: 17,280 requests, 52,000 rows read a day; slow or stream    |
+| Delisting notices scan alerts | Backend owner | All alerts per recent delisting, every catalog run; index if alerts grow  |
+| Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; on Workers Paid: migration, `full`, backfill   |
+| Passwords while off           | Backend owner | Off (ADR 0012); before turning on, let accounts without one set it        |
+| Code sign in CPU, cold        | Backend owner | About 16 ms locally, 10 ms allowed; check production CPU time             |
+| Rust advisories               | Maintainers   | `cargo deny check advisories` finds more than Dependabot; run it by hand  |
+| Unmaintained `chrono`         | Backend owner | Pulled in by `worker` (RUSTSEC-2026-0543); update when `worker` drops it  |
+| Vendored Skullet              | Maintainers   | Unreleased commit; when a release has `remember`, pin it, drop vendor/    |
+| Alerts with no tab open       | Backend owner | Evaluated only while a stream is open; needs the always-on runtime        |
+| Drawings after sign out       | Feature owner | Kept in the browser's localStorage until an API store exists (ADR 0010)   |
+| Chart three-finger pinch      | Feature owner | Lifting one pinching finger with a third down can jump the zoom once      |
+| Browsers and assistive tech   | Feature owner | Skullet and settings ran in Chromium only; try Safari, Firefox, readers   |
+| Username races on D1          | Backend owner | Simultaneous changes are tested on the memory store only                  |
 
 Open product choices belong in [open decisions](../decisions/open.md). These entries describe
 missing evidence; they do not imply that a defect was observed in an implemented feature.

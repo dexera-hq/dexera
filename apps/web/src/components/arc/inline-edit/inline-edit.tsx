@@ -57,7 +57,7 @@ export interface InlineEditProps {
   /** `buttons` puts save and cancel beside the field; `hint` fills the line with the field and says “Escape to cancel · Enter to save” under it, as a chat does. */
   actions?: "buttons" | "hint";
   /** Says why a save failed, from what `onSave` rejected with. Without it the message quotes the draft that failed. */
-  failureReason?: (error: unknown) => string;
+  failureReason?: (error: unknown) => ReactNode;
   /** Dexera: what leaving the field does. `keep` leaves it open, for text too weighty to save by accident. */
   /** Dexera: a failure shows its reason alone, without saying that the saved value is back. */
   brief?: boolean;
@@ -261,7 +261,7 @@ export function InlineEdit({
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   // The draft that failed to save, to try again, and why it failed when `failureReason` says.
-  const [failed, setFailed] = useState<{ draft: string; reason: string | null } | null>(null);
+  const [failed, setFailed] = useState<{ draft: string; reason: ReactNode } | null>(null);
   const [flash, setFlash] = useState<"on" | "off" | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const root = useRef<HTMLDivElement>(null);
@@ -548,7 +548,7 @@ export function InlineEdit({
                 {failed.reason
                   ? brief
                     ? failed.reason
-                    : `${failed.reason} The last saved ${noun} is back.`
+                    : [failed.reason, ` The last saved ${noun} is back.`]
                   : `Couldn’t save “${failed.draft}”, so the last saved ${noun} is back.`}{" "}
                 <button type="button" className={styles.retry} onClick={retry}>
                   Try again

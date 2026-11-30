@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { goToLogin } from "@/lib/login";
 import { cleanText } from "@/lib/text";
 import { WEB_API } from "@/lib/web-api";
-import { failureMessage, isSignedOut, webJson } from "@/lib/web-client";
+import { failureMessage, isRateLimited, isSignedOut, retryAfter, webJson } from "@/lib/web-client";
 import { FAVORITES, watchlistNameProblem } from "./watchlists";
 
 /** Account state only. Prices have a separate read loop and never save this document. */
@@ -23,6 +23,8 @@ export function useWatchlists() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
+  // Until when a limit holds saves back; its error leaves then.
+  const [limited, setLimited] = useState<number | null>(null);
   const blocked = useRef(false);
   const generation = useRef(0);
   const read = useRef<AbortController | null>(null);
@@ -66,6 +68,15 @@ export function useWatchlists() {
     };
   }, [reload]);
 
+  useEffect(() => {
+    if (limited === null) return;
+    const timer = window.setTimeout(() => {
+      setLimited(null);
+      if (!blocked.current) setError(null);
+    }, limited - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [limited]);
+
   const edit = useCallback(async (change: (lists: Watchlist[]) => Watchlist[]) => {
     if (saving.current) throw new Error("Wait for the current save to finish.");
     if (!current.current || blocked.current) throw new Error("Reload watchlists before editing.");
@@ -77,6 +88,7 @@ export function useWatchlists() {
     setBusy(true);
     setLoading(false);
     setError(null);
+    setLimited(null);
     try {
       const next = await webJson(WEB_API.watchlists, isWatchlists, { method: "PUT", json: body });
       current.current = next;
@@ -85,6 +97,11 @@ export function useWatchlists() {
     } catch (failure) {
       if (isSignedOut(failure)) goToLogin();
       setError(failureMessage(failure));
+      // A limit stored nothing, so there is nothing to reload.
+      if (isRateLimited(failure)) {
+        setLimited(Date.now() + retryAfter(failure));
+        throw failure;
+      }
       blocked.current = true;
       // A timeout can have committed. Reload before any retry, as for an explicit conflict.
       setConflict(true);
@@ -146,7 +163,19 @@ export function useWatchlists() {
       edit((lists) => lists.filter((list) => list.id === FAVORITES || list.id !== id)),
     [edit],
   );
-  return { document, busy, loading, error, conflict, reload, toggle, create, rename, remove };
+  return {
+    document,
+    busy,
+    loading,
+    error,
+    limited: limited !== null,
+    conflict,
+    reload,
+    toggle,
+    create,
+    rename,
+    remove,
+  };
 }
 
 export type WatchlistState = ReturnType<typeof useWatchlists>;

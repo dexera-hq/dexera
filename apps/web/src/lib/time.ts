@@ -54,6 +54,19 @@ export function shortAge(timeMs: number, nowMs: number): string {
   return `${Math.floor(elapsed / DAY_MS)}d`;
 }
 
+/** How long is left to wait, as words: "8 seconds", "2 minutes", "3 hours". Rounded up, so it
+ *  never promises too soon. */
+export function waitText(ms: number): string {
+  const [size, unit] =
+    ms <= MINUTE_MS
+      ? ([1_000, "second"] as const)
+      : ms <= HOUR_MS
+        ? ([MINUTE_MS, "minute"] as const)
+        : ([HOUR_MS, "hour"] as const);
+  const count = Math.max(1, Math.ceil(ms / size));
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
 /** `value` in two digits, as clocks show hours, minutes and seconds. */
 export const pad = (value: number) => String(value).padStart(2, "0");
 

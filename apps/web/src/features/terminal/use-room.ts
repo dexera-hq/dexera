@@ -2,6 +2,7 @@
 
 import {
   API_LIMITS,
+  API_RATE_LIMITS,
   type MessageId,
   type Reaction,
   type Revision,
@@ -11,7 +12,17 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { followStream, type StreamConnection } from "@/lib/live-stream";
 import { leaveIfSignedOut } from "@/lib/login";
-import { errorCode, failureMessage, isRefused, type RequestFailed } from "@/lib/web-client";
+import { sleep } from "@/lib/sleep";
+import { SlidingLimit } from "@/lib/sliding-limit";
+import {
+  errorCode,
+  failureMessage,
+  isRateLimited,
+  isRefused,
+  type RequestFailed,
+  retryAfter,
+  withJitter,
+} from "@/lib/web-client";
 import {
   deleteRoomMessage,
   editRoomMessage,
@@ -21,7 +32,7 @@ import {
   setReaction,
   setTyping,
 } from "./api";
-import { applyMessage, mergeMessages, restoreMessage, withoutMessage, withReaction } from "./rooms";
+import { applyMessage, mergeMessages, withoutMessage, withReaction } from "./rooms";
 
 /** Typing is renewed this often while the person types, inside the API's window. */
 const TYPING_RENEW_MS = (API_LIMITS.room_typing_seconds * 1000) / 2;
@@ -31,6 +42,24 @@ export type RoomStatus =
   | { kind: "ready" }
   /** `gone` when the room cannot be opened any more, so retrying will not help. */
   | { kind: "error"; message: string; gone: boolean };
+
+/** Changes of mind about one reaction closer together than this are sent as one. */
+const REACTION_MS = 400;
+
+async function firstPage(room: RoomId, signal: AbortSignal) {
+  for (;;) {
+    try {
+      return await fetchRoomMessages(room, undefined, signal);
+    } catch (error) {
+      if (!isRateLimited(error)) throw error;
+      await sleep(withJitter(retryAfter(error)), signal);
+      signal.throwIfAborted();
+    }
+  }
+}
+
+/** Where the person's own messages stand against the limit, in every room and panel. */
+const posts = new SlidingLimit(API_RATE_LIMITS.post_message[0]);
 
 /**
  * One room's conversation: the newest page of history, then every change streamed as it
@@ -53,6 +82,17 @@ export function useRoom(room: RoomId) {
   const streamed = useRef<Revision>(0);
   const signalRef = useRef<AbortSignal | null>(null);
   const typingSent = useRef(0);
+  // The reactions being saved, by message and kind, and how the person last left each.
+  const reacting = useRef(new Map<string, { id: MessageId; reaction: Reaction; on: boolean }>());
+
+  /** The message with the person's unsaved reactions, which a change from the server predates. */
+  const ahead = useCallback((message: RoomMessage) => {
+    let next = message;
+    for (const { id, reaction, on } of reacting.current.values()) {
+      if (id === message.id) next = withReaction(next, reaction, on);
+    }
+    return next;
+  }, []);
 
   const update = useCallback((change: (list: RoomMessage[]) => RoomMessage[]) => {
     const next = change(latest.current);
@@ -78,7 +118,8 @@ export function useRoom(room: RoomId) {
 
     void (async () => {
       try {
-        const page = await fetchRoomMessages(room, undefined, signal);
+        // A limit ends by itself, so the first page waits for it however long that is.
+        const page = await firstPage(room, signal);
         update((list) => mergeMessages(list, page.messages));
         streamed.current = Math.max(0, ...page.messages.map((message) => message.revision));
         setHasMore(page.has_more);
@@ -121,7 +162,7 @@ export function useRoom(room: RoomId) {
     })();
 
     return () => controller.abort();
-  }, [room, attempt, update]);
+  }, [room, attempt, update, ahead]);
 
   /** Signs out on an expired session; any other failure is the caller's to show. */
   const guard = useCallback(async <T>(request: Promise<T>): Promise<T> => {
@@ -138,19 +179,26 @@ export function useRoom(room: RoomId) {
   const send = useCallback(
     async (body: string, replyTo?: number) => {
       typingSent.current = 0;
-      const message = await guard(sendRoomMessage(room, body, replyTo));
-      update((list) => mergeMessages(list, [message]));
+      const taken = posts.take(Date.now());
+      try {
+        const message = await guard(sendRoomMessage(room, body, replyTo));
+        update((list) => mergeMessages(list, [ahead(message)]));
+      } catch (error) {
+        // The server said no, so nothing was counted there.
+        if (errorCode(error)) posts.release(taken);
+        throw error;
+      }
     },
-    [room, guard, update],
+    [room, guard, update, ahead],
   );
 
   /** Replaces the text of the person's own message. */
   const edit = useCallback(
     async (id: MessageId, body: string) => {
       const message = await guard(editRoomMessage(room, id, body));
-      update((list) => mergeMessages(list, [message]));
+      update((list) => mergeMessages(list, [ahead(message)]));
     },
-    [room, guard, update],
+    [room, guard, update, ahead],
   );
 
   /** Deletes the person's own message. One already gone, deleted from another tab, counts. */
@@ -166,24 +214,45 @@ export function useRoom(room: RoomId) {
     [room, guard, update],
   );
 
-  /** Adds or removes the person's reaction: shown at once, then as the server counted it. A
-   *  failure takes the guess back (`restoreMessage`). */
+  /** Adds or removes the person's reaction: shown at once, then as the server counted it. While
+   *  one is being saved, further toggles of it only change what is saved next. A failure takes the
+   *  guess back. */
   const react = useCallback(
     async (id: MessageId, reaction: Reaction, on: boolean) => {
       const before = latest.current.find((message) => message.id === id);
       if (!before) return;
-      update((list) =>
-        list.map((item) => (item.id === id ? withReaction(item, reaction, on) : item)),
-      );
+      const show = (next: boolean) =>
+        update((list) =>
+          list.map((item) => (item.id === id ? withReaction(item, reaction, next) : item)),
+        );
+      show(on);
+      const key = `${id} ${reaction}`;
+      const running = reacting.current.get(key);
+      if (running) {
+        running.on = on;
+        return;
+      }
+      const wanted = { id, reaction, on };
+      reacting.current.set(key, wanted);
+      let saved = !on;
+      let answer: RoomMessage | null = null;
       try {
-        const message = await guard(setReaction(room, id, reaction, on));
-        update((list) => mergeMessages(list, [message]));
+        while (wanted.on !== saved) {
+          const next = wanted.on;
+          answer = await guard(setReaction(room, id, reaction, next));
+          saved = next;
+          await sleep(REACTION_MS, signalRef.current ?? new AbortController().signal);
+        }
+        const message = answer;
+        reacting.current.delete(key);
+        if (message) update((list) => mergeMessages(list, [ahead(message)]));
       } catch (error) {
-        update((list) => restoreMessage(list, before));
+        reacting.current.delete(key);
+        show(saved);
         throw error;
       }
     },
-    [room, guard, update],
+    [room, guard, update, ahead],
   );
 
   /** Tells the room the person is typing (`draft` has text) or stopped. Renewals are spaced
@@ -225,6 +294,8 @@ export function useRoom(room: RoomId) {
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
   return {
+    /** When the next message may go, or null when it may now. */
+    nextPostAt: () => posts.fullUntil(Date.now()),
     messages,
     status,
     connection,

@@ -7,6 +7,7 @@ import {
   withTimeout,
 } from "@dexera/api-client";
 import { sleep } from "./sleep";
+import { waitText } from "./time";
 
 /** Shown when a web route cannot be reached or answers with something unexpected. */
 export const UNREACHABLE = "We couldn't reach Dexera. Check your connection and try again.";
@@ -73,8 +74,10 @@ export function isRefused(error: unknown): error is RequestFailed {
   );
 }
 
-/** The message to show for a failed request: the route's own, or a generic one. */
+/** The message to show for a failed request: the route's own, with when a limit ends, or a generic
+ *  one. Where the message can tick, show a `Cooldown` instead. */
 export function failureMessage(error: unknown, fallback = UNREACHABLE): string {
+  if (isRateLimited(error)) return `${error.message} Try again in ${waitText(retryAfter(error))}.`;
   return error instanceof RequestFailed ? error.message : fallback;
 }
 
@@ -90,6 +93,9 @@ export type WebRequest = {
   /** When the request gives up, body included: `REQUEST_TIMEOUT_MS` unless set; null never. */
   timeoutMs?: number | null;
   accept?: string;
+  /** Whether a short limit is waited out and the request sent again: by default all but a POST,
+   *  which might do its work at a moment the person no longer expects. */
+  patient?: boolean;
 };
 
 /** A route path with its query; parameters that are `undefined` are left out. */
@@ -142,7 +148,7 @@ async function readJson(response: Response, signal: AbortSignal | undefined): Pr
   }
 }
 
-/** The longest wait a read sits out by itself; past it the page says so instead. */
+/** The longest wait a request sits out by itself; past it the page says so instead. */
 const PATIENT_MS = 10_000;
 const READ_RETRIES = 2;
 
@@ -171,8 +177,8 @@ export async function patiently<T>(
 
 /**
  * Requests a route and returns its body when it answers `expect` with a body that satisfies
- * `guard`. Anything else throws `RequestFailed` with the route's user-safe message. A read that a
- * limit refused waits and goes again by itself; a change never does.
+ * `guard`. Anything else throws `RequestFailed` with the route's user-safe message. A `patient`
+ * request that a limit refused waits and goes again by itself while the wait is short.
  */
 export function webJson<T>(
   path: string,
@@ -180,7 +186,8 @@ export function webJson<T>(
   request: WebRequest & { expect?: number } = {},
 ): Promise<T> {
   const send = () => exchange(path, guard, request);
-  return (request.method ?? "GET") === "GET" ? patiently(send, request.signal) : send();
+  const { patient = request.method !== "POST" } = request;
+  return patient ? patiently(send, request.signal) : send();
 }
 
 async function exchange<T>(

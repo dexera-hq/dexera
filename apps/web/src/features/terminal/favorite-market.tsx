@@ -8,7 +8,7 @@ import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
 import { Swap } from "@/components/swap/swap";
-import { failureMessage } from "@/lib/web-client";
+import { failureMessage, isRateLimited } from "@/lib/web-client";
 import type { WatchlistState } from "./use-watchlists";
 import { FAVORITES } from "./watchlists";
 import styles from "./watchlists.module.css";
@@ -64,7 +64,10 @@ export function FavoriteMarket({
           type: "error",
           title: failureMessage(failure),
           duration: Number.POSITIVE_INFINITY,
-          action: { label: "Reload", onClick: () => void state.reload() },
+          // After a limit there is nothing to reload: the star works again when it ends.
+          ...(isRateLimited(failure)
+            ? {}
+            : { action: { label: "Reload", onClick: () => void state.reload() } }),
         });
       }
     } finally {

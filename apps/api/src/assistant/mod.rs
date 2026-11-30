@@ -25,6 +25,7 @@ use crate::{
     AppState, auth,
     clock::Timestamp,
     error::{ApiError, ErrorBody, ErrorResponse},
+    limits::Limit,
     market::{Instrument, InstrumentId, Interval},
     sse,
     store::AccountId,
@@ -279,6 +280,7 @@ pub async fn reply(
         return Err(ApiError::InvalidRequest);
     }
     let assistant = state.assistant()?;
+    state.spend(Limit::AssistantReply, session.account.id, 1)?;
     let instrument = state
         .market()?
         .instrument(&body.context.instrument)

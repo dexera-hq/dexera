@@ -321,6 +321,7 @@ pub async fn register(
                 created_at: now,
             },
             id,
+            Limit::SignUp.exact(),
             now,
         )
         .await?;
@@ -330,6 +331,13 @@ pub async fn register(
         // The code proved the address, so saying it has an account reveals nothing new.
         Registered::EmailTaken => return Err(ApiError::AccountExists),
         Registered::UsernameTaken => return Err(ApiError::UsernameTaken),
+        Registered::TooMany { retry_at } => {
+            tracing::warn!("sign_up_rate_limited");
+            return Err(ApiError::RateLimited {
+                limit: Limit::SignUp,
+                retry_after: now.until(retry_at),
+            });
+        }
         Registered::CodeUsed => return Err(ApiError::InvalidCode),
     };
     start_session(services, account, created, "sign_up").await
@@ -373,23 +381,20 @@ pub async fn create_password_session(
     let now = services.clock.now();
     let client = client_digest(services, &headers);
     // Counted before the password is checked, so every guess spends an attempt.
-    if !services
-        .store
-        .admit_attempt(&Attempt {
-            key: &AttemptKey::sign_in(&services.secret, &login.key()),
-            max_per_key: MAX_PASSWORD_ATTEMPTS_PER_LOGIN,
-            client: client
-                .as_ref()
-                .map(|client| (client, MAX_PASSWORD_ATTEMPTS_PER_CLIENT)),
-            window: PASSWORD_WINDOW,
-            now,
-        })
-        .await?
-    {
+    let attempt = Attempt {
+        key: &AttemptKey::sign_in(&services.secret, &login.key()),
+        max_per_key: MAX_PASSWORD_ATTEMPTS_PER_LOGIN,
+        client: client
+            .as_ref()
+            .map(|client| (client, MAX_PASSWORD_ATTEMPTS_PER_CLIENT)),
+        window: PASSWORD_WINDOW,
+        now,
+    };
+    if !services.store.admit_attempt(&attempt).await? {
         tracing::warn!("password_sign_in_rate_limited");
         return Err(ApiError::RateLimited {
             limit: Limit::PasswordLogin,
-            retry_after: PASSWORD_WINDOW,
+            retry_after: attempt_wait(services, &attempt).await?,
         });
     }
     let found = services.store.password_account(&login).await?;
@@ -404,6 +409,12 @@ pub async fn create_password_session(
         return Err(ApiError::InvalidCredentials);
     }
     start_session(services, account, false, "password").await
+}
+
+/// How long until a refused attempt would be admitted.
+async fn attempt_wait(services: &Services, attempt: &Attempt<'_>) -> Result<Duration, ApiError> {
+    let retry_at = services.store.attempt_retry(attempt).await?;
+    Ok(retry_at.map_or(Duration::ZERO, |at| attempt.now.until(at)))
 }
 
 /// Refuses a username that another account has, or one reserved for Dexera.

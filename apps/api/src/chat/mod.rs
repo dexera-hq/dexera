@@ -56,8 +56,8 @@ use crate::{
     store::{AccountId, AvatarId, MessageId, Revision, RoomId, StoreError},
 };
 use store::{
-    ChatStore, CreatedRoom, MessageChange, MessageRange, MessageRecord, NewMessage, NewRoom,
-    ReplyRecord, RoomRecord, WindowLimit,
+    AttemptsOf, ChatStore, CreatedRoom, MessageChange, MessageRange, MessageRecord, NewMessage,
+    NewRoom, ReplyRecord, RoomRecord, WindowLimit,
 };
 
 pub const ROOM_NAME_CHARS: RangeInclusive<usize> = 3..=40;
@@ -79,6 +79,11 @@ pub const MAX_JOIN_ATTEMPTS: u32 = Limit::FindRoom.exact().max;
 /// Password checks against one private room in `JOIN_WINDOW`, from every account together, so
 /// spreading guesses over many accounts gains nothing.
 pub const MAX_PASSWORD_GUESSES_PER_ROOM: u32 = Limit::GuessRoomPassword.exact().max;
+/// Shorter messages may repeat freely: people say "gm" and send the same emoji.
+pub const MIN_REPEATED_CHARS: usize = 16;
+/// Replies an edit sends again with their new preview, the newest first; older ones
+/// show it once reloaded. A message answered a thousand times must not cost thousands of rows.
+pub const MAX_TOUCHED_REPLIES: u32 = MESSAGE_PAGE;
 /// Messages sent from one read at most; the next read continues after them.
 const STREAM_BATCH: u32 = 100;
 /// Someone is shown typing for this long after their client last said so. Clients renew it
@@ -662,6 +667,7 @@ pub async fn create_room(
         .transpose()?;
     let services = state.services()?;
     let chat = state.chat()?;
+    state.spend(Limit::CreateRoom, session.account.id, 1)?;
     let id = RoomId::new();
     let room = NewRoom {
         id,
@@ -745,6 +751,21 @@ pub async fn delete_room(
     }
 }
 
+/// How long until a full window of attempts has room for another.
+async fn attempts_wait(
+    chat: &ChatServices,
+    of: AttemptsOf,
+    now: Timestamp,
+    limit: &WindowLimit,
+) -> Result<Duration, ApiError> {
+    let last = chat
+        .store
+        .join_attempt(of, limit)
+        .await
+        .map_err(unavailable)?;
+    Ok(last.map_or(Duration::ZERO, |at| now.until(at + JOIN_WINDOW)))
+}
+
 /// Counts one lookup of a room by name against the account's limit.
 async fn reserve_lookup(
     chat: &ChatServices,
@@ -766,7 +787,7 @@ async fn reserve_lookup(
     tracing::warn!("chat_join_rate_limited");
     Err(ApiError::RateLimited {
         limit: Limit::FindRoom,
-        retry_after: JOIN_WINDOW,
+        retry_after: attempts_wait(chat, AttemptsOf::Account(account), now, &limit).await?,
     })
 }
 
@@ -831,7 +852,7 @@ pub async fn join_room(
         tracing::warn!("chat_room_guesses_limited");
         return Err(ApiError::RateLimited {
             limit: Limit::GuessRoomPassword,
-            retry_after: JOIN_WINDOW,
+            retry_after: attempts_wait(chat, AttemptsOf::Room(stored.room.id), now, &limit).await?,
         });
     }
     if !digest.matches(&services.secret, &stored.room.id, &password) {
@@ -899,6 +920,38 @@ pub async fn room_messages(
     }))
 }
 
+/// Why a message was not stored, and until when the next would not be either.
+async fn message_refused(
+    chat: &ChatServices,
+    message: &NewMessage,
+    limit: &WindowLimit,
+    repeats: Option<u32>,
+) -> Result<ApiError, ApiError> {
+    let recent = chat
+        .store
+        .recent_messages(message.author, limit.window_start, &message.body)
+        .await
+        .map_err(unavailable)?;
+    // Newest first: with `max` in the window, the next fits once the `max`th has left it.
+    let leaves = |max: u32, same: bool| {
+        recent
+            .iter()
+            .filter(|(_, repeated)| *repeated || !same)
+            .nth(max.saturating_sub(1) as usize)
+            .map(|(at, _)| message.created_at.until(*at + MESSAGE_WINDOW))
+    };
+    let (refused, wait) = match repeats.and_then(|max| leaves(max, true)) {
+        Some(wait) => (Limit::RepeatMessage, Some(wait)),
+        None => (Limit::PostMessage, leaves(limit.max, false)),
+    };
+    tracing::warn!(limit = refused.rule().name, "rate_limited");
+    Ok(ApiError::RateLimited {
+        limit: refused,
+        // Empty when it left the window meanwhile.
+        retry_after: wait.unwrap_or_default(),
+    })
+}
+
 /// Posts a plain-text message to the room, optionally as a reply to one of its messages. Rate
 /// limited per account. The person stops showing as typing, and each person the message
 /// mentions who can read the room gets a notification.
@@ -949,18 +1002,20 @@ pub async fn post_message(
         window_start: now - MESSAGE_WINDOW,
         max: MAX_MESSAGES_PER_WINDOW,
     };
+    let repeats =
+        (text.chars().count() >= MIN_REPEATED_CHARS).then_some(Limit::RepeatMessage.exact().max);
     let mentions = Mentions::of(text);
+    if let Some(mentions) = &mentions {
+        let people = u32::try_from(mentions.keys.len()).unwrap_or(u32::MAX);
+        state.spend(Limit::Mention, viewer, people)?;
+    }
     let Some(id) = chat
         .store
-        .insert_message_within(&message, &limit, mentions.as_ref())
+        .insert_message_within(&message, &limit, repeats, mentions.as_ref())
         .await
         .map_err(unavailable)?
     else {
-        tracing::warn!("chat_message_rate_limited");
-        return Err(ApiError::RateLimited {
-            limit: Limit::PostMessage,
-            retry_after: MESSAGE_WINDOW,
-        });
+        return Err(message_refused(chat, &message, &limit, repeats).await?);
     };
     // The message is stored; failing to clear the mark only leaves it to expire.
     if chat.store.stop_typing(room, viewer).await.is_err() {
@@ -1003,6 +1058,7 @@ pub async fn edit_message(
     let message = message_id(&message)?;
     let now = state.services()?.clock.now();
     let chat = state.chat()?;
+    state.spend(Limit::EditMessage, viewer, 1)?;
     open_room(chat, room, viewer).await?;
     refused(
         chat.store
@@ -1066,6 +1122,7 @@ async fn react(
     let reaction = Reaction::parse(&reaction).ok_or(ApiError::InvalidRequest)?;
     let now = state.services()?.clock.now();
     let chat = state.chat()?;
+    state.spend(Limit::React, viewer, 1)?;
     open_room(chat, room, viewer).await?;
     if !chat
         .store
@@ -1145,6 +1202,7 @@ async fn typing(
     let room = room_id(room)?;
     let now = state.services()?.clock.now();
     let chat = state.chat()?;
+    state.spend(Limit::Typing, viewer, 1)?;
     open_room(chat, room, viewer).await?;
     if on {
         chat.store

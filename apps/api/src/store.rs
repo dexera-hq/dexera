@@ -14,6 +14,7 @@ use crate::{
         password::PasswordHash,
     },
     clock::Timestamp,
+    limits::Quota,
     schema::named_schema,
 };
 
@@ -357,6 +358,10 @@ pub enum Registered {
     UsernameTaken,
     /// Another request spent the code first.
     CodeUsed,
+    /// Too many accounts were created from the network the code was asked from.
+    TooMany {
+        retry_at: Timestamp,
+    },
 }
 
 /// One attempt at something limited, such as a password sign in or a username change, checked
@@ -447,6 +452,7 @@ pub trait AuthStore: Send + Sync {
         &self,
         account: &NewAccount,
         code: CodeId,
+        limit: Quota,
         now: Timestamp,
     ) -> StoreResult<Registered>;
     /// The account a password sign in names, with its password hash if it has one.
@@ -456,6 +462,8 @@ pub trait AuthStore: Send + Sync {
     ) -> StoreResult<Option<(AccountRecord, Option<PasswordHash>)>>;
     /// Atomically counts the attempt. False once a limit is reached.
     async fn admit_attempt(&self, attempt: &Attempt<'_>) -> StoreResult<bool>;
+    /// When a refused attempt would be admitted, if a limit still holds it back.
+    async fn attempt_retry(&self, attempt: &Attempt<'_>) -> StoreResult<Option<Timestamp>>;
     /// Points the account at a new picture, or none, and returns the one it replaced.
     async fn set_avatar(
         &self,
@@ -499,6 +507,7 @@ struct MemoryCode {
 #[derive(Debug, Clone)]
 struct MemoryAccount {
     record: AccountRecord,
+    created_at: Timestamp,
     password: Option<PasswordHash>,
 }
 
@@ -575,6 +584,7 @@ impl MemoryStore {
                 avatar: None,
             },
             password: None,
+            created_at: Timestamp::from_unix_ms(0),
         });
         id
     }
@@ -606,6 +616,7 @@ impl MemoryStore {
                 avatar: None,
             },
             password: None,
+            created_at: Timestamp::from_unix_ms(0),
         });
         true
     }
@@ -778,7 +789,8 @@ impl AuthStore for MemoryStore {
         &self,
         account: &NewAccount,
         code: CodeId,
-        _now: Timestamp,
+        limit: Quota,
+        now: Timestamp,
     ) -> StoreResult<Registered> {
         let mut state = self.available()?;
         let Some(code) = state
@@ -798,6 +810,28 @@ impl AuthStore for MemoryStore {
         if state.username_taken(&account.username.key()) {
             return Ok(Registered::UsernameTaken);
         }
+        let client = state.codes[code].code.client.clone();
+        let mut created: Vec<Timestamp> = state
+            .accounts
+            .iter()
+            .filter(|account| {
+                client.is_some()
+                    && account.created_at >= now - limit.per
+                    && state.codes.iter().any(|sent| {
+                        sent.consumed
+                            && sent.code.client == client
+                            && sent.code.email == account.record.email
+                            && sent.code.created_at >= now - limit.per
+                    })
+            })
+            .map(|account| account.created_at)
+            .collect();
+        created.sort_by(|a, b| b.cmp(a));
+        if let Some(oldest) = created.get(limit.max.saturating_sub(1) as usize) {
+            return Ok(Registered::TooMany {
+                retry_at: *oldest + limit.per,
+            });
+        }
         state.codes[code].consumed = true;
         if let Some(index) = existing {
             let stored = &mut state.accounts[index];
@@ -816,6 +850,7 @@ impl AuthStore for MemoryStore {
         state.accounts.push(MemoryAccount {
             record: record.clone(),
             password: account.password.clone(),
+            created_at: account.created_at,
         });
         Ok(Registered::Created(record))
     }
@@ -860,6 +895,25 @@ impl AuthStore for MemoryStore {
             created_at: attempt.now,
         });
         Ok(true)
+    }
+
+    async fn attempt_retry(&self, attempt: &Attempt<'_>) -> StoreResult<Option<Timestamp>> {
+        let state = self.available()?;
+        let full = |max: u32, matches: &dyn Fn(&MemoryAttempt) -> bool| {
+            let mut times: Vec<Timestamp> = state
+                .attempts
+                .iter()
+                .filter(|stored| stored.created_at >= attempt.window_start() && matches(stored))
+                .map(|stored| stored.created_at)
+                .collect();
+            times.sort_by(|a, b| b.cmp(a));
+            times.get(max.saturating_sub(1) as usize).copied()
+        };
+        let key = full(attempt.max_per_key, &|stored| &stored.key == attempt.key);
+        let client = attempt
+            .client
+            .and_then(|(client, max)| full(max, &|stored| stored.client.as_ref() == Some(client)));
+        Ok(key.max(client).map(|at| at + attempt.window))
     }
 
     async fn set_avatar(

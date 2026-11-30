@@ -4,7 +4,10 @@ import { join } from "node:path";
 import test from "node:test";
 import { API_RATE_LIMITS } from "@dexera/api-client";
 import { reconnectDelay } from "../src/lib/sleep";
+import { SlidingLimit } from "../src/lib/sliding-limit";
+import { waitText } from "../src/lib/time";
 import {
+  failureMessage,
   isRateLimited,
   isRefused,
   patiently,
@@ -72,7 +75,7 @@ test("streams never reconnect before a limit's wait, and not all at once", () =>
   assert.ok(reconnectDelay(0) <= 300);
 });
 
-test("reads wait out a short limit; changes and long waits do not retry", async (context) => {
+test("a short limit is waited out, except by a post; a long one is not", async (context) => {
   context.mock.method(Math, "random", () => 0);
   const answers: Response[] = [];
   let sent = 0;
@@ -97,9 +100,41 @@ test("reads wait out a short limit; changes and long waits do not retry", async 
   assert.equal(sent, 1);
 
   sent = 0;
+  answers.push(refusal(1), new Response(null, { status: 204 }));
+  await webEmpty("/write", { method: "PUT" });
+  assert.equal(sent, 2);
+
+  sent = 0;
+  answers.push(refusal(1));
+  await assert.rejects(webEmpty("/typing", { method: "PUT", patient: false }), isRateLimited);
+  assert.equal(sent, 1);
+
+  sent = 0;
   answers.push(refusal(1));
   await assert.rejects(webEmpty("/write", { method: "POST" }), isRateLimited);
   assert.equal(sent, 1);
+});
+
+test("a message says when its limit ends", () => {
+  assert.equal(failureMessage(limited(8)), "Slow down. Try again in 8 seconds.");
+  assert.equal(waitText(1), "1 second");
+  assert.equal(waitText(60_000), "60 seconds");
+  assert.equal(waitText(61_000), "2 minutes");
+  assert.equal(waitText(3 * 3_600_000), "3 hours");
+});
+
+test("the page counts messages as the API does, and forgets ones that came to nothing", () => {
+  const limit = new SlidingLimit({ max: 2, seconds: 60 });
+  limit.take(0);
+  const second = limit.take(10_000);
+  assert.equal(limit.fullUntil(10_000), 60_500);
+  assert.equal(limit.fullUntil(60_500), null);
+  limit.release(second);
+  assert.equal(limit.fullUntil(10_000), null);
+  // A clock set back never makes anyone wait for the future.
+  limit.take(20_000);
+  limit.take(20_000);
+  assert.equal(limit.fullUntil(1_000), null);
 });
 
 test("waiting stops when the page leaves", async () => {

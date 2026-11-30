@@ -14,7 +14,7 @@ use serde::Deserialize;
 use utoipa::ToSchema;
 
 use super::{
-    Account, authenticate,
+    Account, attempt_wait, authenticate,
     credentials::{AttemptKey, Username},
     ensure_available, session_digest,
 };
@@ -100,7 +100,7 @@ async fn rename(
         tracing::warn!("username_change_rate_limited");
         return Err(ApiError::RateLimited {
             limit: Limit::ChangeUsername,
-            retry_after: USERNAME_WINDOW,
+            retry_after: attempt_wait(services, &attempt).await?,
         });
     }
     let token = session_digest(headers).ok_or(ApiError::Unauthenticated)?;

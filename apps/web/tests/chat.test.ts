@@ -8,7 +8,6 @@ import {
   mergeMessages,
   messageError,
   RUN_GAP_MS,
-  restoreMessage,
   startsRun,
   tidyName,
   typingLabel,
@@ -143,15 +142,6 @@ test("sent and edited text is checked as the API checks a message", () => {
   // Text is trimmed as the API stores it, and a lone surrogate, which its parser rejects, replaced.
   assert.equal(cleanText("  gm \n"), "gm");
   assert.equal(cleanText("a\ud800b"), "a\ufffdb");
-});
-
-test("a failed guess is taken back unless the server sent a newer copy", () => {
-  const before = message(3);
-  const guessed = withReaction(before, "fire", true);
-  assert.deepEqual(restoreMessage([message(2), guessed], before), [message(2), before]);
-  // The stream delivered an edit meanwhile, at a later revision: it stays.
-  const newer = message(3, "edited", 9);
-  assert.deepEqual(restoreMessage([newer], before), [newer]);
 });
 
 test("a deleted room leaves the list", () => {

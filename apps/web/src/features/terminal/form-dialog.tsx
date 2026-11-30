@@ -5,6 +5,8 @@ import { type FormEvent, type ReactNode, type RefObject, useRef, useState } from
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
+import { CooldownNotice } from "@/components/cooldown/cooldown";
+import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { focusOnClose } from "@/lib/focus";
 import { leaveIfSignedOut } from "@/lib/login";
 import { errorCode, failureMessage } from "@/lib/web-client";
@@ -65,9 +67,11 @@ export function FormDialog<T>({
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
 
+  const limit = useCooldown();
+
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (pending || blocked) return;
+    if (pending || blocked || limit.cooldown) return;
     const invalid = validate();
     setErrors(invalid);
     if (Object.keys(invalid).length > 0) return;
@@ -80,6 +84,7 @@ export function FormDialog<T>({
     } catch (error) {
       setPending(false);
       if (leaveIfSignedOut(error)) return;
+      if (limit.holdFor(error)) return;
       const code = errorCode(error);
       const field = code && fieldOf[code];
       setErrors({ [field ?? "form"]: failureMessage(error) });
@@ -110,7 +115,8 @@ export function FormDialog<T>({
           noValidate
         >
           {children?.(errors)}
-          {problem && (
+          <CooldownNotice {...limit} />
+          {problem && !limit.cooldown && (
             <Alert tone="danger" title={problem}>
               {failureAction}
             </Alert>
@@ -127,7 +133,8 @@ export function FormDialog<T>({
               size="sm"
               variant={destructive ? "danger" : "primary"}
               loading={pending}
-              disabled={blocked}
+              disabled={blocked || limit.cooldown !== null}
+              focusableWhenDisabled
             >
               {submit}
             </Button>

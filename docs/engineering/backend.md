@@ -91,7 +91,7 @@ takes the route's policy in brackets and does not compile without it:
 `Policy::Exempt` needs a reason and an entry in `tests/limits.rs`. An action that can do harm on its
 own adds a row to the table. Make it exact, counted in the statement that does the work, when
 passing it matters (money, mail, guesses, what others receive); otherwise memory, with
-the limiter. Never count requests by writing rows. Report the real wait. Choose the number
+`AppState::spend`, before anything is read for it. Never count requests by writing rows. Report the real wait. Choose the number
 from what a person plausibly does, with room to spare, write the reason beside it, and extend
 `heavy_normal_use_meets_no_limit`.
 

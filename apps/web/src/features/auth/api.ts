@@ -7,7 +7,7 @@ import type {
 } from "@/components/arc/blocks/login-centered/login-centered";
 import { displayName } from "@/lib/account";
 import { isCodeSent, isSignedIn, type SignedIn, WEB_API } from "@/lib/web-api";
-import { errorCode, failureMessage, webJson } from "@/lib/web-client";
+import { errorCode, failureMessage, isRateLimited, retryAfter, webJson } from "@/lib/web-client";
 
 /** The sign-up field each error code concerns; others show on the current step. */
 const FIELDS: Partial<Record<ErrorCode, LoginField>> = {
@@ -21,7 +21,13 @@ const FIELDS: Partial<Record<ErrorCode, LoginField>> = {
 function failure(error: unknown) {
   const code = errorCode(error);
   const field = code && FIELDS[code];
-  return { ok: false, message: failureMessage(error), ...(field ? { field } : {}) } as const;
+  const wait = isRateLimited(error) ? Math.ceil(retryAfter(error) / 1000) : 0;
+  return {
+    ok: false,
+    message: failureMessage(error),
+    ...(field ? { field } : {}),
+    ...(wait ? { retryAfterSeconds: wait } : {}),
+  } as const;
 }
 
 const signedIn = ({ session, account_created }: SignedIn): LoginVerifyResult => ({

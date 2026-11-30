@@ -188,6 +188,7 @@ export const API_ENUMS = {
     "passwords_off",
     "too_many_attempts",
     "rate_limited",
+    "repeated_message",
     "email_unavailable",
     "unauthenticated",
     "unknown_instrument",
@@ -359,6 +360,16 @@ export const API_RATE_LIMITS = {
       "seconds": 50
     }
   ],
+  "assistant_reply": [
+    {
+      "max": 20,
+      "seconds": 120
+    },
+    {
+      "max": 200,
+      "seconds": 3600
+    }
+  ],
   "auth": [
     {
       "max": 60,
@@ -368,6 +379,22 @@ export const API_RATE_LIMITS = {
   "change_username": [
     {
       "max": 5,
+      "seconds": 3600
+    }
+  ],
+  "create_room": [
+    {
+      "max": 40,
+      "seconds": 3600
+    }
+  ],
+  "edit_message": [
+    {
+      "max": 30,
+      "seconds": 60
+    },
+    {
+      "max": 150,
       "seconds": 3600
     }
   ],
@@ -401,6 +428,12 @@ export const API_RATE_LIMITS = {
       "seconds": 900
     }
   ],
+  "mention": [
+    {
+      "max": 60,
+      "seconds": 120
+    }
+  ],
   "password_client": [
     {
       "max": 30,
@@ -425,15 +458,65 @@ export const API_RATE_LIMITS = {
       "seconds": 60
     }
   ],
+  "react": [
+    {
+      "max": 60,
+      "seconds": 60
+    }
+  ],
   "read": [
     {
       "max": 240,
       "seconds": 30
     }
   ],
-  "stream": [
+  "repeat_message": [
+    {
+      "max": 3,
+      "seconds": 60
+    }
+  ],
+  "save_alert": [
     {
       "max": 120,
+      "seconds": 60
+    },
+    {
+      "max": 400,
+      "seconds": 3600
+    }
+  ],
+  "save_picture": [
+    {
+      "max": 20,
+      "seconds": 600
+    }
+  ],
+  "save_watchlists": [
+    {
+      "max": 60,
+      "seconds": 60
+    },
+    {
+      "max": 400,
+      "seconds": 3600
+    }
+  ],
+  "sign_up": [
+    {
+      "max": 30,
+      "seconds": 86400
+    }
+  ],
+  "stream": [
+    {
+      "max": 240,
+      "seconds": 60
+    }
+  ],
+  "typing": [
+    {
+      "max": 60,
       "seconds": 60
     }
   ],

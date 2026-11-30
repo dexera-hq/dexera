@@ -34,9 +34,9 @@ use crate::{
     chat::{
         self, AuthorName, ChatServices, ChatSimulation, Mentions, Reaction, RoomName, author_name,
         store::{
-            ChatStore, CreatedRoom, MessageChange, MessageRange, MessageRecord, NewMessage,
-            NewRoom, ReactionCount, ReplyRecord, RoomActivity, RoomRecord, StoredRoom, Typist,
-            WindowLimit,
+            AttemptsOf, ChatStore, CreatedRoom, MessageChange, MessageRange, MessageRecord,
+            NewMessage, NewRoom, ReactionCount, ReplyRecord, RoomActivity, RoomRecord, StoredRoom,
+            Typist, WindowLimit,
         },
     },
     clock::{Clock, SystemClock, Timer, Timestamp},
@@ -44,6 +44,7 @@ use crate::{
         self, Config, ConfigError, DATABASE_BINDING, EmailDelivery, MARKET_DATABASE_BINDING,
         MarketProvider, PICTURES_BINDING, Provider, Providers, Setting,
     },
+    limits::Quota,
     mail::{Email, LogMailer, MailError, Mailer, resend_payload},
     market::{
         Candle, Instrument, InstrumentId, InstrumentKind, Interval, MarketData, ProviderError,
@@ -1077,6 +1078,7 @@ impl AuthStore for D1Store {
         &self,
         account: &NewAccount,
         code: CodeId,
+        limit: Quota,
         now: Timestamp,
     ) -> StoreResult<Registered> {
         let email = text(account.email.as_str());
@@ -1096,8 +1098,19 @@ impl AuthStore for D1Store {
                          WHERE id = ?1 AND consumed_at IS NULL \
                            AND NOT EXISTS (SELECT 1 FROM accounts WHERE username_key = ?2) \
                            AND NOT EXISTS ( \
-                             SELECT 1 FROM accounts WHERE email = ?3 AND username IS NOT NULL)",
-                        vec![code.clone(), username_key.clone(), email.clone()],
+                             SELECT 1 FROM accounts WHERE email = ?3 AND username IS NOT NULL) \
+                           AND (SELECT COUNT(DISTINCT accounts.id) FROM email_codes AS sent \
+                             JOIN accounts ON accounts.email = sent.email \
+                             WHERE sent.client_digest = email_codes.client_digest \
+                               AND sent.consumed_at IS NOT NULL AND sent.created_at >= ?4 \
+                               AND accounts.created_at >= ?4) < ?5",
+                        vec![
+                            code.clone(),
+                            username_key.clone(),
+                            email.clone(),
+                            time(now - limit.per),
+                            JsValue::from(limit.max),
+                        ],
                     ),
                     // A new address gets an account; one made before usernames existed gains the
                     // username, and the password when there is one.
@@ -1121,13 +1134,38 @@ impl AuthStore for D1Store {
                     ),
                     (
                         "UPDATE email_codes SET consumed_at = ?2 WHERE id = ?1 AND consumed_at = -1",
-                        vec![code, time(now)],
+                        vec![code.clone(), time(now)],
                     ),
                 ],
             )
             .await?;
         let claimed = Self::changed(&results, 0, "register_account")? == 1;
         let stored = self.account_by_email(&account.email).await?;
+        if !claimed {
+            // The account whose leaving the window makes room for another from this network.
+            let full: Option<CreatedRow> = self
+                .first(
+                    "sign_up_limit",
+                    "SELECT DISTINCT accounts.id, accounts.created_at AS created_at \
+                     FROM email_codes AS code \
+                     JOIN email_codes AS sent ON sent.client_digest = code.client_digest \
+                     JOIN accounts ON accounts.email = sent.email \
+                     WHERE code.id = ?1 AND code.consumed_at IS NULL \
+                       AND sent.consumed_at IS NOT NULL AND sent.created_at >= ?2 \
+                       AND accounts.created_at >= ?2 \
+                     ORDER BY accounts.created_at DESC LIMIT 1 OFFSET ?3",
+                    vec![
+                        code,
+                        time(now - limit.per),
+                        JsValue::from(limit.max.saturating_sub(1)),
+                    ],
+                )
+                .await?;
+            if let Some(full) = full {
+                let retry_at = Timestamp::from_unix_ms(full.created_at) + limit.per;
+                return Ok(Registered::TooMany { retry_at });
+            }
+        }
         Ok(match stored {
             Some(stored) if claimed && stored.id == account.id => Registered::Created(stored),
             Some(stored) if claimed => Registered::Completed(stored),
@@ -1200,6 +1238,31 @@ impl AuthStore for D1Store {
         )
         .await
         .map(|changes| changes == 1)
+    }
+
+    async fn attempt_retry(&self, attempt: &Attempt<'_>) -> StoreResult<Option<Timestamp>> {
+        let row: Option<CreatedRow> = self
+            .first(
+                "attempt_retry",
+                "SELECT MAX( \
+                   COALESCE((SELECT created_at FROM password_attempts \
+                     WHERE login_digest = ?1 AND created_at >= ?3 \
+                     ORDER BY created_at DESC LIMIT 1 OFFSET ?4), 0), \
+                   COALESCE((SELECT created_at FROM password_attempts \
+                     WHERE client_digest = ?2 AND created_at >= ?3 \
+                     ORDER BY created_at DESC LIMIT 1 OFFSET ?5), 0)) AS created_at",
+                vec![
+                    text(attempt.key.as_str()),
+                    optional_text(attempt.client.map(|(client, _)| client.as_str())),
+                    time(attempt.window_start()),
+                    JsValue::from(attempt.max_per_key.saturating_sub(1)),
+                    JsValue::from(attempt.client.map_or(0, |(_, max)| max.saturating_sub(1))),
+                ],
+            )
+            .await?;
+        Ok(row
+            .filter(|row| row.created_at > 0)
+            .map(|row| Timestamp::from_unix_ms(row.created_at) + attempt.window))
     }
 
     async fn set_avatar(
@@ -1390,6 +1453,17 @@ struct IdRow {
 }
 
 #[derive(Deserialize)]
+struct CreatedRow {
+    created_at: i64,
+}
+
+#[derive(Deserialize)]
+struct RecentRow {
+    created_at: i64,
+    same: i64,
+}
+
+#[derive(Deserialize)]
 struct MessageRow {
     id: i64,
     revision: i64,
@@ -1519,16 +1593,19 @@ macro_rules! next_revision {
     };
 }
 
-/// Gives each live reply to message `?2` of room `?1`, written by `?3`'s message, its own new
-/// revision after the room's latest, so streams send it again with what it now answers.
+/// After `?3`'s message `?2` was edited or deleted at `?5`, gives its newest `?4` replies (all of
+/// them when negative) new revisions after the room's latest, so streams send them again with what
+/// they now answer. An edit that changed nothing touches none.
 const TOUCH_REPLIES: &str = "UPDATE chat_messages SET revision = \
-       (SELECT MAX(revision) FROM chat_messages WHERE room_id = ?1) \
-       + (SELECT COUNT(*) FROM chat_messages AS earlier \
-          WHERE earlier.room_id = ?1 AND earlier.reply_to = ?2 AND earlier.deleted_at IS NULL \
-            AND earlier.id <= chat_messages.id) \
-     WHERE room_id = ?1 AND reply_to = ?2 AND deleted_at IS NULL \
+       (SELECT MAX(revision) FROM chat_messages WHERE room_id = ?1) + reply.position \
+     FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY id) AS position FROM ( \
+         SELECT id FROM chat_messages \
+         WHERE room_id = ?1 AND id > ?2 AND reply_to = ?2 AND deleted_at IS NULL \
+         ORDER BY id DESC LIMIT ?4)) AS reply \
+     WHERE chat_messages.id = reply.id \
        AND EXISTS (SELECT 1 FROM chat_messages AS parent \
-                   WHERE parent.id = ?2 AND parent.author_id = ?3)";
+                   WHERE parent.id = ?2 AND parent.author_id = ?3 \
+                     AND (parent.edited_at = ?5 OR parent.deleted_at = ?5))";
 
 /// Notifies the people a new message mentions. The message is the newest live one in room `?1`
 /// by `?3` at `?4` with body `?5`, inserted just before in the same batch. Should that insert be
@@ -1598,7 +1675,8 @@ impl D1Store {
             .await?;
         Ok(match row {
             None => MessageChange::NotFound,
-            Some(row) if row.author_id == author.to_string() => MessageChange::NotFound,
+            // An edit to the same text.
+            Some(row) if row.author_id == author.to_string() => MessageChange::Done,
             Some(_) => MessageChange::NotAuthor,
         })
     }
@@ -1777,10 +1855,64 @@ impl ChatStore for D1Store {
         .map(|changes| changes == 1)
     }
 
+    async fn join_attempt(
+        &self,
+        of: AttemptsOf,
+        limit: &WindowLimit,
+    ) -> StoreResult<Option<Timestamp>> {
+        let (sql, id) = match of {
+            AttemptsOf::Account(account) => (
+                "SELECT created_at FROM chat_join_attempts \
+                 WHERE account_id = ?1 AND room_id IS NULL AND created_at >= ?2 \
+                 ORDER BY created_at DESC LIMIT 1 OFFSET ?3",
+                account.to_string(),
+            ),
+            AttemptsOf::Room(room) => (
+                "SELECT created_at FROM chat_join_attempts \
+                 WHERE room_id = ?1 AND created_at >= ?2 \
+                 ORDER BY created_at DESC LIMIT 1 OFFSET ?3",
+                room.to_string(),
+            ),
+        };
+        let row: Option<CreatedRow> = self
+            .first(
+                "chat_join_attempt",
+                sql,
+                vec![
+                    text(&id),
+                    time(limit.window_start),
+                    JsValue::from(limit.max.saturating_sub(1)),
+                ],
+            )
+            .await?;
+        Ok(row.map(|row| Timestamp::from_unix_ms(row.created_at)))
+    }
+
+    async fn recent_messages(
+        &self,
+        author: AccountId,
+        since: Timestamp,
+        body: &str,
+    ) -> StoreResult<Vec<(Timestamp, bool)>> {
+        let rows: Vec<RecentRow> = self
+            .all(
+                "recent_chat_messages",
+                "SELECT created_at, body = ?3 AS same FROM chat_messages \
+                 WHERE author_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC",
+                vec![text(&author.to_string()), time(since), text(body)],
+            )
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (Timestamp::from_unix_ms(row.created_at), row.same == 1))
+            .collect())
+    }
+
     async fn insert_message_within(
         &self,
         message: &NewMessage,
         limit: &WindowLimit,
+        repeats: Option<u32>,
         mentions: Option<&Mentions>,
     ) -> StoreResult<Option<MessageId>> {
         let room = text(&message.room.to_string());
@@ -1790,8 +1922,11 @@ impl ChatStore for D1Store {
                    (room_id, author_id, body, reply_to, created_at, revision) \
                  SELECT ?1, ?2, ?3, ?4, ?5, ",
                 next_revision!(),
-                " WHERE (SELECT COUNT(*) FROM chat_messages \
-                        WHERE author_id = ?2 AND created_at >= ?6) < ?7 \
+                // One read of the author's window answers both limits.
+                " WHERE NOT EXISTS (SELECT 1 FROM ( \
+                   SELECT COUNT(*) AS sent, SUM(body = ?3) AS same FROM chat_messages \
+                   WHERE author_id = ?2 AND created_at >= ?6) \
+                   WHERE sent >= ?7 OR same >= ?8) \
                  RETURNING id"
             ),
             vec![
@@ -1802,6 +1937,7 @@ impl ChatStore for D1Store {
                 time(message.created_at),
                 time(limit.window_start),
                 JsValue::from(limit.max),
+                repeats.map_or(JsValue::NULL, JsValue::from),
             ],
         )];
         // One transaction: the mentions are stored only with the message.
@@ -1917,7 +2053,7 @@ impl ChatStore for D1Store {
                             "UPDATE chat_messages SET body = ?4, edited_at = ?5, revision = ",
                             next_revision!(),
                             " WHERE room_id = ?1 AND id = ?2 AND author_id = ?3 \
-                             AND deleted_at IS NULL"
+                             AND deleted_at IS NULL AND body <> ?4"
                         ),
                         vec![
                             room.clone(),
@@ -1927,7 +2063,16 @@ impl ChatStore for D1Store {
                             time(now),
                         ],
                     ),
-                    (TOUCH_REPLIES, vec![room.clone(), number(id), author_value]),
+                    (
+                        TOUCH_REPLIES,
+                        vec![
+                            room.clone(),
+                            number(id),
+                            author_value,
+                            JsValue::from(chat::MAX_TOUCHED_REPLIES),
+                            time(now),
+                        ],
+                    ),
                 ],
             )
             .await?;
@@ -1978,7 +2123,14 @@ impl ChatStore for D1Store {
                     ),
                     (
                         TOUCH_REPLIES,
-                        vec![room.clone(), number(id), text(&author.to_string())],
+                        vec![
+                            room.clone(),
+                            number(id),
+                            text(&author.to_string()),
+                            // A deletion happens once, and what it removed must go everywhere.
+                            JsValue::from(-1),
+                            time(now),
+                        ],
                     ),
                 ],
             )
@@ -2039,15 +2191,35 @@ impl ChatStore for D1Store {
                         concat!(
                             "UPDATE chat_messages SET revision = ",
                             next_revision!(),
-                            " WHERE room_id = ?1 AND id = ?2 AND deleted_at IS NULL"
+                            " WHERE room_id = ?1 AND id = ?2 AND deleted_at IS NULL \
+                               AND ?5 != EXISTS (SELECT 1 FROM chat_reactions \
+                                 WHERE message_id = ?2 AND account_id = ?3 AND reaction = ?4)"
                         ),
-                        vec![room, number(id)],
+                        vec![
+                            room.clone(),
+                            number(id),
+                            text(&account.to_string()),
+                            text(reaction.as_str()),
+                            JsValue::from(i32::from(on)),
+                        ],
                     ),
                     change,
                 ],
             )
             .await?;
-        Ok(Self::changed(&results, 0, "set_chat_reaction")? == 1)
+        if Self::changed(&results, 0, "set_chat_reaction")? == 1 {
+            return Ok(true);
+        }
+        // Already so, or no such message.
+        let live: Option<AuthorRow> = self
+            .first(
+                "chat_message_author",
+                "SELECT author_id FROM chat_messages \
+                 WHERE room_id = ?1 AND id = ?2 AND deleted_at IS NULL",
+                vec![room, number(id)],
+            )
+            .await?;
+        Ok(live.is_some())
     }
 
     async fn start_typing(

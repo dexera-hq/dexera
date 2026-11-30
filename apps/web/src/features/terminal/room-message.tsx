@@ -17,12 +17,12 @@ import {
 } from "@/components/arc/floating-button-group/floating-button-group";
 import { InlineEdit } from "@/components/arc/inline-edit/inline-edit";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/arc/popover/popover";
+import { failureReason } from "@/components/cooldown/failure-reason";
 import { Icon } from "@/components/icon/icon";
 import { DeleteButton } from "@/components/rare/delete-button/delete-button";
 import { avatarSrc } from "@/lib/account";
 import { focusOnClose } from "@/lib/focus";
 import { formatTime } from "@/lib/time";
-import { failureMessage } from "@/lib/web-client";
 import {
   MESSAGE_SELECTOR,
   messageElementId,
@@ -175,7 +175,7 @@ export function MessageView({
           editing={editing}
           onEditingChange={(open) => actions.edit(open ? message : null)}
           validate={messageError}
-          failureReason={(error) => failureMessage(error, "Your edit wasn't saved.")}
+          failureReason={(error) => failureReason(error, "Your edit wasn't saved.")}
           onSave={(body) => actions.save(message, body)}
           render={(text) => (
             <>
