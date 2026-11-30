@@ -326,7 +326,6 @@ api!(
     notifications::delete_notification[WRITE],
     watchlists::get_watchlists[READ],
     watchlists::put_watchlists[WRITE].layer(DefaultBodyLimit::max(watchlists::BODY_LIMIT_BYTES)),
-    watchlists::watchlist_quotes[READ],
     watchlists::watchlist_stream[STREAM],
 );
 

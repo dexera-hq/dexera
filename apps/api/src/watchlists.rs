@@ -252,7 +252,7 @@ pub async fn put_watchlists(
 #[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
-pub struct WatchlistQuotesQuery {
+pub struct WatchlistStreamQuery {
     pub list: String,
 }
 
@@ -322,24 +322,6 @@ async fn owned_list(
         .ok_or(ApiError::UnknownWatchlist)
 }
 
-/// One batch of a list's prices. The terminal follows `watchlist_stream`; pages opened before it
-/// existed still ask here.
-#[utoipa::path(get, path = "/v1/watchlists/quotes", tag = "watchlists", security(("session" = [])), params(WatchlistQuotesQuery),
-    responses((status = 200, body = WatchlistQuotes), (status = 400, body = ErrorResponse), (status = 401, body = ErrorResponse),
-        (status = 404, body = ErrorResponse), (status = 503, body = ErrorResponse)))]
-pub async fn watchlist_quotes(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    query: Result<Query<WatchlistQuotesQuery>, QueryRejection>,
-) -> Result<Json<WatchlistQuotes>, ApiError> {
-    let owner = auth::authenticate(&state, &headers).await?.account.id;
-    let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
-    let list = owned_list(&*state.watchlists()?.store, owner, &query.list).await?;
-    Ok(Json(
-        WatchlistQuotes::read(&**state.market()?, &list.instruments).await,
-    ))
-}
-
 /// How often the stream sends prices.
 pub const PRICE_POLL: Duration = Duration::from_secs(5);
 /// Prices one stream sends at most. It lasts until the next are due, so reopening reads the
@@ -383,14 +365,14 @@ pub enum WatchlistEvent {
 /// markets as the stream opened. Prices that cannot be read are left out. The stream ends by itself
 /// within two minutes, at the session's expiry, or within fifteen seconds once the session ends;
 /// clients reconnect at once, and when they change the list.
-#[utoipa::path(get, path = "/v1/watchlists/stream", tag = "watchlists", security(("session" = [])), params(WatchlistQuotesQuery),
+#[utoipa::path(get, path = "/v1/watchlists/stream", tag = "watchlists", security(("session" = [])), params(WatchlistStreamQuery),
     responses((status = 200, description = "An event stream; each `data:` line is one WatchlistEvent", body = WatchlistEvent, content_type = "text/event-stream"),
         (status = 400, body = ErrorResponse), (status = 401, body = ErrorResponse),
         (status = 404, body = ErrorResponse), (status = 503, body = ErrorResponse)))]
 pub async fn watchlist_stream(
     State(state): State<AppState>,
     headers: HeaderMap,
-    query: Result<Query<WatchlistQuotesQuery>, QueryRejection>,
+    query: Result<Query<WatchlistStreamQuery>, QueryRejection>,
 ) -> Result<Response, ApiError> {
     let session = StreamSession::open(&state, &headers).await?;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;

@@ -109,15 +109,12 @@ import {
   validateUsername,
   validateUsernameChange,
   validateWatchlistEvent,
-  validateWatchlistQuotes,
   validateWatchlists,
 } from "./generated/validators.js";
 
 export * from "./generated/contract";
 
 export const isWatchlists: (value: unknown) => value is Watchlists = validateWatchlists;
-export const isWatchlistQuotes: (value: unknown) => value is WatchlistQuotes =
-  validateWatchlistQuotes;
 
 export const isWatchlistEvent: (value: unknown) => value is WatchlistEvent = validateWatchlistEvent;
 
@@ -145,24 +142,6 @@ export async function putWatchlists(
     200 satisfies Status<"put_watchlists">,
     isWatchlists,
     "watchlists",
-  );
-}
-
-export async function getWatchlistQuotes(
-  transport: ApiTransport,
-  token: SessionToken,
-  list: string,
-  options: RequestOptions = {},
-): Promise<ApiResult<WatchlistQuotes>> {
-  return result(
-    await send(transport, "GET", "/v1/watchlists/quotes", {
-      ...options,
-      headers: bearer(token),
-      query: { list },
-    }),
-    200 satisfies Status<"watchlist_quotes">,
-    isWatchlistQuotes,
-    "watchlist prices",
   );
 }
 

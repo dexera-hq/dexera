@@ -430,7 +430,7 @@ test("one request keeps prices moving, and only while they can be seen", async (
   let polled = 0;
   page.on("request", (request) => {
     if (PRICES.test(request.url())) opened += 1;
-    else if (request.url().includes("/api/watchlists/quotes")) polled += 1;
+    else if (/\/api\/watchlists\/./.test(request.url())) polled += 1;
   });
   for (const event of ["requestfailed", "requestfinished"] as const)
     page.on(event, (request) => {

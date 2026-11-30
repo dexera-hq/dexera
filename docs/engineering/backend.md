@@ -102,8 +102,7 @@ from what a person plausibly does, with room to spare, write the reason beside i
 ## Watchlists
 
 `GET, PUT /v1/watchlists` reads/replaces the authenticated account's watchlist document;
-`GET /v1/watchlists/stream?list=<id>` streams the prices of a saved list every five seconds;
-`GET /v1/watchlists/quotes?list=<id>` reads them once, for pages opened before the stream existed.
+`GET /v1/watchlists/stream?list=<id>` streams the prices of a saved list every five seconds.
 The web proxies
 use the same methods under `/api/watchlists`. The Rust `WatchlistStore` port has memory and D1
 adapters; migration `0005_watchlists.sql` adds one row per owner, referencing accounts.

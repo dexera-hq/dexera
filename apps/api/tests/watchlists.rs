@@ -67,7 +67,7 @@ async fn lists_persist_rename_remove_and_stay_scoped_to_the_session_owner() {
             .0,
         200
     );
-    let quotes = format!("/v1/watchlists/quotes?list={LIST}");
+    let quotes = format!("/v1/watchlists/stream?list={LIST}");
     assert_eq!(app.authorized_json("GET", &quotes, &bob, None).await.0, 404);
     assert_eq!(
         app.authorized_json("GET", &quotes, &alice, None).await.0,
@@ -179,15 +179,14 @@ async fn prices_use_the_market_provider_and_missing_prices_are_never_zero() {
             .0,
         200
     );
-    let path = "/v1/watchlists/quotes?list=favorites";
-    let (status, prices) = app.authorized_json("GET", path, &token, None).await;
-    assert_eq!(status, 200);
+    let path = "/v1/watchlists/stream?list=favorites";
+    let mut stream = LiveStream::new(open(&app, &token, path).await);
+    let prices = stream.next().await.unwrap();
+    assert_eq!(prices["source"], "simulated");
     assert_eq!(prices["quotes"][0]["last"], 125.0);
     assert_eq!(prices["quotes"][0]["change_24h"], 0.25);
     market.set_unavailable(true);
-    let (status, missing) = app.authorized_json("GET", path, &token, None).await;
-    assert_eq!(status, 200);
-    assert_eq!(missing["quotes"], json!([]));
+    assert_eq!(stream.next().await.unwrap()["quotes"], json!([]));
     assert_eq!(
         app.authorized_json("GET", "/v1/watchlists", &token, None)
             .await
@@ -212,16 +211,16 @@ async fn authentication_and_outages_preserve_saved_lists() {
         401
     );
     assert_eq!(
-        app.authorized_json("GET", "/v1/watchlists/quotes?list=favorites", "", None)
+        app.authorized_json("GET", "/v1/watchlists/stream?list=favorites", "", None)
             .await
             .0,
         401
     );
     let token = app.session_token().await;
     for path in [
-        "/v1/watchlists/quotes",
-        "/v1/watchlists/quotes?list=favorites&extra=1",
-        "/v1/watchlists/quotes?list=favorites&list=another",
+        "/v1/watchlists/stream",
+        "/v1/watchlists/stream?list=favorites&extra=1",
+        "/v1/watchlists/stream?list=favorites&list=another",
     ] {
         let (status, body) = app.authorized_json("GET", path, &token, None).await;
         assert_eq!(status, 400);
@@ -261,7 +260,7 @@ async fn authentication_and_outages_preserve_saved_lists() {
     );
     assert_eq!(
         no_market
-            .authorized_json("GET", "/v1/watchlists/quotes?list=favorites", &token, None)
+            .authorized_json("GET", "/v1/watchlists/stream?list=favorites", &token, None)
             .await
             .0,
         503

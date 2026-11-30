@@ -78,7 +78,8 @@ about 7 queries each, 1 row a minute for the catalog (10 a stream before the cha
   before it was cached, and an outage read it at every poll.
 - **Silence.** Prices come every 5 seconds, so 20 without one abort the stream (`unstalled`). A
   connection lost while a computer slept would otherwise hold old prices for good.
-- **The old route stays** for pages already open; nothing in the repository calls it (tech debt).
+- **The quotes route is gone**, not kept beside the stream: there are no production users, so no
+  open page needs it (AGENTS.md, no production users yet).
 
 Changed for the person: another device's edit to the list reaches the stream within 100 seconds,
 where a poll saw it in 5. The rows were always the page's own document, reloaded on focus, so it
@@ -98,6 +99,9 @@ stream, where a poll took 5.
   load average about 30: 162 passed and 6 failed (chat, limits, assistant, logos). Those six and
   every watchlist case then passed together, 28 of 28. Earlier runs of the watchlist file under
   loads up to 68 failed in up to 8 of 26 cases, mostly on timeouts.
+- After the quotes route was removed: `pnpm check` stopped at `market.test.ts`'s timeout test, known
+  to be flaky (rate-limits plan); that suite then passed 36 of 36, `pnpm check:rust` passed, and the
+  watchlist browser file passed 13 of 13 on rebuilt Workers.
 
 ## Remaining risks
 
