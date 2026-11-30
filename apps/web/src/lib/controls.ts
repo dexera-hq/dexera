@@ -1,20 +1,8 @@
-/**
- * Interface preferences kept in a plain cookie so the server renders the same layout the
- * browser will. They hold no personal data.
- */
+/** The control center's settings: which notifications reach the person, and when. */
 import { isOneOf, type NotificationKind } from "@dexera/api-client";
+import { writePreference } from "./preference-cookie";
 import { keysOf, recordOf } from "./records";
 import { type Scale, snap } from "./scale";
-
-export const SIDEBAR_COOKIE = "dexera_sidebar";
-export const SIDEBAR_COLLAPSED = "collapsed";
-
-export function rememberSidebar(collapsed: boolean) {
-  document.cookie = `${SIDEBAR_COOKIE}=${collapsed ? SIDEBAR_COLLAPSED : "expanded"}; Path=/; Max-Age=31536000; SameSite=Lax`;
-}
-
-/** The control center's settings: which notifications reach the person, and when. */
-export const CONTROLS_COOKIE = "dexera_controls";
 
 /** Every kind of notification, each of which can be turned off, in the cookie's order.
  *  `Controls.kinds` needs each, so a new kind fails to compile until it is listed here. */
@@ -116,7 +104,7 @@ export function serializeControls(controls: Controls): string {
 }
 
 export function rememberControls(controls: Controls) {
-  document.cookie = `${CONTROLS_COOKIE}=${serializeControls(controls)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  writePreference("controls", serializeControls(controls));
 }
 
 /** Whether a Focus session runs at `now`. */

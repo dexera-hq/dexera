@@ -3,6 +3,7 @@
 import type { Watchlist, WatchlistQuotes } from "@dexera/api-client";
 import { type RefObject, useEffect, useState } from "react";
 import { followStream, unstalled } from "@/lib/live-stream";
+import { useOnScreen } from "@/lib/use-on-screen";
 import { failureMessage, isBriefLimit } from "@/lib/web-client";
 import { watchlistEvents } from "./api";
 
@@ -17,7 +18,9 @@ export function useWatchlistPrices(
   root: RefObject<HTMLDivElement | null>,
   list: Watchlist | undefined,
 ) {
-  const [visible, setVisible] = useState(false);
+  const onScreen = useOnScreen(root);
+  const [pageShown, setPageShown] = useState(true);
+  const visible = onScreen && pageShown;
   const [loaded, setLoaded] = useState<{ key: string; feed: WatchlistQuotes } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -28,19 +31,11 @@ export function useWatchlistPrices(
   const empty = !list?.instruments.length;
 
   useEffect(() => {
-    let intersecting = false;
-    const update = () => setVisible(intersecting && document.visibilityState === "visible");
-    const observer = new IntersectionObserver((entries) => {
-      intersecting = entries.some((entry) => entry.isIntersecting);
-      update();
-    });
-    if (root.current) observer.observe(root.current);
+    const update = () => setPageShown(document.visibilityState === "visible");
+    update();
     document.addEventListener("visibilitychange", update);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [root]);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
 
   useEffect(() => {
     setError(null);

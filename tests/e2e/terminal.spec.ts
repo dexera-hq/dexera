@@ -6,19 +6,12 @@ import {
   fitsViewport,
   hydrated,
   latestCode,
+  openTerminal,
   PHONE,
   settled,
   signUp,
   test,
 } from "./fixtures";
-
-async function openTerminal(page: Page, query = "") {
-  await page.goto(`/dashboard/terminal${query}`);
-  await hydrated(page);
-  // Match the live state exactly: "Connecting to live prices" precedes chart readiness.
-  await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeVisible();
-  await expect(page.getByRole("figure").locator("canvas").first()).toBeVisible();
-}
 
 test("the dashboard requires sign in and returns to the page afterwards", async ({
   page,

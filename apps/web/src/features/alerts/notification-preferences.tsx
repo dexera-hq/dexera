@@ -9,8 +9,8 @@ import {
   SettingsRow,
   SettingsSwitch,
 } from "@/components/settings-list/settings-list";
+import { FOCUS_PRESETS, NOTIFICATION_KINDS } from "@/lib/controls";
 import { formatTime } from "@/lib/time";
-import { FOCUS_PRESETS, NOTIFICATION_KINDS } from "@/lib/ui-preferences";
 import { useAlerts } from "./alerts-provider";
 import { KIND_COPY } from "./preferences-copy";
 import { VolumeMeter } from "./volume-meter";

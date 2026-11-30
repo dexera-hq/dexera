@@ -166,3 +166,31 @@ export async function signUp(
   expect(created.status()).toBe(200);
   return account;
 }
+
+/** Opens the terminal and waits until its chart is live. */
+export async function openTerminal(page: Page, query = "") {
+  await page.goto(`/dashboard/terminal${query}`);
+  await hydrated(page);
+  // Match the live state exactly: "Connecting to live prices" precedes chart readiness.
+  await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeVisible();
+  await expect(page.getByRole("figure").locator("canvas").first()).toBeVisible();
+}
+
+/** Adds up the layout shift nobody caused, on every page loaded from now on. */
+export async function watchShift(page: Page) {
+  await page.addInitScript(() => {
+    const seen = { shift: 0 };
+    Object.assign(window, { __shift: seen });
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as (PerformanceEntry & {
+        value: number;
+        hadRecentInput: boolean;
+      })[]) {
+        if (!entry.hadRecentInput) seen.shift += entry.value;
+      }
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+}
+
+export const shiftSeen = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __shift: { shift: number } }).__shift.shift);

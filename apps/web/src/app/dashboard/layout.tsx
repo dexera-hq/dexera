@@ -1,14 +1,8 @@
-import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { LoginRedirect } from "@/features/dashboard/login-redirect";
 import { SessionUnavailable } from "@/features/dashboard/session-unavailable";
 import { sessionState } from "@/lib/server/account";
-import {
-  CONTROLS_COOKIE,
-  parseControls,
-  SIDEBAR_COLLAPSED,
-  SIDEBAR_COOKIE,
-} from "@/lib/ui-preferences";
+import { servedControls, servedPane } from "@/lib/server/preferences";
 import { DashboardFrame } from "./dashboard-frame";
 
 /**
@@ -18,15 +12,15 @@ import { DashboardFrame } from "./dashboard-frame";
  * answer, the session may still be valid, so the person is told and stays signed in.
  */
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
-  const [session, store] = await Promise.all([sessionState(), cookies()]);
+  const [session, sidebar, controls] = await Promise.all([
+    sessionState(),
+    servedPane("sidebar"),
+    servedControls(),
+  ]);
   if (session.kind === "unavailable") return <SessionUnavailable />;
   if (session.kind === "signed-out") return <LoginRedirect />;
   return (
-    <DashboardFrame
-      account={session.account}
-      initiallyCollapsed={store.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED}
-      initialControls={parseControls(store.get(CONTROLS_COOKIE)?.value)}
-    >
+    <DashboardFrame account={session.account} initialSidebar={sidebar} initialControls={controls}>
       {children}
     </DashboardFrame>
   );

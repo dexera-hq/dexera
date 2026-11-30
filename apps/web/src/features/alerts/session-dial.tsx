@@ -3,8 +3,8 @@
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
+import { FOCUS_MINUTES } from "@/lib/controls";
 import { clamp, snap } from "@/lib/scale";
-import { FOCUS_MINUTES } from "@/lib/ui-preferences";
 import styles from "./control-center.module.css";
 
 const { min: MIN, max: MAX, step: STEP } = FOCUS_MINUTES;

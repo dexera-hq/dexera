@@ -8,16 +8,11 @@ import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
 import { Swap } from "@/components/swap/swap";
+import { useOnScreen } from "@/lib/use-on-screen";
 import { failureMessage, isRateLimited } from "@/lib/web-client";
 import type { WatchlistState } from "./use-watchlists";
 import { FAVORITES } from "./watchlists";
 import styles from "./watchlists.module.css";
-
-/** Whether any of it is on screen: the panel's tab is open, and a phone has scrolled to it. */
-function onScreen(element: HTMLElement | null) {
-  const box = element?.getBoundingClientRect();
-  return Boolean(box && box.height > 0 && box.top < window.innerHeight && box.bottom > 0);
-}
 
 /**
  * One-click Favorites beside the market button. The star answers at once and goes back if the
@@ -38,6 +33,10 @@ export function FavoriteMarket({
   const { toast, dismiss } = useToastStack();
   // What a save is about to make of one market, ahead of the server's answer.
   const [ahead, setAhead] = useState<{ instrument: InstrumentId; included: boolean } | null>(null);
+  const panelShown = useOnScreen(panel);
+  // As it is once a save has failed, rather than when the star was pressed.
+  const shown = useRef(panelShown);
+  shown.current = panelShown;
   const failed = useRef<string>(undefined);
   const favorites = state.document?.lists.find((list) => list.id === FAVORITES)?.instruments;
   const saved = favorites?.includes(instrument) ?? false;
@@ -59,7 +58,7 @@ export function FavoriteMarket({
     try {
       await state.toggle(FAVORITES, instrument);
     } catch (failure) {
-      if (!onScreen(panel.current)) {
+      if (!shown.current) {
         failed.current = toast({
           type: "error",
           title: failureMessage(failure),

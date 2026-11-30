@@ -8,7 +8,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { Icon } from "@/components/icon/icon";
 import { Swap } from "@/components/swap/swap";
-import { type Controls, VOLUME } from "@/lib/ui-preferences";
+import { type Controls, VOLUME } from "@/lib/controls";
 import { playChime } from "./chime";
 import styles from "./control-center.module.css";
 import { LevelMeter } from "./level-meter";

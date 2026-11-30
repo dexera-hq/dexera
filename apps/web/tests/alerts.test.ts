@@ -18,6 +18,15 @@ import {
   notificationTitle,
   parseLevel,
 } from "../src/features/alerts/format";
+import {
+  type Controls,
+  DEFAULT_CONTROLS,
+  delivery,
+  isFocused,
+  parseControls,
+  serializeControls,
+  VOLUME,
+} from "../src/lib/controls";
 import { change24h, marketTitle } from "../src/lib/market-format";
 import { keysOf, recordOf } from "../src/lib/records";
 import { snap } from "../src/lib/scale";
@@ -35,15 +44,6 @@ import {
   shortAge,
   timeOf,
 } from "../src/lib/time";
-import {
-  type Controls,
-  DEFAULT_CONTROLS,
-  delivery,
-  isFocused,
-  parseControls,
-  serializeControls,
-  VOLUME,
-} from "../src/lib/ui-preferences";
 
 const btc: Instrument = {
   id: "BTC-PERP",

@@ -1,5 +1,5 @@
 import type { NotificationKind } from "@dexera/api-client";
-import type { Controls } from "@/lib/ui-preferences";
+import type { Controls } from "@/lib/controls";
 
 export type SetControls = (update: (current: Controls) => Controls) => void;
 

@@ -1,8 +1,10 @@
 // The chart engine: owns two canvases, the scales, the render loop and every pointer and key
 // interaction. It is plain TypeScript; the React component in `chart.tsx` drives it.
+
 import { formatPrice } from "@/lib/market-format";
 import { clamp } from "@/lib/scale";
 import { isShortcut, UNDO_KEY } from "@/lib/shortcut";
+import { matchesMedia, REDUCED_MOTION, watchMedia } from "@/lib/use-media";
 import type { DrawingTool, Shape } from "./drawings/drawing-tool";
 import { type Frame, hairline, LINE_WIDTH, labelBox, rule } from "./frame";
 import { formatValue, STUDY_PRECISION } from "./indicators/format";
@@ -360,13 +362,12 @@ export class ChartEngine {
     this.overlayCtx = overlay;
     this.panes = this.layoutPanes();
 
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    this.reducedMotion = motion.matches;
-    const onMotion = () => {
-      this.reducedMotion = motion.matches;
-    };
-    motion.addEventListener("change", onMotion);
-    this.cleanup.push(() => motion.removeEventListener("change", onMotion));
+    this.reducedMotion = matchesMedia(REDUCED_MOTION);
+    this.cleanup.push(
+      watchMedia(REDUCED_MOTION, (reduced) => {
+        this.reducedMotion = reduced;
+      }),
+    );
 
     const resize = new ResizeObserver(() => this.resize());
     resize.observe(host);
@@ -882,6 +883,9 @@ export class ChartEngine {
     for (const canvas of [this.base, this.overlay]) {
       canvas.width = Math.max(1, Math.round(rect.width * dpr));
       canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      // Exactly its own pixels, so a pane a fraction of a pixel wide never stretches it.
+      canvas.style.width = `${canvas.width / dpr}px`;
+      canvas.style.height = `${canvas.height / dpr}px`;
     }
     this.clamp();
     this.invalidate();

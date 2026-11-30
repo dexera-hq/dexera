@@ -14,6 +14,7 @@ import {
 } from "react";
 import { AnimatedCounter } from "@/components/arc/animated-counter/animated-counter";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
+import { REDUCED_MOTION, useMedia } from "@/lib/use-media";
 import styles from "./exposure.module.css";
 import {
   CHART_SIZE,
@@ -24,7 +25,6 @@ import {
 } from "./exposure-geometry";
 import { fullDate, money, type PortfolioView, percent, signedMoney } from "./model";
 import { useExposureDrawing } from "./use-exposure-drawing";
-import { useExposureMotion } from "./use-exposure-motion";
 
 const share = (value: number, total: number) =>
   total > 0 ? percent((value / total) * 100) : "0.00%";
@@ -50,7 +50,7 @@ function compact(cents: number) {
 
 export function Exposure({ view }: { view: PortfolioView }) {
   const id = useId();
-  const reduced = useExposureMotion();
+  const reduced = useMedia(REDUCED_MOTION, true);
   const exposure = view.exposure;
   const pairs = useMemo(
     () => exposure.pairs.filter((pair) => pair.grossCents > 0),
