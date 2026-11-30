@@ -18,7 +18,8 @@ export function portsFor(root, env = process.env) {
   const api = parsePort(env.DEXERA_API_PORT ?? base, "DEXERA_API_PORT");
   const web = parsePort(env.DEXERA_WEB_PORT ?? base + 1, "DEXERA_WEB_PORT");
   if (api === web) throw new Error("DEXERA_API_PORT and DEXERA_WEB_PORT must differ.");
-  return { api, web };
+  // Wrangler would otherwise take the first free port from 9229, which worktrees race for.
+  return { api, web, inspector: 10000 + (hash % 9999) };
 }
 
 export async function assertPortAvailable(port) {
@@ -34,6 +35,43 @@ export async function assertPortAvailable(port) {
     );
     server.listen({ host: "127.0.0.1", port, exclusive: true }, () => server.close(resolvePromise));
   });
+}
+
+/**
+ * Runs `onOrphan` once this process's parent has gone. A killed shell or `timeout` signals its
+ * direct child only, which would leave browsers and servers running, loading the machine and
+ * holding their ports.
+ */
+export function watchParent(onOrphan) {
+  const parent = process.ppid;
+  const timer = setInterval(() => {
+    if (process.ppid === parent) return;
+    clearInterval(timer);
+    onOrphan();
+  }, 500);
+  timer.unref();
+}
+
+/**
+ * Waits until no other process on this machine holds `port`, then holds it. The system frees it
+ * when the process ends, however it ends, so a crash leaves nothing behind.
+ */
+export async function takeTurn(port, { onWait = () => {}, signal, retryMs = 1000 } = {}) {
+  for (let waited = false; ; waited = true) {
+    signal?.throwIfAborted();
+    const server = createServer((socket) => socket.destroy());
+    const error = await new Promise((done) => {
+      server.once("error", done);
+      server.listen({ host: "127.0.0.1", port, exclusive: true }, () => done(undefined));
+    });
+    if (!error) {
+      server.unref();
+      return () => new Promise((done) => server.close(done));
+    }
+    if (error.code !== "EADDRINUSE") throw error;
+    if (!waited) onWait();
+    await delay(retryMs, undefined, { signal });
+  }
 }
 
 export function artifactDirectory(root, kind, override) {

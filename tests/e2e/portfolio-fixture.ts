@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import type { Route } from "@playwright/test";
 import { test as base } from "./fixtures";
 
@@ -8,7 +7,6 @@ export const fixture = JSON.parse(
   readFileSync(new URL("../../apps/api/tests/fixtures/portfolio-v1.json", import.meta.url), "utf8"),
 );
 export const source = /\/api\/portfolio(?:\?|$)/;
-const root = fileURLToPath(new URL("../../", import.meta.url));
 const cache = new Map<string, { status: number; json: unknown }>();
 
 /** Legacy reference scenarios cross the same Rust calculation boundary as the live mock. */
@@ -16,12 +14,10 @@ export function referenceSnapshot(data: unknown, query: Record<string, string> =
   const input = JSON.stringify({ fixture: data, query });
   let value = cache.get(input);
   if (!value) {
+    const calculator = process.env.DEXERA_PORTFOLIO_FIXTURE;
+    if (!calculator) throw new Error("tests/e2e/global-setup.ts did not build portfolio_fixture.");
     value = JSON.parse(
-      execFileSync(
-        "cargo",
-        ["run", "--quiet", "--locked", "-p", "dexera-api", "--example", "portfolio_fixture"],
-        { cwd: root, input, encoding: "utf8", maxBuffer: 4 * 1024 * 1024 },
-      ),
+      execFileSync(calculator, { input, encoding: "utf8", maxBuffer: 4 * 1024 * 1024 }),
     );
     cache.set(input, value!);
   }

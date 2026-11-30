@@ -249,7 +249,11 @@ fn state_from(env: &Env) -> AppState {
             };
             let simulation = match providers.chat_simulation {
                 Ok(Some(Provider::Mock)) => {
-                    chat_simulation(env, &services, pictures.clone(), prices.clone())
+                    // Offline, as with mock market data, simulated people show their initials:
+                    // their pictures come from the internet.
+                    let offline = matches!(providers.market, Ok(Some(MarketProvider::Mock)));
+                    let pictures = pictures.clone().filter(|_| !offline);
+                    chat_simulation(env, &services, pictures, prices.clone())
                 }
                 Ok(None) => None,
                 Err(error) => {

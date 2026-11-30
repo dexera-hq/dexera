@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import test from "node:test";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import {
   type ApiTransport,
   ApiUnavailableError,
@@ -18,6 +21,9 @@ import {
   requestAssistantReply,
   withTimeout,
 } from "../src/index";
+
+setFlagsFromString("--expose-gc");
+const collectGarbage: () => void = runInNewContext("gc");
 
 const TOKEN = "t".repeat(43);
 const candle = { time_ms: 1_800_000_000_000, open: 1, high: 2, low: 0.5, close: 1.5, volume: 3 };
@@ -177,11 +183,27 @@ test("a caller's signal does not lift the request timeout", async () => {
   const caller = new AbortController();
   const bounded = withTimeout(caller.signal, 10);
   assert(bounded && bounded !== caller.signal);
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  assert.equal(bounded.aborted, true);
+  // The timeout's own timer does not keep the process running.
+  const running = setTimeout(() => {}, 10_000);
+  if (!bounded.aborted) await once(bounded, "abort");
+  clearTimeout(running);
+  assert.equal(bounded.reason.name, "TimeoutError");
   assert.equal(caller.signal.aborted, false);
   assert.equal(withTimeout(caller.signal, null), caller.signal);
   assert.equal(withTimeout(undefined, null), undefined);
+});
+
+test("a garbage collection does not lift the request timeout", async () => {
+  const callers = Array.from({ length: 50 }, () => new AbortController());
+  // Nobody listens, as between a signal's creation and its request.
+  const bounded = callers.map((caller) => withTimeout(caller.signal, 50));
+  for (let round = 0; round < 5; round += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    collectGarbage();
+  }
+  // Timers fire in the order they are due, so the timeouts have fired by the time this one does.
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(bounded.filter((signal) => signal?.aborted).length, callers.length);
 });
 
 test("queries leave out parameters that are undefined", () => {

@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import { HOLD_MS } from "../../apps/web/src/components/loading/policy";
 import { expect, hydrated, PHONE, signUp, test } from "./fixtures";
 import { fixture, fulfillPortfolio, source } from "./portfolio-fixture";
 
@@ -39,6 +40,34 @@ async function watch(page: Page) {
     };
     requestAnimationFrame(frame);
   });
+}
+
+/**
+ * Makes every wait a short one, however slow the machine: the timer that shows a skeleton after
+ * its hold never ends by itself, and the hold of server HTML stops halfway. Whatever still shows
+ * then was not held back.
+ */
+async function nothingIsLate(page: Page) {
+  await page.addInitScript((hold) => {
+    const wait = window.setTimeout.bind(window);
+    window.setTimeout = ((run: () => void, ms = 0) =>
+      wait(run, ms === hold ? 600_000 : ms)) as typeof window.setTimeout;
+    const stop = () => {
+      for (const skeleton of document.querySelectorAll("[skullet-loading]")) {
+        for (const animation of skeleton.getAnimations()) {
+          if (animation.playState === "paused") continue;
+          animation.pause();
+          animation.currentTime = 500;
+        }
+      }
+    };
+    new MutationObserver(stop).observe(document, { childList: true, subtree: true });
+    const frame = () => {
+      stop();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }, HOLD_MS);
 }
 
 const seen = (page: Page) =>
@@ -120,9 +149,7 @@ test("a fast portfolio never shows a skeleton", PHONE, async ({ page, baseURL })
   await signUp(page.request, baseURL, "loadfast");
   await stream(page);
   await page.route(source, answer);
-  // Once for the reference calculation, which the fixture then keeps: this one is not fast.
-  await page.goto("/dashboard/portfolio");
-  await expect(page.getByRole("heading", { name: "Performance" })).toBeVisible();
+  await nothingIsLate(page);
   await watch(page);
   await page.goto("/dashboard/portfolio");
   await expect(page.getByRole("heading", { name: "Performance" })).toBeVisible();
@@ -417,15 +444,27 @@ const drawing = (route: Route) => route.fulfill({ contentType: "image/svg+xml", 
 async function watchLogos(page: Page) {
   await page.addInitScript(() => {
     const seen: Record<string, string[]> = {};
-    const waited: Record<string, number> = {};
     const since: Record<string, number> = {};
     const held: Record<string, number> = {};
-    Object.assign(window, { __logos: seen, __waited: waited, __held: held });
+    Object.assign(window, { __logos: seen, __held: held });
+    const name = (option: Element) =>
+      option.querySelector("[data-source][data-state]")
+        ? option.querySelector("strong")?.textContent
+        : undefined;
+    // Stamped as a logo is inserted rather than at its first frame, which can come late: the
+    // hold measured from it is then never shorter than the real one.
+    new MutationObserver(() => {
+      for (const option of document.querySelectorAll('[role="option"]')) {
+        const id = name(option);
+        if (id) since[id] ??= performance.now();
+      }
+    }).observe(document, { childList: true, subtree: true });
     const frame = () => {
       for (const option of document.querySelectorAll('[role="option"]')) {
         const logo = option.querySelector("[data-source][data-state]");
-        const id = option.querySelector("strong")?.textContent;
-        if (!logo || !id) continue;
+        const id = name(option);
+        const start = id && since[id];
+        if (!logo || !id || start === undefined) continue;
         const image = logo.querySelector("img");
         const bar = logo.querySelector("[skullet-bar]")?.parentElement;
         const shows = [
@@ -434,11 +473,8 @@ async function watchLogos(page: Page) {
           logo.textContent && "letters",
         ].filter(Boolean);
         seen[id] ??= [];
-        // How long the first frame that showed it took to come.
-        since[id] ??= performance.now();
-        // And the skeleton's hold, from the first frame there was a logo.
-        if (bar) held[id] ??= performance.now() - since[id];
-        if (shows.includes("image")) waited[id] ??= performance.now() - since[id];
+        // How long the skeleton held back.
+        if (bar) held[id] ??= performance.now() - start;
         const now = shows.join("+");
         if (seen[id].at(-1) !== now) seen[id].push(now);
       }
@@ -515,6 +551,7 @@ test("a fast logo, and one that comes back, shows no skeleton and no letters", a
   baseURL,
 }) => {
   await signUp(page.request, baseURL, "logofast");
+  await nothingIsLate(page);
   await watchLogos(page);
   await page.route(VENUE, drawing);
   await page.goto("/dashboard/terminal");
@@ -523,17 +560,9 @@ test("a fast logo, and one that comes back, shows no skeleton and no letters", a
   await logo("ETH-USDC").scrollIntoViewIfNeeded();
   await expect(logo("ETH-USDC")).toHaveAttribute("data-state", "shown");
   await page.waitForTimeout(300);
-  // A busy machine can make any one logo slow; those may show a skeleton, the others may not.
-  const fast = await page.evaluate(() => {
-    const { __logos, __waited } = window as unknown as {
-      __logos: Record<string, string[]>;
-      __waited: Record<string, number>;
-    };
-    return Object.keys(__logos).flatMap((id) =>
-      (__waited[id] ?? Number.POSITIVE_INFINITY) < 100 ? [__logos[id]] : [],
-    );
-  });
-  for (const shows of fast) expect(shows?.join(" ")).not.toMatch(/skeleton|letters/);
+  const all = Object.values(await logosSeen(page));
+  expect(all).not.toHaveLength(0);
+  for (const shows of all) expect(shows.join(" ")).not.toMatch(/skeleton|letters/);
   const input = page.getByRole("dialog", { name: "Market search" }).getByRole("combobox");
   await input.fill("zzzz");
   await expect(logo("ETH-USDC")).toHaveCount(0);

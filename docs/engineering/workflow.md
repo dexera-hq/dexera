@@ -47,8 +47,24 @@ Worker and the Next production app. `pnpm smoke` then starts its own production 
 empty D1 and runs Playwright. `pnpm verify` runs all three.
 
 The smoke suite reads sign-in codes from the run's `api.log`. Browser faults, failed requests,
-console output, traces, screenshots and (locally) video help diagnose failures; runner logs stay in the
-same artifact tree.
+console output, traces and screenshots help diagnose failures; runner logs stay in the same
+artifact tree. It is offline: market data is simulated and simulated people have no pictures,
+which would come from the internet. `tests/e2e/global-setup.ts` builds the portfolio calculator
+once, so that no test waits on Cargo's locks.
+
+The suite runs three workers everywhere. Locally, suites of several worktrees take turns (one
+waits, and says so), and one whose shell is killed stops its browsers and servers. Besides ports,
+each worktree has its own Wrangler inspector port and registry of running Workers. Cargo's
+registry and Wrangler's and Playwright's downloads in the home directory stay shared.
+
+`machine.jsonl` (`scripts/monitor.mjs`) samples every second: load, Linux pressure, each service
+process's state, and how long the API, the API with D1, the web server and a disk flush took. One
+slower than two seconds prints `[WebServer] stall: …` among the test results. When a run stalls:
+
+- `disk` slow, or a process in state `D` with pressure in `io`: the machine's disk;
+- every probe slow, or a high `lateMs` or `cpu` pressure: the machine is overloaded;
+- `d1` slow and `api` fast: D1 or a statement;
+- `api` slow with a quiet disk and machine: workerd, Wrangler or the Worker's own code.
 
 ## CI, review and deployment
 
