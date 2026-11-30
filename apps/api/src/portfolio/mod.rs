@@ -19,7 +19,8 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::{
-    AppState, auth,
+    AppState,
+    auth::{self, stream::StreamSession},
     clock::{Timer, Timestamp},
     error::{ApiError, ErrorBody, ErrorResponse},
     sse,
@@ -31,6 +32,12 @@ pub const MAX_TRADES: usize = 256;
 pub const MAX_ASSETS: usize = 32;
 pub const MAX_SEARCH_CHARS: usize = 100;
 pub const UPDATE_MS: i64 = 5_000;
+/// Snapshots come from the provider; only the session check queries.
+const RHYTHM: sse::Rhythm = sse::Rhythm {
+    polls: sse::MAX_POLLS,
+    quiet: sse::POLL,
+    queries: 1,
+};
 
 /// Invalid normalized records or a failed provider. Never contains vendor/private payloads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,52 +122,43 @@ pub async fn portfolio_stream(
     headers: HeaderMap,
     query: Result<Query<PortfolioQuery>, QueryRejection>,
 ) -> Result<Response, ApiError> {
-    let session = auth::authenticate(&state, &headers).await?;
-    let token = auth::session_digest(&headers).ok_or(ApiError::Unauthenticated)?;
+    let session = StreamSession::open(&state, &headers).await?;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
     if !calculate::validate_query(&query) {
         return Err(ApiError::InvalidRequest);
     }
     let portfolio = state.portfolio()?.clone();
-    let services = state.services()?;
-    let clock = services.clock.clone();
     let initial = portfolio
-        .snapshot(session.account.id, &query, clock.now())
+        .snapshot(session.owner, &query, session.now())
         .await?;
-    let pacing = sse::Pacing {
-        timer: portfolio.timer.clone(),
-        clock: clock.clone(),
-        expires_at: session.expires_at,
-    };
-    let sessions = services.store.clone();
-    let allowed_clock = clock.clone();
+    let pacing = session.pacing(&portfolio.timer, RHYTHM);
+    let checks = session.clone();
     let allowed = move || {
-        let (sessions, clock, token) = (sessions.clone(), allowed_clock.clone(), token.clone());
+        let session = checks.clone();
         async move {
-            sessions
-                .session(&token, clock.now())
+            session
+                .active()
                 .await
-                .map(|session| session.is_some())
                 .map_err(|_| ApiError::PortfolioUnavailable.body())
         }
     };
     let read = move |previous: Option<i64>| {
-        let (portfolio, clock, query) = (portfolio.clone(), clock.clone(), query.clone());
+        let (portfolio, session, query) = (portfolio.clone(), session.clone(), query.clone());
         let initial = previous.is_none().then(|| initial.clone());
         async move {
-            let now = clock.now();
+            let now = session.now();
             let slot = now.unix_ms().div_euclid(UPDATE_MS);
             if previous == Some(slot) {
-                return (previous, Ok(Vec::new()));
+                return (previous, Ok(Some(Vec::new())));
             }
             let events = match initial {
                 Some(snapshot) => Ok(snapshot),
-                None => portfolio.snapshot(session.account.id, &query, now).await,
+                None => portfolio.snapshot(session.owner, &query, now).await,
             }
             .map(|snapshot| {
-                vec![PortfolioEvent::Snapshot {
+                Some(vec![PortfolioEvent::Snapshot {
                     snapshot: Box::new(snapshot),
-                }]
+                }])
             })
             .map_err(|error| ApiError::from(error).body());
             (Some(slot), events)

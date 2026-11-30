@@ -19,7 +19,7 @@ use async_trait::async_trait;
 use super::{Candle, Instrument, InstrumentId, Interval};
 use crate::{
     clock::{Timestamp, days},
-    store::StoreResult,
+    store::{CatalogVersion, StoreResult},
 };
 
 /// Candles of the short intervals are kept this long; longer intervals are kept for good.
@@ -54,6 +54,20 @@ pub enum HistoryMode {
 impl HistoryMode {
     pub const LEAN: &str = "lean";
     pub const FULL: &str = "full";
+
+    /// The name it is set and stored by.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Lean => Self::LEAN,
+            Self::Full => Self::FULL,
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        [Self::Lean, Self::Full]
+            .into_iter()
+            .find(|mode| mode.label() == value)
+    }
 
     /// Whether the ingester copies candles of `interval`.
     pub const fn stores(self, interval: Interval) -> bool {
@@ -107,13 +121,53 @@ pub struct SyncRecord {
     pub synced_at: Timestamp,
 }
 
+/// The one row that says whether the rest has to be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MarketState {
+    /// Moves on with every change to the stored catalog.
+    pub catalog: CatalogVersion,
+    /// The mode whose every listed market and interval has a sync record, so `due_syncs` finds
+    /// every copy that is due. None while some may never have been copied.
+    pub complete: Option<HistoryMode>,
+}
+
+/// A copy that is due: the market, the interval and when it was last copied, if ever.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DueCopy {
+    pub synced_at: Option<Timestamp>,
+    pub record: StoredInstrument,
+    pub interval: Interval,
+}
+
+/// Queries reading the stored catalog takes: the state and, when it changed, every instrument.
+pub const CATALOG_QUERIES: u32 = 2;
+
 #[async_trait]
 pub trait MarketStore: Send + Sync {
-    /// Every stored market: listed ones by position, then the others.
+    async fn state(&self) -> StoreResult<MarketState>;
+
+    /// Records that every listed market and interval of `mode` has a sync record, unless the
+    /// catalog has moved on from `catalog`, where that was found.
+    async fn set_complete(&self, mode: HistoryMode, catalog: CatalogVersion) -> StoreResult<()>;
+
+    /// Forgets what `set_complete` recorded, so the next run checks every pair again.
+    async fn recheck(&self) -> StoreResult<()>;
+
+    /// Every stored market, in no particular order.
     async fn instruments(&self) -> StoreResult<Vec<StoredInstrument>>;
 
-    /// Inserts or replaces each record, by instrument id.
-    async fn save_instruments(&self, records: &[StoredInstrument]) -> StoreResult<()>;
+    /// In one write: inserts or replaces each record, by instrument id, moves the catalog on and,
+    /// when markets are newly `gained`, forgets that every pair has a sync record.
+    async fn save_instruments(&self, records: &[StoredInstrument], gained: bool)
+    -> StoreResult<()>;
+
+    /// For each interval and time: up to `limit` listed markets last copied at that time or
+    /// before, oldest first. Markets never copied have no record and are left out.
+    async fn due_syncs(
+        &self,
+        intervals: &[(Interval, Timestamp)],
+        limit: u32,
+    ) -> StoreResult<Vec<DueCopy>>;
 
     /// The latest `limit` candles that open in `[start, end]`, oldest first.
     async fn candles(
@@ -149,16 +203,27 @@ pub async fn expire(store: &dyn MarketStore, now: Timestamp) -> StoreResult<()> 
             store.delete_candles(interval, now - keep).await?;
         }
     }
-    Ok(())
+    // Should a pair have been missed, its copies start again within a day.
+    store.recheck().await
 }
 
 type Pair = (InstrumentId, Interval);
+
+/// How often everything was read.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct FullReads {
+    pub catalog: usize,
+    pub syncs: usize,
+}
 
 #[derive(Default)]
 struct MemoryState {
     instruments: Vec<StoredInstrument>,
     candles: HashMap<Pair, BTreeMap<i64, Candle>>,
     syncs: HashMap<Pair, Timestamp>,
+    catalog: i64,
+    complete: Option<HistoryMode>,
+    full_reads: FullReads,
 }
 
 /// In-memory `MarketStore` for tests.
@@ -166,13 +231,18 @@ struct MemoryState {
 pub struct MemoryMarketStore(Mutex<MemoryState>);
 
 impl MemoryMarketStore {
-    fn state(&self) -> std::sync::MutexGuard<'_, MemoryState> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, MemoryState> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// How often the whole catalog and every sync record were read.
+    pub fn full_reads(&self) -> FullReads {
+        self.lock().full_reads
     }
 
     /// Every stored candle of the pair, oldest first.
     pub fn stored(&self, id: &InstrumentId, interval: Interval) -> Vec<Candle> {
-        self.state()
+        self.lock()
             .candles
             .get(&(id.clone(), interval))
             .map(|candles| candles.values().copied().collect())
@@ -183,13 +253,72 @@ impl MemoryMarketStore {
 #[async_trait]
 impl MarketStore for MemoryMarketStore {
     async fn instruments(&self) -> StoreResult<Vec<StoredInstrument>> {
-        let mut records = self.state().instruments.clone();
-        records.sort_by_key(|record| (!record.listed, record.position));
-        Ok(records)
+        let mut state = self.lock();
+        state.full_reads.catalog += 1;
+        Ok(state.instruments.clone())
     }
 
-    async fn save_instruments(&self, records: &[StoredInstrument]) -> StoreResult<()> {
-        let mut state = self.state();
+    async fn state(&self) -> StoreResult<MarketState> {
+        let state = self.lock();
+        Ok(MarketState {
+            catalog: CatalogVersion::from_stored(state.catalog)?,
+            complete: state.complete,
+        })
+    }
+
+    async fn set_complete(&self, mode: HistoryMode, catalog: CatalogVersion) -> StoreResult<()> {
+        let mut state = self.lock();
+        if state.catalog == catalog.get() {
+            state.complete = Some(mode);
+        }
+        Ok(())
+    }
+
+    async fn recheck(&self) -> StoreResult<()> {
+        self.lock().complete = None;
+        Ok(())
+    }
+
+    async fn due_syncs(
+        &self,
+        intervals: &[(Interval, Timestamp)],
+        limit: u32,
+    ) -> StoreResult<Vec<DueCopy>> {
+        let state = self.lock();
+        let mut due = Vec::new();
+        for (interval, before) in intervals {
+            let mut found: Vec<DueCopy> = state
+                .instruments
+                .iter()
+                .filter(|record| record.listed)
+                .filter_map(|record| {
+                    let at = state
+                        .syncs
+                        .get(&(record.instrument.id.clone(), *interval))?;
+                    (at <= before).then(|| DueCopy {
+                        synced_at: Some(*at),
+                        record: record.clone(),
+                        interval: *interval,
+                    })
+                })
+                .collect();
+            found.sort_by_key(|copy| copy.synced_at);
+            found.truncate(limit as usize);
+            due.extend(found);
+        }
+        Ok(due)
+    }
+
+    async fn save_instruments(
+        &self,
+        records: &[StoredInstrument],
+        gained: bool,
+    ) -> StoreResult<()> {
+        let mut state = self.lock();
+        state.catalog += 1;
+        if gained {
+            state.complete = None;
+        }
         for record in records {
             state
                 .instruments
@@ -207,7 +336,7 @@ impl MarketStore for MemoryMarketStore {
         end: Timestamp,
         limit: u32,
     ) -> StoreResult<Vec<Candle>> {
-        let state = self.state();
+        let state = self.lock();
         let Some(candles) = state.candles.get(&(id.clone(), interval)) else {
             return Ok(Vec::new());
         };
@@ -222,8 +351,9 @@ impl MarketStore for MemoryMarketStore {
     }
 
     async fn syncs(&self) -> StoreResult<Vec<SyncRecord>> {
-        Ok(self
-            .state()
+        let mut state = self.lock();
+        state.full_reads.syncs += 1;
+        Ok(state
             .syncs
             .iter()
             .map(|((id, interval), at)| SyncRecord {
@@ -241,7 +371,7 @@ impl MarketStore for MemoryMarketStore {
         candles: &[Candle],
         synced_at: Timestamp,
     ) -> StoreResult<()> {
-        let mut state = self.state();
+        let mut state = self.lock();
         let pair = (id.clone(), interval);
         let stored = state.candles.entry(pair.clone()).or_default();
         for candle in candles {
@@ -252,7 +382,7 @@ impl MarketStore for MemoryMarketStore {
     }
 
     async fn delete_candles(&self, interval: Interval, before: Timestamp) -> StoreResult<()> {
-        for ((_, stored_interval), stored) in &mut self.state().candles {
+        for ((_, stored_interval), stored) in &mut self.lock().candles {
             if *stored_interval == interval {
                 stored.retain(|time, _| *time >= before.unix_ms());
             }

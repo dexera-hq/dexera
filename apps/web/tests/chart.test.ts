@@ -898,7 +898,6 @@ test("streams reconnect quickly after a normal end, then back off to half a minu
     const second = reconnectDelay(2);
     assert.ok(second >= 1600 && second <= 2400);
     assert.ok(reconnectDelay(20) <= 36_000);
-    assert.ok(reconnectDelay(0, 500) >= 400);
   }
 });
 

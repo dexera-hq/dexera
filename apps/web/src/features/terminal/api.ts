@@ -129,7 +129,7 @@ export function setTyping(room: RoomId, on: boolean): Promise<void> {
 }
 
 /** The room's changes after revision `after` as they happen, until the server ends the stream
- *  (about ten minutes) or `signal` aborts. */
+ *  (every minute or so) or `signal` aborts. */
 export async function* roomEvents(
   room: RoomId,
   after: number,

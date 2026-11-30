@@ -12,10 +12,10 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import type { ChartHandle } from "@/components/chart/chart";
 import { upsertBar } from "@/components/chart/math";
 import type { ChartBar } from "@/components/chart/types";
+import { followStream, type StreamConnection } from "@/lib/live-stream";
 import { leaveIfSignedOut } from "@/lib/login";
-import { reconnectDelay, sleep } from "@/lib/sleep";
 import { ValueStore } from "@/lib/value-store";
-import { failureMessage, isRefused, RequestFailed } from "@/lib/web-client";
+import { failureMessage } from "@/lib/web-client";
 import { fetchCandles, marketEvents } from "./api";
 
 /** Candles loaded first, and per page when scrolling back. */
@@ -28,11 +28,8 @@ export type MarketStatus =
   | { kind: "ready" }
   | { kind: "error"; message: string };
 
-/**
- * Connecting until the first live update, then live; reconnecting while retrying. A delisted
- * market has history only and no stream.
- */
-export type Connection = "connecting" | "live" | "reconnecting" | "history";
+/** How current the chart is. A delisted market has history only and no stream. */
+export type MarketConnection = StreamConnection | "history";
 
 /** The API's candle times are milliseconds; the chart's are seconds. */
 const chartTime = (ms: number) => ms / 1000;
@@ -94,7 +91,7 @@ export function useMarket(
   const [bars, setBars] = useState<readonly ChartBar[]>([]);
   // The latest ticker: a tick re-renders only what reads it with `useStoreValue`.
   const [ticker] = useState(() => new ValueStore<Ticker>());
-  const [connection, setConnection] = useState<Connection>(live ? "connecting" : "history");
+  const [connection, setConnection] = useState<MarketConnection>(live ? "connecting" : "history");
   const [attempt, setAttempt] = useState(0);
   /** Every bar the chart shows, including live updates, oldest first. */
   const store = useRef<ChartBar[]>([]);
@@ -159,37 +156,19 @@ export function useMarket(
       }
       if (!live) return;
 
-      let failures = 0;
-      while (!signal.aborted) {
-        let received = false;
-        try {
-          for await (const event of marketEvents(instrument, interval, signal)) {
-            if (event.type === "error") throw new RequestFailed(event.error.message, 503);
-            if (!received && !continuesFrom(store.current.at(-1), event)) await catchUp();
-            received = true;
-            failures = 0;
-            setConnection("live");
-            if (event.closed) upsert(toBar(event.closed));
-            upsert(toBar(event.candle));
-            ticker.set(event.ticker);
-          }
-          // A stream that ends without a single event is failing, not finishing.
-          if (!received) failures += 1;
-        } catch (error) {
-          if (signal.aborted) return;
-          // The session ended: sign in again and come back.
-          if (leaveIfSignedOut(error)) return;
-          // A 4xx will not fix itself by retrying (for example, an unknown instrument).
-          if (isRefused(error)) {
-            setStatus({ kind: "error", message: error.message });
-            return;
-          }
-          failures += 1;
-        }
-        setConnection("reconnecting");
-        // A stream that ended normally (its time limit) reconnects almost at once.
-        await sleep(reconnectDelay(failures), signal);
-      }
+      const end = await followStream({
+        signal,
+        open: () => marketEvents(instrument, interval, signal),
+        receive: async (event, first) => {
+          if (first && !continuesFrom(store.current.at(-1), event)) await catchUp();
+          setConnection("live");
+          if (event.closed) upsert(toBar(event.closed));
+          upsert(toBar(event.candle));
+          ticker.set(event.ticker);
+        },
+        lost: () => setConnection("reconnecting"),
+      });
+      if (end.kind === "refused") setStatus({ kind: "error", message: end.error.message });
     })();
 
     return () => controller.abort();

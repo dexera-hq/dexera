@@ -343,23 +343,36 @@ impl Inner {
     }
 
     /// The catalog: stored when the ingester has stored one, otherwise derived from a snapshot
-    /// with the same rules.
+    /// with the same rules. A stored one is read again only when the store says it changed.
     async fn listing(&self) -> Result<Arc<Listing>, ProviderError> {
         self.cached(
             |cache| &mut cache.listing,
             CATALOG_TTL,
             || async {
-                let stored = match &self.store {
-                    // The adapter logs a failure; the catalog then comes from Hyperliquid.
-                    Some(store) => store.instruments().await.unwrap_or_default(),
-                    None => Vec::new(),
-                };
-                let records = if stored.is_empty() {
-                    catalog::reconcile(&[], &*self.snapshot().await?, self.clock.now())
-                } else {
-                    stored
-                };
-                Ok(Listing::from_records(records))
+                let mut version = None;
+                let mut stored = Vec::new();
+                // The adapter logs a failure; the catalog then comes from Hyperliquid.
+                if let Some(store) = &self.store {
+                    version = store.state().await.ok().map(|state| state.catalog);
+                    let kept = self
+                        .cache()
+                        .listing
+                        .as_ref()
+                        .map(|cached| cached.value.clone());
+                    if let Some(kept) = kept
+                        && version.is_some()
+                        && kept.version == version
+                    {
+                        return Ok(Listing::clone(&kept));
+                    }
+                    stored = store.instruments().await.unwrap_or_default();
+                }
+                if stored.is_empty() {
+                    let records =
+                        catalog::reconcile(&[], &*self.snapshot().await?, self.clock.now());
+                    return Ok(Listing::from_records(records, None));
+                }
+                Ok(Listing::from_records(stored, version))
             },
         )
         .await
@@ -794,7 +807,8 @@ impl MarketData for HyperliquidMarket {
         self.inner.ticker_of(&entry.coin, &snapshot, &mids).await
     }
 
-    /// Reads the catalog, statistics and mid prices once for every instrument.
+    /// Reads the catalog, statistics and mid prices once for every instrument, and no candles: a
+    /// day range not read already is the last price.
     async fn tickers(&self, ids: &[InstrumentId]) -> HashMap<InstrumentId, Ticker> {
         let Ok((listing, (snapshot, mids))) = future::try_join(
             self.inner.listing(),
@@ -804,18 +818,21 @@ impl MarketData for HyperliquidMarket {
         else {
             return HashMap::new();
         };
-        let reads = ids.iter().filter_map(|id| {
-            let coin = &listing.listed(id)?.coin;
-            let (snapshot, mids) = (&snapshot, &mids);
-            Some(async move {
-                let ticker = self.inner.ticker_of(coin, snapshot, mids).await.ok()??;
-                Some((id.clone(), ticker))
+        let now = self.inner.clock.now();
+        ids.iter()
+            .filter_map(|id| {
+                let coin = &listing.listed(id)?.coin;
+                let statistics = snapshot.statistics(coin)?;
+                let last = mids.get(coin).copied().unwrap_or_else(|| statistics.last());
+                let range = self
+                    .inner
+                    .cache()
+                    .ranges
+                    .get(coin)
+                    .and_then(|cached| cached.fresh(now, RANGE_TTL))
+                    .map(|range| *range);
+                Some((id.clone(), ticker(statistics, last, range, now)))
             })
-        });
-        future::join_all(reads)
-            .await
-            .into_iter()
-            .flatten()
             .collect()
     }
 
@@ -896,7 +913,7 @@ impl MarketData for HyperliquidMarket {
 
 mod catalog;
 mod icons;
-mod sync;
+pub(crate) mod sync;
 
 #[cfg(test)]
 mod tests;

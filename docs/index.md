@@ -65,6 +65,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Completed: Usernames, passwords and pictures in R2](plans/completed/usernames-passwords-pictures.md)
 - [Completed: Alerts, notifications and the control center](plans/completed/alerts.md)
 - [Completed: Dexera's own chart](plans/completed/own-chart.md)
+- [Active: Stream and ingester reads](plans/active/stream-reads.md)
 - [Active: Stored market history and catalog](plans/active/market-history.md)
 - [Completed: Real prices in the chat simulation and portfolio demo](plans/completed/real-demo-prices.md)
 - [Completed: Skullet loading states](plans/completed/skullet-loading.md)

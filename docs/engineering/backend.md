@@ -142,7 +142,10 @@ mid price read. Errors are logged as `hyperliquid_*` events. Run the dev stack o
 `MARKET_DB` database (D1 adapter in `worker_entry`, memory adapter for tests). The ingester
 (`HyperliquidMarket::sync`) runs on the per-minute cron: it stores the catalog every five
 minutes and copies closed candles forward from its first run, within 150 weight a run and
-the intervals and row budget of `history::HistoryMode` (`MARKET_HISTORY`). Reads combine
+the intervals and row budget of `history::HistoryMode` (`MARKET_HISTORY`). `market_state` (one
+row) holds the catalog's version, so an isolate reads the catalog again only when it changed, and
+whether every pair has a sync record, so a run finds the due copies by index and reads a few
+rows. Reads combine
 stored candles with Hyperliquid's, and stored candles stand in when Hyperliquid fails. The
 daily cron applies the retention to every market (`history::expire`). Without the binding the adapter reads Hyperliquid alone (`market_store_unconfigured`).
 Local dev runs no cron; trigger one ingester run with
@@ -247,15 +250,19 @@ message keeps its row with an empty body so streams can report it. A new message
 people it mentions who can read the room ([notifications](#notifications)). Replies name a message in
 the same room; anyone who can open a room adds reactions from a fixed set of eight. Every change
 gives the message the room's next revision (replies to an edited or deleted message get one
-too, so their preview updates). A room's stream reads the room's latest revision and who else
-is typing once a second, in one D1 round trip of two indexed reads, and runs the full message
-query only when the revision moved past the client's. Typing marks last 6 seconds (clients
+too, so their preview updates). A room's stream reads the room's latest revision in one indexed row, every second
+while something happens and every two seconds otherwise, and who else is typing with it (every
+other read while nobody is). It runs the full message query only when the revision moved past the
+client's. Typing marks last 6 seconds (clients
 renew them) and list people in the order they started, so renewing never reorders them. The
-room and alert streams share one polling loop (`sse::polling`): a read each second for at most
-600 reads, a heartbeat on the first quiet read and every 15 after, and every 15 reads (from the
-first) a check that it may go on, here that its session is still live and the person can still
-open the room; it ends then, or at the session's expiry, so signing out or deleting the room
-stops it within 15 seconds. The daily cron deletes join
+room and alert streams share one polling loop (`sse::polling`): a heartbeat on the first quiet
+read and every 15 seconds after, and as often (from the first read) a check that it may go on, here that its session is still live and the person can still open the
+room; it ends then, or at the session's expiry, so signing out or deleting the room stops it
+within 15 seconds. Cloudflare's free plan allows an invocation 50 D1 queries, so every stream
+runs under an `auth::stream::StreamSession`, which authenticates it, checks its session and runs
+its queries through one budget (`sse::Budget`); clients reopen it at once from where it was. A new
+query goes through `session.query`, and raises `queries` in the stream's `RHYTHM` when one read can
+make it. What the plan allows is in `plan.rs`. The daily cron deletes join
 attempts past their window and lapsed typing marks. The
 design and its limits are in [the chat plan](../plans/active/chat-rooms.md).
 
@@ -296,16 +303,22 @@ person's as it now stands. `POST /v1/alerts/delete` deletes the listed alerts in
 whatever it matched, D1's change count (which includes the `ON DELETE SET NULL` rows) is never
 read. Both are static paths, which the router matches before `/v1/alerts/{alert}`.
 
-The alert stream reads the account's alerts and the notifications after its cursor in one D1
-batch each second, reads the tickers of the instruments armed alerts watch at once, and writes
-only when a value changes side or an alert expires. A ticker that cannot be read, or an
+The alert stream keeps the account's alerts and reads one row each second,
+`accounts.alert_version`, which every change to an alert and every notification moves in its own
+transaction (a trigger for notifications, `MOVE_ALERT_VERSION` for alerts: a new write to `alerts`
+must move it too). When it moved, the stream reads the alerts and the notifications after its
+cursor in one D1 batch. Each second it evaluates the kept alerts against the tickers of the
+instruments they watch, read at once, and writes only when a value changes side or an alert
+expires. The statements streams and the ingester repeat are in `sql.rs`, exported with their pace
+and the plan's limit (`plan::manifest`) as `contracts/reads.json`; `tests/harness/stream-reads.test.mjs`
+runs those and fails when one reads more rows than its budget ([plan](../plans/active/stream-reads.md)). A ticker that cannot be read, or an
 instrument no longer listed, holds back only its own alerts that second; the stream does not
 end for it. A write (`AlertStore::update_alert`, which writes only the evaluation state)
 requires the revision it was computed from, and the notification is inserted in the same batch only if the alert carries that
 write's claim, so two streams for one account record a trigger once. Every stream sends every
 notification after its cursor, of every kind, and the alerts whenever their revisions or
-statuses change. It checks its session every 15 reads and ends at the session's expiry or after
-ten minutes. Notifications copy the alert's definition and the triggering value, so they read
+statuses change. It checks its session every 15 seconds and ends at the session's expiry, or by
+itself within a minute, before its invocation's query and request limits. Notifications copy the alert's definition and the triggering value, so they read
 the same after the alert is edited or deleted (`alert_id` is then null). Nothing evaluates while
 no stream is open; see [the plan](../plans/completed/alerts.md).
 
@@ -387,7 +400,7 @@ Worker goes live, so a migration must work with the previous Worker version stil
    Enums are named schemas, never inlined. Utoipa takes literal `maxItems` and `maximum`; a test
    next to the route holds them to the constants.
 2. Run `pnpm contracts:generate`.
-3. Review `contracts/openapi.json`, `contracts/settings.json` and the files in
+3. Review `contracts/openapi.json`, `contracts/settings.json`, `contracts/reads.json` and the files in
    `packages/api-client/src/generated/`.
 4. Add contract/behavior tests, then run `pnpm check`.
 

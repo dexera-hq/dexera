@@ -8,13 +8,15 @@ use dexera_api::{
     auth::{SESSION_TTL, credentials::EmailAddress},
     chat::{
         JOIN_WINDOW, MAX_JOIN_ATTEMPTS, MAX_MESSAGES_PER_WINDOW, MAX_OWNED_ROOMS,
-        MAX_PASSWORD_GUESSES_PER_ROOM, MESSAGE_WINDOW, TYPING_TTL,
+        MAX_PASSWORD_GUESSES_PER_ROOM, MESSAGE_WINDOW, QUIET_POLL, SHORTEST_STREAM, TYPING_EVERY,
+        TYPING_TTL,
     },
+    clock::Clock,
     router,
-    sse::{HEARTBEAT_POLLS, MAX_POLLS},
+    sse::{self, HEARTBEAT},
 };
 use serde_json::{Value, json};
-use support::{START, TestApp, events};
+use support::{LiveStream, START, TestApp, events};
 use tower::ServiceExt;
 
 const ROOMS: &str = "/v1/chat/rooms";
@@ -453,10 +455,16 @@ async fn streams_send_new_messages_in_order_then_heartbeats() {
     assert_eq!(live[2], json!({ "type": "heartbeat" }));
     assert_eq!(live[3], json!({ "type": "heartbeat" }));
 
-    // A quiet stream opens with a heartbeat, and ends after its bounded number of reads.
+    // A quiet stream opens with a heartbeat, sends one at least every fifteen seconds, and ends
+    // by itself within its invocation's queries.
+    let opened = app.clock.now();
     let (_, quiet) = events(bob.stream(&room, 3).await, usize::MAX).await;
     assert_eq!(quiet[0], json!({ "type": "heartbeat" }));
-    assert_eq!(quiet.len(), MAX_POLLS.div_ceil(HEARTBEAT_POLLS));
+    let lasted = opened.until(app.clock.now());
+    assert!(quiet.iter().all(|event| event["type"] == "heartbeat"));
+    assert!(quiet.len() as u32 >= lasted.as_secs() as u32 / HEARTBEAT.as_secs() as u32);
+    assert!(lasted >= SHORTEST_STREAM, "{lasted:?}");
+    assert!(lasted < 2 * SHORTEST_STREAM, "{lasted:?}");
     assert_eq!(bob.stream(&room, -1).await.status(), 400);
 }
 
@@ -537,6 +545,60 @@ async fn streams_end_with_their_session() {
     app.clock.advance(SESSION_TTL);
     let (_, after) = events(stream, usize::MAX).await;
     assert!(after.is_empty(), "{after:?}");
+}
+
+#[tokio::test]
+async fn a_quiet_room_is_read_every_two_seconds_until_something_happens() {
+    let app = TestApp::new();
+    let ada = Person::new(&app, "ada@example.com").await;
+    let bob = Person::new(&app, "bob@example.com").await;
+    let (_, room) = ada.create("Quiet room", None).await;
+    let room = id(&room);
+    let mut live = LiveStream::new(ada.stream(&room, 0).await);
+    assert_eq!(live.next().await.unwrap()["type"], "heartbeat");
+    // After a silence a message shows within two seconds, and typing within four.
+    for _ in 0..2 {
+        assert_eq!(live.next().await.unwrap()["type"], "heartbeat");
+    }
+    let said = app.clock.now();
+    bob.say(&room, "hello").await;
+    assert_eq!(live.next().await.unwrap()["type"], "message");
+    assert!(said.until(app.clock.now()) <= QUIET_POLL);
+    // What follows shows within a second.
+    let said = app.clock.now();
+    bob.say(&room, "anyone?").await;
+    assert_eq!(live.next().await.unwrap()["type"], "message");
+    assert!(said.until(app.clock.now()) <= sse::POLL);
+    let (_, quiet) = ada.create("Other room", None).await;
+    let quiet = id(&quiet);
+    let mut live = LiveStream::new(ada.stream(&quiet, 0).await);
+    assert_eq!(live.next().await.unwrap()["type"], "heartbeat");
+    bob.typing(&quiet, true).await;
+    let typed = app.clock.now();
+    assert_eq!(live.next().await.unwrap()["people"], json!(["bob"]));
+    assert!(typed.until(app.clock.now()) <= 2 * QUIET_POLL);
+}
+
+#[tokio::test]
+async fn a_quiet_stream_reads_the_room_within_its_budget() {
+    let app = TestApp::new();
+    let ada = Person::new(&app, "ada@example.com").await;
+    let (_, room) = ada.create("Quiet room", None).await;
+    let before = app.chat.reads();
+    let opened = app.clock.now();
+    events(ada.stream(&id(&room), 0).await, usize::MAX).await;
+    let seconds = opened.until(app.clock.now()).as_secs() as usize;
+    let after = app.chat.reads();
+    let reads = after.activity - before.activity;
+    let typing = after.typing - before.typing;
+    let poll = QUIET_POLL.as_secs() as usize;
+    // One row each (tests/harness/stream-reads.test.mjs): the revision every two seconds, and
+    // who is typing every four.
+    assert!(reads <= seconds / poll + 1, "{reads} in {seconds}s");
+    assert!(
+        typing <= seconds / (poll * TYPING_EVERY as usize) + 1,
+        "{typing} in {seconds}s"
+    );
 }
 
 #[tokio::test]
