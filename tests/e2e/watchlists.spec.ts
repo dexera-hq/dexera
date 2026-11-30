@@ -79,7 +79,8 @@ test(
     await page.reload();
     await page.getByRole("tab", { name: "Watchlist", exact: true }).click();
     await chooseList(page, "Long term");
-    await expect(panel.getByRole("button", { name: "Open ETH perpetual chart" })).toBeVisible();
+    // Favorites has the market too, in rows that fade out as this list's come in.
+    await expect(panel.getByRole("button", { name: "Open ETH perpetual chart" })).toHaveCount(1);
     await panel.getByRole("button", { name: "Remove ETH perpetual from Long term" }).click();
     await expect(panel.getByText("No markets in this list")).toBeVisible();
     await watchlistAction(page, "Delete list");
