@@ -3741,16 +3741,17 @@
         "x-dexera-limit": "write"
       }
     },
-    "/v1/watchlists/quotes": {
+    "/v1/watchlists/stream": {
       "get": {
         "tags": [
           "watchlists"
         ],
-        "operationId": "watchlist_quotes",
+        "summary": "Streams the prices of one of the person's lists every five seconds, the first at once, for its\nmarkets as the stream opened. Prices that cannot be read are left out. The stream ends by itself\nwithin two minutes, at the session's expiry, or within fifteen seconds once the session ends;\nclients reconnect at once, and when they change the list.",
+        "operationId": "watchlist_stream",
         "parameters": [
           {
             "name": "list",
-            "in": "path",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "string"
@@ -3759,10 +3760,11 @@
         ],
         "responses": {
           "200": {
+            "description": "An event stream; each `data:` line is one WatchlistEvent",
             "content": {
-              "application/json": {
+              "text/event-stream": {
                 "schema": {
-                  "$ref": "#/components/schemas/WatchlistQuotes"
+                  "$ref": "#/components/schemas/WatchlistEvent"
                 }
               }
             }
@@ -3819,7 +3821,7 @@
             "session": []
           }
         ],
-        "x-dexera-limit": "read"
+        "x-dexera-limit": "stream"
       }
     }
   },
@@ -6767,6 +6769,66 @@
           }
         },
         "additionalProperties": false
+      },
+      "WatchlistEvent": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WatchlistQuotes"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "quotes"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "description": "The stream is open and nothing changed.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "heartbeat"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The stream failed and ends after this event.",
+            "required": [
+              "error",
+              "type"
+            ],
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "error"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One server-sent event of `GET /v1/watchlists/stream`."
       },
       "WatchlistQuote": {
         "type": "object",

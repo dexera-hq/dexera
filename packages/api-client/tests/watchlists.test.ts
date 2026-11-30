@@ -3,10 +3,10 @@ import test from "node:test";
 import {
   type ApiTransport,
   ApiUnavailableError,
-  getWatchlistQuotes,
   getWatchlists,
-  isWatchlistQuotes,
+  isWatchlistEvent,
   isWatchlists,
+  openWatchlistStream,
   putWatchlists,
 } from "../src/index";
 
@@ -44,16 +44,25 @@ test("watchlists validate bounded wire shapes and preserve authenticated request
   );
 });
 
-test("watchlist prices use one batch path and documented conflicts pass through", async () => {
+test("watchlist prices come from one stream and documented conflicts pass through", async () => {
   const seen: Request[] = [];
   const prices = {
+    type: "quotes",
     source: "hyperliquid",
     quotes: [{ instrument: "BTC-PERP", time_ms: 1800000000000, last: 125, change_24h: 0.25 }],
   };
-  assert.ok(isWatchlistQuotes(prices));
-  assert.ok(!isWatchlistQuotes({ ...prices, source: "untrusted" }));
-  assert.ok((await getWatchlistQuotes(transport(200, prices, seen), token, "favorites")).ok);
-  assert.equal(new URL(seen[0]!.url).pathname, "/v1/watchlists/quotes");
+  assert.ok(isWatchlistEvent(prices));
+  assert.ok(!isWatchlistEvent({ ...prices, source: "untrusted" }));
+  const api: ApiTransport = {
+    baseUrl: "https://api.internal",
+    fetch: async (request) => {
+      seen.push(request);
+      return new Response("", { headers: { "content-type": "text/event-stream" } });
+    },
+  };
+  assert.ok((await openWatchlistStream(api, token, { list: "favorites" })).ok);
+  assert.equal(seen[0]!.headers.get("authorization"), `Bearer ${token}`);
+  assert.equal(new URL(seen[0]!.url).pathname, "/v1/watchlists/stream");
   assert.equal(new URL(seen[0]!.url).searchParams.get("list"), "favorites");
   const error = { code: "watchlist_conflict", message: "Reload watchlists." };
   assert.deepEqual(await putWatchlists(transport(409, { error }), token, doc), {

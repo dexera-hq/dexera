@@ -1,14 +1,15 @@
-import { getWatchlistQuotes } from "@dexera/api-client";
+import { openWatchlistStream } from "@dexera/api-client";
 import { apiTransport } from "@/lib/server/api";
 import { apiRoute, onlyParams } from "@/lib/server/request";
-import { invalidRequest, resultResponse } from "@/lib/server/responses";
+import { eventStream, failureResponse, invalidRequest } from "@/lib/server/responses";
 import { withSession } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+/** A saved list's prices as server-sent events, passed through from the API. */
 export const GET = apiRoute(
-  { event: "watchlist_prices_unavailable", domain: "watchlists" },
+  { event: "watchlist_stream_unavailable", domain: "watchlists" },
   (request) =>
     withSession(async (token) => {
       const url = new URL(request.url);
@@ -20,8 +21,12 @@ export const GET = apiRoute(
         !onlyParams(url, ["list"])
       )
         return invalidRequest();
-      return resultResponse(
-        await getWatchlistQuotes(await apiTransport(), token, list, { signal: request.signal }),
+      const result = await openWatchlistStream(
+        await apiTransport(),
+        token,
+        { list },
+        { signal: request.signal },
       );
+      return result.ok ? eventStream(result.data) : failureResponse(result);
     }),
 );

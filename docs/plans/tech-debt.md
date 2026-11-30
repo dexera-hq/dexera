@@ -12,8 +12,8 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 | Waitlist storage              | Product owner | The landing form stores nothing; add D1 storage and consent copy          |
 | Passkeys and single sign-on   | Backend owner | The login card shows them as unavailable; implement WebAuthn and OAuth    |
 | Legal pages                   | Product owner | Add terms and privacy pages, then pass their links to the login block     |
-| Edge rate limiting            | Maintainers   | Decide ADR 0016 proposal 1 (the Rate Limiting binding)                    |
-| Limits across isolates        | Maintainers   | Streams and hourly writes are per isolate; decide ADR 0016 proposal 2     |
+| Rate limits per location      | Maintainers   | The edge rule is on; decide ADR 0016 proposal 1 (Rate Limiting binding)   |
+| Limits across isolates        | Maintainers   | Memory limits and streams are per isolate; decide ADR 0016 proposal 2     |
 | Old replies after an edit     | Chat owner    | Only the 50 newest replies of an open room refresh; the rest on reload    |
 | Edits of very old messages    | Chat owner    | The search for replies scans the room after it; index `reply_to` if seen  |
 | Reaction picker's exit        | Chat owner    | A click on Add reaction while the picker fades out only dismisses it      |
@@ -27,7 +27,6 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 | D1 free plan writes           | Backend owner | Free plan kept; catalog, alert notice and cleanup writes have no budget   |
 | D1 free plan reads            | Backend owner | About 20 all-day tabs use the limit; chat on DO WebSockets or Paid next   |
 | Stream CPU on the free plan   | Maintainers   | Not measurable locally; check `exceededCpu` on dexera-api in production   |
-| Watchlist price polling       | Feature owner | Visible panel: 17,280 requests, 52,000 rows read a day; slow or stream    |
 | Delisting notices scan alerts | Backend owner | All alerts per recent delisting, every catalog run; index if alerts grow  |
 | Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; on Workers Paid: migration, `full`, backfill   |
 | Passwords while off           | Backend owner | Off (ADR 0012); before turning on, let accounts without one set it        |

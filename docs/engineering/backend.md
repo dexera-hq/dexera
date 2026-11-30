@@ -53,7 +53,7 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `DELETE /v1/chat/rooms/{room}/messages/{message}`                           | Deletes the person's own message (204)                                     |
 | `PUT, DELETE /v1/chat/rooms/{room}/messages/{message}/reactions/{reaction}` | Adds or removes the person's reaction                                      |
 | `PUT, DELETE /v1/chat/rooms/{room}/typing`                                  | Shows the person typing for 6 seconds, or stops (204)                      |
-| `GET /v1/chat/rooms/{room}/stream`                                          | SSE: changes after revision `after`, who is typing, heartbeats; 10 minutes |
+| `GET /v1/chat/rooms/{room}/stream`                                          | SSE: changes after revision `after`, who is typing, heartbeats; a minute   |
 | `GET, POST /v1/alerts`                                                      | The person's alerts, newest first; or create one (201), armed              |
 | `PUT, DELETE /v1/alerts/{alert}`                                            | Replace an alert's definition and restart it; or delete it (204)           |
 | `POST /v1/alerts/{alert}/restart`                                           | Restart a triggered or expired alert; 409 once its expiration passed       |
@@ -102,7 +102,8 @@ from what a person plausibly does, with room to spare, write the reason beside i
 ## Watchlists
 
 `GET, PUT /v1/watchlists` reads/replaces the authenticated account's watchlist document;
-`GET /v1/watchlists/quotes?list=<id>` reads the current prices of a saved list. The web proxies
+`GET /v1/watchlists/stream?list=<id>` streams the prices of a saved list every five seconds.
+The web proxies
 use the same methods under `/api/watchlists`. The Rust `WatchlistStore` port has memory and D1
 adapters; migration `0005_watchlists.sql` adds one row per owner, referencing accounts.
 
@@ -116,7 +117,10 @@ does not need the market provider, so an outage/delisting cannot trap them in a 
 
 Prices use `MarketData::last_prices` in one batch, not tickers' day-range candle requests.
 Unavailable prices are omitted, never zero or fabricated. The caller only names a list in its
-own account document. No quote refresh writes D1, and no background service is added.
+own account document. No quote refresh writes D1, and no background service is added. A stream
+reads its list once and then only checks its session; `watchlists::MAX_READS` and its count of
+provider requests end it inside the plan's limits, when its next prices are due, so reopening it
+reads the provider no sooner ([plan](../plans/active/watchlist-stream.md)).
 
 ## Configuration
 
@@ -278,7 +282,7 @@ message keeps its row with an empty body so streams can report it. A new message
 people it mentions who can read the room ([notifications](#notifications)). Replies name a message in
 the same room; anyone who can open a room adds reactions from a fixed set of eight. Every change
 gives the message the room's next revision (replies to an edited or deleted message get one
-too, so their preview updates). A room's stream reads the room's latest revision in one indexed row, every second
+too, only the 50 newest for an edit, so their preview updates). A room's stream reads the room's latest revision in one indexed row, every second
 while something happens and every two seconds otherwise, and who else is typing with it (every
 other read while nobody is). It runs the full message query only when the revision moved past the
 client's. Typing marks last 6 seconds (clients

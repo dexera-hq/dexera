@@ -452,7 +452,6 @@ async fn heavy_normal_use_meets_no_limit() {
             "/v1/watchlists",
             "/v1/market/instruments",
             "/v1/chat/rooms",
-            "/v1/watchlists/quotes?list=favorites",
         ] {
             send("GET", path.into(), None).await;
         }
@@ -467,6 +466,7 @@ async fn heavy_normal_use_meets_no_limit() {
             "/v1/alerts/stream".to_owned(),
             format!("{room}/stream?after=0"),
             "/v1/market/stream?instrument=BTC-PERP&interval=1h".to_owned(),
+            "/v1/watchlists/stream?list=favorites".to_owned(),
         ] {
             let answer = app.send(request("GET", &path, Some(token), None)).await;
             assert_eq!(answer.status(), 200, "{path}");
@@ -474,9 +474,11 @@ async fn heavy_normal_use_meets_no_limit() {
     }
     for second in 0..3_600_u32 {
         app.clock.advance(Duration::from_secs(1));
-        if second % 5 == 0 {
+        if second % 100 == 0 {
             for _ in 0..20 {
-                send("GET", "/v1/watchlists/quotes?list=favorites".into(), None).await;
+                let path = "/v1/watchlists/stream?list=favorites";
+                let answer = app.send(request("GET", path, Some(token), None)).await;
+                assert_eq!(answer.status(), 200, "{second}");
             }
         }
         // Streams end by themselves and reopen: four a minute in each tab.

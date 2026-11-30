@@ -665,14 +665,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/watchlists/quotes": {
+    "/v1/watchlists/stream": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["watchlist_quotes"];
+        /**
+         * Streams the prices of one of the person's lists every five seconds, the first at once, for its
+         *     markets as the stream opened. Prices that cannot be read are left out. The stream ends by itself
+         *     within two minutes, at the session's expiry, or within fifteen seconds once the session ends;
+         *     clients reconnect at once, and when they change the list.
+         */
+        get: operations["watchlist_stream"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1509,6 +1515,18 @@ export interface components {
             id: string;
             instruments: components["schemas"]["InstrumentId"][];
             name: string;
+        };
+        /** @description One server-sent event of `GET /v1/watchlists/stream`. */
+        WatchlistEvent: (components["schemas"]["WatchlistQuotes"] & {
+            /** @enum {string} */
+            type: "quotes";
+        }) | {
+            /** @enum {string} */
+            type: "heartbeat";
+        } | {
+            error: components["schemas"]["ErrorBody"];
+            /** @enum {string} */
+            type: "error";
         };
         WatchlistQuote: {
             /**
@@ -4409,23 +4427,24 @@ export interface operations {
             };
         };
     };
-    watchlist_quotes: {
+    watchlist_stream: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query: {
                 list: string;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description An event stream; each `data:` line is one WatchlistEvent */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WatchlistQuotes"];
+                    "text/event-stream": components["schemas"]["WatchlistEvent"];
                 };
             };
             400: {

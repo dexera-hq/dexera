@@ -35,7 +35,7 @@ use dexera_api::{
     notifications::store::MemoryNotificationStore,
     router,
     store::MemoryStore,
-    watchlists::MemoryWatchlistStore,
+    watchlists::{MemoryWatchlistStore, WatchlistServices},
 };
 use futures_util::{
     future::BoxFuture,
@@ -344,7 +344,10 @@ impl TestApp {
         })
         .with_notifications(notifications.clone())
         .with_pictures(pictures.clone())
-        .with_watchlists(watchlists.clone());
+        .with_watchlists(WatchlistServices {
+            store: watchlists.clone(),
+            timer: timer.clone(),
+        });
         if let Some(market) = market {
             let portfolio = Arc::new(dexera_api::portfolio::PortfolioServices {
                 data: match portfolio_data {

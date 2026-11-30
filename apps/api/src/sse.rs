@@ -34,7 +34,7 @@ pub const MAX_POLLS: usize = 600;
 /// A quiet polling stream sends a heartbeat this often, and on its first read, so clients and
 /// proxies know it is open. It checks that it may go on as often, from its first read.
 pub const HEARTBEAT: Duration = Duration::from_secs(15);
-/// After an event, a stream that slows down while quiet reads every `POLL` for this long.
+/// After an event, a stream that slows down while quiet reads at its active pace for this long.
 pub const ACTIVE: Duration = Duration::from_secs(30);
 
 /// D1 queries a stream may make, its request's included: all but two of what the plan allows the
@@ -100,7 +100,9 @@ impl Budget {
 pub struct Rhythm {
     /// The most reads, `MAX_POLLS` or fewer.
     pub polls: usize,
-    /// How often to read while nothing happens: `POLL`, or longer for streams that only relay.
+    /// How often to read for `ACTIVE` after an event.
+    pub active: Duration,
+    /// How often to read while nothing happens: `active`, or longer for streams that only relay.
     pub quiet: Duration,
     /// The queries one read takes at most, its check included. A stream with fewer left ends.
     pub queries: u32,
@@ -137,7 +139,7 @@ struct Polls<S> {
     ended: bool,
 }
 
-/// A stream that reads every `POLL` (every `rhythm.quiet` while nothing happens) with `read`,
+/// A stream that reads every `rhythm.active` (every `rhythm.quiet` while nothing happens) with `read`,
 /// which takes the domain's state (such as the last id sent) and gives it back with the events it
 /// found, or nothing to end the stream. It ends after `rhythm.polls` reads, before its query
 /// budget runs out, at the session's expiry, when `allowed` says no (asked on the first read and
@@ -181,7 +183,7 @@ where
             let pace = if polls.quiet >= ACTIVE {
                 pacing.rhythm.quiet
             } else {
-                POLL
+                pacing.rhythm.active
             };
             if polls.polls > 0 {
                 pacing.timer.sleep(pace).await;

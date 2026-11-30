@@ -17,6 +17,12 @@ ingester read, without delaying or losing an alert, a notification or a message.
 - Alerts evaluated every second, in hidden tabs, across tabs and devices. Sessions end streams
   as promptly as before (15 seconds between checks).
 
+Status on 2026-11-30, with the pull requests up to #194 in. Locally every criterion holds: the row
+budgets in `tests/harness/stream-reads.test.mjs`, the paces in `apps/api/tests/alerts.rs` and
+`chat.rs`, the daily writes in `write_budget.rs` (unchanged), and the measurements below. Unverified,
+so the plan stays active: the rows D1 reports read and written in production, for an idle day and
+for a tab open all day, and that no production invocation is cut for its queries, requests or CPU.
+
 ## What was measured
 
 The release Worker under `wrangler dev` (workerd, local D1), real Hyperliquid data (197 markets,
@@ -128,6 +134,6 @@ verify` passed up to the browser, where 129 tests passed and 17 failed, mostly o
 - CPU: 10 ms per invocation is not measurable locally. Process time per read fell from 5.8 ms to
   about 4 ms (local D1 and TLS included), and an invocation does about 38 reads instead of up to 600. Check `exceededCpu` on `dexera-api`; a cut resumes at once.
 - Requests: streams reopen more often than every ten minutes, about 3,700 web requests a day for
-  one tab (100,000 allowed). The watchlist panel, open and visible, polls every 5 seconds:
-  17,280 requests and about 52,000 rows a day, untouched here.
+  one tab (100,000 allowed). The watchlist panel adds at most 864 since
+  [its prices are streamed](watchlist-stream.md).
 - Figures are local counts on the production schema, not a production bill.
