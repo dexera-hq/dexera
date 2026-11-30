@@ -116,7 +116,7 @@ Not chosen:
   then 145 passed and one failed on an avatar request cancelled at the end of its test; that
   suite then passed 39 of 39 (three times over). Both Worker bundles build.
 - After the cleanup that gave each fact one home: `pnpm check` and `pnpm build` passed. `pnpm
-  verify` passed up to the browser, where 129 tests passed and 17 failed, mostly on timeouts (load average above
+verify` passed up to the browser, where 129 tests passed and 17 failed, mostly on timeouts (load average above
   40, other work running); those suites then passed 99 of 99 with two workers. Measured again on
   the real Worker: 233,280 rows a day for 20 alerts and 86,400 for a room in separate runs of two
   minutes (local prices slow the polls, so alerts stay under the bound in the harness), and an idle
