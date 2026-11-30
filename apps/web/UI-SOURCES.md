@@ -400,6 +400,10 @@ Motion was additionally checked on the local implementation through frame sample
   saturation area and fields, and the opening clip's corner, which grows from
   `--radius-control` to `--radius-panel`) read the tokens. Circles (avatars, logos, status
   dots, spinners) and thin handles keep `--radius-pill`.
+- `chat-thread`: `ChatComposer`'s `held` turns sending off for now while the text stays editable.
+- `inline-edit`: `failureReason` may return nodes, for a countdown.
+- `blocks/login-centered`: a result's `retryAfterSeconds` keeps the code, counts down the resend
+  button, and clears the message when the limit ends. Nothing is turned off: another way in may work.
 - `chat-thread`: `ChatComposer` adds a `stacked` layout (the text on its own row above a toolbar
   at the end of the box: a plus to attach, then send with an up-right arrow) with a `tools` slot
   for more toolbar controls, `tokens` with `onTokensChange` and the handle's `toggleToken` for

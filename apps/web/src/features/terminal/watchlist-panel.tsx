@@ -159,7 +159,7 @@ export function WatchlistPanel({ ref, state, catalog, instrument, onSelect }: Pr
   const addOff = blocked || full || known.length === 0;
   const listsFull = (document?.lists.length ?? 0) >= API_LIMITS.watchlists;
 
-  const reload = (
+  const reload = state.limited ? null : (
     <Button
       type="button"
       variant="secondary"

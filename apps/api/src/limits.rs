@@ -108,6 +108,17 @@ pub enum Limit {
     PostMessage,
     FindRoom,
     GuessRoomPassword,
+    RepeatMessage,
+    EditMessage,
+    React,
+    Typing,
+    Mention,
+    CreateRoom,
+    SaveAlert,
+    SaveWatchlists,
+    SavePicture,
+    AssistantReply,
+    SignUp,
 }
 
 impl Limit {
@@ -131,12 +142,13 @@ impl Limit {
                 const { &[quota(1_000, seconds(50))] },
                 SLOW_DOWN,
             ),
-            // A tab holds at most three streams, reopened every ten minutes; stepping through
-            // markets with the arrow keys opens one a press. Twenty tabs restored at once fit.
+            // A tab holds at most three streams. Each ends by itself to stay within what one request
+            // may read, so a tab opens up to four a minute; twenty tabs open eighty, restored at
+            // once too, and stepping through markets with the arrow keys opens one a press.
             Self::Stream => (
                 "stream",
                 Memory,
-                const { &[quota(120, MINUTE)] },
+                const { &[quota(240, MINUTE)] },
                 "Live updates are catching up. They'll resume on their own.",
             ),
             // Clearing fifty notifications one by one, or setting up a trading day's alerts, is a
@@ -164,7 +176,7 @@ impl Limit {
                 "auth",
                 Memory,
                 const { &[quota(60, MINUTE)] },
-                "Too many sign-in requests from your network. Wait a moment.",
+                "Too many sign-in requests from your network.",
             ),
             // Per network, for what needs no session.
             Self::Anonymous => (
@@ -186,26 +198,26 @@ impl Limit {
                 "email_code",
                 Exact,
                 const { &[quota(5, HOUR)] },
-                "Too many codes requested. Wait a moment and try again.",
+                "Too many codes requested.",
             ),
             Self::EmailCodeClient => (
                 "email_code_client",
                 Exact,
                 const { &[quota(20, HOUR)] },
-                "Too many codes requested. Wait a moment and try again.",
+                "Too many codes requested.",
             ),
             // Passwords are off (ADR 0012). Ten tries cover a forgotten password.
             Self::PasswordLogin => (
                 "password_login",
                 Exact,
                 const { &[quota(10, seconds(15 * 60))] },
-                "Too many sign-in attempts. Wait a few minutes, or sign in with an email code.",
+                "Too many sign-in attempts. An email code still works.",
             ),
             Self::PasswordClient => (
                 "password_client",
                 Exact,
                 const { &[quota(30, seconds(15 * 60))] },
-                "Too many sign-in attempts. Wait a few minutes, or sign in with an email code.",
+                "Too many sign-in attempts. An email code still works.",
             ),
             // A name is what people know someone by; choosing one takes a try or two (ADR 0014).
             Self::ChangeUsername => (
@@ -226,14 +238,91 @@ impl Limit {
                 "find_room",
                 Exact,
                 const { &[quota(10, seconds(15 * 60))] },
-                "Too many attempts to join. Wait a few minutes.",
+                "Too many attempts to join.",
             ),
             // From every account together, so spreading guesses gains nothing.
             Self::GuessRoomPassword => (
                 "guess_room_password",
                 Exact,
                 const { &[quota(20, seconds(15 * 60))] },
-                "Too many attempts to join. Wait a few minutes.",
+                "Too many attempts to join.",
+            ),
+            // The same sentence a fourth time in a minute is spam; `chat` leaves short ones alone,
+            // which people do repeat ("gm", an emoji).
+            Self::RepeatMessage => (
+                "repeat_message",
+                Exact,
+                const { &[quota(3, MINUTE)] },
+                "You've already sent that a few times.",
+            ),
+            // Fixing typos. Each edit also rewrites the replies that quote it, so hours of edits
+            // are bounded too.
+            Self::EditMessage => (
+                "edit_message",
+                Memory,
+                const { &[quota(30, MINUTE), quota(150, HOUR)] },
+                "You're editing messages quickly. Give it a moment.",
+            ),
+            // One a second for a minute; the page sends a run of toggles as one.
+            Self::React => (
+                "react",
+                Memory,
+                const { &[quota(60, MINUTE)] },
+                "You're reacting quickly. Give it a moment.",
+            ),
+            // A page renews its mark every three seconds, so three rooms typed in at once fit.
+            Self::Typing => ("typing", Memory, const { &[quota(60, MINUTE)] }, SLOW_DOWN),
+            // People mentioned, not messages: six messages mentioning ten each, then thirty people a
+            // minute, so naming one person in every message of the fastest conversation fits.
+            Self::Mention => (
+                "mention",
+                Memory,
+                const { &[quota(60, seconds(120))] },
+                "You've mentioned a lot of people. Give them a moment.",
+            ),
+            // Every room an account may own, twice over. Deleting and creating again is what stops.
+            Self::CreateRoom => (
+                "create_room",
+                Memory,
+                const { &[quota(40, HOUR)] },
+                "You've created a lot of rooms.",
+            ),
+            // Each reads the market's price. Every alert an account may have, and then some, in one
+            // go: far faster than the form can be filled.
+            Self::SaveAlert => (
+                "save_alert",
+                Memory,
+                const { &[quota(120, MINUTE), quota(400, HOUR)] },
+                "You're changing alerts quickly. Give it a moment.",
+            ),
+            // Starring through a list of markets is about one a second.
+            Self::SaveWatchlists => (
+                "save_watchlists",
+                Memory,
+                const { &[quota(60, MINUTE), quota(400, HOUR)] },
+                "You're changing watchlists quickly. Give it a moment.",
+            ),
+            // Trying pictures out, with undo. Each writes to R2.
+            Self::SavePicture => (
+                "save_picture",
+                Memory,
+                const { &[quota(20, seconds(10 * 60))] },
+                "You've changed your picture a lot.",
+            ),
+            // A question every six seconds, and a whole burst of them first.
+            Self::AssistantReply => (
+                "assistant_reply",
+                Memory,
+                const { &[quota(20, seconds(120)), quota(200, HOUR)] },
+                "That's a lot of questions at once. Give Era a moment.",
+            ),
+            // Per network and day. A workshop or an office signing up together fits; each account
+            // also took an emailed code.
+            Self::SignUp => (
+                "sign_up",
+                Exact,
+                const { &[quota(30, crate::clock::DAY)] },
+                "Too many new accounts from your network.",
             ),
         };
         Rule {

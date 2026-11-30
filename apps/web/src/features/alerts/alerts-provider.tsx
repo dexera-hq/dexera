@@ -10,6 +10,7 @@ import {
   type Notification,
   type NotificationId,
   type NotificationKind,
+  type NotificationList,
 } from "@dexera/api-client";
 import {
   createContext,
@@ -221,6 +222,20 @@ function AlertsRuntime({
     [toast],
   );
 
+  const showNotifications = useCallback((page: NotificationList) => {
+    setNotifications(page.notifications);
+    setNotificationsLoaded(true);
+    setUnreadBeyond(
+      recordOf(NOTIFICATION_KINDS, (kind) =>
+        Math.max(
+          0,
+          page.unread[kind] -
+            page.notifications.filter((item) => item.kind === kind && !item.read).length,
+        ),
+      ),
+    );
+  }, []);
+
   // Alerts, notifications and the catalog load at once; the stream then keeps them current
   // from the newest notification, reconnecting with jittered backoff.
   useEffect(() => {
@@ -244,17 +259,7 @@ function AlertsRuntime({
               fetchNotifications(signal),
             ]);
             setAlerts(list.alerts);
-            setNotifications(page.notifications);
-            setNotificationsLoaded(true);
-            setUnreadBeyond(
-              recordOf(NOTIFICATION_KINDS, (kind) =>
-                Math.max(
-                  0,
-                  page.unread[kind] -
-                    page.notifications.filter((item) => item.kind === kind && !item.read).length,
-                ),
-              ),
-            );
+            showNotifications(page);
             setProblem(null);
             cursor = page.notifications[0]?.id;
             loaded = true;
@@ -300,7 +305,7 @@ function AlertsRuntime({
     };
     void run();
     return () => controller.abort();
-  }, [announce]);
+  }, [announce, showNotifications]);
 
   const upsert = useCallback((alert: Alert) => {
     setAlerts((current) => {
@@ -346,17 +351,48 @@ function AlertsRuntime({
     setAlerts((current) => current?.filter((item) => item.id !== alert) ?? current);
   }, []);
 
-  // Notification changes show at once; a failure is rare and the next load corrects it.
-  const markRead = useCallback((notification: NotificationId, read: boolean) => {
-    setNotifications((current) =>
-      current.map((item) => (item.id === notification ? { ...item, read } : item)),
-    );
-    void markNotification(notification, read).catch(() => undefined);
-  }, []);
-  const dismiss = useCallback((notification: NotificationId) => {
-    setNotifications((current) => current.filter((item) => item.id !== notification));
-    void deleteNotification(notification).catch(() => undefined);
-  }, []);
+  // Notification changes show at once. A failure says so once, however many fail together, and the
+  // list goes back to what is stored.
+  const unsaved = useRef(false);
+  const save = useCallback(
+    async (change: Promise<void>) => {
+      try {
+        await change;
+      } catch (error) {
+        if (leaveIfSignedOut(error) || unsaved.current) return;
+        unsaved.current = true;
+        toast({
+          id: "notifications-unsaved",
+          type: "error",
+          title: failureMessage(error, "Your notifications weren't updated."),
+        });
+        try {
+          showNotifications(await fetchNotifications());
+        } catch {
+          // The list loads again with the page.
+        } finally {
+          unsaved.current = false;
+        }
+      }
+    },
+    [toast, showNotifications],
+  );
+  const markRead = useCallback(
+    (notification: NotificationId, read: boolean) => {
+      setNotifications((current) =>
+        current.map((item) => (item.id === notification ? { ...item, read } : item)),
+      );
+      void save(markNotification(notification, read));
+    },
+    [save],
+  );
+  const dismiss = useCallback(
+    (notification: NotificationId) => {
+      setNotifications((current) => current.filter((item) => item.id !== notification));
+      void save(deleteNotification(notification));
+    },
+    [save],
+  );
   // Acting on all touches only the kinds the person receives: ones turned off keep their state.
   const receivedKinds = useMemo<NotificationKind[]>(
     () => NOTIFICATION_KINDS.filter((kind) => controls.kinds[kind]),
@@ -371,15 +407,15 @@ function AlertsRuntime({
     setUnreadBeyond((current) =>
       recordOf(NOTIFICATION_KINDS, (kind) => (receivedKinds.includes(kind) ? 0 : current[kind])),
     );
-    void markNotifications(receivedKinds, true).catch(() => undefined);
-  }, [receivedKinds]);
+    void save(markNotifications(receivedKinds, true));
+  }, [receivedKinds, save]);
   const clearRead = useCallback(() => {
     if (receivedKinds.length === 0) return;
     setNotifications((current) =>
       current.filter((item) => !(item.read && receivedKinds.includes(item.kind))),
     );
-    void clearNotifications(receivedKinds).catch(() => undefined);
-  }, [receivedKinds]);
+    void save(clearNotifications(receivedKinds));
+  }, [receivedKinds, save]);
 
   // Focus ends on time, so the badges come back the moment it does.
   const [, setFocusEnded] = useState(0);

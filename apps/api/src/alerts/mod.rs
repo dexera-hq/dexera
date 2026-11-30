@@ -43,6 +43,7 @@ use crate::{
     AppState, auth,
     clock::{Clock, Timer, Timestamp, days},
     error::{ApiError, ErrorBody, ErrorResponse},
+    limits::Limit,
     market::{InstrumentId, MarketData, Ticker, history::Delisting},
     notifications::Notification,
     schema::{self, named_schema, wire_enum},
@@ -517,6 +518,7 @@ pub async fn create_alert(
     body: Result<Json<AlertRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Alert>), ApiError> {
     let owner = auth::authenticate(&state, &headers).await?.account.id;
+    state.spend(Limit::SaveAlert, owner, 1)?;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
     let now = state.services()?.clock.now();
     let definition = definition(body, now)?;
@@ -574,6 +576,7 @@ pub async fn edit_alert(
     body: Result<Json<AlertRequest>, JsonRejection>,
 ) -> Result<Json<Alert>, ApiError> {
     let owner = auth::authenticate(&state, &headers).await?.account.id;
+    state.spend(Limit::SaveAlert, owner, 1)?;
     let id = alert_id(&alert)?;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
     let now = state.services()?.clock.now();
@@ -618,6 +621,7 @@ pub async fn restart_alert(
     headers: HeaderMap,
 ) -> Result<Json<Alert>, ApiError> {
     let owner = auth::authenticate(&state, &headers).await?.account.id;
+    state.spend(Limit::SaveAlert, owner, 1)?;
     let id = alert_id(&alert)?;
     let now = state.services()?.clock.now();
     let alerts = state.alerts()?;
@@ -686,6 +690,7 @@ pub async fn restart_alerts(
     body: Result<Json<AlertSelection>, JsonRejection>,
 ) -> Result<Json<AlertList>, ApiError> {
     let owner = auth::authenticate(&state, &headers).await?.account.id;
+    state.spend(Limit::SaveAlert, owner, 1)?;
     let selected = selection(body)?;
     let now = state.services()?.clock.now();
     let alerts = state.alerts()?;

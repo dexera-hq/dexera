@@ -166,6 +166,23 @@ impl AppState {
             .ok_or(error::ApiError::PortfolioUnavailable)
     }
 
+    /// Spends `cost` of an account's allowance for an action with a limit of its own.
+    fn spend(
+        &self,
+        limit: limits::Limit,
+        account: store::AccountId,
+        cost: u32,
+    ) -> Result<(), error::ApiError> {
+        let now = self.services()?.clock.now();
+        let subject = limits::Subject::Account(account);
+        self.limiter
+            .spend(limit, &subject, cost, now)
+            .map_err(|retry_after| {
+                tracing::warn!(limit = limit.rule().name, "rate_limited");
+                error::ApiError::RateLimited { limit, retry_after }
+            })
+    }
+
     fn services(&self) -> Result<&Services, error::ApiError> {
         self.services
             .as_deref()

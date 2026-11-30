@@ -26,6 +26,8 @@ import { Input } from "@/components/arc/input/input";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Select } from "@/components/arc/select/select";
 import { TimePicker } from "@/components/arc/time-picker/time-picker";
+import { CooldownNotice } from "@/components/cooldown/cooldown";
+import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { Icon } from "@/components/icon/icon";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { MarketSearchContent } from "@/components/market-search/market-search";
@@ -184,6 +186,7 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
   const [draft, setDraft] = useState(() => draftOf(form, instruments, Date.now()));
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
+  const limit = useCooldown();
   const [searching, setSearching] = useState(false);
   // When the form opened bounds the expiration: no past time, nothing past the API's limit.
   const [offered] = useState(() => offeredAt(Date.now()));
@@ -231,7 +234,7 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
   const messageLength = charCount(message);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || limit.cooldown) return;
     const level = parseLevel(draft.level);
     const invalid: Errors = {};
     const levelError = levelProblem(draft.metric, level);
@@ -259,6 +262,7 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
       onClose();
     } catch (error) {
       if (leaveIfSignedOut(error)) return;
+      if (limit.holdFor(error)) return;
       const code = errorCode(error);
       setErrors({ [(code && FIELD_OF[code]) ?? "form"]: failureMessage(error) });
     } finally {
@@ -413,12 +417,19 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
             : undefined
         }
       />
+      <CooldownNotice {...limit} />
       {errors.form && <Callout tone="danger" title={errors.form} />}
       <div className={styles.formActions}>
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" loading={pending}>
+        <Button
+          type="submit"
+          size="sm"
+          loading={pending}
+          disabled={limit.cooldown !== null}
+          focusableWhenDisabled
+        >
           {form.kind === "edit" ? (stopped ? "Save and restart" : "Save alert") : "Create alert"}
         </Button>
       </div>

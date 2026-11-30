@@ -24,7 +24,7 @@ new Cloudflare service or binding.
 
 1. The layer, the table, the defaults, streams per account and the client's handling of waits
    (`feat/rate-limits`). Done.
-2. Limits per action, coalescing and what each screen shows (`feat/action-limits`, stacked). Next.
+2. Limits per action, coalescing and what each screen shows (`feat/action-limits`, stacked). Done.
 
 ## Inventory on 2026-11-30, before this work
 
@@ -51,6 +51,23 @@ made up session token cost a D1 read. A 429 was a final error to every stream an
 | Refused by a memory limit | full cost | 0                                              |
 | A made up session token   | one query | one query, then 0 past the network's allowance |
 
+Rows for step 2's statements, from the `meta` D1 reports locally, in a room of 1,010 messages, at
+`feat/rate-limits` and after it:
+
+| Request                                | Before (read, written) | After (read, written) |
+| -------------------------------------- | ---------------------- | --------------------- |
+| Post a message                         | 14, 5                  | 14, 5                 |
+| Edit, no replies                       | 1,015, 2               | 14, 2                 |
+| Edit a message with 100 replies        | 96,365, 202            | 416, 102              |
+| Save an edit that changes nothing      | 96,365, 202            | 4, 0                  |
+| React                                  | 4, 4                   | 4, 4                  |
+| React as already reacted               | 3, 2                   | 4, 0                  |
+| Refused by an action's memory limit    | full cost              | 0, 0                  |
+| A refusal's true wait (an exact limit) | 0                      | at most 30 read       |
+
+A refused memory limit on an action still costs the session check the handler makes first (one
+indexed read). No migration.
+
 ## Validation
 
 Step 1, on 2026-11-30: `pnpm check` and `pnpm build` passed and `pnpm smoke` passed 145 of 145.
@@ -59,3 +76,18 @@ meanwhile; 80 parallel posts stored exactly 30; 20 open and close cycles of the 
 another tab's stream live, directly and through Next; a 25th live stream ended the first with its
 event. The first version ended streams in turn without regard to dead ones, and that probe is what
 found it.
+
+Step 2, on 2026-11-30. `pnpm check` and `pnpm build` passed. No local full browser run was green, on
+a machine with a load of 17 to 30:
+
+- `pnpm verify` first stopped at `market.test.ts`'s timeout test, as one `pnpm check` had; 140 runs
+  of it since passed, loaded and idle, so the cause is unknown. The second reached smoke.
+- Smoke with the default workers: 155 of 158, twice. Three alert tests failed both times while
+  seeding the local chat simulation held D1 for 12 to 16 seconds. The base branch, same machine:
+  144 of 145, one of those three failing, with a 7 second stall. They pass alone.
+- Smoke with CI's three workers: 157 of 158. An assistant tooltip did not open on hover; it then
+  passed 6 of 6, as on the base.
+
+The thirty message limit was recorded with nothing simulated, on desktop and phone: the notice
+before the API had to refuse, the draft kept, the countdown, the end after 56 seconds and the
+message then sent, with no 429 and no horizontal scroll.

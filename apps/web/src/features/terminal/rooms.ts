@@ -80,16 +80,6 @@ export function withoutRoom(rooms: readonly ChatRoom[], id: RoomId): ChatRoom[] 
   return rooms.filter((room) => room.id !== id);
 }
 
-/**
- * `list` with a message put back as it was before a guessed change that failed, unless a newer
- * revision of it arrived meanwhile: the server's own copy is already right.
- */
-export function restoreMessage(list: readonly RoomMessage[], before: RoomMessage): RoomMessage[] {
-  return list.map((item) =>
-    item.id === before.id && item.revision === before.revision ? before : item,
-  );
-}
-
 /** `list` without the message `id`. */
 export function withoutMessage(list: readonly RoomMessage[], id: MessageId): RoomMessage[] {
   return list.filter((message) => message.id !== id);

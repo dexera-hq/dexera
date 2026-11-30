@@ -471,11 +471,19 @@ async fn heavy_normal_use_meets_no_limit() {
                 send("GET", "/v1/watchlists/quotes?list=favorites".into(), None).await;
             }
         }
+        // Streams end by themselves and reopen: four a minute in each tab.
+        if second % 15 == 0 {
+            for _ in 0..20 {
+                let path = "/v1/alerts/stream";
+                let answer = app.send(request("GET", path, Some(token), None)).await;
+                assert_eq!(answer.status(), 200, "{second}");
+            }
+        }
         if second % 3 == 0 {
             send("PUT", format!("{room}/typing"), None).await;
         }
         if second % 4 == 0 {
-            let body = Some(json!({ "body": format!("Message {second}") }));
+            let body = Some(json!({ "body": format!("Message {second} @bob_smith") }));
             let message = send("POST", format!("{room}/messages"), body).await;
             let path = format!("{room}/messages/{}", message["id"]);
             if second % 8 == 0 {

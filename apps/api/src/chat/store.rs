@@ -153,6 +153,15 @@ pub struct WindowLimit {
 }
 
 /// Persistence for chat. D1 in Workers, memory in tests.
+/// Whose attempts at joining a window counts.
+#[derive(Debug, Clone, Copy)]
+pub enum AttemptsOf {
+    /// Lookups by name, by the account.
+    Account(AccountId),
+    /// Password checks against the room, by anyone.
+    Room(RoomId),
+}
+
 #[async_trait]
 pub trait ChatStore: Send + Sync {
     /// Every public room and each private room the viewer owns or joined, private ones first,
@@ -191,7 +200,21 @@ pub trait ChatStore: Send + Sync {
         now: Timestamp,
         limit: &WindowLimit,
     ) -> StoreResult<bool>;
-    /// Stores the message, at the room's next revision, unless its author reached `limit`;
+    /// The `limit.max`th newest attempt in the window, whose leaving it makes room for another.
+    async fn join_attempt(
+        &self,
+        of: AttemptsOf,
+        limit: &WindowLimit,
+    ) -> StoreResult<Option<Timestamp>>;
+    /// The author's messages since then, newest first, and whether each has this body.
+    async fn recent_messages(
+        &self,
+        author: AccountId,
+        since: Timestamp,
+        body: &str,
+    ) -> StoreResult<Vec<(Timestamp, bool)>>;
+    /// Stores the message, at the room's next revision, unless its author reached `limit`, or
+    /// `repeats` messages with the same body, in the limit's window;
     /// returns its id when stored. With it, in the same transaction, each account `mentions`
     /// names that can read the room, other than the author, gets a mention notification that
     /// copies the room's name, the author's name and picture and the excerpt.
@@ -199,6 +222,7 @@ pub trait ChatStore: Send + Sync {
         &self,
         message: &NewMessage,
         limit: &WindowLimit,
+        repeats: Option<u32>,
         mentions: Option<&Mentions>,
     ) -> StoreResult<Option<MessageId>>;
     /// The room's messages in `range`, as `viewer` sees them.
@@ -420,12 +444,14 @@ impl MemoryChat {
 
     /// Gives each live reply to message `id` its own next revision, so streams send it again
     /// with what it now answers.
-    fn touch_replies(&mut self, id: MessageId) {
+    fn touch_replies(&mut self, id: MessageId, max: usize) {
         let replies: Vec<usize> = (0..self.messages.len())
             .filter(|index| {
                 let stored = &self.messages[*index];
                 stored.message.reply_to == Some(id) && stored.deleted_at.is_none()
             })
+            .rev()
+            .take(max)
             .collect();
         for index in replies {
             self.touch(index);
@@ -700,10 +726,50 @@ impl ChatStore for MemoryChatStore {
         Ok(true)
     }
 
+    async fn join_attempt(
+        &self,
+        of: AttemptsOf,
+        limit: &WindowLimit,
+    ) -> StoreResult<Option<Timestamp>> {
+        let state = self.available()?;
+        let mut times: Vec<Timestamp> = state
+            .join_attempts
+            .iter()
+            .filter(|attempt| match of {
+                AttemptsOf::Account(account) => {
+                    attempt.account == account && attempt.room.is_none()
+                }
+                AttemptsOf::Room(room) => attempt.room == Some(room),
+            })
+            .map(|attempt| attempt.at)
+            .filter(|at| *at >= limit.window_start)
+            .collect();
+        times.sort_by(|a, b| b.cmp(a));
+        Ok(times.get(limit.max.saturating_sub(1) as usize).copied())
+    }
+
+    async fn recent_messages(
+        &self,
+        author: AccountId,
+        since: Timestamp,
+        body: &str,
+    ) -> StoreResult<Vec<(Timestamp, bool)>> {
+        let state = self.available()?;
+        Ok(state
+            .messages
+            .iter()
+            .rev()
+            .map(|stored| &stored.message)
+            .filter(|message| message.author == author && message.created_at >= since)
+            .map(|message| (message.created_at, message.body == body))
+            .collect())
+    }
+
     async fn insert_message_within(
         &self,
         message: &NewMessage,
         limit: &WindowLimit,
+        repeats: Option<u32>,
         mentions: Option<&Mentions>,
     ) -> StoreResult<Option<MessageId>> {
         let mut state = self.available()?;
@@ -715,7 +781,16 @@ impl ChatStore for MemoryChatStore {
                 .map(|stored| stored.message.created_at),
             limit.window_start,
         );
-        if recent >= limit.max {
+        let same = state
+            .messages
+            .iter()
+            .filter(|stored| {
+                stored.message.author == message.author
+                    && stored.message.body == message.body
+                    && stored.message.created_at >= limit.window_start
+            })
+            .count();
+        if recent >= limit.max || repeats.is_some_and(|max| same >= max as usize) {
             return Ok(None);
         }
         let id = state.push(message.clone());
@@ -792,10 +867,13 @@ impl ChatStore for MemoryChatStore {
         if state.messages[index].message.author != author {
             return Ok(MessageChange::NotAuthor);
         }
+        if state.messages[index].message.body == body {
+            return Ok(MessageChange::Done);
+        }
         state.messages[index].message.body = body.to_owned();
         state.messages[index].edited_at = Some(now);
         state.touch(index);
-        state.touch_replies(id);
+        state.touch_replies(id, super::MAX_TOUCHED_REPLIES as usize);
         Ok(MessageChange::Done)
     }
 
@@ -816,7 +894,7 @@ impl ChatStore for MemoryChatStore {
         state.messages[index].message.body = String::new();
         state.messages[index].deleted_at = Some(now);
         state.touch(index);
-        state.touch_replies(id);
+        state.touch_replies(id, usize::MAX);
         state.reactions.retain(|stored| stored.message != id);
         self.notifications.delete_mentions(room, Some(id));
         Ok(MessageChange::Done)
@@ -838,9 +916,13 @@ impl ChatStore for MemoryChatStore {
         let is_this = |stored: &StoredReaction| {
             stored.message == id && stored.account == account && stored.reaction == reaction
         };
+        // Already so: nothing to store, and nothing to send to streams.
+        if on == state.reactions.iter().any(is_this) {
+            return Ok(true);
+        }
         if !on {
             state.reactions.retain(|stored| !is_this(stored));
-        } else if !state.reactions.iter().any(is_this) {
+        } else {
             state.reactions.push(StoredReaction {
                 message: id,
                 account,

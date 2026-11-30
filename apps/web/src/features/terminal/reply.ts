@@ -1,4 +1,5 @@
 import type { AssistantEvent, Citation, ToolCall, ToolStatus } from "@dexera/api-client";
+import type { Cooldown } from "@/components/cooldown/use-cooldown";
 
 /** A tool call as the reply shows it: running until the API reports its result. */
 export type ToolStep = ToolCall & {
@@ -17,6 +18,8 @@ export type Reply = {
   citations: Citation[];
   status: "streaming" | "done" | "stopped" | "error";
   error?: string;
+  /** The limit that refused the question, when one did. */
+  cooldown?: Cooldown;
   /** When the reply started, in epoch milliseconds. */
   createdAt: number;
 };

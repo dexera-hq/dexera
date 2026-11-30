@@ -90,6 +90,14 @@ values matching the contract's `SessionToken`.
 
 ## Limits
 
+`webFetch` callers get short waits for free: everything but a POST waits out ten seconds. For the
+rest, `components/cooldown` is the one pattern. `useCooldown` holds an action until its limit ends;
+`CooldownNotice` says why, counts down out of assistive technology's earshot, and announces the end;
+`failureReason` does it inside an `InlineEdit`. Hold only the action that was refused, never clear
+what was typed, and never offer a button that would be refused again. `failureMessage` says the wait
+as text where nothing can tick, as in a toast. A control that can be toggled quickly sends only its
+last state (`use-room.ts`, reactions); one with an exact limit counts ahead with `SlidingLimit`.
+
 A limit's refusal is `rate_limited` with a wait (`isRateLimited`, `retryAfter` in
 `lib/web-client.ts`). It is not `isRefused`: nothing was done, and it works later. Reads wait and go
 again by themselves (`patiently`); streams pass the wait to `reconnectDelay`. A change is repeated

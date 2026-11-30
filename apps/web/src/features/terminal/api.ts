@@ -125,7 +125,11 @@ export function setReaction(
 
 /** Shows the person typing in the room for a few seconds, or stops. */
 export function setTyping(room: RoomId, on: boolean): Promise<void> {
-  return webEmpty(WEB_API.chatTyping(room), { method: on ? "PUT" : "DELETE" });
+  return webEmpty(WEB_API.chatTyping(room), {
+    method: on ? "PUT" : "DELETE",
+    // Late, it would say something untrue.
+    patient: false,
+  });
 }
 
 /** The room's changes after revision `after` as they happen, until the server ends the stream

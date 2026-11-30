@@ -6,9 +6,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { InlineEdit } from "@/components/arc/inline-edit/inline-edit";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
+import { failureReason } from "@/components/cooldown/failure-reason";
 import { USERNAME_RULE, usernameProblem } from "@/lib/credentials";
 import { leaveIfSignedOut } from "@/lib/login";
-import { failureMessage } from "@/lib/web-client";
 import { changeUsername } from "./api";
 import { PortraitEditor } from "./portrait-editor";
 import styles from "./settings.module.css";
@@ -37,7 +37,7 @@ export function ProfileSettings({ account }: { account: Account }) {
           onSave={rename}
           failureReason={(error) => {
             leaveIfSignedOut(error);
-            return failureMessage(error);
+            return failureReason(error);
           }}
           brief
           // It names the person everywhere, so only Enter or the check renames.

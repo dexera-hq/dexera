@@ -3,6 +3,7 @@
 import { API_LIMITS, type AssistantContext, type ChatMessage } from "@dexera/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { partTokens, trimParts } from "@/components/arc/chat-thread/chat-thread";
+import { cooldownOf } from "@/components/cooldown/use-cooldown";
 import { leaveIfSignedOut } from "@/lib/login";
 import { SITE } from "@/lib/site";
 import { failureMessage } from "@/lib/web-client";
@@ -95,7 +96,13 @@ export function useAssistant() {
       } else {
         // The session ended: sign in again and come back.
         leaveIfSignedOut(error);
-        update((turn) => ({ ...turn, status: "error", error: failureMessage(error, FAILED) }));
+        const cooldown = cooldownOf(error);
+        update((turn) => ({
+          ...turn,
+          status: "error",
+          error: cooldown?.message ?? failureMessage(error, FAILED),
+          ...(cooldown ? { cooldown } : {}),
+        }));
       }
     } finally {
       // A new conversation may have started another request since this one was aborted.

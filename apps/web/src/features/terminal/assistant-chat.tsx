@@ -35,6 +35,8 @@ import { Avatar } from "@/components/arc/avatar/avatar";
 import { Button } from "@/components/arc/button/button";
 import { ChatComposer, type ChatComposerHandle } from "@/components/arc/chat-thread/chat-thread";
 import { BloubAvatar, type LookPoint } from "@/components/bloub/bloub-avatar";
+import { CooldownNotice } from "@/components/cooldown/cooldown";
+import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { Icon } from "@/components/icon/icon";
 import { SITE } from "@/lib/site";
 import { formatTime } from "@/lib/time";
@@ -302,13 +304,7 @@ function ReplyView({
           <ToolSteps tools={reply.tools} thinking={thinking} reply={reply} />
         )}
         {reply.text && <ReplyText text={reply.text} citations={reply.citations} now={Date.now()} />}
-        {reply.status === "error" && (
-          <Alert tone="danger" title={reply.error ?? `${SITE.assistant} could not answer.`}>
-            <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
-              Try again
-            </Button>
-          </Alert>
-        )}
+        {reply.status === "error" && <ReplyFailure reply={reply} onRetry={onRetry} />}
         {reply.status === "stopped" && <p className={styles.stopped}>Stopped</p>}
         {reply.status === "done" && reply.text && (
           // Hidden until the reply is hovered or focused; always shown where there is no hover.
@@ -371,5 +367,40 @@ function ToolSteps({
         ))}
       </ChainOfThoughtContent>
     </ChainOfThought>
+  );
+}
+
+/** Why a question went unanswered. The question stays above; asking again waits for a limit to end. */
+function ReplyFailure({ reply, onRetry }: { reply: Reply; onRetry: () => void }) {
+  const { cooldown, ended, hold } = useCooldown();
+  const limit = reply.cooldown;
+  useEffect(() => {
+    if (limit && limit.until > Date.now()) hold(limit);
+  }, [limit, hold]);
+  return (
+    <>
+      <CooldownNotice cooldown={cooldown} ended={ended} />
+      {!cooldown && !limit && (
+        <Alert tone="danger" title={reply.error ?? `${SITE.assistant} could not answer.`}>
+          <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+            Try again
+          </Button>
+        </Alert>
+      )}
+      {limit && (
+        <div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={cooldown !== null}
+            focusableWhenDisabled
+            onClick={onRetry}
+          >
+            Try again
+          </Button>
+        </div>
+      )}
+    </>
   );
 }

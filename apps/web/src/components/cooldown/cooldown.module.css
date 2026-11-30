@@ -1,0 +1,7 @@
+.srOnly {
+  composes: hidden from "../visually-hidden/visually-hidden.module.css";
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}

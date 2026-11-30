@@ -399,6 +399,8 @@ export interface ChatComposerProps {
   allowAttachments?: boolean;
   accept?: string;
   disabled?: boolean;
+  /** Dexera: nothing can be sent for now, but the text stays and can be written. */
+  held?: boolean;
   /** Words for localization. Leave out any key to keep its English default. */
   labels?: ChatComposerLabels;
   className?: string;
@@ -461,6 +463,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     allowAttachments = true,
     accept,
     disabled,
+    held = false,
     labels,
     className,
     layout = "inline",
@@ -494,7 +497,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
   const value = tokens
     ? partsText(parts, (id) => tokens.find((token) => token.id === id)?.label ?? "")
     : text;
-  const ready = !disabled && (value.trim().length > 0 || files.length > 0);
+  const ready = !disabled && !held && (value.trim().length > 0 || files.length > 0);
   const counter = useRef(0);
 
   const filesRef = useRef(files);

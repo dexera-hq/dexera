@@ -5,9 +5,9 @@ import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import type { RefObject } from "react";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { InlineEdit } from "@/components/arc/inline-edit/inline-edit";
+import { failureReason } from "@/components/cooldown/failure-reason";
 import { Icon } from "@/components/icon/icon";
 import { Roll } from "@/components/swap/swap";
-import { failureMessage } from "@/lib/web-client";
 import selector from "./selector.module.css";
 import { watchlistNameProblem } from "./watchlists";
 import styles from "./watchlists.module.css";
@@ -79,7 +79,7 @@ export function ListName({
       }}
       validate={(name) => watchlistNameProblem(name, lists, list.id)}
       onSave={onSave}
-      failureReason={(error) => failureMessage(error)}
+      failureReason={(error) => failureReason(error)}
     />
   );
 }

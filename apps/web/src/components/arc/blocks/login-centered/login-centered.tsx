@@ -55,14 +55,14 @@ type FocusTarget = Step | { field: "username" | "password" };
 /** Result of sending a code. A failure message is shown under the field it concerns. */
 export type LoginCodeResult =
   | { ok: true; resendAfterSeconds?: number; expiresInSeconds?: number }
-  | { ok: false; message: string; field?: LoginField };
+  | { ok: false; message: string; field?: LoginField; retryAfterSeconds?: number };
 /**
  * Result of checking a code or a password. `account` is the name to show, and `created` says
  * whether this request created the account.
  */
 export type LoginVerifyResult =
   | { ok: true; account: string; created: boolean }
-  | { ok: false; message: string; field?: LoginField };
+  | { ok: false; message: string; field?: LoginField; retryAfterSeconds?: number };
 /** Dexera: what sign up asks for besides the code. */
 export type LoginRegistration = {
   email: string;
@@ -415,6 +415,25 @@ export function LoginCentered({
     const pending = timers;
     return () => pending.current.forEach(window.clearTimeout);
   }, []);
+  // Dexera: a message about a limit leaves when the limit ends. Nothing is turned off meanwhile:
+  // another address, login or method may still work.
+  const [limitedUntil, setLimitedUntil] = useState<number | null>(null);
+  useEffect(() => {
+    if (limitedUntil === null) return;
+    const timer = window.setTimeout(
+      () => {
+        setLimitedUntil(null);
+        setRequestError("");
+        setFieldErrors({});
+        setCodeError("");
+        setStatus("You can try again now");
+      },
+      Math.max(0, limitedUntil - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [limitedUntil]);
+  const limited = (result: { retryAfterSeconds?: number }) =>
+    setLimitedUntil(result.retryAfterSeconds ? Date.now() + result.retryAfterSeconds * 1000 : null);
   useEffect(() => {
     if (step !== "code" || resendIn <= 0) return;
     const timer = window.setTimeout(() => setResendIn((seconds) => Math.max(0, seconds - 1)), 1000);
@@ -571,6 +590,7 @@ export function LoginCentered({
         return;
       }
       setBusy(null);
+      limited(result);
       setStatus(result.message);
       if (registering && result.field && result.field !== "email") {
         setFieldErrors({ [result.field]: result.message });
@@ -604,6 +624,7 @@ export function LoginCentered({
         return;
       }
       setBusy(null);
+      limited(result);
       setFieldErrors({ password: result.message });
       setStatus(result.message);
       passwordRef.current?.focus();
@@ -630,9 +651,11 @@ export function LoginCentered({
     }
     setBusy("code");
     setStatus("Checking code");
-    const rejected = (message: string) => {
+    const rejected = (message: string, retryAfterSeconds?: number) => {
       setBusy(null);
-      setCode("");
+      limited(retryAfterSeconds ? { retryAfterSeconds } : {});
+      // Dexera: a limit says nothing about the code, which stays.
+      if (!retryAfterSeconds) setCode("");
       setCodeError(message);
       setStatus(message);
       focusCode();
@@ -646,6 +669,7 @@ export function LoginCentered({
     // Dexera: a username or password refused at the last step goes back to the form.
     const refusedField = (field: "username" | "password", message: string) => {
       settle();
+      limited({});
       setFieldErrors({ [field]: message });
       setStatus(message);
       // Dexera: focus after React commits the restored form, not on a timer before it mounts.
@@ -661,7 +685,7 @@ export function LoginCentered({
         if (result.ok) accepted(result.account, result.created);
         else if (result.field === "username" || (askPassword && result.field === "password"))
           refusedField(result.field, result.message);
-        else rejected(result.message);
+        else rejected(result.message, result.retryAfterSeconds);
       });
       return;
     }
@@ -676,7 +700,9 @@ export function LoginCentered({
       return;
     }
     whenCurrent(onVerifyCode(account, value, mode), (result) =>
-      result.ok ? accepted(result.account, result.created) : rejected(result.message),
+      result.ok
+        ? accepted(result.account, result.created)
+        : rejected(result.message, result.retryAfterSeconds),
     );
   }
 
@@ -706,6 +732,9 @@ export function LoginCentered({
         setExpiresIn(result.expiresInSeconds);
         setStatus("New code sent");
       } else {
+        limited(result);
+        // Dexera: the resend button counts a limit down, as it does the wait between codes.
+        if (result.retryAfterSeconds) setResendIn(result.retryAfterSeconds);
         setCodeError(result.message);
         setStatus(result.message);
       }
