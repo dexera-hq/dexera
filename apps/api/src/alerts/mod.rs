@@ -84,6 +84,7 @@ pub const MAX_READS: usize = (plan::FETCHES_PER_INVOCATION - OTHER_FETCHES) as u
 /// session, then reads the version and what changed, writes and reads what it wrote.
 pub const RHYTHM: sse::Rhythm = sse::Rhythm {
     polls: MAX_READS,
+    active: sse::POLL,
     quiet: sse::POLL,
     queries: 5,
 };

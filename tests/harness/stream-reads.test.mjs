@@ -99,6 +99,8 @@ before(async () => {
   await run(
     `${series} INSERT INTO notifications (owner_id, kind, created_at) SELECT 'ada', 'alert', i FROM n`,
   );
+  for (const owner of ["ada", "bob"])
+    await run("INSERT INTO watchlists (owner_id, revision, lists) VALUES (?1, 1, '[]')", owner);
   await run("INSERT INTO chat_rooms VALUES ('room', 'room', 'room', 'ada', NULL, 0)");
   await run(
     `${series} INSERT INTO chat_messages (room_id, author_id, body, created_at, revision) SELECT 'room', 'ada', 'x', i, i FROM n`,
@@ -166,6 +168,32 @@ test("a day of one tab with 20 alerts and a room stays under 5% of the free plan
     (DAY / READS.room.shortest_seconds) * (2 + 1 + session + 1);
   const share = (alerts + room) / READS.rows_read_per_day;
   assert.ok(share < 0.05, `${Math.round(alerts)} + ${Math.round(room)}: ${share * 100}%`);
+});
+
+test("a day of one visible watchlist stays under 2% of the requests and 0.5% of the reads", async () => {
+  const read = async (name, ...values) => (await rows(db, name, ...values)).read;
+  const session = await read("session_active", "ada", 5);
+  const lists = await read("owner_watchlists", "ada");
+  assert.equal(lists, 1);
+  const { shortest_seconds, shortest_blind_seconds, poll_seconds } = READS.watchlist;
+  assert.ok(poll_seconds <= 5, "prices are as fresh as when the panel polled");
+  // Reading whose session it is takes two rows, and an isolate that only serves this asks whether
+  // the catalog changed once a minute.
+  const catalog = (await rows(market, "market_state")).read * (DAY / 60);
+  const checks = session * (DAY / READS.check_seconds);
+  // The shorter ones are those that find no price.
+  for (const seconds of [shortest_seconds, shortest_blind_seconds]) {
+    const opened = DAY / seconds;
+    const read = opened * (2 + lists + session) + checks + catalog;
+    const share = {
+      requests: opened / READS.requests_per_day,
+      rows: read / READS.rows_read_per_day,
+    };
+    assert.ok(share.requests < 0.02, `${opened} requests: ${share.requests * 100}%`);
+    assert.ok(share.rows < 0.005, `${read} rows: ${share.rows * 100}%`);
+  }
+  // Even if Cloudflare counted the API's half of each request, which its pricing says it does not.
+  assert.ok((2 * DAY) / shortest_seconds / READS.requests_per_day < 0.02);
 });
 
 test("the version moves with every notification, for its owner alone", async () => {

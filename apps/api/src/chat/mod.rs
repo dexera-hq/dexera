@@ -1209,6 +1209,7 @@ pub const QUIET_POLL: Duration = Duration::from_secs(2);
 /// A read checks the session and the room, then reads what is new and what changed.
 pub const RHYTHM: sse::Rhythm = sse::Rhythm {
     polls: sse::MAX_POLLS,
+    active: sse::POLL,
     quiet: QUIET_POLL,
     queries: 4,
 };

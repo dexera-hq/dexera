@@ -102,7 +102,8 @@ from what a person plausibly does, with room to spare, write the reason beside i
 ## Watchlists
 
 `GET, PUT /v1/watchlists` reads/replaces the authenticated account's watchlist document;
-`GET /v1/watchlists/quotes?list=<id>` reads the current prices of a saved list. The web proxies
+`GET /v1/watchlists/stream?list=<id>` streams the prices of a saved list every five seconds.
+The web proxies
 use the same methods under `/api/watchlists`. The Rust `WatchlistStore` port has memory and D1
 adapters; migration `0005_watchlists.sql` adds one row per owner, referencing accounts.
 
@@ -116,7 +117,10 @@ does not need the market provider, so an outage/delisting cannot trap them in a 
 
 Prices use `MarketData::last_prices` in one batch, not tickers' day-range candle requests.
 Unavailable prices are omitted, never zero or fabricated. The caller only names a list in its
-own account document. No quote refresh writes D1, and no background service is added.
+own account document. No quote refresh writes D1, and no background service is added. A stream
+reads its list once and then only checks its session; `watchlists::MAX_READS` and its count of
+provider requests end it inside the plan's limits, when its next prices are due, so reopening it
+reads the provider no sooner ([plan](../plans/active/watchlist-stream.md)).
 
 ## Configuration
 

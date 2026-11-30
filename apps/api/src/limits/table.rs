@@ -59,8 +59,7 @@ pub enum Class {
 impl Class {
     pub const fn rule(self) -> Rule {
         match self {
-            // A dashboard page reads about ten things and each open tab one every five seconds.
-            // Twenty tabs restored at once and then left open stay under it.
+            // A dashboard page reads about ten things. Twenty tabs restored at once stay under it.
             Self::Read => rule("read", const { &[quota(240, seconds(30))] }, SLOW_DOWN),
             // Pictures and logos: the market search can ask for a few hundred in one scroll, and
             // each is then cached for a day or for good.

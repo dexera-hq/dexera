@@ -35,6 +35,7 @@ pub const UPDATE_MS: i64 = 5_000;
 /// Snapshots come from the provider; only the session check queries.
 const RHYTHM: sse::Rhythm = sse::Rhythm {
     polls: sse::MAX_POLLS,
+    active: sse::POLL,
     quiet: sse::POLL,
     queries: 1,
 };

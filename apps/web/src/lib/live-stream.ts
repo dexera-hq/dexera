@@ -27,6 +27,9 @@ export type LiveStream<Event extends { type: string }> = {
   lost: (error?: unknown) => void;
   /** Whether an error ends following for good: a refusal (a 4xx) unless set. */
   final?: (error: unknown) => error is RequestFailed;
+  /** The longest wait before opening a lost stream again, unless a limit asks for more:
+   *  `reconnectDelay`'s own unless set. */
+  maxWaitMs?: number | undefined;
   signal: AbortSignal;
 };
 
@@ -55,6 +58,7 @@ export async function followStream<Event extends { type: string }>({
   receive,
   lost,
   final = isRefused,
+  maxWaitMs,
   signal,
 }: LiveStream<Event>): Promise<StreamEnd> {
   let failures = 0;
@@ -85,7 +89,31 @@ export async function followStream<Event extends { type: string }>({
     // A stream that ends without a single event is failing, not finishing.
     if (failure || startedAt === null) failures += 1;
     lost(failure?.error);
-    await sleep(reconnectDelay(failures, retryAfter(failure?.error)), signal);
+    await sleep(reconnectDelay(failures, retryAfter(failure?.error), maxWaitMs), signal);
   }
   return { kind: "aborted" };
+}
+
+/**
+ * The events of a stream opened with a signal of its own, which aborts once nothing was heard for
+ * `stallMs`: a connection lost while a computer slept can otherwise stay open and silent for good.
+ * For streams that send something regularly.
+ */
+export async function* unstalled<Event>(
+  open: (signal: AbortSignal) => AsyncIterable<Event>,
+  signal: AbortSignal,
+  stallMs: number,
+): AsyncGenerator<Event> {
+  const stalled = new AbortController();
+  const watch = () => setTimeout(() => stalled.abort(), stallMs);
+  let timer = watch();
+  try {
+    for await (const event of open(AbortSignal.any([signal, stalled.signal]))) {
+      clearTimeout(timer);
+      yield event;
+      timer = watch();
+    }
+  } finally {
+    clearTimeout(timer);
+  }
 }

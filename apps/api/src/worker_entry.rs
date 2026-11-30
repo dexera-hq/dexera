@@ -76,7 +76,7 @@ use crate::{
         NotificationId, Registered, Revision, RoomId, SessionRecord, StoreError, StoreResult,
     },
     telemetry,
-    watchlists::{WatchlistStore, Watchlists},
+    watchlists::{WatchlistServices, WatchlistStore, Watchlists},
 };
 
 const RESEND_URL: &str = "https://api.resend.com/emails";
@@ -314,7 +314,10 @@ fn state_from(env: &Env) -> AppState {
                 state = state.with_notifications(store);
             }
             if let Ok(database) = env.d1(DATABASE_BINDING) {
-                state = state.with_watchlists(Arc::new(D1Store(SendWrapper(database))));
+                state = state.with_watchlists(WatchlistServices {
+                    store: Arc::new(D1Store(SendWrapper(database))),
+                    timer: timer.clone(),
+                });
             }
             if let Some(pictures) = pictures {
                 state = state.with_pictures(pictures);
@@ -656,7 +659,7 @@ impl WatchlistStore for D1Store {
         let rows: Vec<WatchlistsRow> = self
             .all(
                 "watchlists_load",
-                "SELECT revision, lists FROM watchlists WHERE owner_id = ?1",
+                sql::OWNER_WATCHLISTS,
                 vec![text(&owner.to_string())],
             )
             .await?;
