@@ -40,6 +40,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 | Chart three-finger pinch      | Feature owner | Lifting one pinching finger with a third down can jump the zoom once      |
 | Browsers and assistive tech   | Feature owner | Skullet and settings ran in Chromium only; try Safari, Firefox, readers   |
 | Username races on D1          | Backend owner | Simultaneous changes are tested on the memory store only                  |
+| Venue logos, cold isolates    | Backend owner | Each reads Hyperliquid again, and every logo a D1 session; cache at edge  |
 
 Open product choices belong in [open decisions](../decisions/open.md). These entries describe
 missing evidence; they do not imply that a defect was observed in an implemented feature.

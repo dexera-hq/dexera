@@ -27,7 +27,8 @@ reasonable, and do not otherwise mention the icons. `robots.txt` allows the path
   market in the catalog. A perpetual's coin names its icon, less the `k` of eight listed coins. A
   spot pair has one only if `market::hyperliquid::icons` lists the pair's coin (`@142`): Hyperliquid
   renames tokens, so `PUMP_spot` is `UPUMP`'s, not `PUMP`'s.
-- **Letters otherwise.** The first two of the symbol, in the same circle.
+- **Letters otherwise.** The first two of the symbol, in the same circle, once the logo is known
+  to be missing; a skeleton until then. A logo that failed is not asked for again for a minute.
 - **Untrusted.** The API rebuilds every SVG from an allowlist (`market::logo`), up to 300 KiB.
   Scripts, `foreignObject`, event handlers and editor data are left out. External references,
   animation, entities, deep nesting, many `<use>` and pictures other than a small PNG inside the
@@ -36,7 +37,8 @@ reasonable, and do not otherwise mention the icons. `robots.txt` allows the path
 - **Private and bounded.** Browsers ask only Dexera, with a session, so Hyperliquid never learns
   who views what. Only catalog markets are read, redirects are refused, and reads stop at 8
   seconds. Answers (a logo, or that there is none) are kept a day per isolate, at most 16 MiB, and
-  a day in the browser. Outages are not kept. Nothing is written to D1.
+  a day in the browser. Outages are not kept. Nothing is written to D1. Carried files are kept a
+  day too, then shown while they are checked again (`apps/web/public/_headers`).
 
 ## Alternatives
 

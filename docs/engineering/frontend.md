@@ -347,7 +347,7 @@ instead of letting the request fail.
   own search takes the shortcut); a popover or a modal on its way out does not stop it. The alert form
   opens the same search. Asset logos (`components/market-logo`) are static SVGs in `public/assets/markets/`, else the venue's through
   our server, else the symbol's first letters, in a circle of fixed size ([ADR 0015](../decisions/0015-market-logos.md)).
-  Pass `MarketLogo` the market's id, never its ticker. Logos load lazily; the letters are content, so they need no skeleton. Prices roll with Rare UI's `animated-counter`; the tool panel's tabs
+  Pass `MarketLogo` the market's id, never its ticker. A logo is asked for shortly before it scrolls into view, a slow one shows a skeleton, and letters mean it is missing, has failed or did not come in ten seconds. Prices roll with Rare UI's `animated-counter`; the tool panel's tabs
   are `gooey-nav` with tab semantics.
 - The market header and the tool tabs share one bar height (`--terminal-bar`), and every
   control in those bars is `--control-height-sm` tall, so they line up across the columns.
@@ -630,6 +630,10 @@ Every wait for content uses `components/loading`
   subscribes or submits. Give it no `z-index` or sticky position, which would cover the skeleton.
 - `LoadingOverlay` covers content that must stay mounted: the chart, the message log. `LoadingValue`
   stands for one live value, `LoadingShape` for a picture. They leave live updates unobserved.
+- A picture in a list waits through `useArrival`: shared observers, no request before the row is
+  near, a `LoadingShape` only for a row that has been in view for the hold (never one per row), and
+  an end to the wait. Such a picture has no `src` while the content around it appears, as Skullet
+  would draw a skeleton of its own over it; `useArrival` follows on from the surrounding one.
 - `fill` is for content whose parent sets its height.
 - Do not set a color, animation, radius, delay or reveal per feature, and never store shapes.
 - Say nothing about a list that has not loaded: no zero count, no "all caught up".
