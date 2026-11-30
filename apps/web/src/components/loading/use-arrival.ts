@@ -47,6 +47,8 @@ export function useArrival(
   useEffect(() => {
     const element = ref.current;
     if (!element || !waiting) return;
+    // Decided now, as the first look may be frames away, and only for that look.
+    let follows = skeletonLeft !== null && performance.now() - skeletonLeft.current < CONTINUE_MS;
     let hold: number | undefined;
     let limit: number | undefined;
     const unwatchNear = watchNear(element, (near) => {
@@ -59,11 +61,12 @@ export function useArrival(
       window.clearTimeout(hold);
       if (!inView) {
         setLate(null);
-      } else if (skeletonLeft && performance.now() - skeletonLeft.current < CONTINUE_MS) {
+      } else if (follows) {
         setLate("continued");
       } else {
         hold = window.setTimeout(() => setLate("late"), HOLD_MS);
       }
+      follows = false;
     });
     return () => {
       unwatchNear();

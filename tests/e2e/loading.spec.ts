@@ -407,7 +407,6 @@ test("a fast watchlist never shows a skeleton, and a failed one shows its error"
   await expect(panel.getByText("No markets in this list")).toBeVisible();
 });
 
-const CARRIED = "**/assets/markets/*.svg";
 const VENUE = "**/api/market/logos/*";
 const DRAWING =
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M0 0h24v24H0z"/></svg>';
@@ -449,8 +448,12 @@ async function watchLogos(page: Page) {
   });
 }
 
+/** Read once the recorder has run after whatever the page shows now, however slow its frames. */
 const logosSeen = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __logos: Record<string, string[]> }).__logos);
+  page.evaluate(async () => {
+    for (let frames = 0; frames < 2; frames += 1) await new Promise(requestAnimationFrame);
+    return (window as unknown as { __logos: Record<string, string[]> }).__logos;
+  });
 
 async function searchMarkets(page: Page) {
   await page.getByRole("button", { name: /^Market: BTC perpetual/ }).click();
@@ -478,7 +481,12 @@ test(
     await venue.scrollIntoViewIfNeeded();
     const bar = venue.locator("[skullet-bar]");
     await expect(bar).toBeVisible();
-    expect(await bar.boundingBox()).toEqual(await venue.boundingBox());
+    const over = await venue.evaluate((node) => {
+      const shape = node.querySelector("[skullet-bar]")?.getBoundingClientRect();
+      const circle = node.getBoundingClientRect();
+      return [shape?.left === circle.left, shape?.top === circle.top, shape?.width, shape?.height];
+    });
+    expect(over).toEqual([true, true, 28, 28]);
     // The shared pulse, or a still shape for reduced motion.
     const reduced = await page.evaluate(
       () => matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -486,12 +494,12 @@ test(
     expect(await bar.evaluate((node) => node.getAnimations().map((run) => run.startTime))).toEqual(
       reduced ? [] : [0],
     );
+    const before = await venue.boundingBox();
+    await expect.poll(async () => (await logosSeen(page))["ETH-USDC"] ?? []).toContain("skeleton");
     const holds = await page.evaluate(() =>
       Object.values((window as unknown as { __held: Record<string, number> }).__held),
     );
     expect(Math.min(...holds)).toBeGreaterThan(100);
-    const before = await venue.boundingBox();
-    await expect.poll(async () => (await logosSeen(page))["ETH-USDC"] ?? []).toContain("skeleton");
     held.release();
     await expect(venue).toHaveAttribute("data-state", "shown");
     await expect(bar).toHaveCount(0);
@@ -657,9 +665,9 @@ test("a logo that came before hydration stays, and markets out of sight wait for
     return all;
   });
   scripts.release();
+  await hydrated(page);
   await expect(header).toHaveAttribute("data-state", "shown");
   expect(await states.jsonValue()).not.toContain("waiting");
-  await hydrated(page);
   // Every logo stalls: only rows in view have a skeleton, whatever the list holds.
   await page.route(VENUE, () => new Promise<void>(() => {}));
   await page.setViewportSize({ width: 1280, height: 420 });
