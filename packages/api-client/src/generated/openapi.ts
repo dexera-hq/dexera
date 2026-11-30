@@ -1580,6 +1580,15 @@ export interface operations {
                     "application/json": components["schemas"]["HealthResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Configuration is missing or the database is unreachable */
             503: {
                 headers: {
@@ -1631,6 +1640,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Pictures are unavailable */
             503: {
                 headers: {
@@ -1660,6 +1678,15 @@ export interface operations {
             };
             /** @description Missing, unknown or expired session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1774,6 +1801,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Alerts are unavailable */
             503: {
                 headers: {
@@ -1843,6 +1879,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Alerts or market data are unavailable */
             503: {
                 headers: {
@@ -1885,6 +1930,15 @@ export interface operations {
             };
             /** @description Missing, unknown or expired session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1943,6 +1997,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Alerts or market data are unavailable */
             503: {
                 headers: {
@@ -1986,6 +2049,15 @@ export interface operations {
             };
             /** @description Missing, unknown or expired session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2056,6 +2128,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Alerts or market data are unavailable */
             503: {
                 headers: {
@@ -2097,6 +2178,15 @@ export interface operations {
             };
             /** @description No such alert of the person's */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2163,6 +2253,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Alerts or market data are unavailable */
             503: {
                 headers: {
@@ -2216,6 +2315,15 @@ export interface operations {
             };
             /** @description Unknown instrument */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2474,6 +2582,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Storage is unavailable */
             503: {
                 headers: {
@@ -2629,6 +2746,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Pictures are unavailable */
             503: {
                 headers: {
@@ -2729,6 +2855,15 @@ export interface operations {
             };
             /** @description Missing, unknown or expired session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2862,6 +2997,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Chat is unavailable */
             503: {
                 headers: {
@@ -2917,6 +3061,15 @@ export interface operations {
             };
             /** @description No such room, or a private room the person is not in */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3055,6 +3208,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Chat is unavailable */
             503: {
                 headers: {
@@ -3129,6 +3291,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Chat is unavailable */
             503: {
                 headers: {
@@ -3185,6 +3356,15 @@ export interface operations {
             };
             /** @description No such room or message, or a private room the person is not in */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3255,6 +3435,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Chat is unavailable */
             503: {
                 headers: {
@@ -3317,6 +3506,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Chat is unavailable */
             503: {
                 headers: {
@@ -3365,6 +3563,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Chat is unavailable */
             503: {
                 headers: {
@@ -3406,6 +3613,15 @@ export interface operations {
             };
             /** @description No such room, or a private room the person is not in */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3476,6 +3692,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description No market data provider is available */
             503: {
                 headers: {
@@ -3507,6 +3732,15 @@ export interface operations {
             };
             /** @description Missing, unknown or expired session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3557,6 +3791,15 @@ export interface operations {
             };
             /** @description Unknown market, or it has no logo */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3623,6 +3866,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description No market data provider is available */
             503: {
                 headers: {
@@ -3654,6 +3906,15 @@ export interface operations {
             };
             /** @description Missing, unknown or expired session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3710,6 +3971,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Notifications are unavailable */
             503: {
                 headers: {
@@ -3759,6 +4029,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Notifications are unavailable */
             503: {
                 headers: {
@@ -3800,6 +4079,15 @@ export interface operations {
             };
             /** @description No such notification of the person's */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3868,6 +4156,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Notifications are unavailable */
             503: {
                 headers: {
@@ -3913,6 +4210,15 @@ export interface operations {
             };
             /** @description Missing or expired session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3972,6 +4278,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Portfolio is unavailable */
             503: {
                 headers: {
@@ -4001,6 +4316,15 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4064,6 +4388,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4110,6 +4443,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

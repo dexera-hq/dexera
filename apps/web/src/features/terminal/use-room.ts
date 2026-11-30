@@ -11,7 +11,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { leaveIfSignedOut } from "@/lib/login";
 import { reconnectDelay, sleep } from "@/lib/sleep";
-import { errorCode, failureMessage, isRefused, RequestFailed } from "@/lib/web-client";
+import { errorCode, failureMessage, isRefused, requestFailure, retryAfter } from "@/lib/web-client";
 import {
   deleteRoomMessage,
   editRoomMessage,
@@ -103,9 +103,10 @@ export function useRoom(room: RoomId) {
       let failures = 0;
       while (!signal.aborted) {
         let received = false;
+        let wait = 0;
         try {
           for await (const event of roomEvents(room, streamed.current, signal)) {
-            if (event.type === "error") throw new RequestFailed(event.error.message, 503);
+            if (event.type === "error") throw requestFailure(event.error, 503);
             if (!received) {
               // Each stream says who is typing from scratch.
               setTypingPeople([]);
@@ -129,11 +130,12 @@ export function useRoom(room: RoomId) {
         } catch (error) {
           if (signal.aborted || fatal(error)) return;
           failures += 1;
+          wait = retryAfter(error);
         }
         setConnection("reconnecting");
         setTypingPeople([]);
         // A stream that ended normally (its time limit) reconnects almost at once.
-        await sleep(reconnectDelay(failures), signal);
+        await sleep(reconnectDelay(failures, undefined, wait), signal);
       }
     })();
 

@@ -49,6 +49,7 @@ use crate::{
     auth::credentials::{RoomPassword, RoomPasswordDigest, TokenDigest, Username},
     clock::{Clock, Timer, Timestamp},
     error::{ApiError, ErrorBody, ErrorResponse},
+    limits::Limit,
     schema::{self, named_schema, wire_enum},
     sse,
     store::{AccountId, AuthStore, AvatarId, MessageId, Revision, RoomId, StoreError},
@@ -68,15 +69,15 @@ pub const MESSAGE_PAGE: u32 = 50;
 pub const MAX_LISTED_ROOMS: u32 = 200;
 /// Rooms one account may create.
 pub const MAX_OWNED_ROOMS: u32 = 20;
-pub const MESSAGE_WINDOW: Duration = Duration::from_secs(60);
-pub const MAX_MESSAGES_PER_WINDOW: u32 = 30;
+pub const MESSAGE_WINDOW: Duration = Limit::PostMessage.exact().per;
+pub const MAX_MESSAGES_PER_WINDOW: u32 = Limit::PostMessage.exact().max;
 /// Looking rooms up by name (joining, or creating a room whose name is taken) is limited per
 /// account, so names cannot be probed at speed.
-pub const JOIN_WINDOW: Duration = Duration::from_secs(15 * 60);
-pub const MAX_JOIN_ATTEMPTS: u32 = 10;
+pub const JOIN_WINDOW: Duration = Limit::FindRoom.exact().per;
+pub const MAX_JOIN_ATTEMPTS: u32 = Limit::FindRoom.exact().max;
 /// Password checks against one private room in `JOIN_WINDOW`, from every account together, so
 /// spreading guesses over many accounts gains nothing.
-pub const MAX_PASSWORD_GUESSES_PER_ROOM: u32 = 20;
+pub const MAX_PASSWORD_GUESSES_PER_ROOM: u32 = Limit::GuessRoomPassword.exact().max;
 /// Messages sent from one read at most; the next read continues after them.
 const STREAM_BATCH: u32 = 100;
 /// Someone is shown typing for this long after their client last said so. Clients renew it
@@ -762,7 +763,8 @@ async fn reserve_lookup(
         return Ok(());
     }
     tracing::warn!("chat_join_rate_limited");
-    Err(ApiError::ChatRateLimited {
+    Err(ApiError::RateLimited {
+        limit: Limit::FindRoom,
         retry_after: JOIN_WINDOW,
     })
 }
@@ -826,7 +828,8 @@ pub async fn join_room(
         .map_err(unavailable)?
     {
         tracing::warn!("chat_room_guesses_limited");
-        return Err(ApiError::ChatRateLimited {
+        return Err(ApiError::RateLimited {
+            limit: Limit::GuessRoomPassword,
             retry_after: JOIN_WINDOW,
         });
     }
@@ -953,7 +956,8 @@ pub async fn post_message(
         .map_err(unavailable)?
     else {
         tracing::warn!("chat_message_rate_limited");
-        return Err(ApiError::ChatRateLimited {
+        return Err(ApiError::RateLimited {
+            limit: Limit::PostMessage,
             retry_after: MESSAGE_WINDOW,
         });
     };

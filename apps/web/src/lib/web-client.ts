@@ -1,10 +1,12 @@
 import {
+  type ErrorBody,
   type ErrorCode,
   isErrorResponse,
   type Query,
   queryParams,
   withTimeout,
 } from "@dexera/api-client";
+import { sleep } from "./sleep";
 
 /** Shown when a web route cannot be reached or answers with something unexpected. */
 export const UNREACHABLE = "We couldn't reach Dexera. Check your connection and try again.";
@@ -17,16 +19,24 @@ export class RequestFailed extends Error {
     readonly status: number,
     /** The error's code, when the route answered with one. */
     readonly code?: ErrorCode,
+    /** How long the API asks to wait before trying again. */
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = "RequestFailed";
   }
 }
 
+/** The failure an API error describes, in an error response or a stream's last event. */
+export function requestFailure(error: ErrorBody, status: number): RequestFailed {
+  const seconds = error.retry_after_seconds;
+  return new RequestFailed(error.message, status, error.code, seconds ? seconds * 1000 : undefined);
+}
+
 /** The failure for an error response's body, in its own words when it has them. */
 function failure(body: unknown, status: number): RequestFailed {
   return isErrorResponse(body)
-    ? new RequestFailed(body.error.message, status, body.error.code)
+    ? requestFailure(body.error, status)
     : new RequestFailed(UNREACHABLE, status);
 }
 
@@ -40,9 +50,27 @@ export function errorCode(error: unknown): ErrorCode | undefined {
   return error instanceof RequestFailed ? error.code : undefined;
 }
 
-/** True when the route refused the request itself (a 4xx), so sending it again will not help. */
+/** True when a limit refused the request: nothing was done, and it may go again after a wait. */
+export function isRateLimited(error: unknown): error is RequestFailed {
+  return error instanceof RequestFailed && error.code === "rate_limited";
+}
+
+/** How long the API asked to wait, at least a second so nothing retries in a tight loop; 0 when it
+ *  asked for nothing. */
+export function retryAfter(error: unknown): number {
+  const wait = error instanceof RequestFailed ? (error.retryAfterMs ?? 0) : 0;
+  return wait || (isRateLimited(error) ? 1_000 : 0);
+}
+
+/** True when the route refused the request itself (a 4xx), so sending it again will not help. One
+ *  a limit refused is fine later. */
 export function isRefused(error: unknown): error is RequestFailed {
-  return error instanceof RequestFailed && error.status >= 400 && error.status < 500;
+  return (
+    error instanceof RequestFailed &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    !isRateLimited(error)
+  );
 }
 
 /** The message to show for a failed request: the route's own, or a generic one. */
@@ -114,14 +142,51 @@ async function readJson(response: Response, signal: AbortSignal | undefined): Pr
   }
 }
 
+/** The longest wait a read sits out by itself; past it the page says so instead. */
+const PATIENT_MS = 10_000;
+const READ_RETRIES = 2;
+
+/** Up to a quarter more than `ms`, so pages refused together do not come back together. */
+export const withJitter = (ms: number) => ms * (1 + Math.random() * 0.25);
+
+/**
+ * Runs `request`, which changes nothing or is safe to repeat, again after a limit's wait while
+ * that is short.
+ */
+export async function patiently<T>(
+  request: () => Promise<T>,
+  signal: AbortSignal = new AbortController().signal,
+): Promise<T> {
+  for (let retries = 0; ; retries += 1) {
+    try {
+      return await request();
+    } catch (error) {
+      const wait = retryAfter(error);
+      if (!isRateLimited(error) || wait > PATIENT_MS || retries >= READ_RETRIES) throw error;
+      await sleep(withJitter(wait), signal);
+      signal.throwIfAborted();
+    }
+  }
+}
+
 /**
  * Requests a route and returns its body when it answers `expect` with a body that satisfies
- * `guard`. Anything else throws `RequestFailed` with the route's user-safe message.
+ * `guard`. Anything else throws `RequestFailed` with the route's user-safe message. A read that a
+ * limit refused waits and goes again by itself; a change never does.
  */
-export async function webJson<T>(
+export function webJson<T>(
   path: string,
   guard: (value: unknown) => value is T,
-  { expect = 200, ...request }: WebRequest & { expect?: number } = {},
+  request: WebRequest & { expect?: number } = {},
+): Promise<T> {
+  const send = () => exchange(path, guard, request);
+  return (request.method ?? "GET") === "GET" ? patiently(send, request.signal) : send();
+}
+
+async function exchange<T>(
+  path: string,
+  guard: (value: unknown) => value is T,
+  { expect = 200, ...request }: WebRequest & { expect?: number },
 ): Promise<T> {
   const response = await webFetch(path, request);
   const body = await readJson(response, request.signal);

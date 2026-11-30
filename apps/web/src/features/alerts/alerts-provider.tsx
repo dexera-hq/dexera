@@ -39,7 +39,7 @@ import {
   rememberControls,
 } from "@/lib/ui-preferences";
 import { WEB_API } from "@/lib/web-api";
-import { failureMessage, isRefused, webJson } from "@/lib/web-client";
+import { failureMessage, isRefused, requestFailure, retryAfter, webJson } from "@/lib/web-client";
 import { alertSnapshot, newestAlert } from "./alert-state";
 import {
   alertEvents,
@@ -236,6 +236,7 @@ function AlertsRuntime({
         .then(setCatalog)
         .catch(() => undefined);
       while (!signal.aborted) {
+        let wait = 0;
         try {
           if (!loaded) {
             const [list, page] = await Promise.all([
@@ -277,7 +278,7 @@ function AlertsRuntime({
               );
               announce(notification);
             } else if (event.type === "error") {
-              throw new Error(event.error.message);
+              throw requestFailure(event.error, 503);
             }
           }
           // A stream that ends without a single event is failing, not finishing.
@@ -289,11 +290,12 @@ function AlertsRuntime({
           setProblem(failureMessage(error, "Alerts are unavailable right now. Try again later."));
           if (isRefused(error) && !loaded) return;
           failures += 1;
+          wait = retryAfter(error);
         }
         if (signal.aborted) return;
         setConnection("reconnecting");
         // A stream that ended normally (its time limit) reconnects after half a second.
-        await sleep(reconnectDelay(failures, 500), signal);
+        await sleep(reconnectDelay(failures, 500, wait), signal);
       }
     };
     void run();

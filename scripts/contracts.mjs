@@ -22,7 +22,7 @@ export function contractSource(document) {
       .filter(([, schema]) => Array.isArray(schema.enum))
       .map(([name, schema]) => [name, schema.enum]),
   );
-  const { limits, errors, passwords_enabled } = document["x-dexera"];
+  const { limits, rate_limits, errors, passwords_enabled } = document["x-dexera"];
   const json = (value) => JSON.stringify(value, null, 2);
   const keys = (object) =>
     Object.keys(object)
@@ -45,6 +45,12 @@ export function contractSource(document) {
     "",
     "/** Limits the API enforces, for clients to respect before sending. */",
     `export const API_LIMITS = ${json(limits)} as const;`,
+    "",
+    "/** Every rate limit by name: allowances that refill evenly over their seconds. */",
+    `export const API_RATE_LIMITS = ${json(rate_limits)} as const satisfies Record<`,
+    "  string,",
+    "  readonly { max: number; seconds: number }[]",
+    ">;",
     "",
     "/** Error responses the web application answers with itself, as the API would. */",
     `export const API_ERRORS = ${json(errors)} as const satisfies Record<`,

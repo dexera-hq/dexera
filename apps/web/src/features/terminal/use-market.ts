@@ -15,7 +15,7 @@ import type { ChartBar } from "@/components/chart/types";
 import { leaveIfSignedOut } from "@/lib/login";
 import { reconnectDelay, sleep } from "@/lib/sleep";
 import { ValueStore } from "@/lib/value-store";
-import { failureMessage, isRefused, RequestFailed } from "@/lib/web-client";
+import { failureMessage, isRefused, requestFailure, retryAfter } from "@/lib/web-client";
 import { fetchCandles, marketEvents } from "./api";
 
 /** Candles loaded first, and per page when scrolling back. */
@@ -162,9 +162,10 @@ export function useMarket(
       let failures = 0;
       while (!signal.aborted) {
         let received = false;
+        let wait = 0;
         try {
           for await (const event of marketEvents(instrument, interval, signal)) {
-            if (event.type === "error") throw new RequestFailed(event.error.message, 503);
+            if (event.type === "error") throw requestFailure(event.error, 503);
             if (!received && !continuesFrom(store.current.at(-1), event)) await catchUp();
             received = true;
             failures = 0;
@@ -185,10 +186,11 @@ export function useMarket(
             return;
           }
           failures += 1;
+          wait = retryAfter(error);
         }
         setConnection("reconnecting");
         // A stream that ended normally (its time limit) reconnects almost at once.
-        await sleep(reconnectDelay(failures), signal);
+        await sleep(reconnectDelay(failures, undefined, wait), signal);
       }
     })();
 

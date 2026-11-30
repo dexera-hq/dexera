@@ -133,5 +133,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0015](docs/decisions/0015-market-logos.md): market logos, carried and from the venue.
 - [ADR 0012](docs/decisions/0012-passwords-off-on-free-plan.md): passwords off on the Workers free plan.
 - [ADR 0013](docs/decisions/0013-skullet-loading.md): Skullet for loading states, built from source.
+- [ADR 0016](docs/decisions/0016-rate-limits.md): rate limits on every route by default.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

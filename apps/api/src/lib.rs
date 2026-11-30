@@ -11,6 +11,7 @@ pub mod clock;
 pub mod config;
 mod error;
 mod health;
+pub mod limits;
 pub mod mail;
 pub mod market;
 pub mod mock;
@@ -32,6 +33,7 @@ use serde_json::{Value, json};
 use utoipa::{
     Modify, OpenApi,
     openapi::{
+        ContentBuilder, HttpMethod, Ref, ResponseBuilder,
         extensions::Extensions,
         security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
     },
@@ -49,6 +51,7 @@ use crate::{
     chat::ChatServices,
     clock::Clock,
     config::AuthSecret,
+    limits::{ANONYMOUS, ASSET, AUTH, EXPENSIVE, POST, Policy, READ, STREAM, WRITE},
     mail::Mailer,
     market::{MarketData, logo},
     notifications::store::NotificationStore,
@@ -78,6 +81,7 @@ pub struct AppState {
     pictures: Option<Arc<dyn PictureStore>>,
     portfolio: Option<Arc<portfolio::PortfolioServices>>,
     watchlists: Option<Arc<dyn watchlists::WatchlistStore>>,
+    limiter: Arc<limits::Limiter>,
 }
 
 impl AppState {
@@ -208,13 +212,14 @@ impl AppState {
 /// Assistant requests carry recent chat history and set their own limit.
 const BODY_LIMIT_BYTES: usize = 4 * 1024;
 
-/// Declares every route once, as its handler (and an optional layer); the handler's
-/// `utoipa::path` holds its path and methods. Expands to `routes`, which serves them from the
-/// path and methods alone, and `documented`, which also collects their operations and schemas
-/// for the document. The Worker builds only `routes`, so cold starts never build the document.
+/// Declares every route once, as its handler, its limit (`limits::Policy`) and an optional layer;
+/// the handler's `utoipa::path` holds its path and methods. Expands to `routes`, which serves
+/// them from the path and methods alone under their limits, `documented`, which also collects
+/// their operations and schemas for the document, and `policies`. The Worker builds only
+/// `routes`, so cold starts never build the document.
 macro_rules! api {
-    ($($module:ident::$handler:ident $(.layer($layer:expr))?),* $(,)?) => {
-        fn routes() -> Router<AppState> {
+    ($($module:ident::$handler:ident [$policy:expr] $(.layer($layer:expr))?),* $(,)?) => {
+        fn routes(state: &AppState) -> Router<AppState> {
             use utoipa::Path as _;
             use utoipa_axum::PathItemExt as _;
             Router::new()$(.route(
@@ -224,7 +229,11 @@ macro_rules! api {
                     .fold(MethodRouter::new(), |router, method| {
                         router.on(method.to_method_filter(), $module::$handler)
                     })
-                    $(.layer($layer))?,
+                    $(.layer($layer))?
+                    .route_layer(middleware::from_fn_with_state(
+                        (state.clone(), $policy),
+                        limits::enforce,
+                    )),
             ))*
         }
 
@@ -232,62 +241,79 @@ macro_rules! api {
             OpenApiRouter::with_openapi(ApiDoc::openapi())
                 $(.routes(routes!($module::$handler)$(.layer($layer))?))*
         }
+
+        /// Each route's path, method and limit, as declared below.
+        pub fn policies() -> Vec<(String, HttpMethod, limits::Policy)> {
+            use utoipa::Path as _;
+            let mut policies = Vec::new();
+            $(policies.extend(
+                utoipa_axum::paste!($module::[<__path_ $handler>]::methods())
+                    .into_iter()
+                    .map(|method| (
+                        utoipa_axum::paste!($module::[<__path_ $handler>]::path()),
+                        method,
+                        $policy,
+                    )),
+            );)*
+            policies
+        }
     };
 }
 
 api!(
-    health::liveness,
-    health::readiness,
-    auth::request_code,
-    auth::register,
-    auth::create_session,
-    auth::create_password_session,
-    auth::current_session,
-    auth::delete_session,
-    username::change_username,
-    avatar::upload_avatar.layer(DefaultBodyLimit::max(avatar::AVATAR_BODY_LIMIT_BYTES)),
-    avatar::delete_avatar,
-    avatar::get_avatar,
-    portfolio::portfolio_snapshot,
-    portfolio::portfolio_stream,
-    market::list_instruments,
-    market::candles,
-    market::stream,
-    logo::get_logo,
-    assistant::reply.layer(DefaultBodyLimit::max(assistant::BODY_LIMIT_BYTES)),
-    chat::list_rooms,
-    chat::create_room,
-    chat::delete_room,
-    chat::join_room,
-    chat::room_messages,
-    chat::post_message.layer(DefaultBodyLimit::max(chat::MESSAGE_BODY_LIMIT_BYTES)),
-    chat::edit_message.layer(DefaultBodyLimit::max(chat::MESSAGE_BODY_LIMIT_BYTES)),
-    chat::delete_message,
-    chat::add_reaction,
-    chat::remove_reaction,
-    chat::start_typing,
-    chat::stop_typing,
-    chat::room_stream,
-    alerts::list_alerts,
-    alerts::create_alert,
-    alerts::edit_alert,
-    alerts::restart_alert,
-    alerts::restart_alerts,
-    alerts::delete_alert,
-    alerts::delete_alerts,
-    alerts::alert_stream,
-    notifications::list_notifications,
-    notifications::mark_notifications,
-    notifications::clear_notifications,
-    notifications::mark_notification,
-    notifications::delete_notification,
-    watchlists::get_watchlists,
-    watchlists::put_watchlists.layer(DefaultBodyLimit::max(watchlists::BODY_LIMIT_BYTES)),
-    watchlists::watchlist_quotes,
+    health::liveness[Policy::Exempt("Answers from memory, and monitors must always reach it")],
+    health::readiness[ANONYMOUS],
+    auth::request_code[AUTH],
+    auth::register[AUTH],
+    auth::create_session[AUTH],
+    auth::create_password_session[AUTH],
+    auth::current_session[READ],
+    auth::delete_session
+        [Policy::Exempt("Signing out must always work; an unknown token writes nothing")],
+    username::change_username[WRITE],
+    avatar::upload_avatar[WRITE].layer(DefaultBodyLimit::max(avatar::AVATAR_BODY_LIMIT_BYTES)),
+    avatar::delete_avatar[WRITE],
+    avatar::get_avatar[ASSET],
+    portfolio::portfolio_snapshot[EXPENSIVE],
+    portfolio::portfolio_stream[STREAM],
+    market::list_instruments[READ],
+    market::candles[EXPENSIVE],
+    market::stream[STREAM],
+    logo::get_logo[ASSET],
+    assistant::reply[EXPENSIVE].layer(DefaultBodyLimit::max(assistant::BODY_LIMIT_BYTES)),
+    chat::list_rooms[READ],
+    chat::create_room[WRITE],
+    chat::delete_room[WRITE],
+    chat::join_room[WRITE],
+    chat::room_messages[READ],
+    chat::post_message[POST].layer(DefaultBodyLimit::max(chat::MESSAGE_BODY_LIMIT_BYTES)),
+    chat::edit_message[POST].layer(DefaultBodyLimit::max(chat::MESSAGE_BODY_LIMIT_BYTES)),
+    chat::delete_message[POST],
+    chat::add_reaction[POST],
+    chat::remove_reaction[POST],
+    chat::start_typing[POST],
+    chat::stop_typing[POST],
+    chat::room_stream[STREAM],
+    alerts::list_alerts[READ],
+    alerts::create_alert[WRITE],
+    alerts::edit_alert[WRITE],
+    alerts::restart_alert[WRITE],
+    alerts::restart_alerts[WRITE],
+    alerts::delete_alert[WRITE],
+    alerts::delete_alerts[WRITE],
+    alerts::alert_stream[STREAM],
+    notifications::list_notifications[READ],
+    notifications::mark_notifications[WRITE],
+    notifications::clear_notifications[WRITE],
+    notifications::mark_notification[WRITE],
+    notifications::delete_notification[WRITE],
+    watchlists::get_watchlists[READ],
+    watchlists::put_watchlists[WRITE].layer(DefaultBodyLimit::max(watchlists::BODY_LIMIT_BYTES)),
+    watchlists::watchlist_quotes[READ],
 );
 
 pub fn router(state: AppState) -> Router {
-    routes()
+    routes(&state)
         .layer(DefaultBodyLimit::max(BODY_LIMIT_BYTES))
         .layer(middleware::from_fn(telemetry::request_context))
         .with_state(state)
@@ -380,14 +406,58 @@ fn client_constants() -> Value {
             "room_password_min_chars": auth::credentials::RoomPassword::MIN_CHARS,
             "room_password_max_chars": auth::credentials::RoomPassword::MAX_CHARS,
         },
+        // Every rate limit by name, each an allowance refilled evenly over its seconds.
+        "rate_limits": limits::client_table(),
         "errors": error::ApiError::shared(),
     })
+}
+
+/// Adds to each operation the name of its limit, and the 429 that limit answers with.
+fn document_limits(document: &mut utoipa::openapi::OpenApi) {
+    for (path, method, policy) in policies() {
+        let Some(item) = document.paths.paths.get_mut(&path) else {
+            continue;
+        };
+        let operation = match method {
+            HttpMethod::Get => &mut item.get,
+            HttpMethod::Post => &mut item.post,
+            HttpMethod::Put => &mut item.put,
+            HttpMethod::Patch => &mut item.patch,
+            HttpMethod::Delete => &mut item.delete,
+            _ => continue,
+        };
+        let Some(operation) = operation else { continue };
+        operation.extensions = Some(
+            Extensions::builder()
+                .add("x-dexera-limit", policy.name())
+                .build(),
+        );
+        if matches!(policy, Policy::Limited(_)) {
+            operation
+                .responses
+                .responses
+                .entry("429".to_owned())
+                .or_insert_with(|| {
+                    ResponseBuilder::new()
+                        .description("Too many requests; retry after `retry_after_seconds`")
+                        .content(
+                            "application/json",
+                            ContentBuilder::new()
+                                .schema(Some(Ref::from_schema_name("ErrorResponse")))
+                                .build(),
+                        )
+                        .build()
+                        .into()
+                });
+        }
+    }
 }
 
 pub fn openapi() -> utoipa::openapi::OpenApi {
     let (_, mut document) = documented().split_for_parts();
     // Utoipa derives an empty license from Cargo; licensing has not been chosen yet.
     document.info.license = None;
+    document_limits(&mut document);
     document.extensions = Some(
         Extensions::builder()
             .add("x-dexera", client_constants())

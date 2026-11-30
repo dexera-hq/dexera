@@ -21,12 +21,13 @@ use super::{
 use crate::{
     AppState,
     error::{ApiError, ErrorResponse},
+    limits::Limit,
     store::Attempt,
 };
 
 /// Username changes are counted over this window.
-pub const USERNAME_WINDOW: Duration = Duration::from_secs(60 * 60);
-pub const MAX_USERNAME_CHANGES: u32 = 5;
+pub const USERNAME_WINDOW: Duration = Limit::ChangeUsername.exact().per;
+pub const MAX_USERNAME_CHANGES: u32 = Limit::ChangeUsername.exact().max;
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -97,7 +98,8 @@ async fn rename(
     };
     if !services.store.admit_attempt(&attempt).await? {
         tracing::warn!("username_change_rate_limited");
-        return Err(ApiError::UsernameChangeLimited {
+        return Err(ApiError::RateLimited {
+            limit: Limit::ChangeUsername,
             retry_after: USERNAME_WINDOW,
         });
     }

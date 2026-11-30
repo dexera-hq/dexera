@@ -4,7 +4,7 @@ import { API_ERRORS, type PortfolioSnapshot } from "@dexera/api-client";
 import { useCallback, useEffect, useState } from "react";
 import { leaveIfSignedOut } from "@/lib/login";
 import { reconnectDelay, sleep } from "@/lib/sleep";
-import { isRefused, RequestFailed } from "@/lib/web-client";
+import { isRefused, requestFailure, retryAfter } from "@/lib/web-client";
 import { fetchPortfolio, portfolioEvents } from "./api";
 import { type Outcome, type Period, type PortfolioView, portfolioView, type Side } from "./model";
 
@@ -52,15 +52,12 @@ export function usePortfolio(period: Period, search: string, side: Side | "all",
       let failures = 0;
       while (!signal.aborted) {
         let received = false;
+        let wait = 0;
         try {
           for await (const event of portfolioEvents(query, signal)) {
             if (signal.aborted) return;
             if (event.type === "error")
-              throw new RequestFailed(
-                event.error.message,
-                event.error.code === "unauthenticated" ? 401 : 503,
-                event.error.code,
-              );
+              throw requestFailure(event.error, event.error.code === "unauthenticated" ? 401 : 503);
             if (event.type === "snapshot") {
               publish(event.snapshot);
               received = true;
@@ -75,10 +72,11 @@ export function usePortfolio(period: Period, search: string, side: Side | "all",
             return;
           }
           failures += 1;
+          wait = retryAfter(error);
         }
         if (signal.aborted) return;
         setState((old) => ({ ...old, status: "reconnecting" }));
-        await sleep(reconnectDelay(failures), signal);
+        await sleep(reconnectDelay(failures, undefined, wait), signal);
       }
     })();
     return () => controller.abort();

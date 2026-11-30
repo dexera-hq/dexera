@@ -21,6 +21,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Skullet for loading states](decisions/0013-skullet-loading.md)
 - [Changing usernames](decisions/0014-account-settings.md)
 - [Market logos](decisions/0015-market-logos.md)
+- [Rate limits by default](decisions/0016-rate-limits.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -68,6 +69,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Active: Stored market history and catalog](plans/active/market-history.md)
 - [Completed: Real prices in the chat simulation and portfolio demo](plans/completed/real-demo-prices.md)
 - [Completed: Skullet loading states](plans/completed/skullet-loading.md)
+- [Active: Rate limits by default](plans/active/rate-limits.md)
 - [Completed foundation plan](plans/completed/repository-foundation.md)
 - [Completed single source of truth cleanup](plans/completed/single-source-cleanup.md)
 - [Completed authentication page redesign](plans/completed/auth-page-redesign.md)
