@@ -11,6 +11,7 @@ import {
   WRANGLER as wrangler,
 } from "./cloudflare.mjs";
 import { createLogFormatter } from "./log-format.mjs";
+import { startMonitor } from "./monitor.mjs";
 import {
   artifactDirectory,
   assertPortAvailable,
@@ -19,6 +20,7 @@ import {
   startService,
   stopServices,
   waitForHttp,
+  watchParent,
   writeMetadata,
 } from "./runtime.mjs";
 
@@ -33,6 +35,7 @@ const directory = artifactDirectory(
 );
 const abort = new AbortController();
 const services = [];
+let monitor;
 const metadata = {
   startedAt: new Date().toISOString(),
   root,
@@ -43,6 +46,9 @@ const metadata = {
 const env = {
   ...process.env,
   WRANGLER_SEND_METRICS: "false",
+  // Every worktree names its Worker the same, so each keeps its own registry of running Workers
+  // rather than the one in the home directory.
+  WRANGLER_REGISTRY_PATH: resolve(directory, "registry"),
   DEXERA_API_ORIGIN: `http://127.0.0.1:${ports.api}`,
 };
 // Wrangler runs the Worker's custom build in its working directory, so start from the crate.
@@ -99,10 +105,15 @@ const onSignal = (signal) => {
 };
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
 for (const signal of SIGNALS) process.on(signal, onSignal);
+if (production) watchParent(() => onSignal("SIGTERM"));
 for (const stream of [process.stdout, process.stderr]) stream.on("error", () => {});
 
 try {
-  await Promise.all([assertPortAvailable(ports.api), assertPortAvailable(ports.web)]);
+  await Promise.all([
+    assertPortAvailable(ports.api),
+    assertPortAvailable(ports.web),
+    assertPortAvailable(ports.inspector),
+  ]);
   const label = (text) => style("dim", text.padEnd(6));
   console.log(
     [
@@ -144,6 +155,8 @@ try {
         "127.0.0.1",
         "--port",
         String(ports.api),
+        "--inspector-port",
+        String(ports.inspector),
         "--persist-to",
         d1State,
         "--env-file",
@@ -166,6 +179,9 @@ try {
         "127.0.0.1",
         "--port",
         String(ports.web),
+        // Node closes a connection that idles for six seconds, and a test client that reuses one
+        // at that moment gets a reset. No test leaves one idle for this long.
+        ...(production ? ["--keepAliveTimeout", "600000"] : []),
       ],
       { root, directory, env, onLine: echo("web") },
     ),
@@ -193,6 +209,20 @@ try {
   console.log(
     `\n${style(["bold", "green"], "Ready")} in ${seconds}s ${style("dim", "·")} ${style("cyan", `http://127.0.0.1:${ports.web}`)}\n`,
   );
+  if (production) {
+    monitor = startMonitor({
+      directory,
+      // Liveness alone, the same with D1, and the web server without the API.
+      probes: {
+        api: `http://127.0.0.1:${ports.api}/healthz`,
+        d1: `http://127.0.0.1:${ports.api}/readyz`,
+        web: `http://127.0.0.1:${ports.web}/login`,
+      },
+      groups: () => services.map((service) => service.child.pid),
+      // Playwright shows its web server's errors beside the tests they disturb.
+      report: (line) => console.error(`stall: ${line}`),
+    });
+  }
   await Promise.race([
     ...services.map((service) =>
       service.done.then(() => {
@@ -209,6 +239,7 @@ try {
   }
 } finally {
   abort.abort();
+  await monitor?.stop();
   await stopServices(services);
   metadata.stoppedAt = new Date().toISOString();
   metadata.signal = receivedSignal;

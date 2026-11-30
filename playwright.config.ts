@@ -13,8 +13,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  // GitHub's public runners have four cores; a fourth worker measured no faster.
-  workers: process.env.CI ? 3 : undefined,
+  globalSetup: "./tests/e2e/global-setup.ts",
+  // GitHub's public runners have four cores; a fourth worker measured no faster. Locally each
+  // worker takes about a core, and other worktrees, builds and editors need the rest.
+  workers: 3,
   reporter: [
     ["list"],
     ["html", { outputFolder: `${directory}/report`, open: "never" }],
@@ -24,9 +26,8 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    // Recording every test to keep the failures' videos costs CI's two cores most; traces and
-    // screenshots still cover a failure there.
-    video: process.env.CI ? "off" : "retain-on-failure",
+    // No video: it would record every test to keep the failures', at about a quarter of a core per
+    // page. A failure's trace has the frames.
   },
   projects: [
     { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },

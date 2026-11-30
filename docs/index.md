@@ -78,6 +78,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Completed authentication method chooser](plans/completed/auth-method-chooser.md)
 - [Completed passkey sign-up preview](plans/completed/passkey-signup-preview.md)
 - [Completed: Market logos](plans/completed/market-logos.md)
+- [Active: Test stability](plans/active/test-stability.md)
 - [Technical debt](plans/tech-debt.md)
 
 The repository records implementation decisions and evidence; Notion remains the product
