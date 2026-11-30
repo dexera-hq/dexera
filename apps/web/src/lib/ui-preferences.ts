@@ -23,7 +23,7 @@ export const isPaneId = (id: string): id is PaneId => Object.hasOwn(PANES, id);
  *  the default, and a width outside the limits is the nearest one inside. */
 export function parsePane(id: PaneId, value: string | undefined): PaneState {
   const { min, max, initial } = PANES[id];
-  const [, state, width] = /^(expanded|collapsed)(?:\.(\d{1,5}))?$/.exec(value ?? "") ?? [];
+  const [, state, width] = /^(expanded|collapsed)\.(\d{1,5})$/.exec(value ?? "") ?? [];
   return {
     width: width === undefined ? initial : Math.min(max, Math.max(min, Number(width))),
     collapsed: state === "collapsed",

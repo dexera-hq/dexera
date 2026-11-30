@@ -280,8 +280,12 @@ export function ResizablePanels({
         widths.forEach((width, index) => sizes[index]!.jump(width));
     }
     // Freed panes drop their CSS limits while JS owns them, so rubber-banding and collapsing can go past them.
-    if (involved.some((index) => !free[index]))
-      setFree((current) => current.map((value, index) => value || involved.includes(index)));
+    // Dexera: always asked for, as a spring's end may have handed them back since this render.
+    setFree((current) =>
+      involved.every((index) => current[index])
+        ? current
+        : current.map((value, index) => value || involved.includes(index)),
+    );
     return sizes.map((size) => size.get());
   }
 

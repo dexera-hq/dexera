@@ -282,13 +282,6 @@ test("corrupt, out of range or unwritable layouts fall back to sensible ones", a
   await open(page);
   expect(await width(page, "sidebar")).toBe(200);
   expect(await width(page, "tools")).toBe(720);
-  // The value from before widths were kept.
-  await setPanes(page, baseURL, { dexera_sidebar: "collapsed", dexera_tools: "" });
-  await open(page);
-  expect(await width(page, "sidebar")).toBe(67);
-  await sidebar(page).getByRole("button", { name: "Expand sidebar" }).click();
-  await expectWidth(page, "sidebar", 239);
-
   // Without cookies the layout still works, and lasts as long as the page.
   await page.addInitScript(() => {
     Object.defineProperty(document, "cookie", {

@@ -27,6 +27,7 @@ test("a missing or malformed cookie is the default, and a width is held to its l
     undefined,
     "",
     "wide",
+    "collapsed",
     "expanded.",
     "expanded.-1",
     "expanded.1e9",
@@ -36,11 +37,6 @@ test("a missing or malformed cookie is the default, and a width is held to its l
   }
   assert.equal(parsePane("tools", "expanded.0").width, PANES.tools.min);
   assert.equal(parsePane("tools", "collapsed.99999").width, PANES.tools.max);
-  // What the sidebar's cookie held before it kept a width.
-  assert.deepEqual(parsePane("sidebar", "collapsed"), {
-    width: PANES.sidebar.initial,
-    collapsed: true,
-  });
 });
 
 test("without cookies a change still lasts as long as the page", () => {

@@ -715,7 +715,8 @@ Additions to `resizable-panels`, each marked `Dexera` in its source:
   state. `onCollapsedChange`, `toggle` (through `ref`) and `stacked` are new.
 - Content is clipped with `overflow: clip`, so focus cannot scroll a pane; hidden content is moved
   out of the strip for IntersectionObservers; child selectors let groups nest; the grab area is
-  set per group; a lost pointer capture ends the drag.
+  set per group; a lost pointer capture ends the drag;
+  a press as a spring ends frees the panes again rather than trusting the last render.
 - The chevrons come from `lib/icons`.
 
 ### Portfolio chart presentation (2026-10-13)
