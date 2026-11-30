@@ -236,7 +236,7 @@ CSS and gives it back.
   `onCollapsedChange` switches the navigation to icons, during a drag too. The sidebar's rail stays
   usable (`keepContent`); the tools leave a 28px strip with the restore tab, beside the chart rather
   than over its price axis. Hidden content stays mounted and is inert, and it is moved out of view so
-  that an IntersectionObserver inside it (the watchlist's polling) sees it gone. Alerts run in the
+  that an IntersectionObserver inside it (the watchlist's price stream) sees it gone. Alerts run in the
   dashboard's provider, so they carry on.
 - A divider's grab area leans away from the chart (`--grab-before`, `--grab-after`), so the price
   axis and the toolbox keep their gestures.

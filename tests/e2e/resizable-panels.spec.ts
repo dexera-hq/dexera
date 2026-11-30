@@ -419,30 +419,38 @@ test("nothing remounts, and drafts, scroll, the tab and the chart survive every 
   expect(reads.filter((path) => path !== "/api/market/candles")).toEqual([]);
 });
 
-test("a collapsed panel stops the watchlist's polling, and opening it starts it again", async ({
+test("a collapsed panel closes the watchlist's stream, and opening it follows it again", async ({
   page,
   baseURL,
 }) => {
   await signUp(page.request, baseURL, "unseen");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await setPanes(page, baseURL, { dexera_tools: "expanded.416" });
   await open(page);
-  let polls = 0;
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/watchlists/quotes") polls += 1;
-  });
+  const prices = (url: string) => new URL(url).pathname === "/api/watchlists/stream";
+  const opened: string[] = [];
+  const closed: string[] = [];
+  page.on("request", (request) => prices(request.url()) && opened.push(request.url()));
+  for (const event of ["requestfailed", "requestfinished"] as const) {
+    page.on(event as "requestfailed", (request) => {
+      if (prices(request.url())) closed.push(request.url());
+    });
+  }
   await page.getByRole("button", { name: "Add market to Favorites", exact: true }).click();
   await page.getByRole("tab", { name: "Watchlist", exact: true }).click();
-  await expect.poll(() => polls).toBeGreaterThan(0);
+  await expect(
+    page.getByRole("tabpanel", { name: "Watchlist" }).getByText("Simulated prices"),
+  ).toBeVisible();
+  expect(opened.length).toBeGreaterThan(0);
   await toolsDivider(page).focus();
   await page.keyboard.press("Enter");
   await expectWidth(page, "tools", 28);
-  await page.waitForTimeout(300);
-  const before = polls;
+  await expect.poll(() => closed.length).toBe(opened.length);
+  const before = opened.length;
+  // Longer than the interval between its prices and the wait before it would be opened again.
   await page.waitForTimeout(6_000);
-  expect(polls).toBe(before);
+  expect(opened.length).toBe(before);
   await page.keyboard.press("Enter");
-  await expect.poll(() => polls).toBeGreaterThan(before);
+  await expect.poll(() => opened.length).toBeGreaterThan(before);
 });
 
 test("the dividers leave the chart's gestures alone", async ({ page, baseURL }) => {
