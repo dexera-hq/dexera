@@ -407,6 +407,282 @@ test("a fast watchlist never shows a skeleton, and a failed one shows its error"
   await expect(panel.getByText("No markets in this list")).toBeVisible();
 });
 
+const VENUE = "**/api/market/logos/*";
+const DRAWING =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M0 0h24v24H0z"/></svg>';
+
+const drawing = (route: Route) => route.fulfill({ contentType: "image/svg+xml", body: DRAWING });
+
+/** Records, frame by frame, everything each market's logo in a search was seen to show. */
+async function watchLogos(page: Page) {
+  await page.addInitScript(() => {
+    const seen: Record<string, string[]> = {};
+    const waited: Record<string, number> = {};
+    const since: Record<string, number> = {};
+    const held: Record<string, number> = {};
+    Object.assign(window, { __logos: seen, __waited: waited, __held: held });
+    const frame = () => {
+      for (const option of document.querySelectorAll('[role="option"]')) {
+        const logo = option.querySelector("[data-source][data-state]");
+        const id = option.querySelector("strong")?.textContent;
+        if (!logo || !id) continue;
+        const image = logo.querySelector("img");
+        const bar = logo.querySelector("[skullet-bar]")?.parentElement;
+        const shows = [
+          bar && Number(getComputedStyle(bar).opacity) > 0.2 && "skeleton",
+          image && logo.getAttribute("data-state") === "shown" && "image",
+          logo.textContent && "letters",
+        ].filter(Boolean);
+        seen[id] ??= [];
+        // How long the first frame that showed it took to come.
+        since[id] ??= performance.now();
+        // And the skeleton's hold, from the first frame there was a logo.
+        if (bar) held[id] ??= performance.now() - since[id];
+        if (shows.includes("image")) waited[id] ??= performance.now() - since[id];
+        const now = shows.join("+");
+        if (seen[id].at(-1) !== now) seen[id].push(now);
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+/** Read once the recorder has run after whatever the page shows now, however slow its frames. */
+const logosSeen = (page: Page) =>
+  page.evaluate(async () => {
+    for (let frames = 0; frames < 2; frames += 1) await new Promise(requestAnimationFrame);
+    return (window as unknown as { __logos: Record<string, string[]> }).__logos;
+  });
+
+async function searchMarkets(page: Page) {
+  await page.getByRole("button", { name: /^Market: BTC perpetual/ }).click();
+  const search = page.getByRole("dialog", { name: "Market search" });
+  await expect(search.getByRole("option", { name: /BTC-PERP/ })).toBeVisible();
+  return (id: string) =>
+    search.getByRole("option", { name: id }).locator("[data-source][data-state]");
+}
+
+test(
+  "a slow logo shows a skeleton, then the logo in place, and never letters",
+  PHONE,
+  async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "logoslow");
+    await watchLogos(page);
+    const held = gate();
+    await page.route(VENUE, async (route) => {
+      await held.opened;
+      await drawing(route);
+    });
+    await page.goto("/dashboard/terminal");
+    await hydrated(page);
+    const logo = await searchMarkets(page);
+    const venue = logo("ETH-USDC");
+    await venue.scrollIntoViewIfNeeded();
+    const bar = venue.locator("[skullet-bar]");
+    await expect(bar).toBeVisible();
+    const over = await venue.evaluate((node) => {
+      const shape = node.querySelector("[skullet-bar]")?.getBoundingClientRect();
+      const circle = node.getBoundingClientRect();
+      return [shape?.left === circle.left, shape?.top === circle.top, shape?.width, shape?.height];
+    });
+    expect(over).toEqual([true, true, 28, 28]);
+    // The shared pulse, or a still shape for reduced motion.
+    const reduced = await page.evaluate(
+      () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+    );
+    expect(await bar.evaluate((node) => node.getAnimations().map((run) => run.startTime))).toEqual(
+      reduced ? [] : [0],
+    );
+    const before = await venue.boundingBox();
+    await expect.poll(async () => (await logosSeen(page))["ETH-USDC"] ?? []).toContain("skeleton");
+    const holds = await page.evaluate(() =>
+      Object.values((window as unknown as { __held: Record<string, number> }).__held),
+    );
+    expect(Math.min(...holds)).toBeGreaterThan(100);
+    held.release();
+    await expect(venue).toHaveAttribute("data-state", "shown");
+    await expect(bar).toHaveCount(0);
+    expect(await venue.boundingBox()).toEqual(before);
+    const seen = (await logosSeen(page))["ETH-USDC"] ?? [];
+    expect(seen.join(" ")).toMatch(/skeleton( skeleton\+image)? image$/);
+    expect(seen.join(" ")).not.toContain("letters");
+  },
+);
+
+test("a fast logo, and one that comes back, shows no skeleton and no letters", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "logofast");
+  await watchLogos(page);
+  await page.route(VENUE, drawing);
+  await page.goto("/dashboard/terminal");
+  await hydrated(page);
+  let logo = await searchMarkets(page);
+  await logo("ETH-USDC").scrollIntoViewIfNeeded();
+  await expect(logo("ETH-USDC")).toHaveAttribute("data-state", "shown");
+  await page.waitForTimeout(300);
+  // A busy machine can make any one logo slow; those may show a skeleton, the others may not.
+  const fast = await page.evaluate(() => {
+    const { __logos, __waited } = window as unknown as {
+      __logos: Record<string, string[]>;
+      __waited: Record<string, number>;
+    };
+    return Object.keys(__logos).flatMap((id) =>
+      (__waited[id] ?? Number.POSITIVE_INFINITY) < 100 ? [__logos[id]] : [],
+    );
+  });
+  for (const shows of fast) expect(shows?.join(" ")).not.toMatch(/skeleton|letters/);
+  const input = page.getByRole("dialog", { name: "Market search" }).getByRole("combobox");
+  await input.fill("zzzz");
+  await expect(logo("ETH-USDC")).toHaveCount(0);
+  await page.evaluate(() => {
+    const seen = (window as unknown as { __logos: Record<string, string[]> }).__logos;
+    for (const id of Object.keys(seen)) delete seen[id];
+  });
+  await input.fill("eth");
+  logo = (id) => page.getByRole("option", { name: id }).locator("[data-source][data-state]");
+  await expect(logo("ETH-USDC")).toHaveAttribute("data-state", "shown");
+  await expect.poll(async () => (await logosSeen(page))["ETH-USDC"]).toBeDefined();
+  expect((await logosSeen(page))["ETH-USDC"]).toEqual(["image"]);
+});
+
+test("a failed logo shows letters once, and is not asked for again at once", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "logofail");
+  await watchLogos(page);
+  const held = gate();
+  let asked = 0;
+  await page.route(VENUE, async (route) => {
+    if (route.request().url().endsWith("/ETH-USDC")) asked += 1;
+    await held.opened;
+    await route.fulfill({ status: 503, json: {} });
+  });
+  await page.goto("/dashboard/terminal");
+  await hydrated(page);
+  const logo = await searchMarkets(page);
+  await logo("ETH-USDC").scrollIntoViewIfNeeded();
+  await expect.poll(async () => (await logosSeen(page))["ETH-USDC"] ?? []).toContain("skeleton");
+  held.release();
+  await expect(logo("ETH-USDC")).toHaveText("ET");
+  await expect(logo("ETH-USDC").locator("[skullet-bar]")).toHaveCount(0);
+  const shows = (await logosSeen(page))["ETH-USDC"] ?? [];
+  expect(shows.join(" ")).toMatch(/skeleton( skeleton\+letters)? letters$/);
+  const input = page.getByRole("dialog", { name: "Market search" }).getByRole("combobox");
+  await input.fill("zzzz");
+  await expect(logo("ETH-USDC")).toHaveCount(0);
+  await input.fill("eth");
+  await expect(logo("ETH-USDC")).toHaveText("ET");
+  expect(asked).toBe(1);
+});
+
+test("a logo that never comes becomes letters", async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "logostall");
+  await page.route(VENUE, () => new Promise<void>(() => {}));
+  await page.goto("/dashboard/terminal");
+  await hydrated(page);
+  const logo = await searchMarkets(page);
+  const venue = logo("ETH-USDC");
+  await venue.scrollIntoViewIfNeeded();
+  await expect(venue.locator("[skullet-bar]")).toBeVisible();
+  await expect(venue).toHaveText("ET", { timeout: 15_000 });
+  await expect(venue.locator("[skullet-bar]")).toHaveCount(0);
+});
+
+test("logos under a skeleton follow on from it, with no second one drawn", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "logolist");
+  const saved = await page.request.put("/api/watchlists", {
+    headers: { Origin: new URL(baseURL!).origin },
+    data: {
+      revision: 0,
+      lists: [{ id: "favorites", name: "Favorites", instruments: ["ETH-PERP", "ETH-USDC"] }],
+    },
+  });
+  expect(saved.status()).toBe(200);
+  const lists = gate();
+  const logos = gate();
+  await page.route(WATCHLISTS, async (route) => {
+    await lists.opened;
+    await route.continue();
+  });
+  await page.route(VENUE, async (route) => {
+    await logos.opened;
+    await drawing(route);
+  });
+  await page.goto("/dashboard/terminal");
+  await hydrated(page);
+  await page.getByRole("tab", { name: "Watchlist", exact: true }).click();
+  const panel = page.getByRole("tabpanel", { name: "Watchlist", exact: true });
+  await expect(panel.locator("[skullet-loading]")).toHaveCount(1);
+  await page.waitForTimeout(400);
+  lists.release();
+  const row = panel.getByRole("button", { name: /^Open ETH \/ USDC|^Open ETH\/USDC/ });
+  const bar = row.locator('[data-source="venue"] [skullet-bar]');
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await expect(bar).toBeVisible();
+  await expect(bar.locator("..")).toHaveAttribute("data-show", "continued");
+  // Skullet would draw its own over pictures that are already being asked for.
+  await expect(panel.locator("[skullet-rect]")).toHaveCount(0);
+  await expect(panel.locator("[skullet-loading]")).toHaveCount(0);
+  logos.release();
+  await expect(bar).toHaveCount(0);
+  await expect(row.locator("[data-source]")).toHaveAttribute("data-state", "shown");
+});
+
+test("a logo that came before hydration stays, and markets out of sight wait for nothing", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "logohydr");
+  // The scripts come late, so the header's logo is there well before React.
+  const scripts = gate();
+  await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    await scripts.opened;
+    await route.continue();
+  });
+  await page.goto("/dashboard/terminal", { waitUntil: "commit" });
+  const header = page
+    .getByRole("button", { name: /^Market: BTC perpetual/ })
+    .locator("[data-source][data-state]");
+  const image = header.locator("img");
+  await expect
+    .poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0))
+    .toBe(true);
+  await expect(header).toHaveAttribute("data-state", "served");
+  await expect(image).toHaveCSS("opacity", "1");
+  const states = await header.evaluateHandle((node) => {
+    const all: string[] = [];
+    new MutationObserver(() => all.push(node.getAttribute("data-state") ?? "")).observe(node, {
+      attributes: true,
+      attributeFilter: ["data-state"],
+    });
+    return all;
+  });
+  scripts.release();
+  await hydrated(page);
+  await expect(header).toHaveAttribute("data-state", "shown");
+  expect(await states.jsonValue()).not.toContain("waiting");
+  // Every logo stalls: only rows in view have a skeleton, whatever the list holds.
+  await page.route(VENUE, () => new Promise<void>(() => {}));
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await searchMarkets(page);
+  await page.waitForTimeout(500);
+  const outside = await page.getByRole("dialog", { name: "Market search" }).evaluate((dialog) => {
+    const box = dialog.getBoundingClientRect();
+    return [...dialog.querySelectorAll("[data-source] [skullet-bar]")].filter((bar) => {
+      const { top, bottom } = bar.getBoundingClientRect();
+      return bottom < box.top || top > box.bottom;
+    }).length;
+  });
+  expect(outside).toBe(0);
+});
+
 test("a debug link cannot show what a skeleton was measured from", async ({ page, baseURL }) => {
   await signUp(page.request, baseURL, "loaddebug");
   const held = gate();

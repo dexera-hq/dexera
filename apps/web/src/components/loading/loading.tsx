@@ -4,13 +4,15 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { Skeleton, SkeletonBox } from "skullet/react";
 import styles from "./loading.module.css";
-import { HOLD_MS } from "./policy";
+import { FADE_MS, HOLD_MS } from "./policy";
+import { SkeletonLeft } from "./use-arrival";
 
 type LoadingProps = {
   /** True until the first content, or its failure, is ready; a refetch keeps what is shown. */
@@ -36,24 +38,30 @@ type LoadingProps = {
  */
 function useHold(loading: boolean, status: RefObject<HTMLElement | null>) {
   const [hold, setHold] = useState<"served" | "held" | "shown" | "kept">("served");
+  const left = useRef(Number.NEGATIVE_INFINITY);
   useLayoutEffect(() => {
     if (!loading) return;
     const skeleton = status.current?.nextElementSibling?.querySelector("[skullet-loading]");
-    if (skeleton && Number(getComputedStyle(skeleton).opacity) > 0.5) {
-      setHold("kept");
-      return;
-    }
-    setHold("held");
-    const timer = window.setTimeout(() => setHold("shown"), HOLD_MS);
-    return () => window.clearTimeout(timer);
+    let visible = skeleton ? Number(getComputedStyle(skeleton).opacity) > 0.5 : false;
+    setHold(visible ? "kept" : "held");
+    const timer = visible
+      ? undefined
+      : window.setTimeout(() => {
+          visible = true;
+          setHold("shown");
+        }, HOLD_MS);
+    return () => {
+      window.clearTimeout(timer);
+      if (visible) left.current = performance.now();
+    };
   }, [loading, status]);
-  return hold;
+  return { hold, left };
 }
 
 /** Content that has to load: a skeleton until then, held back so a fast response never flashes one. */
 export function Loading({ loading, label, sample, fill, className, children }: LoadingProps) {
   const status = useRef<HTMLSpanElement>(null);
-  const hold = useHold(loading, status);
+  const { hold, left } = useHold(loading, status);
   return (
     <>
       <span ref={status} role="status" className={styles.status}>
@@ -66,7 +74,11 @@ export function Loading({ loading, label, sample, fill, className, children }: L
           .filter(Boolean)
           .join(" ")}
       >
-        {loading ? sample : children()}
+        {loading ? (
+          sample
+        ) : (
+          <SkeletonLeft.Provider value={left}>{children()}</SkeletonLeft.Provider>
+        )}
       </Skeleton>
     </>
   );
@@ -95,10 +107,27 @@ export function LoadingValue({ width }: { width: CSSProperties["width"] }) {
   );
 }
 
+type ShapeProps = {
+  /**
+   * How it shows: after the hold, or for a picture whose wait `useArrival` follows, at once
+   * ("late"), or already there where a skeleton was ("continued"). "out" fades it from what it
+   * is, then tells `onGone`.
+   */
+  show?: "held" | "late" | "continued" | "out";
+  /** Pass the same function every time. */
+  onGone?: () => void;
+};
+
 /** Fills a positioned parent of any shape, such as a picture that is still downloading. */
-export function LoadingShape() {
+export function LoadingShape({ show = "held", onGone }: ShapeProps) {
+  useEffect(() => {
+    if (show !== "out" || !onGone) return;
+    // Not an event: a transition that never began, or that is out of sight, does not end.
+    const timer = window.setTimeout(onGone, FADE_MS);
+    return () => window.clearTimeout(timer);
+  }, [show, onGone]);
   return (
-    <span className={styles.shape} aria-hidden="true">
+    <span className={styles.shape} data-show={show} aria-hidden="true">
       <SkeletonBox className={styles.box} width="100%" height="100%" radius="inherit" />
     </span>
   );

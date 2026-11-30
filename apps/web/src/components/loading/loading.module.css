@@ -21,6 +21,30 @@
   animation: loading-in 160ms var(--ease-standard) 150ms backwards;
 }
 
+/*
+ * A picture whose wait was timed shows its shape at once: a transition, so that one that arrives
+ * meanwhile fades it out from wherever it is.
+ */
+.shape:not([data-show="held"]) {
+  animation: none;
+  transition: opacity 160ms var(--ease-standard);
+}
+
+.shape[data-show="out"] {
+  opacity: 0;
+}
+
+@starting-style {
+  .shape[data-show="late"] {
+    opacity: 0;
+  }
+}
+
+/* What was waited for, under a shape on its way out. */
+.arrived {
+  animation: loading-in 160ms var(--ease-standard);
+}
+
 @keyframes loading-in {
   from {
     opacity: 0;
@@ -31,8 +55,13 @@
   .served [skullet-loading],
   .shown [skullet-loading],
   .value,
-  .shape {
+  .shape,
+  .arrived {
     animation-duration: 1ms;
+  }
+
+  .shape:not([data-show="held"]) {
+    transition-duration: 1ms;
   }
 }
 

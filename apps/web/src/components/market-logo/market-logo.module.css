@@ -43,8 +43,15 @@
   object-fit: contain;
 }
 
-.logo:not([data-state="shown"]) .image {
+/* One the app carries shows as it loads, before the page has hydrated. */
+.logo[data-state="waiting"] .image,
+.logo[data-source="venue"][data-state="served"] .image {
   opacity: 0;
+}
+
+/* Over what its skeleton gives way to. */
+.arrived {
+  composes: arrived from "../loading/loading.module.css";
 }
 
 /* Some of the venue's logos are a black or a white mark on nothing; a middle tone shows both. */

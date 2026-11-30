@@ -38,10 +38,11 @@ test(
     await expect(carried).toHaveAttribute("data-state", "shown");
     await expect(carried).toHaveText("");
 
-    // The letters hold the place until the venue's logo arrives.
+    // A skeleton holds the place until the venue's logo arrives; letters would say there is none.
     const venue = logo("ETH-USDC");
     await venue.scrollIntoViewIfNeeded();
-    await expect(venue).toHaveText("ET");
+    await expect(venue.locator("[skullet-bar]")).toBeVisible();
+    await expect(venue).toHaveText("");
     const before = await venue.boundingBox();
     expect(before).toMatchObject({ width: 28, height: 28 });
     answer();
