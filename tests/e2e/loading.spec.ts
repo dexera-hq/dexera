@@ -421,11 +421,24 @@ async function watchLogos(page: Page) {
     const since: Record<string, number> = {};
     const held: Record<string, number> = {};
     Object.assign(window, { __logos: seen, __waited: waited, __held: held });
+    const name = (option: Element) =>
+      option.querySelector("[data-source][data-state]")
+        ? option.querySelector("strong")?.textContent
+        : undefined;
+    // Stamped as a logo is inserted rather than at its first frame, which can come late: the
+    // hold measured from it is then never shorter than the real one.
+    new MutationObserver(() => {
+      for (const option of document.querySelectorAll('[role="option"]')) {
+        const id = name(option);
+        if (id) since[id] ??= performance.now();
+      }
+    }).observe(document, { childList: true, subtree: true });
     const frame = () => {
       for (const option of document.querySelectorAll('[role="option"]')) {
         const logo = option.querySelector("[data-source][data-state]");
-        const id = option.querySelector("strong")?.textContent;
-        if (!logo || !id) continue;
+        const id = name(option);
+        const start = id && since[id];
+        if (!logo || !id || start === undefined) continue;
         const image = logo.querySelector("img");
         const bar = logo.querySelector("[skullet-bar]")?.parentElement;
         const shows = [
@@ -434,11 +447,9 @@ async function watchLogos(page: Page) {
           logo.textContent && "letters",
         ].filter(Boolean);
         seen[id] ??= [];
-        // How long the first frame that showed it took to come.
-        since[id] ??= performance.now();
-        // And the skeleton's hold, from the first frame there was a logo.
-        if (bar) held[id] ??= performance.now() - since[id];
-        if (shows.includes("image")) waited[id] ??= performance.now() - since[id];
+        // How long the skeleton held back, then the first frame that showed the logo.
+        if (bar) held[id] ??= performance.now() - start;
+        if (shows.includes("image")) waited[id] ??= performance.now() - start;
         const now = shows.join("+");
         if (seen[id].at(-1) !== now) seen[id].push(now);
       }

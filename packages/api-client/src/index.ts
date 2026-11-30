@@ -309,8 +309,18 @@ export function withTimeout(
 ): AbortSignal | undefined {
   if (timeoutMs === null) return signal;
   const timeout = AbortSignal.timeout(timeoutMs);
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+  if (!signal) return timeout;
+  const bounded = AbortSignal.any([signal, timeout]);
+  timeouts.set(bounded, timeout);
+  return bounded;
 }
+
+/**
+ * Keeps a bounded signal's timeout alive as long as the signal itself. `AbortSignal.any` holds
+ * its sources weakly, and Node's timer holds the timeout weakly too, so without a listener a
+ * garbage collection would take the timeout and the signal would never abort.
+ */
+const timeouts = new WeakMap<AbortSignal, AbortSignal>();
 
 /** How long a request may take, body included, unless the caller sets its own bound. */
 const REQUEST_TIMEOUT_MS = 10_000;

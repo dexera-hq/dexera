@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -11,6 +13,7 @@ import {
   portsFor,
   startService,
   stopServices,
+  takeTurn,
   waitForHttp,
 } from "../../scripts/runtime.mjs";
 
@@ -26,10 +29,13 @@ test("ports remain stable through a checkout symlink and accept explicit overrid
   const alias = join(directory, "alias");
   await symlink(process.cwd(), alias);
   assert.deepEqual(portsFor(alias, {}), portsFor(process.cwd(), {}));
-  assert.deepEqual(portsFor(alias, { DEXERA_API_PORT: "42000", DEXERA_WEB_PORT: "42001" }), {
-    api: 42000,
-    web: 42001,
+  const { api, web, inspector } = portsFor(alias, {
+    DEXERA_API_PORT: "42000",
+    DEXERA_WEB_PORT: "42001",
   });
+  assert.deepEqual({ api, web }, { api: 42000, web: 42001 });
+  // Below every default web and API port, so one worktree's never takes another's.
+  assert.ok(inspector >= 10000 && inspector < 20000);
   assert.throws(
     () => portsFor(alias, { DEXERA_API_PORT: "42000", DEXERA_WEB_PORT: "42000" }),
     /must differ/,
@@ -44,6 +50,26 @@ test("occupied ports fail without replacing the process that owns them", async (
   context.after(() => new Promise((done) => server.close(done)));
   await assert.rejects(assertPortAvailable(port), /is unavailable/);
   assert.equal(server.listening, true);
+});
+
+test("a turn waits for its holder, and ends with the holder's process", async () => {
+  const { server, port } = await reservePort();
+  await new Promise((done) => server.close(done));
+  const holder = spawn(process.execPath, [
+    "-e",
+    `require("net").createServer().listen(${port}, "127.0.0.1", () => console.log("held"))`,
+  ]);
+  await once(holder.stdout, "data");
+  let waits = 0;
+  const turn = takeTurn(port, { retryMs: 20, onWait: () => (waits += 1) });
+  const before = await Promise.race([
+    turn,
+    new Promise((done) => setTimeout(done, 100, "waiting")),
+  ]);
+  assert.equal(before, "waiting");
+  holder.kill("SIGKILL");
+  await (await turn)();
+  assert.equal(waits, 1);
 });
 
 test("startup fails promptly when a service exits", async (context) => {
