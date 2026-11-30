@@ -491,8 +491,7 @@ test(
     );
     expect(Math.min(...holds)).toBeGreaterThan(100);
     const before = await venue.boundingBox();
-    // Past the fade in, so that the frames recorded have the skeleton.
-    await page.waitForTimeout(200);
+    await expect.poll(async () => (await logosSeen(page))["ETH-USDC"] ?? []).toContain("skeleton");
     held.release();
     await expect(venue).toHaveAttribute("data-state", "shown");
     await expect(bar).toHaveCount(0);
@@ -537,6 +536,7 @@ test("a fast logo, and one that comes back, shows no skeleton and no letters", a
   await input.fill("eth");
   logo = (id) => page.getByRole("option", { name: id }).locator("[data-source][data-state]");
   await expect(logo("ETH-USDC")).toHaveAttribute("data-state", "shown");
+  await expect.poll(async () => (await logosSeen(page))["ETH-USDC"]).toBeDefined();
   expect((await logosSeen(page))["ETH-USDC"]).toEqual(["image"]);
 });
 
@@ -557,8 +557,7 @@ test("a failed logo shows letters once, and is not asked for again at once", asy
   await hydrated(page);
   const logo = await searchMarkets(page);
   await logo("ETH-USDC").scrollIntoViewIfNeeded();
-  await expect(logo("ETH-USDC").locator("[skullet-bar]")).toBeVisible();
-  await page.waitForTimeout(200);
+  await expect.poll(async () => (await logosSeen(page))["ETH-USDC"] ?? []).toContain("skeleton");
   held.release();
   await expect(logo("ETH-USDC")).toHaveText("ET");
   await expect(logo("ETH-USDC").locator("[skullet-bar]")).toHaveCount(0);
@@ -617,6 +616,7 @@ test("logos under a skeleton follow on from it, with no second one drawn", async
   lists.release();
   const row = panel.getByRole("button", { name: /^Open ETH \/ USDC|^Open ETH\/USDC/ });
   const bar = row.locator('[data-source="venue"] [skullet-bar]');
+  await expect(row).toBeVisible({ timeout: 15_000 });
   await expect(bar).toBeVisible();
   await expect(bar.locator("..")).toHaveAttribute("data-show", "continued");
   // Skullet would draw its own over pictures that are already being asked for.
