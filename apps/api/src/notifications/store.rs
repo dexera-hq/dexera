@@ -206,6 +206,11 @@ impl MemoryNotificationStore {
         self.lock().notifications.len()
     }
 
+    /// How many were ever stored.
+    pub(crate) fn inserted(&self) -> i64 {
+        self.lock().last_id.map_or(0, i64::from)
+    }
+
     /// Whether any stored notification, of any owner, matches.
     pub(crate) fn any(&self, matches: impl Fn(&NotificationRecord) -> bool) -> bool {
         self.lock()

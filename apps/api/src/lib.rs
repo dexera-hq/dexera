@@ -16,8 +16,10 @@ pub mod mail;
 pub mod market;
 pub mod mock;
 pub mod notifications;
+pub mod plan;
 pub mod portfolio;
 mod schema;
+pub mod sql;
 pub mod sse;
 pub mod store;
 pub mod telemetry;
@@ -472,11 +474,13 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
 pub struct Contracts {
     pub openapi: utoipa::openapi::OpenApi,
     pub settings: Value,
+    pub reads: Value,
 }
 
 pub fn contracts() -> Contracts {
     Contracts {
         openapi: openapi(),
         settings: config::manifest(),
+        reads: plan::manifest(),
     }
 }

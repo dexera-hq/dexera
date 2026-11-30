@@ -12,6 +12,7 @@
 
 pub mod credentials;
 pub mod password;
+pub(crate) mod stream;
 pub mod username;
 
 use std::time::Duration;

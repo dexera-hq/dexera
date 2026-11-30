@@ -350,10 +350,11 @@ instead of letting the request fail.
   the header's quote reads (`useStoreValue`), so a tick re-renders neither the page nor the panel. History pages load
   as the view nears the oldest candle. When a stream's first event shows that a candle closed
   unseen (before the stream opened, or while disconnected), recent candles are refetched; if
-  they do not reach the stored ones, the history reloads instead of drawing a hole. Streams
-  reconnect with jittered backoff (`reconnectDelay` in `lib/sleep.ts`, shared with the rooms and
-  alerts streams, the alerts' quick retry half a second), and a stream that ends without an
-  event counts as a failure.
+  they do not reach the stored ones, the history reloads instead of drawing a hole. The
+  stream is followed by `followStream` (`lib/live-stream.ts`), as the rooms', alerts' and
+  portfolio's are: one that worked opens again at once, without a timer, and nothing shows as
+  lost; one that failed, or ended without an event, waits with jittered backoff; a refusal or an
+  ended session stops it.
 - `use-assistant.ts` sends recent history with each question and streams reasoning, tool
   calls, citations and text; `reply.ts` builds a reply from its events (`applyEvent`). The
   assistant is called Era (`SITE.assistant` in `lib/site.ts`; the API's outage message uses the

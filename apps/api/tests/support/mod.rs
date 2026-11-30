@@ -515,6 +515,36 @@ pub async fn events(response: Response<Body>, limit: usize) -> (Option<u64>, Vec
     (retry, events)
 }
 
+/// A server-sent event stream read one event at a time, so a test can act in between. Reading
+/// lets the stream run on to its next event.
+pub struct LiveStream {
+    body: Body,
+    buffer: String,
+}
+
+impl LiveStream {
+    pub fn new(response: Response<Body>) -> Self {
+        Self {
+            body: response.into_body(),
+            buffer: String::new(),
+        }
+    }
+
+    /// The next event, heartbeats included; none when the stream ended.
+    pub async fn next(&mut self) -> Option<Value> {
+        loop {
+            while let Some(end) = self.buffer.find("\n\n") {
+                let block: String = self.buffer.drain(..end + 2).collect();
+                if let Some(json) = block.trim().strip_prefix("data: ") {
+                    return Some(serde_json::from_str(json).unwrap());
+                }
+            }
+            let data = self.body.frame().await?.unwrap().into_data().ok()?;
+            self.buffer.push_str(std::str::from_utf8(&data).unwrap());
+        }
+    }
+}
+
 pub async fn body_json(response: Response<Body>) -> Value {
     let body = response.into_body().collect().await.unwrap().to_bytes();
     serde_json::from_slice(&body).unwrap()

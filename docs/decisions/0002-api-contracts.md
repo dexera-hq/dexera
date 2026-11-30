@@ -26,7 +26,8 @@ responses the web application answers with itself; every enum is a named schema,
 generation emits a TypeScript type for every schema plus `API_ENUMS`, `API_LIMITS` and
 `API_ERRORS` (`generated/contract.ts`). Configuration names, the D1 binding, the local
 development settings and the secrets' validation rules are exported as
-`contracts/settings.json`, which the dev runner and deploy script read. Each route is declared
+`contracts/settings.json`, which the dev runner and deploy script read. What streams and the
+ingester read of D1 is exported as `contracts/reads.json`, which the harness prices. Each route is declared
 once, on its handler's `utoipa::path`, and listed once in `api!`, which builds both the router
 and (through utoipa-axum) the document, so a path cannot be served without being specified or
 the reverse. The router reads only each handler's path and methods, so the Worker never builds

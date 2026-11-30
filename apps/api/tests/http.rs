@@ -148,6 +148,7 @@ fn the_committed_contracts_match_the_rust_api() {
     let committed = [
         ("openapi", include_str!("../../../contracts/openapi.json")),
         ("settings", include_str!("../../../contracts/settings.json")),
+        ("reads", include_str!("../../../contracts/reads.json")),
     ];
     for (name, text) in committed {
         let committed: Value = serde_json::from_str(text).unwrap();

@@ -21,6 +21,10 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 | Assistant entitlements        | Backend owner | Rate limited per account; add a budget per plan before a real model      |
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
 | D1 free plan writes           | Backend owner | Free plan kept; catalog, alert notice and cleanup writes have no budget  |
+| D1 free plan reads            | Backend owner | About 20 all-day tabs use the limit; chat on DO WebSockets or Paid next  |
+| Stream CPU on the free plan   | Maintainers   | Not measurable locally; check `exceededCpu` on dexera-api in production  |
+| Watchlist price polling       | Feature owner | Visible panel: 17,280 requests, 52,000 rows read a day; slow or stream   |
+| Delisting notices scan alerts | Backend owner | All alerts per recent delisting, every catalog run; index if alerts grow |
 | Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; on Workers Paid: migration, `full`, backfill  |
 | Passwords while off           | Backend owner | Off (ADR 0012); before turning on, let accounts without one set it       |
 | Code sign in CPU, cold        | Backend owner | About 16 ms locally, 10 ms allowed; check production CPU time            |
