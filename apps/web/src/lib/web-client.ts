@@ -34,11 +34,18 @@ export function requestFailure(error: ErrorBody, status: number): RequestFailed 
   return new RequestFailed(error.message, status, error.code, seconds ? seconds * 1000 : undefined);
 }
 
-/** The failure for an error response's body, in its own words when it has them. */
-function failure(body: unknown, status: number): RequestFailed {
-  return isErrorResponse(body)
-    ? requestFailure(body.error, status)
-    : new RequestFailed(UNREACHABLE, status);
+/** Said for a refusal at the edge, which answers before the API with a page of its own. */
+const EDGE_REFUSED = "Too many requests from your network.";
+/** How long the edge refuses for (`scripts/firewall.mjs`), when it does not say. */
+const EDGE_BLOCK_MS = 10_000;
+
+/** The failure for an error response, in its own words when it has them. */
+function failure(body: unknown, response: Response): RequestFailed {
+  const { status } = response;
+  if (isErrorResponse(body)) return requestFailure(body.error, status);
+  if (status !== 429) return new RequestFailed(UNREACHABLE, status);
+  const wait = Number(response.headers.get("retry-after")) * 1_000 || EDGE_BLOCK_MS;
+  return new RequestFailed(EDGE_REFUSED, status, "rate_limited", wait);
 }
 
 /** True when a request failed for want of a live session: the person must sign in again. */
@@ -198,7 +205,7 @@ async function exchange<T>(
   const response = await webFetch(path, request);
   const body = await readJson(response, request.signal);
   if (response.status === expect && guard(body)) return body;
-  throw failure(body, response.status);
+  throw failure(body, response);
 }
 
 /** Requests a route that answers 204 with no body. Anything else throws `RequestFailed`. */
@@ -224,5 +231,5 @@ export async function webStream(
     throw new RequestFailed(UNREACHABLE, 502);
   }
   const body = await readJson(response, request.signal);
-  throw failure(body, response.status);
+  throw failure(body, response);
 }

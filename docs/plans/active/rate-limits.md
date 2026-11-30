@@ -91,3 +91,7 @@ a machine with a load of 17 to 30:
 The thirty message limit was recorded with nothing simulated, on desktop and phone: the notice
 before the API had to refuse, the draft kept, the countdown, the end after 56 seconds and the
 message then sent, with no 429 and no horizontal scroll.
+
+The edge rule was applied to `usedexera.com` on 2026-11-30 with `pnpm firewall apply`, and read back
+as committed. From one address and data center, 63 of 90 requests in two seconds passed and all 87
+after them got 429; the session route answered meanwhile, and the blocked route did 14 seconds later.
