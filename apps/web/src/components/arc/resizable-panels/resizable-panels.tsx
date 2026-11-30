@@ -218,6 +218,15 @@ export function ResizablePanels({
     const min = configs[index]?.minSize ?? DEFAULT_MIN;
     return available > 0 && available < minTotal ? (min * available) / minTotal : min;
   };
+  // Dexera: what the fixed panes after a pane start from, with their dividers, in px.
+  const [rest] = useState(() =>
+    configs.map((_, index) =>
+      configs.slice(index + 1).reduce((sum, config) => {
+        const start = startsCollapsed(config) ? (config.collapsedSize ?? 0) : config.defaultSize;
+        return sum + 1 + (config.fixed ? start : 0);
+      }, 0),
+    ),
+  );
   const maxOf = (index: number) => configs[index]?.maxSize ?? Infinity;
 
   // Content fades as a pane is squeezed below its minimum, so a collapsing pane dissolves rather than crushes.
@@ -687,6 +696,7 @@ export function ResizablePanels({
         <Fragment key={config.id}>
           {index > 0 && (
             <Handle
+              rest={rest[index - 1]! - 1}
               before={configs[index - 1]!}
               after={config}
               share={shares[index - 1]!}
@@ -717,6 +727,7 @@ export function ResizablePanels({
             size={sizes[index]!}
             fade={fades[index]!}
             keep={keep[index]!}
+            rest={rest[index]!}
             hidden={hidden(index)}
             inert={hidden(index) && !stacked}
             collapsed={collapsed[index]!}
@@ -739,6 +750,7 @@ function Pane({
   size,
   fade,
   keep,
+  rest,
   hidden,
   inert,
   collapsed,
@@ -752,6 +764,7 @@ function Pane({
   size: MotionValue<number>;
   fade: MotionValue<number>;
   keep: number | null;
+  rest: number;
   hidden: boolean;
   inert: boolean;
   collapsed: boolean;
@@ -772,6 +785,7 @@ function Pane({
   const style = {
     flexGrow: grow,
     flexBasis: basis,
+    "--panel-rest": `${rest}px`,
     "--panel-closed": `${config.collapsedSize ?? 0}px`,
     "--panel-keep": keep === null ? "var(--panel-min)" : `${keep}px`,
     "--panel-min": `min(${min}px, (100cqw - ${gaps}px) * ${+(min / Math.max(1, minTotal)).toFixed(5)})`,
@@ -804,6 +818,7 @@ function Pane({
 }
 
 type HandleProps = {
+  rest: number;
   before: ResizablePanelProps;
   after: ResizablePanelProps;
   share: number;
@@ -823,6 +838,7 @@ type HandleProps = {
 
 /** A one pixel divider with a wider grab area. It shows a grip while hovered or dragged, and a restore tab once a neighbouring pane is hidden. */
 function Handle({
+  rest,
   before,
   after,
   share,
@@ -864,7 +880,12 @@ function Handle({
       data-slot="resizable-panels-divider"
       data-collapsed={hides ? mode : undefined}
       data-strip={(hides && Boolean(closed?.collapsedSize)) || undefined}
-      style={{ "--panel-closed": `${closed?.collapsedSize ?? 0}px` } as CSSProperties}
+      style={
+        {
+          "--panel-rest": `${rest}px`,
+          "--panel-closed": `${closed?.collapsedSize ?? 0}px`,
+        } as CSSProperties
+      }
       data-active={active || undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

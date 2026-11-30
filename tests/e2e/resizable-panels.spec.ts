@@ -29,8 +29,14 @@ async function setPanes(page: Page, baseURL: string | undefined, panes: Record<s
     );
 }
 
-async function open(page: Page, path = "/dashboard/terminal") {
+/** Opens a section and waits for its first reads, which leaving it would abort, unless `held`. */
+async function open(page: Page, path = "/dashboard/terminal", held = false) {
+  const reads = ["/api/alerts", "/api/notifications"].map((read) =>
+    page.waitForEvent("requestfinished", (request) => new URL(request.url()).pathname === read),
+  );
+  if (held) for (const read of reads) read.catch(() => {});
   await page.goto(path);
+  if (!held) await Promise.all(reads);
   await hydrated(page);
   if (path.startsWith("/dashboard/terminal")) {
     await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeAttached();
@@ -216,25 +222,32 @@ test("panes collapse by dragging, restore where they were, and the first paint h
   expect((await box(served.locator("#tools"))).width).toBe(28);
   await still.close();
 
-  // Nothing moves as the page hydrates.
+  // Nothing moves as the page arrives and hydrates.
   await page.addInitScript(() => {
-    (window as unknown as { shifts: string[] }).shifts = [];
+    const seen = { shift: 0 };
+    Object.assign(window, { __panes: seen });
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
-        const { sources } = entry as unknown as { sources: { node: Element | null }[] };
-        for (const { node } of sources) {
-          const pane = node?.closest?.("[data-slot='resizable-panel']");
-          if (pane && node === pane) {
-            (window as unknown as { shifts: string[] }).shifts.push(pane.id);
-          }
-        }
+        const { value, hadRecentInput } = entry as PerformanceEntry & {
+          value: number;
+          hadRecentInput: boolean;
+        };
+        if (!hadRecentInput) seen.shift += value;
       }
     }).observe({ type: "layout-shift", buffered: true });
   });
-  await open(page);
-  expect(await width(page, "sidebar")).toBe(67);
-  expect(await width(page, "tools")).toBe(28);
-  expect(await page.evaluate(() => (window as unknown as { shifts: string[] }).shifts)).toEqual([]);
+  const shift = () =>
+    page.evaluate(() => (window as unknown as { __panes: { shift: number } }).__panes.shift);
+  for (const [tools, size] of [
+    ["expanded.640", 640],
+    ["collapsed.500", 28],
+  ] as const) {
+    await setPanes(page, baseURL, { dexera_tools: tools });
+    await open(page);
+    expect(await width(page, "sidebar")).toBe(67);
+    expect(await width(page, "tools")).toBe(size);
+    expect(await shift()).toBeLessThan(0.02);
+  }
 
   // A press on the tools' edge brings them back as wide as they were; the button does the sidebar.
   const strip = await box(page.locator("#tools"));
@@ -466,6 +479,119 @@ test("the dividers leave the chart's gestures alone", async ({ page, baseURL }) 
   expect(await width(page, "sidebar")).toBe(239);
 });
 
+test("drawings, the visible range and the price scale stay put through a resize", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "range");
+  await page.setViewportSize({ width: 1920, height: 900 });
+  // Wide enough that the market header keeps its height, and with it the plot.
+  await open(page);
+  const figure = page.getByRole("figure");
+  const first = await box(plot(page));
+  // A drawing, a view scrolled back so no live candle is in it, and prices scaled by hand.
+  await figure.getByRole("button", { name: "Trend line", exact: true }).click();
+  await page.mouse.move(first.x + first.width - 500, first.y + 250);
+  await page.mouse.down();
+  await page.mouse.move(first.x + first.width - 350, first.y + 450, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  await page.mouse.move(first.x + 300, first.y + 600);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 480, first.y + 600, { steps: 6 });
+  await page.waitForTimeout(200);
+  await page.mouse.up();
+  const axis = first.x + first.width - 20;
+  await page.mouse.move(axis, first.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(axis, first.y + 230, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "Auto", exact: true })).toBeVisible();
+  await page.mouse.move(600, 5);
+  await page.waitForTimeout(600);
+  // The base canvas, measured from its right edge and without the volume, which scales to what is shown.
+  const right = () =>
+    plot(page).evaluate((element) => {
+      const canvas = element as HTMLCanvasElement;
+      const context = canvas.getContext("2d")!;
+      const { data } = context.getImageData(canvas.width - 340, 130, 270, 420);
+      return [...data];
+    });
+  const before = await right();
+  expect(new Set(before).size, "something is drawn there").toBeGreaterThan(10);
+  for (const dx of [-140, 190]) {
+    await drag(page, toolsDivider(page), dx);
+    await page.mouse.move(600, 5);
+    await page.waitForTimeout(800);
+    const after = await right();
+    const changed = after.filter((value, index) => Math.abs(value - before[index]!) > 24).length;
+    expect(changed / before.length).toBeLessThan(0.001);
+  }
+  // The crosshair is where the pointer is, so its legend reads another candle than the newest.
+  const now = await box(plot(page));
+  const legend = () => figure.innerText();
+  await page.mouse.move(now.x + now.width - 250, now.y + 300);
+  await page.waitForTimeout(200);
+  const there = await legend();
+  await page.mouse.move(now.x + now.width - 400, now.y + 300);
+  await expect.poll(legend).not.toBe(there);
+});
+
+test("skeletons, menus and dialogs fit the narrowest tools", async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "narrow");
+  await setPanes(page, baseURL, { dexera_sidebar: "expanded.200", dexera_tools: "expanded.320" });
+  await page.setViewportSize({ width: 901, height: 800 });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/api\/(alerts|watchlists|notifications)(\?|$)/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, "/dashboard/terminal", true);
+  const inside = () =>
+    tools(page).evaluate((aside) => {
+      const { left, right } = aside.getBoundingClientRect();
+      return [...aside.querySelectorAll("[skullet-loading] *")]
+        .filter((element) => element.checkVisibility() && element.getClientRects().length > 0)
+        .every((element) => {
+          const shown = element.getBoundingClientRect();
+          return shown.left >= left - 0.5 && shown.right <= right + 0.5;
+        });
+    });
+  for (const name of ["Watchlist", "Alerts"]) {
+    await page.getByRole("tab", { name, exact: true }).click();
+    await expect(
+      page.getByRole("tabpanel", { name }).locator("[skullet-loading]").first(),
+    ).toBeVisible();
+    expect(await inside(), name).toBe(true);
+  }
+  release();
+  const alerts = page.getByRole("tabpanel", { name: "Alerts" });
+  const within = async (layer: ReturnType<Page["locator"]>) => {
+    await expect(layer).toBeVisible();
+    await expect
+      .poll(async () => {
+        const shown = await box(layer);
+        return shown.x >= 0 && shown.x + shown.width <= 901;
+      })
+      .toBe(true);
+  };
+  await alerts.getByRole("button", { name: "New alert" }).first().click();
+  await within(page.getByRole("dialog", { name: "New alert" }));
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "New alert" })).toBeHidden();
+  await page.getByRole("tab", { name: "Watchlist", exact: true }).click();
+  const panel = page.getByRole("tabpanel", { name: "Watchlist" });
+  await panel.getByRole("button", { name: "More actions" }).click();
+  await within(page.getByRole("menu"));
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Era", exact: true }).click();
+  await page.getByRole("button", { name: "Attach", exact: true }).click();
+  await within(page.getByRole("menu"));
+});
+
 test("the tools work at every allowed width, and with reduced motion panes jump", async ({
   page,
   baseURL,
@@ -600,5 +726,6 @@ test("a hidden conversation keeps streaming and its place, and alerts still reac
     await page.keyboard.press("Enter");
     await expectWidth(page, "tools", width);
   }
-  expect(await place()).toBe(before);
+  // Scroll positions are fractional, so a restored one can round to the next pixel.
+  expect(Math.abs((await place()) - before)).toBeLessThanOrEqual(1);
 });

@@ -709,6 +709,8 @@ Additions to `resizable-panels`, each marked `Dexera` in its source:
 - `collapsedSize` leaves a strip for the restore tab, or a rail whose content stays usable with
   `keepContent`. The collapse shows during the drag, and hidden content keeps its width, so nothing
   in it reflows or loses its place.
+- A pane leaves room for the fixed panes after it until they are parsed, as a browser may paint a
+  page that is still arriving.
 - `onLayoutChange` is called once the destination is known, also with each pane's id, width and
   state. `onCollapsedChange`, `toggle` (through `ref`) and `stacked` are new.
 - Content is clipped with `overflow: clip`, so focus cannot scroll a pane; hidden content is moved

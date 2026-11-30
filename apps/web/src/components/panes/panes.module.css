@@ -21,6 +21,7 @@
     width: auto;
     min-width: 0;
     max-width: none;
+    margin-inline-end: 0;
     overflow: visible;
     isolation: auto;
   }
