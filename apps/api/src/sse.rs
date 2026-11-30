@@ -1,7 +1,15 @@
 //! Server-sent events. Each event is one `data:` line of JSON that the client validates against
 //! the contract. Streams are finite: routes bound them and clients reconnect.
 
-use std::{convert::Infallible, future::Future, sync::Arc, time::Duration};
+use std::{
+    convert::Infallible,
+    future::Future,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
+    time::Duration,
+};
 
 use axum::{
     body::{Body, Bytes},
@@ -14,17 +22,25 @@ use serde::Serialize;
 use crate::{
     clock::{Clock, Timer, Timestamp},
     error::ErrorBody,
+    plan,
 };
 
 pub const CONTENT_TYPE: &str = "text/event-stream; charset=utf-8";
 
 /// How often a polling stream reads.
 pub const POLL: Duration = Duration::from_secs(1);
-/// A polling stream ends after this many reads (about ten minutes); clients reconnect.
+/// A polling stream ends after this many reads (about ten minutes) at most; clients reconnect.
 pub const MAX_POLLS: usize = 600;
-/// A quiet polling stream sends a heartbeat every this many reads, and on its first read, so
-/// clients and proxies know it is open. It checks that it may go on as often, from its first read.
-pub const HEARTBEAT_POLLS: usize = 15;
+/// A quiet polling stream sends a heartbeat this often, and on its first read, so clients and
+/// proxies know it is open. It checks that it may go on as often, from its first read.
+pub const HEARTBEAT: Duration = Duration::from_secs(15);
+/// After an event, a stream that slows down while quiet reads every `POLL` for this long.
+pub const ACTIVE: Duration = Duration::from_secs(30);
+
+/// D1 queries a stream may make, its request's included: all but two of what the plan allows the
+/// invocation, so a stream ends by itself before its queries fail and the client resumes.
+pub const QUERIES: u32 = plan::QUERIES_PER_INVOCATION - 2;
+
 /// The reconnection delay polling streams ask clients to wait.
 pub const POLL_RETRY: Duration = Duration::from_secs(2);
 
@@ -51,12 +67,53 @@ where
     response
 }
 
+/// What one invocation may still spend on D1 queries. A query counts before it is made, so a
+/// stream ends between two reads rather than at the plan's limit.
+pub struct Budget(AtomicU32);
+
+impl Default for Budget {
+    fn default() -> Self {
+        Self(AtomicU32::new(QUERIES))
+    }
+}
+
+impl Budget {
+    /// Runs `query`, which makes one query or one batch.
+    pub async fn query<F: Future>(&self, query: F) -> F::Output {
+        self.reserve(1);
+        query.await
+    }
+
+    /// Puts queries aside for a read that does not count its own.
+    pub fn reserve(&self, queries: u32) {
+        self.0
+            .store(self.left().saturating_sub(queries), Ordering::Relaxed);
+    }
+
+    pub fn left(&self) -> u32 {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+/// How a kind of stream reads.
+#[derive(Debug, Clone, Copy)]
+pub struct Rhythm {
+    /// The most reads, `MAX_POLLS` or fewer.
+    pub polls: usize,
+    /// How often to read while nothing happens: `POLL`, or longer for streams that only relay.
+    pub quiet: Duration,
+    /// The queries one read takes at most, its check included. A stream with fewer left ends.
+    pub queries: u32,
+}
+
 /// What paces a polling stream and when it must end.
 pub struct Pacing {
     pub timer: Arc<dyn Timer>,
     pub clock: Arc<dyn Clock>,
     /// The session's expiry. Nothing is sent past it; the reconnect is refused and signs out.
     pub expires_at: Timestamp,
+    pub budget: Arc<Budget>,
+    pub rhythm: Rhythm,
 }
 
 /// The two events every polling stream sends besides its own, in the domain's event type.
@@ -66,22 +123,27 @@ pub struct Signals<E> {
     pub error: fn(ErrorBody) -> E,
 }
 
-/// Where a polling stream is: the domain's own `state` and the stream's counters.
+/// Where a polling stream is: the domain's own `state` and the stream's counters. Times are what
+/// it has waited, which leaves out how long its reads take.
 struct Polls<S> {
     state: S,
     polls: usize,
-    /// Reads since the last event.
-    quiet: usize,
-    /// Reads since `allowed` was last asked.
-    unchecked: usize,
+    /// Since the last event of any kind.
+    silent: Duration,
+    /// Since the last event that is not a heartbeat.
+    quiet: Duration,
+    /// Since `allowed` was last asked.
+    unchecked: Duration,
     ended: bool,
 }
 
-/// A stream that reads every `POLL` with `read`, which takes the domain's state (such as the
-/// last id sent) and gives it back with the events it found. It ends after `MAX_POLLS` reads,
-/// at the session's expiry, when `allowed` says no (asked on the first read and every
-/// `HEARTBEAT_POLLS` after: the session ended, or what it watches is gone), or on an error,
-/// which it sends as its last event. A quiet stream sends a heartbeat.
+/// A stream that reads every `POLL` (every `rhythm.quiet` while nothing happens) with `read`,
+/// which takes the domain's state (such as the last id sent) and gives it back with the events it
+/// found, or nothing to end the stream. It ends after `rhythm.polls` reads, before its query
+/// budget runs out, at the session's expiry, when `allowed` says no (asked on the first read and
+/// every `HEARTBEAT` after: the session ended, or what it watches is gone), or on an error, which
+/// it sends as its last event. A quiet stream sends a heartbeat. `allowed` and `read` query
+/// on the budget themselves.
 pub fn polling<S, E, Allowed, AllowedFuture, Read, ReadFuture>(
     pacing: Pacing,
     state: S,
@@ -95,33 +157,46 @@ where
     Allowed: Fn() -> AllowedFuture + Send + Sync + 'static,
     AllowedFuture: Future<Output = Result<bool, ErrorBody>> + Send + 'static,
     Read: Fn(S) -> ReadFuture + Send + Sync + 'static,
-    ReadFuture: Future<Output = (S, Result<Vec<E>, ErrorBody>)> + Send + 'static,
+    ReadFuture: Future<Output = (S, Result<Option<Vec<E>>, ErrorBody>)> + Send + 'static,
 {
     let shared = Arc::new((pacing, signals, allowed, read));
     let start = Polls {
         state,
         polls: 0,
-        quiet: HEARTBEAT_POLLS - 1,
-        unchecked: HEARTBEAT_POLLS - 1,
+        silent: HEARTBEAT,
+        quiet: ACTIVE,
+        unchecked: HEARTBEAT,
         ended: false,
     };
     stream::unfold(start, move |mut polls| {
         let shared = shared.clone();
         async move {
             let (pacing, signals, allowed, read) = &*shared;
-            if polls.ended || polls.polls >= MAX_POLLS {
+            if polls.ended
+                || polls.polls >= pacing.rhythm.polls
+                || pacing.budget.left() < pacing.rhythm.queries
+            {
                 return None;
             }
+            let pace = if polls.quiet >= ACTIVE {
+                pacing.rhythm.quiet
+            } else {
+                POLL
+            };
             if polls.polls > 0 {
-                pacing.timer.sleep(POLL).await;
+                pacing.timer.sleep(pace).await;
+                polls.silent += pace;
+                polls.quiet += pace;
+                polls.unchecked += pace;
             }
             if pacing.clock.now() >= pacing.expires_at {
                 return None;
             }
             polls.polls += 1;
-            polls.unchecked += 1;
-            if polls.unchecked >= HEARTBEAT_POLLS {
-                polls.unchecked = 0;
+            // Due now when the next read would be too late.
+            let due = |since: Duration| since + pace > HEARTBEAT;
+            if due(polls.unchecked) {
+                polls.unchecked = Duration::ZERO;
                 match allowed().await {
                     Ok(true) => {}
                     // The reconnect is refused and says why (401 or 404).
@@ -135,17 +210,18 @@ where
             let (state, result) = read(polls.state).await;
             polls.state = state;
             let events = match result {
-                Ok(events) if events.is_empty() => {
-                    polls.quiet += 1;
-                    if polls.quiet < HEARTBEAT_POLLS {
-                        Vec::new()
-                    } else {
-                        polls.quiet = 0;
+                Ok(None) => return None,
+                Ok(Some(events)) if events.is_empty() => {
+                    if due(polls.silent) {
+                        polls.silent = Duration::ZERO;
                         vec![(signals.heartbeat)()]
+                    } else {
+                        Vec::new()
                     }
                 }
-                Ok(events) => {
-                    polls.quiet = 0;
+                Ok(Some(events)) => {
+                    polls.silent = Duration::ZERO;
+                    polls.quiet = Duration::ZERO;
                     events
                 }
                 Err(error) => {

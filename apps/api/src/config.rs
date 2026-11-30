@@ -215,9 +215,8 @@ pub fn market_history(
 ) -> Result<HistoryMode, ConfigError> {
     let setting = Setting::MarketHistory;
     match read(setting).as_deref() {
-        None | Some("") | Some(HistoryMode::LEAN) => Ok(HistoryMode::Lean),
-        Some(HistoryMode::FULL) => Ok(HistoryMode::Full),
-        Some(_) => Err(ConfigError::OneOf(
+        None | Some("") => Ok(HistoryMode::default()),
+        Some(mode) => HistoryMode::parse(mode).ok_or(ConfigError::OneOf(
             setting,
             &[HistoryMode::LEAN, HistoryMode::FULL, "unset"],
         )),

@@ -19,7 +19,7 @@ import {
 } from "./format";
 import { InstrumentPicker } from "./instrument-picker";
 import styles from "./terminal.module.css";
-import type { Connection } from "./use-market";
+import type { MarketConnection } from "./use-market";
 
 const intervalOptions = TERMINAL_INTERVALS.map((value) => ({ value, label: value }));
 
@@ -28,7 +28,7 @@ const connectionLabel = {
   live: "Live prices",
   reconnecting: "Reconnecting",
   history: "Delisted",
-} as const satisfies Record<Connection, string>;
+} as const satisfies Record<MarketConnection, string>;
 
 /** What the Delisted badge's tooltip explains. */
 const DELISTED_HELP =
@@ -42,7 +42,7 @@ type Props = {
   onIntervalChange: (interval: TerminalInterval) => void;
   /** Read inside `Quote` only, so a tick re-renders the price and nothing else. */
   ticker: ValueStore<Ticker>;
-  connection: Connection;
+  connection: MarketConnection;
   /** Beside the market button, such as the Favorites star. */
   watchlistAction?: ReactNode;
 };

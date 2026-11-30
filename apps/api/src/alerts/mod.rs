@@ -6,10 +6,13 @@
 //! expiration. Each trigger stores a notification (`notifications`) that copies the alert's
 //! definition and the value that triggered it.
 //!
-//! Alerts are evaluated by the account's alert stream: every second it reads the account's
-//! alerts and new notifications in one round trip, reads the tickers of the instruments armed
-//! alerts watch at once, and writes only when a value moves to the other side of a level or an
-//! alert expires. A ticker that cannot be read holds back only its own alerts, and without
+//! Alerts are evaluated by the account's alert stream. It keeps the account's alerts, and every
+//! second asks for one row, their version: the alerts and new notifications are read again, in one
+//! round trip, only when it moved, whichever device or isolate moved it. Every second it also
+//! evaluates the alerts it keeps against the tickers of the instruments they watch, and writes
+//! only when a value moves to the other side of a level or an alert expires. A stream ends by
+//! itself before its invocation's limits (`RHYTHM`), and the client opens the
+//! next one at once, hidden tab or not. A ticker that cannot be read holds back only its own alerts, and without
 //! market data the stream still sends alerts and notifications. Writes require the revision they were computed from, and a notification is stored
 //! only with its write, so two open streams record a trigger once; each stream sends every
 //! notification after its cursor, of every kind (chat mentions too), so every open tab hears
@@ -40,15 +43,20 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
-    AppState, auth,
-    clock::{Clock, Timer, Timestamp, days},
+    AppState,
+    auth::{self, stream::StreamSession},
+    clock::{Timer, Timestamp, days},
     error::{ApiError, ErrorBody, ErrorResponse},
     limits::Action,
-    market::{InstrumentId, MarketData, Ticker, history::Delisting},
-    notifications::Notification,
+    market::{
+        InstrumentId, MarketData, Ticker,
+        history::{CATALOG_QUERIES, Delisting},
+    },
+    notifications::{Notification, store::NotificationRecord},
+    plan,
     schema::{self, named_schema, wire_enum},
     sse,
-    store::{AccountId, AlertId, NotificationId, Revision, StoreError},
+    store::{AccountId, AlertId, AlertVersion, NotificationId, Revision, StoreError},
 };
 use store::{AlertDefinition, AlertRecord, AlertStore, Restart};
 
@@ -64,7 +72,26 @@ pub const MAX_LEVEL: f64 = 1e12;
 /// 24 hour change levels, in percent.
 pub const CHANGE_LEVELS: RangeInclusive<f64> = -100.0..=10_000.0;
 /// Notifications sent from one read at most; the next read continues after them.
-const STREAM_BATCH: u32 = 50;
+pub const STREAM_BATCH: u32 = 50;
+
+/// Requests left to what a stream's reads do not make: refreshing the provider's statistics, each
+/// minute.
+const OTHER_FETCHES: u32 = 10;
+/// Reads one stream makes at most: each may read prices from the provider, and past the plan's
+/// limit those would stop and nothing would trigger.
+pub const MAX_READS: usize = (plan::FETCHES_PER_INVOCATION - OTHER_FETCHES) as usize;
+/// Every read evaluates the alerts, so a quiet stream does not slow down. A read checks the
+/// session, then reads the version and what changed, writes and reads what it wrote.
+pub const RHYTHM: sse::Rhythm = sse::Rhythm {
+    polls: MAX_READS,
+    quiet: sse::POLL,
+    queries: 5,
+};
+/// A stream nothing happens on lasts this long at least.
+pub const SHORTEST_STREAM: Duration = Duration::from_secs(36);
+/// A stream that could read no price for this many reads in a row ends, so the next one starts
+/// with fresh limits, in case those are what refused it.
+pub const BLIND_READS: u32 = 10;
 
 /// Storage behind alerts and the timer that paces their streams.
 pub struct AlertServices {
@@ -815,7 +842,7 @@ struct StreamServices {
     /// None when market data is not configured: the stream still sends alerts and
     /// notifications, and armed alerts only expire.
     market: Option<Arc<dyn MarketData>>,
-    clock: Arc<dyn Clock>,
+    session: StreamSession,
 }
 
 impl StreamServices {
@@ -841,29 +868,44 @@ impl StreamServices {
 struct Cursor {
     /// The highest notification id sent, if any.
     after: Option<NotificationId>,
+    /// The alerts as last read, newest first.
+    alerts: Vec<AlertRecord>,
+    /// The version they were read at; none when they must be read whatever the version.
+    version: Option<AlertVersion>,
+    /// Reads in a row without any price for the armed alerts.
+    blind: u32,
     /// Each alert's id, revision and shown status as last sent; none before the first read.
     sent: Option<Vec<(AlertId, Revision, AlertStatus)>>,
 }
 
 /// Evaluates the armed alerts and writes what changed. Returns whether anything was written;
-/// a write lost to another stream counts, since the alert changed either way.
+/// a write lost to another stream counts, since the alert changed either way. Stops early when the
+/// stream's queries run low: the rest are evaluated by the next stream, which opens at once.
 async fn evaluate_all(
     services: &StreamServices,
-    alerts: &[AlertRecord],
+    cursor: &mut Cursor,
     now: Timestamp,
 ) -> Result<bool, ApiError> {
-    let tickers = services.tickers(alerts).await;
+    let tickers = services.tickers(&cursor.alerts).await;
+    let armed = || {
+        cursor
+            .alerts
+            .iter()
+            .filter(|alert| alert.status == AlertStatus::Active)
+    };
+    let blind = services.market.is_some() && tickers.is_empty() && armed().next().is_some();
     let mut wrote = false;
-    for alert in alerts
-        .iter()
-        .filter(|alert| alert.status == AlertStatus::Active)
-    {
+    for alert in armed() {
         let value = tickers
             .get(&alert.definition.instrument)
             .and_then(|ticker| alert.definition.metric.value(ticker));
         let Some(outcome) = evaluate(alert, value, now) else {
             continue;
         };
+        // Reading what was written takes the last one.
+        if services.session.budget.left() <= 1 {
+            break;
+        }
         let fired = outcome.fired;
         let record = AlertRecord {
             status: outcome.status,
@@ -876,8 +918,8 @@ async fn evaluate_all(
         };
         let notification = fired.map(|value| alert.notice(value));
         let written = services
-            .store
-            .update_alert(&record, notification.as_ref())
+            .session
+            .query(services.store.update_alert(&record, notification.as_ref()))
             .await
             .map_err(unavailable)?;
         if written && fired.is_some() {
@@ -888,48 +930,87 @@ async fn evaluate_all(
         }
         wrote = true;
     }
+    cursor.blind = if blind { cursor.blind + 1 } else { 0 };
     Ok(wrote)
 }
 
-/// One read of the stream: evaluate, then send the alerts if they changed and the new
-/// notifications.
+/// Reads the alerts into the cursor and returns the new notifications. A full page of them may
+/// leave more behind, so the next read does not go by the version.
+async fn watch(
+    services: &StreamServices,
+    cursor: &mut Cursor,
+) -> Result<Vec<NotificationRecord>, ApiError> {
+    let StreamServices { store, session, .. } = services;
+    let watched = session
+        .query(store.watch(session.owner, cursor.after, STREAM_BATCH))
+        .await
+        .map_err(unavailable)?;
+    let full = watched.notifications.len() >= STREAM_BATCH as usize;
+    cursor.version = (!full).then_some(watched.version);
+    cursor.alerts = watched.alerts;
+    cursor.after = watched
+        .notifications
+        .iter()
+        .map(|notification| Some(notification.id))
+        .fold(cursor.after, Option::max);
+    Ok(watched.notifications)
+}
+
+/// One read of the stream: take in what changed, evaluate, then send the alerts if they changed
+/// and the new notifications. None ends the stream.
 async fn read_alerts(
     services: &StreamServices,
-    owner: AccountId,
     cursor: &mut Cursor,
-) -> Result<Vec<AlertEvent>, ApiError> {
-    let now = services.clock.now();
-    let watch = || services.store.watch(owner, cursor.after, STREAM_BATCH);
-    let (mut alerts, mut notifications) = watch().await.map_err(unavailable)?;
-    // A quiet second costs that one read; a change reads again to send what was written.
-    if evaluate_all(services, &alerts, now).await? {
-        (alerts, notifications) = watch().await.map_err(unavailable)?;
+) -> Result<Option<Vec<AlertEvent>>, ApiError> {
+    if cursor.blind >= BLIND_READS {
+        return Ok(None);
+    }
+    let StreamServices { store, session, .. } = services;
+    let now = session.now();
+    let unchanged = match cursor.version {
+        Some(version) => {
+            let current = session.query(store.version(session.owner)).await;
+            version == current.map_err(unavailable)?
+        }
+        None => false,
+    };
+    // A quiet second costs that one row; a change reads the rest, before and after evaluating.
+    let mut notifications = if unchanged {
+        Vec::new()
+    } else {
+        watch(services, cursor).await?
+    };
+    if evaluate_all(services, cursor, now).await? {
+        notifications.extend(watch(services, cursor).await?);
     }
     let mut events = Vec::new();
-    let fingerprint: Vec<(AlertId, Revision, AlertStatus)> = alerts
+    let fingerprint: Vec<(AlertId, Revision, AlertStatus)> = cursor
+        .alerts
         .iter()
         .map(|alert| (alert.id, alert.revision, shown_status(alert, now)))
         .collect();
     if cursor.sent.as_ref() != Some(&fingerprint) {
         cursor.sent = Some(fingerprint);
         events.push(AlertEvent::Alerts {
-            alerts: Alert::all(alerts, now),
+            alerts: Alert::all(cursor.alerts.clone(), now),
         });
     }
-    for notification in notifications {
-        cursor.after = cursor.after.max(Some(notification.id));
-        events.push(AlertEvent::Notification {
-            notification: notification.into(),
-        });
-    }
-    Ok(events)
+    events.extend(
+        notifications
+            .into_iter()
+            .map(|notification| AlertEvent::Notification {
+                notification: notification.into(),
+            }),
+    );
+    Ok(Some(events))
 }
 
 /// Streams the person's alerts and notifications as server-sent events, evaluating their armed
 /// alerts every second: the alerts first and whenever they change, then each notification after
 /// `after`, of every kind. Notifications flow while market data is down; alerts on a market
-/// that cannot be read wait for it. The stream ends after ten minutes, on a failure, at the session's expiry, or within
-/// fifteen seconds once the session ends; clients reconnect from the last notification.
+/// that cannot be read wait for it. The stream ends by itself within a minute, on a failure, at the
+/// session's expiry, or within fifteen seconds once the session ends; clients reconnect at once
+/// from the last notification.
 #[utoipa::path(
     get,
     path = "/v1/alerts/stream",
@@ -948,42 +1029,39 @@ pub async fn alert_stream(
     headers: HeaderMap,
     query: Result<Query<AlertStreamQuery>, QueryRejection>,
 ) -> Result<Response, ApiError> {
-    let session = auth::authenticate(&state, &headers).await?;
-    let token = auth::session_digest(&headers).ok_or(ApiError::Unauthenticated)?;
-    let owner = session.account.id;
+    let session = StreamSession::open(&state, &headers).await?;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
-    let services = state.services()?;
     let alerts = state.alerts()?;
-    let pacing = sse::Pacing {
-        timer: alerts.timer.clone(),
-        clock: services.clock.clone(),
-        expires_at: session.expires_at,
-    };
-    let sessions = services.store.clone();
-    let clock = services.clock.clone();
+    // Reading prices may first read the market catalog.
+    session.budget.reserve(CATALOG_QUERIES);
+    let pacing = session.pacing(&alerts.timer, RHYTHM);
+    let checks = session.clone();
     let allowed = move || {
-        let (sessions, clock, token) = (sessions.clone(), clock.clone(), token.clone());
+        let session = checks.clone();
         async move {
-            match sessions.session(&token, clock.now()).await {
-                Ok(session) => Ok(session.is_some()),
-                Err(error) => Err(unavailable(error).body()),
-            }
+            session
+                .active()
+                .await
+                .map_err(|error| unavailable(error).body())
         }
     };
     let services = Arc::new(StreamServices {
         store: alerts.store.clone(),
         market: state.market().ok().cloned(),
-        clock: services.clock.clone(),
+        session,
     });
     let read = move |mut cursor: Cursor| {
         let services = services.clone();
         async move {
-            let events = read_alerts(&services, owner, &mut cursor).await;
+            let events = read_alerts(&services, &mut cursor).await;
             (cursor, events.map_err(ApiError::body))
         }
     };
     let start = Cursor {
         after: query.after,
+        alerts: Vec::new(),
+        version: None,
+        blind: 0,
         sent: None,
     };
     let signals = sse::Signals {

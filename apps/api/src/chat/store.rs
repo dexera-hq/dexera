@@ -128,6 +128,9 @@ pub enum MessageChange {
     NotAuthor,
 }
 
+/// People typing in a room at once that a stream reads at most, to list the first few of.
+pub const MAX_TYPISTS_READ: u32 = 50;
+
 /// Someone typing in a room.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Typist {
@@ -135,13 +138,13 @@ pub struct Typist {
     pub name: Option<Username>,
 }
 
-/// What a stream checks each second, cheaply: whether any message changed, and who is typing.
+/// What a stream checks cheaply each time: whether any message changed, and who is typing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoomActivity {
     /// The room's latest revision, 0 before its first message.
     pub revision: Revision,
-    /// People typing other than the viewer, in the order they started.
-    pub typists: Vec<Typist>,
+    /// People typing other than the viewer, in the order they started; none when not asked.
+    pub typists: Option<Vec<Typist>>,
 }
 
 /// Whose attempts at joining a window counts.
@@ -250,14 +253,14 @@ pub trait ChatStore: Send + Sync {
     ) -> StoreResult<()>;
     /// Marks the account no longer typing in the room.
     async fn stop_typing(&self, room: RoomId, account: AccountId) -> StoreResult<()>;
-    /// The room's latest revision, and up to `max_typing` people typing at `now` other than
-    /// `viewer`, in the order they started.
+    /// The room's latest revision and, when `max_typing` is given, up to that many people typing
+    /// at `now` other than `viewer`, in the order they started.
     async fn activity(
         &self,
         room: RoomId,
         viewer: AccountId,
         now: Timestamp,
-        max_typing: u32,
+        max_typing: Option<u32>,
     ) -> StoreResult<RoomActivity>;
     /// Removes join attempts older than every limit window, and typing marks that ended.
     /// Run from the scheduled handler.
@@ -293,7 +296,15 @@ struct TypingMark {
     until: Timestamp,
 }
 
-/// A lookup by name (`room` absent) or a password check against a private room.
+/// How often streams read what.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ChatReads {
+    /// The room's revision.
+    pub activity: usize,
+    /// Who is typing, with it.
+    pub typing: usize,
+}
+
 #[derive(Debug, Default)]
 struct MemoryChat {
     /// How far each simulated room was played.
@@ -305,6 +316,8 @@ struct MemoryChat {
     reactions: Vec<StoredReaction>,
     typing: Vec<TypingMark>,
     join_attempts: Vec<(JoinAttempt, Timestamp)>,
+    /// How often streams read a room, and who types there.
+    reads: ChatReads,
     unavailable: bool,
 }
 
@@ -330,6 +343,11 @@ impl MemoryChatStore {
     /// Makes every subsequent operation fail, to exercise storage outages.
     pub fn set_unavailable(&self, unavailable: bool) {
         self.lock().unavailable = unavailable;
+    }
+
+    /// How often streams read a room, and who types there, so far.
+    pub fn reads(&self) -> ChatReads {
+        self.lock().reads
     }
 
     pub fn join_attempt_count(&self) -> usize {
@@ -854,10 +872,18 @@ impl ChatStore for MemoryChatStore {
         room: RoomId,
         viewer: AccountId,
         now: Timestamp,
-        max_typing: u32,
+        max_typing: Option<u32>,
     ) -> StoreResult<RoomActivity> {
-        let state = self.available()?;
+        let mut state = self.available()?;
+        state.reads.activity += 1;
+        state.reads.typing += usize::from(max_typing.is_some());
         let revision = state.revision(room);
+        let Some(max_typing) = max_typing else {
+            return Ok(RoomActivity {
+                revision,
+                typists: None,
+            });
+        };
         let mut marks: Vec<&TypingMark> = state
             .typing
             .iter()
@@ -875,7 +901,10 @@ impl ChatStore for MemoryChatStore {
                     .and_then(|account| account.username),
             })
             .collect();
-        Ok(RoomActivity { revision, typists })
+        Ok(RoomActivity {
+            revision,
+            typists: Some(typists),
+        })
     }
 
     async fn delete_stale(

@@ -74,7 +74,7 @@ export function clearNotifications(kinds: NotificationKind[]): Promise<void> {
 }
 
 /** The person's alerts and their notifications after `after` (every one when undefined), until
- *  the server ends the stream (about ten minutes) or `signal` aborts. */
+ *  the server ends the stream (within a minute) or `signal` aborts. */
 export async function* alertEvents(
   after: NotificationId | undefined,
   signal: AbortSignal,

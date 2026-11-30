@@ -371,7 +371,8 @@ pub trait MarketData: Send + Sync {
     async fn ticker(&self, id: &InstrumentId) -> Result<Option<Ticker>, ProviderError>;
 
     /// The ticker of each of `ids` that is listed and could be read. One market's failure
-    /// leaves out only that market. Adapters may override this to share reads.
+    /// leaves out only that market. Adapters may override this to share reads, and to leave out
+    /// the 24 hour range when reading it costs a request: alerts watch no part of it.
     async fn tickers(&self, ids: &[InstrumentId]) -> HashMap<InstrumentId, Ticker> {
         future::join_all(ids.iter().map(|id| async move {
             // The adapter logs its own failures.

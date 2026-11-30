@@ -3,14 +3,17 @@ const MAX_RECONNECT_MS = 30_000;
 /** Up to a quarter more than `ms`, so pages refused together do not come back together. */
 export const withJitter = (ms: number) => ms * (1 + Math.random() * 0.25);
 
+/** How long a stream that ended normally waits, when it waits at all. */
+const QUICK_MS = 250;
+
 /**
- * How long a live stream waits before reconnecting after `failures` failures in a row: `quick`
+ * How long a live stream waits before reconnecting after `failures` failures in a row: `QUICK_MS`
  * after one that ended normally (none), then a second doubling up to 30 seconds, each within 20%
  * either way so many clients do not reconnect at once. Never sooner than `atLeast`, the wait a
  * limit asked for.
  */
-export function reconnectDelay(failures: number, quick = 250, atLeast = 0): number {
-  const wait = failures === 0 ? quick : Math.min(MAX_RECONNECT_MS, 1000 * 2 ** (failures - 1));
+export function reconnectDelay(failures: number, atLeast = 0): number {
+  const wait = failures === 0 ? QUICK_MS : Math.min(MAX_RECONNECT_MS, 1000 * 2 ** (failures - 1));
   return Math.max(wait * (0.8 + Math.random() * 0.4), withJitter(atLeast));
 }
 

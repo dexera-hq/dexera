@@ -223,6 +223,20 @@ serial!(
     "Increases with every change; 0 before the first."
 );
 
+serial!(
+    /// Where an account's alerts and notifications are: it moves on with every change to its
+    /// alerts and every notification it gets, and never back.
+    AlertVersion,
+    0,
+    "Increases with every change to an account's alerts and notifications."
+);
+serial!(
+    /// Where the stored market catalog is: it moves on with every change to it.
+    CatalogVersion,
+    0,
+    "Increases with every change to the stored market catalog."
+);
+
 impl AccountId {
     /// The first 12 hexadecimal digits (48 bits) of the id, uppercased: a stable tag for names
     /// that practically never repeats between accounts.
@@ -424,6 +438,10 @@ pub trait AuthStore: Send + Sync {
         token: &TokenDigest,
         now: Timestamp,
     ) -> StoreResult<Option<SessionRecord>>;
+    /// Whether the session is still live, for streams that checked whose it is when they opened.
+    async fn session_active(&self, token: &TokenDigest, now: Timestamp) -> StoreResult<bool> {
+        Ok(self.session(token, now).await?.is_some())
+    }
     async fn delete_session(&self, token: &TokenDigest) -> StoreResult<()>;
     /// Removes codes and password attempts created before the cutoff (older than any
     /// rate-limit window) and expired sessions. Run from the scheduled handler.

@@ -2,9 +2,8 @@
 
 import { API_ERRORS, type PortfolioSnapshot } from "@dexera/api-client";
 import { useCallback, useEffect, useState } from "react";
+import { followStream } from "@/lib/live-stream";
 import { leaveIfSignedOut } from "@/lib/login";
-import { reconnectDelay, sleep } from "@/lib/sleep";
-import { isRefused, requestFailure, retryAfter } from "@/lib/web-client";
 import { fetchPortfolio, portfolioEvents } from "./api";
 import { type Outcome, type Period, type PortfolioView, portfolioView, type Side } from "./model";
 
@@ -36,48 +35,26 @@ export function usePortfolio(period: Period, search: string, side: Side | "all",
       newest = snapshot.observed_at_ms;
       setState({ view, loaded: true, status: "ready" });
     };
-    const signedOut = (error: unknown) => {
-      if (!leaveIfSignedOut(error)) return false;
-      setState({ view: null, loaded: false, status: "loading" });
-      return true;
-    };
+    const signedOut = () => setState({ view: null, loaded: false, status: "loading" });
     void (async () => {
       try {
         publish(await fetchPortfolio(query, signal));
       } catch (error) {
-        if (signal.aborted || signedOut(error)) return;
+        if (signal.aborted) return;
+        if (leaveIfSignedOut(error)) return signedOut();
         setState((old) => ({ ...old, status: "error" }));
         return;
       }
-      let failures = 0;
-      while (!signal.aborted) {
-        let received = false;
-        let wait = 0;
-        try {
-          for await (const event of portfolioEvents(query, signal)) {
-            if (signal.aborted) return;
-            if (event.type === "error")
-              throw requestFailure(event.error, event.error.code === "unauthenticated" ? 401 : 503);
-            if (event.type === "snapshot") {
-              publish(event.snapshot);
-              received = true;
-              failures = 0;
-            }
-          }
-          if (!received) failures += 1;
-        } catch (error) {
-          if (signal.aborted || signedOut(error)) return;
-          if (isRefused(error)) {
-            setState((old) => ({ ...old, status: "error" }));
-            return;
-          }
-          failures += 1;
-          wait = retryAfter(error);
-        }
-        if (signal.aborted) return;
-        setState((old) => ({ ...old, status: "reconnecting" }));
-        await sleep(reconnectDelay(failures, undefined, wait), signal);
-      }
+      const end = await followStream({
+        signal,
+        open: () => portfolioEvents(query, signal),
+        receive: (event) => {
+          if (event.type === "snapshot") publish(event.snapshot);
+        },
+        lost: () => setState((old) => ({ ...old, status: "reconnecting" })),
+      });
+      if (end.kind === "signed_out") signedOut();
+      if (end.kind === "refused") setState((old) => ({ ...old, status: "error" }));
     })();
     return () => controller.abort();
   }, [period, debounced, side, outcome, attempt]);

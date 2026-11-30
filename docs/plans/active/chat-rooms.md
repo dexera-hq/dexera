@@ -27,7 +27,8 @@ messages), threads, unread counts and notifications.
   tests. New messages reach the browser as a server-sent event stream, like the market stream:
   each second the API reads the room's latest revision and who is typing in one round trip of
   two indexed reads, and runs the full message query only when something changed after the
-  client's last revision. It sends a heartbeat every 15 quiet reads and ends after ten minutes;
+  client's last revision (every two seconds while quiet since the
+  [stream reads plan](stream-reads.md)). It sends a heartbeat every 15 seconds and ends by itself;
   clients reconnect from the last revision they saw, so nothing is missed. This keeps the
   existing transport (Next passes streams through) and needs no Durable Objects. The cost is
   one cheap D1 round trip per open stream per second; revisit with Durable Objects or

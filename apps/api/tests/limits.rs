@@ -395,11 +395,13 @@ async fn opening_one_stream_too_many_ends_the_oldest_and_says_so() {
 
 #[tokio::test]
 async fn connections_that_died_unnoticed_never_cost_a_live_stream() {
+    // This stream outlasts the test; those that poll D1 end within a minute by themselves.
+    const STREAM: &str = "/v1/market/stream?instrument=BTC-PERP&interval=1m";
     // A runtime may stop polling a disconnected stream without dropping it.
     let app = TestApp::new();
     let token = app.session_token().await;
     let open = || async {
-        app.send(request("GET", "/v1/alerts/stream", Some(&token), None))
+        app.send(request("GET", STREAM, Some(&token), None))
             .await
             .into_body()
     };
@@ -409,7 +411,6 @@ async fn connections_that_died_unnoticed_never_cost_a_live_stream() {
     for _ in 0..MAX_STREAMS + 10 {
         dead.push(open().await);
         app.clock.advance(Duration::from_secs(1));
-        // Each read waits for a heartbeat, polling once a second.
         let update = live.next().await.expect("the live stream goes on").unwrap();
         assert!(!String::from_utf8_lossy(&update).contains("rate_limited"));
     }
