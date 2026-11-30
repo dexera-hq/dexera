@@ -129,7 +129,7 @@ catalog, then keeps them current from the alert stream (which also evaluates the
 sends every new notification), reconnecting with jittered backoff. Each new notification is a
 toast (Arc `toast-stack`; an alert's shows its market's logo and, under its title, only the person's message,
 when there is one; a delisting's shows the market's logo and which alert waits; a mention's shows the info icon) and the chime (`chime.ts`, two sine notes from Web
-Audio at the alert volume), as `delivery` in `lib/ui-preferences.ts` decides: a kind turned off
+Audio at the alert volume), as `delivery` in `lib/controls.ts` decides: a kind turned off
 shows nowhere (no toast, chime, count or notification center entry), a pause holds toasts and
 the chime, a Focus session hides everything down to the counts until it ends, and deafening
 silences the chime. The notifications panel is Arc's `notification-center` block, controlled by
@@ -153,7 +153,7 @@ leave out alert messages and what a mention said. Below, the alert volume meter
 (`level-meter.tsx`: a drag follows the pointer from where it was grabbed and gives way past
 either end, a tap jumps, keys step), which plays the chime on release; its icon deafens, and
 setting a volume undeafens. Status text and icons change with a short blur (`swap.tsx`). The
-settings are the `dexera_controls` cookie (`lib/ui-preferences.ts`), read
+settings are the `dexera_controls` cookie (`lib/controls.ts`), read
 on the server for the first render. Add a section by
 creating `app/dashboard/<section>/page.tsx`, its path in `ROUTES` and an entry in
 `features/dashboard/nav.ts`; `/dashboard` opens the first entry.
@@ -226,7 +226,7 @@ The [method chooser refinement](../plans/completed/auth-method-chooser.md) recor
 People resize two pairs of panes with Arc's `resizable-panels`, through `components/panes`: the
 dashboard's sidebar beside every section, and the terminal's chart beside its tools. The sidebar
 and the tools keep their width in px while the other pane takes the rest, so a larger window
-widens the chart. `PANES` in `lib/ui-preferences.ts` holds their limits, defaults and cookies
+widens the chart. `lib/panes.ts` holds every pane's name, limits and default, and their cookies
 (`dexera_sidebar`, `dexera_tools`: `expanded` or `collapsed`, and the width). The server reads the
 cookies, so the first paint has the layout; anything malformed is the default. A cookie is written
 as soon as a resize has its destination. A window too small for the saved layout squeezes it through
@@ -238,9 +238,14 @@ CSS and gives it back.
   than over its price axis. Hidden content stays mounted and is inert, and it is moved out of view so
   that an IntersectionObserver inside it (the watchlist's price stream) sees it gone. Alerts run in the
   dashboard's provider, so they carry on.
+- `usePane` and `flexiblePane` give a pane its props, and `Panes` takes only `PaneId`s. A new
+  remembered pane is an entry in `PANES` and a cookie in `lib/preference-cookie.ts`, which every
+  preference cookie is written through; the server reads them in `lib/server/preferences.ts`.
+- Media queries in code come from `lib/use-media.ts`, and whether something can be seen from
+  `useOnScreen` (`lib/use-on-screen.ts`), which a collapsed pane and a closed tab answer no to.
 - A divider's grab area leans away from the chart (`--grab-before`, `--grab-after`), so the price
   axis and the toolbox keep their gestures.
-- Phones (`PHONE_LAYOUT` in `lib/layout.ts`) have no panes: `panes.module.css` shows the same
+- Phones (`PHONE_LAYOUT` in `lib/use-media.ts`) have no panes: `panes.module.css` shows the same
   elements in one column, so crossing the breakpoint remounts nothing.
 - The chart redraws in the frame its size changes, from the same right edge at the same candle
   width.

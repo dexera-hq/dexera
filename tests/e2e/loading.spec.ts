@@ -1,6 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import { HOLD_MS } from "../../apps/web/src/components/loading/policy";
-import { expect, hydrated, PHONE, signUp, test } from "./fixtures";
+import { expect, hydrated, PHONE, shiftSeen, signUp, test, watchShift } from "./fixtures";
 import { fixture, fulfillPortfolio, source } from "./portfolio-fixture";
 
 const ALERTS = /\/api\/(alerts|notifications)(\?|$)/;
@@ -12,17 +12,10 @@ const SHAPES = "skullet:shapes";
  * layout shift nobody caused.
  */
 async function watch(page: Page) {
+  await watchShift(page);
   await page.addInitScript(() => {
-    const seen = { opacity: 0, shift: 0 };
+    const seen = { opacity: 0 };
     Object.assign(window, { __loading: seen });
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries() as (PerformanceEntry & {
-        value: number;
-        hadRecentInput: boolean;
-      })[]) {
-        if (!entry.hadRecentInput) seen.shift += entry.value;
-      }
-    }).observe({ type: "layout-shift", buffered: true });
     const visible = (element: Element) => {
       let opacity = 1;
       for (let node: Element | null = element; node; node = node.parentElement) {
@@ -71,9 +64,7 @@ async function nothingIsLate(page: Page) {
 }
 
 const seen = (page: Page) =>
-  page.evaluate(
-    () => (window as unknown as { __loading: { opacity: number; shift: number } }).__loading,
-  );
+  page.evaluate(() => (window as unknown as { __loading: { opacity: number } }).__loading);
 
 /** Holds a route until released. */
 function gate() {
@@ -141,7 +132,7 @@ test(
     for (const [edge, value] of after.entries()) {
       expect(Math.abs(value - before[edge]!), `edge ${edge}`).toBeLessThanOrEqual(2);
     }
-    expect((await seen(page)).shift).toBeLessThan(0.02);
+    expect(await shiftSeen(page)).toBeLessThan(0.02);
   },
 );
 
@@ -206,7 +197,7 @@ test("the terminal holds its place while slow data arrives", PHONE, async ({ pag
   await page.waitForTimeout(600);
   await expect(page.locator("header p[data-value]")).toHaveAttribute("data-value", /\d/);
   expect((await chart.boundingBox())?.y).toBe(top);
-  expect((await seen(page)).shift).toBeLessThan(0.02);
+  expect(await shiftSeen(page)).toBeLessThan(0.02);
 });
 
 test("failed candles show the error, never the chart's skeleton", async ({ page, baseURL }) => {

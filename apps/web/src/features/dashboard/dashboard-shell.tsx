@@ -6,26 +6,20 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useRef, useState } from "react";
 import { Drawer, DrawerContent, DrawerTrigger } from "@/components/arc/drawer/drawer";
-import {
-  ResizablePanel,
-  type ResizablePanelsHandle,
-} from "@/components/arc/resizable-panels/resizable-panels";
+import { ResizablePanel } from "@/components/arc/resizable-panels/resizable-panels";
 import { ScrollArea } from "@/components/arc/scroll-area/scroll-area";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { UserMenu, type UserMenuItem } from "@/components/arc/user-menu/user-menu";
 import { Icon } from "@/components/icon/icon";
-import { Panes, paneProps } from "@/components/panes/panes";
+import { flexiblePane, Panes, type PanesHandle, usePane } from "@/components/panes/panes";
 import { HookSidebar } from "@/components/rare/hook-sidebar/hook-sidebar";
 import { Wordmark } from "@/components/wordmark/wordmark";
 import { accountPortrait } from "@/lib/account";
+import type { PaneState } from "@/lib/panes";
 import { isWithin, ROUTES } from "@/lib/routes";
 import { signOut } from "@/lib/sign-out";
-import { type PaneState, startingPane } from "@/lib/ui-preferences";
 import styles from "./dashboard.module.css";
 import { NAV_ITEMS } from "./nav";
-
-/** The least a section gets beside the sidebar: the terminal's chart and tools, and their divider. */
-const SECTION_MIN = 641;
 
 type Props = {
   /** The signed-in account; the layout redirects signed-out visitors to sign in. */
@@ -43,8 +37,8 @@ type Props = {
 };
 
 /**
- * The dashboard frame: a sidebar that resizes and collapses to a rail on wide screens, a top bar with a navigation
- * drawer on phones, and the active section beside or below it.
+ * The dashboard frame: a sidebar that resizes and collapses to a rail on wide screens, a top bar
+ * with a navigation drawer on phones, and the active section beside or below it.
  */
 export function DashboardShell({
   account,
@@ -53,9 +47,9 @@ export function DashboardShell({
   menuItems,
   children,
 }: Props) {
-  const [start] = useState(() => startingPane("sidebar", initialSidebar));
-  const [collapsed, setCollapsed] = useState(start.collapsed);
-  const panes = useRef<ResizablePanelsHandle>(null);
+  const sidebar = usePane("sidebar", initialSidebar);
+  const [collapsed, setCollapsed] = useState(sidebar.start.collapsed);
+  const panes = useRef<PanesHandle>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -83,12 +77,7 @@ export function DashboardShell({
         className={styles.panes}
         onCollapsedChange={(_, next) => setCollapsed(next)}
       >
-        <ResizablePanel
-          {...paneProps("sidebar", start)}
-          label="Sidebar"
-          keepContent
-          className={styles.sidebarPane}
-        >
+        <ResizablePanel {...sidebar.props} keepContent className={styles.sidebarPane}>
           <aside className={styles.sidebar} aria-label="Dashboard">
             <div className={styles.sidebarTop}>
               {!collapsed && <Wordmark href={ROUTES.dashboard} />}
@@ -113,7 +102,7 @@ export function DashboardShell({
             </div>
           </aside>
         </ResizablePanel>
-        <ResizablePanel id="section" label="Section" defaultSize={1000} minSize={SECTION_MIN}>
+        <ResizablePanel {...flexiblePane("section")}>
           {/* The page scrolls in Arc's scroll area with the thin overlay bar; on a phone the document does. */}
           <ScrollArea
             className={styles.content}

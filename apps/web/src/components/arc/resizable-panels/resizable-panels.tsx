@@ -6,14 +6,7 @@ import type {
   TargetAndTransition,
   Transition,
 } from "motion/react";
-import {
-  AnimatePresence,
-  animate,
-  motion,
-  motionValue,
-  useReducedMotion,
-  useTransform,
-} from "motion/react";
+import { AnimatePresence, animate, motion, motionValue, useTransform } from "motion/react";
 import type {
   CSSProperties,
   ReactElement,
@@ -31,6 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { REDUCED_MOTION, useMedia } from "@/lib/use-media";
 import { ChevronLeft, ChevronRight } from "../lib/icons";
 import { motionTokens } from "../lib/motion-tokens";
 import styles from "./resizable-panels.module.css";
@@ -65,7 +59,7 @@ export interface ResizablePanelProps {
 export type PanelLayout = { id: string; width: number; collapsed: boolean };
 
 /** Dexera: lets a control outside the dividers collapse or restore a pane. */
-export type ResizablePanelsHandle = { toggle: (id: string) => void };
+export type ResizablePanelsHandle = { toggle(id: string): void };
 
 /**
  * A horizontal split view whose panes people resize by dragging the dividers between them, the way a mail or code editor window works.
@@ -169,7 +163,7 @@ export function ResizablePanels({
     .filter((child): child is ReactElement<ResizablePanelProps> => isValidElement(child))
     .map((child) => child.props);
   const count = configs.length;
-  const reduced = useReducedMotion() ?? false;
+  const reduced = useMedia(REDUCED_MOTION, false);
   const startsCollapsed = (config: ResizablePanelProps) =>
     Boolean(config.collapsible && config.defaultCollapsed);
   const closedOf = (index: number) => configs[index]?.collapsedSize ?? 0;

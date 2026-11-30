@@ -17,8 +17,6 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/arc/popover
 import { Switch } from "@/components/arc/switch/switch";
 import { Icon } from "@/components/icon/icon";
 import { Roll, Swap } from "@/components/swap/swap";
-import { snap } from "@/lib/scale";
-import { formatTime, MINUTE_MS } from "@/lib/time";
 import {
   type Controls,
   DEFAULT_FOCUS_PRESET,
@@ -27,7 +25,9 @@ import {
   FOCUS_PRESETS,
   type FocusPreset,
   NOTIFICATION_KINDS,
-} from "@/lib/ui-preferences";
+} from "@/lib/controls";
+import { snap } from "@/lib/scale";
+import { formatTime, MINUTE_MS } from "@/lib/time";
 import { type Placement, useAlerts } from "./alerts-provider";
 import styles from "./control-center.module.css";
 import { KIND_COPY, type SetControls } from "./preferences-copy";

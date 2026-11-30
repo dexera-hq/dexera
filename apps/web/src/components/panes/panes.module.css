@@ -1,8 +1,8 @@
 /* On a phone the panes are not panes: each is its content, one under the other, with no divider.
    The elements stay the same, so nothing inside remounts when a window crosses the breakpoint.
-   PHONE_LAYOUT in lib/layout.ts names this breakpoint. Doubled classes outweigh Arc's own. */
+   PHONE_LAYOUT in lib/use-media.ts names this breakpoint. */
 @media (max-width: 900px) {
-  .panes.panes {
+  .panes[data-slot] {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     height: auto;
@@ -10,12 +10,12 @@
     container-type: normal;
   }
 
-  .panes.panes > [data-slot="resizable-panels-divider"] {
+  .panes > [data-slot="resizable-panels-divider"] {
     display: none;
   }
 
-  .panes.panes > [data-slot="resizable-panel"],
-  .panes.panes > [data-slot="resizable-panel"] > [data-slot="resizable-panel-content"] {
+  .panes > [data-slot="resizable-panel"],
+  .panes > [data-slot="resizable-panel"] > [data-slot="resizable-panel-content"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     width: auto;
@@ -27,7 +27,7 @@
   }
 
   /* A panel hidden on the desktop is shown here; its fade is an inline style. */
-  .panes.panes > [data-slot="resizable-panel"] > [data-slot="resizable-panel-content"] {
+  .panes > [data-slot="resizable-panel"] > [data-slot="resizable-panel-content"] {
     visibility: visible;
     opacity: 1 !important;
     transform: none;

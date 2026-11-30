@@ -139,15 +139,7 @@
 }
 
 .srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
+  composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
 }
 
 /* The rail's controls are nearer its edge than the padding of an open sidebar's rows. */
@@ -158,7 +150,7 @@
   }
 }
 
-/* PHONE_LAYOUT in lib/layout.ts names this breakpoint. */
+/* PHONE_LAYOUT in lib/use-media.ts names this breakpoint. */
 @media (max-width: 900px) {
   .shell {
     display: grid;
@@ -168,7 +160,7 @@
     min-height: 100dvh;
   }
 
-  .panes > .sidebarPane.sidebarPane.sidebarPane {
+  .shell .panes > .sidebarPane {
     display: none;
   }
 

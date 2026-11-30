@@ -13,11 +13,11 @@ import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { ResizablePanel } from "@/components/arc/resizable-panels/resizable-panels";
 import { Chart, type ChartHandle } from "@/components/chart/chart";
 import { LoadingOverlay } from "@/components/loading/loading";
-import { Panes, paneProps } from "@/components/panes/panes";
+import { flexiblePane, Panes, usePane } from "@/components/panes/panes";
 import { focusFell } from "@/lib/focus";
 import { findMarket, isDelisted, type MarketCatalog, marketName } from "@/lib/market-format";
+import type { PaneState } from "@/lib/panes";
 import { SITE } from "@/lib/site";
-import { type PaneState, startingPane } from "@/lib/ui-preferences";
 import { failureMessage } from "@/lib/web-client";
 import { fetchInstruments } from "./api";
 import { AssistantChat } from "./assistant-chat";
@@ -37,9 +37,6 @@ import { useChartPreferences } from "./use-chart-preferences";
 import { useMarket } from "./use-market";
 import { useWatchlists } from "./use-watchlists";
 import { WatchlistPanel } from "./watchlist-panel";
-
-/** The narrowest chart; with the tools at theirs, what the dashboard keeps for a section. */
-const CHART_MIN = 320;
 
 type Account = { name: string; avatarSrc?: string };
 
@@ -130,7 +127,7 @@ function Workspace({
   focusChart: boolean;
 }) {
   const [instrument, setInstrument] = useState(initialInstrument);
-  const [toolsPane] = useState(() => startingPane("tools", initialTools));
+  const toolsPane = usePane("tools", initialTools);
   const [interval, setInterval] = useState(initialInterval);
   const chart = useRef<ChartHandle>(null);
   useEffect(() => {
@@ -205,7 +202,7 @@ function Workspace({
   return (
     <main className={styles.workspace}>
       <Panes label="Terminal layout" className={styles.panes}>
-        <ResizablePanel id="chart" label="Chart" defaultSize={1000} minSize={CHART_MIN}>
+        <ResizablePanel {...flexiblePane("chart")}>
           <div className={styles.chartColumn}>
             <MarketHeader
               catalog={catalog}
@@ -254,11 +251,7 @@ function Workspace({
             </section>
           </div>
         </ResizablePanel>
-        <ResizablePanel
-          {...paneProps("tools", toolsPane)}
-          label="Tools"
-          className={styles.toolsPane}
-        >
+        <ResizablePanel {...toolsPane.props} className={styles.toolsPane}>
           <SidePanel tabs={tabs} />
         </ResizablePanel>
       </Panes>

@@ -28,17 +28,17 @@ import {
   useToastStack,
 } from "@/components/arc/toast-stack/toast-stack";
 import { MarketLogo } from "@/components/market-logo/market-logo";
-import { followStream, type StreamConnection } from "@/lib/live-stream";
-import { leaveIfSignedOut } from "@/lib/login";
-import { EMPTY_CATALOG, findMarket, isDelisted, type MarketCatalog } from "@/lib/market-format";
-import { recordOf } from "@/lib/records";
 import {
   type Controls,
   delivery,
   isFocused,
   NOTIFICATION_KINDS,
   rememberControls,
-} from "@/lib/ui-preferences";
+} from "@/lib/controls";
+import { followStream, type StreamConnection } from "@/lib/live-stream";
+import { leaveIfSignedOut } from "@/lib/login";
+import { EMPTY_CATALOG, findMarket, isDelisted, type MarketCatalog } from "@/lib/market-format";
+import { recordOf } from "@/lib/records";
 import { useDeadline } from "@/lib/use-deadline";
 import { WEB_API } from "@/lib/web-api";
 import { failureMessage, isRefused, type RequestFailed, webJson } from "@/lib/web-client";

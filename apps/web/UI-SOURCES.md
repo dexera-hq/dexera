@@ -717,7 +717,8 @@ Additions to `resizable-panels`, each marked `Dexera` in its source:
   out of the strip for IntersectionObservers; child selectors let groups nest; the grab area is
   set per group; a lost pointer capture ends the drag;
   a press as a spring ends frees the panes again rather than trusting the last render.
-- The chevrons come from `lib/icons`.
+- The chevrons come from `lib/icons`, and reduced motion from `lib/use-media.ts`, which follows a change
+  while the page is open.
 
 ### Portfolio chart presentation (2026-10-13)
 
@@ -755,7 +756,7 @@ Motion tokens are reused unchanged; one `spring.smooth` progress value interpola
 angle, radius and opacity without React renders per frame. DOM nodes keep instrument/side ids
 through updates and zoom; interruption starts from the painted geometry. Curved labels reverse
 on the lower semicircle and hide when space is insufficient. Their foreground/surface outline
-matches the public preview's readable treatment over coloured arcs. `use-exposure-motion.ts`
+matches the public preview's readable treatment over coloured arcs. `useMedia(REDUCED_MOTION)` (`lib/use-media.ts`)
 subscribes to preference changes because the installed Motion hook samples only on mount;
 the centre counter remounts only when that preference changes. CSS Modules use existing semantic
 surface, series, gain/loss and focus tokens. No package or icon was added.

@@ -9,9 +9,10 @@ import { LoadingProvider } from "@/components/loading/loading-provider";
 import { AccountPanels } from "@/features/alerts/account-panels";
 import { AlertsProvider, useAlerts } from "@/features/alerts/alerts-provider";
 import { DashboardShell } from "@/features/dashboard/dashboard-shell";
-import { PHONE_LAYOUT } from "@/lib/layout";
+import type { Controls } from "@/lib/controls";
+import type { PaneState } from "@/lib/panes";
 import { ROUTES } from "@/lib/routes";
-import type { Controls, PaneState } from "@/lib/ui-preferences";
+import { matchesMedia, PHONE_LAYOUT } from "@/lib/use-media";
 
 type Props = {
   account: Account;
@@ -45,7 +46,7 @@ function Frame({ account, initialSidebar, children }: Omit<Props, "initialContro
     window.setTimeout(() =>
       setOpenPanel({
         panel,
-        placement: window.matchMedia(PHONE_LAYOUT).matches ? "topbar" : "sidebar",
+        placement: matchesMedia(PHONE_LAYOUT) ? "topbar" : "sidebar",
       }),
     );
   return (

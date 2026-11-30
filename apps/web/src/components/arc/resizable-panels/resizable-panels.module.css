@@ -32,17 +32,16 @@
 }
 /* Dexera: while the page is still arriving, a pane leaves room for the fixed panes after it, so a first
    paint that comes before they do has the same layout. The last pane leaves none. (:last-child waits for the parser.) */
-.panel:not(:has(+ .handle)) {
+.panel:where(:not(:has(+ .handle))) {
   margin-inline-end: max(0px, min(var(--panel-rest), 100cqw - var(--panel-min)));
 }
 .handle:not(:has(+ .panel)) {
   margin-inline-end: var(--panel-rest);
 }
-.panel[data-anchor="end"] {
+.panel:where([data-anchor="end"]) {
   justify-content: flex-end;
 }
-.panel[data-free],
-.panel[data-collapsed] {
+.panel:where([data-free], [data-collapsed]) {
   min-width: 0;
   max-width: none;
 }

@@ -27,6 +27,7 @@ import { Rows } from "@/components/rows/rows";
 import { SettingsFold } from "@/components/settings-list/settings-list";
 import { focusFell } from "@/lib/focus";
 import { findMarket, isDelisted, type MarketCatalog, marketName } from "@/lib/market-format";
+import { matchesMedia, REDUCED_MOTION } from "@/lib/use-media";
 import { useWatchlistPrices } from "./use-watchlist-prices";
 import type { WatchlistState } from "./use-watchlists";
 import { CreateListDialog, DeleteListDialog } from "./watchlist-dialogs";
@@ -353,7 +354,7 @@ export function WatchlistPanel({ ref, state, catalog, instrument, onSelect }: Pr
                               added.current = null;
                               // A market added here joins the end, which may be out of view.
                               const view = item.closest("[data-radix-scroll-area-viewport]");
-                              const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+                              const calm = matchesMedia(REDUCED_MOTION);
                               view?.scrollTo({
                                 top: view.scrollHeight,
                                 behavior: calm ? "instant" : "smooth",

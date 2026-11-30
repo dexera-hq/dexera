@@ -1,5 +1,21 @@
 import type { Page } from "@playwright/test";
-import { expect, fitsViewport, hydrated, PHONE, signUp, test } from "./fixtures";
+import { API_ERRORS } from "../../packages/api-client/src/generated/contract";
+import {
+  expect,
+  fitsViewport,
+  hydrated,
+  openTerminal,
+  PHONE,
+  shiftSeen,
+  signUp,
+  test,
+  watchShift,
+} from "./fixtures";
+
+// What `lib/panes.ts` promises, stated apart from it so a change there has to be meant.
+const SIDEBAR = { min: 200, max: 360, initial: 239, collapsed: 67 };
+const TOOLS = { min: 320, max: 720, initial: 416, collapsed: 28 };
+const CHART = { min: 320 };
 
 const sidebar = (page: Page) => page.getByRole("complementary", { name: "Dashboard" });
 // A collapsed panel is out of the accessibility tree, so it is found by its attribute.
@@ -35,13 +51,12 @@ async function open(page: Page, path = "/dashboard/terminal", held = false) {
     page.waitForEvent("requestfinished", (request) => new URL(request.url()).pathname === read),
   );
   if (held) for (const read of reads) read.catch(() => {});
-  await page.goto(path);
-  if (!held) await Promise.all(reads);
-  await hydrated(page);
-  if (path.startsWith("/dashboard/terminal")) {
-    await expect(page.getByRole("status").getByText("Live prices", { exact: true })).toBeAttached();
-    await expect(plot(page)).toBeVisible();
+  if (path === "/dashboard/terminal") await openTerminal(page);
+  else {
+    await page.goto(path);
+    await hydrated(page);
   }
+  if (!held) await Promise.all(reads);
 }
 
 /** Drags a divider by `dx`, pausing before the release so it is not a flick. */
@@ -82,8 +97,8 @@ test("dividers resize the sidebar and the tools by dragging, within limits, and 
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
   // Today's layout is the default: 15rem with the divider, and 26rem of tools.
-  expect(await width(page, "sidebar")).toBe(239);
-  expect(await width(page, "tools")).toBe(416);
+  expect(await width(page, "sidebar")).toBe(SIDEBAR.initial);
+  expect(await width(page, "tools")).toBe(TOOLS.initial);
 
   // The drag crosses the chart's canvas.
   await drag(page, toolsDivider(page), -120);
@@ -98,33 +113,33 @@ test("dividers resize the sidebar and the tools by dragging, within limits, and 
 
   // Past a limit the divider gives a little, then returns to it.
   await drag(page, toolsDivider(page), -500);
-  await expectWidth(page, "tools", 720);
+  await expectWidth(page, "tools", TOOLS.max);
   await drag(page, sidebarDivider(page), 300);
-  await expectWidth(page, "sidebar", 360);
+  await expectWidth(page, "sidebar", SIDEBAR.max);
   expect(await width(page, "chart")).toBe(1440 - 360 - 1 - 720 - 1);
 
   // The sidebar is the same on every section, after a client navigation and a reload.
   await sidebar(page).getByRole("link", { name: "Portfolio" }).click();
   await expect(page).toHaveURL(/\/dashboard\/portfolio/);
-  expect(await width(page, "sidebar")).toBe(360);
+  expect(await width(page, "sidebar")).toBe(SIDEBAR.max);
   await drag(page, sidebarDivider(page), -100);
   await expectWidth(page, "sidebar", 260);
   await sidebar(page).getByRole("link", { name: "Terminal" }).click();
   await expect(plot(page)).toBeVisible();
   expect(await width(page, "sidebar")).toBe(260);
-  expect(await width(page, "tools")).toBe(720);
+  expect(await width(page, "tools")).toBe(TOOLS.max);
   for (const path of ["/dashboard/settings", "/dashboard/portfolio", "/dashboard/terminal"]) {
     await open(page, path);
     expect(await width(page, "sidebar")).toBe(260);
   }
-  expect(await width(page, "tools")).toBe(720);
+  expect(await width(page, "tools")).toBe(TOOLS.max);
 
   // A double-click returns to the default, not to what was saved.
   await toolsDivider(page).dblclick();
-  await expectWidth(page, "tools", 416);
+  await expectWidth(page, "tools", TOOLS.initial);
   await expect.poll(() => paneCookie(page, "dexera_tools")).toBe("expanded.416");
   await sidebarDivider(page).dblclick();
-  await expectWidth(page, "sidebar", 239);
+  await expectWidth(page, "sidebar", SIDEBAR.initial);
 });
 
 test("dividers work from the keyboard and say where they are", async ({ page, baseURL }) => {
@@ -139,23 +154,23 @@ test("dividers work from the keyboard and say where they are", async ({ page, ba
   await page.keyboard.press("Shift+ArrowLeft");
   await expectWidth(page, "tools", 496);
   await page.keyboard.press("End");
-  await expectWidth(page, "tools", 320);
+  await expectWidth(page, "tools", TOOLS.min);
   await page.keyboard.press("Home");
-  await expectWidth(page, "tools", 720);
+  await expectWidth(page, "tools", TOOLS.max);
   await expect.poll(() => paneCookie(page, "dexera_tools")).toBe("expanded.720");
   // Enter hides and shows; the arrow walks back out at the minimum.
   await page.keyboard.press("Enter");
-  await expectWidth(page, "tools", 28);
+  await expectWidth(page, "tools", TOOLS.collapsed);
   await expect(divider).toHaveAttribute("aria-valuetext", "Tools hidden, press Enter to show");
   await expect(page.getByRole("tab", { name: "Alerts" })).toBeHidden();
   await page.keyboard.press("Enter");
-  await expectWidth(page, "tools", 720);
+  await expectWidth(page, "tools", TOOLS.max);
   await page.keyboard.press("End");
-  await expectWidth(page, "tools", 320);
+  await expectWidth(page, "tools", TOOLS.min);
   await page.keyboard.press("ArrowRight");
-  await expectWidth(page, "tools", 28);
+  await expectWidth(page, "tools", TOOLS.collapsed);
   await page.keyboard.press("ArrowLeft");
-  await expectWidth(page, "tools", 320);
+  await expectWidth(page, "tools", TOOLS.min);
   await expect(divider).toBeFocused();
 
   // Escape during a drag puts the divider back.
@@ -165,14 +180,14 @@ test("dividers work from the keyboard and say where they are", async ({ page, ba
   await page.mouse.move(x + 0.5 - 150, 300, { steps: 5 });
   await expectWidth(page, "tools", 470);
   await page.keyboard.press("Escape");
-  await expectWidth(page, "tools", 320);
+  await expectWidth(page, "tools", TOOLS.min);
   await page.mouse.up();
-  await expectWidth(page, "tools", 320);
+  await expectWidth(page, "tools", TOOLS.min);
 
   // The sidebar's divider and its button are one mechanism.
   await sidebarDivider(page).focus();
   await page.keyboard.press("Enter");
-  await expectWidth(page, "sidebar", 67);
+  await expectWidth(page, "sidebar", SIDEBAR.collapsed);
   await expect(sidebarDivider(page)).toHaveAttribute(
     "aria-valuetext",
     "Sidebar collapsed, press Enter to expand",
@@ -180,7 +195,7 @@ test("dividers work from the keyboard and say where they are", async ({ page, ba
   const expand = sidebar(page).getByRole("button", { name: "Expand sidebar" });
   await expand.focus();
   await page.keyboard.press("Enter");
-  await expectWidth(page, "sidebar", 239);
+  await expectWidth(page, "sidebar", SIDEBAR.initial);
   await expect(sidebar(page).getByRole("button", { name: "Collapse sidebar" })).toBeFocused();
 });
 
@@ -203,9 +218,9 @@ test("panes collapse by dragging, restore where they were, and the first paint h
   await page.mouse.move(60, 300, { steps: 8 });
   await expect(sidebar(page).getByRole("button", { name: "Expand sidebar" })).toBeVisible();
   await page.mouse.up();
-  await expectWidth(page, "sidebar", 67);
+  await expectWidth(page, "sidebar", SIDEBAR.collapsed);
   await drag(page, toolsDivider(page), 420);
-  await expectWidth(page, "tools", 28);
+  await expectWidth(page, "tools", TOOLS.collapsed);
   expect(await paneCookie(page, "dexera_sidebar")).toBe("collapsed.280");
   expect(await paneCookie(page, "dexera_tools")).toBe("collapsed.500");
 
@@ -223,30 +238,16 @@ test("panes collapse by dragging, restore where they were, and the first paint h
   await still.close();
 
   // Nothing moves as the page arrives and hydrates.
-  await page.addInitScript(() => {
-    const seen = { shift: 0 };
-    Object.assign(window, { __panes: seen });
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        const { value, hadRecentInput } = entry as PerformanceEntry & {
-          value: number;
-          hadRecentInput: boolean;
-        };
-        if (!hadRecentInput) seen.shift += value;
-      }
-    }).observe({ type: "layout-shift", buffered: true });
-  });
-  const shift = () =>
-    page.evaluate(() => (window as unknown as { __panes: { shift: number } }).__panes.shift);
+  await watchShift(page);
   for (const [tools, size] of [
     ["expanded.640", 640],
     ["collapsed.500", 28],
   ] as const) {
     await setPanes(page, baseURL, { dexera_tools: tools });
     await open(page);
-    expect(await width(page, "sidebar")).toBe(67);
+    expect(await width(page, "sidebar")).toBe(SIDEBAR.collapsed);
     expect(await width(page, "tools")).toBe(size);
-    expect(await shift()).toBeLessThan(0.02);
+    expect(await shiftSeen(page)).toBeLessThan(0.02);
   }
 
   // A press on the tools' edge brings them back as wide as they were; the button does the sidebar.
@@ -257,11 +258,11 @@ test("panes collapse by dragging, restore where they were, and the first paint h
   await expectWidth(page, "sidebar", 280);
   // A drag out of the rail opens it under the pointer.
   await sidebar(page).getByRole("button", { name: "Collapse sidebar" }).click();
-  await expectWidth(page, "sidebar", 67);
+  await expectWidth(page, "sidebar", SIDEBAR.collapsed);
   await drag(page, sidebarDivider(page), 183);
   await expectWidth(page, "sidebar", 250);
   await drag(page, toolsDivider(page), 420);
-  await expectWidth(page, "tools", 28);
+  await expectWidth(page, "tools", TOOLS.collapsed);
   await drag(page, toolsDivider(page), -332);
   await expectWidth(page, "tools", 360);
 });
@@ -280,8 +281,8 @@ test("corrupt, out of range or unwritable layouts fall back to sensible ones", a
   }
   await setPanes(page, baseURL, { dexera_sidebar: "expanded.1", dexera_tools: "expanded.99999" });
   await open(page);
-  expect(await width(page, "sidebar")).toBe(200);
-  expect(await width(page, "tools")).toBe(720);
+  expect(await width(page, "sidebar")).toBe(SIDEBAR.min);
+  expect(await width(page, "tools")).toBe(TOOLS.max);
   await setPanes(page, baseURL, { dexera_sidebar: "", dexera_tools: "" });
   // Without cookies the layout still works, and lasts as long as the page.
   await page.addInitScript(() => {
@@ -313,9 +314,9 @@ test("a window smaller than the layout squeezes it, and gives it back", async ({
   expect(await width(page, "chart")).toBe(1600 - 361 - 721);
   for (const size of [1280, 1024, 901]) {
     await page.setViewportSize({ width: size, height: 900 });
-    await expect.poll(() => width(page, "chart")).toBeGreaterThanOrEqual(320);
-    expect(await width(page, "tools")).toBeGreaterThanOrEqual(320);
-    expect(await width(page, "sidebar")).toBeGreaterThanOrEqual(200);
+    await expect.poll(() => width(page, "chart")).toBeGreaterThanOrEqual(CHART.min);
+    expect(await width(page, "tools")).toBeGreaterThanOrEqual(TOOLS.min);
+    expect(await width(page, "sidebar")).toBeGreaterThanOrEqual(SIDEBAR.min);
     const all = (await width(page, "sidebar")) + (await width(page, "chart"));
     expect(all + (await width(page, "tools")) + 2).toBe(size);
     expect(await fitsViewport(page)).toBe(true);
@@ -323,17 +324,17 @@ test("a window smaller than the layout squeezes it, and gives it back", async ({
   // Hiding and showing here keeps the width chosen in the larger window.
   await toolsDivider(page).focus();
   await page.keyboard.press("Enter");
-  await expectWidth(page, "tools", 28);
+  await expectWidth(page, "tools", TOOLS.collapsed);
   await page.keyboard.press("Enter");
   await expect.poll(() => paneCookie(page, "dexera_tools")).toBe("expanded.720");
   await page.setViewportSize({ width: 1600, height: 900 });
-  await expectWidth(page, "tools", 720);
-  expect(await width(page, "sidebar")).toBe(360);
+  await expectWidth(page, "tools", TOOLS.max);
+  expect(await width(page, "sidebar")).toBe(SIDEBAR.max);
 
   // Loaded small, the layout fits from the first paint.
   await page.setViewportSize({ width: 901, height: 900 });
   await open(page);
-  expect(await width(page, "chart")).toBeGreaterThanOrEqual(320);
+  expect(await width(page, "chart")).toBeGreaterThanOrEqual(CHART.min);
   expect(await fitsViewport(page)).toBe(true);
   // A press that moves nothing changes nothing.
   const { x } = await box(toolsDivider(page));
@@ -385,7 +386,7 @@ test("nothing remounts, and drafts, scroll, the tab and the chart survive every 
   await kept();
   await toolsDivider(page).focus();
   await page.keyboard.press("Enter");
-  await expectWidth(page, "tools", 28);
+  await expectWidth(page, "tools", TOOLS.collapsed);
   await kept();
   // A collapsed panel still shows on a phone, usable, and collapsed again on the way back.
   await page.setViewportSize({ width: 600, height: 900 });
@@ -395,14 +396,14 @@ test("nothing remounts, and drafts, scroll, the tab and the chart survive every 
   await expect(page.locator("#tools > *")).toHaveCSS("opacity", "1");
   await kept();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expectWidth(page, "tools", 28);
+  await expectWidth(page, "tools", TOOLS.collapsed);
   await expect(page.getByRole("tab", { name: "Alerts" })).toBeHidden();
   await kept();
   await toolsDivider(page).focus();
   await page.keyboard.press("Enter");
   await expectWidth(page, "tools", 516);
   await sidebar(page).getByRole("button", { name: "Collapse sidebar" }).click();
-  await expectWidth(page, "sidebar", 67);
+  await expectWidth(page, "sidebar", SIDEBAR.collapsed);
   await kept();
   await expect(page.getByRole("tab", { name: "Alerts" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "Era" }).click();
@@ -437,7 +438,7 @@ test("a collapsed panel closes the watchlist's stream, and opening it follows it
   expect(opened.length).toBeGreaterThan(0);
   await toolsDivider(page).focus();
   await page.keyboard.press("Enter");
-  await expectWidth(page, "tools", 28);
+  await expectWidth(page, "tools", TOOLS.collapsed);
   await expect.poll(() => closed.length).toBe(opened.length);
   const before = opened.length;
   // Longer than the interval between its prices and the wait before it would be opened again.
@@ -445,6 +446,44 @@ test("a collapsed panel closes the watchlist's stream, and opening it follows it
   expect(opened.length).toBe(before);
   await page.keyboard.press("Enter");
   await expect.poll(() => opened.length).toBeGreaterThan(before);
+});
+
+test("a failed favorite is told in a toast while the panel that would say it is collapsed", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "starred");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  await page.getByRole("tab", { name: "Watchlist", exact: true }).click();
+  await toolsDivider(page).focus();
+  await page.keyboard.press("Enter");
+  await expectWidth(page, "tools", TOOLS.collapsed);
+  await page.route("**/api/watchlists", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({ status: 503, json: { error: API_ERRORS.watchlists_unavailable.error } })
+      : route.continue(),
+  );
+  await page.getByRole("button", { name: "Add market to Favorites", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: /^Notifications/ }).getByRole("button", { name: "Reload" }),
+  ).toBeVisible();
+});
+
+test("asking for less motion while the page is open stops the springs", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page.request, baseURL, "calm");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await toolsDivider(page).focus();
+  await page.keyboard.press("Enter");
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  expect(await width(page, "tools")).toBe(TOOLS.collapsed);
 });
 
 test("the dividers leave the chart's gestures alone", async ({ page, baseURL }) => {
@@ -459,26 +498,26 @@ test("the dividers leave the chart's gestures alone", async ({ page, baseURL }) 
   await page.mouse.move(edge, 360, { steps: 4 });
   await page.mouse.up();
   await expect(page.getByRole("button", { name: "Auto", exact: true })).toBeVisible();
-  expect(await width(page, "tools")).toBe(416);
+  expect(await width(page, "tools")).toBe(TOOLS.initial);
   // So it does beside the collapsed panel's edge, where the restore tab is.
   await page.getByRole("button", { name: "Auto", exact: true }).click();
   await toolsDivider(page).focus();
   await page.keyboard.press("Enter");
-  await expectWidth(page, "tools", 28);
+  await expectWidth(page, "tools", TOOLS.collapsed);
   const wide = await box(plot(page));
   await page.mouse.move(wide.x + wide.width - 3, 450);
   await page.mouse.down();
   await page.mouse.move(wide.x + wide.width - 3, 510, { steps: 4 });
   await page.mouse.up();
   await expect(page.getByRole("button", { name: "Auto", exact: true })).toBeVisible();
-  expect(await width(page, "tools")).toBe(28);
+  expect(await width(page, "tools")).toBe(TOOLS.collapsed);
   // Nor does a pan of the plot move a divider.
   await page.mouse.move(wide.x + 300, 400);
   await page.mouse.down();
   await page.mouse.move(wide.x + 700, 400, { steps: 6 });
   await page.mouse.up();
   await expect(page.getByRole("button", { name: "Go to the latest price" })).toBeVisible();
-  expect(await width(page, "sidebar")).toBe(239);
+  expect(await width(page, "sidebar")).toBe(SIDEBAR.initial);
 });
 
 test("drawings, the visible range and the price scale stay put through a resize", async ({
@@ -601,7 +640,7 @@ test("the tools work at every allowed width, and with reduced motion panes jump"
   await signUp(page.request, baseURL, "widths");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const size of [320, 416, 720]) {
+  for (const size of [TOOLS.min, TOOLS.initial, TOOLS.max]) {
     await setPanes(page, baseURL, { dexera_tools: `expanded.${size}` });
     await open(page);
     for (const name of ["Era", "Watchlist", "Chat", "Alerts"]) {
@@ -626,7 +665,7 @@ test("the tools work at every allowed width, and with reduced motion panes jump"
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
-  expect(await width(page, "tools")).toBe(28);
+  expect(await width(page, "tools")).toBe(TOOLS.collapsed);
 });
 
 test("a finger drags a divider on a wide touch screen", async ({ browser, page, baseURL }) => {
@@ -685,7 +724,7 @@ test("a hidden conversation keeps streaming and its place, and alerts still reac
   // The reply finishes while its panel is hidden.
   await toolsDivider(page).focus();
   await page.keyboard.press("Enter");
-  await expectWidth(page, "tools", 28);
+  await expectWidth(page, "tools", TOOLS.collapsed);
   await expect(tools(page).locator('button[aria-label="Stop"]')).toHaveCount(0, {
     timeout: 20_000,
   });
@@ -705,7 +744,7 @@ test("a hidden conversation keeps streaming and its place, and alerts still reac
     page.getByRole("region", { name: /^Notifications/ }).getByText("While hidden"),
   ).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press("Enter");
-  await expectWidth(page, "tools", 416);
+  await expectWidth(page, "tools", TOOLS.initial);
   await expect(ready).toBeAttached();
 
   // Read back from the bottom, the log is where it was left.
@@ -724,7 +763,7 @@ test("a hidden conversation keeps streaming and its place, and alerts still reac
   const before = await place();
   expect(before).toBeGreaterThan(0);
   await toolsDivider(page).focus();
-  for (const width of [28, 416]) {
+  for (const width of [TOOLS.collapsed, TOOLS.initial]) {
     await page.keyboard.press("Enter");
     await expectWidth(page, "tools", width);
   }

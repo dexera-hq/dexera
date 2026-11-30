@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import { accountPortrait } from "@/lib/account";
 import { ROUTES } from "@/lib/routes";
 import { requireAccount } from "@/lib/server/account";
 import { instrumentCatalog } from "@/lib/server/market";
-import { PANES, parsePane } from "@/lib/ui-preferences";
+import { servedPane } from "@/lib/server/preferences";
 import { TerminalWithTools } from "./terminal-with-tools";
 
 export const metadata: Metadata = {
@@ -28,10 +27,10 @@ export default async function TerminalRoute({
   if (instrument) query.set("instrument", instrument);
   if (interval) query.set("interval", interval);
   // The API authorizes the catalog itself, so it loads alongside the session check.
-  const [account, catalog, store] = await Promise.all([
+  const [account, catalog, tools] = await Promise.all([
     requireAccount(`${ROUTES.terminal}${query.size ? `?${query}` : ""}`),
     instrumentCatalog(),
-    cookies(),
+    servedPane("tools"),
   ]);
   return (
     <TerminalWithTools
@@ -39,7 +38,7 @@ export default async function TerminalRoute({
       catalog={catalog}
       initialInstrument={instrument}
       initialInterval={interval}
-      initialTools={parsePane("tools", store.get(PANES.tools.cookie)?.value)}
+      initialTools={tools}
     />
   );
 }
