@@ -120,4 +120,4 @@ reads the edge's 429, which is a page, as a limit with its wait.
 2. **Durable Objects** for streams per account and hourly write budgets. One object an account, one
    request per stream open or write, no polling: within the free plan up to roughly 100,000 such
    requests a day, shared with whatever else uses them. The only exact answer across isolates.
-3. **The one free WAF rule** on `/api/auth/`: accepted by the owner on 2026-11-30, see below.
+3. **The one free WAF rule** on `/api/auth/`: accepted by the owner on 2026-11-30, see above.

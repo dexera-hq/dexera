@@ -98,8 +98,10 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   need a Professional plan or higher and a pay-as-you-go account, and the page does not list D1
   (read on 2026-11-30).
 - **D1 use:** measured locally and estimated on 2026-11-29, not read from production: about 11,000
-  rows written a day idle (11% of the limit), about 14% with five developers, and 1.42 million
-  rows read idle (28% of 5 million). No write cap is needed. Revisit at 50,000 writes or 3.5
+  rows written a day idle (11% of the limit), about 14% with five developers, before #190 made
+  each stored copy write one more row (about 2,400 a day). Since #190, idle reads
+  use about 2% of the 5 million rows a day (28% before), and one tab open all day with 20 alerts and
+  a room under 5% more ([stream reads](../plans/active/stream-reads.md); local figures too). No write cap is needed. Revisit at 50,000 writes or 3.5
   million reads in a day, at about 10 daily users, before any public launch, after an ingester or
   cleanup outage of 3 days or more, or on 2027-02-15. The expiry backlog falls around 23 to 27
   February 2027.

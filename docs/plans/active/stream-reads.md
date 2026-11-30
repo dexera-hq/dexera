@@ -17,6 +17,12 @@ ingester read, without delaying or losing an alert, a notification or a message.
 - Alerts evaluated every second, in hidden tabs, across tabs and devices. Sessions end streams
   as promptly as before (15 seconds between checks).
 
+Status on 2026-11-30, with the pull requests up to #194 in. Locally every criterion holds: the row
+budgets in `tests/harness/stream-reads.test.mjs`, the paces in `apps/api/tests/alerts.rs` and
+`chat.rs`, the daily writes in `write_budget.rs` (unchanged), and the measurements below. Unverified,
+so the plan stays active: the rows D1 reports read and written in production, for an idle day and
+for a tab open all day, and that no production invocation is cut for its queries, requests or CPU.
+
 ## What was measured
 
 The release Worker under `wrangler dev` (workerd, local D1), real Hyperliquid data (197 markets,

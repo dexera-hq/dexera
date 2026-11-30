@@ -3,7 +3,7 @@ name: Deploy
 # Deploys main to Cloudflare after the CI workflow passes for the pushed commit. Only the commit
 # at the tip of main deploys, so a CI run that finishes late cannot roll production back.
 # Manual runs redeploy main and are refused on other branches.
-# Uses repository secrets: environments are unavailable for private repositories on GitHub Free.
+# Uses repository secrets; the (public) repository has no GitHub environments.
 on:
   workflow_run:
     workflows: [CI]

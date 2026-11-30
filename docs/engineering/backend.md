@@ -53,7 +53,7 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `DELETE /v1/chat/rooms/{room}/messages/{message}`                           | Deletes the person's own message (204)                                     |
 | `PUT, DELETE /v1/chat/rooms/{room}/messages/{message}/reactions/{reaction}` | Adds or removes the person's reaction                                      |
 | `PUT, DELETE /v1/chat/rooms/{room}/typing`                                  | Shows the person typing for 6 seconds, or stops (204)                      |
-| `GET /v1/chat/rooms/{room}/stream`                                          | SSE: changes after revision `after`, who is typing, heartbeats; 10 minutes |
+| `GET /v1/chat/rooms/{room}/stream`                                          | SSE: changes after revision `after`, who is typing, heartbeats; a minute   |
 | `GET, POST /v1/alerts`                                                      | The person's alerts, newest first; or create one (201), armed              |
 | `PUT, DELETE /v1/alerts/{alert}`                                            | Replace an alert's definition and restart it; or delete it (204)           |
 | `POST /v1/alerts/{alert}/restart`                                           | Restart a triggered or expired alert; 409 once its expiration passed       |
@@ -278,7 +278,7 @@ message keeps its row with an empty body so streams can report it. A new message
 people it mentions who can read the room ([notifications](#notifications)). Replies name a message in
 the same room; anyone who can open a room adds reactions from a fixed set of eight. Every change
 gives the message the room's next revision (replies to an edited or deleted message get one
-too, so their preview updates). A room's stream reads the room's latest revision in one indexed row, every second
+too, only the 50 newest for an edit, so their preview updates). A room's stream reads the room's latest revision in one indexed row, every second
 while something happens and every two seconds otherwise, and who else is typing with it (every
 other read while nobody is). It runs the full message query only when the revision moved past the
 client's. Typing marks last 6 seconds (clients
