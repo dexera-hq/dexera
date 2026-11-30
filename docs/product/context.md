@@ -40,7 +40,8 @@ The owner's request on 2026-10-09 adds the first dashboard item, the trading ter
 (at first TradingView Lightweight Charts; since 2026-10-11 Dexera's own canvas chart with drawings and indicators, [ADR 0010](../decisions/0010-own-chart.md)) and a tabbed tool panel whose
 first tab is the AI chat. The backend answers with mock data for now, and the frontend is wired
 to it. See ADRs [0006](../decisions/0006-mock-providers.md) and
-[0007](../decisions/0007-interim-chart-library.md). Real market data, news and model providers,
+[0007](../decisions/0007-interim-chart-library.md). Hyperliquid market data followed on
+2026-11-28 ([ADR 0011](../decisions/0011-hyperliquid-market-data.md)); news and model providers,
 orders and wallets are still not implemented.
 
 The owner's request on 2026-10-08 adds: hosting on Cloudflare with automatic deployment from
@@ -69,7 +70,7 @@ Triggered views with create, edit, copy, restart and delete, one at a time or al
 the account (alert triggers and chat mentions) and a control center (Focus sessions, the kinds
 received, Streaming and the alert volume). Alerts are evaluated while a Dexera tab is open; evaluation
 with the app closed waits for the always-on runtime decision. See
-[the plan](../plans/active/alerts.md).
+[the plan](../plans/completed/alerts.md).
 
 The owner's request on 2026-11-28 adds account-persisted watchlists to the terminal: Favorites,
 named lists, adding/removing markets, prices and 24-hour changes, and selecting a market in

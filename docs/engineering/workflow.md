@@ -1,6 +1,6 @@
 # Development workflow
 
-Owner: Dexera maintainers | Reviewed: 2026-11-29
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Fresh checkout
 
@@ -94,6 +94,6 @@ which costs the runners the most; traces and screenshots remain. When CI passes 
 scheduled documentation job checks links, ownership, review age and discoverability; it cannot
 validate the meaning of prose.
 
-Use the PR template to identify behavior, checks and remaining risks. Require the `verify` status
-in the `main` ruleset; it stands for every other job. Merely adding the
-workflows does not change branch protection or demonstrate a remote passing run.
+Use the PR template to identify behavior, checks and remaining risks. The `main` ruleset requires
+the `verify` status, which stands for every other job. How many approvals it requires is an
+[open decision](../decisions/open.md).

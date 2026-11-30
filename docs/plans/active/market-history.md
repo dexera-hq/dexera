@@ -1,6 +1,6 @@
 # Stored market history and catalog
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Objective
 
@@ -45,7 +45,8 @@ readable history and no ticker or stream.
   "Delisted" badge with its tooltip, loads its history and opens no stream; a listed market
   streams again. Done: a local run in headless Chromium, desktop and phone width.
 - In production, the ingester runs every minute and `dexera-market` fills within about a day.
-  Failed: the first copy exceeded D1's free daily write limit (see below).
+  Failed: the first copy exceeded D1's free daily write limit (see below). Not verified since the
+  fix was deployed (#176).
 - The ingester never writes more than its mode's row budget a run, copies forward only and
   stores only 1h, 4h and 1d in `lean` (the default); a copy over the budget goes on in later
   runs without a gap. Done: unit tests.
@@ -129,9 +130,14 @@ plan.
 
 ## Remaining
 
-- Not verified: after the 00:00 UTC reset, confirm in production that `market_synced` events
-  report `rows` within the `lean` budget and that the dashboard's daily rows written stays far
-  below 100,000.
-- The 1m candles stored on 2026-11-28 expire about 90 days later, over about 4 days of roughly
-  29,000 deletes each; check the daily rows written then.
+Kept active on 2026-11-30: the production criterion is not verified.
+
+- Confirm in production that `market_synced` events report `rows` within the `lean` budget and
+  that both databases' rows written and read stay far below the daily limits. On 2026-11-30 the
+  owner reported "Production works", a general report without row figures, so it does not settle
+  this ([quality](../../engineering/quality.md)).
+  CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed.
+- The 1m candles stored on 2026-11-28 expire from about 23 to 27 February 2027, at roughly
+  29,000 deletes a day; check the daily rows written then
+  ([deployment](../../engineering/deployment.md#operating) has the estimates and when to revisit).
 - Watch for `hyperliquid_rejected`; if it appears, decide on a Durable Object or a relay.

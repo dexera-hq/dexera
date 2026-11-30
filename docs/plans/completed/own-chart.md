@@ -1,6 +1,6 @@
 # Dexera's own chart
 
-Owner: Dexera maintainers | Reviewed: 2026-10-11
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Objective
 
@@ -605,3 +605,11 @@ the polls reading it optionally, smoke on two workers passed (67 passed, one ski
   part of this change.
 - If one of the two pinching fingers lifts while a third rests on the chart, the pinch carries on
   between the remaining two from its first span, so the zoom can jump once.
+
+## Closing evidence (2026-11-30)
+
+Every criterion is met, on the evidence above and with the chart's unit tests and `tests/e2e/terminal.spec.ts`, and
+`lightweight-charts` is gone. Merged in #141.
+CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed.
+The chat simulation test above was made deterministic by #140. The pinch jump and the drawings
+kept after sign out are in [technical debt](../tech-debt.md).

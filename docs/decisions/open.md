@@ -1,6 +1,6 @@
 # Open decisions
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 | Decision                       | Evidence required before choosing                                                                                     |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
@@ -17,6 +17,8 @@ Owner: Dexera maintainers | Reviewed: 2026-11-28
 | Durable jobs                   | App-closed execution, restart recovery, scheduling, subscription expiry and deployment behavior                       |
 | Passkeys, SSO and billing      | WebAuthn and OAuth providers, entitlements, billing provider and costs                                                |
 | AI provider and context policy | Source quality, privacy, data transmission/retention, latency and budget for `Assistant`                              |
+| Repository license             | Whether and how to license the public repository; it has no license file                                              |
+| Required approvals on `main`   | How many the ruleset requires: 0 on 2026-11-30, and the owner is about to change it                                   |
 | News ingestion                 | Sources, licences and storage for evidence the assistant cites                                                        |
 
 Hosting on Cloudflare Workers with D1 ([ADR 0003](0003-cloudflare-hosting.md)), Arc for UI
@@ -30,6 +32,8 @@ were decided on 2026-10-09. Usernames with password sign in
 ([ADR 0011](0011-hyperliquid-market-data.md)), and the same day Dexera stayed on Cloudflare's free
 plan, which caps D1 at 100,000 rows written a day for the whole account. Passwords were turned off
 on 2026-11-29 because a hash exceeds that plan's CPU limit
-([ADR 0012](0012-passwords-off-on-free-plan.md)). Queues, KV and Python remain candidates. No job
+([ADR 0012](0012-passwords-off-on-free-plan.md)). Also on 2026-11-29 came Skullet for loading states
+([ADR 0013](0013-skullet-loading.md)), changing usernames ([ADR 0014](0014-account-settings.md)) and
+market logos ([ADR 0015](0015-market-logos.md)). Queues, KV and Python remain candidates. No job
 queue, vendor SDK or infrastructure resource is created speculatively. Add a numbered ADR when
 a concrete workflow resolves a row.

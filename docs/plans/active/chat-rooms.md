@@ -1,6 +1,6 @@
 # Chat rooms between people
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Objective
 
@@ -215,6 +215,13 @@ by the simulation's deterministic Rust tests.
 - `pnpm smoke tests/e2e/chat-actions.spec.ts --grep 'simulated people'` with `CI=true` and
   isolated local ports: 2 passed, desktop and mobile.
 - `pnpm exec biome check tests/e2e/chat-actions.spec.ts`: passed.
+
+## Remaining
+
+Kept active on 2026-11-30: the last criterion, leaving rooms and moderation, is not met. The code
+has neither, although the objective above puts both out of scope; meeting or dropping it is the
+owner's choice. The other criteria are met (merged in #136;
+CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed).
 
 ## Remaining risks
 

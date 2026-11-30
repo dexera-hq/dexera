@@ -1,6 +1,6 @@
 # Architecture
 
-Owner: Dexera maintainers | Reviewed: 2026-10-11
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Current runtime
 
@@ -8,7 +8,8 @@ Owner: Dexera maintainers | Reviewed: 2026-10-11
 flowchart LR
   Browser --> Web["dexera-web Worker (Next.js via OpenNext)"]
   Web -->|"API service binding"| API["dexera-api Worker (Rust/axum, wasm)"]
-  API --> D1[(D1: accounts, codes, sessions, chat rooms, alerts, notifications)]
+  API --> D1[(D1: accounts, codes, sessions, watchlists, chat rooms, alerts, notifications)]
+  API --> MarketD1[(D1: market catalog and candle history)]
   API --> R2[(R2: profile pictures)]
   API -->|HTTPS| Resend[Resend email]
   API -->|"HTTPS, WebSocket"| Hyperliquid[Hyperliquid public market data]
@@ -108,7 +109,7 @@ refreshes never write D1. See the [watchlists plan](docs/plans/completed/watchli
 Identity has its first slice (accounts with a username confirmed by email,
 code sign in, passwords that are off for now, sessions and profile pictures), and people can chat in
 public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alerts on market
-values ([plan](docs/plans/active/alerts.md)). Market data (instruments,
+values ([plan](docs/plans/completed/alerts.md)). Market data (instruments,
 candles, live updates with provenance) is served by Hyperliquid, and Intelligence (cited
 answers that refuse signals) has its first routes, served by a mock provider. Portfolio has provider-independent accounting
 and account-owned snapshots backed by its local mock. The rest of the map guides later
@@ -128,6 +129,7 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0008](docs/decisions/0008-usernames-and-passwords.md): usernames and password sign in.
 - [ADR 0009](docs/decisions/0009-r2-profile-pictures.md): R2 for profile pictures.
 - [ADR 0011](docs/decisions/0011-hyperliquid-market-data.md): Hyperliquid as the market data provider.
+- [ADR 0014](docs/decisions/0014-account-settings.md): changing usernames.
 - [ADR 0015](docs/decisions/0015-market-logos.md): market logos, carried and from the venue.
 - [ADR 0012](docs/decisions/0012-passwords-off-on-free-plan.md): passwords off on the Workers free plan.
 - [ADR 0013](docs/decisions/0013-skullet-loading.md): Skullet for loading states, built from source.

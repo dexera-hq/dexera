@@ -1,17 +1,16 @@
 # Technical debt and missing evidence
 
-Owner: Dexera maintainers | Reviewed: 2026-11-29
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 | Item                          | Owner         | Trigger / next action                                                    |
 | ----------------------------- | ------------- | ------------------------------------------------------------------------ |
-| Remote checks and governance  | Maintainers   | Push/review foundation, inspect CI, configure required checks            |
 | Released API compatibility    | Backend owner | Add breaking-change checks before publishing a stable contract           |
 | Dependency and license policy | Maintainers   | Select repository scanners and allowed licenses before distribution      |
 | Product quality evidence      | Feature owner | Add domain-specific fixtures and full browser paths with first feature   |
 | Always-on automation runtime  | Maintainers   | Choose a durable runtime with the first automated strategy               |
-| Production auth and storage   | Maintainers   | Deploy is live; sign in on usedexera.com, then upload a profile picture  |
+| Production checks             | Maintainers   | Owner reported "Production works" 2026-11-30; itemize, with rows and CPU |
 | Waitlist storage              | Product owner | The landing form stores nothing; add D1 storage and consent copy         |
-| Passkeys and single sign-on   | Backend owner | Hidden in the login block; implement WebAuthn and OAuth, then show them  |
+| Passkeys and single sign-on   | Backend owner | The login card shows them as unavailable; implement WebAuthn and OAuth   |
 | Legal pages                   | Product owner | Add terms and privacy pages, then pass their links to the login block    |
 | Edge rate limiting            | Maintainers   | Add Cloudflare WAF limits on `/api/auth/*` if D1 limits see abuse        |
 | Targeted sign-in lockout      | Backend owner | Others can spend an address's hourly limits; add per-client caps if seen |
@@ -24,10 +23,14 @@ Owner: Dexera maintainers | Reviewed: 2026-11-29
 | Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; on Workers Paid: migration, `full`, backfill  |
 | Passwords while off           | Backend owner | Off (ADR 0012); before turning on, let accounts without one set it       |
 | Code sign in CPU, cold        | Backend owner | About 16 ms locally, 10 ms allowed; check production CPU time            |
-| Transitive npm alerts         | Maintainers   | Dependabot opened no pull request for these; refresh lockfile by hand    |
 | Rust advisories               | Maintainers   | `cargo deny check advisories` finds more than Dependabot; run it by hand |
 | Unmaintained `chrono`         | Backend owner | Pulled in by `worker` (RUSTSEC-2026-0543); update when `worker` drops it |
 | Vendored Skullet              | Maintainers   | Unreleased commit; when a release has `remember`, pin it, drop vendor/   |
+| Alerts with no tab open       | Backend owner | Evaluated only while a stream is open; needs the always-on runtime       |
+| Drawings after sign out       | Feature owner | Kept in the browser's localStorage until an API store exists (ADR 0010)  |
+| Chart three-finger pinch      | Feature owner | Lifting one pinching finger with a third down can jump the zoom once     |
+| Browsers and assistive tech   | Feature owner | Skullet and settings ran in Chromium only; try Safari, Firefox, readers  |
+| Username races on D1          | Backend owner | Simultaneous changes are tested on the memory store only                 |
 
 Open product choices belong in [open decisions](../decisions/open.md). These entries describe
 missing evidence; they do not imply that a defect was observed in an implemented feature.

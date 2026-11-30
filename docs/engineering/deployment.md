@@ -1,6 +1,6 @@
 # Deployment
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). A push to
 `main` runs CI; when CI passes, the Deploy workflow runs `node scripts/deploy.mjs`:
@@ -23,8 +23,7 @@ the Actions tab (`workflow_dispatch`) to redeploy `main`; it refuses other branc
 ## One-time setup
 
 Add these repository secrets (Settings › Secrets and variables › Actions). The repository is
-private on GitHub Free, where deployment environments are unavailable; move them to a
-`production` environment with required reviewers if the plan changes.
+public, so they can move to a `production` environment with required reviewers; none exists yet.
 
 | Secret                  | Value                                                                     |
 | ----------------------- | ------------------------------------------------------------------------- |
@@ -84,9 +83,17 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
 - **Free plan:** the account stays on Cloudflare's free plan (decided 2026-11-28). D1's
   100,000 rows written a day are shared by `dexera` and `dexera-market`; past them, every
   write to either fails until 00:00 UTC, sign-in, sessions, alerts and notifications included.
-  `apps/api/tests/write_budget.rs` keeps the ingester's worst case under half of it. Set a
-  Cloudflare usage notification on D1 rows written (in the dashboard, under Notifications) so
-  a rise is seen before the limit.
+  `apps/api/tests/write_budget.rs` keeps the ingester's worst case under half of it. Check the
+  usage in each database's Metrics › Row Metrics in the D1 dashboard and add both databases
+  together. Cloudflare's [usage notifications](https://developers.cloudflare.com/notifications/notification-available/)
+  need a Professional plan or higher and a pay-as-you-go account, and the page does not list D1
+  (read on 2026-11-30).
+- **D1 use:** measured locally and estimated on 2026-11-29, not read from production: about 11,000
+  rows written a day idle (11% of the limit), about 14% with five developers, and 1.42 million
+  rows read idle (28% of 5 million). No write cap is needed. Revisit at 50,000 writes or 3.5
+  million reads in a day, at about 10 daily users, before any public launch, after an ingester or
+  cleanup outage of 3 days or more, or on 2027-02-15. The expiry backlog falls around 23 to 27
+  February 2027.
 - **CPU on the free plan:** 10 ms a request. Passwords are off because a hash exceeds it
   ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). A cold code sign in took about
   16 ms locally, so watch the API's CPU time and `exceededCpu` outcomes.

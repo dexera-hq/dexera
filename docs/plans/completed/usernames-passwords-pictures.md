@@ -49,7 +49,7 @@ Out of scope: the settings page, password reset and change, passkeys and single 
 - [x] Pictures are stored in R2. Replacing or removing one deletes the old object, and a
       replaced picture is never served.
 - The settings page for the username and picture, deferred on 2026-11-27 when PR #154 was closed,
-  is built in [user settings](../active/user-settings.md).
+  is built in [user settings](user-settings.md).
 
 ## Evidence (2026-10-10)
 
