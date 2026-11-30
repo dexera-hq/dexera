@@ -70,7 +70,7 @@ analytics for both the page and Era. The current adapter is a local-only, determ
 A production provider is still required; without one the domain answers 503.
 
 The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `Mailer`,
-`Clock`, `Timer`, `PortfolioData`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1, Resend,
+`Clock`, `Timer`, `PortfolioData`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1 (`worker_entry::d1`, a module per store), Resend,
 Worker time and timers, and selects provider adapters (`market::hyperliquid`, `mock`) from configuration. Credentials,
 ids and times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed
 once at the edge; their schemas in the contract come from the same constants that enforce
