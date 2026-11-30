@@ -57,7 +57,8 @@ and alerts that place orders. An alert never grants execution authority.
   rises again; greater and less than start without a side and fire as soon as the value is on
   their side. A value equal to the level keeps the previous side: a touch is not a crossing.
 - The stream (`GET /v1/alerts/stream`) reads the account's alerts and new notifications in one
-  D1 batch each second, evaluates armed alerts against the ticker and writes a change only when
+  D1 batch each second (since [stream reads](../active/stream-reads.md), when a version row
+  moved), evaluates armed alerts against the ticker and writes a change only when
   a side flips or an alert expires. Each write is conditional on the alert's revision and the
   notification insert on that write, so concurrent streams record a trigger once; every stream
   sends notifications after its cursor, so every tab hears of it.

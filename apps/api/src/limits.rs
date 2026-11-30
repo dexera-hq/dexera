@@ -640,7 +640,7 @@ impl Drop for Slot {
 }
 
 /// A stream's body that ends, with an error event saying why, once its place is taken. Streams
-/// wake at least every second, so that is when it notices.
+/// wake every few seconds, so that is when it notices.
 struct Replaceable {
     body: Option<Body>,
     slot: Slot,
