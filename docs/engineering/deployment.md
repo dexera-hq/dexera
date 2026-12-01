@@ -1,6 +1,6 @@
 # Deployment
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-01
 
 Production runs on Cloudflare ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). A push to
 `main` runs CI; when CI passes, the Deploy workflow runs `node scripts/deploy.mjs`:
@@ -105,9 +105,15 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   million reads in a day, at about 10 daily users, before any public launch, after an ingester or
   cleanup outage of 3 days or more, or on 2027-02-15. The expiry backlog falls around 23 to 27
   February 2027.
+- **Read from production on 2026-12-01** (Cloudflare's GraphQL Analytics; figures in
+  [stream reads](../plans/active/stream-reads.md#production-reading-2026-12-01)): idle reads fell from
+  about 62,000 rows an hour to about 3,700 after #190, in line with the 2% estimate, and daily writes
+  stayed under 14%. Too few people used it to show what many tabs cost.
 - **CPU on the free plan:** 10 ms a request. Passwords are off because a hash exceeds it
   ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). A cold code sign in took about
-  16 ms locally, so watch the API's CPU time and `exceededCpu` outcomes.
+  16 ms locally, so watch the API's CPU time and `exceededResources` outcomes (the status
+  Cloudflare reports; it does not name the resource). 58 `dexera-api` invocations were cut on
+  2026-11-29, all before #190, none since; most streams and pages use far more than 10 ms, so this holds only while Cloudflare tolerates it.
 - **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
   expired sessions, old chat join attempts and every market's 1m, 5m and 15m candles older
   than 90 days. Picture objects whose delete failed are logged

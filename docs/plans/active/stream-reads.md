@@ -1,6 +1,6 @@
 # Stream and ingester reads on D1's free plan
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-01
 
 ## Objective
 
@@ -19,9 +19,9 @@ ingester read, without delaying or losing an alert, a notification or a message.
 
 Status on 2026-11-30, with the pull requests up to #194 in. Locally every criterion holds: the row
 budgets in `tests/harness/stream-reads.test.mjs`, the paces in `apps/api/tests/alerts.rs` and
-`chat.rs`, the daily writes in `write_budget.rs` (unchanged), and the measurements below. Unverified,
-so the plan stays active: the rows D1 reports read and written in production, for an idle day and
-for a tab open all day, and that no production invocation is cut for its queries, requests or CPU.
+`chat.rs`, the daily writes in `write_budget.rs` (unchanged), and the measurements below. The
+[production reading](#production-reading-2026-12-01) confirms the idle rate and that nothing was cut
+since #190. Unverified, so the plan stays active: a full idle day, a tab open all day, and many tabs.
 
 ## What was measured
 
@@ -128,6 +128,50 @@ verify` passed up to the browser, where 129 tests passed and 17 failed, mostly o
   minutes (local prices slow the polls, so alerts stay under the bound in the harness), and an idle
   ingester run reads 4 rows. `apps/web/tests/live-stream.test.ts` fails when any rule of the
   browser's loop is taken out.
+
+## Production reading (2026-12-01)
+
+Read at about 03:45 UTC from Cloudflare's GraphQL Analytics API, by UTC day, with a token limited to
+Account Analytics: Read. Rows are `dexera` and `dexera-market` together, from D1's daily dataset (reported sample
+interval 1). Requests are both Workers, API invocations and scheduled runs included, from the
+Workers overview dataset.
+
+| Day        | Rows read (of 5M) | Rows written (of 100k) | Requests (of 100k) | Notes                        |
+| ---------- | ----------------- | ---------------------- | ------------------ | ---------------------------- |
+| 2026-11-28 | 695,697 (14%)     | 245,458 (245%)         | 1,160 (1.2%)       | Write limit incident         |
+| 2026-11-29 | 1,858,547 (37%)   | 9,654 (9.7%)           | 2,208 (2.2%)       | Last full day before #190    |
+| 2026-11-30 | 666,230 (13%)     | 13,700 (14%)           | 2,822 (2.8%)       | #190 at 09:07, #198 at 11:24 |
+| 2026-12-01 | 15,552 (0.3%)     | 3,196 (3.2%)           | 247 (0.2%)         | Partial, until about 03:45   |
+
+- **Idle reads: the estimate held so far.** Before #190, an hour without app use read 61,000 to 63,000
+  rows. From 13:00 on 2026-11-30 to 03:00, 14 full hours with no `dexera` query, 51,166 rows were
+  read and 8,959 written, 3,655 and 640 an hour; that pace over a day would be about 1.8% of the read
+  limit, which is arithmetic, not a measured day.
+- **Costliest queries.** On 2026-11-29: the whole catalog (968,418 rows read) and all sync records
+  (857,625). On 2026-11-30 from 12:00: the catalog read 156 times (31,653), due pairs (5,457),
+  candle inserts (4,415). Query counts are sampled by about 1.5 to 3.
+- **Service binding.** The datasets count the API's invocations called through the binding as requests of
+  their own, so the two Workers' figures overlap. Whether the 100,000 limit counts them is not shown.
+- **Cut invocations.** `exceededResources` on `dexera-api`: 58 on 2026-11-29 (of 231 fetches, 25%; 27
+  after a 200 response had begun, most at exactly 10,000 µs). No `dexera-web`
+  invocation and, since #190 was deployed, no API fetch (about 225) or web request (about 667); all
+  1,659 scheduled runs recorded since 2026-11-30 succeeded. Other errors (`scriptThrewException`): 37 API and
+  27 web invocations on 2026-11-29, none since; the data does not say why.
+- **CPU, against 10 ms** (microseconds in the data, grouped by invocation time, 5 seconds or more
+  counted as a stream because no route is recorded). Scheduled runs: P50 11 ms, P99 78 ms on
+  2026-11-30, and 9.5 and 70 ms on 2026-12-01 so far. Streams that ended normally: P50 1.4 s on
+  2026-11-29 (6), 347 ms from 09:08 to 11:25 on 2026-11-30 (16), 339 ms after #198 (4, 60 seconds long).
+  Other API fetches: P50 5 ms, P99 48 ms on 2026-11-29; 9 ms between the deployments; 18 ms after (35 of
+  them). Web requests: P50 26 ms on 2026-11-29, 274 ms after #198 (423). All these invocations succeeded,
+  so Cloudflare does not cut each one over 10 ms. How long it tolerates that is unknown.
+
+**Limits.** Workers analytics are sampled and Dexera has a handful of users, with no day-long tab and
+almost no watchlist use, so nothing here tests the one-tab or five-person budgets, many tabs, or the
+50 query limit. Low traffic makes "no cut" a weak statement.
+
+**At risk.** Streams use tens of times the free plan's CPU per invocation and stay safe only while
+Cloudflare tolerates it; 2026-11-29 shows it can cut them. If cuts return, the fix is fewer reads per
+stream (a smaller `sse::Budget`) or Workers Paid. Not built here.
 
 ## Remaining risks
 

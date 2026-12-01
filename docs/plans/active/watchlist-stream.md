@@ -1,6 +1,6 @@
 # Watchlist prices on a stream
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-01
 
 ## Objective
 
@@ -107,7 +107,9 @@ stream, where a poll took 5.
 
 - CPU per invocation (10 ms) is not measurable locally, and one invocation now does the work of 20
   polls. It does less than an alert stream's 38 reads, whose production CPU was not checked either.
-  Check `exceededCpu` on `dexera-api`; a cut stream reopens at once.
+  No `dexera-api` fetch was cut since #198 in a small sample
+  ([production reading](stream-reads.md#production-reading-2026-12-01)). The 0.9% of requests estimate is
+  untested: a list was read 3 times in 12 hours. A cut stream reopens at once.
 - Whether D1 queries and external requests share one limit of 50 is unclear in Cloudflare's
   documentation. A stream makes about 35 of both together with prices, and about 37
   in an outage. One whose catalog was never stored could pass 50 of both in an outage: its last
