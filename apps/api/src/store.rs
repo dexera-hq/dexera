@@ -15,6 +15,7 @@ use crate::{
     },
     clock::Timestamp,
     limits::{Admission, Full, Window},
+    moderation::PlatformRole,
     schema::named_schema,
 };
 
@@ -101,7 +102,7 @@ macro_rules! public_id {
     )*};
 }
 
-public_id!(RoomId, AvatarId, AlertId);
+public_id!(AccountId, RoomId, AvatarId, AlertId);
 
 /// Ids of records the chat simulation makes, the same on every run.
 macro_rules! derived_id {
@@ -305,6 +306,8 @@ pub struct AccountRecord {
     /// Absent only for accounts made before sign up asked for one.
     pub username: Option<Username>,
     pub avatar: Option<AvatarId>,
+    /// As the session was read. What it allows is decided again where it is used.
+    pub role: PlatformRole,
 }
 
 /// An account as sign up creates it.
@@ -533,6 +536,7 @@ impl MemoryStore {
                 email: email.clone(),
                 username: None,
                 avatar: None,
+                role: PlatformRole::Member,
             },
             password: None,
             created_at: Timestamp::from_unix_ms(0),
@@ -565,11 +569,34 @@ impl MemoryStore {
                 email: email.clone(),
                 username: Some(username.clone()),
                 avatar: None,
+                role: PlatformRole::Member,
             },
             password: None,
             created_at: Timestamp::from_unix_ms(0),
         });
         true
+    }
+
+    /// Gives the account a platform role, as the operator command does.
+    pub fn set_role(&self, id: AccountId, role: PlatformRole) {
+        if let Some(account) = self
+            .lock()
+            .accounts
+            .iter_mut()
+            .find(|account| account.record.id == id)
+        {
+            account.record.role = role;
+        }
+    }
+
+    /// Everyone with a platform role.
+    pub(crate) fn staff(&self) -> Vec<AccountRecord> {
+        self.lock()
+            .accounts
+            .iter()
+            .filter(|account| account.record.role != PlatformRole::Member)
+            .map(|account| account.record.clone())
+            .collect()
     }
 
     /// The account as other stores see it, like a join on the accounts table.
@@ -756,6 +783,7 @@ impl AuthStore for MemoryStore {
             email: account.email.clone(),
             username: Some(account.username.clone()),
             avatar: None,
+            role: PlatformRole::Member,
         };
         state.accounts.push(MemoryAccount {
             record: record.clone(),

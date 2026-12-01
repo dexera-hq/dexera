@@ -4,6 +4,7 @@ mod alerts;
 mod auth;
 mod chat;
 mod market;
+mod moderation;
 mod notifications;
 mod simulation;
 mod watchlists;

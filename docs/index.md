@@ -22,6 +22,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Changing usernames](decisions/0014-account-settings.md)
 - [Market logos](decisions/0015-market-logos.md)
 - [Rate limits by default](decisions/0016-rate-limits.md)
+- [Roles and moderation in chat](decisions/0017-chat-moderation.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -31,6 +32,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Frontend and UI](engineering/frontend.md)
 - [Backend and contracts](engineering/backend.md)
 - [Deployment to Cloudflare](engineering/deployment.md)
+- [Moderation: operating it](engineering/moderation.md)
 - [Security and release boundaries](engineering/security.md)
 - [Quality status](engineering/quality.md)
 - [Maintenance and documentation review](engineering/maintenance.md)
@@ -63,6 +65,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Active: Trading terminal](plans/active/trading-terminal.md)
 - [Completed: User settings](plans/completed/user-settings.md)
 - [Active: Chat rooms between people](plans/active/chat-rooms.md)
+- [Active: Chat moderation](plans/active/chat-moderation.md)
 - [Completed: Usernames, passwords and pictures in R2](plans/completed/usernames-passwords-pictures.md)
 - [Completed: Alerts, notifications and the control center](plans/completed/alerts.md)
 - [Completed: Dexera's own chart](plans/completed/own-chart.md)

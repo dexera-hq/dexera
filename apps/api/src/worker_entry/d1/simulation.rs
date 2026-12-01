@@ -13,6 +13,7 @@ use crate::{
     chat::Mentions,
     clock::Timestamp,
     mock::chat::{Event, SeedPerson, SeedRoom, Seeded, SimulationStore, Target},
+    moderation::sql::may_speak,
     store::{AccountId, RoomId, StoreError, StoreResult},
 };
 
@@ -178,7 +179,8 @@ impl SimulationStore for D1Store {
                             next_revision!(),
                             " WHERE ",
                             claimed!(),
-                            " AND EXISTS (SELECT 1 FROM accounts WHERE id = ?6)"
+                            " AND ",
+                            may_speak!("?6", "?1", "?9")
                         ),
                         vec![
                             room_value.clone(),
@@ -189,6 +191,7 @@ impl SimulationStore for D1Store {
                             text(&author.to_string()),
                             text(body),
                             time(*at),
+                            time(to),
                         ],
                     ));
                     if let Some(mentions) = Mentions::of(body) {

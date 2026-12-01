@@ -118,6 +118,8 @@ pub enum Action {
     SaveWatchlists,
     SavePicture,
     AssistantReply,
+    Moderate,
+    Membership,
 }
 
 impl Action {
@@ -182,6 +184,19 @@ impl Action {
                 "assistant_reply",
                 const { &[quota(20, seconds(120)), quota(200, HOUR)] },
                 "That's a lot of questions at once. Give Era a moment.",
+            ),
+            // Clearing a raid: one a second for a minute. Each writes about a dozen rows, so hours
+            // of banning and letting back in are bounded too.
+            Self::Moderate => rule(
+                "moderate",
+                const { &[quota(60, MINUTE), quota(300, HOUR)] },
+                "You're moderating quickly. Give it a moment.",
+            ),
+            // Leaving rooms and coming back.
+            Self::Membership => rule(
+                "membership",
+                const { &[quota(20, MINUTE), quota(100, HOUR)] },
+                "You're coming and going a lot. Give it a moment.",
             ),
         }
     }

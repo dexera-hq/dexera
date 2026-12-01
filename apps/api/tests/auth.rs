@@ -85,7 +85,10 @@ async fn a_code_signs_in_an_existing_account_and_the_session_can_be_ended() {
 
     let (status, body) = verify(&app, "person@example.com", &app.mailer.last_code()).await;
     assert_eq!(status, 201);
-    assert_eq!(body["account"], json!({"email": "person@example.com"}));
+    assert_eq!(
+        body["account"],
+        json!({"email": "person@example.com", "role": "member"})
+    );
     assert_eq!(body["account_created"], false);
     assert_eq!(body["expires_at_ms"], (START + SESSION_TTL).unix_ms());
     let token = body["token"].as_str().unwrap().to_owned();
@@ -360,7 +363,7 @@ async fn sign_up_creates_an_account_with_a_unique_username_and_password() {
     assert_eq!(status, 201, "{body}");
     assert_eq!(
         body["account"],
-        json!({ "email": "maya@example.com", "username": "Maya_Chen" })
+        json!({ "email": "maya@example.com", "role": "member", "username": "Maya_Chen" })
     );
     assert_eq!(body["account_created"], true);
     let token = body["token"].as_str().unwrap();

@@ -15,6 +15,7 @@ pub mod limits;
 pub mod mail;
 pub mod market;
 pub mod mock;
+pub mod moderation;
 pub mod notifications;
 pub mod plan;
 pub mod portfolio;
@@ -56,6 +57,7 @@ use crate::{
     limits::{ANONYMOUS, ASSET, AUTH, EXPENSIVE, POST, Policy, READ, STREAM, WRITE},
     mail::Mailer,
     market::{MarketData, logo},
+    moderation::{platform, room},
     notifications::store::NotificationStore,
     store::AuthStore,
     watchlists::WatchlistServices,
@@ -311,6 +313,17 @@ api!(
     chat::start_typing[POST],
     chat::stop_typing[POST],
     chat::room_stream[STREAM],
+    room::leave_room[WRITE],
+    room::return_to_room[WRITE],
+    room::room_people[READ],
+    room::room_person[READ],
+    room::act_in_room[WRITE],
+    room::remove_message[POST],
+    room::room_audit[READ],
+    platform::list_staff[READ],
+    platform::find_person[READ],
+    platform::act_on_platform[WRITE],
+    platform::platform_audit[READ],
     alerts::list_alerts[READ],
     alerts::create_alert[WRITE],
     alerts::edit_alert[WRITE],
@@ -354,6 +367,7 @@ pub fn router(state: AppState) -> Router {
         (name = "market", description = "Instruments, candle history and live updates"),
         (name = "assistant", description = "Contextual answers that cite their evidence"),
         (name = "chat", description = "Public and private rooms where people chat"),
+        (name = "moderation", description = "Roles, leaving and moderating rooms, the platform's staff and the audit log"),
         (name = "alerts", description = "Alerts on market values, and the stream that evaluates them and sends new notifications"),
         (name = "notifications", description = "Alerts that triggered and chat messages that mention the person")
     )
@@ -405,6 +419,9 @@ fn client_constants() -> Value {
             "watchlist_favorites_name": watchlists::FAVORITES_NAME,
             "room_message_chars": chat::MAX_MESSAGE_CHARS,
             "room_message_body_bytes": chat::MESSAGE_BODY_LIMIT_BYTES,
+            "reason_chars": moderation::MAX_REASON_CHARS,
+            "time_out_minutes": moderation::MAX_TIME_OUT_MINUTES,
+            "suspension_days": moderation::MAX_SUSPENSION_DAYS,
             "room_typing_seconds": chat::TYPING_TTL.as_secs(),
             "alerts": alerts::MAX_ALERTS,
             "alert_message_chars": alerts::MAX_MESSAGE_CHARS,
