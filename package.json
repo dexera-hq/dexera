@@ -47,7 +47,7 @@
     "@noble/hashes": "2.4.0",
     "@playwright/test": "1.65.1",
     "@types/node": "24.19.4",
-    "@types/ws": "8.18.1",
+    "@types/ws": "8.18.2",
     "@walletconnect/sign-client": "2.26.1",
     "ajv": "8.20.0",
     "oxc-parser": "0.160.0",
@@ -55,7 +55,7 @@
     "prettier": "3.10.1",
     "shadcn": "4.23.1",
     "tsx": "4.23.15",
-    "wrangler": "4.168.0",
-    "ws": "8.18.3"
+    "wrangler": "4.169.0",
+    "ws": "8.23.1"
   }
 }
