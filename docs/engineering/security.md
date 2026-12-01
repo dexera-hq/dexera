@@ -69,6 +69,18 @@ The email-code state still uses the existing API. See the
 - Message edits, deletions and typing marks are allowed only to the message's author or the
   person typing, and every message route answers 404 for a room the person cannot open.
   A deleted message's text is cleared from storage, with its reactions.
+- Who moderates whom is decided in Rust on every request from the roles stored then, never from
+  anything the client sends, and the D1 statement that acts requires those facts unchanged, so a role,
+  ban or transfer made meanwhile refuses the action instead of passing it ([ADR 0017](../decisions/0017-chat-moderation.md)).
+  Every effect is stored with its row in an append-only log. A banned, removed or timed out person is
+  checked in the statements that post, edit, react, list, search and notify, and by open streams.
+- Platform staff hold no power in private rooms and cannot open them: they see only a message that was
+  reported there, once they open its report, which is recorded. Staff routes, rooms and reports answer
+  404 to anyone else.
+- The first admin is made by an operator command against D1 (`pnpm admin:grant`); no request can.
+- A report keeps a copy of the message, who reported it and why, for the time in
+  [moderation](moderation.md). Who reported is shown to staff alone, never to the person reported,
+  nor to a room's owner or moderators. None of it is logged.
 - Assistant bodies are limited to 256 KiB in Next and the API (enough for the largest valid
   request), and every stream is bounded. Provider citation links reach the page only when
   they are `https`, checked in the API and again before rendering.

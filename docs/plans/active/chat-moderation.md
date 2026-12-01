@@ -24,8 +24,8 @@ access to private rooms, appeals, and notifying people of decisions by email.
 - [x] The room's screens: leaving, people, moderating, reporting, blocking, the log.
 - [x] Report a message, a person or a room; a queue for staff; what a room's moderators see (API).
 - [x] Blocking (API).
-- [ ] The Moderation page, and blocked people in settings.
-- [ ] The simulation exercises it; security.md, the debt table and chat-rooms.md are updated.
+- [x] The Moderation page, and blocked people in settings.
+- [x] The simulation exercises it; security.md, the debt table and chat-rooms.md are updated.
 
 ## Steps
 
@@ -62,6 +62,9 @@ Everything in ADR 0017 not quoted from the owner. In particular:
   database of today: stale decisions, concurrent ones, the last admin, costs, and the previous
   Worker's statements after it.
 - `tests/e2e/chat-moderation.spec.ts`: each flow between real pages on the built Workers, desktop and phone.
+- `tests/e2e/moderation-page.spec.ts`: the Moderation page (members get 404, reports, people, the log,
+  a private room, an outage) and blocked people in settings, desktop and phone.
+- `mock/chat/spam.rs`: the simulation reports, blocks and moderates its adverts over memory stores.
 - `tests/harness/stream-reads.test.mjs`: unchanged and passing, so a quiet stream reads what it did.
 
 ## Remaining risks

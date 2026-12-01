@@ -30,7 +30,7 @@ use dexera_api::{
     },
     mock::{
         assistant::MockAssistant,
-        chat::{MockChat, PictureSource},
+        chat::{MockChat, PictureSource, spam::Moderation},
         market::MockMarket,
         prices::DemoPrices,
     },
@@ -336,6 +336,11 @@ impl TestApp {
                 Arc::new(MockChat::new(
                     chat.clone(),
                     chat.clone(),
+                    Moderation {
+                        moderation: chat.clone(),
+                        reports: chat.clone(),
+                        blocks: chat.clone(),
+                    },
                     store.clone(),
                     Some(pictures.clone()),
                     Arc::new(PixelPictures::default()),

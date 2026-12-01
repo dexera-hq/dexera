@@ -4,7 +4,7 @@ use super::*;
 use crate::chat::RoomName;
 
 /// Every simulated person and room exists.
-fn world() -> World {
+pub(super) fn world() -> World {
     World {
         people: PEOPLE
             .iter()
@@ -28,7 +28,7 @@ fn quotes(price: f64) -> Quotes {
 }
 
 /// No quote at all, as when the market cannot be read.
-fn unquoted() -> Quotes {
+pub(super) fn unquoted() -> Quotes {
     Quotes {
         now: i64::MAX,
         live: BTreeMap::new(),
@@ -36,7 +36,7 @@ fn unquoted() -> Quotes {
     }
 }
 
-fn play<'a>(world: &'a World, index: usize, quotes: &'a Quotes) -> Play<'a> {
+pub(super) fn play<'a>(world: &'a World, index: usize, quotes: &'a Quotes) -> Play<'a> {
     Play {
         world,
         index,
@@ -412,6 +412,29 @@ impl PictureSource for NoPictures {
     }
 }
 
+/// A simulation over memory stores, without pictures or quotes.
+pub(super) fn simulation() -> (MockChat, Arc<crate::chat::store::MemoryChatStore>) {
+    let accounts = Arc::new(crate::store::MemoryStore::default());
+    let store = Arc::new(crate::chat::store::MemoryChatStore::new(
+        accounts.clone(),
+        Arc::new(crate::notifications::store::MemoryNotificationStore::default()),
+    ));
+    let chat = MockChat::new(
+        store.clone(),
+        store.clone(),
+        spam::Moderation {
+            moderation: store.clone(),
+            reports: store.clone(),
+            blocks: store.clone(),
+        },
+        accounts,
+        None,
+        Arc::new(NoPictures),
+        Arc::new(DemoPrices::new(None)),
+    );
+    (chat, store)
+}
+
 /// The whole path over a long outage: chat store, simulation, price reader and market.
 #[tokio::test]
 async fn a_long_outage_stops_quotes_within_a_minute_and_recovery_resumes_them() {
@@ -430,6 +453,11 @@ async fn a_long_outage_stops_quotes_within_a_minute_and_recovery_resumes_them() 
     let chat = MockChat::new(
         store.clone(),
         store.clone(),
+        spam::Moderation {
+            moderation: store.clone(),
+            reports: store.clone(),
+            blocks: store.clone(),
+        },
         accounts,
         None,
         Arc::new(NoPictures),

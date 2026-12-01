@@ -17,7 +17,7 @@ indicator at the composer's top left, "No room joined" wording without a Browse 
 and a simulation of people chatting around the clock in several rooms, with ordinary usernames
 and varied pictures, to develop against.
 
-Out of scope: leaving rooms, moderation (kicking, reporting, blocking, deleting others'
+Out of scope at first: leaving rooms, moderation (kicking, reporting, blocking, deleting others'
 messages), threads, unread counts and notifications.
 
 ## Decisions
@@ -139,7 +139,8 @@ messages), threads, unread counts and notifications.
 - [x] With no room joined, the panel says so without a Browse rooms button.
 - [x] In local development, simulated people with varied pictures chat in seven public rooms at
       any hour and answer real people.
-- [ ] Leaving rooms, and moderation.
+- [x] Leaving rooms, and moderation, reporting and blocking: added on 2026-12-01 at the owner's request
+      ([plan](chat-moderation.md), [ADR 0017](../../decisions/0017-chat-moderation.md)).
 
 Names and pictures moved out of the chat on 2026-10-10; the evidence for that change is in
 [the accounts plan](../completed/usernames-passwords-pictures.md).
@@ -224,10 +225,9 @@ by the simulation's deterministic Rust tests.
 
 ## Remaining
 
-Kept active on 2026-11-30: the last criterion, leaving rooms and moderation, is not met. The code
-has neither, although the objective above puts both out of scope; meeting or dropping it is the
-owner's choice. The other criteria are met (merged in #136;
-CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed).
+Every criterion is met once the [chat moderation](chat-moderation.md) pull requests merge; then this
+plan is completed with it. The others were met earlier (merged in #136; CI run 46334988671 on
+`af5de04` (full scope) and Deploy run 46335381373 passed).
 
 ## Remaining risks
 
@@ -235,8 +235,6 @@ CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed).
   otherwise, growing with viewers rather than activity. Move delivery to a per-room Durable Object before launch.
 - Room passwords use a keyed fast digest rather than a slow hash; a leak of both the database
   and `AUTH_SECRET` would allow offline guessing of weak passwords.
-- There is no moderation, reporting or blocking, and no way to leave a room. A public launch
-  needs at least reporting and owner controls.
 - Limits on reactions, edits, typing and mentions are counted per isolate, so an account that
   reaches several gets the allowance in each. Posting, repeats and joining are exact. Deleting
   messages has only its route class's limit.

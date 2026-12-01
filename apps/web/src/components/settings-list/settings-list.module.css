@@ -20,7 +20,8 @@
   background: var(--surface);
 }
 
-.group > * + * {
+.group > * + *,
+.rows > * + * {
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -30,6 +31,17 @@
   gap: var(--space-4);
   min-height: 60px;
   padding: var(--space-3) var(--space-5);
+}
+
+.empty {
+  display: grid;
+  min-height: 60px;
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  place-items: center;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-align: center;
 }
 
 .text {

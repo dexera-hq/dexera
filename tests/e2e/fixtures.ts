@@ -50,6 +50,7 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
             url.pathname === "/api/assistant" ||
             (request.method() === "GET" && url.pathname.startsWith("/api/portfolio")) ||
             (request.method() === "GET" && url.pathname.startsWith("/api/chat/")) ||
+            (request.method() === "GET" && url.pathname.startsWith("/api/moderation/")) ||
             (request.method() === "GET" && url.pathname.startsWith("/api/watchlists")) ||
             // Every dashboard page streams alerts, and leaving the page ends the stream.
             url.pathname === "/api/alerts/stream");
@@ -71,6 +72,13 @@ export const test = base.extend<{ browserDiagnostics: undefined }>({
     { auto: true },
   ],
 });
+
+/** Where the one admin's cookies are kept for the tests that act as staff. */
+export function adminState(): string {
+  const directory = process.env.DEXERA_ARTIFACT_DIR;
+  if (!directory) throw new Error("DEXERA_ARTIFACT_DIR is not set");
+  return resolve(directory, "admin.json");
+}
 
 function loggedCodes(email: string): string[] {
   const directory = process.env.DEXERA_ARTIFACT_DIR;

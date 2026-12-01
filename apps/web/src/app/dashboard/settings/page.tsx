@@ -1,4 +1,5 @@
 import { NotificationPreferences } from "@/features/alerts/notification-preferences";
+import { BlockedPeople } from "@/features/settings/blocked-people";
 import { ProfileSettings } from "@/features/settings/profile-settings";
 import { ROUTES } from "@/lib/routes";
 import { requireAccount } from "@/lib/server/account";
@@ -10,6 +11,7 @@ export default async function SettingsRoute() {
     <>
       <ProfileSettings account={await requireAccount(ROUTES.settings)} />
       <NotificationPreferences />
+      <BlockedPeople />
     </>
   );
 }

@@ -39,7 +39,12 @@ use crate::{
         history::{self, HistoryMode, MarketStore},
         hyperliquid::HyperliquidMarket,
     },
-    mock::{assistant::MockAssistant, chat::MockChat, market::MockMarket, prices::DemoPrices},
+    mock::{
+        assistant::MockAssistant,
+        chat::{MockChat, spam::Moderation},
+        market::MockMarket,
+        prices::DemoPrices,
+    },
     notifications::{self, store::NotificationStore},
     router, telemetry,
     watchlists::WatchlistServices,
@@ -190,7 +195,12 @@ fn chat_simulation(
     let store = Arc::new(D1Store(SendWrapper(env.d1(DATABASE_BINDING).ok()?)));
     Some(Arc::new(MockChat::new(
         store.clone(),
-        store,
+        store.clone(),
+        Moderation {
+            moderation: store.clone(),
+            reports: store.clone(),
+            blocks: store,
+        },
         services.store.clone(),
         pictures,
         Arc::new(WebPictures),

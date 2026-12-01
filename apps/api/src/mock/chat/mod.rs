@@ -1,7 +1,7 @@
 //! Simulated people chatting around the clock in simulated public rooms, for local development
 //! (`CHAT_SIMULATION=mock`).
 //!
-//! Forty people with usernames and profile pictures (photos, drawn and anime-like avatars,
+//! Forty-one people with usernames and profile pictures (photos, drawn and anime-like avatars,
 //! robots, cats, or initials) live in time zones around the world and hang out in seven public
 //! rooms. Each room's time is cut into two-minute scenes; whether a scene holds a conversation,
 //! which one, who of the room's regulars awake at that hour takes part, and when each line,
@@ -19,9 +19,12 @@
 //! played (at most an hour back) to now, in one transaction claimed against concurrent requests,
 //! so every simulated message is stored once. Who is typing is computed, not stored: someone is
 //! typing in the seconds before a line they are about to say.
+//!
+//! Now and then someone advertises a scam, and the others report, block and moderate it (`spam`).
 
 pub mod content;
 pub mod model;
+pub mod spam;
 
 use std::{
     collections::BTreeMap,
@@ -52,6 +55,7 @@ use content::{
     SCRIPTS, SINGLES,
 };
 use model::{Hangout, Person, Picture, Room, Topic, Voice};
+use spam::Moderation;
 
 /// Simulated addresses use a reserved domain that can never receive mail.
 pub const EMAIL_DOMAIN: &str = "simulated.dexera.invalid";
@@ -259,6 +263,7 @@ impl World {
 pub struct MockChat {
     chat: Arc<dyn ChatStore>,
     store: Arc<dyn SimulationStore>,
+    moderation: Moderation,
     accounts: Arc<dyn AuthStore>,
     pictures: Option<Arc<dyn PictureStore>>,
     source: Arc<dyn PictureSource>,
@@ -273,6 +278,7 @@ impl MockChat {
     pub fn new(
         chat: Arc<dyn ChatStore>,
         store: Arc<dyn SimulationStore>,
+        moderation: Moderation,
         accounts: Arc<dyn AuthStore>,
         pictures: Option<Arc<dyn PictureStore>>,
         source: Arc<dyn PictureSource>,
@@ -281,6 +287,7 @@ impl MockChat {
         Self {
             chat,
             store,
+            moderation,
             accounts,
             pictures,
             source,
@@ -512,8 +519,14 @@ impl MockChat {
                 events.drain(..events.len() - MAX_EVENTS);
             }
             let stale = played.is_none_or(|played| now.unix_ms() - played.unix_ms() >= MARK_MS);
-            if !events.is_empty() || stale {
-                self.store.play(room, played, now, &events).await?;
+            let steps = play.steps(from.unix_ms(), now.unix_ms());
+            if (!events.is_empty() || !steps.is_empty() || stale)
+                && self.store.play(room, played, now, &events).await?
+            {
+                // Through the same stores and the same matrix as a real person's.
+                for step in steps {
+                    self.take(room, &step).await?;
+                }
             }
         }
         let typing = play.typing(now.unix_ms());
@@ -578,7 +591,9 @@ impl Play<'_> {
         let hangout = self.room().hangout;
         (0..PEOPLE.len())
             .filter(|index| {
-                self.world.people[*index].is_some() && PEOPLE[*index].hangouts.contains(&hangout)
+                self.world.people[*index].is_some()
+                    && PEOPLE[*index].username != spam::SPAMMER
+                    && PEOPLE[*index].hangouts.contains(&hangout)
             })
             .collect()
     }
@@ -627,6 +642,11 @@ impl Play<'_> {
             .into_iter()
             .filter(|person| awake(&PEOPLE[*person], start))
             .collect();
+        if let Some(spam) = self.spam(scene) {
+            let mut said = self.post(spam.by, spam.at, spam.text.to_owned(), None);
+            said.typing_from = Some(spam.at - typing_ms(&PEOPLE[spam.by], spam.text));
+            out.push(said);
+        }
         if online.is_empty() {
             return;
         }

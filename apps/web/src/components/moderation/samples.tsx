@@ -4,7 +4,8 @@ import styles from "./moderation.module.css";
 
 const ROWS = [0, 1, 2];
 
-function Person({ standing }: { standing: boolean }) {
+/** Someone in a list, with what they are under their name. */
+export function Person({ standing }: { standing: boolean }) {
   return (
     <div className={styles.open}>
       <SampleCircle size={36} />

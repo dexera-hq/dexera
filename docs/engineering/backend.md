@@ -239,7 +239,7 @@ the largest valid request at the worst JSON encoding. Citation links are passed 
 they are `https`; the API drops any other. Prices
 are display values rounded to the instrument's tick, not accounting amounts.
 
-- `mock::chat`: forty simulated people (usernames, time zones, favourite rooms, a voice, and a
+- `mock::chat`: forty-one simulated people (usernames, time zones, favourite rooms, a voice, and a
   photo, drawn or anime-like avatar, robot, cat or initials) chat around the clock in seven
   public rooms (Lobby, Bitcoin, Ethereum, Solana, Perps, Memecoins, Off topic). Each room's
   time is cut into two-minute scenes; whether a scene holds a conversation, which of about 150
@@ -257,6 +257,9 @@ are display values rounded to the instrument's tick, not accounting amounts.
   computed, not stored. Pictures are fetched once over HTTPS from DiceBear, pravatar and
   RoboHash (constant URLs, checked like uploads, 1.5 seconds each) into R2 when rooms are listed
   and from open streams; a person whose picture cannot be fetched shows initials.
+  Every half hour or so one of them advertises a scam: a regular reports and blocks them, and most
+  times a simulated moderator deletes it and times them out, and they leave and come back, through
+  the moderation stores and the same matrix as real people (`mock/chat/spam.rs`).
 
 To add a provider: implement the trait in a new adapter module, accept a new value for its
 setting in `config::MarketProvider` (market data) or `config::Provider`, select it in `worker_entry::state_from`, and add contract tests.
