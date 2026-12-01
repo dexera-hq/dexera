@@ -27,7 +27,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-01
 | Chart history beyond memory   | Feature owner | Paged history stays in memory; cap or window it for very long sessions   |
 | D1 free plan writes           | Backend owner | Free plan kept; catalog, alert notice and cleanup writes have no budget  |
 | D1 free plan reads            | Backend owner | About 20 all-day tabs use the limit; chat on DO WebSockets or Paid next  |
-| Stream CPU on the free plan   | Maintainers   | 58 cut on 2026-11-29, none since #190; re-read when tabs increase        |
+| Stream CPU on the free plan   | Maintainers   | 58 cut 2026-11-29, none since; cause not shown; re-read with more tabs   |
 | Delisting notices scan alerts | Backend owner | All alerts per recent delisting, every catalog run; index if alerts grow |
 | Short-interval stored history | Backend owner | `lean` keeps no 1m/5m/15m; on Workers Paid: migration, `full`, backfill  |
 | Passwords while off           | Backend owner | Off (ADR 0012); before turning on, let accounts without one set it       |

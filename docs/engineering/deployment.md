@@ -113,7 +113,7 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)). A cold code sign in took about
   16 ms locally, so watch the API's CPU time and `exceededResources` outcomes (the status
   Cloudflare reports; it does not name the resource). 58 `dexera-api` invocations were cut on
-  2026-11-29, all before #190, none since; most streams and pages use far more than 10 ms, so this holds only while Cloudflare tolerates it.
+  2026-11-29, none since (the last about 22 hours before #190, which is not shown to be the cause); most streams and pages use far more than 10 ms, so this holds only while Cloudflare tolerates it.
 - **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
   expired sessions, old chat join attempts and every market's 1m, 5m and 15m candles older
   than 90 days. Picture objects whose delete failed are logged
