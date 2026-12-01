@@ -75,6 +75,9 @@ pub struct Snapshot {
 
 #[async_trait]
 pub trait WalletVenue: Send + Sync {
+    /// Local development only: nothing it answers about `address` is anyone's.
+    fn simulated(&self, address: &WalletAddress) -> bool;
+
     /// Positions on the main exchange and on `venues`, balances, and the venue's history of account
     /// value and P&L.
     async fn snapshot(
@@ -131,6 +134,7 @@ struct SpotNames {
 
 pub struct HyperliquidWallets {
     transport: Arc<dyn VenueTransport>,
+    per_minute: u32,
     spent: Mutex<Spent>,
     spot: Mutex<Option<Arc<SpotNames>>>,
 }
@@ -316,8 +320,17 @@ impl HyperliquidWallets {
     pub fn new(transport: Arc<dyn VenueTransport>) -> Self {
         Self {
             transport,
+            per_minute: WEIGHT_PER_MINUTE,
             spent: Mutex::default(),
             spot: Mutex::default(),
+        }
+    }
+
+    /// Over a simulated venue, which no address shares a budget at.
+    pub fn simulated(transport: Arc<dyn VenueTransport>) -> Self {
+        Self {
+            per_minute: u32::MAX,
+            ..Self::new(transport)
         }
     }
 
@@ -329,7 +342,7 @@ impl HyperliquidWallets {
         if spent.minute != minute {
             *spent = Spent { minute, weight: 0 };
         }
-        if spent.weight + weight > WEIGHT_PER_MINUTE {
+        if spent.weight.saturating_add(weight) > self.per_minute {
             return Err(VenueError::Busy {
                 until: Timestamp::from_unix_ms((minute + 1) * MINUTE_MS),
             });
@@ -682,6 +695,10 @@ fn flow(raw: &RawFlow<'_>, address: &WalletAddress) -> Result<Option<Option<Fixe
 
 #[async_trait]
 impl WalletVenue for HyperliquidWallets {
+    fn simulated(&self, _address: &WalletAddress) -> bool {
+        self.per_minute == u32::MAX
+    }
+
     async fn snapshot(
         &self,
         address: &WalletAddress,

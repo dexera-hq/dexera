@@ -127,7 +127,7 @@ test(
     });
     await page.getByRole("button", { name: "All time", exact: true }).click();
     await expect(panel.getByText("Last 60 days", { exact: true })).toBeVisible();
-    await expect(compare).toBeDisabled();
+    await expect(compare).toHaveCount(0);
     await plot.focus();
     await page.keyboard.press("End");
     await expect(tip.locator("p")).toHaveCount(2);
@@ -354,9 +354,7 @@ test("Performance compares equal periods and explains unavailable history", asyn
   );
   await expect(realized.getByRole("row")).toHaveCount(9);
   await page.getByRole("button", { name: "All time", exact: true }).click();
-  await expect(compare).toBeDisabled();
-  await expect(compare).not.toBeChecked();
-  await expect(performance.getByText("No previous period", { exact: true })).toBeVisible();
+  await expect(compare).toHaveCount(0);
   await expect(realized.getByRole("columnheader")).toHaveCount(2);
   await page.getByRole("button", { name: "30 days", exact: true }).click();
   await expect(compare).toBeChecked();
@@ -432,7 +430,7 @@ test("Performance compares equal periods and explains unavailable history", asyn
   );
   await page.reload();
   await page.getByRole("button", { name: "7 days", exact: true }).click();
-  await expect(compare).toBeDisabled();
+  await expect(compare).toHaveCount(0);
 });
 
 test("portfolio periods keep history and keyboard chart navigation in sync", async ({
@@ -609,14 +607,20 @@ test("portfolio loading, unavailable source, malformed source and retry are usab
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
+  let answer!: () => void;
+  const second = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
   let attempts = 0;
   await page.route(source, async (route) => {
     attempts += 1;
     if (attempts === 1) {
       await gate;
       await fulfillPortfolio(route, { status: 503, body: "Unavailable" });
-    } else if (attempts === 2) await fulfillPortfolio(route, { json: { version: 1 } });
-    else await fulfillPortfolio(route, { json: fixture });
+    } else if (attempts === 2) {
+      await second;
+      await fulfillPortfolio(route, { json: { version: 1 } });
+    } else await fulfillPortfolio(route, { json: fixture });
   });
   await page.goto("/dashboard/portfolio");
   await expect(page.getByRole("status").filter({ hasText: "Loading portfolio" })).toHaveCount(1);
@@ -627,6 +631,9 @@ test("portfolio loading, unavailable source, malformed source and retry are usab
   release();
   await expect(page.getByText("Portfolio unavailable")).toBeVisible();
   await page.getByRole("button", { name: "Retry loading" }).click();
+  // The first alert fades out before the second arrives, so there is only ever one.
+  await expect(page.getByText("Portfolio unavailable")).toHaveCount(0);
+  answer();
   await expect(page.getByText("Portfolio unavailable")).toBeVisible();
   await page.getByRole("button", { name: "Retry loading" }).click();
   await expect(page.getByRole("table", { name: "Closed trades" })).toBeVisible();
@@ -642,9 +649,11 @@ test("empty portfolio, no closed trades, no open positions and long notes remain
   let body = { ...fixture, points: [], trades: [] };
   await page.route(source, (route) => fulfillPortfolio(route, { json: body }));
   await page.goto("/dashboard/portfolio");
-  await expect(page.getByRole("heading", { name: "No portfolio records yet" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Connect a wallet to see your portfolio" }),
+  ).toBeVisible();
   body = { ...fixture, trades: [] };
-  await page.getByRole("button", { name: "Reload portfolio" }).click();
+  await page.reload();
   await expect(page.getByRole("heading", { name: "No open positions" })).toBeVisible();
   const emptyTrades = page.getByRole("heading", { name: "No closed trades in this period" });
   await expect(emptyTrades).toHaveCount(2);

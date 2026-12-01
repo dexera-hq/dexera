@@ -118,7 +118,7 @@ test("parallel links never pass the limit, and one account keeps an address once
 test("an address may be linked to two accounts, each reading and changing its own alone", async () => {
   await link("of-ada", "ada");
   await link("of-bob", "bob");
-  const own = await bind("owner_wallets", "ada").all();
+  const own = await bind("wallet_ledgers", "ada").all();
   assert.deepEqual(
     own.results.map(({ id }) => id),
     ["of-ada"],

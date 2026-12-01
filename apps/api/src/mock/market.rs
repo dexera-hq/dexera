@@ -227,16 +227,6 @@ const PROFILES: [Profile; 14] = [
     },
 ];
 
-/// The mock perpetual tick at a whole second: the portfolio demo's prices when the market
-/// cannot be read.
-pub(crate) fn perpetual_price(id: &InstrumentId, second: i64) -> Option<f64> {
-    let series = Series::find(id)?;
-    if series.profile.kind != InstrumentKind::Perpetual || second < LISTED_AT_SECONDS {
-        return None;
-    }
-    Some(series.round(series.price(second)))
-}
-
 /// A price as people quote it in chat.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Quote {

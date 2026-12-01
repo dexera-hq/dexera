@@ -12,7 +12,7 @@ use std::{
 use async_trait::async_trait;
 use futures_util::{StreamExt, stream, stream::BoxStream};
 
-use super::{ASSETS, HOUR_MS, perpetual};
+use super::{ASSETS, perpetual};
 use crate::{
     clock::{Clock, Timestamp},
     market::{
@@ -21,13 +21,12 @@ use crate::{
     },
 };
 
+const HOUR_MS: i64 = Interval::OneHour.millis();
+
 #[derive(Default)]
 pub struct FixtureMarket {
     now: Mutex<i64>,
     failing: AtomicBool,
-    pub candle_reads: AtomicUsize,
-    /// Hours of candles returned in all.
-    pub candle_hours: AtomicUsize,
     pub quote_reads: AtomicUsize,
 }
 
@@ -115,7 +114,6 @@ impl MarketData for FixtureMarket {
         before: Option<Timestamp>,
         limit: u32,
     ) -> Result<Option<Vec<Candle>>, ProviderError> {
-        self.candle_reads.fetch_add(1, Ordering::SeqCst);
         if self.failing() {
             return Err(ProviderError);
         }
@@ -150,7 +148,6 @@ impl MarketData for FixtureMarket {
                 }
             })
             .collect();
-        self.candle_hours.fetch_add(candles.len(), Ordering::SeqCst);
         Ok(Some(candles))
     }
 

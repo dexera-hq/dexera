@@ -79,9 +79,6 @@ pub trait WalletStore: Send + Sync {
     /// same statement.
     async fn link(&self, owner: AccountId, wallet: &WalletRecord) -> StoreResult<Linked>;
 
-    /// The owner's wallets, oldest first.
-    async fn wallets(&self, owner: AccountId) -> StoreResult<Vec<WalletRecord>>;
-
     async fn rename(&self, owner: AccountId, id: WalletId, name: &str) -> StoreResult<bool>;
 
     /// Deletes the wallet and everything read for it.
@@ -118,6 +115,7 @@ struct Memory {
     ledgers: HashMap<WalletId, (u32, String)>,
     steps: HashMap<AccountId, (Timestamp, u32)>,
     unavailable: bool,
+    ledger_reads: usize,
 }
 
 #[derive(Default)]
@@ -133,6 +131,11 @@ impl MemoryWalletStore {
     }
 
     /// Everything kept, to show what a disconnect leaves behind.
+    /// How often anything read was asked for.
+    pub fn ledger_reads(&self) -> usize {
+        self.state().map_or(0, |state| state.ledger_reads)
+    }
+
     pub fn kept_ledgers(&self) -> usize {
         self.0
             .lock()
@@ -212,16 +215,6 @@ impl WalletStore for MemoryWalletStore {
         Ok(Linked::Created(wallet.clone()))
     }
 
-    async fn wallets(&self, owner: AccountId) -> StoreResult<Vec<WalletRecord>> {
-        Ok(self
-            .state()?
-            .wallets
-            .iter()
-            .filter(|(id, _)| *id == owner)
-            .map(|(_, wallet)| wallet.clone())
-            .collect())
-    }
-
     async fn rename(&self, owner: AccountId, id: WalletId, name: &str) -> StoreResult<bool> {
         let mut state = self.state()?;
         let wallet = state
@@ -263,7 +256,8 @@ impl WalletStore for MemoryWalletStore {
     }
 
     async fn ledgers(&self, owner: AccountId) -> StoreResult<Vec<StoredLedger>> {
-        let state = self.state()?;
+        let mut state = self.state()?;
+        state.ledger_reads += 1;
         let own = state.wallets.iter().filter(|(id, _)| *id == owner);
         Ok(own
             .map(|(_, wallet)| {

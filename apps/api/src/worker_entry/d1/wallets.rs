@@ -180,22 +180,6 @@ impl WalletStore for D1Store {
         })
     }
 
-    async fn wallets(&self, owner: AccountId) -> StoreResult<Vec<WalletRecord>> {
-        let rows: Vec<WalletRow> = self
-            .all(
-                "wallets",
-                sql::OWNER_WALLETS,
-                vec![text(&owner.to_string())],
-            )
-            .await?;
-        let mut wallets = rows
-            .into_iter()
-            .map(WalletRow::record)
-            .collect::<StoreResult<Vec<_>>>()?;
-        wallets.sort_by_key(|wallet| (wallet.linked_at, wallet.id.to_string()));
-        Ok(wallets)
-    }
-
     async fn rename(&self, owner: AccountId, id: WalletId, name: &str) -> StoreResult<bool> {
         self.changes(
             "wallet_rename",

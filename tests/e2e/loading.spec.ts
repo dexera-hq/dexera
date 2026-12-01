@@ -75,8 +75,6 @@ function gate() {
   return { opened, release };
 }
 
-const stream = (page: Page) =>
-  page.route("**/api/portfolio/stream?**", () => new Promise<void>(() => {}));
 const answer = (route: Route) => fulfillPortfolio(route, { json: fixture });
 const skeletons = (page: Page) => page.locator("[skullet-loading]");
 
@@ -86,7 +84,6 @@ test(
   async ({ page, baseURL }) => {
     await signUp(page.request, baseURL, "loadslow");
     await watch(page);
-    await stream(page);
     const held = gate();
     await page.route(source, async (route) => {
       await held.opened;
@@ -138,7 +135,6 @@ test(
 
 test("a fast portfolio never shows a skeleton", PHONE, async ({ page, baseURL }) => {
   await signUp(page.request, baseURL, "loadfast");
-  await stream(page);
   await page.route(source, answer);
   await nothingIsLate(page);
   await watch(page);
@@ -159,7 +155,6 @@ test("a failed portfolio shows its error and no skeleton", PHONE, async ({ page,
 
 test("a refetch keeps the portfolio on screen", async ({ page, baseURL }) => {
   await signUp(page.request, baseURL, "loadkeep");
-  await stream(page);
   const held = gate();
   let holding = false;
   await page.route(source, async (route) => {

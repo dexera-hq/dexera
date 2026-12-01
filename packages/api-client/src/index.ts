@@ -36,7 +36,6 @@ import type {
   NotificationList,
   NotificationUpdate,
   PasswordSessionRequest,
-  PortfolioEvent,
   PortfolioSnapshot,
   Reaction,
   RegistrationRequest,
@@ -60,6 +59,7 @@ import type {
   WalletLinkRequest,
   WalletList,
   WalletRename,
+  WalletSync,
   WatchlistEvent,
   WatchlistQuotes,
   Watchlists,
@@ -99,7 +99,6 @@ import {
   validateNotificationList,
   validateNotificationUpdate,
   validatePasswordSessionRequest,
-  validatePortfolioEvent,
   validatePortfolioSnapshot,
   validateRegistrationRequest,
   validateRoomDirectory,
@@ -122,6 +121,7 @@ import {
   validateWalletLinkRequest,
   validateWalletList,
   validateWalletRename,
+  validateWalletSync,
   validateWatchlistEvent,
   validateWatchlists,
 } from "./generated/validators.js";
@@ -243,7 +243,6 @@ export const isErrorResponse: Guard<ErrorResponse> = validateErrorResponse;
 export const isInstrumentId: Guard<InstrumentId> = validateInstrumentId;
 export const isAssistantRequest: Guard<AssistantRequest> = validateAssistantRequest;
 export const isPortfolioSnapshot: Guard<PortfolioSnapshot> = validatePortfolioSnapshot;
-export const isPortfolioEvent: Guard<PortfolioEvent> = validatePortfolioEvent;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
 export const isAssistantEvent: Guard<AssistantEvent> = validateAssistantEvent;
 export const isInstrumentList: Guard<InstrumentList> = validateInstrumentList;
@@ -265,6 +264,7 @@ export const isWalletId: Guard<WalletId> = validateWalletId;
 export const isWalletLinkRequest: Guard<WalletLinkRequest> = validateWalletLinkRequest;
 export const isWalletList: Guard<WalletList> = validateWalletList;
 export const isWalletRename: Guard<WalletRename> = validateWalletRename;
+export const isWalletSync: Guard<WalletSync> = validateWalletSync;
 export const isAlertId: Guard<AlertId> = validateAlertId;
 export const isAlertRequest: Guard<AlertRequest> = validateAlertRequest;
 export const isAlertSelection: Guard<AlertSelection> = validateAlertSelection;
@@ -1270,20 +1270,6 @@ export async function getPortfolio(
   );
 }
 
-/** Full portfolio snapshots; consume with readEventStream(body, isPortfolioEvent). */
-export function openPortfolioStream(
-  transport: ApiTransport,
-  token: SessionToken,
-  query: PortfolioQuery,
-  options: RequestOptions = {},
-): Promise<ApiResult<ReadableStream<Uint8Array>>> {
-  return openStream(transport, "GET", "/v1/portfolio/stream", {
-    ...options,
-    headers: bearer(token),
-    query,
-  });
-}
-
 /** The wallets linked to the person's account. */
 export async function getWallets(
   transport: ApiTransport,
@@ -1363,4 +1349,19 @@ export async function unlinkWallet(
   });
   const empty = (value: unknown): value is undefined => value === undefined;
   return result(response, 204 satisfies Status<"unlink_wallet">, empty, "wallet response");
+}
+
+/** Reads one step of a wallet's records from the venue. Safe to repeat. */
+export async function syncWallet(
+  transport: ApiTransport,
+  token: SessionToken,
+  wallet: WalletId,
+  options: RequestOptions = {},
+): Promise<ApiResult<WalletSync>> {
+  const response = await send(transport, "POST", "/v1/wallets/{wallet}/sync", {
+    ...options,
+    headers: bearer(token),
+    params: { wallet },
+  });
+  return result(response, 200 satisfies Status<"sync_wallet">, validateWalletSync, "wallet sync");
 }

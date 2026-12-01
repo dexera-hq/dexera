@@ -92,11 +92,9 @@ export function PortfolioToolbar({
     };
   }, []);
   const pending = period !== view.period || status === "loading";
-  const failed = status === "error" || status === "reconnecting";
+  const failed = status === "error";
   const message = failed
-    ? status === "reconnecting"
-      ? "Reconnecting… Showing the last available snapshot."
-      : "Update failed. Showing the last available snapshot."
+    ? "Update failed. Showing the last available snapshot."
     : pending
       ? `Updating portfolio… Showing ${periodLabel(view.period).toLowerCase()}.`
       : "";

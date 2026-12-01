@@ -28,7 +28,6 @@
     "market_state": "SELECT catalog, complete FROM market_state WHERE id = 1",
     "new_notifications": "SELECT id, kind, alert_id, instrument, metric, condition, level, value, message, room_id, message_id, author_name, author_avatar, room_name, excerpt, created_at, read_at FROM notifications WHERE owner_id = ?1 AND id > ?2 AND kind IN (SELECT value FROM json_each(?4)) ORDER BY id LIMIT ?3",
     "owner_alerts": "SELECT id, owner_id, instrument, metric, condition, level, frequency, expires_at, message, status, side, trigger_count, last_triggered_at, last_value, revision, created_at, updated_at FROM alerts WHERE owner_id = ?1",
-    "owner_wallets": "SELECT id, address, name, linked_at, verified_at FROM wallets WHERE owner_id = ?1",
     "owner_watchlists": "SELECT revision, lists FROM watchlists WHERE owner_id = ?1",
     "room_revision": "SELECT COALESCE(MAX(revision), 0) AS revision FROM chat_messages WHERE room_id = ?1",
     "room_typing": "SELECT chat_typing.account_id AS account_id, accounts.username AS username, since_at FROM chat_typing INDEXED BY chat_typing_room_until LEFT JOIN accounts ON accounts.id = chat_typing.account_id WHERE room_id = ?1 AND account_id != ?2 AND until_at > ?3 LIMIT ?4",

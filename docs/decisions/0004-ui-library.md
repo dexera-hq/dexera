@@ -1,6 +1,6 @@
 # ADR 0004: Arc as the primary UI library
 
-Owner: Dexera maintainers | Reviewed: 2026-11-29
+Owner: Dexera maintainers | Reviewed: 2026-12-01
 
 Status: accepted on 2026-10-08 by the owner's request; amended on 2026-10-09 to a single
 styling system and on 2026-10-11 to add meaningful portfolio colors. Amends the beUI and Tailwind defaults in [ADR 0001](0001-foundation.md).
@@ -32,6 +32,13 @@ their negative effect on equity. Long/short labels and exposure use green/red wi
 request on 2026-10-12. P&L color follows its actual result independently of direction. Zero and unavailable results stay neutral. Signs, amounts, labels and dashed comparison
 strokes remain readable without relying on hue. Tokens derive from Arc's theme-aware status
 and series palette; they do not change surfaces, controls or accounting.
+
+## Wallet card inks (2026-12-01)
+
+At the owner's request for a more creative wallet experience, each connected wallet is drawn as a
+card whose engraving and ink come from its shortened address. The inks are the chart's line
+colors, never the gain and loss colors, and tell wallets apart beside their name and address. How
+much of a card is inked shows how much of its history was read, beside the progress in words.
 
 ## Loading states exception (2026-11-29)
 

@@ -70,13 +70,6 @@ pub const NEW_NOTIFICATIONS: &str = concat!(
 /// Account `?1`'s watchlists, which a stream of prices reads once as it opens.
 pub const OWNER_WATCHLISTS: &str = "SELECT revision, lists FROM watchlists WHERE owner_id = ?1";
 
-/// Account `?1`'s linked wallets, at most `wallets::MAX_WALLETS`. The adapter orders them.
-pub const OWNER_WALLETS: &str = concat!(
-    "SELECT ",
-    wallet_columns!(),
-    " FROM wallets WHERE owner_id = ?1"
-);
-
 /// The latest change to room `?1`.
 pub const ROOM_REVISION: &str =
     "SELECT COALESCE(MAX(revision), 0) AS revision FROM chat_messages WHERE room_id = ?1";
@@ -199,13 +192,12 @@ pub const WALLETS: [(&str, &str); 13] = [
 ];
 
 /// What open streams and the ingester repeat, by the name it is exported under.
-pub const REPEATED: [(&str, &str); 11] = [
+pub const REPEATED: [(&str, &str); 10] = [
     ("session_active", SESSION_ACTIVE),
     ("alert_version", ALERT_VERSION),
     ("owner_alerts", OWNER_ALERTS),
     ("new_notifications", NEW_NOTIFICATIONS),
     ("owner_watchlists", OWNER_WATCHLISTS),
-    ("owner_wallets", OWNER_WALLETS),
     ("room_revision", ROOM_REVISION),
     ("room_typing", ROOM_TYPING),
     ("market_state", MARKET_STATE),

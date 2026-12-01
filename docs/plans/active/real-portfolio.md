@@ -50,9 +50,10 @@ bounds what anyone can write. A page view reads the session, the wallets and one
 - [x] Ownership and linking: API, contract, client, web routes, migration 0007, ADR.
 - [x] Venue adapter, sync and accounting: `wallets::{venue, ledger, sync}`, migration 0008, a simulated
       venue for tests and offline development.
-- [ ] Connect and manage wallets UI.
-- [ ] Portfolio page on real data; what becomes of the local demo.
-- [ ] WalletConnect, off until a project id is configured.
+- [x] Connect and manage wallets UI, in settings.
+- [x] Portfolio page on real data. Without a wallet there is none, locally too (the local demo was removed).
+- [x] WalletConnect. Tested through a relay in the test with real keys and sealing, and once by hand
+      over Reown's own relay. Not tried with a real wallet app.
 
 ## Decisions
 
@@ -75,6 +76,9 @@ bounds what anyone can write. A page view reads the session, the wallets and one
 - A full page of 2,000 fills parses and folds in about 4 ms in wasm (Node, M-series laptop), a
   document of 1,000 trades reads in 1.4 ms and writes in 0.8 ms. `MAX_TRIPS` is 500.
 
+- The connect, refuse, wait, outage, rename and disconnect paths run in a browser with a pretend wallet
+  (`tests/e2e/wallets.spec.ts`) and generated keys.
+
 ## Intervals
 
 Time is cut at the venue's own observations of account value and P&L, one a UTC day. An event belongs
@@ -84,6 +88,8 @@ with what the venue's figures moved by. Before the last 30 days the venue keeps 
 
 ## Remaining risks
 
+- The portfolio page is tested on the simulated venue (`tests/e2e/portfolio-wallets.spec.ts`) and has
+  not been shown a real wallet's records.
 - A withdrawal's fee (a dollar) is not added to the withdrawal, because whether the venue's amount
   includes it was not confirmed. A difference would show in the reconciliation.
 - Funding of a builder-deployed exchange whose fills were not read is unknown.

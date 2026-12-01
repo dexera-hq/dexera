@@ -83,7 +83,6 @@ pub struct AppState {
     alerts: Option<Arc<AlertServices>>,
     notifications: Option<Arc<dyn NotificationStore>>,
     pictures: Option<Arc<dyn PictureStore>>,
-    portfolio: Option<Arc<portfolio::PortfolioServices>>,
     watchlists: Option<Arc<WatchlistServices>>,
     wallets: Option<Arc<wallets::WalletServices>>,
     limiter: Arc<limits::Limiter>,
@@ -167,21 +166,6 @@ impl AppState {
     pub fn with_pictures(mut self, pictures: Arc<dyn PictureStore>) -> Self {
         self.pictures = Some(pictures);
         self
-    }
-
-    #[must_use]
-    pub fn with_portfolio(
-        mut self,
-        services: impl Into<Arc<portfolio::PortfolioServices>>,
-    ) -> Self {
-        self.portfolio = Some(services.into());
-        self
-    }
-
-    fn portfolio(&self) -> Result<&Arc<portfolio::PortfolioServices>, error::ApiError> {
-        self.portfolio
-            .as_ref()
-            .ok_or(error::ApiError::PortfolioUnavailable)
     }
 
     /// Spends `cost` of an account's allowance for an action with a limit of its own.
@@ -307,7 +291,6 @@ api!(
     avatar::delete_avatar[WRITE],
     avatar::get_avatar[ASSET],
     portfolio::portfolio_snapshot[EXPENSIVE],
-    portfolio::portfolio_stream[STREAM],
     market::list_instruments[READ],
     market::candles[EXPENSIVE],
     market::stream[STREAM],
@@ -362,7 +345,7 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
     ),
     components(schemas(portfolio::PortfolioOutcome, avatar::AvatarType)),
     modifiers(&SessionSecurity),
@@ -370,7 +353,7 @@ pub fn router(state: AppState) -> Router {
         (name = "infrastructure", description = "Process health and readiness"),
         (name = "auth", description = "Sign up, sign in with an email code (passwords are off), and server-side sessions"),
         (name = "account", description = "The signed-in account: username and profile picture"),
-        (name = "portfolio", description = "Account portfolio, calculations and live snapshots"),
+        (name = "portfolio", description = "Account portfolio and its calculations"),
         (name = "watchlists", description = "Account-owned market lists and batched prices"),
         (name = "wallets", description = "Wallets linked to the account, read-only, by a signed message"),
         (name = "market", description = "Instruments, candle history and live updates"),
@@ -414,12 +397,14 @@ fn client_constants() -> Value {
             "assistant_messages": assistant::MAX_MESSAGES,
             "assistant_message_chars": assistant::MAX_MESSAGE_CHARS,
             "portfolio_observations": portfolio::MAX_OBSERVATIONS,
-            "portfolio_trades": portfolio::MAX_TRADES,
+            "portfolio_trades": portfolio::MAX_LISTED,
             "portfolio_assets": portfolio::MAX_ASSETS,
             "portfolio_search_chars": portfolio::MAX_SEARCH_CHARS,
             "candles": market::MAX_CANDLES,
             "default_candles": market::DEFAULT_CANDLES,
             "watchlists": watchlists::MAX_LISTS,
+            "wallet_name_chars": wallets::MAX_NAME_CHARS,
+            "wallets": wallets::MAX_WALLETS,
             "watchlist_markets": watchlists::MAX_MARKETS,
             "watchlist_name_chars": watchlists::MAX_NAME_CHARS,
             "watchlist_body_bytes": watchlists::BODY_LIMIT_BYTES,

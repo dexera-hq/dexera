@@ -633,22 +633,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/portfolio/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["portfolio_stream"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/wallets": {
         parameters: {
             query?: never;
@@ -1237,6 +1221,12 @@ export interface components {
             stats: components["schemas"]["PortfolioStatistics"];
             values: components["schemas"]["PortfolioAmount"][];
         };
+        /** @description A spot balance as the venue reports it. */
+        PortfolioBalance: {
+            token: string;
+            total: string;
+            value?: components["schemas"]["PortfolioAmount"] | null;
+        };
         PortfolioChanges: {
             /**
              * Format: double
@@ -1253,29 +1243,17 @@ export interface components {
         PortfolioContribution: {
             id: string;
             kind: components["schemas"]["PortfolioContributionKind"];
-            /** @description References a record in `trades`; absent for the two balance components. */
+            /** @description References a record in `trades`; absent for balance components and markets. */
             trade_id?: string | null;
             value: components["schemas"]["PortfolioAmount"];
         };
         /** @enum {string} */
-        PortfolioContributionKind: "cash" | "open_pnl" | "closed_trade" | "released_pnl" | "changed_pnl" | "entry_fee" | "exit_fee" | "both_fees";
+        PortfolioContributionKind: "cash" | "open_pnl" | "closed_trade" | "released_pnl" | "changed_pnl" | "entry_fee" | "exit_fee" | "both_fees" | "account" | "transfers" | "market" | "remainder";
         /** @enum {string} */
         PortfolioCurrency: "USD";
-        PortfolioEvent: {
-            snapshot: components["schemas"]["PortfolioSnapshot"];
-            /** @enum {string} */
-            type: "snapshot";
-        } | {
-            /** @enum {string} */
-            type: "heartbeat";
-        } | {
-            error: components["schemas"]["ErrorBody"];
-            /** @enum {string} */
-            type: "error";
-        };
         PortfolioExit: {
             at_ms: components["schemas"]["Timestamp"];
-            fee: components["schemas"]["PortfolioAmount"];
+            fee?: components["schemas"]["PortfolioAmount"] | null;
             price: components["schemas"]["PortfolioPrice"];
         };
         PortfolioExposure: {
@@ -1302,12 +1280,12 @@ export interface components {
             value: components["schemas"]["PortfolioAmount"];
         };
         /** @enum {string} */
-        PortfolioMovementKind: "start" | "gains" | "unrealized" | "losses" | "fees" | "end";
+        PortfolioMovementKind: "start" | "gains" | "unrealized" | "losses" | "fees" | "transfers" | "funding" | "other" | "end";
         /** @enum {string} */
         PortfolioOutcome: "all" | "wins" | "losses";
         PortfolioPairExposure: {
             gross: components["schemas"]["PortfolioAmount"];
-            instrument: components["schemas"]["InstrumentId"];
+            instrument: string;
             long: components["schemas"]["PortfolioAmount"];
             net: components["schemas"]["PortfolioAmount"];
             /**
@@ -1321,15 +1299,21 @@ export interface components {
         PortfolioPeriod: "7d" | "30d" | "all";
         PortfolioPoint: {
             at_ms: components["schemas"]["Timestamp"];
-            cash: components["schemas"]["PortfolioAmount"];
-            /** Format: double */
-            drawdown_pct: number;
+            cash?: components["schemas"]["PortfolioAmount"] | null;
+            /**
+             * Format: double
+             * @description Absent when money moved in or out, which would read as profit or loss.
+             */
+            drawdown_pct?: number | null;
             equity: components["schemas"]["PortfolioAmount"];
-            /** @description Net closed P&L since this curve's opening boundary; its first point is zero. */
-            realized: components["schemas"]["PortfolioAmount"];
-            unrealized: components["schemas"]["PortfolioAmount"];
+            pnl?: components["schemas"]["PortfolioAmount"] | null;
+            realized?: components["schemas"]["PortfolioAmount"] | null;
+            unrealized?: components["schemas"]["PortfolioAmount"] | null;
         };
         PortfolioPosition: {
+            /** Format: int32 */
+            leverage?: number | null;
+            liquidation_price?: components["schemas"]["PortfolioPrice"] | null;
             mark_price: components["schemas"]["PortfolioPrice"];
             notional: components["schemas"]["PortfolioAmount"];
             trade: components["schemas"]["PortfolioTrade"];
@@ -1377,13 +1361,14 @@ export interface components {
             previous?: components["schemas"]["PortfolioPoint"][] | null;
             prices: components["schemas"]["PortfolioPrices"];
             source: components["schemas"]["PortfolioSource"];
-            stats: components["schemas"]["PortfolioStatistics"];
+            stats?: components["schemas"]["PortfolioStatistics"] | null;
             trades: components["schemas"]["PortfolioTrade"][];
             /** @description Up to eight assets, selected by closed-trade count with alphabetical ties. */
             visible_assets: string[];
+            wallets?: components["schemas"]["PortfolioWallets"] | null;
         };
         /** @enum {string} */
-        PortfolioSource: "simulated";
+        PortfolioSource: "simulated" | "hyperliquid";
         PortfolioStatistics: {
             average?: components["schemas"]["PortfolioAmount"] | null;
             average_loss?: components["schemas"]["PortfolioAmount"] | null;
@@ -1413,18 +1398,58 @@ export interface components {
         };
         PortfolioTrade: {
             asset: string;
-            entry_at_ms: components["schemas"]["Timestamp"];
-            entry_fee: components["schemas"]["PortfolioAmount"];
-            entry_price: components["schemas"]["PortfolioPrice"];
+            entry_at_ms?: components["schemas"]["Timestamp"] | null;
+            entry_fee?: components["schemas"]["PortfolioAmount"] | null;
+            entry_price?: components["schemas"]["PortfolioPrice"] | null;
             exit?: components["schemas"]["PortfolioExit"] | null;
-            fees: components["schemas"]["PortfolioAmount"];
-            gross_pnl: components["schemas"]["PortfolioAmount"];
+            fees?: components["schemas"]["PortfolioAmount"] | null;
+            funding?: components["schemas"]["PortfolioAmount"] | null;
+            gross_pnl?: components["schemas"]["PortfolioAmount"] | null;
             id: string;
-            instrument: components["schemas"]["InstrumentId"];
+            instrument: string;
+            liquidated: boolean;
             net_pnl?: components["schemas"]["PortfolioAmount"] | null;
             note: string;
             quantity: components["schemas"]["PortfolioQuantity"];
             side: components["schemas"]["PortfolioSide"];
+        };
+        /** @description What was read of the linked wallets, what was not, and how it compares with the venue. */
+        PortfolioWallets: {
+            balances: components["schemas"]["PortfolioBalance"][];
+            /** @description True when every event of the period was read and has a value in dollars. */
+            covered: boolean;
+            difference?: components["schemas"]["PortfolioAmount"] | null;
+            /**
+             * Format: int32
+             * @description Wallets these figures are about.
+             */
+            included: number;
+            /**
+             * Format: int32
+             * @description Trades of the period whose opening or costs are unknown: in the list, in no statistic.
+             */
+            partial_trades: number;
+            /**
+             * Format: int32
+             * @description Markets whose position, rebuilt from fills, differs from the venue's. Absent while reading.
+             */
+            position_differences?: number | null;
+            /**
+             * Format: int32
+             * @description Sub-accounts, in no figure. Absent when the venue did not say.
+             */
+            sub_accounts?: number | null;
+            /** @description True when the list holds only the newest trades of the period. */
+            trades_cut: boolean;
+            /** @description Trades are known from here on. */
+            trades_from_ms: components["schemas"]["Timestamp"];
+            transfers?: components["schemas"]["PortfolioAmount"] | null;
+            /**
+             * Format: int32
+             * @description Wallets nothing was read of yet; no figure includes them.
+             */
+            unread: number;
+            vaults?: components["schemas"]["PortfolioAmount"] | null;
         };
         /**
          * @description A reaction someone adds under a message, shown as 👍 ❤️ 😂 😮 😢 🔥 🚀 👀.
@@ -1595,6 +1620,7 @@ export interface components {
             id: components["schemas"]["WalletId"];
             linked_at_ms: components["schemas"]["Timestamp"];
             name: string;
+            sync?: components["schemas"]["WalletSync"] | null;
             /** @description When ownership was last proved. */
             verified_at_ms: components["schemas"]["Timestamp"];
         };
@@ -1636,6 +1662,8 @@ export interface components {
             as_of_ms: components["schemas"]["Timestamp"];
             /** @description False while the first read goes on: call again. */
             complete: boolean;
+            /** @description The venue knows nothing of the address: there is no history to read. */
+            empty: boolean;
             /** @description Closed trades, fees and funding are known from here on. */
             from_ms: components["schemas"]["Timestamp"];
             /**
@@ -4337,6 +4365,8 @@ export interface operations {
                 search?: string;
                 side?: components["schemas"]["PortfolioSide"];
                 outcome?: components["schemas"]["PortfolioOutcome"];
+                /** @description One linked wallet; all of them without it. */
+                wallet?: components["schemas"]["WalletId"];
             };
             header?: never;
             path?: never;
@@ -4371,60 +4401,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests; retry after `retry_after_seconds` */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Portfolio is unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    portfolio_stream: {
-        parameters: {
-            query?: {
-                period?: components["schemas"]["PortfolioPeriod"];
-                search?: string;
-                side?: components["schemas"]["PortfolioSide"];
-                outcome?: components["schemas"]["PortfolioOutcome"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Session-bound snapshots every five seconds */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/event-stream": components["schemas"]["PortfolioEvent"];
-                };
-            };
-            /** @description Invalid query */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing or expired session */
-            401: {
+            /** @description Not a wallet of the account */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

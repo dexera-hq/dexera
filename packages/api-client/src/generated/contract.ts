@@ -71,11 +71,11 @@ export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
 export type PortfolioAmount = Schemas["PortfolioAmount"];
 export type PortfolioAssetExposure = Schemas["PortfolioAssetExposure"];
 export type PortfolioAssetSeries = Schemas["PortfolioAssetSeries"];
+export type PortfolioBalance = Schemas["PortfolioBalance"];
 export type PortfolioChanges = Schemas["PortfolioChanges"];
 export type PortfolioContribution = Schemas["PortfolioContribution"];
 export type PortfolioContributionKind = Schemas["PortfolioContributionKind"];
 export type PortfolioCurrency = Schemas["PortfolioCurrency"];
-export type PortfolioEvent = Schemas["PortfolioEvent"];
 export type PortfolioExit = Schemas["PortfolioExit"];
 export type PortfolioExposure = Schemas["PortfolioExposure"];
 export type PortfolioInsights = Schemas["PortfolioInsights"];
@@ -94,6 +94,7 @@ export type PortfolioSnapshot = Schemas["PortfolioSnapshot"];
 export type PortfolioSource = Schemas["PortfolioSource"];
 export type PortfolioStatistics = Schemas["PortfolioStatistics"];
 export type PortfolioTrade = Schemas["PortfolioTrade"];
+export type PortfolioWallets = Schemas["PortfolioWallets"];
 export type Reaction = Schemas["Reaction"];
 export type RegistrationRequest = Schemas["RegistrationRequest"];
 export type Revision = Schemas["Revision"];
@@ -267,7 +268,11 @@ export const API_ENUMS = {
     "changed_pnl",
     "entry_fee",
     "exit_fee",
-    "both_fees"
+    "both_fees",
+    "account",
+    "transfers",
+    "market",
+    "remainder"
   ],
   "PortfolioCurrency": [
     "USD"
@@ -278,6 +283,9 @@ export const API_ENUMS = {
     "unrealized",
     "losses",
     "fees",
+    "transfers",
+    "funding",
+    "other",
     "end"
   ],
   "PortfolioOutcome": [
@@ -295,7 +303,8 @@ export const API_ENUMS = {
     "short"
   ],
   "PortfolioSource": [
-    "simulated"
+    "simulated",
+    "hyperliquid"
   ],
   "Reaction": [
     "like",
@@ -350,7 +359,7 @@ export const API_LIMITS = {
   "portfolio_assets": 32,
   "portfolio_observations": 366,
   "portfolio_search_chars": 100,
-  "portfolio_trades": 256,
+  "portfolio_trades": 500,
   "room_message_body_bytes": 8192,
   "room_message_chars": 1000,
   "room_name_max_chars": 40,

@@ -20,7 +20,7 @@ export function ChangeIndicator({
     <span
       className={styles.change}
       data-pnl={pnlTone(rounded)}
-      title={rounded === null ? "No non-zero reference in a complete previous period" : undefined}
+      title={rounded === null ? "Not available for this period" : undefined}
       aria-label={
         rounded === null
           ? "Change unavailable"

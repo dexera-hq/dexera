@@ -36,7 +36,7 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `GET /api/health`                                                            | API readiness (`/readyz`)                                                                        |
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                           |
 | `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                  |
-| `/dashboard/portfolio`                                                       | Fictional portfolio, period performance, positions and trade details                             |
+| `/dashboard/portfolio`                                                       | The connected wallets' equity, performance, positions and trades; locally a labelled demo        |
 | `/dashboard/settings`                                                        | The person's name and picture, and the control center's preferences                              |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                   |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                                                  |
@@ -58,6 +58,10 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `POST /api/alerts/delete`                                                    | Delete the listed alerts                                                                         |
 | `GET /api/alerts/stream`                                                     | Alerts and notifications after `after`; the API's event stream passed through                    |
 | `GET, PATCH /api/notifications`                                              | Notifications and unread counts by kind; mark every one of the listed kinds                      |
+| `GET, POST /api/wallets`                                                     | The person's wallets, or link the one that signed its message                                    |
+| `POST /api/wallets/challenges`                                               | The message a wallet signs to prove its address                                                  |
+| `PATCH, DELETE /api/wallets/[wallet]`                                        | Rename a wallet, or disconnect it with its data deleted                                          |
+| `POST /api/wallets/[wallet]/sync`                                            | Reads one step of a wallet's records from the venue                                              |
 | `POST /api/notifications/clear`                                              | Delete the read notifications of the listed kinds                                                |
 | `PATCH, DELETE /api/notifications/[notification]`                            | Mark one read or unread, or delete it                                                            |
 
@@ -221,6 +225,23 @@ and a solid fallback. Page-local corner tokens match the Arc references; the das
 compact corners are unchanged. See the [redesign plan](../plans/completed/auth-page-redesign.md).
 The [method chooser refinement](../plans/completed/auth-method-chooser.md) records the follow-up.
 
+## Wallets
+
+`features/wallets` connects and manages wallets, in settings. It asks a wallet for three things only
+(`eth_requestAccounts`, `eth_chainId`, `personal_sign`), and a unit test fails if any other method
+appears in the app. Never add one without a new decision
+([ADR 0017](../decisions/0017-read-only-wallets.md)).
+
+- `provider.ts` finds wallets (EIP-6963, then `window.ethereum`) and checks everything they say.
+  Icons are inline images shown with `img`; two wallets with one id are both left out.
+- `connect-dialog.tsx`: choose, allow the address, prove it, read its history. Leaving a step drops
+  what the wallet answers later. `failures.ts` words what a wallet or the API refuses. Wallets say
+  locked and not allowed with the same code, so they share one message.
+- `use-wallets.ts` reads on step by step while the page is open, and goes on after the venue's budget
+  is spent for the minute. Addresses are shown shortened and marked `data-sensitive`.
+- Browser tests sign with keys made for each test (`tests/e2e/wallet.ts`, `@noble/curves` and
+  `@noble/hashes`, development only).
+
 ## Panes
 
 People resize two pairs of panes with Arc's `resizable-panels`, through `components/panes`: the
@@ -299,11 +320,15 @@ owns document validation, limits, market membership, revision checks and price r
 ## Portfolio
 
 `/dashboard/portfolio` composes `features/portfolio` in the existing authenticated shell.
-Its generated API client reads authenticated Rust snapshots through minimal `/api/portfolio`
-and `/api/portfolio/stream` proxies. The accounting and UI conventions are described in
+Its generated API client reads authenticated Rust snapshots through the minimal `/api/portfolio`
+proxy. `app/dashboard/portfolio/portfolio-with-wallets.tsx` composes it with `features/wallets`,
+which supplies the wallet filter, Refresh, notices and empty states (`portfolio-wallets.tsx`) and
+reads a wallet again when it is five minutes old and the page is visible (`use-refresh.ts`). The
+portfolio is read again after each step. `coverage.ts` words what the figures rest on, and unknown
+values show as unavailable, never as zero. The accounting and UI conventions are described in
 [Portfolio](../product/portfolio-demo.md). `use-portfolio.ts` debounces search by 250 ms, aborts
-obsolete requests/streams, rejects older valuations and applies each snapshot atomically.
-It retains the last snapshot during reconnect, offers Retry and redirects expired sessions
+obsolete requests and applies each snapshot atomically.
+It retains the last snapshot after a failure, offers Retry and redirects expired sessions
 to login. Chart controls, filters and the drawer survive updates. `model.ts` only maps decimal
 strings to safe display units and formats dates; financial calculations stay in Rust.
 Arc's line chart and sortable tables provide responsive, keyboard-accessible data views.
