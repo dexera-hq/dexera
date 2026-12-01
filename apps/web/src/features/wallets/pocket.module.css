@@ -1,0 +1,110 @@
+/* Cards overlap, each showing its top, and the pocket's front hides where they end. */
+.pocket {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+}
+
+.cards {
+  display: grid;
+  margin: 0;
+  padding: var(--space-3) var(--space-2) 0;
+  list-style: none;
+}
+
+.card {
+  position: relative;
+  height: 64px;
+}
+
+/* Room for the last to show its engraving above the pocket's front. */
+.card:last-child {
+  height: 120px;
+}
+
+.lift {
+  position: relative;
+  transition: transform var(--duration-spring) var(--ease-spring);
+}
+
+.choose {
+  position: absolute;
+  inset: 0 0 auto;
+  /* The part in sight. */
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-panel);
+  background: none;
+  cursor: pointer;
+}
+
+.card:last-child .choose {
+  height: 92px;
+}
+
+.phone {
+  display: grid;
+  width: 32px;
+  place-items: center;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.name > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover .lift {
+    transform: translateY(-10px);
+  }
+}
+
+.card:has(:focus-visible) .lift {
+  transform: translateY(-10px);
+}
+
+.lip {
+  position: absolute;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+}
+
+.none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.none p {
+  flex: 1 1 160px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.hidden {
+  composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lift {
+    transition: none;
+  }
+}

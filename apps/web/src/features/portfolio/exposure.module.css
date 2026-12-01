@@ -223,12 +223,6 @@
 .legendShare {
   color: var(--text-muted);
 }
-.panel .hint {
-  margin: var(--space-3) var(--space-2) 0;
-  font-size: var(--text-xs);
-  line-height: var(--leading-body);
-  color: var(--text-muted);
-}
 .tooltip {
   position: absolute;
   inset: 0 auto auto 0;

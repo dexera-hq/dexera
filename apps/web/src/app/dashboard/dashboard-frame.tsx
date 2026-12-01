@@ -2,6 +2,7 @@
 
 import type { Account } from "@dexera/api-client";
 import { BellIcon, Settings01Icon, SlidersHorizontalIcon } from "@hugeicons/core-free-icons";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/icon/icon";
@@ -13,6 +14,12 @@ import type { Controls } from "@/lib/controls";
 import type { PaneState } from "@/lib/panes";
 import { ROUTES } from "@/lib/routes";
 import { matchesMedia, PHONE_LAYOUT } from "@/lib/use-media";
+
+/** Local development's wallet. A production build has none of it. */
+const DemoWallet =
+  process.env.NODE_ENV === "development"
+    ? dynamic(() => import("@/features/wallets/demo/demo-wallet"), { ssr: false })
+    : null;
 
 type Props = {
   account: Account;
@@ -32,6 +39,7 @@ export function DashboardFrame({ initialControls, ...props }: Props) {
     <LoadingProvider>
       <AlertsProvider initialControls={initialControls}>
         <Frame {...props} />
+        {DemoWallet && <DemoWallet />}
       </AlertsProvider>
     </LoadingProvider>
   );

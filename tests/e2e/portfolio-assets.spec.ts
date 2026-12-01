@@ -344,7 +344,7 @@ test("asset membership ranks closed trades and limits to eight responsive cards"
     has: page.getByRole("heading", { name: "LONGCOIN12", exact: true }),
   });
   await expect(negative).toContainText("-$2,800.10");
-  await expect(negative.getByText("N/A", { exact: true })).toBeVisible();
+  await expect(negative.getByText(/N\/A|vs previous/)).toHaveCount(0);
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1100 });
     await expect.poll(() => fitsViewport(page)).toBe(true);

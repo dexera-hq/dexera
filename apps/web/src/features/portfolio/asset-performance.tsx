@@ -94,7 +94,7 @@ export function AssetPerformance({
   const active = cursor !== null && view.curve[cursor.index]?.date === cursor.date;
   const index = active ? cursor.index : last;
   const date = view.curve[index]!.date;
-  const total = useMemo(() => view.curve.map((point) => point.realizedCents), [view.curve]);
+  const total = useMemo(() => view.curve.map((point) => point.realizedCents ?? 0), [view.curve]);
   const shared = assetDomain(series.flatMap((s) => s.values));
   const ghost = assetDomain(total);
   const select = (next: number, announce = false) => {
@@ -198,10 +198,7 @@ export function AssetPerformance({
         </div>
       </div>
       {series.length === 0 ? (
-        <EmptyState
-          title="No closed trades in this period"
-          description="Choose a longer period to see realized P&L by asset."
-        />
+        <EmptyState title="No closed trades in this period" description="" />
       ) : (
         <div
           className={styles.charts}
@@ -296,7 +293,7 @@ export function AssetPerformance({
                           <HugeiconsIcon icon={MinusSignIcon} size={14} aria-hidden="true" />
                           <span>Flat</span>
                         </>
-                      ) : (
+                      ) : s.change.percent === null ? null : (
                         <>
                           <ChangeIndicator value={s.change.percent} />
                           <span className={styles.meta}>

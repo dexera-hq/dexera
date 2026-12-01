@@ -73,8 +73,8 @@ fixed!(
 fixed!(
     PortfolioQuantity,
     6,
-    1_000_000_000_000,
-    "^(0|[1-9][0-9]{0,6})\\.[0-9]{6}$",
+    9_000_000_000_000_000,
+    "^(0|[1-9][0-9]{0,9})\\.[0-9]{6}$",
     "Nonnegative base-asset quantity, six fractional digits."
 );
 

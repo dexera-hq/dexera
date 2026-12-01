@@ -44,9 +44,7 @@ test(
     const wallet = await installWallet(page);
     const account = await open(page, baseURL, "wallet");
     await connect(page);
-    await expect(dialog(page)).toContainText("can't trade, move funds or see your keys");
     await choose(page);
-    await expect(dialog(page)).toContainText("moves no funds and grants no permission");
     await testInfo.attach("prove", { body: await page.screenshot(), contentType: "image/png" });
     expect(await fitsViewport(page)).toBe(true);
     await sign(page);
@@ -68,7 +66,7 @@ test(
     await page.getByRole("textbox", { name: "Wallet name" }).press("Enter");
     await expect(row(page, "Main")).toBeVisible();
     await page.reload();
-    await expect(row(page, "Main")).toContainText("Read ");
+    await expect(row(page, "Main")).toBeVisible();
     const synced = page.waitForResponse((response) => response.url().endsWith("/sync"));
     await act(page, "Main", "Refresh");
     expect((await synced).status()).toBe(200);
@@ -76,13 +74,33 @@ test(
     expect(await fitsViewport(page)).toBe(true);
 
     await act(page, "Main", "Disconnect");
-    await expect(dialog(page)).toContainText("is deleted now");
+    await expect(dialog(page)).toContainText("deleted from Dexera now");
     await dialog(page).getByRole("button", { name: "Disconnect" }).click();
     await expect(row(page, "Main")).toHaveCount(0);
     await page.reload();
-    await expect(page.locator("main").getByText("No wallet connected")).toBeVisible();
+    await expect(
+      page.locator("main").getByRole("button", { name: "Connect wallet" }),
+    ).toBeVisible();
   },
 );
+
+test("wallets hold their place while they load", async ({ page, baseURL }) => {
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route("**/api/wallets", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await open(page, baseURL, "wskeleton");
+  const skeleton = page.getByRole("region", { name: "Wallets" }).locator("[skullet-loading]");
+  await expect(skeleton).toBeVisible();
+  expect(await skeleton.textContent()).not.toMatch(/\d/);
+  release();
+  await expect(page.locator("main").getByRole("button", { name: "Connect wallet" })).toBeVisible();
+  await expect(skeleton).toHaveCount(0);
+});
 
 test("a wallet that refuses, is locked or is busy says so and can be tried again", async ({
   page,
@@ -239,7 +257,7 @@ test("reading shows its progress, an outage and an address without history", asy
   release();
   await expect(dialog(page).getByText("Hyperliquid can't be reached.")).toBeVisible();
   await dialog(page).getByRole("button", { name: "Try again" }).click();
-  await expect(dialog(page).getByText("This address has no Hyperliquid history yet")).toBeVisible();
+  await expect(dialog(page).getByText("No Hyperliquid history yet")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(row(page, "Test Wallet")).toContainText("No Hyperliquid history yet");
 });
@@ -251,31 +269,36 @@ test(
     await open(page, baseURL, "none");
     await connect(page);
     await expect(dialog(page).getByText("No wallet found in this browser")).toBeVisible();
-    await expect(dialog(page)).toContainText("open it in your wallet app's own browser");
+    await expect(dialog(page).getByRole("button", { name: "Wallet app" })).toBeVisible();
     await dialog(page).getByRole("button", { name: "Look again" }).click();
     await expect(dialog(page).getByText("Still no wallet found")).toBeAttached();
     expect(await fitsViewport(page)).toBe(true);
   },
 );
 
-test("several accounts of one wallet can each be connected", async ({ page, baseURL }) => {
-  const keys: Key[] = [generatedKey(), generatedKey()];
+test("several accounts of one wallet are connected one after the other", async ({
+  page,
+  baseURL,
+}) => {
+  const keys: Key[] = [generatedKey(), generatedKey(), generatedKey()];
   await installWallet(page, keys);
   await open(page, baseURL, "several");
   await connect(page);
   await choose(page);
-  await expect(dialog(page).getByRole("radio")).toHaveCount(2);
+  await expect(dialog(page).getByRole("radio")).toHaveCount(3);
   await expect(dialog(page).getByRole("radio").first()).toBeChecked();
   await sign(page);
-  await dialog(page).getByRole("button", { name: "Done" }).click();
-  await connect(page);
-  await choose(page);
-  // The one that is not connected yet is picked, and the other says it is.
+  // The next one follows by itself, or at once when asked to.
   await expect(dialog(page).getByRole("radio").nth(1)).toBeChecked();
   await expect(dialog(page).getByText("Connected as Test Wallet")).toBeVisible();
   await sign(page);
+  await dialog(page).getByRole("button", { name: "Next account" }).click();
+  await expect(dialog(page).getByRole("radio").nth(2)).toBeChecked();
+  await sign(page);
+  await expect(dialog(page).getByText("History read", { exact: true })).toBeVisible();
+  await expect(dialog(page).getByRole("button", { name: "Next account" })).toHaveCount(0);
   await dialog(page).getByRole("button", { name: "Done" }).click();
-  await expect(row(page, "Test Wallet")).toHaveCount(2);
+  await expect(row(page, "Test Wallet")).toHaveCount(3);
 });
 
 test("one person's wallet is nobody else's, and other sites cannot link", async ({

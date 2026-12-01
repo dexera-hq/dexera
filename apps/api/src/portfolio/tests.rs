@@ -81,7 +81,7 @@ fn fixture() -> PortfolioRecords {
                     at_ms: date(&t["exit"]["date"]),
                     price: Price::new(t["exit"]["priceCents"].as_i64().unwrap() * 1_000_000)
                         .unwrap(),
-                    fee: Amount::new(t["exit"]["feeCents"].as_i64().unwrap()).unwrap(),
+                    fee: Some(Amount::new(t["exit"]["feeCents"].as_i64().unwrap()).unwrap()),
                 }),
             })
             .collect(),
@@ -117,7 +117,7 @@ fn the_original_fixture_retains_every_periods_accounting_statistics_curves_and_c
     for period in PortfolioPeriod::ALL {
         let result = read(&records, *period);
         let prior = &expected[period.as_str()];
-        let stats = &result.stats;
+        let stats = result.stats.as_ref().unwrap();
         for (value, name) in [
             (stats.winning, "winningCents"),
             (stats.losing, "losingCents"),
@@ -174,14 +174,17 @@ fn the_original_fixture_retains_every_periods_accounting_statistics_curves_and_c
             assert_eq!(curve.len(), golden.as_array().unwrap().len());
             let baseline = golden[0]["realizedCents"].as_i64().unwrap();
             for (point, expected) in curve.iter().zip(golden.as_array().unwrap()) {
-                assert_eq!(point.cash.units(), expected["cashCents"]);
+                assert_eq!(point.cash.unwrap().units(), expected["cashCents"]);
                 assert_eq!(point.equity.units(), expected["equityCents"]);
-                assert_eq!(point.unrealized.units(), expected["unrealizedCents"]);
                 assert_eq!(
-                    point.realized.units(),
+                    point.unrealized.unwrap().units(),
+                    expected["unrealizedCents"]
+                );
+                assert_eq!(
+                    point.realized.unwrap().units(),
                     expected["realizedCents"].as_i64().unwrap() - baseline
                 );
-                close(point.drawdown_pct, &expected["drawdownPct"]);
+                close(point.drawdown_pct.unwrap(), &expected["drawdownPct"]);
             }
         }
         for (movement, expected) in result
@@ -322,10 +325,14 @@ fn history_filters_compose_without_changing_totals_or_asset_membership() {
         search: " btc ".into(),
         side: Some(PortfolioSide::Short),
         outcome: PortfolioOutcome::Losses,
+        wallet: None,
     };
     let actual = calculate(&records, &query, NOW).unwrap();
     let unfiltered = read(&records, PortfolioPeriod::All);
-    assert_eq!(actual.stats.realized, unfiltered.stats.realized);
+    assert_eq!(
+        actual.stats.as_ref().unwrap().realized,
+        unfiltered.stats.as_ref().unwrap().realized
+    );
     assert_eq!(actual.visible_assets, unfiltered.visible_assets);
     assert!(!actual.filtered_ids.is_empty());
     let selected: Vec<_> = actual
@@ -369,7 +376,9 @@ fn schemas_hold_collection_bounds_to_the_runtime_limits() {
     let doc = serde_json::to_value(crate::openapi()).unwrap();
     let props = &doc["components"]["schemas"]["PortfolioSnapshot"]["properties"];
     assert_eq!(props["curve"]["maxItems"], MAX_OBSERVATIONS);
-    assert_eq!(props["trades"]["maxItems"], MAX_TRADES);
+    assert_eq!(props["trades"]["maxItems"], 2 * MAX_LISTED);
+    assert_eq!(props["closed_ids"]["maxItems"], MAX_LISTED);
+    assert_eq!(props["filtered_ids"]["maxItems"], MAX_LISTED);
     assert_eq!(props["assets"]["maxItems"], MAX_ASSETS);
 }
 
@@ -407,7 +416,7 @@ fn execution(records: &PortfolioRecords, entry: usize, exit: Option<usize>) -> T
         exit: exit.map(|i| PortfolioExit {
             at_ms: records.observations[i].at,
             price: records.observations[i].prices["BTC-PERP"],
-            fee: Amount::new(100).unwrap(),
+            fee: Some(Amount::new(100).unwrap()),
         }),
     }
 }
@@ -420,23 +429,32 @@ fn fees_leave_cash_on_payment_dates_once_and_net_outcomes_include_them() {
     let mut records = sample(&[10_000, 10_000, 11_000]);
     records.trades.push(execution(&records, 1, Some(2)));
     let all = read(&records, PortfolioPeriod::All);
-    assert_eq!(all.curve[1].cash.units(), 99_900);
+    assert_eq!(all.curve[1].cash.unwrap().units(), 99_900);
     assert_eq!(all.curve[1].equity.units(), 99_900);
-    assert_eq!(all.curve[2].cash.units(), 100_800);
-    assert_eq!(all.stats.realized.units(), 800);
-    assert_eq!(all.stats.fees.units(), 200);
+    assert_eq!(all.curve[2].cash.unwrap().units(), 100_800);
+    assert_eq!(all.stats.as_ref().unwrap().realized.units(), 800);
+    assert_eq!(all.stats.as_ref().unwrap().fees.units(), 200);
     assert_eq!(all.max_drawdown_pct, Some(-0.1));
     records.trades[0].exit.as_mut().unwrap().price = Price::new(10_100 * 1_000_000).unwrap();
     let small = read(&records, PortfolioPeriod::All);
-    assert_eq!(small.stats.losses, 1);
+    assert_eq!(small.stats.as_ref().unwrap().losses, 1);
     assert_eq!(movement_values(&small), [100_000, 100, 0, 0, -200, 99_900]);
     assert!(small.insights.unrealized_share_pct.is_none());
     assert_eq!(small.insights.fees_to_gains_pct, Some(200.0));
     records.trades[0].entry_fee = Amount::ZERO;
     let flat = read(&records, PortfolioPeriod::All);
-    assert_eq!((flat.stats.wins, flat.stats.losses), (0, 0));
-    assert_eq!(flat.stats.average, Some(Amount::ZERO));
-    assert!(flat.stats.average_win.is_none() && flat.stats.average_loss.is_none());
+    assert_eq!(
+        (
+            flat.stats.as_ref().unwrap().wins,
+            flat.stats.as_ref().unwrap().losses
+        ),
+        (0, 0)
+    );
+    assert_eq!(flat.stats.as_ref().unwrap().average, Some(Amount::ZERO));
+    assert!(
+        flat.stats.as_ref().unwrap().average_win.is_none()
+            && flat.stats.as_ref().unwrap().average_loss.is_none()
+    );
 }
 
 #[test]
@@ -450,7 +468,7 @@ fn net_statistics_include_gross_winners_overcome_by_fees_and_signed_rounding() {
     loss.id = "loss".into();
     loss.side = PortfolioSide::Short;
     records.trades = vec![win.clone(), small, loss];
-    let stats = read(&records, PortfolioPeriod::All).stats;
+    let stats = read(&records, PortfolioPeriod::All).stats.unwrap();
     assert_eq!(stats.winning.units(), 800);
     assert_eq!(stats.losing.units(), -1300);
     assert_eq!(stats.profit_factor, Some(800.0 / 1300.0));
@@ -470,7 +488,7 @@ fn net_statistics_include_gross_winners_overcome_by_fees_and_signed_rounding() {
 fn carried_positions_release_opening_pnl_and_exclude_fees_already_paid() {
     let mut records = sample(&(0..10).map(|i| 10_000 + i * 1000).collect::<Vec<_>>());
     let mut trade = execution(&records, 1, Some(3));
-    trade.exit.as_mut().unwrap().fee = Amount::new(200).unwrap();
+    trade.exit.as_mut().unwrap().fee = Some(Amount::new(200).unwrap());
     records.trades = vec![trade];
     let view = read(&records, PortfolioPeriod::Week);
     assert_eq!(
@@ -484,11 +502,11 @@ fn carried_positions_release_opening_pnl_and_exclude_fees_already_paid() {
     records.trades[0].exit = Some(PortfolioExit {
         at_ms: records.observations[2].at,
         price: records.observations[2].prices["BTC-PERP"],
-        fee: Amount::new(200).unwrap(),
+        fee: Some(Amount::new(200).unwrap()),
     });
     let boundary = read(&records, PortfolioPeriod::Week);
     assert_eq!(&movement_values(&boundary)[1..5], [0, 0, 0, 0]);
-    assert_eq!(boundary.stats.count, 0);
+    assert_eq!(boundary.stats.as_ref().unwrap().count, 0);
     records.trades[0] = execution(&records, 3, None);
     assert_eq!(
         movement_values(&read(&records, PortfolioPeriod::Week)),
@@ -507,22 +525,24 @@ fn adjacent_windows_share_balances_but_not_exits_and_drawdown_uses_each_windows_
     second.id = "trade-2".into();
     second.side = PortfolioSide::Short;
     second.entry_fee = Amount::ZERO;
-    second.exit.as_mut().unwrap().fee = Amount::ZERO;
+    second.exit.as_mut().unwrap().fee = Some(Amount::ZERO);
     records.trades = vec![first, second];
     let current = read(&records, PortfolioPeriod::Week);
     let prior = current.previous.unwrap();
     assert_eq!(prior.last().unwrap().at_ms, current.curve[0].at_ms);
     assert_eq!(prior.last().unwrap().equity, current.curve[0].equity);
     assert_eq!(prior.last().unwrap().equity.units(), 98300);
-    assert_eq!(prior.last().unwrap().unrealized.units(), -500);
+    assert_eq!(prior.last().unwrap().unrealized.unwrap().units(), -500);
     assert_eq!(prior[3].equity.units(), 100900);
-    assert_eq!(prior[3].drawdown_pct, 0.0);
-    assert!((prior.last().unwrap().drawdown_pct - (-2600.0 / 100900.0) * 100.0).abs() < 1e-10);
-    assert_eq!(current.curve[0].drawdown_pct, 0.0);
-    assert_eq!(prior[0].realized, Amount::ZERO);
-    assert_eq!(current.curve[0].realized, Amount::ZERO);
-    assert_eq!(prior.last().unwrap().realized.units(), -1200);
-    assert_eq!(current.stats.realized.units(), 500);
+    assert_eq!(prior[3].drawdown_pct, Some(0.0));
+    assert!(
+        (prior.last().unwrap().drawdown_pct.unwrap() - (-2600.0 / 100900.0) * 100.0).abs() < 1e-10
+    );
+    assert_eq!(current.curve[0].drawdown_pct, Some(0.0));
+    assert_eq!(prior[0].realized, Some(Amount::ZERO));
+    assert_eq!(current.curve[0].realized, Some(Amount::ZERO));
+    assert_eq!(prior.last().unwrap().realized.unwrap().units(), -1200);
+    assert_eq!(current.stats.as_ref().unwrap().realized.units(), 500);
     assert_eq!(current.current.unwrap().equity.units(), 99300);
     assert_eq!(
         current.assets[0].change_pct,
@@ -537,7 +557,7 @@ fn asset_curves_reconcile_each_day_and_hedges_preserve_both_notional_legs() {
         for (i, point) in view.curve.iter().enumerate() {
             assert_eq!(
                 Amount::sum(view.assets.iter().map(|a| a.values[i])).unwrap(),
-                point.realized
+                point.realized.unwrap()
             );
         }
     }
@@ -621,6 +641,7 @@ fn pair_exposure_aggregates_open_legs_and_ignores_history_filters() {
                 search: "unmatched".into(),
                 side: Some(PortfolioSide::Short),
                 outcome: PortfolioOutcome::Losses,
+                ..Default::default()
             },
             Timestamp::from_unix_ms(2_000_000_000_000),
         )
@@ -668,11 +689,11 @@ fn asset_membership_counts_closes_and_round_trips_are_not_flat() {
     records.trades.clear();
     let mut first = execution(&records, 1, Some(2));
     first.entry_fee = Amount::ZERO;
-    first.exit.as_mut().unwrap().fee = Amount::ZERO;
+    first.exit.as_mut().unwrap().fee = Some(Amount::ZERO);
     let mut second = execution(&records, 2, Some(3));
     second.id = "second".into();
     second.entry_fee = Amount::ZERO;
-    second.exit.as_mut().unwrap().fee = Amount::ZERO;
+    second.exit.as_mut().unwrap().fee = Some(Amount::ZERO);
     records.trades = vec![first, second];
     let view = read(&records, PortfolioPeriod::All);
     let btc = view.assets.iter().find(|a| a.asset == "BTC").unwrap();

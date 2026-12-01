@@ -14,7 +14,6 @@ pub mod assistant;
 pub mod chat;
 mod format;
 pub mod market;
-pub mod portfolio;
 pub mod prices;
 pub mod venue;
 

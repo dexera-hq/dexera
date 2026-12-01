@@ -36,7 +36,6 @@ import type {
   NotificationList,
   NotificationUpdate,
   PasswordSessionRequest,
-  PortfolioEvent,
   PortfolioSnapshot,
   Reaction,
   RegistrationRequest,
@@ -100,7 +99,6 @@ import {
   validateNotificationList,
   validateNotificationUpdate,
   validatePasswordSessionRequest,
-  validatePortfolioEvent,
   validatePortfolioSnapshot,
   validateRegistrationRequest,
   validateRoomDirectory,
@@ -245,7 +243,6 @@ export const isErrorResponse: Guard<ErrorResponse> = validateErrorResponse;
 export const isInstrumentId: Guard<InstrumentId> = validateInstrumentId;
 export const isAssistantRequest: Guard<AssistantRequest> = validateAssistantRequest;
 export const isPortfolioSnapshot: Guard<PortfolioSnapshot> = validatePortfolioSnapshot;
-export const isPortfolioEvent: Guard<PortfolioEvent> = validatePortfolioEvent;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
 export const isAssistantEvent: Guard<AssistantEvent> = validateAssistantEvent;
 export const isInstrumentList: Guard<InstrumentList> = validateInstrumentList;
@@ -1271,20 +1268,6 @@ export async function getPortfolio(
     validatePortfolioSnapshot,
     "portfolio snapshot",
   );
-}
-
-/** Full portfolio snapshots; consume with readEventStream(body, isPortfolioEvent). */
-export function openPortfolioStream(
-  transport: ApiTransport,
-  token: SessionToken,
-  query: PortfolioQuery,
-  options: RequestOptions = {},
-): Promise<ApiResult<ReadableStream<Uint8Array>>> {
-  return openStream(transport, "GET", "/v1/portfolio/stream", {
-    ...options,
-    headers: bearer(token),
-    query,
-  });
 }
 
 /** The wallets linked to the person's account. */

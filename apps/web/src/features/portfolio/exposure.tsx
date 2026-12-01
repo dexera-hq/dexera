@@ -434,13 +434,6 @@ export function Exposure({ view }: { view: PortfolioView }) {
               <span className={styles.legendShare}>{share(node.value, node.parentValue)}</span>
             </button>
           ))}
-          {pairs.length > 0 && (
-            <p className={styles.hint}>
-              {focus
-                ? "Tap a side to inspect · Centre to return"
-                : "Select a pair to explore long and short"}
-            </p>
-          )}
         </div>
       </div>
       <p id={`${id}-instructions`} className={styles.srOnly}>

@@ -51,8 +51,9 @@ bounds what anyone can write. A page view reads the session, the wallets and one
 - [x] Venue adapter, sync and accounting: `wallets::{venue, ledger, sync}`, migration 0008, a simulated
       venue for tests and offline development.
 - [x] Connect and manage wallets UI, in settings.
-- [ ] Portfolio page on real data; what becomes of the local demo.
-- [ ] WalletConnect, off until a project id is configured.
+- [x] Portfolio page on real data. Without a wallet there is none, locally too (the local demo was removed).
+- [x] WalletConnect. Tested through a relay in the test with real keys and sealing, and once by hand
+      over Reown's own relay. Not tried with a real wallet app.
 
 ## Decisions
 
@@ -87,6 +88,8 @@ with what the venue's figures moved by. Before the last 30 days the venue keeps 
 
 ## Remaining risks
 
+- The portfolio page is tested on the simulated venue (`tests/e2e/portfolio-wallets.spec.ts`) and has
+  not been shown a real wallet's records.
 - A withdrawal's fee (a dollar) is not added to the withdrawal, because whether the venue's amount
   includes it was not confirmed. A difference would show in the reconciliation.
 - Funding of a builder-deployed exchange whose fills were not read is unknown.

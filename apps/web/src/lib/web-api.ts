@@ -38,7 +38,6 @@ export const WEB_API = {
   avatarImage: (avatar: AvatarId) => `/api/avatars/${avatar}` as const,
   health: "/api/health",
   portfolio: "/api/portfolio",
-  portfolioStream: "/api/portfolio/stream",
   /** GET: `InstrumentList`. */
   marketInstruments: "/api/market/instruments",
   /** GET: the market's logo (SVG), for markets `MarketLogo` carries none for. Cached for a day. */

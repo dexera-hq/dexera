@@ -1,3 +1,4 @@
+import type { PortfolioMovementKind } from "@dexera/api-client";
 import type { Trade } from "./model";
 
 export type EquityContributor = {
@@ -6,9 +7,11 @@ export type EquityContributor = {
   detail: string;
   value: number;
   trade?: Trade;
+  /** A whole market rather than one trade. */
+  market?: boolean;
 };
 export type EquityMovement = {
-  key: "start" | "gains" | "losses" | "unrealized" | "fees" | "end";
+  key: PortfolioMovementKind;
   label: string;
   description: string;
   value: number;

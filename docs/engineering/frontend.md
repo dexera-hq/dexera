@@ -36,7 +36,7 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `GET /api/health`                                                            | API readiness (`/readyz`)                                                                        |
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                           |
 | `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                  |
-| `/dashboard/portfolio`                                                       | Fictional portfolio, period performance, positions and trade details                             |
+| `/dashboard/portfolio`                                                       | The connected wallets' equity, performance, positions and trades; locally a labelled demo        |
 | `/dashboard/settings`                                                        | The person's name and picture, and the control center's preferences                              |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                   |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                                                  |
@@ -320,11 +320,15 @@ owns document validation, limits, market membership, revision checks and price r
 ## Portfolio
 
 `/dashboard/portfolio` composes `features/portfolio` in the existing authenticated shell.
-Its generated API client reads authenticated Rust snapshots through minimal `/api/portfolio`
-and `/api/portfolio/stream` proxies. The accounting and UI conventions are described in
+Its generated API client reads authenticated Rust snapshots through the minimal `/api/portfolio`
+proxy. `app/dashboard/portfolio/portfolio-with-wallets.tsx` composes it with `features/wallets`,
+which supplies the wallet filter, Refresh, notices and empty states (`portfolio-wallets.tsx`) and
+reads a wallet again when it is five minutes old and the page is visible (`use-refresh.ts`). The
+portfolio is read again after each step. `coverage.ts` words what the figures rest on, and unknown
+values show as unavailable, never as zero. The accounting and UI conventions are described in
 [Portfolio](../product/portfolio-demo.md). `use-portfolio.ts` debounces search by 250 ms, aborts
-obsolete requests/streams, rejects older valuations and applies each snapshot atomically.
-It retains the last snapshot during reconnect, offers Retry and redirects expired sessions
+obsolete requests and applies each snapshot atomically.
+It retains the last snapshot after a failure, offers Retry and redirects expired sessions
 to login. Chart controls, filters and the drawer survive updates. `model.ts` only maps decimal
 strings to safe display units and formats dates; financial calculations stay in Rust.
 Arc's line chart and sortable tables provide responsive, keyboard-accessible data views.

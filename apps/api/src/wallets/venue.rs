@@ -75,6 +75,9 @@ pub struct Snapshot {
 
 #[async_trait]
 pub trait WalletVenue: Send + Sync {
+    /// Local development only: nothing it answers about `address` is anyone's.
+    fn simulated(&self, address: &WalletAddress) -> bool;
+
     /// Positions on the main exchange and on `venues`, balances, and the venue's history of account
     /// value and P&L.
     async fn snapshot(
@@ -692,6 +695,10 @@ fn flow(raw: &RawFlow<'_>, address: &WalletAddress) -> Result<Option<Option<Fixe
 
 #[async_trait]
 impl WalletVenue for HyperliquidWallets {
+    fn simulated(&self, _address: &WalletAddress) -> bool {
+        self.per_minute == u32::MAX
+    }
+
     async fn snapshot(
         &self,
         address: &WalletAddress,

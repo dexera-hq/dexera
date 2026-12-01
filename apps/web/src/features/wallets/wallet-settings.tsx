@@ -7,29 +7,27 @@ import {
   SecurityCheckIcon,
   Unlink01Icon,
 } from "@hugeicons/core-free-icons";
-import { useEffect, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { InlineEdit } from "@/components/arc/inline-edit/inline-edit";
+import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { Progress } from "@/components/arc/progress/progress";
 import { failureReason } from "@/components/cooldown/failure-reason";
 import { Icon } from "@/components/icon/icon";
 import { Loading } from "@/components/loading/loading";
-import {
-  SettingsBlock,
-  SettingsGroup,
-  SettingsRow,
-} from "@/components/settings-list/settings-list";
+import { SettingsBlock, SettingsGroup } from "@/components/settings-list/settings-list";
 import { leaveIfSignedOut } from "@/lib/login";
 import { overLimit } from "@/lib/text";
-import { MINUTE_MS, relativeTime } from "@/lib/time";
 import { errorCode, failureMessage } from "@/lib/web-client";
 import { disconnect, saveName } from "./api";
 import { ConnectDialog, type Connecting } from "./connect-dialog";
 import { shortAddress } from "./provider";
-import { useWallets, type WalletState, type Wallets } from "./use-wallets";
+import { BUSY, useWallets, type WalletState, type Wallets } from "./use-wallets";
+import { BLANK, SampleCard, WalletCard } from "./wallet-card";
 import styles from "./wallets.module.css";
 
 /** The wallets linked to the account: connect, rename, refresh, prove again, disconnect. */
@@ -43,15 +41,14 @@ export function WalletSettings() {
         loading={wallets.wallets === null && wallets.error === null}
         label="Loading wallets"
         sample={
-          <SettingsRow label="Your wallets" hint="Connected for reading only.">
-            <Button type="button" size="sm">
-              Connect wallet
-            </Button>
-          </SettingsRow>
+          <div className={styles.cards}>
+            <SampleCard />
+            <SampleCard />
+          </div>
         }
       >
         {() => (
-          <div className={styles.rows}>
+          <div className={wallets.wallets === null ? "" : styles.cards}>
             {wallets.wallets === null ? (
               <SettingsBlock>
                 <Alert tone="warning" title={failureMessage(wallets.error)}>
@@ -62,33 +59,33 @@ export function WalletSettings() {
               </SettingsBlock>
             ) : (
               <>
-                {wallets.wallets.map((state) => (
-                  <WalletRow
-                    key={state.wallet.id}
-                    state={state}
-                    wallets={wallets}
-                    onProve={() => setConnecting({ again: state.wallet })}
-                    onDisconnect={() => setLeaving(state.wallet)}
-                  />
-                ))}
-                <SettingsRow
-                  label={wallets.wallets.length === 0 ? "No wallet connected" : "Add a wallet"}
-                  hint={
-                    wallets.full
-                      ? `You can connect up to ${API_LIMITS.wallets}.`
-                      : "Read-only. Dexera can't trade, move funds or see your keys."
-                  }
-                >
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={wallets.full}
-                    onClick={() => setConnecting({})}
-                  >
-                    Connect wallet
-                  </Button>
-                </SettingsRow>
+                <AnimatePresence initial={false}>
+                  {wallets.wallets.map((state) => (
+                    <WalletItem
+                      key={state.wallet.id}
+                      state={state}
+                      wallets={wallets}
+                      onProve={() => setConnecting({ again: state.wallet })}
+                      onDisconnect={() => setLeaving(state.wallet)}
+                    />
+                  ))}
+                </AnimatePresence>
+                <div className={styles.next}>
+                  <WalletCard seed={BLANK} formed={false} />
+                  <div className={styles.nextText}>
+                    {wallets.full && (
+                      <p className={styles.note}>Limit of {API_LIMITS.wallets} reached</p>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={wallets.full}
+                      onClick={() => setConnecting({})}
+                    >
+                      Connect wallet
+                    </Button>
+                  </div>
+                </div>
               </>
             )}
           </div>
@@ -111,17 +108,7 @@ export function WalletSettings() {
   );
 }
 
-/** Now, kept to the minute while the page is open. */
-function useMinute() {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), MINUTE_MS);
-    return () => window.clearInterval(timer);
-  }, []);
-  return now;
-}
-
-function WalletRow({
+function WalletItem({
   state: { wallet, reading, error },
   wallets,
   onProve,
@@ -132,13 +119,13 @@ function WalletRow({
   onProve: () => void;
   onDisconnect: () => void;
 }) {
-  const now = useMinute();
+  const reduced = useReducedMotion();
   const { sync } = wallet;
   const status =
     reading === "reading"
       ? "Reading Hyperliquid"
       : reading === "waiting"
-        ? "Hyperliquid is busy. Reading goes on within a minute or two."
+        ? BUSY
         : reading === "failed"
           ? error === undefined
             ? "Not fully read"
@@ -147,70 +134,85 @@ function WalletRow({
             ? "Not fully read"
             : sync.empty
               ? "No Hyperliquid history yet"
-              : `Read ${relativeTime(Math.min(sync.as_of_ms, now), now)}`;
+              : "";
   return (
-    <div className={styles.wallet} role="group" aria-label={wallet.name}>
-      <div className={styles.about}>
-        <InlineEdit
-          label="Wallet name"
-          value={wallet.name}
-          variant="body"
-          brief
-          validate={(name) =>
-            name === "" ? "Enter a name." : overLimit(name, API_LIMITS.wallet_name_chars)
-          }
-          onSave={async (name) => {
-            await saveName(wallet.id, name);
-            wallets.rename(wallet.id, name);
-          }}
-          failureReason={(failure) => {
-            leaveIfSignedOut(failure);
-            return failureReason(failure);
-          }}
-        />
-        <p className={styles.note}>
-          <span data-sensitive="">{shortAddress(wallet.address)}</span>
-          <span role="status">{status}</span>
-        </p>
-        {(reading === "reading" || reading === "waiting") && !sync?.complete && (
-          <Progress value={sync?.progress_pct ?? 0} aria-label={`Reading ${wallet.name}`} />
-        )}
-      </div>
-      <DropdownMenu
-        label={`${wallet.name} actions`}
-        trigger={
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className={styles.more ?? ""}
-            aria-label={`${wallet.name} actions`}
-          >
-            <Icon icon={MoreHorizontalIcon} size={18} />
-          </Button>
+    <motion.div
+      className={styles.item}
+      role="group"
+      aria-label={wallet.name}
+      exit={{ opacity: 0, scale: reduced ? 1 : 0.94 }}
+      transition={{ duration: motionTokens.duration.exit }}
+    >
+      <WalletCard
+        seed={shortAddress(wallet.address)}
+        inked={sync?.progress_pct ?? 0}
+        waiting={reading === "reading" || reading === "waiting"}
+        top={
+          <>
+            <div className={styles.about}>
+              <InlineEdit
+                label="Wallet name"
+                value={wallet.name}
+                variant="body"
+                brief
+                validate={(name) =>
+                  name === "" ? "Enter a name." : overLimit(name, API_LIMITS.wallet_name_chars)
+                }
+                onSave={async (name) => {
+                  await saveName(wallet.id, name);
+                  wallets.rename(wallet.id, name);
+                }}
+                failureReason={(failure) => {
+                  leaveIfSignedOut(failure);
+                  return failureReason(failure);
+                }}
+              />
+            </div>
+            <DropdownMenu
+              label={`${wallet.name} actions`}
+              trigger={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={styles.more ?? ""}
+                  aria-label={`${wallet.name} actions`}
+                >
+                  <Icon icon={MoreHorizontalIcon} size={18} />
+                </Button>
+              }
+              items={[
+                {
+                  label: "Refresh",
+                  icon: <Icon icon={RefreshIcon} />,
+                  disabled: reading === "reading" || reading === "waiting",
+                  onSelect: () => void wallets.read(wallet.id),
+                },
+                {
+                  label: "Verify again",
+                  icon: <Icon icon={SecurityCheckIcon} />,
+                  onSelect: onProve,
+                },
+                {
+                  label: "Disconnect",
+                  icon: <Icon icon={Unlink01Icon} />,
+                  destructive: true,
+                  separatorBefore: true,
+                  onSelect: onDisconnect,
+                },
+              ]}
+            />
+          </>
         }
-        items={[
-          {
-            label: "Refresh",
-            icon: <Icon icon={RefreshIcon} />,
-            disabled: reading === "reading" || reading === "waiting",
-            onSelect: () => void wallets.read(wallet.id),
-          },
-          {
-            label: "Verify again",
-            icon: <Icon icon={SecurityCheckIcon} />,
-            onSelect: onProve,
-          },
-          {
-            label: "Disconnect",
-            icon: <Icon icon={Unlink01Icon} />,
-            destructive: true,
-            separatorBefore: true,
-            onSelect: onDisconnect,
-          },
-        ]}
+        foot={<span data-sensitive="">{shortAddress(wallet.address)}</span>}
       />
-    </div>
+      <p role="status" className={styles.note}>
+        {status}
+      </p>
+      {(reading === "reading" || reading === "waiting") && !sync?.complete && (
+        <Progress value={sync?.progress_pct ?? 0} aria-label={`Reading ${wallet.name}`} />
+      )}
+    </motion.div>
   );
 }
 
@@ -249,9 +251,19 @@ function DisconnectDialog({
     <Dialog open={wallet !== null} onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         title={`Disconnect ${shown?.name ?? "wallet"}?`}
-        description="Everything Dexera stored for it is deleted now: its trades, totals and balances. Nothing changes in your wallet or on Hyperliquid."
+        description="Its data is deleted from Dexera now."
       >
         <div className={styles.steps}>
+          {shown && (
+            // Its lines fall flat and its ink goes with what is deleted.
+            <WalletCard
+              seed={shortAddress(shown.address)}
+              formed={!busy && wallet !== null}
+              inked={busy || wallet === null ? 0 : (shown.sync?.progress_pct ?? 0)}
+              top={<span className={styles.connectorName}>{shown.name}</span>}
+              foot={<span data-sensitive="">{shortAddress(shown.address)}</span>}
+            />
+          )}
           {error !== null && (
             <Alert tone="warning" title="Still connected">
               {failureReason(error)}

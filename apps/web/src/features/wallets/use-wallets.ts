@@ -13,6 +13,9 @@ const MAX_STEPS = 60;
 /** The longest a limit's wait is sat out; past it the page says when to try again. */
 const MAX_WAIT_MS = 90_000;
 
+/** What a wallet that waits for the venue says. */
+export const BUSY = "Hyperliquid is busy. Continues on its own.";
+
 export type Reading = "idle" | "reading" | "waiting" | "failed";
 /** A wallet, with what reading it is doing now. */
 export type WalletState = { wallet: Wallet; reading: Reading; until?: number; error?: unknown };

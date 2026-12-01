@@ -82,7 +82,7 @@ fn main() {
                     at_ms: date(&t["exit"]["date"]),
                     price: Price::new(t["exit"]["priceCents"].as_i64().unwrap() * 1_000_000)
                         .unwrap(),
-                    fee: Amount::new(t["exit"]["feeCents"].as_i64().unwrap()).unwrap(),
+                    fee: Some(Amount::new(t["exit"]["feeCents"].as_i64().unwrap()).unwrap()),
                 }),
             })
             .collect(),

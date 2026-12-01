@@ -2,6 +2,7 @@
 
 import { AnimatedCounter } from "@/components/arc/animated-counter/animated-counter";
 import { DonutChart } from "@/components/arc/donut-chart/donut-chart";
+import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { type PortfolioView } from "./analytics";
 import panels from "./analytics.module.css";
 import { pnlTone } from "./colors";
@@ -21,14 +22,28 @@ function MoneyCounter({ cents, empty = "N/A" }: { cents: number | null; empty?: 
 }
 
 export function TradeStatistics({ view }: { view: PortfolioView }) {
-  const stats = view.stats;
+  if (!view.stats) {
+    return (
+      <section className={`${panels.panel} ${styles.panel}`} aria-labelledby="statistics-heading">
+        <h2 id="statistics-heading">Closed trade stats</h2>
+        <EmptyState
+          title="Not available for this period"
+          description="Some of its trades couldn't be read."
+        />
+      </section>
+    );
+  }
+  return <Statistics stats={view.stats} />;
+}
+
+function Statistics({ stats }: { stats: NonNullable<PortfolioView["stats"]> }) {
   const outcomes = [
-    { key: "wins", label: "Wins", value: view.wins, color: "var(--portfolio-gain)" },
-    { key: "losses", label: "Losses", value: view.losses, color: "var(--portfolio-loss)" },
+    { key: "wins", label: "Wins", value: stats.wins, color: "var(--portfolio-gain)" },
+    { key: "losses", label: "Losses", value: stats.losses, color: "var(--portfolio-loss)" },
     {
       key: "flat",
       label: "Flat",
-      value: stats.count - view.wins - view.losses,
+      value: stats.count - stats.wins - stats.losses,
       color: "var(--text-muted)",
     },
   ];
@@ -70,10 +85,10 @@ export function TradeStatistics({ view }: { view: PortfolioView }) {
             <div>
               <dt>Win rate</dt>
               <dd>
-                {view.winRate === null ? (
+                {stats.winRate === null ? (
                   <span className={styles.unavailable}>Not available</span>
                 ) : (
-                  <AnimatedCounter value={view.winRate} decimals={2} suffix="%" />
+                  <AnimatedCounter value={stats.winRate} decimals={2} suffix="%" />
                 )}
               </dd>
             </div>
@@ -107,14 +122,14 @@ export function TradeStatistics({ view }: { view: PortfolioView }) {
           <dl className={styles.averages}>
             <div>
               <dt>Average win</dt>
-              <dd data-pnl={pnlTone(view.averageWinCents)}>
-                <MoneyCounter cents={view.averageWinCents} empty="No wins" />
+              <dd data-pnl={pnlTone(stats.averageWinCents)}>
+                <MoneyCounter cents={stats.averageWinCents} empty="No wins" />
               </dd>
             </div>
             <div>
               <dt>Average loss</dt>
-              <dd data-pnl={pnlTone(view.averageLossCents)}>
-                <MoneyCounter cents={view.averageLossCents} empty="No losses" />
+              <dd data-pnl={pnlTone(stats.averageLossCents)}>
+                <MoneyCounter cents={stats.averageLossCents} empty="No losses" />
               </dd>
             </div>
           </dl>
