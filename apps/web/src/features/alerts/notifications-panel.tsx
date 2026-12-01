@@ -9,6 +9,7 @@ import {
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { avatarSrc } from "@/lib/account";
 import { shortAge } from "@/lib/time";
+import { useNow } from "@/lib/use-now";
 import { type Placement, useAlerts } from "./alerts-provider";
 import {
   delistingDetail,
@@ -17,7 +18,6 @@ import {
   notificationDetail,
   notificationTitle,
 } from "./format";
-import { useNow } from "./use-now";
 
 /**
  * Every alert that triggered and every chat mention, of the kinds the person receives, newest

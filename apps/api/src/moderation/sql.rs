@@ -80,7 +80,25 @@ macro_rules! claimed {
     };
 }
 
-pub(crate) use {claimed, facts, may_open, may_speak};
+/// How high account `$account` stands in room `$room`, with what the room holds about them in
+/// `$held`: `standing::Rank`, as `Standing::rank` has it.
+macro_rules! rank {
+    ($account:literal, $room:literal, $held:literal) => {
+        concat!(
+            "MAX(CASE ",
+            $account,
+            ".staff_role WHEN 'admin' THEN 4 WHEN 'moderator' THEN 3 ELSE 0 END, CASE WHEN ",
+            $room,
+            ".owner_id = ",
+            $account,
+            ".id THEN 2 WHEN ",
+            $held,
+            ".moderator = 1 THEN 1 ELSE 0 END)"
+        )
+    };
+}
+
+pub(crate) use {claimed, facts, may_open, may_speak, rank};
 
 /// What is known about accounts `?1` and `?2` in room `?3`.
 pub const FACTS: &str = concat!(
@@ -237,6 +255,18 @@ pub const LEFT: &str = concat!(
 /// Returns to public room `?1`.
 pub const RETURN: &str = "UPDATE chat_standings SET left_at = NULL \
      WHERE room_id = ?1 AND account_id = ?2 AND left_at IS NOT NULL";
+
+/// What `?2` was typing in room `?1`, when they leave.
+pub const LEAVE_TYPING: &str = "DELETE FROM chat_typing WHERE room_id = ?1 AND account_id = ?2";
+pub const OWNER: &str = "SELECT owner_id FROM chat_rooms WHERE id = ?1";
+/// How many rooms `?1` owns.
+pub const OWNED: &str = "SELECT COUNT(*) AS count FROM chat_rooms WHERE owner_id = ?1";
+
+/// Deletes the log before `?1`.
+pub const EXPIRE_AUDIT: &str = "DELETE FROM chat_audit WHERE created_at < ?1";
+/// Deletes standings that no longer say anything at `?1`.
+pub const EXPIRE_STANDINGS: &str = "DELETE FROM chat_standings WHERE moderator = 0 \
+     AND shut_out IS NULL AND left_at IS NULL AND COALESCE(timed_out_until, 0) <= ?1";
 
 /// The room `?1` if account `?2` may open it, with what it holds about them.
 pub const ACCESSIBLE_ROOM: &str = "SELECT r.id AS id, r.name AS name, r.owner_id AS owner_id, \

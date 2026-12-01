@@ -4,16 +4,18 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use worker::wasm_bindgen::JsValue;
 
-use super::{D1Store, avatar, number, optional_text, optional_time, stored, text, time};
+use super::{
+    D1Store, avatar, id, number, optional, optional_text, optional_time, stored, text, time,
+};
 use crate::{
     auth::credentials::Username,
     clock::Timestamp,
     moderation::{
-        AuditAction, Authority, PlatformRole, sql,
+        AuditAction, Authority, PlatformRole, Reason, sql,
         standing::Standing,
         store::{Acted, AuditRecord, Effect, Left, ModerationStore, Order, PersonRecord, Who},
     },
-    store::{AccountId, RoomId, StoreError, StoreResult},
+    store::{AccountId, AuditId, RoomId, StoreError, StoreResult},
 };
 
 #[derive(Deserialize)]
@@ -58,7 +60,7 @@ struct AuditRow {
 impl AuditRow {
     fn into_record(self) -> StoreResult<AuditRecord> {
         Ok(AuditRecord {
-            seq: self.seq,
+            seq: AuditId::from_stored(self.seq)?,
             action: stored(&self.action, AuditAction::parse)?,
             authority: stored(&self.authority, Authority::parse)?,
             actor: self.actor_name,
@@ -66,7 +68,10 @@ impl AuditRow {
             room: self.room_name,
             reason: self.reason,
             until: self.until_at.map(Timestamp::from_unix_ms),
-            detail: self.detail,
+            role: self
+                .detail
+                .map(|role| stored(&role, PlatformRole::parse))
+                .transpose()?,
             at: Timestamp::from_unix_ms(self.created_at),
         })
     }
@@ -82,10 +87,6 @@ struct OwnerRow {
     owner_id: String,
 }
 
-fn id(value: impl ToString) -> JsValue {
-    text(&value.to_string())
-}
-
 impl D1Store {
     async fn count(&self, sql: &'static str, values: Vec<JsValue>) -> StoreResult<u32> {
         let row: Option<CountRow> = self.first("moderation_count", sql, values).await?;
@@ -94,23 +95,17 @@ impl D1Store {
 
     /// Why a claim stored nothing.
     async fn refused(&self, order: &Order) -> StoreResult<Acted> {
-        let audit = &order.audit;
         let (actor, target) = self
-            .standings(audit.actor, audit.target, order.facts_room)
+            .standings(order.actor, order.target, order.scope.facts())
             .await?;
         let same = |now: Option<Standing>, seen: &str| now.is_some_and(|now| now.seen() == seen);
-        if !same(actor, &order.actor) || !same(target, &order.target) {
+        if !same(actor, &order.actor_seen) || !same(target, &order.target_seen) {
             return Ok(Acted::Changed);
         }
         match &order.effect {
             Effect::DeleteMessage(_) => Ok(Acted::NoMessage),
             Effect::Transfer { max_owned } => {
-                let owned = self
-                    .count(
-                        "SELECT COUNT(*) AS count FROM chat_rooms WHERE owner_id = ?1",
-                        vec![id(audit.target)],
-                    )
-                    .await?;
+                let owned = self.count(sql::OWNED, vec![id(order.target)]).await?;
                 Ok(if owned >= *max_owned {
                     Acted::RoomLimit
                 } else {
@@ -137,17 +132,16 @@ impl D1Store {
 
 /// The statements that do an order once it is claimed.
 fn effects(order: &Order, claim: &JsValue) -> Vec<(&'static str, Vec<JsValue>)> {
-    let audit = &order.audit;
     let claim = claim.clone();
-    let room = audit.room.map_or(JsValue::NULL, id);
-    let target = id(audit.target);
-    let rank = JsValue::from(audit.authority as u8);
+    let room = optional(order.scope.room(), id);
+    let target = id(order.target);
+    let rank = JsValue::from(order.authority as u8);
     let in_room = || vec![claim.clone(), room.clone(), target.clone()];
     let with = |more: Vec<JsValue>| in_room().into_iter().chain(more).collect::<Vec<_>>();
     let mark = |who: JsValue| {
         (
             sql::MARK,
-            vec![claim.clone(), room.clone(), who, time(audit.at)],
+            vec![claim.clone(), room.clone(), who, time(order.at)],
         )
     };
     match &order.effect {
@@ -158,7 +152,7 @@ fn effects(order: &Order, claim: &JsValue) -> Vec<(&'static str, Vec<JsValue>)> 
                     claim.clone(),
                     room.clone(),
                     number(*message),
-                    time(audit.at),
+                    time(order.at),
                 ],
             ),
             (sql::DROP_REACTIONS, vec![claim.clone(), number(*message)]),
@@ -171,10 +165,7 @@ fn effects(order: &Order, claim: &JsValue) -> Vec<(&'static str, Vec<JsValue>)> 
         Effect::TimeOut(until) => vec![
             (
                 sql::TIME_OUT,
-                with(vec![
-                    optional_time(*until),
-                    until.map_or(JsValue::NULL, |_| rank),
-                ]),
+                with(vec![optional_time(*until), optional(*until, |_| rank)]),
             ),
             (sql::DROP_TYPING, in_room()),
             mark(target.clone()),
@@ -188,7 +179,7 @@ fn effects(order: &Order, claim: &JsValue) -> Vec<(&'static str, Vec<JsValue>)> 
         ],
         Effect::Readmit => vec![
             (sql::SHUT_OUT, with(vec![JsValue::NULL, JsValue::NULL])),
-            (sql::ADD_MEMBER, with(vec![time(audit.at)])),
+            (sql::ADD_MEMBER, with(vec![time(order.at)])),
             mark(target.clone()),
         ],
         Effect::Moderator(on) => vec![
@@ -200,10 +191,10 @@ fn effects(order: &Order, claim: &JsValue) -> Vec<(&'static str, Vec<JsValue>)> 
             (sql::SET_MODERATOR, with(vec![JsValue::from(0)])),
             (
                 sql::ADD_MEMBER,
-                vec![claim.clone(), room.clone(), id(audit.actor), time(audit.at)],
+                vec![claim.clone(), room.clone(), id(order.actor), time(order.at)],
             ),
             mark(target.clone()),
-            mark(id(audit.actor)),
+            mark(id(order.actor)),
         ],
         // The schema's ON DELETE CASCADE removes everything in it.
         Effect::DeleteRoom => vec![(sql::DELETE_ROOM, vec![claim.clone(), room.clone()])],
@@ -213,7 +204,7 @@ fn effects(order: &Order, claim: &JsValue) -> Vec<(&'static str, Vec<JsValue>)> 
                 claim.clone(),
                 target.clone(),
                 optional_time(*until),
-                until.map_or(JsValue::NULL, |_| rank),
+                optional(*until, |_| rank),
             ],
         )],
         Effect::Role { role, .. } => vec![(
@@ -239,7 +230,7 @@ impl ModerationStore for D1Store {
             .first(
                 "chat_standings",
                 sql::FACTS,
-                vec![id(actor), id(target), room.map_or(JsValue::NULL, id)],
+                vec![id(actor), id(target), optional(room, id)],
             )
             .await?
             .ok_or(StoreError)?;
@@ -250,9 +241,10 @@ impl ModerationStore for D1Store {
     }
 
     async fn act(&self, order: &Order) -> StoreResult<Acted> {
-        let audit = &order.audit;
+        let effect = &order.effect;
+        let authority = order.authority.authority().ok_or(StoreError)?;
         let claim = id(uuid::Uuid::new_v4());
-        let (max_owned, last_admin) = match &order.effect {
+        let (max_owned, last_admin) = match effect {
             Effect::Transfer { max_owned } => (JsValue::from(*max_owned), 0),
             Effect::Role { stepping_down, .. } => (JsValue::NULL, u8::from(*stepping_down)),
             _ => (JsValue::NULL, 0),
@@ -261,22 +253,22 @@ impl ModerationStore for D1Store {
             sql::CLAIM,
             vec![
                 claim.clone(),
-                text(audit.action.as_str()),
-                text(audit.authority.authority()),
-                id(audit.actor),
-                id(audit.target),
-                audit.room.map_or(JsValue::NULL, id),
-                audit.message.map_or(JsValue::NULL, number),
-                optional_text(audit.reason.as_deref()),
-                optional_time(audit.until),
-                optional_text(audit.detail),
-                time(audit.at),
-                audit.report.map_or(JsValue::NULL, number),
-                text(&order.actor),
-                text(&order.target),
+                text(effect.action().as_str()),
+                text(authority.as_str()),
+                id(order.actor),
+                id(order.target),
+                optional(order.scope.room(), id),
+                optional(effect.message(), number),
+                optional_text(order.reason.as_ref().map(Reason::as_str)),
+                optional_time(effect.until()),
+                optional_text(effect.role().map(PlatformRole::as_str)),
+                time(order.at),
+                optional(order.report, number),
+                text(&order.actor_seen),
+                text(&order.target_seen),
                 max_owned,
                 JsValue::from(last_admin),
-                order.facts_room.map_or(JsValue::NULL, id),
+                optional(order.scope.facts(), id),
             ],
         )];
         statements.extend(effects(order, &claim));
@@ -316,7 +308,7 @@ impl ModerationStore for D1Store {
             .first(
                 "chat_person",
                 sql::PERSON,
-                vec![account, name, room.map_or(JsValue::NULL, id)],
+                vec![account, name, optional(room, id)],
             )
             .await?;
         row.map(PersonRow::into_record).transpose()
@@ -332,7 +324,7 @@ impl ModerationStore for D1Store {
     async fn room_audit(
         &self,
         room: RoomId,
-        before: i64,
+        before: AuditId,
         limit: u32,
     ) -> StoreResult<Vec<AuditRecord>> {
         self.audit(
@@ -344,7 +336,7 @@ impl ModerationStore for D1Store {
 
     async fn platform_audit(
         &self,
-        before: i64,
+        before: AuditId,
         limit: u32,
         admin: bool,
     ) -> StoreResult<Vec<AuditRecord>> {
@@ -367,10 +359,7 @@ impl ModerationStore for D1Store {
                 vec![
                     (sql::LEFT, vec![id(room), id(account), time(now)]),
                     (sql::LEAVE, values()),
-                    (
-                        "DELETE FROM chat_typing WHERE room_id = ?1 AND account_id = ?2",
-                        values(),
-                    ),
+                    (sql::LEAVE_TYPING, values()),
                 ],
             )
             .await?;
@@ -378,11 +367,7 @@ impl ModerationStore for D1Store {
             return Ok(Left::Done);
         }
         let owner: Option<OwnerRow> = self
-            .first(
-                "chat_room_owner",
-                "SELECT owner_id FROM chat_rooms WHERE id = ?1",
-                vec![id(room)],
-            )
+            .first("chat_room_owner", sql::OWNER, vec![id(room)])
             .await?;
         Ok(match owner {
             Some(row) if row.owner_id == account.to_string() => Left::Owner,
@@ -404,16 +389,8 @@ impl ModerationStore for D1Store {
         self.batch(
             "delete_stale_moderation",
             vec![
-                (
-                    "DELETE FROM chat_audit WHERE created_at < ?1",
-                    vec![time(audit_before)],
-                ),
-                // Standings that no longer say anything.
-                (
-                    "DELETE FROM chat_standings WHERE moderator = 0 AND shut_out IS NULL \
-                     AND left_at IS NULL AND COALESCE(timed_out_until, 0) <= ?1",
-                    vec![time(now)],
-                ),
+                (sql::EXPIRE_AUDIT, vec![time(audit_before)]),
+                (sql::EXPIRE_STANDINGS, vec![time(now)]),
             ],
         )
         .await

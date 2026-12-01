@@ -1,33 +1,26 @@
-//! Reports and blocks in D1 (`moderation::report_sql` has the statements).
+//! Reports in D1 (`moderation::report_sql` has the statements).
 
 use async_trait::async_trait;
 use serde::Deserialize;
 use worker::wasm_bindgen::JsValue;
 
-use super::{D1Store, avatar, counted, number, optional_text, optional_time, stored, text, time};
+use super::{
+    D1Store, counted, id, number, optional, optional_text, optional_time, stored, text, time,
+};
 use crate::{
-    auth::credentials::Username,
     chat::store::MessageRecord,
     clock::Timestamp,
     limits::Window,
     moderation::{
-        AuditAction,
-        blocks::{BlockRecord, BlockStore, Blocked},
-        report_sql as sql,
+        AuditAction, Reason, report_sql as sql,
         reports::{
-            Filed, Handling, NewReport, ReportKind, ReportReason, ReportRecord, ReportStatus,
-            ReportStore, ReporterRecord, Subject, VIEW_RECORDED_FOR,
+            Filed, Handling, NewReport, ReportKind, ReportNote, ReportReason, ReportRecord,
+            ReportStatus, ReportStore, ReporterRecord, Subject, VIEW_RECORDED_FOR,
         },
         standing::Rank,
     },
-    store::{AccountId, AvatarId, MessageId, RoomId, StoreError, StoreResult},
+    store::{AccountId, MessageId, ReportId, RoomId, StoreError, StoreResult},
 };
-
-#[derive(Deserialize)]
-struct FoundRow {
-    #[serde(rename = "ok")]
-    _ok: i64,
-}
 
 #[derive(Deserialize)]
 struct ReportRow {
@@ -56,7 +49,7 @@ impl ReportRow {
     fn into_record(self) -> StoreResult<ReportRecord> {
         let reasons: Vec<String> = serde_json::from_str(&self.reasons).map_err(|_| StoreError)?;
         Ok(ReportRecord {
-            id: self.id,
+            id: ReportId::from_stored(self.id)?,
             kind: stored(&self.kind, ReportKind::parse)?,
             room: self
                 .room_id
@@ -96,18 +89,6 @@ struct ReporterRow {
     created_at: i64,
 }
 
-#[derive(Deserialize)]
-struct BlockRow {
-    id: String,
-    username: Option<String>,
-    avatar_id: Option<String>,
-    created_at: i64,
-}
-
-fn id(value: impl ToString) -> JsValue {
-    text(&value.to_string())
-}
-
 impl D1Store {
     async fn report_rows(
         &self,
@@ -124,9 +105,9 @@ impl ReportStore for D1Store {
     async fn file(&self, report: &NewReport, window: Window) -> StoreResult<Filed> {
         let key = report.key();
         let (statement, named, message) = match report.subject {
-            Subject::Message(message) => (sql::REPORT_MESSAGE, number(message), number(message)),
-            Subject::Person(person) => (sql::REPORT_PERSON, id(person), JsValue::NULL),
-            Subject::Room => (sql::REPORT_ROOM, JsValue::NULL, JsValue::NULL),
+            Subject::Message { message } => (sql::REPORT_MESSAGE, number(message), number(message)),
+            Subject::Person { person } => (sql::REPORT_PERSON, id(person), JsValue::NULL),
+            Subject::Room {} => (sql::REPORT_ROOM, JsValue::NULL, JsValue::NULL),
         };
         let common = || {
             vec![
@@ -146,7 +127,7 @@ impl ReportStore for D1Store {
                     common(),
                     vec![
                         text(report.reason.as_str()),
-                        optional_text(report.note.as_deref()),
+                        optional_text(report.note.as_ref().map(ReportNote::as_str)),
                         message.clone(),
                     ],
                 ]
@@ -163,14 +144,14 @@ impl ReportStore for D1Store {
         if Self::changed(&results, 1, "file_chat_report")? > 0 {
             return Ok(Filed::Done);
         }
-        let made: Option<FoundRow> = self
-            .first(
+        let made = self
+            .finds(
                 "chat_reported",
                 sql::REPORTED,
                 vec![text(&key), id(report.by), time(report.at)],
             )
             .await?;
-        if made.is_some() {
+        if made {
             return Ok(Filed::Done);
         }
         let full = self
@@ -187,7 +168,7 @@ impl ReportStore for D1Store {
         &self,
         viewer: AccountId,
         closed: bool,
-        before: i64,
+        before: ReportId,
         limit: u32,
     ) -> StoreResult<Vec<ReportRecord>> {
         self.report_rows(
@@ -201,14 +182,18 @@ impl ReportStore for D1Store {
         .await
     }
 
-    async fn report(&self, viewer: AccountId, report: i64) -> StoreResult<Option<ReportRecord>> {
+    async fn report(
+        &self,
+        viewer: AccountId,
+        report: ReportId,
+    ) -> StoreResult<Option<ReportRecord>> {
         let rows = self
             .report_rows(sql::ONE, vec![id(viewer), number(report)])
             .await?;
         Ok(rows.into_iter().next())
     }
 
-    async fn reporters(&self, report: i64, limit: u32) -> StoreResult<Vec<ReporterRecord>> {
+    async fn reporters(&self, report: ReportId, limit: u32) -> StoreResult<Vec<ReporterRecord>> {
         let rows: Vec<ReporterRow> = self
             .all(
                 "chat_reporters",
@@ -250,18 +235,19 @@ impl ReportStore for D1Store {
 
     async fn handle(&self, handling: &Handling) -> StoreResult<bool> {
         let claim = id(uuid::Uuid::new_v4());
+        let authority = handling.authority.authority().ok_or(StoreError)?;
         let mut statements = vec![(
             sql::REPORT_CLAIM,
             vec![
                 claim.clone(),
                 text(handling.action.as_str()),
-                text(handling.authority.authority()),
+                text(authority.as_str()),
                 id(handling.by),
                 number(handling.report),
                 text(handling.from.as_str()),
                 time(handling.at),
                 text(&handling.seen),
-                optional_text(handling.note.as_deref()),
+                optional_text(handling.note.as_ref().map(Reason::as_str)),
             ],
         )];
         if let Some(to) = handling.to {
@@ -272,13 +258,9 @@ impl ReportStore for D1Store {
                     claim.clone(),
                     number(handling.report),
                     text(to.as_str()),
-                    if closed {
-                        id(handling.by)
-                    } else {
-                        JsValue::NULL
-                    },
+                    optional(closed.then_some(handling.by), id),
                     optional_time(closed.then_some(handling.at)),
-                    optional_text(handling.note.as_deref()),
+                    optional_text(handling.note.as_ref().map(Reason::as_str)),
                 ],
             ));
             statements.push((
@@ -294,18 +276,16 @@ impl ReportStore for D1Store {
             return Ok(false);
         }
         // Recorded already this hour.
-        let viewed: Option<FoundRow> = self
-            .first(
-                "chat_report_viewed",
-                sql::VIEWED,
-                vec![
-                    number(handling.report),
-                    id(handling.by),
-                    time(handling.at - VIEW_RECORDED_FOR),
-                ],
-            )
-            .await?;
-        Ok(viewed.is_some())
+        self.finds(
+            "chat_report_viewed",
+            sql::VIEWED,
+            vec![
+                number(handling.report),
+                id(handling.by),
+                time(handling.at - VIEW_RECORDED_FOR),
+            ],
+        )
+        .await
     }
 
     async fn context(
@@ -326,55 +306,5 @@ impl ReportStore for D1Store {
         )
         .await
         .map(drop)
-    }
-}
-
-#[async_trait]
-impl BlockStore for D1Store {
-    async fn block(
-        &self,
-        owner: AccountId,
-        blocked: AccountId,
-        now: Timestamp,
-        max: u32,
-    ) -> StoreResult<Blocked> {
-        let values = vec![id(owner), id(blocked), time(now), JsValue::from(max)];
-        if self.changes("block_person", sql::BLOCK, values).await? > 0 {
-            return Ok(Blocked::Done);
-        }
-        let both = || vec![id(owner), id(blocked)];
-        let already: Option<FoundRow> = self.first("blocked", sql::BLOCKED, both()).await?;
-        if already.is_some() {
-            return Ok(Blocked::Done);
-        }
-        let exists: Option<FoundRow> = self
-            .first(
-                "blocked_exists",
-                "SELECT 1 AS ok FROM accounts WHERE id = ?2 AND id != ?1",
-                both(),
-            )
-            .await?;
-        Ok(exists.map_or(Blocked::Nobody, |_| Blocked::Full))
-    }
-
-    async fn unblock(&self, owner: AccountId, blocked: AccountId) -> StoreResult<()> {
-        self.changes("unblock_person", sql::UNBLOCK, vec![id(owner), id(blocked)])
-            .await
-            .map(drop)
-    }
-
-    async fn blocks(&self, owner: AccountId) -> StoreResult<Vec<BlockRecord>> {
-        let rows: Vec<BlockRow> = self.all("blocks", sql::BLOCKS, vec![id(owner)]).await?;
-        rows.into_iter()
-            .map(|row| {
-                let picture: Option<AvatarId> = avatar(row.avatar_id)?;
-                Ok(BlockRecord {
-                    id: AccountId::from_stored(&row.id)?,
-                    name: row.username.map(Username::from_stored),
-                    avatar: picture,
-                    at: Timestamp::from_unix_ms(row.created_at),
-                })
-            })
-            .collect()
     }
 }

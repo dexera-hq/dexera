@@ -2,10 +2,9 @@
 
 import type { ErrorCode } from "@dexera/api-client";
 import { type FormEvent, type ReactNode, type RefObject, useRef } from "react";
-import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
-import { CooldownNotice } from "@/components/cooldown/cooldown";
+import { SubmissionNotice } from "@/components/submission/submission-notice";
 import { type Problems, useSubmission } from "@/components/submission/use-submission";
 import { focusOnClose } from "@/lib/focus";
 import styles from "./form-dialog.module.css";
@@ -96,12 +95,9 @@ export function FormDialog<T>({
       >
         <form ref={form} className={styles.form} onSubmit={onSubmit} noValidate>
           {children?.(problems)}
-          <CooldownNotice {...limit} />
-          {problem && !held && (
-            <Alert tone="danger" title={problem}>
-              {failureAction}
-            </Alert>
-          )}
+          <SubmissionNotice limit={limit} problem={problem}>
+            {failureAction}
+          </SubmissionNotice>
           <div className={styles.formActions}>
             {options && <div className={styles.formOptions}>{options}</div>}
             {destructive && (

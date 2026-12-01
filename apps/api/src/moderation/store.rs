@@ -3,11 +3,14 @@
 
 use async_trait::async_trait;
 
-use super::{AuditAction, Authority, PlatformRole, ShutOut, standing::Rank, standing::Standing};
+use super::{
+    AuditAction, Authority, PlatformRole, Reason, ShutOut,
+    standing::{Rank, Standing},
+};
 use crate::{
     auth::credentials::Username,
     clock::Timestamp,
-    store::{AccountId, AvatarId, MessageId, RoomId, StoreResult},
+    store::{AccountId, AuditId, AvatarId, MessageId, ReportId, RoomId, StoreResult},
 };
 
 /// What an action changes, beside its record.
@@ -33,30 +36,93 @@ pub enum Effect {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NewAudit {
-    pub action: AuditAction,
-    pub authority: Rank,
-    pub actor: AccountId,
-    pub target: AccountId,
-    pub room: Option<RoomId>,
-    pub message: Option<MessageId>,
-    pub report: Option<i64>,
-    pub reason: Option<String>,
-    pub until: Option<Timestamp>,
-    pub detail: Option<&'static str>,
-    pub at: Timestamp,
+impl Effect {
+    /// What the log records. Everything else it says of an action follows from the effect too.
+    pub const fn action(&self) -> AuditAction {
+        match self {
+            Self::DeleteMessage(_) => AuditAction::DeleteMessage,
+            Self::TimeOut(Some(_)) => AuditAction::TimeOut,
+            Self::TimeOut(None) => AuditAction::EndTimeOut,
+            Self::ShutOut(ShutOut::Removed) => AuditAction::Remove,
+            Self::ShutOut(ShutOut::Banned) => AuditAction::Ban,
+            Self::Readmit => AuditAction::Readmit,
+            Self::Moderator(true) => AuditAction::MakeModerator,
+            Self::Moderator(false) => AuditAction::UnmakeModerator,
+            Self::Transfer { .. } => AuditAction::Transfer,
+            Self::DeleteRoom => AuditAction::DeleteRoom,
+            Self::Suspend(Some(_)) => AuditAction::Suspend,
+            Self::Suspend(None) => AuditAction::EndSuspension,
+            Self::Role { .. } => AuditAction::SetRole,
+        }
+    }
+
+    /// The message it deletes.
+    pub const fn message(&self) -> Option<MessageId> {
+        match self {
+            Self::DeleteMessage(message) => Some(*message),
+            _ => None,
+        }
+    }
+
+    /// Until when it holds.
+    pub const fn until(&self) -> Option<Timestamp> {
+        match self {
+            Self::TimeOut(until) | Self::Suspend(until) => *until,
+            _ => None,
+        }
+    }
+
+    /// The platform role it gives.
+    pub const fn role(&self) -> Option<PlatformRole> {
+        match self {
+            Self::Role { role, .. } => Some(*role),
+            _ => None,
+        }
+    }
+}
+
+/// Who decides who stands where, which the facts are read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    Room(RoomId),
+    /// The platform, about something in a room or about nothing of one.
+    Platform {
+        about: Option<RoomId>,
+    },
+}
+
+impl Scope {
+    /// Where it is done, as the log has it.
+    pub const fn room(self) -> Option<RoomId> {
+        match self {
+            Self::Room(room) => Some(room),
+            Self::Platform { about } => about,
+        }
+    }
+
+    /// The room the facts are about; none for a decision of the platform's.
+    pub const fn facts(self) -> Option<RoomId> {
+        match self {
+            Self::Room(room) => Some(room),
+            Self::Platform { .. } => None,
+        }
+    }
 }
 
 /// An action that was decided, with the facts it was decided on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Order {
-    pub audit: NewAudit,
-    /// The room the facts are about; none for a decision of the platform's.
-    pub facts_room: Option<RoomId>,
-    pub actor: String,
-    pub target: String,
+    pub authority: Rank,
+    pub actor: AccountId,
+    pub target: AccountId,
+    pub scope: Scope,
+    pub report: Option<ReportId>,
+    pub reason: Option<Reason>,
     pub effect: Effect,
+    pub at: Timestamp,
+    /// The facts about the actor, and about the target, as they were read.
+    pub actor_seen: String,
+    pub target_seen: String,
 }
 
 /// What became of an order.
@@ -92,7 +158,7 @@ pub enum Who<'a> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuditRecord {
-    pub seq: i64,
+    pub seq: AuditId,
     pub action: AuditAction,
     pub authority: Authority,
     pub actor: Option<String>,
@@ -100,7 +166,8 @@ pub struct AuditRecord {
     pub room: Option<String>,
     pub reason: Option<String>,
     pub until: Option<Timestamp>,
-    pub detail: Option<String>,
+    /// The platform role given.
+    pub role: Option<PlatformRole>,
     pub at: Timestamp,
 }
 
@@ -139,14 +206,14 @@ pub trait ModerationStore: Send + Sync {
     async fn room_audit(
         &self,
         room: RoomId,
-        before: i64,
+        before: AuditId,
         limit: u32,
     ) -> StoreResult<Vec<AuditRecord>>;
     /// The platform's log before `before`, newest first. Only admins see roles given and reports
     /// opened.
     async fn platform_audit(
         &self,
-        before: i64,
+        before: AuditId,
         limit: u32,
         admin: bool,
     ) -> StoreResult<Vec<AuditRecord>>;

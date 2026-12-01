@@ -6,6 +6,7 @@ import {
   type MessageId,
   REACTIONS,
   type Reaction,
+  type ReportId,
   type RoomId,
 } from "@dexera/api-client";
 import { serialParam } from "./request";
@@ -67,7 +68,7 @@ export async function reportParam({
   params,
 }: {
   params: Promise<{ report: string }>;
-}): Promise<number | undefined> {
+}): Promise<ReportId | undefined> {
   return serialParam((await params).report);
 }
 

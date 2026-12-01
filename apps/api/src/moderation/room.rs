@@ -10,10 +10,10 @@ use std::time::Duration;
 use utoipa::ToSchema;
 
 use super::{
-    AUDIT_PAGE, AuditLog, AuditQuery, Deed, MAX_PEOPLE, MAX_TIME_OUT_MINUTES, RoomAction, RoomRole,
-    ShutOut, decide, reason,
+    AUDIT_PAGE, AuditLog, AuditQuery, Deed, MAX_PEOPLE, PlatformRole, Reason, RoomAction, RoomRole,
+    ShutOut, TimeOutMinutes, decide,
     standing::{self, Rank, Standing},
-    store::{Effect, Left, PersonRecord, Who},
+    store::{Effect, Left, PersonRecord, Scope, Who},
     unavailable,
 };
 use crate::{
@@ -49,20 +49,14 @@ impl RoomPerson {
     fn new(person: PersonRecord, viewer: AccountId, standing: &Standing, now: Timestamp) -> Self {
         let same = person.id == viewer;
         // What was decided about someone is for them and for those who decide.
-        let trusted = same || standing.power(now) > Rank::Member;
+        let trusted = same || standing.moderates(now);
         let target = &person.standing;
         Self {
             id: person.id,
             name: author_name(person.name, &person.id),
             avatar: person.avatar,
-            role: if target.owner() {
-                RoomRole::Owner
-            } else if target.moderator() {
-                RoomRole::Moderator
-            } else {
-                RoomRole::Member
-            },
-            staff: target.role != super::PlatformRole::Member,
+            role: target.room_role(),
+            staff: target.role != PlatformRole::Member,
             you: same,
             timed_out_until_ms: target.timed_out_until(now).filter(|_| trusted),
             shut_out: target.shut_out.filter(|_| trusted),
@@ -83,27 +77,66 @@ pub struct RoomPeople {
     people: Vec<RoomPerson>,
 }
 
+/// What to do to someone, with what it takes.
 #[derive(Debug, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RoomActionRequest {
-    action: RoomAction,
-    /// How long, for a timeout.
-    #[serde(default)]
-    #[schema(minimum = 1, maximum = 40320)]
-    minutes: Option<u32>,
-    /// Kept in the log. One line.
-    #[serde(default)]
-    #[schema(max_length = 200)]
-    reason: Option<String>,
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RoomActionRequest {
+    TimeOut {
+        minutes: TimeOutMinutes,
+        #[serde(default)]
+        reason: Option<Reason>,
+    },
+    EndTimeOut {},
+    Remove {
+        #[serde(default)]
+        reason: Option<Reason>,
+    },
+    Ban {
+        #[serde(default)]
+        reason: Option<Reason>,
+    },
+    Readmit {},
+    MakeModerator {},
+    UnmakeModerator {},
+    Transfer {},
+}
+
+impl RoomActionRequest {
+    /// The action the matrix knows it as, what it changes and why.
+    fn into_parts(self, now: Timestamp) -> (RoomAction, Effect, Option<Reason>) {
+        match self {
+            Self::TimeOut { minutes, reason } => {
+                let until = now + Duration::from_secs(minutes.get() * 60);
+                (RoomAction::TimeOut, Effect::TimeOut(Some(until)), reason)
+            }
+            Self::EndTimeOut {} => (RoomAction::EndTimeOut, Effect::TimeOut(None), None),
+            Self::Remove { reason } => (
+                RoomAction::Remove,
+                Effect::ShutOut(ShutOut::Removed),
+                reason,
+            ),
+            Self::Ban { reason } => (RoomAction::Ban, Effect::ShutOut(ShutOut::Banned), reason),
+            Self::Readmit {} => (RoomAction::Readmit, Effect::Readmit, None),
+            Self::MakeModerator {} => (RoomAction::MakeModerator, Effect::Moderator(true), None),
+            Self::UnmakeModerator {} => {
+                (RoomAction::UnmakeModerator, Effect::Moderator(false), None)
+            }
+            Self::Transfer {} => (
+                RoomAction::Transfer,
+                Effect::Transfer {
+                    max_owned: MAX_OWNED_ROOMS,
+                },
+                None,
+            ),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MessageRemoval {
-    /// Kept in the log. One line.
     #[serde(default)]
-    #[schema(max_length = 200)]
-    reason: Option<String>,
+    reason: Option<Reason>,
 }
 
 /// A person id from a path; anything else names nobody.
@@ -124,6 +157,21 @@ pub(crate) async fn viewer_in(
         .map(|person| person.standing)
         .filter(Standing::can_open)
         .ok_or(ApiError::UnknownRoom)
+}
+
+/// How high the viewer stands in the room, or 403 when they moderate nobody there.
+pub(super) async fn moderator_in(
+    chat: &ChatServices,
+    room: RoomId,
+    viewer: AccountId,
+    now: Timestamp,
+) -> Result<Rank, ApiError> {
+    let standing = viewer_in(chat, room, viewer).await?;
+    if standing.moderates(now) {
+        Ok(standing.power(now))
+    } else {
+        Err(ApiError::NotAllowed)
+    }
 }
 
 /// The room's people, and what the viewer may do to each.
@@ -155,19 +203,19 @@ pub async fn room_people(
         .people(room, now, MAX_PEOPLE)
         .await
         .map_err(unavailable)?;
-    let trusted = standing.power(now) > Rank::Member;
+    let trusted = standing.moderates(now);
     let mut people: Vec<RoomPerson> = records
         .into_iter()
         .filter(|person| {
             let them = &person.standing;
-            trusted || (them.can_open() && (them.private() || them.owner() || them.moderator()))
+            trusted || (them.can_open() && (them.private() || them.room_role() != RoomRole::Member))
         })
         .map(|person| RoomPerson::new(person, viewer, &standing, now))
         .collect();
     people.sort_by_key(|person| {
         (
             person.shut_out.is_some(),
-            RoomRole::ALL.iter().position(|role| *role == person.role),
+            std::cmp::Reverse(Rank::from(person.role)),
             person.name.as_str().to_lowercase(),
         )
     });
@@ -189,7 +237,7 @@ async fn person_in(
         .map_err(unavailable)?
         // Someone outside a private room is nobody there.
         .filter(|person| person.standing.can_open() || person.standing.shut_out.is_some())
-        .filter(|person| person.standing.shut_out.is_none() || standing.power(now) > Rank::Member)
+        .filter(|person| person.standing.shut_out.is_none() || standing.moderates(now))
         .ok_or(ApiError::UnknownPerson)?;
     Ok(Json(RoomPerson::new(person, viewer, &standing, now)))
 }
@@ -252,42 +300,17 @@ pub async fn act_in_room(
     let person = person_id(&person)?;
     let now = state.services()?.clock.now();
     let chat = state.chat()?;
-    let action = body.action;
-    let until = match (action, body.minutes) {
-        (RoomAction::TimeOut, Some(minutes)) if (1..=MAX_TIME_OUT_MINUTES).contains(&minutes) => {
-            Some(now + Duration::from_secs(u64::from(minutes) * 60))
-        }
-        (RoomAction::TimeOut, _) | (_, Some(_)) => return Err(ApiError::InvalidRequest),
-        _ => None,
-    };
-    let effect = match action {
-        // A message is deleted by naming it.
-        RoomAction::DeleteMessage => return Err(ApiError::InvalidRequest),
-        RoomAction::TimeOut | RoomAction::EndTimeOut => Effect::TimeOut(until),
-        RoomAction::Remove => Effect::ShutOut(ShutOut::Removed),
-        RoomAction::Ban => Effect::ShutOut(ShutOut::Banned),
-        RoomAction::Readmit => Effect::Readmit,
-        RoomAction::MakeModerator => Effect::Moderator(true),
-        RoomAction::UnmakeModerator => Effect::Moderator(false),
-        RoomAction::Transfer => Effect::Transfer {
-            max_owned: MAX_OWNED_ROOMS,
-        },
-    };
+    let (action, effect, reason) = body.into_parts(now);
     let deed = Deed {
-        action: action.into(),
         actor: viewer,
         target: person,
-        room: Some(room),
-        in_room: true,
-        message: None,
+        scope: Scope::Room(room),
         report: None,
-        reason: reason(body.reason.as_deref())?,
-        until,
-        detail: None,
+        reason,
+        effect,
     };
     decide(&state, chat, deed, |actor, target, now| {
         standing::may(action, actor, target, viewer == person, now)
-            .map(|rank| (rank, effect.clone()))
     })
     .await?;
     person_in(chat, room, person, viewer, now).await
@@ -330,33 +353,15 @@ pub async fn remove_message(
         .ok_or(ApiError::UnknownMessage)?
         .author;
     let deed = Deed {
-        action: RoomAction::DeleteMessage.into(),
         actor: viewer,
         target: author,
-        room: Some(room),
-        in_room: true,
-        message: Some(message),
+        scope: Scope::Room(room),
         report: None,
-        reason: reason(body.reason.as_deref())?,
-        until: None,
-        detail: None,
+        reason: body.reason,
+        effect: Effect::DeleteMessage(message),
     };
-    decide(&state, chat, deed, |actor, target, now| {
-        // Whoever wrote it may have left the private room since: their message is still there.
-        match standing::may(
-            RoomAction::DeleteMessage,
-            actor,
-            target,
-            viewer == author,
-            now,
-        ) {
-            Err(standing::Refusal::UnknownPerson) if actor.power(now) > target.rank() => {
-                Ok(actor.power(now))
-            }
-            Err(standing::Refusal::UnknownPerson) => Err(standing::Refusal::Forbidden),
-            decided => decided,
-        }
-        .map(|rank| (rank, Effect::DeleteMessage(message)))
+    decide(&state, chat, deed, |actor, writer, now| {
+        standing::may_delete_message(actor, writer, viewer == author, now)
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -390,10 +395,7 @@ pub async fn room_audit(
     let room = room_id(&room)?;
     let now = state.services()?.clock.now();
     let chat = state.chat()?;
-    let power = viewer_in(chat, room, viewer).await?.power(now);
-    if power == Rank::Member {
-        return Err(ApiError::NotAllowed);
-    }
+    let power = moderator_in(chat, room, viewer, now).await?;
     let records = chat
         .moderation
         .room_audit(room, query.before(), AUDIT_PAGE + 1)

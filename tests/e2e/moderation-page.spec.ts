@@ -60,9 +60,8 @@ async function reported(
     baseURL,
     "/api/chat/reports",
     {
-      kind: "message",
+      subject: { kind: "message", message },
       room,
-      message,
       reason: "scam",
       note: "asked me for money",
     },

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChatRoom, RoomAction, RoomPerson, RoomRole } from "@dexera/api-client";
+import type { ChatRoom, RoomAction, RoomActionRequest, RoomPerson } from "@dexera/api-client";
 import {
   Clock01Icon,
   CrownIcon,
@@ -13,44 +13,30 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { useState } from "react";
-import { Alert } from "@/components/arc/alert/alert";
-import { Avatar } from "@/components/arc/avatar/avatar";
 import { Badge } from "@/components/arc/badge/badge";
-import { TextMorph } from "@/components/arc/text-morph/text-morph";
-import { CooldownNotice } from "@/components/cooldown/cooldown";
+import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { Commit, type Plan } from "@/components/moderation/commit";
-import { FetchedView } from "@/components/moderation/fetched-view";
 import list from "@/components/moderation/moderation.module.css";
+import { Portrait, type Someone } from "@/components/moderation/person";
+import { ROOM_ROLES } from "@/components/moderation/roles";
 import { type RoomStop, roomStops } from "@/components/moderation/standing";
 import { StandingDial } from "@/components/moderation/standing-dial";
 import { HeroSample, RowsSample } from "@/components/steps/samples";
 import { Hero, RowButton, Rows } from "@/components/steps/steps";
+import { SubmissionNotice } from "@/components/submission/submission-notice";
 import { useSubmission } from "@/components/submission/use-submission";
-import { avatarSrc } from "@/lib/account";
 import { formatUntil } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
 import { fetchPerson, moderate } from "./api";
-import type { Someone } from "./room-tools";
 
 /** What was done to someone. */
 export type Acted = [person: RoomPerson, action: RoomAction];
-
-const ROLES: Record<RoomRole, string> = {
-  member: "Member",
-  moderator: "Moderator",
-  owner: "Owner",
-};
-const ROLE_MARKS: Record<RoomRole, IconSvgElement | undefined> = {
-  member: undefined,
-  moderator: UserShield01Icon,
-  owner: CrownIcon,
-};
 
 /** What someone is and how they stand, under their name. */
 export function Standing({ person }: { person: RoomPerson }) {
   return (
     <span className={list.badges}>
-      {person.role !== "member" && <Badge size="sm">{ROLES[person.role]}</Badge>}
+      {person.role !== "member" && <Badge size="sm">{ROOM_ROLES[person.role].name}</Badge>}
       {person.staff && (
         <Badge size="sm" tone="info">
           Dexera staff
@@ -69,10 +55,6 @@ export function Standing({ person }: { person: RoomPerson }) {
     </span>
   );
 }
-
-export const portrait = (person: { name: string; avatar?: string | null | undefined }) => (
-  <Avatar size="xl" name={person.name} {...avatarSrc(person.avatar)} aria-hidden />
-);
 
 /** What the first step of a person offers. Each of them is a step of its own. */
 export type PersonChoice = "standing" | "transfer" | "report" | "block";
@@ -105,7 +87,7 @@ export function Profile({
     (signal) => fetchPerson(room.id, id, signal),
     "They could not load.",
   );
-  const { problems, limit, held, submit } = useSubmission<never>();
+  const { problems, limit, submit } = useSubmission<never>();
   return (
     <FetchedView
       state={state}
@@ -119,7 +101,11 @@ export function Profile({
         const promotes = may("make_moderator");
         return (
           <div className={list.stack}>
-            <Hero picture={portrait(person)} mark={ROLE_MARKS[person.role]} title={person.name}>
+            <Hero
+              picture={<Portrait size="xl" person={person} />}
+              mark={person.role === "member" ? undefined : ROOM_ROLES[person.role].icon}
+              title={person.name}
+            >
               <Standing person={person} />
             </Hero>
             {(stops.length > 1 || promotes || may("unmake_moderator") || may("transfer")) && (
@@ -146,7 +132,9 @@ export function Profile({
                       void submit(
                         {},
                         () =>
-                          act(room, person, promotes ? "make_moderator" : "unmake_moderator")(""),
+                          act(room, person, {
+                            action: promotes ? "make_moderator" : "unmake_moderator",
+                          }),
                         onActed,
                       )
                     }
@@ -161,8 +149,7 @@ export function Profile({
                 )}
               </Rows>
             )}
-            <CooldownNotice {...limit} />
-            {problems.form && !held && <Alert tone="danger" title={problems.form} />}
+            <SubmissionNotice limit={limit} problem={problems.form} />
             {!person.you && (
               <Rows label="For you">
                 <RowButton
@@ -186,12 +173,11 @@ export function Profile({
   );
 }
 
-const act =
-  (room: ChatRoom, person: RoomPerson, action: RoomAction, minutes?: number) =>
-  async (reason: string): Promise<Acted> => [
-    await moderate(room.id, person.id, { action, reason, ...(minutes ? { minutes } : {}) }),
-    action,
-  ];
+const act = async (
+  room: ChatRoom,
+  person: RoomPerson,
+  request: RoomActionRequest,
+): Promise<Acted> => [await moderate(room.id, person.id, request), request.action];
 
 /** What moving someone to a stop of the dial does. */
 function standingPlan(room: ChatRoom, person: RoomPerson, stop: RoomStop): Plan<Acted> {
@@ -199,7 +185,7 @@ function standingPlan(room: ChatRoom, person: RoomPerson, stop: RoomStop): Plan<
     key: stop.key,
     tone: stop.tone,
     hold: false,
-    run: act(room, person, stop.action, stop.minutes),
+    run: (reason: string) => act(room, person, stop.request(reason)),
   } as const;
   switch (stop.action) {
     case "time_out":
@@ -258,21 +244,20 @@ export function StandingStep({
   const [{ stops, current }] = useState(() => roomStops(person, Date.now()));
   const [at, setAt] = useState(current);
   const stop = stops[at];
-  const tone = stop && stop.tone !== "calm" ? stop.tone : "neutral";
   return (
     <div className={list.stack}>
-      <Hero
-        picture={portrait(person)}
-        tone={tone}
+      <StandingDial
+        label="Standing"
+        picture={<Portrait size="xl" person={person} />}
         mark={
-          stop && (tone !== "neutral" || at !== current) ? STANDING_MARKS[stop.action] : undefined
+          stop && (stop.tone !== "neutral" || at !== current)
+            ? STANDING_MARKS[stop.action]
+            : undefined
         }
-      >
-        <TextMorph as="p" className={list.readout ?? ""}>
-          {stop?.name ?? ""}
-        </TextMorph>
-      </Hero>
-      <StandingDial label="Standing" quiet stops={stops} value={at} onChange={setAt} />
+        stops={stops}
+        value={at}
+        onChange={setAt}
+      />
       <Commit
         plan={stop && at !== current ? standingPlan(room, person, stop) : null}
         onDone={onActed}
@@ -293,7 +278,12 @@ export function TransferStep({
 }) {
   return (
     <div className={list.stack}>
-      <Hero picture={portrait(person)} mark={CrownIcon} tone="warning" title={person.name} />
+      <Hero
+        picture={<Portrait size="xl" person={person} />}
+        mark={CrownIcon}
+        tone="warning"
+        title={person.name}
+      />
       <Commit<Acted>
         plan={{
           key: "transfer",
@@ -303,7 +293,7 @@ export function TransferStep({
           text: `Only ${person.name} can give it back.`,
           label: "Transfer ownership",
           done: "Transferred",
-          run: act(room, person, "transfer"),
+          run: () => act(room, person, { action: "transfer" }),
         }}
         onDone={onActed}
       />

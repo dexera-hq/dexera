@@ -10,7 +10,7 @@ use dexera_api::{
     moderation::{
         AUDIT_RETENTION, AuditAction, PlatformRole, RoomAction, ShutOut,
         standing::{self, Facts, Rank, Standing},
-        store::{Effect, ModerationStore, NewAudit, Order},
+        store::{Effect, ModerationStore, Order, Scope},
     },
     store::{AccountId, RoomId},
 };
@@ -442,60 +442,43 @@ async fn a_change_between_the_decision_and_the_write_refuses_the_action() {
     let id = RoomId::parse(&room).unwrap();
     assert_eq!(owner.act(&room, &helper, "make_moderator").await.0, 200);
 
-    let order = async |target: &Person<'_>, action, effect| {
+    let order = async |target: &Person<'_>, effect| {
         let (a, t) = app
             .chat
             .standings(owner.id, target.id, Some(id))
             .await
             .unwrap();
         Order {
-            audit: NewAudit {
-                action,
-                authority: Rank::Owner,
-                actor: owner.id,
-                target: target.id,
-                room: Some(id),
-                message: None,
-                report: None,
-                reason: None,
-                until: None,
-                detail: None,
-                at: START,
-            },
-            facts_room: Some(id),
-            actor: a.unwrap().seen().to_owned(),
-            target: t.unwrap().seen().to_owned(),
+            authority: Rank::Owner,
+            actor: owner.id,
+            target: target.id,
+            scope: Scope::Room(id),
+            report: None,
+            reason: None,
             effect,
+            at: START,
+            actor_seen: a.unwrap().seen().to_owned(),
+            target_seen: t.unwrap().seen().to_owned(),
         }
     };
     // The moderator loses the role after being read as one: the ban does not land.
-    let unmake = order(
-        &helper,
-        AuditAction::UnmakeModerator,
-        Effect::Moderator(false),
-    )
-    .await;
+    let unmake = order(&helper, Effect::Moderator(false)).await;
     app.chat.race(unmake);
     assert_eq!(helper.act(&room, &mara, "ban").await.0, 403);
     assert_eq!(mara.reads(&room).await, 200);
     assert_eq!(
-        app.chat.last_order().unwrap().audit.action,
+        app.chat.last_order().unwrap().effect.action(),
         AuditAction::UnmakeModerator
     );
 
     // The target becomes a moderator meanwhile: their equal can no longer act on them.
     assert_eq!(owner.act(&room, &helper, "make_moderator").await.0, 200);
-    let make = order(&mara, AuditAction::MakeModerator, Effect::Moderator(true)).await;
+    let make = order(&mara, Effect::Moderator(true)).await;
     app.chat.race(make);
     assert_eq!(helper.act(&room, &mara, "ban").await.0, 403);
 
     // The room is handed over meanwhile: its old owner decides nothing more.
-    let give = order(
-        &mara,
-        AuditAction::Transfer,
-        Effect::Transfer { max_owned: 20 },
-    )
-    .await;
+    let give = order(&mara, Effect::Transfer { max_owned: 20 }).await;
     app.chat.race(give);
     let deleted = owner.send("DELETE", &format!("{ROOMS}/{room}"), None).await;
     assert_ne!(deleted.0, 204);
@@ -636,7 +619,17 @@ async fn suspension_and_roles_are_the_platforms() {
         code(&admin.platform(&admin, role("member")).await),
         "last_admin"
     );
+    // The only admin is offered nothing that would be refused.
+    let roles = async |of: &Person<'_>| {
+        let path = format!("/v1/moderation/people?username={}", of.name);
+        admin.get(&path).await.1["may_become"].clone()
+    };
+    assert_eq!(roles(&admin).await, json!([]));
+    let (_, staff) = admin.get("/v1/moderation/staff").await;
+    assert_eq!(staff["people"][0]["may_become"], json!([]));
+    assert_eq!(roles(&mara).await, json!(["moderator", "admin"]));
     let (status, person) = admin.platform(&mara, role("admin")).await;
+    assert_eq!(roles(&admin).await, json!(["member", "moderator"]));
     assert_eq!(status, 200);
     assert_eq!(person["role"], "admin");
     assert_eq!(admin.platform(&mara, role("member")).await.0, 403);
@@ -725,7 +718,9 @@ async fn malformed_actions_outages_floods_and_retention() {
         json!({ "action": "ban", "minutes": 5 }),
         json!({ "action": "delete_message" }),
         json!({ "action": "ban", "reason": "x".repeat(201) }),
+        json!({ "action": "ban", "reason": " " }),
         json!({ "action": "ban", "role": "admin" }),
+        json!({ "action": "readmit", "reason": "sorry" }),
         json!({ "action": "ban", "actor": owner.id }),
     ] {
         assert_eq!(

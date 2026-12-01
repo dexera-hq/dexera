@@ -10,11 +10,11 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::{
-    AUDIT_PAGE, AuditAction, AuditLog, AuditQuery, Deed, FOREVER, MAX_PEOPLE, MAX_SUSPENSION_DAYS,
-    PlatformRole, decide, reason,
+    AUDIT_PAGE, AuditLog, AuditQuery, Deed, FOREVER, MAX_PEOPLE, PlatformRole, Reason,
+    SuspensionDays, decide,
     room::person_id,
     standing::{self, Rank, Standing},
-    store::{Effect, PersonRecord, Who},
+    store::{Effect, PersonRecord, Scope, Who},
     unavailable,
 };
 use crate::{
@@ -23,7 +23,6 @@ use crate::{
     chat::{AuthorName, ChatServices, author_name},
     clock::{Timestamp, days},
     error::{ApiError, ErrorResponse},
-    schema::wire_enum,
     store::{AccountId, AvatarId},
 };
 
@@ -48,10 +47,19 @@ pub struct PlatformPerson {
 }
 
 impl PlatformPerson {
-    fn new(person: PersonRecord, viewer: AccountId, actor: &Standing, now: Timestamp) -> Self {
+    /// The person as `viewer` sees them, when the platform has this many admins.
+    fn new(
+        person: PersonRecord,
+        viewer: AccountId,
+        actor: &Standing,
+        admins: usize,
+        now: Timestamp,
+    ) -> Self {
         let target = &person.standing;
         let same = person.id == viewer;
         let until = target.suspended_until(now);
+        // The store refuses it too, whoever else steps down meanwhile.
+        let only_admin = target.role == PlatformRole::Admin && admins <= 1;
         Self {
             id: person.id,
             name: author_name(person.name, &person.id),
@@ -64,6 +72,7 @@ impl PlatformPerson {
             may_become: PlatformRole::ALL
                 .iter()
                 .copied()
+                .filter(|_| !only_admin)
                 .filter(|role| standing::may_set_role(*role, actor, target, same, now).is_ok())
                 .collect(),
         }
@@ -84,29 +93,21 @@ pub struct PersonQuery {
     username: String,
 }
 
-wire_enum!(
-    PlatformAction {
-        Suspend = "suspend",
-        EndSuspension = "end_suspension",
-        SetRole = "set_role",
-    }
-);
-
+/// What to do to someone, with what it takes.
 #[derive(Debug, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PlatformActionRequest {
-    action: PlatformAction,
-    /// How long, for a suspension. Without it, it has no end.
-    #[serde(default)]
-    #[schema(minimum = 1, maximum = 365)]
-    days: Option<u32>,
-    /// The role to give.
-    #[serde(default)]
-    role: Option<PlatformRole>,
-    /// Kept in the log. One line.
-    #[serde(default)]
-    #[schema(max_length = 200)]
-    reason: Option<String>,
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PlatformActionRequest {
+    Suspend {
+        /// How long. Without it, it has no end.
+        #[serde(default)]
+        days: Option<SuspensionDays>,
+        #[serde(default)]
+        reason: Option<Reason>,
+    },
+    EndSuspension {},
+    SetRole {
+        role: PlatformRole,
+    },
 }
 
 /// The viewer as staff, or 404.
@@ -125,6 +126,42 @@ pub(crate) async fn staff(
         .filter(|standing| standing::is_staff(standing, now))
         .map(|standing| (account.id, standing))
         .ok_or(ApiError::UnknownPage)
+}
+
+async fn staff_records(chat: &ChatServices) -> Result<Vec<PersonRecord>, ApiError> {
+    chat.moderation.staff(MAX_PEOPLE).await.map_err(unavailable)
+}
+
+fn admins(staff: &[PersonRecord]) -> usize {
+    staff
+        .iter()
+        .filter(|person| person.standing.role == PlatformRole::Admin)
+        .count()
+}
+
+/// One person as the viewer, who acts as `actor`, sees them.
+async fn seen_by(
+    chat: &ChatServices,
+    who: Who<'_>,
+    viewer: AccountId,
+    actor: &Standing,
+    now: Timestamp,
+) -> Result<Json<PlatformPerson>, ApiError> {
+    let person = chat
+        .moderation
+        .person(who, None)
+        .await
+        .map_err(unavailable)?
+        .ok_or(ApiError::UnknownPerson)?;
+    // How many admins there are matters for an admin alone.
+    let admins = if person.standing.role == PlatformRole::Admin {
+        admins(&staff_records(chat).await?)
+    } else {
+        0
+    };
+    Ok(Json(PlatformPerson::new(
+        person, viewer, actor, admins, now,
+    )))
 }
 
 /// Everyone with a platform role.
@@ -147,11 +184,8 @@ pub async fn list_staff(
     let chat = state.chat()?;
     let (viewer, actor) = staff(&state, chat, &headers).await?;
     let now = state.services()?.clock.now();
-    let mut records = chat
-        .moderation
-        .staff(MAX_PEOPLE)
-        .await
-        .map_err(unavailable)?;
+    let mut records = staff_records(chat).await?;
+    let admins = admins(&records);
     records.sort_by_key(|person| {
         (
             std::cmp::Reverse(Rank::from(person.standing.role)),
@@ -161,7 +195,7 @@ pub async fn list_staff(
     Ok(Json(Staff {
         people: records
             .into_iter()
-            .map(|person| PlatformPerson::new(person, viewer, &actor, now))
+            .map(|person| PlatformPerson::new(person, viewer, &actor, admins, now))
             .collect(),
     }))
 }
@@ -191,13 +225,7 @@ pub async fn find_person(
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
     let name = Username::parse(query.username.trim()).ok_or(ApiError::UnknownPerson)?;
     let now = state.services()?.clock.now();
-    let person = chat
-        .moderation
-        .person(Who::Named(&name.key()), None)
-        .await
-        .map_err(unavailable)?
-        .ok_or(ApiError::UnknownPerson)?;
-    Ok(Json(PlatformPerson::new(person, viewer, &actor, now)))
+    seen_by(chat, Who::Named(&name.key()), viewer, &actor, now).await
 }
 
 /// Suspends a person from taking part in any room, ends that, or gives them a platform role.
@@ -229,67 +257,47 @@ pub async fn act_on_platform(
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
     let person = person_id(&person)?;
     let now = state.services()?.clock.now();
-    let (action, effect, until) = match (body.action, body.days, body.role) {
-        (PlatformAction::Suspend, None, None) => (
-            AuditAction::Suspend,
-            Effect::Suspend(Some(FOREVER)),
-            Some(FOREVER),
-        ),
-        (PlatformAction::Suspend, Some(count), None)
-            if (1..=MAX_SUSPENSION_DAYS).contains(&count) =>
-        {
-            let until = now + days(u64::from(count));
-            (
-                AuditAction::Suspend,
-                Effect::Suspend(Some(until)),
-                Some(until),
-            )
+    let same = viewer == person;
+    let (effect, reason) = match body {
+        PlatformActionRequest::Suspend {
+            days: count,
+            reason,
+        } => {
+            let until = count.map_or(FOREVER, |count| now + days(count.get()));
+            (Effect::Suspend(Some(until)), reason)
         }
-        (PlatformAction::EndSuspension, None, None) => {
-            (AuditAction::EndSuspension, Effect::Suspend(None), None)
-        }
-        (PlatformAction::SetRole, None, Some(role)) => (
-            AuditAction::SetRole,
+        PlatformActionRequest::EndSuspension {} => (Effect::Suspend(None), None),
+        PlatformActionRequest::SetRole { role } => (
             Effect::Role {
                 role,
-                stepping_down: viewer == person,
+                stepping_down: same,
             },
             None,
         ),
-        _ => return Err(ApiError::InvalidRequest),
     };
-    let same = viewer == person;
+    let role = effect.role();
+    let suspends = effect.until().is_some();
     let deed = Deed {
-        action,
         actor: viewer,
         target: person,
-        room: None,
-        in_room: false,
-        message: None,
+        scope: Scope::Platform { about: None },
         report: None,
-        reason: reason(body.reason.as_deref())?,
-        until,
-        detail: body.role.map(PlatformRole::as_str),
+        reason,
+        effect,
     };
-    decide(&state, chat, deed, |actor, target, now| {
-        let rank = match &effect {
-            Effect::Role { role, .. } => standing::may_set_role(*role, actor, target, same, now),
-            _ => standing::may_suspend(action == AuditAction::Suspend, actor, target, same, now),
-        }?;
-        Ok((rank, effect.clone()))
+    decide(&state, chat, deed, |actor, target, now| match role {
+        Some(role) => standing::may_set_role(role, actor, target, same, now),
+        None => standing::may_suspend(suspends, actor, target, same, now),
     })
     .await?;
-    let standings = chat.moderation.standings(viewer, person, None).await;
-    let (Some(actor), Some(_)) = standings.map_err(unavailable)? else {
-        return Err(ApiError::UnknownPerson);
-    };
-    let record = chat
+    // Read again: they may have changed their own role.
+    let actor = chat
         .moderation
-        .person(Who::Id(person), None)
+        .person(Who::Id(viewer), None)
         .await
         .map_err(unavailable)?
-        .ok_or(ApiError::UnknownPerson)?;
-    Ok(Json(PlatformPerson::new(record, viewer, &actor, now)))
+        .ok_or(ApiError::Unauthenticated)?;
+    seen_by(chat, Who::Id(person), viewer, &actor.standing, now).await
 }
 
 /// What staff did, and what was done in public rooms. Only admins see roles given and reports

@@ -26,6 +26,7 @@ export type AssistantEvent = Schemas["AssistantEvent"];
 export type AssistantRequest = Schemas["AssistantRequest"];
 export type AuditAction = Schemas["AuditAction"];
 export type AuditEntry = Schemas["AuditEntry"];
+export type AuditId = Schemas["AuditId"];
 export type AuditLog = Schemas["AuditLog"];
 export type AuthorName = Schemas["AuthorName"];
 export type Authority = Schemas["Authority"];
@@ -75,7 +76,6 @@ export type NotificationKindsUpdate = Schemas["NotificationKindsUpdate"];
 export type NotificationList = Schemas["NotificationList"];
 export type NotificationUpdate = Schemas["NotificationUpdate"];
 export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
-export type PlatformAction = Schemas["PlatformAction"];
 export type PlatformActionRequest = Schemas["PlatformActionRequest"];
 export type PlatformPerson = Schemas["PlatformPerson"];
 export type PlatformRole = Schemas["PlatformRole"];
@@ -106,16 +106,20 @@ export type PortfolioSource = Schemas["PortfolioSource"];
 export type PortfolioStatistics = Schemas["PortfolioStatistics"];
 export type PortfolioTrade = Schemas["PortfolioTrade"];
 export type Reaction = Schemas["Reaction"];
+export type Reason = Schemas["Reason"];
 export type RegistrationRequest = Schemas["RegistrationRequest"];
 export type Report = Schemas["Report"];
 export type ReportAction = Schemas["ReportAction"];
 export type ReportActionRequest = Schemas["ReportActionRequest"];
 export type ReportDetail = Schemas["ReportDetail"];
+export type ReportId = Schemas["ReportId"];
 export type ReportKind = Schemas["ReportKind"];
+export type ReportNote = Schemas["ReportNote"];
 export type ReportPage = Schemas["ReportPage"];
 export type ReportReason = Schemas["ReportReason"];
 export type ReportRequest = Schemas["ReportRequest"];
 export type ReportStatus = Schemas["ReportStatus"];
+export type ReportSubject = Schemas["ReportSubject"];
 export type Reporter = Schemas["Reporter"];
 export type Revision = Schemas["Revision"];
 export type RoomAction = Schemas["RoomAction"];
@@ -141,7 +145,9 @@ export type SessionResponse = Schemas["SessionResponse"];
 export type SessionToken = Schemas["SessionToken"];
 export type ShutOut = Schemas["ShutOut"];
 export type Staff = Schemas["Staff"];
+export type SuspensionDays = Schemas["SuspensionDays"];
 export type Ticker = Schemas["Ticker"];
+export type TimeOutMinutes = Schemas["TimeOutMinutes"];
 export type Timestamp = Schemas["Timestamp"];
 export type ToolCall = Schemas["ToolCall"];
 export type ToolName = Schemas["ToolName"];
@@ -305,11 +311,6 @@ export const API_ENUMS = {
     "mention",
     "delisting"
   ],
-  "PlatformAction": [
-    "suspend",
-    "end_suspension",
-    "set_role"
-  ],
   "PlatformRole": [
     "member",
     "moderator",
@@ -425,7 +426,7 @@ export const API_ENUMS = {
     "failed"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PlatformAction" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "ReportAction" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "ReportAction" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */

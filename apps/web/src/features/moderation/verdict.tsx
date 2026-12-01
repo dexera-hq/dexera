@@ -13,17 +13,15 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { useRef, useState } from "react";
-import { Avatar } from "@/components/arc/avatar/avatar";
 import { Button } from "@/components/arc/button/button";
-import { TextMorph } from "@/components/arc/text-morph/text-morph";
 import type { OpenedDialog } from "@/components/form-dialog/form-dialog";
 import { Icon } from "@/components/icon/icon";
 import { Commit } from "@/components/moderation/commit";
 import list from "@/components/moderation/moderation.module.css";
-import { SUSPENSION_STOPS } from "@/components/moderation/standing";
+import { Portrait } from "@/components/moderation/person";
+import { SUSPENSION_STOPS, suspending, suspensionStop } from "@/components/moderation/standing";
 import { StandingDial } from "@/components/moderation/standing-dial";
 import {
-  Hero,
   MessageCard,
   RowButton,
   Rows,
@@ -31,9 +29,9 @@ import {
   StepDialog,
   useSteps,
 } from "@/components/steps/steps";
-import { avatarSrc } from "@/lib/account";
+import { deleteRoom } from "@/lib/chat-api";
 import { formatTime } from "@/lib/time";
-import { actOn, deleteRoom, handleReport } from "./api";
+import { actOn, handleReport } from "./api";
 import {
   acts,
   type Decision,
@@ -113,11 +111,9 @@ export function VerdictDialog({
     const following = path[path.indexOf(at) + 1];
     if (following) go(following);
   };
-  const stop = SUSPENSION_STOPS[decision.stop];
+  const stop = suspensionStop(decision.stop);
   const author = detail.context.find(({ author }) => author.id === report.person_id)?.author;
-  const picture = (size: "md" | "xl") => (
-    <Avatar size={size} name={report.person} {...avatarSrc(author?.avatar)} aria-hidden />
-  );
+  const person = { name: report.person, avatar: author?.avatar };
   const doing = acts(decision);
   const lines = receipt(decision, report);
 
@@ -127,18 +123,13 @@ export function VerdictDialog({
       else await handleReport(report.id, "delete_message", note);
       deleted.current = true;
     }
-    const suspending = stop && decision.stop > 0;
-    if (suspending)
-      await actOn(report.person_id, {
-        action: "suspend",
-        reason: note,
-        ...(stop.days ? { days: stop.days } : {}),
-      });
+    const suspends = decision.stop > 0;
+    if (suspends) await actOn(report.person_id, suspending(stop, note));
     await handleReport(report.id, "resolve", note);
     return {
       title: "Report resolved",
       undo: async () => {
-        if (suspending) await actOn(report.person_id, { action: "end_suspension" });
+        if (suspends) await actOn(report.person_id, { action: "end_suspension" });
         await handleReport(report.id, "reopen");
       },
     };
@@ -147,7 +138,7 @@ export function VerdictDialog({
   const message = (gone: boolean) =>
     report.body != null && (
       <MessageCard
-        picture={picture("md")}
+        picture={<Portrait person={person} />}
         name={report.person}
         time={report.sent_at_ms != null ? formatTime(report.sent_at_ms) : undefined}
         body={report.body}
@@ -192,20 +183,13 @@ export function VerdictDialog({
           title: `Suspend ${report.person}?`,
           body: (
             <>
-              <Hero
-                picture={picture("xl")}
-                tone={stop && stop.tone !== "calm" ? stop.tone : "neutral"}
-                mark={decision.stop > 0 ? UserBlock01Icon : undefined}
-              >
-                <TextMorph as="p" className={list.readout ?? ""}>
-                  {decision.stop === 0 ? "No suspension" : (stop?.name ?? "")}
-                </TextMorph>
-              </Hero>
               <StandingDial
                 label={`Suspend ${report.person}`}
-                quiet
+                picture={<Portrait size="xl" person={person} />}
+                mark={decision.stop > 0 ? UserBlock01Icon : undefined}
                 stops={SUSPENSION_STOPS}
                 value={decision.stop}
+                name={decision.stop === 0 ? "No suspension" : stop.name}
                 onChange={(stop) => setChoice({ ...choice, stop })}
               />
               <Button type="button" onClick={next}>
@@ -233,7 +217,7 @@ export function VerdictDialog({
               <Commit
                 plan={{
                   key: JSON.stringify(decision),
-                  tone: decision.gone ? "danger" : (stop?.tone ?? "calm"),
+                  tone: decision.gone ? "danger" : stop.tone,
                   hold: doing,
                   icon: LegalHammerIcon,
                   ...(decision.gone ? { text: "Deleting can't be undone." } : {}),

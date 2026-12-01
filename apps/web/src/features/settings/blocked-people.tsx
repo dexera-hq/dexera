@@ -3,8 +3,8 @@
 import type { BlockedPerson } from "@dexera/api-client";
 import { useState } from "react";
 import { Button } from "@/components/arc/button/button";
-import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
-import { FetchedView } from "@/components/moderation/fetched-view";
+import { FetchedView } from "@/components/fetched-view/fetched-view";
+import { useOutcome } from "@/components/outcome/use-outcome";
 import {
   SettingsBlock,
   SettingsEmpty,
@@ -12,33 +12,22 @@ import {
   SettingsRow,
   SettingsRows,
 } from "@/components/settings-list/settings-list";
-import { leaveIfSignedOut } from "@/lib/login";
+import { setBlocked } from "@/lib/chat-api";
 import { formatMoment } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
-import { failureMessage } from "@/lib/web-client";
-import { fetchBlocks, setBlocked } from "./api";
+import { fetchBlocks } from "./api";
 
 /** The people whose chat messages are hidden, each to unblock. */
 export function BlockedPeople() {
   const { state, reload, replace } = useFetched(fetchBlocks, "Blocked people could not load.");
-  const { toast } = useToastStack();
+  const { done, failed } = useOutcome();
   const [pending, setPending] = useState<string | null>(null);
-  const failed = (error: unknown) => {
-    if (!leaveIfSignedOut(error)) toast({ type: "error", title: failureMessage(error) });
-  };
   const unblock = async (person: BlockedPerson) => {
     setPending(person.id);
     try {
       await setBlocked(person.id, false);
       replace((list) => ({ people: list.people.filter((item) => item.id !== person.id) }));
-      toast({
-        type: "success",
-        title: `You unblocked ${person.name}`,
-        action: {
-          label: "Undo",
-          onClick: () => void setBlocked(person.id, true).then(reload, failed),
-        },
-      });
+      done(`You unblocked ${person.name}`, () => setBlocked(person.id, true).then(reload));
     } catch (error) {
       failed(error);
     } finally {

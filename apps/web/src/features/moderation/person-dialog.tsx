@@ -1,52 +1,44 @@
 "use client";
 
 import type { PlatformPerson, PlatformRole } from "@dexera/api-client";
-import {
-  Clock01Icon,
-  CrownIcon,
-  UserBlock01Icon,
-  UserIcon,
-  UserShield01Icon,
-} from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
+import { Clock01Icon, UserBlock01Icon, UserShield01Icon } from "@hugeicons/core-free-icons";
 import { type ReactNode, useState } from "react";
-import { Alert } from "@/components/arc/alert/alert";
-import { Avatar } from "@/components/arc/avatar/avatar";
 import { Badge } from "@/components/arc/badge/badge";
-import { TextMorph } from "@/components/arc/text-morph/text-morph";
-import { CooldownNotice } from "@/components/cooldown/cooldown";
 import type { OpenedDialog } from "@/components/form-dialog/form-dialog";
 import { Commit, type Plan } from "@/components/moderation/commit";
-import { ROLE_NAMES } from "@/components/moderation/copy";
 import list from "@/components/moderation/moderation.module.css";
-import { SUSPENSION_STOPS } from "@/components/moderation/standing";
+import { Portrait } from "@/components/moderation/person";
+import { PLATFORM_ROLES } from "@/components/moderation/roles";
+import {
+  SUSPENSION_STOPS,
+  suspendedAt,
+  suspending,
+  suspensionStop,
+} from "@/components/moderation/standing";
 import { StandingDial } from "@/components/moderation/standing-dial";
 import { Hero, RowButton, Rows, type Step, StepDialog, useSteps } from "@/components/steps/steps";
+import { SubmissionNotice } from "@/components/submission/submission-notice";
 import { useSubmission } from "@/components/submission/use-submission";
-import { avatarSrc } from "@/lib/account";
-import { DAY_MS, formatUntil } from "@/lib/time";
+import { keysOf } from "@/lib/records";
+import { formatUntil } from "@/lib/time";
 import { actOn } from "./api";
 
 /** What was done to someone, for its toast. */
 export type Done = { person: PlatformPerson; title: string; undo?: () => Promise<PlatformPerson> };
 
-const ROLES = ["member", "moderator", "admin"] as const;
+/** The roles someone could have, with the one they have. */
+const rolesOf = (person: PlatformPerson) =>
+  keysOf(PLATFORM_ROLES).filter((role) => role === person.role || person.may_become.includes(role));
 
-const ROLE_MARKS: Record<PlatformRole, IconSvgElement> = {
-  member: UserIcon,
-  moderator: UserShield01Icon,
-  admin: CrownIcon,
-};
-
-/** The roles someone could have, with the one they have. The only admin keeps it. */
-export const rolesOf = (person: PlatformPerson, onlyAdmin: boolean) =>
-  ROLES.filter((role) => role === person.role || (!onlyAdmin && person.may_become.includes(role)));
+/** Whether there is anything to decide about someone. */
+export const decidable = (person: PlatformPerson) =>
+  person.may_suspend || person.may_become.length > 0;
 
 /** What someone is and how they stand, under their name. */
 export function PlatformStanding({ person }: { person: PlatformPerson }) {
   return (
     <span className={list.badges}>
-      {person.role !== "member" && <Badge size="sm">{ROLE_NAMES[person.role]}</Badge>}
+      {person.role !== "member" && <Badge size="sm">{PLATFORM_ROLES[person.role].name}</Badge>}
       {person.suspended && (
         <Badge size="sm" tone="danger">
           {person.suspended_until_ms != null
@@ -67,23 +59,21 @@ type At =
 /** Someone on the platform: who they are, then one thing to change at a time. */
 export function PersonDialog({
   person,
-  onlyAdmin,
   onDone,
   ...opened
 }: OpenedDialog & {
   person: PlatformPerson;
-  onlyAdmin: boolean;
   onDone: (done: Done) => void;
 }) {
   const { step: at, go, back, key, forward } = useSteps<At>({ kind: "profile" });
-  const roles = rolesOf(person, onlyAdmin);
-  const picture = <Avatar size="xl" name={person.name} {...avatarSrc(person.avatar)} aria-hidden />;
-  const { problems, limit, held, submit } = useSubmission<never>();
+  const roles = rolesOf(person);
+  const picture = <Portrait size="xl" person={person} />;
+  const { problems, limit, submit } = useSubmission<never>();
   // Admins can't undo these; anything else is done at once, with Undo.
   const confirms = (role: PlatformRole) => role === "admin" || person.you;
   const setRole = async (role: PlatformRole): Promise<Done> => ({
     person: await actOn(person.id, { action: "set_role", role }),
-    title: `${person.name}: ${ROLE_NAMES[role]}`,
+    title: `${person.name}: ${PLATFORM_ROLES[role].name}`,
     undo: () => actOn(person.id, { action: "set_role", role: person.role }),
   });
   const step = (): Step => {
@@ -95,7 +85,7 @@ export function PersonDialog({
             <>
               <Hero
                 picture={picture}
-                mark={person.role === "member" ? undefined : ROLE_MARKS[person.role]}
+                mark={person.role === "member" ? undefined : PLATFORM_ROLES[person.role].icon}
                 title={person.name}
               >
                 <PlatformStanding person={person} />
@@ -112,7 +102,7 @@ export function PersonDialog({
                   <RowButton
                     icon={UserShield01Icon}
                     title="Role"
-                    value={ROLE_NAMES[person.role]}
+                    value={PLATFORM_ROLES[person.role].name}
                     onClick={() => go({ kind: "roles" })}
                   />
                 )}
@@ -130,14 +120,13 @@ export function PersonDialog({
           title: "Role",
           body: (
             <>
-              <CooldownNotice {...limit} />
-              {problems.form && !held && <Alert tone="danger" title={problems.form} />}
+              <SubmissionNotice limit={limit} problem={problems.form} />
               <Rows label="Role">
                 {roles.map((role) => (
                   <RowButton
                     key={role}
-                    icon={ROLE_MARKS[role]}
-                    title={ROLE_NAMES[role]}
+                    icon={PLATFORM_ROLES[role].icon}
+                    title={PLATFORM_ROLES[role].name}
                     current={role === person.role}
                     leads={confirms(role)}
                     onClick={() => {
@@ -168,26 +157,17 @@ type StepProps = {
 };
 
 function SuspensionStep({ person, picture, onDone }: StepProps) {
-  const [current] = useState(() => {
-    if (!person.suspended) return 0;
-    if (person.suspended_until_ms == null) return SUSPENSION_STOPS.length - 1;
-    const left = person.suspended_until_ms - Date.now();
-    // What is left of a suspension sits at the shortest stop that covers it.
-    const at = SUSPENSION_STOPS.findIndex(
-      ({ days }) => days !== undefined && days * DAY_MS >= left,
-    );
-    return Math.max(1, at);
-  });
+  const [current] = useState(() => suspendedAt(person, Date.now()));
   const [at, setAt] = useState(current);
-  const stop = SUSPENSION_STOPS[at];
+  const stop = suspensionStop(at);
   const end = () => actOn(person.id, { action: "end_suspension" });
   const plan: Plan<Done> | null =
-    !stop || at === current
+    at === current
       ? null
       : at === 0
         ? {
             key: "end",
-            tone: "calm",
+            tone: "neutral",
             hold: false,
             label: "End suspension",
             done: "Ended",
@@ -202,29 +182,17 @@ function SuspensionStep({ person, picture, onDone }: StepProps) {
             label: `Suspend ${person.name}`,
             done: "Suspended",
             run: async (reason) => ({
-              person: await actOn(person.id, {
-                action: "suspend",
-                reason,
-                ...(stop.days ? { days: stop.days } : {}),
-              }),
+              person: await actOn(person.id, suspending(stop, reason)),
               title: `${person.name} is suspended from chat`,
               undo: end,
             }),
           };
   return (
     <div className={list.stack}>
-      <Hero
-        picture={picture}
-        tone={stop && stop.tone !== "calm" ? stop.tone : "neutral"}
-        mark={at > 0 ? UserBlock01Icon : undefined}
-      >
-        <TextMorph as="p" className={list.readout ?? ""}>
-          {stop?.name ?? ""}
-        </TextMorph>
-      </Hero>
       <StandingDial
         label="Suspended from chat"
-        quiet
+        picture={picture}
+        mark={at > 0 ? UserBlock01Icon : undefined}
         stops={SUSPENSION_STOPS}
         value={at}
         onChange={setAt}
@@ -240,22 +208,23 @@ function RoleStep({ person, picture, onDone, role }: StepProps & { role: Platfor
     <div className={list.stack}>
       <Hero
         picture={picture}
-        mark={ROLE_MARKS[role]}
+        mark={PLATFORM_ROLES[role].icon}
         tone={losing ? "warning" : "success"}
         title={person.name}
       />
       <Commit<Done>
         plan={{
           key: role,
-          tone: losing || role === "admin" ? "warning" : "calm",
-          icon: ROLE_MARKS[role],
+          tone: losing || role === "admin" ? "warning" : "neutral",
+          icon: PLATFORM_ROLES[role].icon,
           hold: role === "admin" || person.role === "admin",
           text: person.you ? "Only an admin can give it back." : "Other admins can't undo it.",
-          label: role === "member" ? "Remove role" : `Make ${ROLE_NAMES[role].toLowerCase()}`,
+          label:
+            role === "member" ? "Remove role" : `Make ${PLATFORM_ROLES[role].name.toLowerCase()}`,
           done: "Done",
           run: async () => ({
             person: await actOn(person.id, { action: "set_role", role }),
-            title: `${person.name}: ${ROLE_NAMES[role]}`,
+            title: `${person.name}: ${PLATFORM_ROLES[role].name}`,
           }),
         }}
         onDone={onDone}

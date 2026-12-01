@@ -11,13 +11,13 @@ use dexera_api::{
         AuditAction, PlatformRole,
         blocks::{BlockStore, Blocked},
         reports::{
-            self, Handling, MAX_NOTE_CHARS, MAX_REPORT_AGE, REPORT_CONTEXT, REPORT_RETENTION,
+            self, Handling, MAX_REPORT_AGE, REPORT_CONTEXT, REPORT_RETENTION, ReportNote,
             ReportStatus, ReportStore,
         },
         standing::Rank,
         store::ModerationStore,
     },
-    store::AccountId,
+    store::{AccountId, ReportId},
 };
 use serde_json::{Value, json};
 use support::{
@@ -30,7 +30,7 @@ const BLOCKS: &str = "/v1/chat/blocks";
 
 async fn report_message(by: &Person<'_>, room: &str, message: &Value) -> (u16, Value) {
     let body = json!({
-        "kind": "message", "room": room, "message": message["id"], "reason": "spam",
+        "subject": { "kind": "message", "message": message["id"] }, "room": room, "reason": "spam",
         "note": "again and again",
     });
     by.send("POST", "/v1/chat/reports", Some(body)).await
@@ -160,20 +160,19 @@ async fn only_what_a_person_can_see_can_be_reported() {
         let answer = report_message(&ada, room, message).await;
         assert_eq!((answer.0, code(&answer)), (404, "unknown_message"));
     }
-    let nobody =
-        json!({ "kind": "person", "room": hall, "person": AccountId::new(), "reason": "scam" });
+    let nobody = json!({ "subject": { "kind": "person", "person": AccountId::new() }, "room": hall, "reason": "scam" });
     assert_eq!(report(&ada, nobody).await.0, 404);
     for body in [
-        json!({ "kind": "person", "room": hall, "person": ada.id, "reason": "scam" }),
-        json!({ "kind": "person", "room": hall, "reason": "scam" }),
-        json!({ "kind": "message", "room": hall, "reason": "scam" }),
-        json!({ "kind": "room", "room": hall, "message": mine["id"], "reason": "scam" }),
-        json!({ "kind": "room", "room": hall, "reason": "boring" }),
-        json!({ "kind": "room", "room": hall, "reason": "spam", "note": "x".repeat(MAX_NOTE_CHARS + 1) }),
+        json!({ "subject": { "kind": "person", "person": ada.id }, "room": hall, "reason": "scam" }),
+        json!({ "subject": { "kind": "person" }, "room": hall, "reason": "scam" }),
+        json!({ "subject": { "kind": "message" }, "room": hall, "reason": "scam" }),
+        json!({ "subject": { "kind": "room", "message": mine["id"] }, "room": hall, "reason": "scam" }),
+        json!({ "subject": { "kind": "room" }, "room": hall, "reason": "boring" }),
+        json!({ "subject": { "kind": "room" }, "room": hall, "reason": "spam", "note": "x".repeat(ReportNote::MAX_CHARS + 1) }),
     ] {
         assert_eq!(report(&ada, body.clone()).await.0, 400, "{body}");
     }
-    let own = json!({ "kind": "room", "room": hall, "reason": "spam" });
+    let own = json!({ "subject": { "kind": "room" }, "room": hall, "reason": "spam" });
     assert_eq!(report(&owner, own.clone()).await.0, 400);
     assert_eq!(report(&ada, own).await.0, 204);
 }
@@ -366,12 +365,12 @@ async fn a_room_sees_reports_of_those_below_and_never_who_made_them() {
     // Reports of people and rooms are the staff's.
     report(
         &ada,
-        json!({ "kind": "person", "room": hall, "person": mara.id, "reason": "scam" }),
+        json!({ "subject": { "kind": "person", "person": mara.id }, "room": hall, "reason": "scam" }),
     )
     .await;
     report(
         &ada,
-        json!({ "kind": "room", "room": hall, "reason": "scam" }),
+        json!({ "subject": { "kind": "room" }, "room": hall, "reason": "scam" }),
     )
     .await;
     assert_eq!(seen(&owner).await.unwrap(), ["mara", "mod_a"]);
@@ -490,7 +489,7 @@ async fn a_concurrent_role_change_stops_a_handling() {
     report_message(&ada, &hall, &said).await;
     let id = queue(&warden).await[0]["id"].as_i64().unwrap();
     let handling = |seen: String| Handling {
-        report: id,
+        report: ReportId::new(id).unwrap(),
         action: AuditAction::CloseReport,
         authority: Rank::StaffModerator,
         by: warden.id,

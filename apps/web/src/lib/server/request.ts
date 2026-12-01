@@ -35,6 +35,15 @@ export function cursorParam(url: URL, min: number): number | null | undefined {
   return onlyParams(url, ["after"]) ? after : null;
 }
 
+/**
+ * A list's `before` cursor, beside the parameters in `others`: undefined when absent, null when
+ * malformed or beside another parameter.
+ */
+export function beforeParam(url: URL, others: readonly string[] = []): number | null | undefined {
+  const before = integerParam(url.searchParams.get("before"), 1, Number.MAX_SAFE_INTEGER);
+  return onlyParams(url, ["before", ...others]) ? before : null;
+}
+
 /** True when the query holds no parameter outside `names`. */
 export function onlyParams(url: URL, names: readonly string[]): boolean {
   return [...url.searchParams.keys()].every((name) => names.includes(name));

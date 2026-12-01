@@ -12,12 +12,13 @@
   --control-fill: var(--danger);
 }
 
-/* Room for the tag over the thumb, so it never covers the label. */
 .dial > div {
-  row-gap: var(--space-8);
+  position: relative;
+  row-gap: 0;
 }
 
-.dial[data-quiet] > div > :first-child {
+/* Its name and value show over it. */
+.dial > div > :first-child {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -25,7 +26,11 @@
   clip-path: inset(50%);
 }
 
-.dial[data-quiet] > div {
-  position: relative;
-  row-gap: 0;
+/* The dial's value, large. */
+.readout {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  letter-spacing: var(--tracking-display);
 }

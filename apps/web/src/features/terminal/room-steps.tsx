@@ -1,40 +1,23 @@
 "use client";
 
-import {
-  type ChatRoom,
-  type Report,
-  type ReportReason,
-  type RoomAction,
-  type RoomPerson,
-} from "@dexera/api-client";
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import type { ChatRoom, MessageId, ReportReason, RoomAction, RoomPerson } from "@dexera/api-client";
 import { type RefObject, useState } from "react";
-import { Alert } from "@/components/arc/alert/alert";
-import { Avatar } from "@/components/arc/avatar/avatar";
 import { FormDialog, type OpenedDialog } from "@/components/form-dialog/form-dialog";
-import { Icon } from "@/components/icon/icon";
-import { FetchedView } from "@/components/moderation/fetched-view";
 import { LogList } from "@/components/moderation/log-list";
-import list from "@/components/moderation/moderation.module.css";
-import { Reason } from "@/components/moderation/reason";
-import { PeopleSample, ReportsSample } from "@/components/moderation/samples";
-import { DeleteButton } from "@/components/rare/delete-button/delete-button";
+import type { Someone } from "@/components/moderation/person";
 import { type Step, StepDialog, useSteps } from "@/components/steps/steps";
-import { avatarSrc } from "@/lib/account";
-import { leaveIfSignedOut } from "@/lib/login";
-import { useFetched } from "@/lib/use-fetched";
-import { failureMessage } from "@/lib/web-client";
-import { fetchPeople, fetchRoomLog, fetchRoomReports, leaveRoom, removeMessage } from "./api";
+import { fetchRoomLog, leaveRoom, removeMessage } from "./api";
 import { DeleteStep, FateStep, GiveStep, HeirStep } from "./room-leaving";
-import { type Acted, Profile, Standing, StandingStep, TransferStep } from "./room-person";
+import { People, Reports } from "./room-lists";
+import { type Acted, Profile, StandingStep, TransferStep } from "./room-person";
 import { NoteStep, ReasonStep, SentStep } from "./room-report";
-import type { Candidate, Reported, RoomDialog, Someone } from "./room-tools";
+import type { Candidate, Reported, RoomDialog } from "./room-tools";
 
 /** What the dialogs tell the conversation. */
 export type RoomOutcome = {
   /** Something was done to someone. */
   onActed: (person: RoomPerson, action: RoomAction) => void;
-  onMessageRemoved: (message: number) => void;
+  onMessageRemoved: (message: MessageId) => void;
   onBlock: (person: Someone, on: boolean) => void;
   onLeft: () => void;
   onDeleted: () => void;
@@ -247,69 +230,13 @@ const reportHeading = (about: Reported) =>
       ? `Report ${about.person.name}`
       : "Report this room";
 
-/** Everyone the room lists, by what they are and how they stand. Choosing one opens their card. */
-function People({ room, onPerson }: { room: ChatRoom; onPerson: (person: Someone) => void }) {
-  const { state, reload } = useFetched(
-    (signal) => fetchPeople(room.id, signal),
-    "The room's people could not load.",
-  );
-  return (
-    <FetchedView state={state} label="Loading people" sample={<PeopleSample />} onRetry={reload}>
-      {({ people }) =>
-        GROUPS.map(({ title, has }) => {
-          const members = people.filter(has);
-          if (members.length === 0) return null;
-          return (
-            <section key={title} aria-label={title}>
-              <h3 className={list.group}>
-                {title} · {members.length}
-              </h3>
-              <ul className={`${list.list} ${list.bleed}`}>
-                {members.map((person) => (
-                  <li key={person.id}>
-                    <button type="button" className={list.open} onClick={() => onPerson(person)}>
-                      <Avatar name={person.name} {...avatarSrc(person.avatar)} aria-hidden />
-                      <span className={list.text}>
-                        <span className={list.name}>
-                          {person.name}
-                          {person.you && <span className={list.detail}>You</span>}
-                        </span>
-                        <Standing person={person} />
-                      </span>
-                      <Icon icon={ArrowRight01Icon} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })
-      }
-    </FetchedView>
-  );
-}
-
-const out = (person: RoomPerson) => person.shut_out != null;
-const GROUPS: readonly { title: string; has: (person: RoomPerson) => boolean }[] = [
-  { title: "Runs the room", has: (person) => !out(person) && person.role !== "member" },
-  {
-    title: "Timed out",
-    has: (person) => !out(person) && person.role === "member" && person.timed_out_until_ms != null,
-  },
-  {
-    title: "Members",
-    has: (person) => !out(person) && person.role === "member" && person.timed_out_until_ms == null,
-  },
-  { title: "Kept out", has: out },
-];
-
 function RemoveMessageDialog({
   room,
   message,
   author,
   onRemoved,
   ...opened
-}: OpenedDialog & { room: ChatRoom; message: number; author: string; onRemoved: () => void }) {
+}: OpenedDialog & { room: ChatRoom; message: MessageId; author: string; onRemoved: () => void }) {
   return (
     <FormDialog
       {...opened}
@@ -319,7 +246,7 @@ function RemoveMessageDialog({
       destructive
       fieldOf={{}}
       validate={() => ({})}
-      action={() => removeMessage(room.id, message, "")}
+      action={() => removeMessage(room.id, message)}
       onDone={onRemoved}
     />
   );
@@ -347,96 +274,5 @@ function LeaveDialog({
       action={() => leaveRoom(room.id)}
       onDone={onLeft}
     />
-  );
-}
-
-/** Open reports of messages here, each with its bin and a way to its author. */
-function Reports({
-  room,
-  onPerson,
-  onRemoved,
-}: {
-  room: ChatRoom;
-  onPerson: (person: Someone) => void;
-  onRemoved: (message: number) => void;
-}) {
-  const { state, reload, replace } = useFetched(
-    (signal) => fetchRoomReports(room.id, signal),
-    "Reports could not load.",
-  );
-  const [problem, setProblem] = useState<string | null>(null);
-  const remove = async (report: Report, message: number) => {
-    setProblem(null);
-    try {
-      await removeMessage(room.id, message, "");
-      onRemoved(message);
-      replace((page) => ({
-        ...page,
-        reports: page.reports.map((item) =>
-          item.id === report.id ? { ...item, message_there: false } : item,
-        ),
-      }));
-    } catch (error) {
-      if (!leaveIfSignedOut(error))
-        setProblem(failureMessage(error, "The message wasn't deleted."));
-    }
-  };
-  return (
-    <FetchedView state={state} label="Loading reports" sample={<ReportsSample />} onRetry={reload}>
-      {({ reports, has_more }) =>
-        reports.length === 0 ? (
-          <p className={list.nothing}>No reported messages.</p>
-        ) : (
-          <div className={list.stack}>
-            {problem && <Alert tone="danger" title={problem} />}
-            <ul className={list.list} aria-label="Reported messages">
-              {reports.map((report) => (
-                <li key={report.id} className={list.report}>
-                  <div className={list.reportHead}>
-                    <button
-                      type="button"
-                      className={`${list.open} ${list.bleed}`}
-                      aria-label={`About ${report.person}`}
-                      onClick={() => onPerson({ id: report.person_id, name: report.person })}
-                    >
-                      <Avatar name={report.person} aria-hidden />
-                      <span className={list.text}>
-                        <span className={list.name}>{report.person}</span>
-                        <span className={list.badges}>
-                          {report.reasons.map((reason) => (
-                            <Reason key={reason} reason={reason} />
-                          ))}
-                          {report.reports > 1 && (
-                            <span className={list.detail}>{report.reports} people</span>
-                          )}
-                        </span>
-                      </span>
-                      <Icon icon={ArrowRight01Icon} />
-                    </button>
-                    {report.message_there && report.message != null && (
-                      <DeleteButton
-                        size="sm"
-                        variant="ghost"
-                        label="Delete message"
-                        confirmLabel="Delete for everyone"
-                        onConfirm={() => void remove(report, report.message as number)}
-                      />
-                    )}
-                  </div>
-                  <blockquote
-                    className={list.quote}
-                    data-gone={report.message_there ? undefined : ""}
-                  >
-                    {report.body}
-                  </blockquote>
-                  {!report.message_there && <p className={list.detail}>Deleted</p>}
-                </li>
-              ))}
-            </ul>
-            {has_more && <p className={list.empty}>Only the newest reports are shown.</p>}
-          </div>
-        )
-      }
-    </FetchedView>
   );
 }

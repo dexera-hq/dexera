@@ -508,7 +508,7 @@ function MoreMenu({
       onOpenChange={(open) => actions.hold(open ? message.id : null)}
       onCloseAutoFocus={(event) => {
         // A dialog the pick opened keeps the focus it took.
-        focusOnClose(event, document.getElementById(`message-${message.id}`));
+        focusOnClose(event, document.getElementById(messageElementId(message.id)));
       }}
       trigger={
         <Button

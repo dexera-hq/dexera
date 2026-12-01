@@ -2,7 +2,8 @@ import {
   type AccountId,
   type AssistantEvent,
   type AssistantRequest,
-  type AuditLog,
+  type AuditEntry,
+  type AuditId,
   type CandleQuery,
   type CandleSeries,
   type ChatRoom,
@@ -26,6 +27,7 @@ import {
   isWatchlistEvent,
   type JoinRoomRequest,
   type MarketEvent,
+  type MessageId,
   type Reaction,
   type ReportPage,
   type ReportRequest,
@@ -40,6 +42,7 @@ import {
   readEventStream,
   type WatchlistEvent,
 } from "@dexera/api-client";
+import type { Page } from "@/lib/use-paged";
 import { WEB_API } from "@/lib/web-api";
 import { webEmpty, webJson, webStream, withQuery } from "@/lib/web-client";
 
@@ -120,16 +123,18 @@ export function moderate(
 }
 
 /** Deletes someone else's message. */
-export function removeMessage(room: RoomId, message: number, reason: string): Promise<void> {
-  return webEmpty(WEB_API.chatRemoval(room, message), { method: "POST", json: { reason } });
+export function removeMessage(room: RoomId, message: MessageId): Promise<void> {
+  return webEmpty(WEB_API.chatRemoval(room, message), { method: "POST", json: {} });
 }
 
-export function fetchRoomLog(
+export async function fetchRoomLog(
   room: RoomId,
-  before: number | undefined,
+  before: AuditId | undefined,
   signal?: AbortSignal,
-): Promise<AuditLog> {
-  return webJson(withQuery(WEB_API.chatAudit(room), { before }), isAuditLog, { signal });
+): Promise<Page<AuditEntry>> {
+  const path = withQuery(WEB_API.chatAudit(room), { before });
+  const { entries, has_more } = await webJson(path, isAuditLog, { signal });
+  return { items: entries, hasMore: has_more };
 }
 
 /** Open reports of messages in the room. */
@@ -139,15 +144,6 @@ export function fetchRoomReports(room: RoomId, signal?: AbortSignal): Promise<Re
 
 export function fileReport(body: ReportRequest): Promise<void> {
   return webEmpty(WEB_API.chatReports, { method: "POST", json: body });
-}
-
-export function setBlocked(person: AccountId, on: boolean): Promise<void> {
-  return webEmpty(WEB_API.chatBlock(person), { method: on ? "PUT" : "DELETE" });
-}
-
-/** Deletes a room the person created. */
-export function deleteRoom(room: RoomId): Promise<void> {
-  return webEmpty(WEB_API.chatRoom(room), { method: "DELETE" });
 }
 
 /** Joins a room by its name and password. */

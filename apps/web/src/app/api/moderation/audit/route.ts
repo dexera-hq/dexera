@@ -1,6 +1,6 @@
 import { getPlatformAudit } from "@dexera/api-client";
 import { apiTransport } from "@/lib/server/api";
-import { apiRoute, integerParam, onlyParams } from "@/lib/server/request";
+import { apiRoute, beforeParam } from "@/lib/server/request";
 import { invalidRequest, resultResponse } from "@/lib/server/responses";
 import { withSession } from "@/lib/server/session";
 
@@ -11,9 +11,8 @@ export const runtime = "nodejs";
 export const GET = apiRoute(
   { event: "moderation_audit_unavailable", domain: "chat" },
   async (request) => {
-    const url = new URL(request.url);
-    const before = integerParam(url.searchParams.get("before"), 1, Number.MAX_SAFE_INTEGER);
-    if (!onlyParams(url, ["before"]) || before === null) return invalidRequest();
+    const before = beforeParam(new URL(request.url));
+    if (before === null) return invalidRequest();
     return withSession(async (token) =>
       resultResponse(
         await getPlatformAudit(await apiTransport(), token, { before }, { signal: request.signal }),

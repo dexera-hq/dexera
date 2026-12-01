@@ -136,6 +136,8 @@ macro_rules! serial {
 
         impl $name {
             pub const MIN: i64 = $min;
+            /// As far as a number can be bound and read exactly: 2^53 - 1.
+            pub const MAX: Self = Self((1 << 53) - 1);
             /// The first value storage gives out.
             pub const FIRST: Self = Self($min);
 
@@ -145,7 +147,7 @@ macro_rules! serial {
             }
 
             pub const fn new(value: i64) -> Option<Self> {
-                if value >= Self::MIN { Some(Self(value)) } else { None }
+                if value >= Self::MIN && value <= Self::MAX.0 { Some(Self(value)) } else { None }
             }
 
             /// A value from a request path: digits only, at least `MIN`. Anything else names
@@ -175,7 +177,7 @@ macro_rules! serial {
             type Error = String;
 
             fn try_from(value: i64) -> Result<Self, Self::Error> {
-                Self::new(value).ok_or_else(|| format!("below {}", Self::MIN))
+                Self::new(value).ok_or_else(|| format!("outside {}..={}", Self::MIN, Self::MAX))
             }
         }
 
@@ -215,6 +217,18 @@ serial!(
     NotificationId,
     1,
     "Increases with every notification of any kind; the alert stream resumes after one."
+);
+serial!(
+    /// Identifies a report, in the order things were first reported.
+    ReportId,
+    1,
+    "Increases with each thing reported."
+);
+serial!(
+    /// Identifies an entry of the audit log, in the order things were done.
+    AuditId,
+    1,
+    "Increases with everything the log records."
 );
 serial!(
     /// A count of the changes to what it versions: a room's messages, or an alert. Writes can

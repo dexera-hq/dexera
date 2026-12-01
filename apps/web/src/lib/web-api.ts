@@ -9,7 +9,8 @@ import {
   type MessageId,
   type NotificationId,
   type Reaction,
-  type RoomId,
+  type ReportId,
+  RoomId,
   type SessionResponse,
 } from "@dexera/api-client";
 
@@ -98,7 +99,7 @@ export const WEB_API = {
   /** GET `?closed&before`: `ReportPage`. */
   moderationReports: "/api/moderation/reports",
   /** GET: `ReportDetail`. POST `ReportActionRequest`: `Report`, as it then is. */
-  moderationReport: (report: number) => `/api/moderation/reports/${report}` as const,
+  moderationReport: (report: ReportId) => `/api/moderation/reports/${report}` as const,
   /** GET: `AlertList`. POST `AlertRequest`: `Alert` with 201. */
   alerts: "/api/alerts",
   /** POST `AlertSelection`: `AlertList`, every listed alert after the stopped ones restart. */

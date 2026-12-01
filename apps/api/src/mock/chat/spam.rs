@@ -11,11 +11,11 @@ use crate::{
     clock::Timestamp,
     limits::{Exact, Window},
     moderation::{
-        RoomAction,
-        blocks::BlockStore,
+        Reason, RoomAction,
+        blocks::{BlockStore, MAX_BLOCKS},
         reports::{NewReport, ReportReason, ReportStore, Subject},
         standing,
-        store::{Effect, ModerationStore, NewAudit, Order},
+        store::{Effect, ModerationStore, Order, Scope},
     },
     store::{AccountId, MessageId, RoomId, StoreResult},
 };
@@ -148,7 +148,7 @@ impl MockChat {
                     return Ok(());
                 };
                 let report = NewReport {
-                    subject: Subject::Message(message),
+                    subject: Subject::Message { message },
                     room,
                     by: step.reporter,
                     reason: ReportReason::Spam,
@@ -161,12 +161,7 @@ impl MockChat {
                     .await?;
                 stores
                     .blocks
-                    .block(
-                        step.reporter,
-                        step.spammer,
-                        at,
-                        crate::moderation::blocks::MAX_BLOCKS,
-                    )
+                    .block(step.reporter, step.spammer, at, MAX_BLOCKS)
                     .await?;
             }
             Deed::Delete => {
@@ -177,7 +172,6 @@ impl MockChat {
                 self.act(
                     room,
                     at,
-                    RoomAction::MakeModerator,
                     step.owner,
                     step.moderator,
                     Effect::Moderator(true),
@@ -186,7 +180,6 @@ impl MockChat {
                 self.act(
                     room,
                     at,
-                    RoomAction::DeleteMessage,
                     step.moderator,
                     step.spammer,
                     Effect::DeleteMessage(message),
@@ -195,7 +188,6 @@ impl MockChat {
                 self.act(
                     room,
                     at,
-                    RoomAction::TimeOut,
                     step.moderator,
                     step.spammer,
                     Effect::TimeOut(Some(until)),
@@ -226,7 +218,6 @@ impl MockChat {
         &self,
         room: RoomId,
         at: Timestamp,
-        action: RoomAction,
         actor: AccountId,
         target: AccountId,
         effect: Effect,
@@ -235,35 +226,25 @@ impl MockChat {
         let (Some(by), Some(of)) = store.standings(actor, target, Some(room)).await? else {
             return Ok(());
         };
+        let Some(action) = RoomAction::parse(effect.action().as_str()) else {
+            return Ok(());
+        };
         let Ok(authority) = standing::may(action, &by, &of, false, at) else {
             return Ok(());
         };
-        let message = match &effect {
-            Effect::DeleteMessage(message) => Some(*message),
-            _ => None,
-        };
-        let until = match &effect {
-            Effect::TimeOut(until) => *until,
-            _ => None,
-        };
         let order = Order {
-            audit: NewAudit {
-                action: action.into(),
-                authority,
-                actor,
-                target,
-                room: Some(room),
-                message,
-                report: None,
-                reason: (action != RoomAction::MakeModerator).then(|| "Scam advert".to_owned()),
-                until,
-                detail: None,
-                at,
-            },
-            facts_room: Some(room),
-            actor: by.seen().to_owned(),
-            target: of.seen().to_owned(),
+            authority,
+            actor,
+            target,
+            scope: Scope::Room(room),
+            report: None,
+            reason: (action != RoomAction::MakeModerator)
+                .then(|| Reason::try_from("Scam advert".to_owned()).ok())
+                .flatten(),
             effect,
+            at,
+            actor_seen: by.seen().to_owned(),
+            target_seen: of.seen().to_owned(),
         };
         store.act(&order).await?;
         Ok(())
@@ -273,7 +254,11 @@ impl MockChat {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mock::chat::{Event, ROOMS, person_id, room_id, tests};
+    use crate::{
+        mock::chat::{Event, ROOMS, person_id, room_id, tests},
+        moderation::AuditAction,
+        store::{AuditId, ReportId},
+    };
 
     /// 2026-10-10T13:00:00Z.
     const START: i64 = 1_791_637_200_000;
@@ -329,19 +314,16 @@ mod tests {
             "{steps:?}"
         );
         let staff = AccountId::new();
-        let open = store.queue(staff, false, i64::MAX, 100).await.unwrap();
+        let open = store.queue(staff, false, ReportId::MAX, 100).await.unwrap();
         assert!(!open.is_empty());
         assert!(open.iter().any(|report| !report.there));
-        let log = store.room_audit(room, i64::MAX, 100).await.unwrap();
+        let log = store.room_audit(room, AuditId::MAX, 100).await.unwrap();
         for action in [
-            RoomAction::MakeModerator,
-            RoomAction::DeleteMessage,
-            RoomAction::TimeOut,
+            AuditAction::MakeModerator,
+            AuditAction::DeleteMessage,
+            AuditAction::TimeOut,
         ] {
-            assert!(
-                log.iter().any(|entry| entry.action == action.into()),
-                "{action:?}"
-            );
+            assert!(log.iter().any(|entry| entry.action == action), "{action:?}");
         }
         let blocker = steps[0].reporter;
         assert_eq!(store.blocks(blocker).await.unwrap().len(), 1);

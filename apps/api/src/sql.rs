@@ -38,7 +38,8 @@ macro_rules! instrument_columns {
 /// pictures, the message each replies to and their reactions. The range condition follows.
 macro_rules! message_query {
     () => {
-        "SELECT m.id AS id, m.revision AS revision, m.author_id AS author_id, \
+        concat!(
+            "SELECT m.id AS id, m.revision AS revision, m.author_id AS author_id, \
            a.username AS author_name, a.avatar_id AS author_avatar, m.body AS body, \
            m.created_at AS created_at, m.edited_at AS edited_at, m.deleted_at AS deleted_at, \
            p.id AS reply_id, p.author_id AS reply_author_id, pa.username AS reply_author_name, \
@@ -50,9 +51,9 @@ macro_rules! message_query {
              WHERE owner_id = ?2 AND blocked_id = p.author_id) AS reply_blocked, \
            CASE WHEN EXISTS (SELECT 1 FROM chat_reports WHERE status = 'open' \
                AND message_id = IIF(m.created_at = 0, m.reply_to, m.id)) \
-             THEN (SELECT MAX(CASE ra.staff_role WHEN 'admin' THEN 4 WHEN 'moderator' THEN 3 \
-                   ELSE 0 END, CASE WHEN rr.owner_id = ra.id THEN 2 \
-                   WHEN rs.moderator = 1 THEN 1 ELSE 0 END) \
+             THEN (SELECT ",
+            $crate::moderation::sql::rank!("ra", "rr", "rs"),
+            " \
                FROM accounts AS ra JOIN chat_rooms AS rr ON rr.id = m.room_id \
                LEFT JOIN chat_standings AS rs \
                  ON rs.room_id = rr.id AND rs.account_id = ra.id \
@@ -67,6 +68,7 @@ macro_rules! message_query {
          LEFT JOIN chat_messages AS p ON p.id = m.reply_to \
          LEFT JOIN accounts AS pa ON pa.id = p.author_id \
          WHERE m.room_id = ?1 "
+        )
     };
 }
 
