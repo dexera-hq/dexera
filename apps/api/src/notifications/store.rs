@@ -185,6 +185,8 @@ struct MemoryNotifications {
     /// In the order they were created.
     notifications: Vec<Stored>,
     last_id: Option<NotificationId>,
+    /// Messages whose mentions are kept from someone who blocked their author.
+    hidden: Vec<(AccountId, MessageId)>,
     unavailable: bool,
 }
 
@@ -270,6 +272,17 @@ impl MemoryNotificationStore {
         }
     }
 
+    /// Keeps the mentions these messages made from the owner, or shows them again.
+    pub(crate) fn hide(&self, owner: AccountId, messages: &[MessageId], hide: bool) {
+        let mut state = self.lock();
+        state
+            .hidden
+            .retain(|(of, message)| *of != owner || !messages.contains(message));
+        if hide {
+            state.hidden.extend(messages.iter().map(|id| (owner, *id)));
+        }
+    }
+
     /// Deletes what the room told the owner.
     pub(crate) fn delete_room_of(&self, owner: AccountId, room: RoomId) {
         self.lock().notifications.retain(|stored| {
@@ -315,6 +328,10 @@ impl NotificationStore for MemoryNotificationStore {
                 .notifications
                 .iter()
                 .filter(move |stored| stored.owner == owner)
+                .filter(|stored| match &stored.record.notice {
+                    Notice::Mention(mention) => !state.hidden.contains(&(owner, mention.message)),
+                    Notice::Alert(_) => true,
+                })
         };
         let mut unread = UnreadCounts::default();
         for stored in owned().filter(|stored| !stored.record.read) {

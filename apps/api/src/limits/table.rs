@@ -120,6 +120,7 @@ pub enum Action {
     AssistantReply,
     Moderate,
     Membership,
+    Block,
 }
 
 impl Action {
@@ -198,6 +199,12 @@ impl Action {
                 const { &[quota(20, MINUTE), quota(100, HOUR)] },
                 "You're coming and going a lot. Give it a moment.",
             ),
+            // Each block and its undo writes a row. More than anyone clears out in an evening.
+            Self::Block => rule(
+                "block",
+                const { &[quota(30, MINUTE), quota(100, HOUR)] },
+                "You're blocking and unblocking a lot. Give it a moment.",
+            ),
         }
     }
 }
@@ -216,6 +223,7 @@ pub enum Exact {
     FindRoom,
     GuessRoomPassword,
     SignUp,
+    FileReport,
 }
 
 impl Exact {
@@ -288,6 +296,13 @@ impl Exact {
                 "sign_up",
                 const { &[quota(30, DAY)] },
                 "Too many new accounts from your network.",
+            ),
+            // Reporting a raid takes a handful; reporting everything someone says drowns the queue.
+            // Every report of one thing joins one row of it.
+            Self::FileReport => rule(
+                "file_report",
+                const { &[quota(10, HOUR)] },
+                "You've reported a lot. What you reported is being looked at.",
             ),
         }
     }

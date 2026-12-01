@@ -80,7 +80,7 @@ macro_rules! claimed {
     };
 }
 
-pub(crate) use may_speak;
+pub(crate) use {claimed, facts, may_open, may_speak};
 
 /// What is known about accounts `?1` and `?2` in room `?3`.
 pub const FACTS: &str = concat!(

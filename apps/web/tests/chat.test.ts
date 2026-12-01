@@ -21,10 +21,16 @@ import { cleanText } from "../src/lib/text";
 const message = (id: number, body = `message ${id}`, revision = id): RoomMessage => ({
   id,
   revision,
-  author: { id: "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d", name: "Trader 0B6F", mine: false },
+  author: {
+    id: "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d",
+    name: "Trader 0B6F",
+    mine: false,
+    blocked: false,
+  },
   body,
   sent_at_ms: 1_800_000_000_000 + id,
   reactions: [],
+  reported: false,
 });
 
 const room = (name: string, visibility: ChatRoom["visibility"] = "public"): ChatRoom => ({
@@ -70,7 +76,7 @@ test("streamed changes update what is shown and skip older messages not loaded",
 test("a run of messages by one author shows their name once", () => {
   const from = (id: number, name: string): RoomMessage => ({
     ...message(id),
-    author: { id: "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d", name, mine: false },
+    author: { id: "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d", name, mine: false, blocked: false },
   });
   const list = [from(1, "maya"), from(2, "maya"), from(3, "fern"), from(4, "maya")];
   assert.deepEqual(
@@ -82,7 +88,12 @@ test("a run of messages by one author shows their name once", () => {
     ...from(5, "maya"),
     reply: {
       id: 3,
-      author: { id: "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d", name: "fern", mine: false },
+      author: {
+        id: "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d",
+        name: "fern",
+        mine: false,
+        blocked: false,
+      },
     },
   };
   assert.equal(startsRun(from(4, "maya"), reply), true);
@@ -93,7 +104,7 @@ test("a run of messages by one author shows their name once", () => {
 test("@ suggests whoever is typing, then recent authors, each once", () => {
   const from = (id: number, name: string, mine = false): RoomMessage => ({
     ...message(id),
-    author: { id: "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d", name, mine },
+    author: { id: "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d", name, mine, blocked: false },
   });
   const list = [from(1, "fern"), from(2, "maya"), from(3, "Trader 0B6F"), from(4, "me", true)];
   const people = mentionCandidates([...list, from(5, "fern")], ["kai_9", "maya"]);

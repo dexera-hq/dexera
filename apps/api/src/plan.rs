@@ -43,6 +43,7 @@ pub fn manifest() -> Value {
         "statements": sql::REPEATED
             .iter()
             .chain(&moderation::sql::EXPORTED)
+            .chain(&moderation::report_sql::EXPORTED)
             .map(|(name, statement)| ((*name).to_owned(), json!(statement)))
             .collect::<serde_json::Map<_, _>>(),
     })

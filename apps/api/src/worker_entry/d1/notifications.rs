@@ -40,6 +40,15 @@ pub(super) struct NotificationRow {
     read_at: Option<i64>,
 }
 
+/// Leaves out mentions by people the owner (`?1`) blocked since. Those blocked before left none.
+macro_rules! unblocked {
+    () => {
+        "(message_id IS NULL OR NOT EXISTS (SELECT 1 FROM chat_messages AS said \
+           JOIN chat_blocks AS b ON b.owner_id = ?1 AND b.blocked_id = said.author_id \
+           WHERE said.id = notifications.message_id))"
+    };
+}
+
 /// A column its kind always sets.
 fn required<T>(value: Option<T>) -> StoreResult<T> {
     value.ok_or_else(|| {
@@ -125,14 +134,19 @@ impl NotificationStore for D1Store {
                             "SELECT ",
                             sql::notification_columns!(),
                             " FROM notifications \
-                             WHERE owner_id = ?1 AND kind IN (SELECT value FROM json_each(?3)) \
-                             ORDER BY id DESC LIMIT ?2"
+                             WHERE owner_id = ?1 AND kind IN (SELECT value FROM json_each(?3)) AND ",
+                            unblocked!(),
+                            " ORDER BY id DESC LIMIT ?2"
                         ),
                         vec![owner.clone(), JsValue::from(limit), known_kinds()],
                     ),
                     (
-                        "SELECT kind, COUNT(*) AS count FROM notifications \
-                         WHERE owner_id = ?1 AND read_at IS NULL GROUP BY kind",
+                        concat!(
+                            "SELECT kind, COUNT(*) AS count FROM notifications \
+                             WHERE owner_id = ?1 AND read_at IS NULL AND ",
+                            unblocked!(),
+                            " GROUP BY kind"
+                        ),
                         vec![owner],
                     ),
                 ],

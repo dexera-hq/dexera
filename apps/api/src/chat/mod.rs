@@ -54,7 +54,11 @@ use crate::{
     error::{ApiError, ErrorBody, ErrorResponse},
     limits::{Action, Exact, Window},
     moderation::{
-        self, AuditAction, Deed, PlatformRole, decide, reason, standing,
+        self, AuditAction, Deed, PlatformRole,
+        blocks::BlockStore,
+        decide, reason,
+        reports::{self, ReportStore},
+        standing::{self, Rank},
         store::{Effect, ModerationStore},
     },
     schema::{self, named_schema, wire_enum},
@@ -110,6 +114,8 @@ pub const MENTION_EXCERPT_CHARS: usize = 140;
 pub struct ChatServices {
     pub store: Arc<dyn ChatStore>,
     pub moderation: Arc<dyn ModerationStore>,
+    pub reports: Arc<dyn ReportStore>,
+    pub blocks: Arc<dyn BlockStore>,
     pub timer: Arc<dyn Timer>,
     pub simulation: Option<Arc<dyn ChatSimulation>>,
 }
@@ -331,6 +337,7 @@ impl ChatRoom {
         now: Timestamp,
     ) -> Self {
         let owned = room.owner == viewer;
+        let moderates = room.power(viewer, role, now) > Rank::Member;
         let timed_out = room.timed_out_until.filter(|until| *until > now);
         Self {
             id: room.id,
@@ -341,8 +348,7 @@ impl ChatRoom {
                 RoomVisibility::Public
             },
             owned,
-            moderates: timed_out.is_none()
-                && (owned || room.moderator || (!room.private && role != PlatformRole::Member)),
+            moderates,
             left: room.left,
             timed_out_until_ms: timed_out,
         }
@@ -367,6 +373,8 @@ pub struct ChatAuthor {
     avatar: Option<AvatarId>,
     /// True when the signed-in person wrote the message.
     mine: bool,
+    /// Whether the signed-in person blocked them. Clients fold what they wrote away.
+    blocked: bool,
 }
 
 impl ChatAuthor {
@@ -375,12 +383,14 @@ impl ChatAuthor {
         name: Option<Username>,
         avatar: Option<AvatarId>,
         viewer: AccountId,
+        blocked: bool,
     ) -> Self {
         Self {
             id: account,
             name: author_name(name, &account),
             avatar,
             mine: account == viewer,
+            blocked,
         }
     }
 }
@@ -400,7 +410,13 @@ impl RoomReply {
     fn new(reply: ReplyRecord, viewer: AccountId) -> Self {
         Self {
             id: reply.id,
-            author: ChatAuthor::new(reply.author, reply.author_name, reply.author_avatar, viewer),
+            author: ChatAuthor::new(
+                reply.author,
+                reply.author_name,
+                reply.author_avatar,
+                viewer,
+                reply.blocked,
+            ),
             excerpt: (!reply.deleted && !reply.body.is_empty())
                 .then(|| reply.body.chars().take(REPLY_EXCERPT_CHARS).collect()),
         }
@@ -439,11 +455,16 @@ pub struct RoomMessage {
     // Utoipa takes literal limits; a test holds this one to `Reaction::ALL`.
     #[schema(max_items = 8)]
     reactions: Vec<RoomReaction>,
+    /// Whether a report of it is open. Only those who moderate the room and stand above its author
+    /// learn of it.
+    reported: bool,
 }
 
 impl RoomMessage {
-    fn new(record: MessageRecord, viewer: AccountId) -> Self {
+    /// The message as `viewer` sees it, who acts in the room as `power`.
+    pub(crate) fn new(record: MessageRecord, viewer: AccountId, power: Rank) -> Self {
         Self {
+            reported: record.reported_to(power),
             id: record.id,
             revision: record.revision,
             author: ChatAuthor::new(
@@ -451,6 +472,7 @@ impl RoomMessage {
                 record.author_name,
                 record.author_avatar,
                 viewer,
+                record.blocked,
             ),
             body: record.body,
             sent_at_ms: record.created_at,
@@ -492,6 +514,8 @@ pub enum RoomEvent {
         #[schema(max_items = 10)]
         people: Vec<AuthorName>,
     },
+    /// A message was reported, or its report was closed. Sent only to those who moderate the room.
+    Reported { id: MessageId, reported: bool },
     /// What the person may do in the room changed.
     Standing { room: ChatRoom },
     /// The stream is open and nothing new arrived. Sent first when the room is quiet.
@@ -502,9 +526,17 @@ pub enum RoomEvent {
 
 impl RoomEvent {
     /// The event for a changed message; none for a marker, which is the stream's own.
-    fn change(record: MessageRecord, viewer: AccountId) -> Option<Self> {
-        if record.marker.is_some() {
-            None
+    fn change(record: MessageRecord, viewer: AccountId, power: Rank) -> Option<Self> {
+        if let Some(marker) = record.marker {
+            let reported = record.reported_to(power);
+            record
+                .reply
+                .filter(|_| marker == Marker::Report && power > Rank::Member)
+                .filter(|message| message.author != viewer)
+                .map(|message| Self::Reported {
+                    id: message.id,
+                    reported,
+                })
         } else if record.deleted {
             Some(Self::Deleted {
                 id: record.id,
@@ -512,7 +544,7 @@ impl RoomEvent {
             })
         } else {
             Some(Self::Message {
-                message: RoomMessage::new(record, viewer),
+                message: RoomMessage::new(record, viewer, power),
             })
         }
     }
@@ -627,6 +659,7 @@ async fn current_message(
     room: RoomId,
     id: MessageId,
     viewer: AccountId,
+    power: Rank,
 ) -> Result<Json<RoomMessage>, ApiError> {
     let record = chat
         .store
@@ -634,7 +667,7 @@ async fn current_message(
         .await
         .map_err(unavailable)?
         .ok_or(ApiError::UnknownMessage)?;
-    Ok(Json(RoomMessage::new(record, viewer)))
+    Ok(Json(RoomMessage::new(record, viewer, power)))
 }
 
 /// Lists the rooms the person can open.
@@ -927,11 +960,14 @@ pub async fn room_messages(
     headers: HeaderMap,
     query: Result<Query<RoomMessagesQuery>, QueryRejection>,
 ) -> Result<Json<RoomMessagePage>, ApiError> {
-    let viewer = auth::authenticate(&state, &headers).await?.account.id;
+    let account = auth::authenticate(&state, &headers).await?.account;
+    let viewer = account.id;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
     let room = room_id(&room)?;
     let chat = state.chat()?;
-    chat.open_room(room, viewer).await?;
+    let now = state.services()?.clock.now();
+    let record = chat.open_room(room, viewer).await?;
+    let power = record.power(viewer, account.role, now);
     if let (Some(simulation), None) = (&chat.simulation, query.before) {
         simulation
             .advance(room, state.services()?.clock.now())
@@ -953,7 +989,7 @@ pub async fn room_messages(
     Ok(Json(RoomMessagePage {
         messages: records
             .into_iter()
-            .map(|record| RoomMessage::new(record, viewer))
+            .map(|record| RoomMessage::new(record, viewer, power))
             .collect(),
         has_more,
     }))
@@ -985,13 +1021,15 @@ pub async fn post_message(
     headers: HeaderMap,
     body: Result<Json<RoomMessageRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<RoomMessage>), ApiError> {
-    let viewer = auth::authenticate(&state, &headers).await?.account.id;
+    let account = auth::authenticate(&state, &headers).await?.account;
+    let viewer = account.id;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
     let text = message_text(&body.body)?;
     let room = room_id(&room)?;
     let now = state.services()?.clock.now();
     let chat = state.chat()?;
-    chat.open_room(room, viewer).await?;
+    let record = chat.open_room(room, viewer).await?;
+    let power = record.power(viewer, account.role, now);
     if let Some(reply_to) = body.reply_to {
         chat.store
             .message(room, reply_to, viewer)
@@ -1029,7 +1067,7 @@ pub async fn post_message(
     if chat.store.stop_typing(room, viewer).await.is_err() {
         tracing::warn!("chat_typing_not_cleared");
     }
-    let Json(message) = current_message(chat, room, id, viewer).await?;
+    let Json(message) = current_message(chat, room, id, viewer, power).await?;
     Ok((StatusCode::CREATED, Json(message)))
 }
 
@@ -1059,7 +1097,8 @@ pub async fn edit_message(
     headers: HeaderMap,
     body: Result<Json<RoomMessageEdit>, JsonRejection>,
 ) -> Result<Json<RoomMessage>, ApiError> {
-    let viewer = auth::authenticate(&state, &headers).await?.account.id;
+    let account = auth::authenticate(&state, &headers).await?.account;
+    let viewer = account.id;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
     let text = message_text(&body.body)?;
     let room = room_id(&room)?;
@@ -1067,14 +1106,15 @@ pub async fn edit_message(
     let now = state.services()?.clock.now();
     let chat = state.chat()?;
     state.spend(Action::EditMessage, viewer, 1)?;
-    chat.open_room(room, viewer).await?;
+    let record = chat.open_room(room, viewer).await?;
+    let power = record.power(viewer, account.role, now);
     refused(
         chat.store
             .edit_message(room, message, viewer, text, now)
             .await
             .map_err(unavailable)?,
     )?;
-    current_message(chat, room, message, viewer).await
+    current_message(chat, room, message, viewer, power).await
 }
 
 /// Deletes a message the person wrote, with its reactions and the notifications its mentions
@@ -1124,21 +1164,23 @@ async fn react(
     (room, message, reaction): (String, String, String),
     on: bool,
 ) -> Result<Json<RoomMessage>, ApiError> {
-    let viewer = auth::authenticate(state, headers).await?.account.id;
+    let account = auth::authenticate(state, headers).await?.account;
+    let viewer = account.id;
     let room = room_id(&room)?;
     let message = message_id(&message)?;
     let reaction = Reaction::parse(&reaction).ok_or(ApiError::InvalidRequest)?;
     let now = state.services()?.clock.now();
     let chat = state.chat()?;
     state.spend(Action::React, viewer, 1)?;
-    chat.open_room(room, viewer).await?;
+    let record = chat.open_room(room, viewer).await?;
+    let power = record.power(viewer, account.role, now);
     refused(
         chat.store
             .set_reaction(room, message, viewer, reaction, on, now)
             .await
             .map_err(unavailable)?,
     )?;
-    current_message(chat, room, message, viewer).await
+    current_message(chat, room, message, viewer, power).await
 }
 
 /// Adds the person's reaction to a message. Adding it again changes nothing.
@@ -1276,6 +1318,8 @@ struct Cursor {
     /// The last read asked who is typing, and nobody was and nothing had changed. The next one
     /// asks only for changes, which halves what a quiet room costs.
     skip_typing: u32,
+    /// What the person acts in the room as.
+    power: Rank,
 }
 
 /// How often a room where nothing happens is read: a message after a silence shows this late at
@@ -1341,13 +1385,14 @@ async fn read_room(
             return Ok(None);
         };
         events.push(RoomEvent::Standing {
-            room: ChatRoom::new(record, viewer, session.role, now),
+            room: ChatRoom::new(record.clone(), viewer, session.role, now),
         });
+        cursor.power = record.power(viewer, session.role, now);
     }
     events.extend(
         records
             .into_iter()
-            .filter_map(|record| RoomEvent::change(record, viewer)),
+            .filter_map(|record| RoomEvent::change(record, viewer, cursor.power)),
     );
     // People keep their place in the list for as long as they type: real people in the order
     // they started, then simulated ones.
@@ -1358,8 +1403,18 @@ async fn read_room(
         .into_iter()
         .map(|typist| author_name(typist.name, &typist.account))
         .collect();
+    // The simulation knows nobody's blocks; real typists were filtered as they were read.
+    let blocked = if simulated.is_empty() {
+        Vec::new()
+    } else {
+        session.query(chat.blocks.blocks(viewer)).await?
+    };
+    let hidden: Vec<AuthorName> = blocked
+        .into_iter()
+        .map(|person| author_name(person.name, &person.id))
+        .collect();
     for name in simulated {
-        if !typing.contains(&name) {
+        if !typing.contains(&name) && !hidden.contains(&name) {
             typing.push(name);
         }
     }
@@ -1381,6 +1436,7 @@ async fn read_room(
 /// What a stream needs once its request has returned.
 struct StreamServices {
     store: Arc<dyn ChatStore>,
+    blocks: Arc<dyn BlockStore>,
     simulation: Option<Arc<dyn ChatSimulation>>,
     room: RoomId,
     session: StreamSession,
@@ -1427,10 +1483,12 @@ pub async fn room_stream(
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
     let room = room_id(&room)?;
     let chat = state.chat()?;
-    session.query(chat.open_room(room, session.owner)).await?;
+    let record = session.query(chat.open_room(room, session.owner)).await?;
+    let power = record.power(session.owner, session.role, session.now());
     let pacing = session.pacing(&chat.timer, RHYTHM);
     let services = Arc::new(StreamServices {
         store: chat.store.clone(),
+        blocks: chat.blocks.clone(),
         simulation: chat.simulation.clone(),
         room,
         session,
@@ -1455,6 +1513,7 @@ pub async fn room_stream(
         after: query.after,
         typing: Vec::new(),
         skip_typing: 0,
+        power,
     };
     let signals = sse::Signals {
         heartbeat: || RoomEvent::Heartbeat {},
@@ -1472,7 +1531,8 @@ pub async fn delete_stale(chat: &ChatServices, now: Timestamp) -> Result<(), Sto
         .await?;
     chat.moderation
         .delete_stale(now - moderation::AUDIT_RETENTION, now)
-        .await
+        .await?;
+    reports::expire(chat.reports.as_ref(), now).await
 }
 
 #[cfg(test)]

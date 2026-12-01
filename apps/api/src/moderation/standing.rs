@@ -22,6 +22,21 @@ pub enum Rank {
 }
 
 impl Rank {
+    /// A rank as a statement computes it.
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        allow(dead_code, reason = "used by the D1 adapter")
+    )]
+    pub(crate) fn from_stored(value: u8) -> Self {
+        match value {
+            0 => Self::Member,
+            1 => Self::Moderator,
+            2 => Self::Owner,
+            3 => Self::StaffModerator,
+            _ => Self::Admin,
+        }
+    }
+
     /// As the audit log names it.
     pub const fn authority(self) -> &'static str {
         match self {

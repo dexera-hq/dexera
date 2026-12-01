@@ -31,6 +31,8 @@ export declare const validateAuthority: ValidateFunction<components["schemas"]["
 export declare const validateAvatarId: ValidateFunction<components["schemas"]["AvatarId"]>;
 export declare const validateAvatarType: ValidateFunction<components["schemas"]["AvatarType"]>;
 export declare const validateAvatarUpload: ValidateFunction<components["schemas"]["AvatarUpload"]>;
+export declare const validateBlockList: ValidateFunction<components["schemas"]["BlockList"]>;
+export declare const validateBlockedPerson: ValidateFunction<components["schemas"]["BlockedPerson"]>;
 export declare const validateCandle: ValidateFunction<components["schemas"]["Candle"]>;
 export declare const validateCandleSeries: ValidateFunction<components["schemas"]["CandleSeries"]>;
 export declare const validateChatAuthor: ValidateFunction<components["schemas"]["ChatAuthor"]>;
@@ -104,6 +106,16 @@ export declare const validatePortfolioStatistics: ValidateFunction<components["s
 export declare const validatePortfolioTrade: ValidateFunction<components["schemas"]["PortfolioTrade"]>;
 export declare const validateReaction: ValidateFunction<components["schemas"]["Reaction"]>;
 export declare const validateRegistrationRequest: ValidateFunction<components["schemas"]["RegistrationRequest"]>;
+export declare const validateReport: ValidateFunction<components["schemas"]["Report"]>;
+export declare const validateReportAction: ValidateFunction<components["schemas"]["ReportAction"]>;
+export declare const validateReportActionRequest: ValidateFunction<components["schemas"]["ReportActionRequest"]>;
+export declare const validateReportDetail: ValidateFunction<components["schemas"]["ReportDetail"]>;
+export declare const validateReportKind: ValidateFunction<components["schemas"]["ReportKind"]>;
+export declare const validateReportPage: ValidateFunction<components["schemas"]["ReportPage"]>;
+export declare const validateReportReason: ValidateFunction<components["schemas"]["ReportReason"]>;
+export declare const validateReportRequest: ValidateFunction<components["schemas"]["ReportRequest"]>;
+export declare const validateReportStatus: ValidateFunction<components["schemas"]["ReportStatus"]>;
+export declare const validateReporter: ValidateFunction<components["schemas"]["Reporter"]>;
 export declare const validateRevision: ValidateFunction<components["schemas"]["Revision"]>;
 export declare const validateRoomAction: ValidateFunction<components["schemas"]["RoomAction"]>;
 export declare const validateRoomActionRequest: ValidateFunction<components["schemas"]["RoomActionRequest"]>;
