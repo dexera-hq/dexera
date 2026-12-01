@@ -48,6 +48,8 @@ function countLabel(item: Movement) {
   }
   return `${count} ${item.total ? "components" : count === 1 ? "trade" : "trades"}`;
 }
+/** Balances, and money that came or went, are neither gains nor losses. */
+const isNeutral = (item: Movement) => item.total || item.key === "transfers";
 function amountLabel(item: Movement) {
   return item.total ? money(item.value) : signedMoney(item.value);
 }
@@ -106,6 +108,8 @@ export function EquityChange({
   // A period that is less known has fewer movements.
   const active = Math.min(pinned, movements.length - 1);
   const insights = view.insights;
+  const result = view.resultCents;
+  const transfers = view.wallets?.transfersCents ?? null;
   const chartUnit = view.start.equityCents > 0 ? unit : "usd";
   const percentOf = chartUnit === "percent" ? view.start.equityCents : undefined;
   const selected = movements[Math.min(preview ?? active, movements.length - 1)]!;
@@ -181,27 +185,37 @@ export function EquityChange({
             <AmountCounter cents={view.current.equityCents} total />
           </div>
           <div className={styles.change}>
-            {view.changeCents !== 0 && (
+            {result !== null && result !== 0 && (
               <HugeiconsIcon
-                icon={view.changeCents > 0 ? ArrowUpRight01Icon : ArrowDownRight01Icon}
+                icon={result > 0 ? ArrowUpRight01Icon : ArrowDownRight01Icon}
                 size={16}
-                data-pnl={pnlTone(view.changeCents)}
+                data-pnl={pnlTone(result)}
                 aria-hidden="true"
               />
             )}
-            <AmountCounter cents={view.changeCents} />
-            {view.start.equityCents > 0 && view.changePct !== null && (
-              <span data-pnl={pnlTone(view.changeCents)}>
-                <AnimatedCounter
-                  value={Math.abs(view.changePct)}
-                  prefix={view.changeCents < 0 ? "−" : view.changeCents > 0 ? "+" : ""}
-                  suffix="%"
-                  decimals={2}
-                />
-              </span>
-            )}
-            <span className={styles.range}>since {dayLabel(view.start.date)}</span>
+            {result !== null && <AmountCounter cents={result} />}
+            {view.start.equityCents > 0 &&
+              view.changePct !== null &&
+              result === view.changeCents && (
+                <span data-pnl={pnlTone(view.changeCents)}>
+                  <AnimatedCounter
+                    value={Math.abs(view.changePct)}
+                    prefix={view.changeCents < 0 ? "−" : view.changeCents > 0 ? "+" : ""}
+                    suffix="%"
+                    decimals={2}
+                  />
+                </span>
+              )}
+            <span className={styles.range}>
+              {view.demo ? "" : "P&L "}since {dayLabel(view.start.date)}
+            </span>
           </div>
+          {transfers !== null && transfers !== 0 && (
+            <div className={styles.change}>
+              <AmountCounter cents={transfers} neutral />
+              <span className={styles.range}>net {transfers > 0 ? "deposits" : "withdrawals"}</span>
+            </div>
+          )}
         </div>
         <dl className={styles.metrics} aria-label="Equity change insights">
           <div>
@@ -281,8 +295,8 @@ export function EquityChange({
             <div className={styles.detailTitle}>
               <span
                 className={styles.movementDot}
-                data-neutral={selected.total || undefined}
-                data-pnl={selected.total ? undefined : pnlTone(selected.value)}
+                data-neutral={isNeutral(selected) || undefined}
+                data-pnl={isNeutral(selected) ? undefined : pnlTone(selected.value)}
                 data-tone={selected.key === "fees" && selected.value !== 0 ? "cost" : undefined}
                 aria-hidden="true"
               />
@@ -298,7 +312,7 @@ export function EquityChange({
                 </motion.h3>
               </AnimatePresence>
             </div>
-            <div className={styles.subtotal} data-neutral={selected.total || undefined}>
+            <div className={styles.subtotal} data-neutral={isNeutral(selected) || undefined}>
               <AmountCounter
                 cents={selected.value}
                 total={selected.total}
@@ -575,9 +589,9 @@ function WaterfallChart({
                 rx={4}
                 className={styles.bar}
                 data-total={item.total}
-                data-neutral={item.total || undefined}
+                data-neutral={isNeutral(item) || undefined}
                 data-movement={item.key}
-                data-pnl={item.total ? undefined : pnlTone(item.value)}
+                data-pnl={isNeutral(item) ? undefined : pnlTone(item.value)}
                 data-tone={item.key === "fees" && item.value !== 0 ? "cost" : undefined}
               />
               <BarValue
@@ -732,14 +746,12 @@ function ContributorRow({
   onExpand?: () => void;
 }) {
   const present = useIsPresent();
+  const neutral = movement.key === "transfers" || (movement.total && entry.id === "cash");
   const content = (
     <>
       <span className={styles.contributorHeading}>
         <b>{entry.label}</b>
-        <span
-          className={styles.contributorAmount}
-          data-neutral={(movement.total && entry.id === "cash") || undefined}
-        >
+        <span className={styles.contributorAmount} data-neutral={neutral || undefined}>
           <AmountCounter
             cents={entry.value}
             total={movement.total && entry.id === "cash"}
@@ -763,8 +775,8 @@ function ContributorRow({
         <motion.span
           className={styles.contributionFill}
           data-contribution-fill="true"
-          data-neutral={(movement.total && entry.id === "cash") || undefined}
-          data-pnl={movement.total && entry.id === "cash" ? undefined : pnlTone(entry.value)}
+          data-neutral={neutral || undefined}
+          data-pnl={neutral ? undefined : pnlTone(entry.value)}
           data-tone={movement.key === "fees" && entry.value !== 0 ? "cost" : undefined}
           initial={{ scaleX: reduce ? share : 0 }}
           animate={{ scaleX: share }}

@@ -8,7 +8,7 @@ import {
   Unlink01Icon,
 } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
@@ -22,7 +22,6 @@ import { Loading } from "@/components/loading/loading";
 import { SettingsBlock, SettingsGroup } from "@/components/settings-list/settings-list";
 import { leaveIfSignedOut } from "@/lib/login";
 import { overLimit } from "@/lib/text";
-import { MINUTE_MS, relativeTime } from "@/lib/time";
 import { errorCode, failureMessage } from "@/lib/web-client";
 import { disconnect, saveName } from "./api";
 import { ConnectDialog, type Connecting } from "./connect-dialog";
@@ -43,9 +42,7 @@ export function WalletSettings() {
         label="Loading wallets"
         sample={
           <div className={styles.cards}>
-            <SampleCard>
-              <p className={styles.note}>Filler status</p>
-            </SampleCard>
+            <SampleCard />
             <SampleCard />
           </div>
         }
@@ -111,16 +108,6 @@ export function WalletSettings() {
   );
 }
 
-/** Now, kept to the minute while the page is open. */
-function useMinute() {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), MINUTE_MS);
-    return () => window.clearInterval(timer);
-  }, []);
-  return now;
-}
-
 function WalletItem({
   state: { wallet, reading, error },
   wallets,
@@ -132,7 +119,6 @@ function WalletItem({
   onProve: () => void;
   onDisconnect: () => void;
 }) {
-  const now = useMinute();
   const reduced = useReducedMotion();
   const { sync } = wallet;
   const status =
@@ -148,7 +134,7 @@ function WalletItem({
             ? "Not fully read"
             : sync.empty
               ? "No Hyperliquid history yet"
-              : `Read ${relativeTime(Math.min(sync.as_of_ms, now), now)}`;
+              : "";
   return (
     <motion.div
       className={styles.item}

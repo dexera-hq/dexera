@@ -1,0 +1,64 @@
+.dock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+/* A true circle, over the button's own corners and padding. */
+.dock .action,
+.link {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  min-width: 48px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.glyph {
+  display: grid;
+}
+
+/* On the device the code is shown on, its wallet app is the way on. */
+.link {
+  background: var(--foreground);
+  color: var(--background);
+  transition: transform var(--duration-spring) var(--ease-spring);
+}
+
+.link:active {
+  transform: scale(0.96);
+}
+
+.said {
+  composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
+}
+
+/* The tick says it was copied; that it wasn't is said in words. */
+.said[data-failed]:not(:empty) {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  clip: auto;
+  clip-path: none;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .link {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link {
+    transition: none;
+  }
+}

@@ -65,8 +65,8 @@ checks). Wire contracts generated from Rust live in `packages/api-client/`.
 
 Portfolio uses authenticated Rust snapshots. `wallets::{venue, ledger, sync}` read a linked wallet's
 records in steps and fold them into one document each, and `portfolio::wallets` turns those documents
-into the snapshot ([conventions](docs/product/portfolio-demo.md)). `PortfolioData` is the local-only
-deterministic demo, shown while no wallet is linked and the only portfolio Era reads.
+into the snapshot ([conventions](docs/product/portfolio-demo.md)). Without a
+wallet there is nothing, locally too. Era reads simulated wallets only.
 
 The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `Mailer`,
 `Clock`, `Timer`, `PortfolioData`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1 (`worker_entry::d1`, a module per store), Resend,

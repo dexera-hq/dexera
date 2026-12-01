@@ -1,6 +1,6 @@
 //! A simulated Hyperliquid for wallets: it answers the same requests with the same shapes, so the
 //! real adapter, ledger and accounting run over it offline. Everything it says follows from the
-//! time alone, whatever the address, and its figures agree with each other exactly, so a test can
+//! time alone, the same for every address but the demo wallet's, and its figures agree with each other exactly, so a test can
 //! demand that they reconcile. Local only.
 
 use std::sync::{
@@ -12,10 +12,12 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 
 use crate::{
-    clock::Clock,
+    clock::{Clock, Timestamp},
     wallets::{
+        ledger::{Fill, Flow, Funding, Stream},
+        ownership::WalletAddress,
         units::Fixed,
-        venue::{VenueError, VenueTransport},
+        venue::{HyperliquidWallets, Page, Snapshot, VenueError, VenueTransport, WalletVenue},
     },
 };
 
@@ -73,6 +75,38 @@ fn decimal(value: Fixed) -> String {
     )
 }
 
+/// The demo wallet's accounts, whose keys anyone can make: the Keccak-256 hash of "Dexera
+/// development wallet 1" and so on (apps/web/src/features/wallets/demo/accounts.ts). They are only
+/// for local development, where they read this venue.
+const DEMO: [&str; 4] = [
+    "0x41adc4ea1e02f0ca37fabef8becdad2b6d5d98ea",
+    "0xd2d8a759caf06cdf81955d0d3b0726ca7b628df7",
+    "0x2602c49fc798fc8583628f6739778f26f3f248f6",
+    "0xa7675f6328e69f7e21d50dcd63237e7f2010093e",
+];
+
+/// How an account went. Every address has the first, but for three of the demo wallet's.
+#[derive(Clone, Copy)]
+struct Story {
+    deposit: i64,
+    withdrawal: i64,
+    /// Rounds of trades it is ahead by.
+    ahead: i64,
+}
+
+const STORIES: [Story; 2] = [
+    Story {
+        deposit: DEPOSIT,
+        withdrawal: WITHDRAWAL,
+        ahead: 0,
+    },
+    Story {
+        deposit: 25_000,
+        withdrawal: 0,
+        ahead: 1,
+    },
+];
+
 const EIGHTH: i64 = Fixed::SCALE / 8;
 
 /// An event of the account, in dollars of 1e-8 and sizes of an eighth.
@@ -116,7 +150,7 @@ struct Account {
 }
 
 impl Account {
-    fn replay(born: i64, now: i64) -> Self {
+    fn replay(story: Story, born: i64, now: i64) -> Self {
         let now_hour = now.div_euclid(HOUR_MS);
         let start = born.div_euclid(HOUR_MS);
         let mut account = Self {
@@ -133,11 +167,11 @@ impl Account {
                 break;
             }
             if since == 0 {
-                flows += DEPOSIT * Fixed::SCALE;
-                account.push(at, 0, Kind::Flow(DEPOSIT * Fixed::SCALE));
-            } else if since == WITHDRAWAL_HOUR {
-                flows -= WITHDRAWAL * Fixed::SCALE;
-                account.push(at, 0, Kind::Flow(-WITHDRAWAL * Fixed::SCALE));
+                flows += story.deposit * Fixed::SCALE;
+                account.push(at, 0, Kind::Flow(story.deposit * Fixed::SCALE));
+            } else if since == WITHDRAWAL_HOUR && story.withdrawal > 0 {
+                flows -= story.withdrawal * Fixed::SCALE;
+                account.push(at, 0, Kind::Flow(-story.withdrawal * Fixed::SCALE));
             }
             for (index, coin) in COINS.iter().enumerate() {
                 let held = account.held[index];
@@ -156,7 +190,7 @@ impl Account {
                 }
             }
             if since > 0 && since % STEP_HOURS == 0 {
-                let round = since / STEP_HOURS;
+                let round = since / STEP_HOURS + story.ahead * 8;
                 let index = (round / 8 % COINS.len() as i64) as usize;
                 earned += account.trade(index, round, hour, at + 1_000);
             }
@@ -426,7 +460,8 @@ impl MockVenue {
     fn answer(&self, request: &Value) -> Value {
         let now = self.clock.now().unix_ms();
         let kind = request["type"].as_str().unwrap_or_default();
-        if self.empty.load(Ordering::Relaxed) {
+        let account = DEMO.iter().position(|demo| request["user"] == *demo);
+        if self.empty.load(Ordering::Relaxed) || account == Some(2) {
             let zeros = json!({
                 "accountValueHistory": [[now - 86_400_000, "0.0"], [now, "0.0"]],
                 "pnlHistory": [[now - 86_400_000, "0.0"], [now, "0.0"]],
@@ -440,7 +475,8 @@ impl MockVenue {
                 _ => json!([]),
             };
         }
-        let account = Account::replay(self.born, now);
+        let story = STORIES[account.unwrap_or(0).min(1)];
+        let account = Account::replay(story, self.born, now);
         match kind {
             "portfolio" => account.history(now),
             "clearinghouseState" if request["dex"] != "" => json!({ "assetPositions": [] }),
@@ -476,9 +512,130 @@ impl MockVenue {
 impl VenueTransport for MockVenue {
     async fn read(&self, request: Value) -> Result<String, VenueError> {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        if self.down.load(Ordering::Relaxed) {
+        if self.down.load(Ordering::Relaxed) || request["user"] == DEMO[3] {
             return Err(VenueError::Unavailable);
         }
         Ok(self.answer(&request).to_string())
+    }
+}
+
+/// Local development's venue: the demo wallet's accounts read the simulation, whatever else is
+/// connected reads `venue`.
+pub struct LocalVenue {
+    demo: HyperliquidWallets,
+    venue: Arc<dyn WalletVenue>,
+}
+
+impl LocalVenue {
+    pub fn new(clock: Arc<dyn Clock>, venue: Arc<dyn WalletVenue>) -> Self {
+        Self {
+            demo: HyperliquidWallets::simulated(Arc::new(MockVenue::new(clock))),
+            venue,
+        }
+    }
+
+    fn of(&self, address: &WalletAddress) -> &dyn WalletVenue {
+        if DEMO.contains(&address.as_str()) {
+            &self.demo
+        } else {
+            &*self.venue
+        }
+    }
+}
+
+#[async_trait]
+impl WalletVenue for LocalVenue {
+    fn simulated(&self, address: &WalletAddress) -> bool {
+        self.of(address).simulated(address)
+    }
+
+    async fn snapshot(
+        &self,
+        address: &WalletAddress,
+        venues: &[&str],
+        now: Timestamp,
+    ) -> Result<Snapshot, VenueError> {
+        self.of(address).snapshot(address, venues, now).await
+    }
+
+    async fn fills(
+        &self,
+        address: &WalletAddress,
+        stream: Stream,
+        until: Timestamp,
+        now: Timestamp,
+    ) -> Result<Page<Fill>, VenueError> {
+        self.of(address).fills(address, stream, until, now).await
+    }
+
+    async fn funding(
+        &self,
+        address: &WalletAddress,
+        stream: Stream,
+        until: Timestamp,
+        now: Timestamp,
+    ) -> Result<Page<Funding>, VenueError> {
+        self.of(address).funding(address, stream, until, now).await
+    }
+
+    async fn flows(
+        &self,
+        address: &WalletAddress,
+        stream: Stream,
+        until: Timestamp,
+        now: Timestamp,
+    ) -> Result<Page<Flow>, VenueError> {
+        self.of(address).flows(address, stream, until, now).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wallets::{ownership::testing::TestWallet, sync};
+
+    struct Still;
+
+    impl Clock for Still {
+        fn now(&self) -> Timestamp {
+            Timestamp::from_unix_ms(1_790_000_000_000)
+        }
+    }
+
+    /// Stands for the real venue, which no demo address may reach.
+    struct Unreachable;
+
+    #[async_trait]
+    impl VenueTransport for Unreachable {
+        async fn read(&self, _request: Value) -> Result<String, VenueError> {
+            Err(VenueError::Unavailable)
+        }
+    }
+
+    #[tokio::test]
+    async fn only_the_demo_wallets_accounts_read_the_simulation() {
+        let real = Arc::new(HyperliquidWallets::new(Arc::new(Unreachable)));
+        let venue = LocalVenue::new(Arc::new(Still), real);
+        let other = TestWallet::named("ada").address();
+        assert!(!venue.simulated(&other));
+        let now = Still.now();
+        assert!(sync::step(&venue, None, &other, now).await.is_err());
+        let mut values = Vec::new();
+        for (index, demo) in DEMO.iter().enumerate() {
+            let address =
+                TestWallet::named(&format!("Dexera development wallet {}", index + 1)).address();
+            assert_eq!(address.as_str(), *demo);
+            assert!(venue.simulated(&address));
+            values.push(
+                sync::step(&venue, None, &address, now)
+                    .await
+                    .ok()
+                    .map(|ledger| ledger.points.last().map(|(point, _)| point.equity)),
+            );
+        }
+        assert!(values[0].flatten().is_some_and(|equity| equity.sign() > 0));
+        assert_ne!(values[0], values[1]);
+        assert!(values[2].is_some(), "an account without history is read");
+        assert_eq!(values[3], None, "one that cannot be read fails");
     }
 }

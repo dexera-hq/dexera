@@ -607,14 +607,20 @@ test("portfolio loading, unavailable source, malformed source and retry are usab
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
+  let answer!: () => void;
+  const second = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
   let attempts = 0;
   await page.route(source, async (route) => {
     attempts += 1;
     if (attempts === 1) {
       await gate;
       await fulfillPortfolio(route, { status: 503, body: "Unavailable" });
-    } else if (attempts === 2) await fulfillPortfolio(route, { json: { version: 1 } });
-    else await fulfillPortfolio(route, { json: fixture });
+    } else if (attempts === 2) {
+      await second;
+      await fulfillPortfolio(route, { json: { version: 1 } });
+    } else await fulfillPortfolio(route, { json: fixture });
   });
   await page.goto("/dashboard/portfolio");
   await expect(page.getByRole("status").filter({ hasText: "Loading portfolio" })).toHaveCount(1);
@@ -625,6 +631,9 @@ test("portfolio loading, unavailable source, malformed source and retry are usab
   release();
   await expect(page.getByText("Portfolio unavailable")).toBeVisible();
   await page.getByRole("button", { name: "Retry loading" }).click();
+  // The first alert fades out before the second arrives, so there is only ever one.
+  await expect(page.getByText("Portfolio unavailable")).toHaveCount(0);
+  answer();
   await expect(page.getByText("Portfolio unavailable")).toBeVisible();
   await page.getByRole("button", { name: "Retry loading" }).click();
   await expect(page.getByRole("table", { name: "Closed trades" })).toBeVisible();

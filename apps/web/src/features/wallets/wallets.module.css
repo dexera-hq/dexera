@@ -194,15 +194,6 @@ label.account {
   text-wrap: balance;
 }
 
-.heroText {
-  max-width: 44ch;
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-  text-wrap: balance;
-}
-
 .unread {
   display: grid;
   gap: var(--space-4);
@@ -238,18 +229,6 @@ label.account {
   margin-inline-start: auto;
 }
 
-.demo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-.demo > p {
-  flex: 1;
-  min-width: 200px;
-}
-
 .hidden {
   composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
 }
@@ -273,4 +252,59 @@ label.account {
   .actions > button {
     flex: 1;
   }
+}
+
+.caption {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.said {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: center;
+  text-align: center;
+}
+
+.sampleCard {
+  width: 100%;
+  height: 180px;
+  border-radius: var(--radius-panel);
+}
+
+.secured {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .secured:hover {
+    color: var(--foreground);
+  }
+}
+
+.stage:empty {
+  display: none;
+}
+
+.stage:not(:empty) + * {
+  display: none;
+}
+
+/* Its accounts are cards themselves. */
+.flow:has([data-asks="accounts"]) > :first-child {
+  display: none;
+}
+
+/* As tall as the dock it stands in for, so the card stays where it is. */
+.held {
+  min-height: 48px;
 }
