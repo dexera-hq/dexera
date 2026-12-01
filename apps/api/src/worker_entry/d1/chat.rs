@@ -17,9 +17,14 @@ use crate::{
     },
     clock::Timestamp,
     limits::{Admission, Window},
-    moderation::{self, standing::Bar, store::ModerationStore},
+    moderation::{
+        self,
+        report_sql::context_ids,
+        standing::{Bar, Rank},
+        store::ModerationStore,
+    },
     notifications::store::NotificationKind,
-    sql,
+    sql::{self, message_query},
     store::{AccountId, MessageId, Revision, RoomId, StoreError, StoreResult},
 };
 
@@ -79,6 +84,9 @@ struct MessageRow {
     reply_deleted_at: Option<i64>,
     /// JSON: `[[reaction, count, mine], ...]` in the order the kinds were first added.
     reactions: Option<String>,
+    blocked: u8,
+    reply_blocked: u8,
+    reported: Option<u8>,
 }
 
 impl MessageRow {
@@ -91,6 +99,7 @@ impl MessageRow {
                 author_avatar: avatar(self.reply_author_avatar)?,
                 body: self.reply_body.unwrap_or_default(),
                 deleted: self.reply_deleted_at.is_some(),
+                blocked: self.reply_blocked == 1,
             }),
             _ => None,
         };
@@ -105,6 +114,8 @@ impl MessageRow {
         let marker = Marker::of(&self.body, created_at, self.deleted_at.is_some());
         Ok(MessageRecord {
             marker,
+            blocked: self.blocked == 1,
+            reported: self.reported.map(Rank::from_stored),
             id: MessageId::from_stored(self.id)?,
             revision: Revision::from_stored(self.revision)?,
             author: AccountId::from_stored(&self.author_id)?,
@@ -151,29 +162,6 @@ struct RevisionRow {
 macro_rules! room_columns {
     () => {
         "id, name, owner_id, password_digest"
-    };
-}
-
-/// A room's messages (`?1`) as a viewer (`?2`) sees them: with their authors' usernames and
-/// pictures, the message each replies to and their reactions. The range condition follows.
-macro_rules! message_query {
-    () => {
-        "SELECT m.id AS id, m.revision AS revision, m.author_id AS author_id, \
-           a.username AS author_name, a.avatar_id AS author_avatar, m.body AS body, \
-           m.created_at AS created_at, m.edited_at AS edited_at, m.deleted_at AS deleted_at, \
-           p.id AS reply_id, p.author_id AS reply_author_id, pa.username AS reply_author_name, \
-           pa.avatar_id AS reply_author_avatar, substr(p.body, 1, 100) AS reply_body, \
-           p.deleted_at AS reply_deleted_at, \
-           (SELECT json_group_array(json_array(reaction, n, mine)) FROM ( \
-              SELECT reaction, COUNT(*) AS n, MAX(account_id = ?2) AS mine, \
-                MIN(created_at) AS first_at \
-              FROM chat_reactions WHERE message_id = m.id \
-              GROUP BY reaction ORDER BY first_at)) AS reactions \
-         FROM chat_messages AS m \
-         LEFT JOIN accounts AS a ON a.id = m.author_id \
-         LEFT JOIN chat_messages AS p ON p.id = m.reply_to \
-         LEFT JOIN accounts AS pa ON pa.id = p.author_id \
-         WHERE m.room_id = ?1 "
     };
 }
 
@@ -226,6 +214,8 @@ pub(super) const NOTIFY_MENTIONS: &str = "INSERT INTO notifications \
        AND NOT EXISTS (SELECT 1 FROM chat_standings AS s \
          WHERE s.room_id = r.id AND s.account_id = mentioned.id \
            AND (s.shut_out IS NOT NULL OR s.left_at IS NOT NULL)) \
+       AND NOT EXISTS (SELECT 1 FROM chat_blocks AS b \
+         WHERE b.owner_id = mentioned.id AND b.blocked_id = m.author_id) \
        AND NOT EXISTS (SELECT 1 FROM notifications WHERE message_id = m.id) \
        AND (?2 IS NULL OR EXISTS ( \
          SELECT 1 FROM chat_simulation WHERE room_id = ?1 AND claim = ?2))";
@@ -274,6 +264,34 @@ impl D1Store {
             Some(row) if row.author_id == author.to_string() => MessageChange::Done,
             Some(_) => MessageChange::NotAuthor,
         })
+    }
+
+    /// A reported message with up to `around` on each side, oldest first, without deleted ones.
+    pub(super) async fn messages_around(
+        &self,
+        room: RoomId,
+        message: MessageId,
+        viewer: AccountId,
+        around: u32,
+    ) -> StoreResult<Vec<MessageRecord>> {
+        let rows: Vec<MessageRow> = self
+            .all(
+                "chat_messages_around",
+                concat!(
+                    message_query!(),
+                    "AND m.id IN (",
+                    context_ids!(),
+                    ") ORDER BY m.id"
+                ),
+                vec![
+                    text(&room.to_string()),
+                    text(&viewer.to_string()),
+                    number(message),
+                    JsValue::from(around),
+                ],
+            )
+            .await?;
+        rows.into_iter().map(MessageRow::into_record).collect()
     }
 
     /// Why the account may not speak in the room at `now`.
@@ -548,10 +566,7 @@ impl ChatStore for D1Store {
             MessageRange::Changed(after) => {
                 self.all(
                     "chat_messages_changed",
-                    concat!(
-                        message_query!(),
-                        "AND m.revision > ?3 ORDER BY m.revision LIMIT ?4"
-                    ),
+                    sql::CHANGED_MESSAGES,
                     vec![room, viewer, number(after), limit],
                 )
                 .await?

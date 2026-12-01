@@ -34,7 +34,43 @@ macro_rules! instrument_columns {
     };
 }
 
-pub(crate) use {alert_columns, instrument_columns, notification_columns};
+/// A room's messages (`?1`) as a viewer (`?2`) sees them: with their authors' usernames and
+/// pictures, the message each replies to and their reactions. The range condition follows.
+macro_rules! message_query {
+    () => {
+        "SELECT m.id AS id, m.revision AS revision, m.author_id AS author_id, \
+           a.username AS author_name, a.avatar_id AS author_avatar, m.body AS body, \
+           m.created_at AS created_at, m.edited_at AS edited_at, m.deleted_at AS deleted_at, \
+           p.id AS reply_id, p.author_id AS reply_author_id, pa.username AS reply_author_name, \
+           pa.avatar_id AS reply_author_avatar, substr(p.body, 1, 100) AS reply_body, \
+           p.deleted_at AS reply_deleted_at, \
+           EXISTS (SELECT 1 FROM chat_blocks \
+             WHERE owner_id = ?2 AND blocked_id = m.author_id) AS blocked, \
+           EXISTS (SELECT 1 FROM chat_blocks \
+             WHERE owner_id = ?2 AND blocked_id = p.author_id) AS reply_blocked, \
+           CASE WHEN EXISTS (SELECT 1 FROM chat_reports WHERE status = 'open' \
+               AND message_id = IIF(m.created_at = 0, m.reply_to, m.id)) \
+             THEN (SELECT MAX(CASE ra.staff_role WHEN 'admin' THEN 4 WHEN 'moderator' THEN 3 \
+                   ELSE 0 END, CASE WHEN rr.owner_id = ra.id THEN 2 \
+                   WHEN rs.moderator = 1 THEN 1 ELSE 0 END) \
+               FROM accounts AS ra JOIN chat_rooms AS rr ON rr.id = m.room_id \
+               LEFT JOIN chat_standings AS rs \
+                 ON rs.room_id = rr.id AND rs.account_id = ra.id \
+               WHERE ra.id = IIF(m.created_at = 0, p.author_id, m.author_id)) END AS reported, \
+           (SELECT json_group_array(json_array(reaction, n, mine)) FROM ( \
+              SELECT reaction, COUNT(*) AS n, MAX(account_id = ?2) AS mine, \
+                MIN(created_at) AS first_at \
+              FROM chat_reactions WHERE message_id = m.id \
+              GROUP BY reaction ORDER BY first_at)) AS reactions \
+         FROM chat_messages AS m \
+         LEFT JOIN accounts AS a ON a.id = m.author_id \
+         LEFT JOIN chat_messages AS p ON p.id = m.reply_to \
+         LEFT JOIN accounts AS pa ON pa.id = p.author_id \
+         WHERE m.room_id = ?1 "
+    };
+}
+
+pub(crate) use {alert_columns, instrument_columns, message_query, notification_columns};
 
 /// Whether session `?1` is live at `?2`.
 pub const SESSION_ACTIVE: &str =
@@ -67,12 +103,20 @@ pub const OWNER_WATCHLISTS: &str = "SELECT revision, lists FROM watchlists WHERE
 pub const ROOM_REVISION: &str =
     "SELECT COALESCE(MAX(revision), 0) AS revision FROM chat_messages WHERE room_id = ?1";
 
-/// Up to `?4` of the people typing in room `?1` at `?3`, except `?2`. The adapter orders them.
+/// Up to `?4` messages of room `?1` changed after revision `?3`, as `?2` sees them.
+pub const CHANGED_MESSAGES: &str = concat!(
+    message_query!(),
+    "AND m.revision > ?3 ORDER BY m.revision LIMIT ?4"
+);
+
+/// Up to `?4` of the people typing in room `?1` at `?3`, except `?2` and whom they blocked. The adapter orders them.
 pub const ROOM_TYPING: &str = "SELECT chat_typing.account_id AS account_id, \
        accounts.username AS username, since_at \
      FROM chat_typing INDEXED BY chat_typing_room_until \
      LEFT JOIN accounts ON accounts.id = chat_typing.account_id \
      WHERE room_id = ?1 AND account_id != ?2 AND until_at > ?3 \
+       AND NOT EXISTS (SELECT 1 FROM chat_blocks \
+         WHERE owner_id = ?2 AND blocked_id = chat_typing.account_id) \
      LIMIT ?4";
 
 /// The one row that says whether the ingester and the catalog have more to read.
@@ -93,7 +137,7 @@ pub const DUE_SYNCS: &str = concat!(
 );
 
 /// Every statement above, by the name it is exported under.
-pub const REPEATED: [(&str, &str); 10] = [
+pub const REPEATED: [(&str, &str); 11] = [
     ("session_active", SESSION_ACTIVE),
     ("alert_version", ALERT_VERSION),
     ("owner_alerts", OWNER_ALERTS),
@@ -101,6 +145,7 @@ pub const REPEATED: [(&str, &str); 10] = [
     ("owner_watchlists", OWNER_WATCHLISTS),
     ("room_revision", ROOM_REVISION),
     ("room_typing", ROOM_TYPING),
+    ("changed_messages", CHANGED_MESSAGES),
     ("market_state", MARKET_STATE),
     ("market_instruments", MARKET_INSTRUMENTS),
     ("due_syncs", DUE_SYNCS),

@@ -1,5 +1,7 @@
 //! The in-memory adapter of chat and moderation, for tests.
 
+mod reports;
+
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -73,6 +75,8 @@ struct MemoryChat {
     reads: ChatReads,
     /// Private rooms that ever were, for the log of deleted ones.
     private: Vec<RoomId>,
+    reports: Vec<reports::StoredReport>,
+    blocks: Vec<(AccountId, AccountId, Timestamp)>,
     /// Done between the next decision and its write.
     meanwhile: Option<Order>,
     unavailable: bool,
@@ -344,6 +348,7 @@ impl MemoryChatStore {
             if mentioned.id == author
                 || !state.visible(room, mentioned.id)
                 || state.held(room.id, mentioned.id).left
+                || state.blocks(mentioned.id, author)
             {
                 continue;
             }
@@ -385,6 +390,7 @@ impl MemoryChatStore {
                 author_avatar: author.and_then(|author| author.avatar),
                 body: parent.message.body.clone(),
                 deleted: parent.deleted_at.is_some(),
+                blocked: state.blocks(viewer, parent.message.author),
             })
         });
         MessageRecord {
@@ -402,6 +408,8 @@ impl MemoryChatStore {
                 stored.message.created_at,
                 stored.deleted_at.is_some(),
             ),
+            blocked: state.blocks(viewer, stored.message.author),
+            reported: self.reported(state, stored),
             reply,
             reactions: state.reactions(stored.id, viewer),
         }
@@ -736,7 +744,12 @@ impl ChatStore for MemoryChatStore {
         let mut marks: Vec<&TypingMark> = state
             .typing
             .iter()
-            .filter(|mark| mark.room == room && mark.account != viewer && mark.until > now)
+            .filter(|mark| {
+                mark.room == room
+                    && mark.account != viewer
+                    && mark.until > now
+                    && !state.blocks(viewer, mark.account)
+            })
             .collect();
         marks.sort_by_key(|mark| (mark.since, mark.account.to_string()));
         let typists = marks

@@ -325,6 +325,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chat/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people the person blocked. */
+        get: operations["list_blocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/blocks/{person}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Blocks someone. Blocking them again changes nothing. */
+        put: operations["block"];
+        post?: never;
+        /** Unblocks someone. Unblocking someone not blocked changes nothing. */
+        delete: operations["unblock"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chat/memberships": {
         parameters: {
             query?: never;
@@ -340,6 +375,23 @@ export interface paths {
          *     are limited per account, and password checks per room.
          */
         post: operations["join_room"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reports a message, a person or a room to Dexera. Reporting the same again changes nothing. */
+        post: operations["file_report"];
         delete?: never;
         options?: never;
         head?: never;
@@ -558,6 +610,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chat/rooms/{room}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open reports of messages in the room, for its owner, its moderators and, when it is public,
+         *     staff: about people below them, and without who made them.
+         */
+        get: operations["room_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chat/rooms/{room}/stream": {
         parameters: {
             query?: never;
@@ -725,6 +797,60 @@ export interface paths {
         put?: never;
         /** Suspends a person from taking part in any room, ends that, or gives them a platform role. */
         post: operations["act_on_platform"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/moderation/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The staff's queue. */
+        get: operations["list_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/moderation/reports/{report}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One report with who made it and, in a public room, the conversation around it. Opening it is
+         *     recorded.
+         */
+        get: operations["get_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/moderation/reports/{report}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Closes a report, reopens it, or deletes the message it is about. */
+        post: operations["act_on_report"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1098,6 +1224,16 @@ export interface components {
             /** @description A PNG, JPEG or WebP image of at most 64 KiB, as standard base64. */
             image: string;
         };
+        BlockList: {
+            /** @description Newest first. */
+            people: components["schemas"]["BlockedPerson"][];
+        };
+        BlockedPerson: {
+            avatar?: components["schemas"]["AvatarId"] | null;
+            id: components["schemas"]["AccountId"];
+            name: components["schemas"]["AuthorName"];
+            since_ms: components["schemas"]["Timestamp"];
+        };
         /** @description One OHLCV bar. `volume` is in the base asset. */
         Candle: {
             /** Format: double */
@@ -1122,6 +1258,8 @@ export interface components {
         };
         ChatAuthor: {
             avatar?: components["schemas"]["AvatarId"] | null;
+            /** @description Whether the signed-in person blocked them. Clients fold what they wrote away. */
+            blocked: boolean;
             id: components["schemas"]["AccountId"];
             /** @description True when the signed-in person wrote the message. */
             mine: boolean;
@@ -1212,7 +1350,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "unavailable";
+        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1619,6 +1757,85 @@ export interface components {
             password?: components["schemas"]["AccountPassword"] | null;
             username: components["schemas"]["Username"];
         };
+        /** @description A report as those who handle it see it. */
+        Report: {
+            /**
+             * @description The message as it was first reported. In the queue, absent for a private room: it is shown
+             *     once the report is opened, which is recorded.
+             */
+            body?: string | null;
+            created_at_ms: components["schemas"]["Timestamp"];
+            handled_at_ms?: components["schemas"]["Timestamp"] | null;
+            handled_by?: string | null;
+            /** Format: int64 */
+            id: number;
+            kind: components["schemas"]["ReportKind"];
+            message?: components["schemas"]["MessageId"] | null;
+            /** @description Whether the message is still in the room. */
+            message_there: boolean;
+            note?: string | null;
+            /** @description Whom it is about: the author, the person, or the room's owner. */
+            person: components["schemas"]["AuthorName"];
+            person_id: components["schemas"]["AccountId"];
+            private: boolean;
+            reasons: components["schemas"]["ReportReason"][];
+            /** Format: int32 */
+            reports: number;
+            /** @description Absent when the person was met in a private room. */
+            room?: string | null;
+            room_id?: components["schemas"]["RoomId"] | null;
+            sent_at_ms?: components["schemas"]["Timestamp"] | null;
+            status: components["schemas"]["ReportStatus"];
+        };
+        /** @enum {string} */
+        ReportAction: "resolve" | "dismiss" | "reopen" | "delete_message";
+        ReportActionRequest: {
+            action: components["schemas"]["ReportAction"];
+            /** @description Kept with the report and in the log. One line. */
+            note?: string | null;
+        };
+        ReportDetail: {
+            /** @description The conversation around the message, oldest first. Empty for a private room. */
+            context: components["schemas"]["RoomMessage"][];
+            /** @description Whether the viewer may delete the message. */
+            may_delete: boolean;
+            /** @description Whether the viewer may suspend the person, or end it. */
+            may_suspend: boolean;
+            report: components["schemas"]["Report"];
+            /** @description Who reported it; nobody when the viewer owns the room. */
+            reporters: components["schemas"]["Reporter"][];
+            suspended: boolean;
+        };
+        /** @enum {string} */
+        ReportKind: "message" | "person" | "room";
+        ReportPage: {
+            has_more: boolean;
+            /** @description Newest first. */
+            reports: components["schemas"]["Report"][];
+        };
+        /**
+         * @description Why something is reported.
+         * @enum {string}
+         */
+        ReportReason: "spam" | "scam" | "harassment" | "hate" | "sexual" | "violence" | "illegal" | "impersonation" | "other";
+        ReportRequest: {
+            kind: components["schemas"]["ReportKind"];
+            message?: components["schemas"]["MessageId"] | null;
+            note?: string | null;
+            person?: components["schemas"]["AccountId"] | null;
+            reason: components["schemas"]["ReportReason"];
+            /** @description The room, the message's room, or the room the person was met in. */
+            room: components["schemas"]["RoomId"];
+        };
+        /** @enum {string} */
+        ReportStatus: "open" | "resolved" | "dismissed";
+        /** @description Someone who reported it. */
+        Reporter: {
+            at_ms: components["schemas"]["Timestamp"];
+            name: components["schemas"]["AuthorName"];
+            note?: string | null;
+            reason: components["schemas"]["ReportReason"];
+        };
         /**
          * Format: int64
          * @description Increases with every change; 0 before the first.
@@ -1659,6 +1876,11 @@ export interface components {
             /** @enum {string} */
             type: "typing";
         } | {
+            id: components["schemas"]["MessageId"];
+            reported: boolean;
+            /** @enum {string} */
+            type: "reported";
+        } | {
             room: components["schemas"]["ChatRoom"];
             /** @enum {string} */
             type: "standing";
@@ -1682,6 +1904,11 @@ export interface components {
             /** @description Each kind of reaction once, in the order they were first added. */
             reactions: components["schemas"]["RoomReaction"][];
             reply?: components["schemas"]["RoomReply"] | null;
+            /**
+             * @description Whether a report of it is open. Only those who moderate the room and stand above its author
+             *     learn of it.
+             */
+            reported: boolean;
             /**
              * @description The room's revision of the message's latest change. Streams resume after the highest
              *     revision a client has seen.
@@ -3101,6 +3328,176 @@ export interface operations {
             };
         };
     };
+    list_blocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Blocked people, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockList"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The person */
+                person: components["schemas"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person is blocked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The most people allowed are blocked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unblock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The person */
+                person: components["schemas"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person is not blocked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     join_room: {
         parameters: {
             query?: never;
@@ -3151,6 +3548,73 @@ export interface operations {
                 };
             };
             /** @description Too many attempts to join, by the person or at the room */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    file_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description The report was made */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed request, or something of one's own */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nothing there that the person can see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many reports */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -4324,6 +4788,74 @@ export interface operations {
             };
         };
     };
+    room_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room */
+                room: components["schemas"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open reports, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPage"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The viewer stands too low for it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such room, or a private room the viewer is not in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     room_stream: {
         parameters: {
             query: {
@@ -4953,6 +5485,225 @@ export interface operations {
                 };
             };
             /** @description Already so, or it would leave no admin */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_reports: {
+        parameters: {
+            query?: {
+                /** @description Closed reports rather than open ones. */
+                closed?: boolean;
+                /** @description Only reports older than this id. */
+                before?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reports, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPage"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The person is not staff */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The report */
+                report: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportDetail"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such report, one about the viewer, or the viewer is not staff */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    act_on_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The report */
+                report: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The report, as it now is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description Malformed request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The viewer stands too low for it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such report, one about the viewer, or the viewer is not staff */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Already so, or another report of it is open */
             409: {
                 headers: {
                     [name: string]: unknown;

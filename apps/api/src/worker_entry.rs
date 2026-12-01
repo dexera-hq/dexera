@@ -156,7 +156,9 @@ fn chat_services(env: &Env) -> Option<ChatServices> {
     let store = Arc::new(D1Store(SendWrapper(env.d1(DATABASE_BINDING).ok()?)));
     Some(ChatServices {
         store: store.clone(),
-        moderation: store,
+        moderation: store.clone(),
+        reports: store.clone(),
+        blocks: store,
         timer: Arc::new(WorkerTimer),
         simulation: None,
     })

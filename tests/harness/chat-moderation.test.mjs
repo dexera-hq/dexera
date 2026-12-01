@@ -405,3 +405,194 @@ test("the operator makes the first admin, recorded, and nothing typed reaches SQ
   for (const name of [undefined, "", "a' OR '1'='1", "x; DROP TABLE accounts"])
     assert.throws(() => adminStatements(name), /username/);
 });
+
+const HOUR = 60 * 60 * 1000;
+const NOW = 30 * 24 * HOUR;
+const written = (results) => results.reduce((sum, { meta }) => sum + meta.rows_written, 0);
+const read = (results) => results.reduce((sum, { meta }) => sum + meta.rows_read, 0);
+
+/** Reports a message, as the adapter does. */
+async function report(by, message, { room = "hall", at = NOW, max = 10 } = {}) {
+  const common = [`message:${message}`, by, room, at, at - HOUR, max];
+  const results = await db.batch([
+    prepare(SQL.report_message, ...common, message),
+    prepare(SQL.reporter, ...common, "spam", null, message),
+    prepare(SQL.report_mark, room, message, at),
+  ]);
+  return { done: results[1].meta.changes > 0, results };
+}
+
+async function says(id, author, room = "hall") {
+  await run(
+    "INSERT INTO chat_messages (id, room_id, author_id, body, created_at, revision) VALUES (?1, ?2, ?3, 'spam', 5, (SELECT MAX(revision) + 1 FROM chat_messages))",
+    id,
+    room,
+    author,
+  );
+}
+
+test("a report copies the message once, joins the next, and marks the room once", async () => {
+  await says(100, "bob");
+  await says(101, "bob", "den");
+  const filed = await report("cyd", 100);
+  assert.equal(filed.done, true);
+  // The report and five indexes, the reporter and one, the marker and its own.
+  assert.ok(written(filed.results) <= 14, `${written(filed.results)} rows written`);
+  assert.ok(read(filed.results) <= 40, `${read(filed.results)} rows read`);
+  assert.equal((await report("cyd", 100, { at: NOW + 1 })).done, false);
+  assert.equal((await report("dan", 100, { at: NOW + 1 })).done, true);
+  const stored = await all("SELECT * FROM chat_reports WHERE subject = 'message:100'");
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].body, "spam");
+  assert.equal(stored[0].reports, 2);
+  assert.equal(stored[0].person_id, "bob");
+  const markers = await all("SELECT * FROM chat_messages WHERE reply_to = 100 AND body = 'report'");
+  assert.equal(markers.length, 1);
+  assert.equal(markers[0].author_id, "ada");
+  assert.equal(markers[0].created_at, 0);
+  // Its author cannot, nor someone outside a private room, nor anyone once it is deleted.
+  assert.equal((await report("bob", 100)).done, false);
+  assert.equal((await report("cyd", 101, { room: "den" })).done, false);
+  await run("UPDATE chat_messages SET deleted_at = 9 WHERE id = 100");
+  await run("UPDATE chat_reports SET status = 'dismissed'");
+  assert.equal((await report("ada", 100)).done, false);
+});
+
+test("an hour's reports are counted by the statement that stores them", async () => {
+  const at = NOW + 10 * HOUR;
+  for (let id = 110; id < 114; id += 1) await says(id, "bob");
+  const answers = await Promise.all(
+    [110, 111, 112, 113].map((id) => report("dan", id, { at, max: 2 })),
+  );
+  assert.equal(answers.filter(({ done }) => done).length, 2);
+  assert.equal((await all("SELECT 1 FROM chat_reports WHERE created_at = ?1", at)).length, 2);
+});
+
+test("the badge follows the report, for the author's rank alone", async () => {
+  await says(120, "bob");
+  const changed = async () => {
+    const statement = prepare(SQL.changed_messages, "hall", "ada", 0, 100);
+    const { results, meta } = await statement.all();
+    return { row: results.find(({ id }) => id === 120), results, read: meta.rows_read };
+  };
+  assert.equal((await changed()).row.reported, null);
+  await report("cyd", 120);
+  assert.equal((await changed()).row.reported, 0);
+  await run("UPDATE chat_rooms SET owner_id = 'bob' WHERE id = 'hall'");
+  assert.equal((await changed()).row.reported, 2);
+  // The marker says the same of what it answers.
+  const marker = (await changed()).results.find(({ reply_id }) => reply_id === 120);
+  assert.equal(marker.reported, 2);
+});
+
+test("handling a report lands whole, once, while the person's role stands", async () => {
+  await says(130, "bob");
+  await report("cyd", 130);
+  const { id } = await first("SELECT id FROM chat_reports WHERE subject = 'message:130'");
+  await run("UPDATE accounts SET staff_role = 'moderator' WHERE id = 'dan'");
+  const { actor: seen } = await facts("dan", "dan", null);
+  const handle = (action, from, to, { actor = "dan", as = seen, at = NOW } = {}) => {
+    const claim = `claim-${claims++}`;
+    return db.batch([
+      prepare(
+        SQL.report_claim,
+        claim,
+        action,
+        "staff_moderator",
+        actor,
+        id,
+        from,
+        at,
+        as,
+        "because",
+      ),
+      ...(to === null
+        ? []
+        : [
+            prepare(SQL.report_status, claim, id, to, actor, at, "because"),
+            prepare(SQL.report_unmark, claim, id, at),
+          ]),
+    ]);
+  };
+  const changes = async (...values) => (await handle(...values))[0].meta.changes;
+  const status = async () =>
+    (await first("SELECT status FROM chat_reports WHERE id = ?1", id)).status;
+  const view = { at: Date.now() };
+  assert.ok((await changes("view_report", "open", null, view)) > 0);
+  assert.equal(await changes("view_report", "open", null, view), 0);
+  // Not with a role that changed meanwhile, and not by the person it is about.
+  await run("UPDATE accounts SET staff_role = NULL WHERE id = 'dan'");
+  assert.equal(await changes("close_report", "open", "dismissed"), 0);
+  await run("UPDATE accounts SET staff_role = 'moderator' WHERE id IN ('dan', 'bob')");
+  const bob = (await facts("bob", "bob", null)).actor;
+  assert.equal(await changes("close_report", "open", "dismissed", { actor: "bob", as: bob }), 0);
+  assert.equal(await status(), "open");
+  const closed = await handle("close_report", "open", "dismissed");
+  assert.ok(written(closed) <= 14, `${written(closed)} rows written`);
+  assert.equal(await status(), "dismissed");
+  assert.equal(await changes("close_report", "open", "resolved"), 0);
+  // Reported again meanwhile, the old one stays closed.
+  await report("ada", 130, { at: NOW + 2 });
+  assert.equal(await changes("reopen_report", "dismissed", "open"), 0);
+  await run("DELETE FROM chat_reports WHERE status = 'open' AND subject = 'message:130'");
+  assert.ok((await changes("reopen_report", "dismissed", "open")) > 0);
+  assert.equal(await status(), "open");
+});
+
+test("reading the queue costs a few rows a report, and shows staff and rooms only theirs", async () => {
+  await run("DELETE FROM chat_reports");
+  // Each report takes an id for its marker.
+  const ids = Array.from({ length: 10 }, (_, index) => 1000 + index);
+  for (const id of ids) await says(id, "bob");
+  for (const id of ids) await report("cyd", id, { max: 1000 });
+  await run("UPDATE chat_reports SET status = 'resolved' WHERE message_id < 1005");
+  const { results, meta } = await prepare(SQL.report_queue, "ada", 2 ** 50, 3).all();
+  assert.equal(results.length, 3);
+  assert.ok(meta.rows_read <= 3 * 12, `${meta.rows_read} rows`);
+  assert.deepEqual(JSON.parse(results[0].reasons), ["spam"]);
+  const closed = await all(SQL.report_queue_closed, "ada", 2 ** 50, 25);
+  assert.equal(closed.length, 5);
+  // Only about people below whoever asks.
+  assert.equal((await all(SQL.reports_in_room, "ada", "hall", 2, 25)).length, 5);
+  assert.equal((await all(SQL.reports_in_room, "ada", "hall", 0, 25)).length, 0);
+  assert.equal((await all(SQL.reports_in_room, "bob", "hall", 4, 25)).length, 0);
+});
+
+test("reports go after their retention, with who made them", async () => {
+  await run("DELETE FROM chat_reports");
+  await says(2160, "bob");
+  await says(2161, "bob");
+  await report("cyd", 2160, { max: 1000 });
+  await report("cyd", 2161, { max: 1000 });
+  await run("UPDATE chat_reports SET status = 'resolved', handled_at = 50 WHERE message_id = 2160");
+  await run(SQL.report_expire, 51, 0);
+  assert.equal((await all("SELECT 1 FROM chat_reports")).length, 1);
+  assert.equal((await all("SELECT 1 FROM chat_reporters")).length, 1);
+  await run(SQL.report_expire, 0, NOW + 1);
+  assert.equal((await all("SELECT 1 FROM chat_reports")).length, 0);
+  assert.equal((await all("SELECT 1 FROM chat_reporters")).length, 0);
+});
+
+test("a block is one row, its owner's alone, bounded and silent", async () => {
+  const blocked = await run(SQL.block, "ada", "bob", 1, 2);
+  assert.ok(blocked.meta.rows_written <= 2, `${blocked.meta.rows_written} rows written`);
+  assert.equal((await run(SQL.block, "ada", "bob", 1, 2)).meta.changes, 0);
+  assert.equal((await run(SQL.block, "ada", "ada", 1, 2)).meta.changes, 0);
+  assert.ok((await run(SQL.block, "ada", "cyd", 1, 2)).meta.changes > 0);
+  assert.equal((await run(SQL.block, "ada", "dan", 1, 2)).meta.changes, 0);
+  await run("DELETE FROM chat_typing");
+  await run("INSERT INTO chat_typing VALUES ('hall', 'bob', 0, 99)");
+  assert.equal((await all(SQL.room_typing, "hall", "ada", 5, 50)).length, 0);
+  assert.equal((await all(SQL.room_typing, "hall", "dan", 5, 50)).length, 1);
+  await says(2170, "bob");
+  const seen = async (viewer) => {
+    const rows = await all(SQL.changed_messages, "hall", viewer, 0, 100);
+    return rows.find(({ id }) => id === 2170).blocked;
+  };
+  assert.equal(await seen("ada"), 1);
+  assert.equal(await seen("bob"), 0);
+  await run(SQL.unblock, "ada", "bob");
+  assert.equal(await seen("ada"), 0);
+  assert.equal((await all(SQL.blocks, "ada")).length, 1);
+  assert.equal((await all(SQL.blocks, "bob")).length, 0);
+});

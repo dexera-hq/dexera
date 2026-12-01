@@ -24,3 +24,9 @@ on each other. Everything else is done in the app, under Moderation.
 | ------------------- | ------------------------------------------------------------------- |
 | Audit log           | A year, enforced by a trigger; the daily cron deletes what is older |
 | Timeouts that ended | Until the next daily cron                                           |
+| Closed reports      | 90 days after closing, with the copy and who reported               |
+| Open reports        | A year                                                              |
+| Blocks              | Until unblocked                                                     |
+
+A report copies the message as it was when first reported, so deleting it loses no evidence. Nothing
+of a report is logged by the Worker but that one was made or handled.

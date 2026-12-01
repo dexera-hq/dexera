@@ -6,6 +6,7 @@ mod chat;
 mod market;
 mod moderation;
 mod notifications;
+mod reports;
 mod simulation;
 mod watchlists;
 

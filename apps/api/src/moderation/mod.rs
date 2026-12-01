@@ -10,7 +10,10 @@
 //!
 //! [ADR 0017]: ../../../../docs/decisions/0017-chat-moderation.md
 
+pub mod blocks;
 pub mod platform;
+pub mod report_sql;
+pub mod reports;
 pub mod room;
 pub mod sql;
 pub mod standing;

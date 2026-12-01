@@ -32,6 +32,8 @@ export type Authority = Schemas["Authority"];
 export type AvatarId = Schemas["AvatarId"];
 export type AvatarType = Schemas["AvatarType"];
 export type AvatarUpload = Schemas["AvatarUpload"];
+export type BlockList = Schemas["BlockList"];
+export type BlockedPerson = Schemas["BlockedPerson"];
 export type Candle = Schemas["Candle"];
 export type CandleSeries = Schemas["CandleSeries"];
 export type ChatAuthor = Schemas["ChatAuthor"];
@@ -105,6 +107,16 @@ export type PortfolioStatistics = Schemas["PortfolioStatistics"];
 export type PortfolioTrade = Schemas["PortfolioTrade"];
 export type Reaction = Schemas["Reaction"];
 export type RegistrationRequest = Schemas["RegistrationRequest"];
+export type Report = Schemas["Report"];
+export type ReportAction = Schemas["ReportAction"];
+export type ReportActionRequest = Schemas["ReportActionRequest"];
+export type ReportDetail = Schemas["ReportDetail"];
+export type ReportKind = Schemas["ReportKind"];
+export type ReportPage = Schemas["ReportPage"];
+export type ReportReason = Schemas["ReportReason"];
+export type ReportRequest = Schemas["ReportRequest"];
+export type ReportStatus = Schemas["ReportStatus"];
+export type Reporter = Schemas["Reporter"];
 export type Revision = Schemas["Revision"];
 export type RoomAction = Schemas["RoomAction"];
 export type RoomActionRequest = Schemas["RoomActionRequest"];
@@ -247,6 +259,8 @@ export const API_ENUMS = {
     "room_join_refused",
     "unknown_person",
     "unknown_page",
+    "unknown_report",
+    "block_limit_reached",
     "not_allowed",
     "already_so",
     "last_admin",
@@ -349,6 +363,33 @@ export const API_ENUMS = {
     "rocket",
     "eyes"
   ],
+  "ReportAction": [
+    "resolve",
+    "dismiss",
+    "reopen",
+    "delete_message"
+  ],
+  "ReportKind": [
+    "message",
+    "person",
+    "room"
+  ],
+  "ReportReason": [
+    "spam",
+    "scam",
+    "harassment",
+    "hate",
+    "sexual",
+    "violence",
+    "illegal",
+    "impersonation",
+    "other"
+  ],
+  "ReportStatus": [
+    "open",
+    "resolved",
+    "dismissed"
+  ],
   "RoomAction": [
     "delete_message",
     "time_out",
@@ -384,7 +425,7 @@ export const API_ENUMS = {
     "failed"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PlatformAction" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PlatformAction" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "ReportAction" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */
@@ -414,6 +455,7 @@ export const API_LIMITS = {
   "portfolio_search_chars": 100,
   "portfolio_trades": 256,
   "reason_chars": 200,
+  "report_note_chars": 500,
   "room_message_body_bytes": 8192,
   "room_message_chars": 1000,
   "room_name_max_chars": 40,
@@ -473,6 +515,19 @@ export const API_RATE_LIMITS = {
       }
     ]
   },
+  "block": {
+    "message": "You're blocking and unblocking a lot. Give it a moment.",
+    "quotas": [
+      {
+        "max": 30,
+        "seconds": 60
+      },
+      {
+        "max": 100,
+        "seconds": 3600
+      }
+    ]
+  },
   "change_username": {
     "message": "You've changed your username too often.",
     "quotas": [
@@ -528,6 +583,15 @@ export const API_RATE_LIMITS = {
       {
         "max": 120,
         "seconds": 40
+      }
+    ]
+  },
+  "file_report": {
+    "message": "You've reported a lot. What you reported is being looked at.",
+    "quotas": [
+      {
+        "max": 10,
+        "seconds": 3600
       }
     ]
   },

@@ -9,7 +9,10 @@ use crate::{
     auth::credentials::{RoomPasswordDigest, Username},
     clock::Timestamp,
     limits::{Admission, Window},
-    moderation::standing::Bar,
+    moderation::{
+        PlatformRole,
+        standing::{Bar, Rank},
+    },
     store::{AccountId, AvatarId, MessageId, Revision, RoomId, StoreResult},
 };
 
@@ -26,6 +29,27 @@ pub struct RoomRecord {
     pub timed_out_until: Option<Timestamp>,
     /// Whether the viewer left it.
     pub left: bool,
+}
+
+impl RoomRecord {
+    /// What the viewer, who has `role` on the platform, acts in it as.
+    pub fn power(&self, viewer: AccountId, role: PlatformRole, now: Timestamp) -> Rank {
+        if self.timed_out_until.is_some_and(|until| until > now) {
+            return Rank::Member;
+        }
+        let here = if self.owner == viewer {
+            Rank::Owner
+        } else if self.moderator {
+            Rank::Moderator
+        } else {
+            Rank::Member
+        };
+        if self.private {
+            here
+        } else {
+            here.max(role.into())
+        }
+    }
 }
 
 /// A room with its password digest, for checking a join request.
@@ -70,18 +94,25 @@ pub enum Posted {
 pub enum Marker {
     /// What its author may do in the room changed.
     Standing,
+    /// The message it answers was reported, or its report was closed.
+    Report,
 }
 
 impl Marker {
     /// The marker of a stored message, which has no time.
     pub(crate) fn of(body: &str, created_at: Timestamp, deleted: bool) -> Option<Self> {
-        (deleted && created_at.unix_ms() == 0 && body == Self::Standing.body())
-            .then_some(Self::Standing)
+        if !deleted || created_at.unix_ms() != 0 {
+            return None;
+        }
+        [Self::Standing, Self::Report]
+            .into_iter()
+            .find(|marker| marker.body() == body)
     }
 
     pub(crate) const fn body(self) -> &'static str {
         match self {
             Self::Standing => "standing",
+            Self::Report => "report",
         }
     }
 }
@@ -106,6 +137,7 @@ pub struct ReplyRecord {
     /// Empty once the message is deleted.
     pub body: String,
     pub deleted: bool,
+    pub blocked: bool,
 }
 
 /// How many people added one kind of reaction to a message, in the order the kinds were first
@@ -136,8 +168,29 @@ pub struct MessageRecord {
     pub edited_at: Option<Timestamp>,
     pub deleted: bool,
     pub marker: Option<Marker>,
+    /// Whether the viewer blocked the author.
+    pub blocked: bool,
+    /// How high its author stands when a report of it is open. A marker says it of the message it
+    /// answers.
+    pub reported: Option<Rank>,
     pub reply: Option<ReplyRecord>,
     pub reactions: Vec<ReactionCount>,
+}
+
+impl MessageRecord {
+    /// Whether someone who acts as `power` is shown that it was reported.
+    pub(crate) fn reported_to(&self, power: Rank) -> bool {
+        self.reported.is_some_and(|author| power > author)
+    }
+
+    /// The message without what the viewer blocked.
+    pub(crate) fn unblocked(mut self) -> Self {
+        self.blocked = false;
+        if let Some(reply) = &mut self.reply {
+            reply.blocked = false;
+        }
+        self
+    }
 }
 
 /// Which of a room's messages to read.
