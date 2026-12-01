@@ -3785,6 +3785,349 @@
         "x-dexera-limit": "post"
       }
     },
+    "/v1/journal": {
+      "get": {
+        "tags": [
+          "journal"
+        ],
+        "operationId": "list_journal",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/journal/{wallet}/{number}": {
+      "get": {
+        "tags": [
+          "journal"
+        ],
+        "operationId": "get_journal",
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WalletId"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      },
+      "put": {
+        "tags": [
+          "journal"
+        ],
+        "operationId": "put_journal",
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WalletId"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      },
+      "delete": {
+        "tags": [
+          "journal"
+        ],
+        "operationId": "delete_journal",
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WalletId"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      }
+    },
     "/v1/market/candles": {
       "get": {
         "tags": [
@@ -7201,6 +7544,10 @@
       "ErrorCode": {
         "type": "string",
         "enum": [
+          "journal_conflict",
+          "invalid_journal_entry",
+          "journal_full",
+          "unknown_journal_trade",
           "watchlist_conflict",
           "unknown_watchlist",
           "invalid_request",
@@ -7419,6 +7766,120 @@
           }
         },
         "additionalProperties": false
+      },
+      "JournalDraft": {
+        "type": "object",
+        "required": [
+          "notes",
+          "tags"
+        ],
+        "properties": {
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5
+          },
+          "version": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JournalVersionId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JournalEntry": {
+        "type": "object",
+        "required": [
+          "version",
+          "notes",
+          "tags",
+          "trade",
+          "recorded_at_ms",
+          "updated_at_ms"
+        ],
+        "properties": {
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "recorded_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5
+          },
+          "trade": {
+            "$ref": "#/components/schemas/PortfolioTrade",
+            "description": "Canonical trade captured by Rust on creation, retained if the venue's history rolls off."
+          },
+          "updated_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "version": {
+            "$ref": "#/components/schemas/JournalVersionId"
+          }
+        }
+      },
+      "JournalPage": {
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalEntry"
+            },
+            "maxItems": 200
+          }
+        }
+      },
+      "JournalRecord": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JournalEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "JournalVersion": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/JournalVersionId"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JournalVersionId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
       "MarketEvent": {
         "oneOf": [
@@ -8480,6 +8941,8 @@
         "type": "object",
         "description": "A closed trade: a position from flat to flat.",
         "required": [
+          "wallet_id",
+          "trade_number",
           "id",
           "asset",
           "side",
@@ -8573,6 +9036,14 @@
           },
           "side": {
             "$ref": "#/components/schemas/PortfolioSide"
+          },
+          "trade_number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "wallet_id": {
+            "$ref": "#/components/schemas/WalletId"
           }
         }
       },
@@ -10323,6 +10794,10 @@
       "description": "Account portfolio and its calculations"
     },
     {
+      "name": "journal",
+      "description": "Private notes and tags on owned closed trades"
+    },
+    {
       "name": "watchlists",
       "description": "Account-owned market lists and batched prices"
     },
@@ -10405,6 +10880,13 @@
           "message": "Usernames are 3 to 20 letters, numbers or underscores."
         },
         "status": 400
+      },
+      "journal_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Your trading journal is unavailable. Try again later."
+        },
+        "status": 503
       },
       "market_data_unavailable": {
         "error": {
@@ -10542,6 +11024,11 @@
       "body_bytes": 4096,
       "candles": 1000,
       "default_candles": 300,
+      "journal_body_bytes": 16384,
+      "journal_entries": 200,
+      "journal_notes_chars": 2000,
+      "journal_tag_chars": 24,
+      "journal_tags": 5,
       "password_max_chars": 128,
       "password_min_chars": 8,
       "portfolio_search_chars": 100,
@@ -10831,6 +11318,19 @@
           },
           {
             "max": 400,
+            "seconds": 3600
+          }
+        ]
+      },
+      "save_journal": {
+        "message": "You're saving journal entries quickly. Give it a moment.",
+        "quotas": [
+          {
+            "max": 30,
+            "seconds": 60
+          },
+          {
+            "max": 200,
             "seconds": 3600
           }
         ]

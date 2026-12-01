@@ -130,3 +130,11 @@ pub async fn portfolio_snapshot(
 
 #[cfg(test)]
 mod tests;
+
+/// Closed trade details captured by the journal after an owner-scoped wallet lookup.
+pub(crate) fn closed_trade(
+    stored: &StoredLedger,
+    number: u32,
+) -> Result<Option<PortfolioTrade>, PortfolioError> {
+    trades::lookup(stored, number)
+}

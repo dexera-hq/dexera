@@ -29,6 +29,11 @@ import type {
   InstrumentList,
   Interval,
   JoinRoomRequest,
+  JournalDraft,
+  JournalEntry,
+  JournalPage,
+  JournalRecord,
+  JournalVersion,
   MarketEvent,
   MentionNotification,
   MessageId,
@@ -110,6 +115,11 @@ import {
   validateInstrumentId,
   validateInstrumentList,
   validateJoinRoomRequest,
+  validateJournalDraft,
+  validateJournalEntry,
+  validateJournalPage,
+  validateJournalRecord,
+  validateJournalVersion,
   validateMarketEvent,
   validateMentionNotification,
   validateMessageRemoval,
@@ -1705,3 +1715,83 @@ export const syncWallet = (
     isWalletSync,
     { ...options, params: { wallet } },
   );
+
+export const isJournalDraft: (value: unknown) => value is JournalDraft = validateJournalDraft;
+export const isJournalEntry: (value: unknown) => value is JournalEntry = validateJournalEntry;
+export const isJournalPage: (value: unknown) => value is JournalPage = validateJournalPage;
+export const isJournalRecord: (value: unknown) => value is JournalRecord = validateJournalRecord;
+export const isJournalVersion: (value: unknown) => value is JournalVersion = validateJournalVersion;
+
+export type JournalRef = { wallet_id: WalletId; trade_number: number };
+const journalParams = (trade: JournalRef) => ({
+  wallet: trade.wallet_id,
+  number: String(trade.trade_number),
+});
+export async function getJournal(
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+): Promise<ApiResult<JournalPage>> {
+  return result(
+    await send(transport, "GET", "/v1/journal", { ...options, headers: bearer(token) }),
+    200 satisfies Status<"list_journal">,
+    isJournalPage,
+    "trading journal",
+  );
+}
+export async function getJournalEntry(
+  transport: ApiTransport,
+  token: SessionToken,
+  trade: JournalRef,
+  options: RequestOptions = {},
+): Promise<ApiResult<JournalRecord>> {
+  return result(
+    await send(transport, "GET", "/v1/journal/{wallet}/{number}", {
+      ...options,
+      params: journalParams(trade),
+      headers: bearer(token),
+    }),
+    200 satisfies Status<"get_journal">,
+    isJournalRecord,
+    "journal entry",
+  );
+}
+export async function putJournalEntry(
+  transport: ApiTransport,
+  token: SessionToken,
+  trade: JournalRef,
+  body: JournalDraft,
+  options: RequestOptions = {},
+): Promise<ApiResult<JournalEntry>> {
+  return result(
+    await send(transport, "PUT", "/v1/journal/{wallet}/{number}", {
+      ...options,
+      params: journalParams(trade),
+      headers: bearer(token),
+      body,
+    }),
+    200 satisfies Status<"put_journal">,
+    isJournalEntry,
+    "journal entry",
+  );
+}
+export async function deleteJournalEntry(
+  transport: ApiTransport,
+  token: SessionToken,
+  trade: JournalRef,
+  body: JournalVersion,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(
+    await send(transport, "DELETE", "/v1/journal/{wallet}/{number}", {
+      ...options,
+      params: journalParams(trade),
+      headers: bearer(token),
+      body,
+    }),
+    204 satisfies Status<"delete_journal">,
+    empty,
+    "journal entry deletion",
+  );
+}

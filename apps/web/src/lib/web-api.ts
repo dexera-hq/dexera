@@ -20,6 +20,8 @@ import {
  * browser. Errors use the Rust API's `ErrorResponse` shape so one guard reads both.
  */
 export const WEB_API = {
+  journal: "/api/journal",
+  journalEntry: (wallet: WalletId, trade: number) => `/api/journal/${wallet}/${trade}` as const,
   /** GET/PUT: the account's bounded `Watchlists` document. */
   watchlists: "/api/watchlists",
   /** GET `?list`: an event stream of `WatchlistEvent`, the saved list's prices. */

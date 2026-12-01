@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-11-29
+Owner: Dexera maintainers | Reviewed: 2026-12-01
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -8,6 +8,18 @@ when it has a specific pre-made component that Arc lacks. Icons come from the fr
 registry item and its dependencies before installing it, and record it here.
 
 ## Arc (primary)
+
+Trading journal (2026-12-01) adds free [Textarea](https://uiarc.dev/components/textarea) and
+[Tag input](https://uiarc.dev/components/tag-input), installed from `@uiarc/textarea` and
+`@uiarc/tag-input` with shadcn. Existing motion tokens were preserved. Deliberate adaptations:
+Tag input imports the existing Hugeicons `X` mapping instead of lucide-react; fields use
+Dexera's existing Input border focus treatment; chip removal has 44px touch targets and long
+labels truncate within the field. Optional controlled draft props let the journal track
+uncommitted tag text and reset it on an explicit reload. Registry source is otherwise retained, including semantic
+tokens, labels, keyboard behavior and reduced motion. Formatting follows the repository.
+The feature composes the existing Arc Drawer, Dialog, Button, Badge, Input, Segmented control,
+Sortable data table and shared Loading/Submission notice. No dependency or registry token
+was added/overwritten. Journal geometry and layout are in feature CSS modules.
 
 Watchlists (2026-11-28, refined 2026-11-29) reuse the installed free Arc `dropdown-menu`,
 `inline-edit`, `dialog`, `input`, `button`, `tooltip`, `alert`, `badge`, `empty-state`,

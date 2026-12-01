@@ -62,6 +62,12 @@ export declare const validateInstrumentKind: ValidateFunction<components["schema
 export declare const validateInstrumentList: ValidateFunction<components["schemas"]["InstrumentList"]>;
 export declare const validateInterval: ValidateFunction<components["schemas"]["Interval"]>;
 export declare const validateJoinRoomRequest: ValidateFunction<components["schemas"]["JoinRoomRequest"]>;
+export declare const validateJournalDraft: ValidateFunction<components["schemas"]["JournalDraft"]>;
+export declare const validateJournalEntry: ValidateFunction<components["schemas"]["JournalEntry"]>;
+export declare const validateJournalPage: ValidateFunction<components["schemas"]["JournalPage"]>;
+export declare const validateJournalRecord: ValidateFunction<components["schemas"]["JournalRecord"]>;
+export declare const validateJournalVersion: ValidateFunction<components["schemas"]["JournalVersion"]>;
+export declare const validateJournalVersionId: ValidateFunction<components["schemas"]["JournalVersionId"]>;
 export declare const validateMarketEvent: ValidateFunction<components["schemas"]["MarketEvent"]>;
 export declare const validateMarketUpdate: ValidateFunction<components["schemas"]["MarketUpdate"]>;
 export declare const validateMentionAuthor: ValidateFunction<components["schemas"]["MentionAuthor"]>;

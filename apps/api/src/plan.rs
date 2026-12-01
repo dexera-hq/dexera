@@ -46,6 +46,7 @@ pub fn manifest() -> Value {
             .chain(&moderation::report_sql::EXPORTED)
             .chain(&moderation::block_sql::EXPORTED)
             .chain(&wallets::sql::EXPORTED)
+            .chain(&crate::journal::sql::EXPORTED)
             .map(|(name, statement)| ((*name).to_owned(), json!(statement)))
             .collect::<serde_json::Map<_, _>>(),
     })

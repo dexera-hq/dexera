@@ -81,6 +81,12 @@ test("the shared period remains usable from history while current positions and 
   await historyLink.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
+  const historyView = history(page)
+    .getByRole("group", { name: "History view", exact: true })
+    .getByRole("button", { name: "History", exact: true });
+  await expect(historyView).toBeFocused();
+  await expectBelowToolbar(page, historyView);
+  await page.keyboard.press("Tab");
   await expect(search).toBeFocused();
   await expectBelowToolbar(page, search);
   await page.keyboard.press("Tab");

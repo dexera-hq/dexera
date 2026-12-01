@@ -34,6 +34,10 @@ pub struct ErrorBody {
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum ErrorCode {
+    JournalConflict,
+    InvalidJournalEntry,
+    JournalFull,
+    UnknownJournalTrade,
     WatchlistConflict,
     UnknownWatchlist,
     InvalidRequest,
@@ -101,8 +105,13 @@ pub(crate) struct SharedError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApiError {
+    JournalConflict,
+    InvalidJournalEntry,
+    JournalFull,
+    UnknownJournalTrade,
     WatchlistConflict,
     UnknownWatchlist,
+    JournalUnavailable,
     WatchlistsUnavailable,
     InvalidRequest,
     InvalidEmail,
@@ -177,6 +186,31 @@ pub enum ApiError {
 impl ApiError {
     fn parts(self) -> (StatusCode, ErrorCode, &'static str) {
         match self {
+            Self::JournalConflict => (
+                StatusCode::CONFLICT,
+                ErrorCode::JournalConflict,
+                "This journal entry changed elsewhere. Reload it before saving again.",
+            ),
+            Self::InvalidJournalEntry => (
+                StatusCode::BAD_REQUEST,
+                ErrorCode::InvalidJournalEntry,
+                "Enter notes or tags within the journal limits. Use unique, single-line tags.",
+            ),
+            Self::JournalFull => (
+                StatusCode::BAD_REQUEST,
+                ErrorCode::JournalFull,
+                "Your journal is full. Delete an entry before adding another.",
+            ),
+            Self::UnknownJournalTrade => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownJournalTrade,
+                "That trade is unavailable.",
+            ),
+            Self::JournalUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "Your trading journal is unavailable. Try again later.",
+            ),
             Self::WatchlistConflict => (
                 StatusCode::CONFLICT,
                 ErrorCode::WatchlistConflict,
@@ -531,6 +565,7 @@ impl ApiError {
         [
             ("invalid_request", Self::InvalidRequest),
             ("watchlists_unavailable", Self::WatchlistsUnavailable),
+            ("journal_unavailable", Self::JournalUnavailable),
             ("unauthenticated", Self::Unauthenticated),
             ("auth_unavailable", Self::AuthUnavailable),
             ("unknown_logo", Self::UnknownLogo),

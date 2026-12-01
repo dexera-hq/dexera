@@ -1,6 +1,6 @@
 # Quality status
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-01
 
 This document distinguishes current evidence from future product evidence. The commands and
 results for the Cloudflare, landing page and sign in work are recorded in
@@ -357,3 +357,29 @@ cases. Desktop/mobile scroll checks cover 390, 768, 1024 and 1440px; manual capt
 themes. These are local simulation checks, not remote CI, deployment, physical-device or
 measured trader-usability evidence. Commands, failures and artifact paths are recorded in
 the completed plan.
+
+## Trading journal (2026-12-01)
+
+The [journal implementation](../plans/completed/trading-journal.md) adds account-private notes
+and tags to closed portfolio trades. Rust captures the canonical fixed-decimal result on
+creation, so saved reviews outlast the wallet ledger's 500-trade retention. Full wallet IDs
+and trade numbers identify entries. D1 checks capacity and expected UUID versions atomically;
+wallet/account deletion cascades entries. Notes never enter Era context or execution.
+
+`pnpm check` and `pnpm build` pass locally. Five Rust journal cases and five tests over the
+actual D1 migrations/statements cover ownership, validation, concurrent first writes/updates,
+stale versions after recreation, outages, immutable snapshots, retention and disconnects.
+The initial 19-case browser run covers journal and wallet integration. After the uncommitted
+tag correction, the rebuilt app passes all six focused journal desktop/phone cases,
+including reload/search, plain text, unsaved prompts, focus, conditional deletes, unavailable
+saves, cooldown and conflicts. Layout checks cover 320, 390, 768, 1024 and 1440px with long
+notes/tags, both themes and two accents. The full production-stack browser run passes all
+243 cases after adapting time-driven position assertions to the API's actual flat/open state
+and checking the new History selector's keyboard stop. Captures, original failures and actual
+command logs are indexed in the plan. A final failed-delete focus assertion exposed a
+disabled return target; after the small focus correction and production web rebuild, all
+six journal desktop/phone cases pass again with that assertion.
+
+These checks use local Workers/D1 and simulated wallet history. They do not establish
+production deployment, a real wallet application's behavior, physical-device usability,
+manual screen-reader accessibility or a remote CI pass.

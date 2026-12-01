@@ -1,6 +1,6 @@
 # Architecture
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-01
 
 ## Current runtime
 
@@ -92,6 +92,17 @@ custom lists retain stable IDs. The terminal composes the panel and a Favorites 
 the market picker. Prices are streamed for the visible list from `MarketData::last_prices`,
 using the adapter's shared caches without candles or extra market streams. Reads and price
 refreshes never write D1. See the [watchlists plan](docs/plans/completed/watchlists.md).
+
+## Trading journal
+
+`journal` owns private notes/tags on closed wallet trades. Full wallet IDs and trade numbers
+identify entries; the portfolio's short display IDs do not authorize access. A bounded D1
+store checks ownership, capacity and a fresh version in conditional writes. Journal snapshots
+are captured from Rust's canonical trade projection, so notes survive the wallet ledger's
+rolling history; deleting a linked wallet cascades its journal entries. The Portfolio trade
+drawer edits entries and its History / Journal view searches saved reviews. Journal text is
+plain private data and never part of Era's context. See the
+[implementation plan](docs/plans/completed/trading-journal.md).
 
 ## Wallets
 

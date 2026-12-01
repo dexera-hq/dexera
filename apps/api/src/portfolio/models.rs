@@ -66,8 +66,10 @@ impl PortfolioQuery {
 }
 
 /// A closed trade: a position from flat to flat.
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct PortfolioTrade {
+    pub wallet_id: crate::store::WalletId,
+    pub trade_number: u32,
     #[schema(max_length = 64)]
     pub id: String,
     #[schema(max_length = 64)]

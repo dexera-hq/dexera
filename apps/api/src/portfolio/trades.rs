@@ -25,6 +25,7 @@ pub(super) fn trade_id(wallet: WalletId, number: u32) -> String {
 /// A closed trade of the period.
 pub(super) struct Done<'a> {
     pub id: String,
+    wallet: WalletId,
     trip: &'a Trip,
     closed: Timestamp,
     net: Option<Amount>,
@@ -63,6 +64,8 @@ impl Done<'_> {
         };
         Ok(PortfolioTrade {
             id: self.id.clone(),
+            wallet_id: self.wallet,
+            trade_number: trip.number,
             asset: trip.market.asset().to_owned(),
             side: trip.side(),
             // Of a trade opened before the history, only what it closed is known.
@@ -105,6 +108,7 @@ impl<'a> Trades<'a> {
                 if let Some(closed) = trip.closed.filter(|at| *at > start && *at <= end) {
                     done.push(Done {
                         id: trade_id(wallet.id, trip.number),
+                        wallet: wallet.id,
                         trip,
                         closed,
                         net: trip.net()?.map(cents).transpose()?,
@@ -201,4 +205,33 @@ pub(super) struct Listed {
     pub closed_ids: Vec<String>,
     pub filtered_ids: Vec<String>,
     pub filtered_net: Amount,
+}
+
+/// A canonical closed trade for the private journal. The abbreviated display ID is not a key.
+pub(super) fn lookup(
+    stored: &crate::wallets::store::StoredLedger,
+    number: u32,
+) -> Result<Option<PortfolioTrade>, PortfolioError> {
+    let Some(ledger) = &stored.ledger else {
+        return Ok(None);
+    };
+    let Some(trip) = ledger
+        .trips
+        .iter()
+        .find(|trip| trip.number == number && trip.closed.is_some())
+    else {
+        return Ok(None);
+    };
+    let Some(closed) = trip.closed else {
+        return Ok(None);
+    };
+    Done {
+        id: trade_id(stored.wallet.id, number),
+        wallet: stored.wallet.id,
+        trip,
+        closed,
+        net: trip.net()?.map(cents).transpose()?,
+    }
+    .shown()
+    .map(Some)
 }

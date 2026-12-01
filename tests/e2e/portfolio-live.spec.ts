@@ -28,9 +28,18 @@ test("the portfolio, labelled as simulated, refreshes without losing chart contr
   await performance.getByRole("tab", { name: "Realized P&L", exact: true }).click();
   await page.getByRole("button", { name: "Shared scale", exact: true }).click();
   const exposure = page.getByRole("region", { name: "Open exposure", exact: true });
-  const pair = exposure.locator("[data-exposure-legend]").first();
-  const instrument = await pair.getAttribute("data-exposure-legend");
-  await pair.click();
+  const current = await (await page.request.get("/api/portfolio?period=30d")).json();
+  expect(isPortfolioSnapshot(current)).toBe(true);
+  // The time-driven venue also has flat intervals. Preserve that truthful empty state too.
+  let instrument = "all";
+  if (current.exposure.pairs.length) {
+    const pair = exposure.locator("[data-exposure-legend]").first();
+    instrument = (await pair.getAttribute("data-exposure-legend"))!;
+    await pair.click();
+  } else {
+    await expect(exposure.locator("[data-exposure-legend]")).toHaveCount(0);
+    await expect(exposure).toContainText("No open positions");
+  }
   await expect(exposure).toHaveAttribute("data-exposure-focus", instrument!);
   await page.getByRole("searchbox", { name: "Search trades" }).fill("BTC");
   await expect(page.getByRole("status").filter({ hasText: /of \d+ trades/ })).toContainText(
@@ -41,6 +50,11 @@ test("the portfolio, labelled as simulated, refreshes without losing chart contr
     .getByRole("button", { name: /^View BTC trade/ })
     .first();
   await row.click();
+  await expect(
+    page
+      .getByRole("region", { name: "Trade journal", exact: true })
+      .getByRole("textbox", { name: "Notes", exact: true }),
+  ).toBeEnabled();
   const title = await page.getByRole("dialog").innerText();
   await expect(page.getByRole("dialog")).toHaveText(title, { useInnerText: true });
   await expect(exposure).toHaveAttribute("data-exposure-focus", instrument!);

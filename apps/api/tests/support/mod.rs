@@ -264,6 +264,7 @@ pub struct TestApp {
     pub venue: Arc<MockVenue>,
     pub wallets: Arc<MemoryWalletStore>,
     pub watchlists: Arc<MemoryWatchlistStore>,
+    pub journal: Arc<dexera_api::journal::store::MemoryJournalStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
 }
@@ -310,6 +311,7 @@ impl TestApp {
         let alerts = Arc::new(MemoryAlertStore::new(notifications.clone()));
         let pictures = Arc::new(MemoryPictureStore::default());
         let watchlists = Arc::new(MemoryWatchlistStore::default());
+        let journal = Arc::new(dexera_api::journal::store::MemoryJournalStore::default());
         let venue = Arc::new(MockVenue::new(clock.clone()));
         let wallets = Arc::new(MemoryWalletStore::default());
         let mailer = Arc::new(RecordingMailer::default());
@@ -363,7 +365,8 @@ impl TestApp {
             store: watchlists.clone(),
             timer: timer.clone(),
         })
-        .with_wallets(services.clone());
+        .with_wallets(services.clone())
+        .with_journal(journal.clone());
         if let Some(market) = market {
             state = state.with_market(market.clone()).with_assistant(Arc::new(
                 MockAssistant::new(market, clock.clone(), timer).with_portfolio(Some(Arc::new(
@@ -383,6 +386,7 @@ impl TestApp {
             venue,
             wallets,
             watchlists,
+            journal,
             mailer,
             clock,
         }
