@@ -24,6 +24,7 @@ import { failureMessage } from "@/lib/web-client";
 import { auditSentence } from "./copy";
 import { FetchedView } from "./fetched-view";
 import styles from "./moderation.module.css";
+import { LogSample } from "./samples";
 
 type Look = [icon: IconSvgElement, tone: NonNullable<TimelineEvent["tone"]>];
 
@@ -100,7 +101,7 @@ export function LogList({
     }
   };
   return (
-    <FetchedView state={state} label="Loading the log" onRetry={reload}>
+    <FetchedView state={state} label="Loading the log" sample={<LogSample />} onRetry={reload}>
       {(log) => {
         const last = log.entries.at(-1);
         if (!last) return <p className={styles.empty}>{empty}</p>;

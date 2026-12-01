@@ -7,6 +7,7 @@ import { Icon } from "@/components/icon/icon";
 import { Commit, type Plan } from "@/components/moderation/commit";
 import { FetchedView } from "@/components/moderation/fetched-view";
 import list from "@/components/moderation/moderation.module.css";
+import { RowsSample } from "@/components/steps/samples";
 import { Hero, RowButton, Rows } from "@/components/steps/steps";
 import { avatarSrc } from "@/lib/account";
 import { useFetched } from "@/lib/use-fetched";
@@ -24,6 +25,8 @@ export function FateStep({ onGive, onDelete }: { onGive: () => void; onDelete: (
   );
 }
 
+const HEIRS = ["Filler name", "Filler longer name", "Filler for a name"];
+
 /** Who gets it: its moderators first, then whoever wrote lately. */
 export function HeirStep({
   room,
@@ -39,7 +42,12 @@ export function HeirStep({
     "The room's people could not load.",
   );
   return (
-    <FetchedView state={state} label="Loading people" onRetry={reload}>
+    <FetchedView
+      state={state}
+      label="Loading people"
+      sample={<RowsSample picture titles={HEIRS} />}
+      onRetry={reload}
+    >
       {({ people }) => {
         const listed = new Set(people.map(({ id }) => id));
         const candidates: Candidate[] = [

@@ -3,32 +3,26 @@
 import type { ReactNode } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
-import { Loading, SampleCircle, SampleRows } from "@/components/loading/loading";
+import { Loading } from "@/components/loading/loading";
 import type { Fetched } from "@/lib/use-fetched";
-import styles from "./moderation.module.css";
 
 /** A list that loads: its skeleton, why it failed with a retry, or what it holds. */
 export function FetchedView<T>({
   state,
   label,
+  sample,
   onRetry,
   children,
 }: {
   state: Fetched<T>;
   label: string;
+  /** The list's own layout, as `Loading` asks. */
+  sample: ReactNode;
   onRetry: () => void;
   children: (data: T) => ReactNode;
 }) {
   return (
-    <Loading
-      loading={state.kind === "loading"}
-      label={label}
-      sample={
-        <SampleRows row={styles.row} icon={<SampleCircle size={32} />}>
-          <span className={styles.text}>Filler for a person</span>
-        </SampleRows>
-      }
-    >
+    <Loading loading={state.kind === "loading"} label={label} sample={sample}>
       {() =>
         state.kind === "ready" ? (
           children(state.data)

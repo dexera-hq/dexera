@@ -23,6 +23,7 @@ import { FetchedView } from "@/components/moderation/fetched-view";
 import list from "@/components/moderation/moderation.module.css";
 import { type RoomStop, roomStops } from "@/components/moderation/standing";
 import { StandingDial } from "@/components/moderation/standing-dial";
+import { HeroSample, RowsSample } from "@/components/steps/samples";
 import { Hero, RowButton, Rows } from "@/components/steps/steps";
 import { useSubmission } from "@/components/submission/use-submission";
 import { avatarSrc } from "@/lib/account";
@@ -76,6 +77,16 @@ export const portrait = (person: { name: string; avatar?: string | null | undefi
 /** What the first step of a person offers. Each of them is a step of its own. */
 export type PersonChoice = "standing" | "transfer" | "report" | "block";
 
+function ProfileSample({ moderates }: { moderates: boolean }) {
+  return (
+    <div className={list.stack}>
+      <HeroSample />
+      {moderates && <RowsSample titles={["Filler standing", "Filler role"]} />}
+      <RowsSample titles={["Filler", "Filler for a report"]} />
+    </div>
+  );
+}
+
 /** Someone in the room, and what can be done about them. A role is changed at once, with Undo. */
 export function Profile({
   room,
@@ -96,7 +107,12 @@ export function Profile({
   );
   const { problems, limit, held, submit } = useSubmission<never>();
   return (
-    <FetchedView state={state} label={`Loading ${name}`} onRetry={reload}>
+    <FetchedView
+      state={state}
+      label={`Loading ${name}`}
+      sample={<ProfileSample moderates={room.moderates} />}
+      onRetry={reload}
+    >
       {(person) => {
         const { stops, current } = roomStops(person, Date.now());
         const may = (action: RoomAction) => person.actions.includes(action);

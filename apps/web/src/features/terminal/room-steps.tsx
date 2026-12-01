@@ -17,6 +17,7 @@ import { FetchedView } from "@/components/moderation/fetched-view";
 import { LogList } from "@/components/moderation/log-list";
 import list from "@/components/moderation/moderation.module.css";
 import { Reason } from "@/components/moderation/reason";
+import { PeopleSample, ReportsSample } from "@/components/moderation/samples";
 import { DeleteButton } from "@/components/rare/delete-button/delete-button";
 import { type Step, StepDialog, useSteps } from "@/components/steps/steps";
 import { avatarSrc } from "@/lib/account";
@@ -253,7 +254,7 @@ function People({ room, onPerson }: { room: ChatRoom; onPerson: (person: Someone
     "The room's people could not load.",
   );
   return (
-    <FetchedView state={state} label="Loading people" onRetry={reload}>
+    <FetchedView state={state} label="Loading people" sample={<PeopleSample />} onRetry={reload}>
       {({ people }) =>
         GROUPS.map(({ title, has }) => {
           const members = people.filter(has);
@@ -381,7 +382,7 @@ function Reports({
     }
   };
   return (
-    <FetchedView state={state} label="Loading reports" onRetry={reload}>
+    <FetchedView state={state} label="Loading reports" sample={<ReportsSample />} onRetry={reload}>
       {({ reports, has_more }) =>
         reports.length === 0 ? (
           <p className={list.empty}>No reported messages.</p>

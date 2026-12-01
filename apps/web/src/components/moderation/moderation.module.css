@@ -268,3 +268,43 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Arc's timeline, as tall and as far in, while the log loads. */
+.logSample {
+  display: grid;
+  padding-bottom: var(--space-3);
+}
+
+.logDay {
+  margin: 0;
+  padding-block: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-body);
+}
+
+.logEntry {
+  display: flex;
+  gap: calc(var(--space-2) + var(--space-3));
+  padding-block: 12px;
+}
+
+.logEntry > :first-child {
+  margin-top: -4px;
+}
+
+.logTitle {
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.logMeta {
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+}
+
+@media (max-width: 420px) {
+  .logEntry {
+    gap: calc(var(--space-2) * 2);
+  }
+}

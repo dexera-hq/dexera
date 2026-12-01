@@ -693,6 +693,8 @@ Every wait for content uses `components/loading`
 - `fill` is for content whose parent sets its height.
 - Do not set a color, animation, radius, delay or reveal per feature, and never store shapes.
 - Say nothing about a list that has not loaded: no zero count, no "all caught up".
+- Give each screen its own sample: rows of people do not stand for a profile or a log. Moderation's are
+  in `components/moderation/samples.tsx` and `components/steps/samples.tsx`.
 - Not for buttons' pending states, streamed replies, typing, toasts or status badges.
 
 Add a case to `tests/e2e/loading.spec.ts`: slow, fast and failing. The browser's layout shift score
