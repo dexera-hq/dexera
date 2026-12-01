@@ -122,32 +122,51 @@ test.describe("as staff", () => {
       await expect(by.getByText(reporter.username).first()).toBeVisible();
       await expect(by.getByText("asked me for money")).toBeVisible();
 
-      // Dismissing is one press; its undo brings the report back, open.
-      const closing = page.getByText("Closes with nothing done");
-      await expect(closing).toBeVisible();
-      await page.getByRole("button", { name: "Dismiss report" }).click();
+      // Nothing wrong: one press, and its undo brings the report back, open.
+      const dialog = page.getByRole("dialog");
+      const nothing = page.getByRole("button", { name: /^Nothing wrong/ });
+      await nothing.click();
+      await dialog.getByRole("button", { name: "Dismiss report" }).click();
+      await dialog.getByRole("button", { name: "Done", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
       await expect(row).toHaveCount(0);
       await page.getByRole("button", { name: "Undo", exact: true }).last().click();
       await expect(scene.getByText(body)).toBeVisible();
-      await expect(closing).toBeVisible();
+      await expect(nothing).toBeVisible();
 
-      // One verdict: the message goes, its author is suspended and the report closes.
-      await page.getByRole("button", { name: "Delete", exact: true }).click();
-      const dial = page.getByRole("slider", { name: `Suspend ${author.username}` });
+      // Closing the dialog before it is carried out decides nothing.
+      const breaks = page.getByRole("button", { name: /^It breaks the rules/ });
+      await breaks.click();
+      await dialog.getByRole("button", { name: /^Delete it for everyone/ }).click();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+
+      // A question at a time, then everything it does.
+      await breaks.click();
+      await dialog.getByRole("button", { name: /^Leave it up/ }).click();
+      await dialog.getByRole("button", { name: "Back" }).click();
+      await dialog.getByRole("button", { name: /^Delete it for everyone/ }).click();
+      const dial = dialog.getByRole("slider", { name: `Suspend ${author.username}` });
       await dial.focus();
       await dial.press("ArrowRight");
       await dial.press("ArrowRight");
+      await dialog.getByRole("button", { name: "Continue" }).click();
       await expect(
-        page.getByText(
-          `${author.username} is suspended from chat for 1 week, and the message is deleted`,
-        ),
-      ).toBeVisible();
-      await page.getByLabel("Note (optional)").fill("warned them");
-      const carry = page.getByRole("button", { name: "Hold to carry it out" });
+        dialog.getByRole("list", { name: "What happens" }).getByRole("listitem"),
+      ).toHaveText([
+        "The message is deleted for everyone",
+        `${author.username} is suspended from chat for 1 week`,
+        "The report closes as resolved",
+      ]);
+      await dialog.getByLabel("Note (optional)").fill("warned them");
+      const carry = dialog.getByRole("button", { name: "Hold to carry it out" });
       // A tap is not enough.
       await carry.click();
-      await expect(row).toBeVisible({ visible: !isMobile });
+      await expect(carry).toBeVisible();
       await carry.click({ delay: 1_500 });
+      await expect(dialog.getByRole("heading", { name: "Decided" })).toBeVisible();
+      await dialog.getByRole("button", { name: "Done", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
       await expect(row).toHaveCount(0);
       const left = await owner.get(`/api/chat/rooms/${room}/messages`);
       expect(await left.text()).not.toContain(body);
@@ -231,17 +250,22 @@ test.describe("as staff", () => {
       await expect(page.getByLabel("Find someone by username")).toHaveAccessibleDescription(/.+/);
       await page.getByLabel("Find someone by username").fill(helper.username);
       await page.getByRole("button", { name: "Find", exact: true }).click();
-      const found = page.getByRole("list", { name: "Found" });
-      await found.getByRole("button", { name: "Moderator", exact: true }).click();
-      await expect(found).toContainText("can't open private rooms");
-      await found.getByRole("button", { name: "Make moderator" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText(helper.username);
+      await dialog.getByRole("button", { name: /^Role/ }).click();
+      await dialog.getByRole("button", { name: /^Moderator/ }).click();
+      await expect(dialog).toContainText("Moderate every public room");
+      await expect(dialog).toContainText("Private rooms stay closed to them");
+      await dialog.getByRole("button", { name: "Make moderator" }).click();
+      await expect(dialog).toHaveCount(0);
       const staff = page.getByRole("list", { name: "Staff" });
       const row = staff.getByRole("listitem").filter({ hasText: helper.username });
       await expect(row).toBeVisible();
       expect((await other.get("/api/moderation/reports")).status()).toBe(200);
       await row.getByRole("button", { name: helper.username }).click();
-      await row.getByRole("button", { name: "Member", exact: true }).click();
-      await row.getByRole("button", { name: "Remove role" }).click();
+      await dialog.getByRole("button", { name: /^Role/ }).click();
+      await dialog.getByRole("button", { name: /^Member/ }).click();
+      await dialog.getByRole("button", { name: "Remove role" }).click();
       await expect(row).toHaveCount(0);
       expect((await other.get("/api/moderation/reports")).status()).toBe(404);
       await other.dispose();

@@ -9,6 +9,7 @@ import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
+import { Switch } from "@/components/arc/switch/switch";
 import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import { Icon } from "@/components/icon/icon";
 import { reportTitle } from "@/components/moderation/copy";
@@ -21,9 +22,10 @@ import { leaveIfSignedOut } from "@/lib/login";
 import { formatMoment, formatTime, shortAge } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
 import { failureMessage } from "@/lib/web-client";
-import { fetchReport, fetchReports, handleReport } from "./api";
+import { actOn, fetchReport, fetchReports, handleReport } from "./api";
+import type { Finding } from "./decision";
 import styles from "./moderation.module.css";
-import { Verdict } from "./verdict";
+import { type Decided, Findings, VerdictDialog } from "./verdict";
 
 const STATES = [
   { value: "open", label: "Open" },
@@ -71,6 +73,14 @@ function Queue({
   );
   const reduced = useReducedMotion();
   const { toast } = useToastStack();
+  const [deciding, setDeciding] = useState<{
+    detail: ReportDetail;
+    finding: Finding;
+    /** Done, with its dialog still saying so. */
+    decided: Decided | null;
+    open: boolean;
+    key: number;
+  } | null>(null);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -94,16 +104,21 @@ function Queue({
   const failed = (error: unknown) => {
     if (!leaveIfSignedOut(error)) toast({ type: "error", title: failureMessage(error) });
   };
-  /** The report left this list: the next one opens, unless opening it is for the person to choose. */
-  const left = (id: number, title: string, undo: () => Promise<unknown>) => {
-    if (state.kind === "ready") {
-      const at = state.data.reports.findIndex((report) => report.id === id);
-      const next = state.data.reports[at + 1] ?? state.data.reports[at - 1];
-      const opens = next && !next.private && !closed ? next.id : null;
-      onOpen(opens);
-      if (opens === null) focusRow(next?.id ?? id);
-      replace((page) => ({ ...page, reports: page.reports.filter((item) => item.id !== id) }));
-    }
+  // What follows a report in the list, unless opening it is for the person to choose: opening one
+  // from a private room shows its message, which is recorded.
+  const following = (id: number) => {
+    if (state.kind !== "ready" || closed) return null;
+    const { reports } = state.data;
+    const at = reports.findIndex((report) => report.id === id);
+    const next = reports[at + 1] ?? reports[at - 1];
+    return next && !next.private ? next.id : null;
+  };
+  /** The report left this list. The next one opens, if asked to. */
+  const left = (id: number, { title, undo }: Decided, advance: boolean) => {
+    const next = advance ? following(id) : null;
+    onOpen(next);
+    if (next === null) focusRow(id);
+    replace((page) => ({ ...page, reports: page.reports.filter((item) => item.id !== id) }));
     toast({
       type: "success",
       title,
@@ -115,6 +130,11 @@ function Queue({
             .finally(reload),
       },
     });
+  };
+  const finish = (advance: boolean) => {
+    if (!deciding?.open) return;
+    setDeciding({ ...deciding, open: false });
+    if (deciding.decided) left(deciding.detail.report.id, deciding.decided, advance);
   };
   return (
     <>
@@ -172,6 +192,21 @@ function Queue({
           }}
         </FetchedView>
       </div>
+      {deciding && (
+        <VerdictDialog
+          key={deciding.key}
+          open={deciding.open}
+          onOpenChange={(open) => {
+            if (!open) finish(false);
+          }}
+          returnFocus={surface}
+          detail={deciding.detail}
+          finding={deciding.finding}
+          hasNext={following(deciding.detail.report.id) !== null}
+          onDecided={(decided) => setDeciding((current) => current && { ...current, decided })}
+          onNext={() => finish(true)}
+        />
+      )}
       <div className={styles.case}>
         {opened === null ? (
           <Caseload
@@ -186,7 +221,16 @@ function Queue({
               focusRow(opened);
               onOpen(null);
             }}
-            onLeft={(title, undo) => left(opened, title, undo)}
+            onLeft={(title, undo) => left(opened, { title, undo }, true)}
+            onFind={(detail, finding) =>
+              setDeciding((current) => ({
+                detail,
+                finding,
+                decided: null,
+                open: true,
+                key: (current?.key ?? 0) + 1,
+              }))
+            }
           />
         )}
       </div>
@@ -280,9 +324,11 @@ function Case({
   id,
   onBack,
   onLeft,
+  onFind,
 }: {
   id: number;
   onBack: () => void;
+  onFind: (detail: ReportDetail, finding: Finding) => void;
   onLeft: (title: string, undo: () => Promise<unknown>) => void;
 }) {
   const { state, reload } = useFetched(
@@ -302,7 +348,7 @@ function Case({
         All reports
       </button>
       <FetchedView state={state} label="Loading the report" onRetry={reload}>
-        {(detail) => <Detail detail={detail} onChanged={reload} onLeft={onLeft} />}
+        {(detail) => <Detail detail={detail} onChanged={reload} onLeft={onLeft} onFind={onFind} />}
       </FetchedView>
     </div>
   );
@@ -312,8 +358,10 @@ function Detail({
   detail,
   onChanged,
   onLeft,
+  onFind,
 }: {
   detail: ReportDetail;
+  onFind: (detail: ReportDetail, finding: Finding) => void;
   onChanged: () => void;
   onLeft: (title: string, undo: () => Promise<unknown>) => void;
 }) {
@@ -403,13 +451,14 @@ function Detail({
       )}
 
       {report.status === "open" ? (
-        <Verdict
-          detail={detail}
-          onChanged={onChanged}
-          onDecided={({ title, undo }) => onLeft(title, undo)}
-        />
+        <>
+          {detail.suspended && detail.may_suspend && (
+            <Suspended person={report} onEnded={onChanged} />
+          )}
+          <Findings onFind={(finding) => onFind(detail, finding)} />
+        </>
       ) : (
-        <div className={styles.verdict}>
+        <div className={styles.findings}>
           <div className={styles.verdictRow}>
             <div className={list.text}>
               <p className={list.fieldLabel}>
@@ -453,6 +502,36 @@ function Detail({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Someone already suspended, with a way to end it at once. */
+function Suspended({
+  person: { person_id, person },
+  onEnded,
+}: {
+  person: Report;
+  onEnded: () => void;
+}) {
+  const { toast } = useToastStack();
+  const [ending, setEnding] = useState(false);
+  return (
+    <div className={list.switchRow}>
+      <p className={list.title}>{person} is suspended from chat</p>
+      <Switch
+        aria-label={`Suspend ${person}`}
+        checked={!ending}
+        disabled={ending}
+        onCheckedChange={() => {
+          setEnding(true);
+          void actOn(person_id, { action: "end_suspension" })
+            .then(onEnded, (error: unknown) => {
+              if (!leaveIfSignedOut(error)) toast({ type: "error", title: failureMessage(error) });
+            })
+            .finally(() => setEnding(false));
+        }}
+      />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { RoomPerson } from "@dexera/api-client";
 import { roomStops, SUSPENSION_STOPS } from "../src/components/moderation/standing";
-import { chosen, decisionOf, sentence } from "../src/features/moderation/decision";
+import { acts, decisionOf, questions, receipt } from "../src/features/moderation/decision";
 
 const NOW = Date.UTC(2026, 11, 1);
 const person = (fields: Partial<RoomPerson>): RoomPerson => ({
@@ -55,24 +55,42 @@ test("lifting is ending the timeout, or letting back in", () => {
   assert.equal(action({ actions: ["readmit"], shut_out: "removed" }), "readmit");
 });
 
-test("a verdict says what it does, and drops what can no longer be done", () => {
-  const report = { kind: "message", person: "rex", room: "Hall" } as const;
-  const week = SUSPENSION_STOPS.findIndex(({ key }) => key === "7");
-  const choice = { gone: true, stop: week, resolved: false };
-  const both = decisionOf(choice, { deletable: true, suspendable: true });
-  assert.equal(
-    sentence(both, report),
-    "rex is suspended from chat for 1 week, and the message is deleted for everyone, which can't be undone. The report closes as resolved.",
+const WEEK = SUSPENSION_STOPS.findIndex(({ key }) => key === "7");
+const ALL = { deletable: true, suspendable: true };
+const REPORT = { kind: "message", person: "rex", room: "Hall" } as const;
+const broken = { finding: "broken", gone: true, stop: WEEK } as const;
+
+test("only what breaks the rules asks what to do, and only what can be done", () => {
+  assert.deepEqual(questions("nothing", ALL), ["review"]);
+  assert.deepEqual(questions("handled", ALL), ["review"]);
+  assert.deepEqual(questions("broken", ALL), ["thing", "author", "review"]);
+  assert.deepEqual(questions("broken", { deletable: false, suspendable: true }), [
+    "author",
+    "review",
+  ]);
+  assert.deepEqual(questions("broken", { deletable: false, suspendable: false }), ["review"]);
+});
+
+test("a receipt lists everything a decision does", () => {
+  const lines = (...args: Parameters<typeof receipt>) => receipt(...args).map(({ text }) => text);
+  assert.deepEqual(lines(decisionOf(broken, ALL), REPORT), [
+    "The message is deleted for everyone",
+    "rex is suspended from chat for 1 week",
+    "The report closes as resolved",
+  ]);
+  assert.deepEqual(
+    lines({ ...broken, gone: false, stop: SUSPENSION_STOPS.length - 1 }, REPORT).slice(0, 2),
+    ["The message stays", "rex is suspended from chat without an end"],
   );
-  const none = decisionOf(choice, { deletable: false, suspendable: false });
-  assert.equal(chosen(none), false);
-  assert.match(sentence(none, report), /^Closes with nothing done/);
-  assert.match(
-    sentence({ gone: false, stop: SUSPENSION_STOPS.length - 1, resolved: false }, report),
-    /^rex is suspended from chat without an end\./,
-  );
-  assert.match(
-    sentence({ gone: true, stop: 0, resolved: false }, { ...report, kind: "room" }),
-    /^Hall is deleted with every message in it/,
-  );
+  assert.deepEqual(lines({ ...broken, stop: 0 }, { ...REPORT, kind: "room" }).slice(0, 2), [
+    "Hall is deleted for everyone",
+    "rex keeps taking part",
+  ]);
+  assert.deepEqual(lines({ ...broken, finding: "nothing" }, REPORT), ["The report is dismissed"]);
+});
+
+test("a decision drops what does not follow or can no longer be done", () => {
+  assert.equal(acts(decisionOf(broken, ALL)), true);
+  assert.equal(acts(decisionOf(broken, { deletable: false, suspendable: false })), false);
+  assert.equal(acts(decisionOf({ ...broken, finding: "nothing" }, ALL)), false);
 });

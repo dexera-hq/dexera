@@ -170,16 +170,6 @@
   background: var(--surface-muted);
 }
 
-.card[aria-current]::before {
-  content: "";
-  position: absolute;
-  inset-block: var(--space-3);
-  inset-inline-start: 0;
-  width: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--foreground);
-}
-
 .cardHead,
 .cardFoot {
   display: flex;
@@ -246,7 +236,6 @@
 
 .line[data-reported] {
   background: color-mix(in oklab, var(--danger) 9%, transparent);
-  box-shadow: inset 2px 0 0 var(--danger);
 }
 
 .lineHead {
@@ -275,20 +264,39 @@
   white-space: pre-wrap;
 }
 
-.verdict,
-.personPanel {
+.findings {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-4);
   min-width: 0;
-}
-
-.verdict {
   padding-top: var(--space-5);
   border-top: 1px solid var(--border-subtle);
 }
 
-.personPanel {
-  padding: var(--space-2) var(--space-3) var(--space-5);
+/* Everything a decision does, before it is done. */
+.receipt {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.receipt li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.receipt li[data-does] {
+  color: var(--foreground);
+}
+
+.receipt svg {
+  flex: none;
 }
 
 .verdictRow {
@@ -299,14 +307,6 @@
   gap: var(--space-3);
 }
 
-.chevron {
-  transition: transform var(--duration-spring) var(--ease-spring);
-}
-
-[data-chevron] > .chevron {
-  transform: rotate(180deg);
-}
-
 @media (hover: hover) and (pointer: fine) {
   .card:hover {
     background: var(--surface-muted);
@@ -314,8 +314,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card,
-  .chevron {
+  .card {
     transition: none;
   }
 }

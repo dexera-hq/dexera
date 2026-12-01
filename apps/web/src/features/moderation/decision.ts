@@ -1,50 +1,78 @@
 import type { Report } from "@dexera/api-client";
 import { SUSPENSION_STOPS } from "../../components/moderation/standing";
 
+/** What staff found, the first question of a decision. */
+export type Finding = "nothing" | "broken" | "handled";
+
 /** What is decided about a report. */
 export type Decision = {
+  finding: Finding;
   /** The message, or the room, is deleted. */
   gone: boolean;
   /** Where its author ends up on the suspension dial. */
   stop: number;
-  /** Closed as dealt with though nothing is done here. */
-  resolved: boolean;
 };
 
-/** A choice, less what can no longer be done: the message went, or its author was suspended. */
-export function decisionOf(
-  choice: Decision,
-  may: { deletable: boolean; suspendable: boolean },
-): Decision {
+type May = { deletable: boolean; suspendable: boolean };
+
+/** A choice, less what does not follow from the finding or can no longer be done. */
+export function decisionOf(choice: Decision, may: May): Decision {
+  const broken = choice.finding === "broken";
   return {
-    gone: choice.gone && may.deletable,
-    stop: may.suspendable ? choice.stop : 0,
-    resolved: choice.resolved,
+    finding: choice.finding,
+    gone: broken && choice.gone && may.deletable,
+    stop: broken && may.suspendable ? choice.stop : 0,
   };
 }
 
-/** Whether it does anything beyond closing the report. */
-export const chosen = ({ gone, stop }: Decision) => gone || stop > 0;
+export type Question = "thing" | "author" | "review";
 
-/** A decision as one sentence. */
-export function sentence(decision: Decision, report: Pick<Report, "kind" | "person" | "room">) {
-  const { name, days } = SUSPENSION_STOPS[decision.stop] ?? {};
-  if (!chosen(decision))
-    return decision.resolved
-      ? "Closes as dealt with. It can be reopened for 90 days."
-      : "Closes with nothing done. It can be reopened for 90 days.";
-  const parts = [
-    decision.stop > 0 &&
-      (days === undefined
-        ? `${report.person} is suspended from chat without an end`
-        : `${report.person} is suspended from chat for ${name}`),
-    decision.gone &&
-      (report.kind === "room"
-        ? `${report.room ?? "the room"} is deleted with every message in it, which can't be undone`
-        : "the message is deleted for everyone, which can't be undone"),
-  ].filter((part) => typeof part === "string");
-  const text = parts.join(", and ");
-  // A username keeps its own case.
-  const start = decision.stop > 0 ? text : `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-  return `${start}. The report closes as resolved.`;
+/** What is still to be asked after a finding, in order. */
+export function questions(finding: Finding, may: May): Question[] {
+  if (finding !== "broken") return ["review"];
+  return [
+    ...(may.deletable ? (["thing"] as const) : []),
+    ...(may.suspendable ? (["author"] as const) : []),
+    "review",
+  ];
+}
+
+/** Whether it does anything beyond closing the report. */
+export const acts = ({ gone, stop }: Decision) => gone || stop > 0;
+
+export type Line = { about: "thing" | "author" | "report"; text: string; does: boolean };
+
+/** Everything a decision does, a line each. */
+export function receipt(
+  decision: Decision,
+  report: Pick<Report, "kind" | "person" | "room">,
+): Line[] {
+  const stop = SUSPENSION_STOPS[decision.stop];
+  const lines: Line[] = [];
+  if (decision.finding === "broken") {
+    const thing = report.kind === "room" ? (report.room ?? "The room") : "The message";
+    if (report.kind !== "person")
+      lines.push({
+        about: "thing",
+        text: decision.gone ? `${thing} is deleted for everyone` : `${thing} stays`,
+        does: decision.gone,
+      });
+    lines.push({
+      about: "author",
+      text:
+        decision.stop === 0 || !stop
+          ? `${report.person} keeps taking part`
+          : stop.days === undefined
+            ? `${report.person} is suspended from chat without an end`
+            : `${report.person} is suspended from chat for ${stop.name}`,
+      does: decision.stop > 0,
+    });
+  }
+  lines.push({
+    about: "report",
+    text:
+      decision.finding === "nothing" ? "The report is dismissed" : "The report closes as resolved",
+    does: true,
+  });
+  return lines;
 }
