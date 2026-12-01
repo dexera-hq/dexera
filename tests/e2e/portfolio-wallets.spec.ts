@@ -39,7 +39,17 @@ test(
         movements.and(page.getByRole("radio", { name: new RegExp(`^${name}`) })),
       ).toBeVisible();
     }
-    await expect(page.getByRole("table", { name: "Open positions" })).toBeVisible();
+    const snapshot = await (await page.request.get("/api/portfolio?period=all")).json();
+    const positions = page.getByRole("table", { name: "Open positions", exact: true });
+    if (snapshot.positions.length) {
+      await expect(positions).toBeVisible();
+      await expect(positions.locator("tbody tr")).toHaveCount(snapshot.positions.length);
+    } else {
+      await expect(positions).toHaveCount(0);
+      await expect(
+        page.getByRole("heading", { name: "No open positions", exact: true }),
+      ).toBeVisible();
+    }
     const trades = page.getByRole("table", { name: "Closed trades" });
     await trades
       .getByRole("button", { name: /^View .* trade/ })
