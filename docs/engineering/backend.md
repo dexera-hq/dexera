@@ -206,6 +206,9 @@ listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliq
   for the portfolio window, then only new hours when a six-hour slot opens. A failed read keeps
   the last good values and reports their time. No provider read per request or message, no D1
   write.
+- `mock::venue`: the simulated Hyperliquid wallets are read from offline. With `PORTFOLIO_DATA=mock`,
+  `LocalVenue` reads the demo wallet's four addresses from it whatever `MARKET_DATA` is: deposits and
+  a withdrawal, a larger account, one without history, and one that cannot be read.
 - `mock::portfolio`: reconstructs six-hour executions and deterministic 6–48-hour holdings from
   the account seed, priced by `DemoPrices`: an execution or past daily mark is the open of its
   1 hour candle, the latest mark the live price. The account opens with $25,000 at 00:00 UTC

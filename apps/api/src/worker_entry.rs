@@ -40,12 +40,18 @@ use crate::{
         hyperliquid::HyperliquidMarket,
     },
     mock::{
-        assistant::MockAssistant, chat::MockChat, market::MockMarket, prices::DemoPrices,
-        venue::MockVenue,
+        assistant::MockAssistant,
+        chat::MockChat,
+        market::MockMarket,
+        prices::DemoPrices,
+        venue::{LocalVenue, MockVenue},
     },
     notifications::{self, store::NotificationStore},
     router, telemetry,
-    wallets::{self, WalletServices, venue::HyperliquidWallets},
+    wallets::{
+        self, WalletServices,
+        venue::{HyperliquidWallets, WalletVenue},
+    },
     watchlists::WatchlistServices,
 };
 
@@ -187,22 +193,28 @@ fn wallet_services(env: &Env) -> Option<WalletServices> {
         tracing::error!(reason = %error, "site_origin_unconfigured");
         None
     });
+    let providers = Providers::from_settings(|setting| setting_value(env, setting));
+    // Wallets are read where market data is: offline, from the simulated venue, which `Providers`
+    // refuses outside local development.
+    let venue: Option<Arc<dyn WalletVenue>> = match providers.market {
+        Ok(Some(MarketProvider::Hyperliquid)) => Some(Arc::new(HyperliquidWallets::new(Arc::new(
+            WorkerHyperliquid,
+        )))),
+        Ok(Some(MarketProvider::Mock)) => {
+            let venue = MockVenue::new(Arc::new(SystemClock));
+            Some(Arc::new(HyperliquidWallets::simulated(Arc::new(venue))))
+        }
+        Ok(None) | Err(_) => None,
+    };
+    // With the demo portfolio, which is local too, comes the demo wallet.
+    let local = matches!(providers.portfolio, Ok(Some(_)));
     Some(WalletServices {
         store: Arc::new(D1Store(SendWrapper(database))),
         site,
-        // Wallets are read where market data is: offline, from the simulated venue, which
-        // `Providers` refuses outside local development.
-        venue: match Providers::from_settings(|setting| setting_value(env, setting)).market {
-            Ok(Some(MarketProvider::Hyperliquid)) => {
-                Some(HyperliquidWallets::new(Arc::new(WorkerHyperliquid)))
-            }
-            Ok(Some(MarketProvider::Mock)) => {
-                let venue = MockVenue::new(Arc::new(SystemClock));
-                Some(HyperliquidWallets::simulated(Arc::new(venue)))
-            }
-            Ok(None) | Err(_) => None,
-        }
-        .map(|venue| Arc::new(venue) as _),
+        venue: venue.map(|venue| match local {
+            true => Arc::new(LocalVenue::new(Arc::new(SystemClock), venue)) as _,
+            false => venue,
+        }),
     })
 }
 

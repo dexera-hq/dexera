@@ -111,11 +111,6 @@ pub async fn portfolio_snapshot(
         }
     }
     let venue = state.wallets.as_ref().and_then(|own| own.venue.as_ref());
-    let source = if venue.is_some_and(|venue| venue.simulated()) {
-        DataSource::Simulated
-    } else {
-        DataSource::Hyperliquid
-    };
     let chosen: Vec<&StoredLedger> = linked
         .iter()
         .filter(|stored| query.wallet.is_none_or(|id| stored.wallet.id == id))
@@ -123,6 +118,16 @@ pub async fn portfolio_snapshot(
     if chosen.is_empty() && query.wallet.is_some() {
         return Err(ApiError::UnknownWallet);
     }
+    // One simulated wallet makes the sum simulated.
+    let source = if venue.is_some_and(|venue| {
+        chosen
+            .iter()
+            .any(|stored| venue.simulated(&stored.wallet.address))
+    }) {
+        DataSource::Simulated
+    } else {
+        DataSource::Hyperliquid
+    };
     Ok(Json(wallets::snapshot(&chosen, source, &query, now)?))
 }
 

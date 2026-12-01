@@ -1,0 +1,23 @@
+.body {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.message {
+  max-height: 320px;
+  margin: 0;
+  overflow: auto;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

@@ -86,7 +86,7 @@ export function PortfolioNotice({
 }: {
   wallets: Wallets;
   demo: boolean;
-  /** A pretend Hyperliquid was read, in offline development. */
+  /** A pretend Hyperliquid was read, in local development. */
   simulated?: boolean;
   onConnect: () => void;
 }) {
@@ -109,7 +109,7 @@ export function PortfolioNotice({
       {simulated && (
         <div className={styles.demo}>
           <Badge tone="warning">Simulated Hyperliquid</Badge>
-          <p className={styles.note}>Not your trades or funds.</p>
+          <p className={styles.note}>Includes simulated trades and funds.</p>
         </div>
       )}
       {failed && (

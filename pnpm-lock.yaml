@@ -105,6 +105,12 @@ importers:
         specifier: workspace:*
         version: link:../../vendor/skullet
     devDependencies:
+      '@noble/curves':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
