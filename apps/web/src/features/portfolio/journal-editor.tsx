@@ -238,7 +238,10 @@ export function JournalEditor({ trade, onDirty, onBusy, onSaved }: Props) {
           description="Delete the notes and tags for this trade?"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            (remove.current ?? notesField.current)?.focus();
+            (remove.current && !remove.current.disabled
+              ? remove.current
+              : notesField.current
+            )?.focus();
           }}
         >
           <div className={styles.actions}>

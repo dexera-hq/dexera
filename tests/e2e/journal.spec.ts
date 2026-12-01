@@ -184,6 +184,7 @@ test(
       .click();
     await expect(journal.getByText(/changed elsewhere/)).toBeVisible();
     await expect(notes).toHaveValue("After the cooldown");
+    await expect(notes).toBeFocused();
     await journal.getByRole("button", { name: "Discard draft and reload" }).click();
     await expect(notes).toHaveValue("A newer saved entry");
   },
