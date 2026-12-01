@@ -36,9 +36,11 @@
 }
 .page h1,
 .page h2,
-.detail h3,
-.page p,
-.detail p {
+.detail h3 {
+  margin: 0;
+}
+/* As light as an element, so a component inside keeps its own margins. */
+:where(.page, .detail) p {
   margin: 0;
 }
 .page h1 {
@@ -351,4 +353,15 @@
 .page [data-side="short"],
 .tradeDrawer [data-side="short"] {
   color: var(--portfolio-loss);
+}
+
+.coverage {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  list-style: none;
 }

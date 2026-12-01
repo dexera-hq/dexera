@@ -1,14 +1,15 @@
 # Portfolio and calculation conventions
 
-Owner: Dexera maintainers | Reviewed: 2026-10-18
+Owner: Dexera maintainers | Reviewed: 2026-12-01
 
 ## Screen and source
 
 `/dashboard/portfolio` requires an account and appears beside Terminal in the dashboard.
 Locally it shows a deterministic USD perpetual simulation from the authenticated Rust API.
-The same service supplies Era's Portfolio, Open positions and Latest trade attachments. No
-wallet, DEX or real balances are connected. `PORTFOLIO_DATA=mock` is refused outside local
-configuration; the deployed page shows its unavailable state until a real provider is added.
+The same service supplies Era's Portfolio, Open positions and Latest trade attachments.
+`PORTFOLIO_DATA=mock` is refused outside local configuration. Once a wallet is connected the page
+shows that instead ([below](#connected-wallets)), and without either it asks for a wallet. The rest
+of this document describes the screen and, where it names the simulation, the demo.
 
 Every account has its own reproducible six-hour openings, deterministic 6–48-hour holding
 periods, and 60 rolling days of available history. Positions are simulated; prices are real:
@@ -17,8 +18,8 @@ parity of 1. An execution is priced at the open of the hour it happens in, past 
 same way, and the latest mark is the live price. Executions retain their IDs and historical
 prices. The account opens with $25,000 at 00:00 UTC, 62 days before each day, and is replayed
 to now without portfolio storage or background work: reads in one UTC day agree, and the
-curve's level moves once a day by the results that left the replay. Snapshots revalue every
-five seconds. When Hyperliquid cannot be read, the last prices read stay in use and the toolbar
+curve's level moves once a day by the results that left the replay. A snapshot is valued
+when it is read, to five seconds. When Hyperliquid cannot be read, the last prices read stay in use and the toolbar
 says "Delayed prices" with their time; with none read yet, simulated prices stand in and the
 toolbar says so.
 
@@ -32,7 +33,28 @@ dates, size, gross result, fees and net result; closing it returns keyboard focu
 The screen keeps labels, dates, counts and fee context concise. Calculation explanations and
 demo methodology live in this document, without a page footer or educational captions. Trade
 notes appear only when populated; the fixture has no placeholder notes.
-The owner's requested presentation omits the Demo data badge and trade-detail label.
+The demo carries a Demo data badge beside the title and a notice: since 2026-12-01 the page can also
+show real funds, which replaced the owner's earlier wish to omit the badge.
+
+## Connected wallets
+
+[ADR 0017](../decisions/0017-read-only-wallets.md) says what is read and stored, the
+[plan](../plans/active/real-portfolio.md) how it is accounted for. On the page:
+
+- Equity and P&L are Hyperliquid's own observations. Several wallets are added up on the days they
+  all have; other days are dropped. A wallet that was never used or read is in no figure, and the
+  page says when one was not read.
+- Realized P&L on the curve is what happened by that day, with the fees and funding of trades still
+  open. Statistics and assets count whole closed trades, so the two differ.
+- Drawdown and percentage change are hidden when money moved in or out, or when that is unknown.
+  There is no comparison with the previous period, per-asset change or open P&L history.
+- A period that is not wholly covered has no totals that need the rest, and no asset panel. A trade
+  whose opening was not read is partial: it is listed without a result and in no statistic.
+- The newest 500 closed trades are listed. Statistics count all that are kept.
+- Equity change adds transfers, funding and "other", what the venue's figure moved by beyond what was
+  read. It is shown, not hidden in another movement.
+- "What this covers" names the period read, differences from the venue, vaults, sub-accounts and what
+  is excluded.
 
 ## Analytics and interaction
 
@@ -50,7 +72,7 @@ search field below the toolbar.
 The toolbar keeps updating/reconnecting/failure status and Retry in view. During a period
 change the selected control can reflect the requested period, but the visible date range and
 section labels continue to describe the last successful snapshot until the new one arrives.
-Snapshot timestamps are not announced on every stream update.
+Snapshot timestamps are not announced on every update.
 
 Performance switches between Equity, Realized P&L, Unrealized P&L and Drawdown.
 All four charts use the selected period and support keyboard date selection.
@@ -304,10 +326,9 @@ series and waterfall contributions arrive together; closed and filtered IDs refe
 same trade details. `all` means the available provider history (60 days for this mock).
 
 The browser uses generated runtime validators, formats values, draws charts and sorts tables.
-Search waits 250 ms. Changing parameters cancels previous reads and streams; obsolete responses
+Search waits 250 ms. Changing parameters cancels previous reads; obsolete responses
 cannot update the view. An initial failure offers Retry loading, an empty source Reload
-portfolio. A later stream failure retains the last complete snapshot with Reconnecting and
-backoff. Session expiry redirects to login. No static fallback exists.
+portfolio. A later failure retains the last complete snapshot with Retry. Session expiry redirects to login. No static fallback exists.
 
 The archived `apps/api/tests/fixtures/portfolio-v1.json` is test-only. Its reference ending equity
 is $30,501.93 = $29,463.93 cash + $1,038.00 unrealized P&L. Golden values preserve the original
@@ -315,8 +336,6 @@ is $30,501.93 = $29,463.93 cash + $1,038.00 unrealized P&L. Golden values preser
 the native test example `portfolio_fixture` to calculate API responses from this reference;
 separate browser cases exercise the actual Rust Worker, live updates and recovery.
 
-This slice has no transfers, funding, partial closes, margin, liquidation, deduplication of
-external executions or persistent portfolio records. These need a real provider and explicit
-accounting decisions. The API's current fixed-point scales and valuation grid are versioned,
+The demo has no transfers, funding, partial closes, margin or liquidation. The API's current fixed-point scales and valuation grid are versioned,
 not a claim that every future market can be represented without extending them.
 See the [execution plan](../plans/completed/portfolio-rust.md) for current validation evidence.

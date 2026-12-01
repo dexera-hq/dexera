@@ -13,6 +13,8 @@ use crate::{
     market::{InstrumentId, InstrumentKind},
 };
 
+/// The demo's products stay well inside an i128.
+const MAX_DEMO_QUANTITY: i64 = 1_000_000_000_000;
 pub(super) const DAY_MS: i64 = DAY.as_millis() as i64;
 
 pub fn validate_query(query: &PortfolioQuery) -> bool {
@@ -61,7 +63,7 @@ fn validate(records: &PortfolioRecords, now: Timestamp) -> Result<(), PortfolioE
             || !ids.insert(&t.id)
             || !t.instrument.is(&t.asset, "USDC", InstrumentKind::Perpetual)
             || !first.prices.contains_key(t.instrument.as_str())
-            || t.quantity.units() <= 0
+            || !(1..=MAX_DEMO_QUANTITY).contains(&t.quantity.units())
             || t.entry_price.units() <= 0
             || t.entry_fee.units() < 0
             || t.entry_at.unix_ms() < 0
@@ -71,7 +73,7 @@ fn validate(records: &PortfolioRecords, now: Timestamp) -> Result<(), PortfolioE
                 exit.at_ms <= t.entry_at
                     || exit.at_ms > last.at
                     || exit.price.units() <= 0
-                    || exit.fee.units() < 0
+                    || exit.fee.is_none_or(|fee| fee.units() < 0)
             })
         {
             return bad();
@@ -92,10 +94,14 @@ pub fn gross(
     )
 }
 
+fn exit_fee(exit: &PortfolioExit) -> Amount {
+    exit.fee.unwrap_or_default()
+}
+
 fn fees(trade: &TradeRecord) -> Result<Amount, PortfolioError> {
     trade
         .entry_fee
-        .checked_add(trade.exit.as_ref().map_or(Amount::ZERO, |exit| exit.fee))
+        .checked_add(trade.exit.as_ref().map_or(Amount::ZERO, exit_fee))
 }
 
 pub fn net(trade: &TradeRecord) -> Result<Amount, PortfolioError> {
@@ -140,7 +146,7 @@ fn at(
         {
             cash = cash
                 .checked_add(gross(trade, exit.price)?)?
-                .checked_sub(exit.fee)?;
+                .checked_sub(exit_fee(exit))?;
             realized = realized.checked_add(net(trade)?)?;
         }
         unrealized = unrealized.checked_add(latent(trade, point)?)?;
@@ -152,12 +158,17 @@ fn at(
     }
     Ok(PortfolioPoint {
         at_ms: point.at,
-        cash,
+        cash: Some(cash),
         equity,
-        unrealized,
-        realized,
-        drawdown_pct: 0.0,
+        unrealized: Some(unrealized),
+        pnl: None,
+        realized: Some(realized),
+        drawdown_pct: None,
     })
+}
+
+pub(super) fn drawdown(equity: Amount, peak: Amount) -> Option<f64> {
+    (peak.units() > 0).then(|| (equity.units() - peak.units()) as f64 / peak.units() as f64 * 100.0)
 }
 
 fn curve(
@@ -169,13 +180,15 @@ fn curve(
         .iter()
         .map(|p| at(records, p))
         .collect::<Result<Vec<_>, _>>()?;
-    let initial = points[0].realized;
+    let initial = points[0].realized.unwrap_or_default();
     let mut peak = points[0].equity;
     for point in &mut points {
         peak = peak.max(point.equity);
-        point.drawdown_pct =
-            (point.equity.units() - peak.units()) as f64 / peak.units() as f64 * 100.0;
-        point.realized = point.realized.checked_sub(initial)?;
+        point.drawdown_pct = drawdown(point.equity, peak);
+        point.realized = point
+            .realized
+            .map(|realized| realized.checked_sub(initial))
+            .transpose()?;
     }
     Ok(points)
 }
@@ -188,7 +201,7 @@ fn during(trade: &TradeRecord, from: Timestamp, to: Timestamp) -> bool {
 }
 
 /// Keep the original display convention for averages: nearest cent, ties toward +infinity.
-fn mean(total: Amount, count: usize) -> Result<Option<Amount>, PortfolioError> {
+pub(super) fn mean(total: Amount, count: usize) -> Result<Option<Amount>, PortfolioError> {
     if count == 0 {
         return Ok(None);
     }
@@ -199,15 +212,33 @@ fn mean(total: Amount, count: usize) -> Result<Option<Amount>, PortfolioError> {
     )?))
 }
 
+/// A closed trade's results, for statistics.
+pub(super) struct Closed {
+    pub gross: Amount,
+    pub net: Amount,
+    pub fees: Amount,
+    pub held_ms: i64,
+}
+
 pub fn statistics(trades: &[&TradeRecord]) -> Result<PortfolioStatistics, PortfolioError> {
-    let results = trades
+    let closed = trades
         .iter()
-        .map(|t| net(t))
-        .collect::<Result<Vec<_>, _>>()?;
-    let gross_results = trades
-        .iter()
-        .map(|t| gross(t, t.exit.as_ref().ok_or(PortfolioError)?.price))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|trade| {
+            let exit = trade.exit.as_ref().ok_or(PortfolioError)?;
+            Ok(Closed {
+                gross: gross(trade, exit.price)?,
+                net: net(trade)?,
+                fees: fees(trade)?,
+                held_ms: exit.at_ms.unix_ms() - trade.entry_at.unix_ms(),
+            })
+        })
+        .collect::<Result<Vec<_>, PortfolioError>>()?;
+    statistics_of(&closed)
+}
+
+pub(super) fn statistics_of(trades: &[Closed]) -> Result<PortfolioStatistics, PortfolioError> {
+    let results: Vec<Amount> = trades.iter().map(|trade| trade.net).collect();
+    let gross_results: Vec<Amount> = trades.iter().map(|trade| trade.gross).collect();
     let wins = results.iter().filter(|v| v.units() > 0).count();
     let losses = results.iter().filter(|v| v.units() < 0).count();
     let winning = Amount::sum(results.iter().copied().filter(|v| v.units() > 0))?;
@@ -224,12 +255,7 @@ pub fn statistics(trades: &[&TradeRecord]) -> Result<PortfolioStatistics, Portfo
         realized,
         gross_wins: Amount::sum(gross_results.iter().copied().filter(|v| v.units() > 0))?,
         gross_losses: Amount::sum(gross_results.iter().copied().filter(|v| v.units() < 0))?,
-        fees: Amount::sum(
-            trades
-                .iter()
-                .map(|t| fees(t))
-                .collect::<Result<Vec<_>, _>>()?,
-        )?,
+        fees: Amount::sum(trades.iter().map(|trade| trade.fees))?,
         win_rate: (!trades.is_empty()).then(|| wins as f64 / trades.len() as f64 * 100.0),
         profit_factor: (losses > 0).then(|| winning.units() as f64 / -(losing.units() as f64)),
         average: mean(realized, trades.len())?,
@@ -241,13 +267,7 @@ pub fn statistics(trades: &[&TradeRecord]) -> Result<PortfolioStatistics, Portfo
         holding_days: (!trades.is_empty()).then(|| {
             trades
                 .iter()
-                .map(|t| {
-                    t.exit
-                        .as_ref()
-                        .map_or(0, |e| e.at_ms.unix_ms() - t.entry_at.unix_ms())
-                        as f64
-                        / DAY_MS as f64
-                })
+                .map(|trade| trade.held_ms as f64 / DAY_MS as f64)
                 .sum::<f64>()
                 / trades.len() as f64
         }),
@@ -275,21 +295,23 @@ fn trade_view(
     Ok(PortfolioTrade {
         id: trade.id.clone(),
         asset: trade.asset.clone(),
-        instrument: trade.instrument.clone(),
+        instrument: trade.instrument.to_string(),
         side: trade.side,
         quantity: trade.quantity,
-        entry_at_ms: trade.entry_at,
-        entry_price: trade.entry_price,
-        entry_fee: trade.entry_fee,
+        entry_at_ms: Some(trade.entry_at),
+        entry_price: Some(trade.entry_price),
+        entry_fee: Some(trade.entry_fee),
         exit: trade.exit.clone(),
         note: trade.note.clone(),
-        gross_pnl: gross(trade, price)?,
+        gross_pnl: Some(gross(trade, price)?),
         net_pnl: trade.exit.as_ref().map(|_| net(trade)).transpose()?,
-        fees: fees(trade)?,
+        fees: Some(fees(trade)?),
+        funding: None,
+        liquidated: false,
     })
 }
 
-fn exposure(
+pub(super) fn exposure(
     positions: &[PortfolioPosition],
     assets: &BTreeSet<String>,
 ) -> Result<PortfolioExposure, PortfolioError> {
@@ -306,16 +328,17 @@ fn exposure(
     let gross = long.checked_add(short)?;
     let mut pairs = BTreeMap::new();
     for position in positions {
-        let pair = pairs
-            .entry(position.trade.instrument.as_str())
-            .or_insert_with(|| PortfolioPairExposure {
-                instrument: position.trade.instrument.clone(),
-                long: Amount::ZERO,
-                short: Amount::ZERO,
-                gross: Amount::ZERO,
-                net: Amount::ZERO,
-                share_pct: 0.0,
-            });
+        let pair =
+            pairs
+                .entry(&position.trade.instrument)
+                .or_insert_with(|| PortfolioPairExposure {
+                    instrument: position.trade.instrument.clone(),
+                    long: Amount::ZERO,
+                    short: Amount::ZERO,
+                    gross: Amount::ZERO,
+                    net: Amount::ZERO,
+                    share_pct: 0.0,
+                });
         let side = match position.trade.side {
             PortfolioSide::Long => &mut pair.long,
             PortfolioSide::Short => &mut pair.short,
@@ -389,13 +412,13 @@ fn movements(
                 id: "cash".into(),
                 kind: C::Cash,
                 trade_id: None,
-                value: point.cash,
+                value: point.cash.unwrap_or_default(),
             },
             PortfolioContribution {
                 id: "latent".into(),
                 kind: C::OpenPnl,
                 trade_id: None,
-                value: point.unrealized,
+                value: point.unrealized.unwrap_or_default(),
             },
         ],
     };
@@ -426,7 +449,7 @@ fn movements(
                     let entry = in_period(trade.entry_at);
                     let exit = trade.exit.as_ref().filter(|e| in_period(e.at_ms));
                     let fee = if entry { trade.entry_fee } else { Amount::ZERO }
-                        .checked_add(exit.map_or(Amount::ZERO, |e| e.fee))?;
+                        .checked_add(exit.map_or(Amount::ZERO, exit_fee))?;
                     (
                         Amount::ZERO.checked_sub(fee)?,
                         match (entry, exit.is_some()) {
@@ -465,23 +488,21 @@ fn movements(
     Ok(result)
 }
 
-pub fn calculate(
-    records: &PortfolioRecords,
-    query: &PortfolioQuery,
+/// A portfolio nothing is known of.
+pub(super) fn empty(
+    source: PortfolioSource,
+    prices: PortfolioPrices,
+    period: PortfolioPeriod,
     now: Timestamp,
 ) -> Result<PortfolioSnapshot, PortfolioError> {
-    validate(records, now)?;
-    if !validate_query(query) {
-        return Err(PortfolioError);
-    }
-    let mut response = PortfolioSnapshot {
-        source: records.source,
-        prices: records.prices,
+    Ok(PortfolioSnapshot {
+        source,
+        prices,
         currency: PortfolioCurrency::Usd,
-        calculation_version: 1,
+        calculation_version: 2,
         observed_at_ms: now,
-        available_from_ms: records.observations.first().map(|p| p.at),
-        period: query.period,
+        available_from_ms: None,
+        period,
         current: None,
         curve: Vec::new(),
         previous: None,
@@ -492,7 +513,7 @@ pub fn calculate(
             drawdown: None,
         },
         max_drawdown_pct: None,
-        stats: statistics(&[])?,
+        stats: None,
         trades: Vec::new(),
         closed_ids: Vec::new(),
         filtered_ids: Vec::new(),
@@ -507,7 +528,21 @@ pub fn calculate(
             unrealized_share_pct: None,
             change: Amount::ZERO,
         },
-    };
+        wallets: None,
+    })
+}
+
+pub fn calculate(
+    records: &PortfolioRecords,
+    query: &PortfolioQuery,
+    now: Timestamp,
+) -> Result<PortfolioSnapshot, PortfolioError> {
+    validate(records, now)?;
+    if !validate_query(query) {
+        return Err(PortfolioError);
+    }
+    let mut response = empty(records.source, records.prices, query.period, now)?;
+    response.available_from_ms = records.observations.first().map(|p| p.at);
     let Some(last) = records.observations.last() else {
         return Ok(response);
     };
@@ -577,6 +612,8 @@ pub fn calculate(
                 mark_price,
                 unrealized: gross(t, mark_price)?,
                 notional: notional(mark_price, t.quantity)?,
+                leverage: None,
+                liquidation_price: None,
             })
         })
         .collect::<Result<_, PortfolioError>>()?;
@@ -659,14 +696,21 @@ pub fn calculate(
     };
     response.changes = PortfolioChanges {
         equity: relative_change(end.equity, Some(start.equity)),
-        realized: relative_change(stats.realized, prior.map(|p| p.realized)),
-        unrealized: relative_change(end.unrealized, prior.map(|p| p.unrealized)),
-        drawdown: prior.map(|p| end.drawdown_pct - p.drawdown_pct),
+        realized: relative_change(stats.realized, prior.and_then(|p| p.realized)),
+        unrealized: end
+            .unrealized
+            .and_then(|now| relative_change(now, prior.and_then(|p| p.unrealized))),
+        drawdown: prior.and_then(|p| Some(end.drawdown_pct? - p.drawdown_pct?)),
     };
-    response.max_drawdown_pct = Some(points.iter().map(|p| p.drawdown_pct).fold(0.0, f64::min));
+    response.max_drawdown_pct = Some(
+        points
+            .iter()
+            .filter_map(|p| p.drawdown_pct)
+            .fold(0.0, f64::min),
+    );
     response.observed_at_ms = last.at;
     response.current = Some(end.clone());
-    response.stats = stats;
+    response.stats = Some(stats);
     response.closed_ids = closed.iter().map(|t| t.id.clone()).collect();
     response.filtered_ids = filtered.iter().map(|(t, _)| t.id.clone()).collect();
     response.filtered_net = Amount::sum(filtered.iter().map(|(_, n)| *n))?;

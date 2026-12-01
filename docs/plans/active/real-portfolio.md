@@ -51,8 +51,11 @@ bounds what anyone can write. A page view reads the session, the wallets and one
 - [x] Venue adapter, sync and accounting: `wallets::{venue, ledger, sync}`, migration 0008, a simulated
       venue for tests and offline development.
 - [x] Connect and manage wallets UI, in settings.
-- [ ] Portfolio page on real data; what becomes of the local demo.
-- [ ] WalletConnect, off until a project id is configured.
+- [x] Portfolio page on real data. The demo stays local and labelled, until a wallet is linked.
+- [ ] WalletConnect, off until a project id is configured. Waits for the owner: the licence of
+      `@walletconnect/sign-client` 2.26.1 takes installing it as acceptance by someone who may bind
+      the organization, asks for a notice on the site, and allows only Reown's network. Bundled alone it is 439 KB (137 KB
+      gzipped), without `eval` or `new Function`, and names telemetry and verification hosts.
 
 ## Decisions
 
@@ -87,6 +90,8 @@ with what the venue's figures moved by. Before the last 30 days the venue keeps 
 
 ## Remaining risks
 
+- The portfolio page is tested on the simulated venue (`tests/e2e/portfolio-wallets.spec.ts`) and has
+  not been shown a real wallet's records.
 - A withdrawal's fee (a dollar) is not added to the withdrawal, because whether the venue's amount
   includes it was not confirmed. A difference would show in the reconciliation.
 - Funding of a builder-deployed exchange whose fills were not read is unknown.

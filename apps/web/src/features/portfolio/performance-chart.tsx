@@ -7,6 +7,7 @@ import { AnimatedCounter } from "@/components/arc/animated-counter/animated-coun
 import { Checkbox } from "@/components/arc/checkbox/checkbox";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { LineChart } from "@/components/arc/line-chart/line-chart";
+import { DAY_MS } from "@/lib/time";
 import type { PortfolioView } from "./analytics";
 import { ChangeIndicator } from "./change-indicator";
 import { pnlColor } from "./colors";
@@ -16,6 +17,7 @@ import styles from "./performance.module.css";
 
 const METRICS = [
   { key: "equity", label: "Equity", chartLabel: "Equity" },
+  { key: "pnl", label: "P&L", chartLabel: "P&L" },
   { key: "realized", label: "Realized P&L", chartLabel: "Realized P&L" },
   { key: "unrealized", label: "Unrealized P&L", chartLabel: "Unrealized P&L" },
   { key: "drawdown", label: "Drawdown", chartLabel: "Drawdown" },
@@ -28,7 +30,7 @@ export function PerformanceChart({
   view: PortfolioView;
   previous: PerformanceCurve | null;
 }) {
-  const [metric, setMetric] = useState<PerformanceMetric>("equity");
+  const [chosen, setMetric] = useState<PerformanceMetric>("equity");
   const [compare, setCompare] = useState(false);
   const [compact, setCompact] = useState(false);
   const panel = useRef<HTMLElement>(null);
@@ -39,6 +41,11 @@ export function PerformanceChart({
     observer.observe(panel.current!);
     return () => observer.disconnect();
   }, []);
+  // The demo knows open P&L each day; a venue knows its own P&L, and open P&L only now.
+  const metrics = METRICS.filter((item) => item.key !== (view.demo ? "pnl" : "unrealized"));
+  const known = (key: PerformanceMetric) =>
+    view.curve.every((point) => performanceValue(point, view.curve[0]!, key) !== null);
+  const metric = metrics.some((item) => item.key === chosen) && known(chosen) ? chosen : "equity";
   const comparing = compare && previous !== null;
   const drawdown = metric === "drawdown";
   const selected = METRICS.find((item) => item.key === metric)!;
@@ -47,12 +54,12 @@ export function PerformanceChart({
     metric === "equity"
       ? "var(--portfolio-value)"
       : drawdown
-        ? view.maxDrawdownPct < 0
+        ? (view.maxDrawdownPct ?? 0) < 0
           ? "var(--portfolio-loss)"
           : "var(--foreground)"
-        : pnlColor(performanceValue(latest, view.curve[0]!, metric));
-  const changes = view.changes;
-  const days = Math.max(0, view.curve.length - 1);
+        : pnlColor(performanceValue(latest, view.curve[0]!, metric) ?? 0);
+  const changes = { ...view.changes, pnl: null };
+  const days = Math.round((latest.atMs - view.curve[0]!.atMs) / DAY_MS);
   const chartData = useMemo(
     () =>
       view.curve.map((point, index) => {
@@ -62,8 +69,10 @@ export function PerformanceChart({
           label: `${fullDate(point.date)} · UTC${prior ? ` · Previous: ${fullDate(prior.date)}` : ""}`,
           axisLabel: dayLabel(point.date),
           values: {
-            [metric]: performanceValue(point, view.curve[0]!, metric),
-            previous: prior ? performanceValue(prior, previous![0]!, metric) : undefined,
+            [metric]: performanceValue(point, view.curve[0]!, metric) ?? undefined,
+            previous: prior
+              ? (performanceValue(prior, previous![0]!, metric) ?? undefined)
+              : undefined,
           },
         };
       }),
@@ -89,7 +98,7 @@ export function PerformanceChart({
       <LayoutGroup id={id}>
         <Tabs.Root value={metric} onValueChange={(value) => setMetric(value as PerformanceMetric)}>
           <Tabs.List aria-label="Chart metric" className={styles.metrics}>
-            {METRICS.map((item) => {
+            {metrics.map((item) => {
               const value = performanceValue(latest, view.curve[0]!, item.key);
               const isDrawdown = item.key === "drawdown";
               return (
@@ -97,28 +106,35 @@ export function PerformanceChart({
                   key={item.key}
                   value={item.key}
                   className={styles.metric}
+                  disabled={!known(item.key)}
                   aria-label={item.label}
                   aria-describedby={`${id}-${item.key}-value`}
                 >
                   <span className={styles.label}>{item.label}</span>
                   <span className={styles.summary} id={`${id}-${item.key}-value`}>
                     <span>
-                      <AnimatedCounter
-                        value={isDrawdown ? value : Math.abs(value) / 100}
-                        prefix={
-                          isDrawdown
-                            ? ""
-                            : `${value < 0 ? "−" : value > 0 && item.key !== "equity" ? "+" : ""}$`
-                        }
-                        suffix={isDrawdown ? "%" : ""}
-                        decimals={2}
-                      />
+                      {value === null ? (
+                        <span title="Not available for this period">N/A</span>
+                      ) : (
+                        <AnimatedCounter
+                          value={isDrawdown ? value : Math.abs(value) / 100}
+                          prefix={
+                            isDrawdown
+                              ? ""
+                              : `${value < 0 ? "−" : value > 0 && item.key !== "equity" ? "+" : ""}$`
+                          }
+                          suffix={isDrawdown ? "%" : ""}
+                          decimals={2}
+                        />
+                      )}
                     </span>
                     <span
                       className={styles.detail}
                       data-testid={item.key === "equity" ? "period-change" : undefined}
                     >
-                      <ChangeIndicator value={changes[item.key]} points={isDrawdown} />
+                      {view.demo || changes[item.key] !== null ? (
+                        <ChangeIndicator value={changes[item.key]} points={isDrawdown} />
+                      ) : null}
                     </span>
                   </span>
                   {metric === item.key && (

@@ -40,7 +40,7 @@ fn cash_at(records: &PortfolioRecords, t: Timestamp) -> Amount {
             cash = cash
                 .checked_add(gross(trade, exit.price).unwrap())
                 .unwrap()
-                .checked_sub(exit.fee)
+                .checked_sub(exit.fee.unwrap())
                 .unwrap();
         }
     }
@@ -236,7 +236,11 @@ async fn a_failing_market_leaves_stale_or_simulated_prices_labeled() {
     );
     let snapshot = calculate(&cold, &PortfolioQuery::default(), at(later)).unwrap();
     for position in &snapshot.positions {
-        let tick = perpetual_price(&position.trade.instrument, later / 1000).unwrap();
+        let tick = perpetual_price(
+            &crate::market::InstrumentId::parse(&position.trade.instrument).unwrap(),
+            later / 1000,
+        )
+        .unwrap();
         assert_eq!(position.mark_price.units(), units(tick));
     }
 

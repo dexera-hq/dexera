@@ -369,7 +369,6 @@ impl TestApp {
                     Some(build) => build(prices),
                     None => Arc::new(dexera_api::mock::portfolio::MockPortfolio::new(prices)),
                 },
-                timer: timer.clone(),
             });
             state = state.with_portfolio(portfolio.clone());
             state = state.with_market(market.clone()).with_assistant(Arc::new(

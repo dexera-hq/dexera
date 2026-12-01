@@ -38,7 +38,6 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/market/logos/{instrument}`                                         | The venue's logo, rebuilt from an SVG allowlist, cached for a day; session |
 | `GET /v1/market/stream`                                                     | SSE: forming candle, closed candle and ticker each second; session         |
 | `GET /v1/portfolio`                                                         | Calculated snapshot for the session owner, with period and history filters |
-| `GET /v1/portfolio/stream`                                                  | SSE: immediate snapshot, then every five seconds; session, 10-minute bound |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning and tool calls, citations, text deltas, done; session       |
 | `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                     |
 | `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture       |
@@ -136,7 +135,7 @@ reads the provider no sooner ([plan](../plans/active/watchlist-stream.md)).
 | `DEXERA_ENVIRONMENT` | Var    | `production` or `local`                                              |
 | `MARKET_DATA`        | Var    | `hyperliquid`, `mock` (local only) or unset; unset answers 503       |
 | `MARKET_HISTORY`     | Var    | `lean` (default, D1 free plan) or `full` (Workers Paid)              |
-| `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset answers 503 |
+| `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset has no demo |
 | `ASSISTANT`          | Var    | `mock` (local only, needs `MARKET_DATA`) or unset                    |
 | `CHAT_SIMULATION`    | Var    | `mock` (local only) or unset; simulated people chat in public rooms  |
 
@@ -196,7 +195,7 @@ listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliq
   as reasoning, one tool call per piece of evidence with realistic pauses, a short analysis,
   then the cited text in paced deltas. Questions may attach account data by kind
   (`latest_trade`, `open_positions`, `open_orders`, `portfolio`, each at most once). Portfolio,
-  positions and latest trade read one `PortfolioServices` snapshot for the authenticated account
+  positions and latest trade read one `PortfolioServices` snapshot of the local demo, never a wallet,
   and retain its valuation timestamp in their citations. Failed reads are explicit and have no
   fabricated fallback. Only open orders still use the separate hourly `mock::account` simulation.
   Kinds are read for the session owner only; a request cannot name another account.
@@ -218,19 +217,16 @@ listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliq
   The port supplies normalized records; `portfolio::calculate` owns statistics, comparisons,
   exposure, asset series and waterfall accounting independently of the mock.
 
-`GET /v1/portfolio` and `/v1/portfolio/stream` accept `period=7d|30d|all`, `search`,
-`side=long|short` and `outcome=all|wins|losses`. Defaults are 30 days and no filters. Filters
+`GET /v1/portfolio` answers from the account's linked wallets (`portfolio::wallets`, from their stored
+documents, without asking the venue), or without any from the local demo, or without that an empty
+snapshot. It accepts `period=7d|30d|all`, `search`, `side=long|short`, `outcome=all|wins|losses` and
+`wallet`, the id of one of the account's wallets; another's answers 404. Defaults are 30 days and no filters. Filters
 only affect `filtered_ids` and `filtered_net`. All history means the provider's available
-history, not the account's lifetime. Snapshot collections are capped at 366 points, 256 trades,
+history, not the account's lifetime. Snapshot collections are capped at 366 points, 500 listed trades,
 32 assets, eight visible assets and six waterfall movements. Every response has provenance,
 UTC valuation time and calculation version. Amounts (2 decimals), prices (8) and quantities (6)
 are decimal strings; checked integer arithmetic rejects overflow or invalid normalized records.
 The local mock assumes USDC/USD = 1. See [accounting conventions](../product/portfolio-demo.md).
-
-Portfolio streams send an immediate full snapshot and one per five-second slot, use the shared
-10-minute polling limit, check sessions every 15 seconds and use its quiet heartbeat/error
-mechanism. An initial provider failure is 503; a later failure emits a terminal error. Session
-revocation/expiry closes the stream, and reconnect is 401. No owner parameter is accepted.
 
 Every market response names its `source` (`hyperliquid`, or `simulated` for the mock). Streams are bounded: a
 market stream ends after 600 updates and a reply after 4,000 events, and clients reconnect.

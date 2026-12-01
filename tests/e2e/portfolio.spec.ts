@@ -642,9 +642,11 @@ test("empty portfolio, no closed trades, no open positions and long notes remain
   let body = { ...fixture, points: [], trades: [] };
   await page.route(source, (route) => fulfillPortfolio(route, { json: body }));
   await page.goto("/dashboard/portfolio");
-  await expect(page.getByRole("heading", { name: "No portfolio records yet" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Connect a wallet to see your portfolio" }),
+  ).toBeVisible();
   body = { ...fixture, trades: [] };
-  await page.getByRole("button", { name: "Reload portfolio" }).click();
+  await page.reload();
   await expect(page.getByRole("heading", { name: "No open positions" })).toBeVisible();
   const emptyTrades = page.getByRole("heading", { name: "No closed trades in this period" });
   await expect(emptyTrades).toHaveCount(2);

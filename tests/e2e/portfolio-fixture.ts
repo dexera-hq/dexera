@@ -36,8 +36,6 @@ export const test = base.extend<{ portfolioReference: undefined }>({
   portfolioReference: [
     async ({ page }, use) => {
       await page.route(source, (route) => fulfillPortfolio(route, { json: fixture }));
-      // Hold the fixture stream until cancelled. Dedicated live tests verify real SSE and recovery.
-      await page.route("**/api/portfolio/stream?**", () => new Promise<void>(() => {}));
       await use(undefined);
     },
     { auto: true },

@@ -94,7 +94,7 @@ export function AssetPerformance({
   const active = cursor !== null && view.curve[cursor.index]?.date === cursor.date;
   const index = active ? cursor.index : last;
   const date = view.curve[index]!.date;
-  const total = useMemo(() => view.curve.map((point) => point.realizedCents), [view.curve]);
+  const total = useMemo(() => view.curve.map((point) => point.realizedCents ?? 0), [view.curve]);
   const shared = assetDomain(series.flatMap((s) => s.values));
   const ghost = assetDomain(total);
   const select = (next: number, announce = false) => {

@@ -330,7 +330,6 @@ fn state_from(env: &Env) -> AppState {
     let portfolio = match providers.portfolio {
         Ok(Some(Provider::Mock)) => Some(Arc::new(crate::portfolio::PortfolioServices {
             data: Arc::new(crate::mock::portfolio::MockPortfolio::new(prices)),
-            timer: timer.clone(),
         })),
         Ok(None) => None,
         Err(error) => {

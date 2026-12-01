@@ -163,6 +163,26 @@ label.account {
   border-radius: 50%;
 }
 
+.pageActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.demo > p {
+  flex: 1;
+  min-width: 200px;
+}
+
 .hidden {
   composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
 }

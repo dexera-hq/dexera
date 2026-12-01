@@ -39,6 +39,13 @@ const RIGHT = 12;
 
 function countLabel(item: Movement) {
   const count = item.entries.length;
+  if (!item.entries.some((entry) => entry.trade)) {
+    return item.entries.some((entry) => entry.market)
+      ? `${count} ${count === 1 ? "market" : "markets"}`
+      : item.key === "start" || item.key === "end"
+        ? `${count} ${count === 1 ? "component" : "components"}`
+        : "";
+  }
   return `${count} ${item.total ? "components" : count === 1 ? "trade" : "trades"}`;
 }
 function amountLabel(item: Movement) {
@@ -87,7 +94,7 @@ export function EquityChange({
   view: PortfolioView;
   onOpenTrade: OpenTrade;
 }) {
-  const [active, setActive] = useState(1);
+  const [pinned, setActive] = useState(1);
   const [preview, setPreview] = useState<number | null>(null);
   const [unit, setUnit] = useState("usd");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -96,10 +103,12 @@ export function EquityChange({
   const list = useRef<HTMLUListElement>(null);
   const focusExpanded = useRef(false);
   const movements = view.movements;
+  // A period that is less known has fewer movements.
+  const active = Math.min(pinned, movements.length - 1);
   const insights = view.insights;
   const chartUnit = view.start.equityCents > 0 ? unit : "usd";
   const percentOf = chartUnit === "percent" ? view.start.equityCents : undefined;
-  const selected = movements[preview ?? active]!;
+  const selected = movements[Math.min(preview ?? active, movements.length - 1)]!;
   const entries = selected.total
     ? selected.entries
     : [...selected.entries].sort(
@@ -110,7 +119,7 @@ export function EquityChange({
   const magnitude = entries.reduce((sum, entry) => sum + Math.abs(entry.value), 0);
   const other: EquityContributor = {
     id: "other",
-    label: "Other trades",
+    label: entries.some((entry) => entry.market) ? "Other markets" : "Other trades",
     detail: `${remainder.length} ${remainder.length === 1 ? "trade" : "trades"}`,
     value: remainder.reduce((sum, entry) => sum + entry.value, 0),
   };
@@ -184,7 +193,7 @@ export function EquityChange({
               />
             )}
             <AmountCounter cents={view.changeCents} />
-            {view.start.equityCents > 0 && (
+            {view.start.equityCents > 0 && view.changePct !== null && (
               <span data-pnl={pnlTone(view.changeCents)}>
                 <AnimatedCounter
                   value={Math.abs(view.changePct)}
@@ -215,36 +224,42 @@ export function EquityChange({
               )}
             </dd>
             {insights.feesToGainsPct === null && (
-              <dd className={styles.metricContext}>No gross realized gains</dd>
-            )}
-          </div>
-          <div>
-            <dt>
-              <InsightLabel
-                label="Unrealized contribution"
-                explanation="(Ending unrealized P&L − starting unrealized P&L) ÷ (ending equity − starting equity) × 100"
-              />
-            </dt>
-            <dd>
-              {insights.unrealizedSharePct === null ? (
-                <span aria-label="Unavailable">—</span>
-              ) : (
-                <AnimatedCounter
-                  value={Math.abs(insights.unrealizedSharePct)}
-                  prefix={insights.unrealizedSharePct < 0 ? "−" : ""}
-                  suffix="%"
-                  decimals={2}
-                />
-              )}
-            </dd>
-            {insights.unrealizedSharePct === null && (
               <dd className={styles.metricContext}>
-                {insights.changeCents < 0
-                  ? "Unavailable when equity declines"
-                  : "No net equity change"}
+                {view.demo || movements.some((item) => item.key === "gains")
+                  ? "No gross realized gains"
+                  : "Not wholly known for this period"}
               </dd>
             )}
           </div>
+          {view.demo && (
+            <div>
+              <dt>
+                <InsightLabel
+                  label="Unrealized contribution"
+                  explanation="(Ending unrealized P&L − starting unrealized P&L) ÷ (ending equity − starting equity) × 100"
+                />
+              </dt>
+              <dd>
+                {insights.unrealizedSharePct === null ? (
+                  <span aria-label="Unavailable">—</span>
+                ) : (
+                  <AnimatedCounter
+                    value={Math.abs(insights.unrealizedSharePct)}
+                    prefix={insights.unrealizedSharePct < 0 ? "−" : ""}
+                    suffix="%"
+                    decimals={2}
+                  />
+                )}
+              </dd>
+              {insights.unrealizedSharePct === null && (
+                <dd className={styles.metricContext}>
+                  {insights.changeCents < 0
+                    ? "Unavailable when equity declines"
+                    : "No net equity change"}
+                </dd>
+              )}
+            </div>
+          )}
         </dl>
       </div>
       <div className={styles.body}>
@@ -296,16 +311,26 @@ export function EquityChange({
             </div>
           </div>
           <p className={styles.detailCount}>
-            <AnimatedCounter value={selected.entries.length} />{" "}
-            {selected.total
-              ? "balance components"
-              : selected.key === "gains"
-                ? `${tradeNoun} closed in profit`
-                : selected.key === "losses"
-                  ? `${tradeNoun} closed at a loss`
-                  : selected.key === "fees"
-                    ? `${tradeNoun} with fees paid`
-                    : `${tradeNoun} with open P&L changes`}
+            {!selected.total && !selected.entries.some((entry) => entry.trade) ? (
+              selected.entries.some((entry) => entry.market) ? (
+                "By market"
+              ) : (
+                selected.description
+              )
+            ) : (
+              <>
+                <AnimatedCounter value={selected.entries.length} />{" "}
+                {selected.total
+                  ? "balance components"
+                  : selected.key === "gains"
+                    ? `${tradeNoun} closed in profit`
+                    : selected.key === "losses"
+                      ? `${tradeNoun} closed at a loss`
+                      : selected.key === "fees"
+                        ? `${tradeNoun} with fees paid`
+                        : `${tradeNoun} with open P&L changes`}
+              </>
+            )}
           </p>
           <p className={styles.srOnly}>{selected.description}</p>
           <motion.ul
@@ -625,9 +650,19 @@ function WaterfallChart({
                       ? "Gains"
                       : item.key === "losses"
                         ? "Losses"
-                        : width < 460
-                          ? "Latent"
-                          : "Unrealized change"}
+                        : item.key === "unrealized"
+                          ? width < 460
+                            ? "Latent"
+                            : "Unrealized change"
+                          : item.key === "transfers"
+                            ? width < 460
+                              ? "In/out"
+                              : "Transfers"
+                            : item.key === "funding"
+                              ? width < 460
+                                ? "Fund."
+                                : "Funding"
+                              : "Other"}
             </span>
           </button>
         ))}

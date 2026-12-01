@@ -115,6 +115,7 @@ struct Memory {
     ledgers: HashMap<WalletId, (u32, String)>,
     steps: HashMap<AccountId, (Timestamp, u32)>,
     unavailable: bool,
+    ledger_reads: usize,
 }
 
 #[derive(Default)]
@@ -130,6 +131,11 @@ impl MemoryWalletStore {
     }
 
     /// Everything kept, to show what a disconnect leaves behind.
+    /// How often anything read was asked for.
+    pub fn ledger_reads(&self) -> usize {
+        self.state().map_or(0, |state| state.ledger_reads)
+    }
+
     pub fn kept_ledgers(&self) -> usize {
         self.0
             .lock()
@@ -250,7 +256,8 @@ impl WalletStore for MemoryWalletStore {
     }
 
     async fn ledgers(&self, owner: AccountId) -> StoreResult<Vec<StoredLedger>> {
-        let state = self.state()?;
+        let mut state = self.state()?;
+        state.ledger_reads += 1;
         let own = state.wallets.iter().filter(|(id, _)| *id == owner);
         Ok(own
             .map(|(_, wallet)| {

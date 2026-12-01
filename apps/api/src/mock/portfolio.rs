@@ -26,7 +26,7 @@ use crate::{
     market::{DataSource, InstrumentId},
     portfolio::{
         MarkObservation, PortfolioData, PortfolioError, PortfolioExit, PortfolioPrices,
-        PortfolioRecords, PortfolioSide, PortfolioSource, TradeRecord, UPDATE_MS,
+        PortfolioRecords, PortfolioSide, PortfolioSource, TradeRecord,
         amount::{
             PortfolioAmount as Amount, PortfolioPrice as Price, PortfolioQuantity as Quantity,
             notional,
@@ -132,7 +132,7 @@ fn trade(
         Some(PortfolioExit {
             at_ms: exit_at,
             price: exit_price,
-            fee: fee(notional(exit_price, quantity)?)?,
+            fee: Some(fee(notional(exit_price, quantity)?)?),
         })
     } else {
         None
@@ -186,7 +186,7 @@ fn records(
         {
             cash = cash
                 .checked_add(gross(&record, exit.price)?)?
-                .checked_sub(exit.fee)?;
+                .checked_sub(exit.fee.unwrap_or_default())?;
         } else {
             trades.push(record);
         }
@@ -249,6 +249,9 @@ fn marks(
     }
     (marks, oldest, stale)
 }
+
+/// The demo moves this often.
+const UPDATE_MS: i64 = 5_000;
 
 #[async_trait]
 impl PortfolioData for MockPortfolio {

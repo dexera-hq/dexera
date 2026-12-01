@@ -50,8 +50,8 @@ pub fn portfolio(snapshot: &PortfolioSnapshot, kind: AssistantAttachment) -> Att
                     format!(
                         "Your portfolio equity is {}, with {} cash and {} open P&L",
                         amount(point.equity, false),
-                        amount(point.cash, false),
-                        amount(point.unrealized, true)
+                        amount(point.cash.unwrap_or_default(), false),
+                        amount(point.unrealized.unwrap_or_default(), true)
                     )
                 },
             );
@@ -67,7 +67,7 @@ pub fn portfolio(snapshot: &PortfolioSnapshot, kind: AssistantAttachment) -> Att
                         p.trade.side.as_str(),
                         p.trade.quantity.decimal(),
                         p.trade.asset,
-                        p.trade.entry_price.decimal(),
+                        p.trade.entry_price.unwrap_or_default().decimal(),
                         amount(p.unrealized, true)
                     )
                 })
@@ -89,7 +89,7 @@ pub fn portfolio(snapshot: &PortfolioSnapshot, kind: AssistantAttachment) -> Att
                 .iter()
                 .filter(|t| t.exit.is_some())
                 .max_by_key(|t| t.exit.as_ref().map(|e| e.at_ms));
-            let sentence = latest.map_or_else(|| "You have no closed trades in the available history".to_owned(), |t| format!("Your latest trade {} closed a {} {} position for a net result of {} after {} in fees", t.id, t.side.as_str(), t.asset, amount(t.net_pnl.unwrap_or_default(), true), amount(t.fees, false)));
+            let sentence = latest.map_or_else(|| "You have no closed trades in the available history".to_owned(), |t| format!("Your latest trade {} closed a {} {} position for a net result of {} after {} in fees", t.id, t.side.as_str(), t.asset, amount(t.net_pnl.unwrap_or_default(), true), amount(t.fees.unwrap_or_default(), false)));
             ("Your latest trade".to_owned(), sentence.clone(), sentence)
         }
         AssistantAttachment::OpenOrders => unreachable!("orders use their own mock"),
