@@ -303,3 +303,8 @@ label.account {
 .flow:has([data-asks="accounts"]) > :first-child {
   display: none;
 }
+
+/* As tall as the dock it stands in for, so the card stays where it is. */
+.held {
+  min-height: 48px;
+}

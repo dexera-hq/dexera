@@ -26,6 +26,7 @@ import { Code } from "./code";
 import codes from "./code.module.css";
 import { Action, AppLink, CopyAction, Dock, useCopy } from "./dock";
 import { type Failure, failureOf } from "./failures";
+import { Glide } from "./glide";
 import { NoneFound, Pocket } from "./pocket";
 import {
   type Connector,
@@ -71,6 +72,8 @@ function WalletIcon({ connector }: { connector: Connector }) {
     <motion.span
       className={styles.logo}
       {...(reduced ? {} : { layoutId: `wallet-logo-${connector.id}` })}
+      // Only then: a dialog that grows or shrinks around it is no reason to move.
+      layoutDependency={null}
       transition={motionTokens.spring.smooth}
     >
       {connector.icon ? (
@@ -126,7 +129,11 @@ function StepCard({
             {connector && <WalletIcon connector={connector} />}
             <span className={styles.connectorName}>{name}</span>
           </span>
-          <span className={styles.cardNote}>Read-only</span>
+          <span className={styles.cardNote}>
+            {state?.wallet.sync?.complete && state.wallet.sync.empty
+              ? "No Hyperliquid history yet"
+              : "Read-only"}
+          </span>
         </>
       }
       foot={
@@ -172,13 +179,15 @@ export function ConnectDialog({
   return (
     <Dialog open={connecting !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent title={TITLES[at]} aria-describedby={undefined}>
-        <Steps
-          key={session}
-          again={shown.again}
-          wallets={wallets}
-          onStep={setAt}
-          onClose={onClose}
-        />
+        <Glide>
+          <Steps
+            key={session}
+            again={shown.again}
+            wallets={wallets}
+            onStep={setAt}
+            onClose={onClose}
+          />
+        </Glide>
       </DialogContent>
     </Dialog>
   );
@@ -402,7 +411,11 @@ function Steps({
           />
         );
       case "checking":
-        return <Waiting title="Checking the signature" />;
+        return (
+          <div role="status" className={styles.held}>
+            <span className={styles.hidden}>Checking the signature</span>
+          </div>
+        );
       case "linked":
         return <Linked wallet={step.wallet} wallets={wallets} onClose={onClose} />;
     }
@@ -562,12 +575,14 @@ function Linked({
             : failureMessage(state.error, "Try again in a moment.")}
         </Alert>
       ) : sync?.complete ? (
-        // The card says it was read, all inked; this is for who can't see it.
-        <p role="status" className={sync.empty ? styles.caption : styles.hidden}>
-          {sync.empty ? "No Hyperliquid history yet" : "History read"}
+        // The card says it: all inked, or that there is nothing. This is for who can't see it.
+        <p role="status" className={styles.hidden}>
+          {sync.empty ? "No history" : "History read"}
         </p>
       ) : (
-        <Progress value={sync?.progress_pct ?? 0} label="Reading Hyperliquid history" showValue />
+        <div className={styles.hidden}>
+          <Progress value={sync?.progress_pct ?? 0} label="Reading Hyperliquid history" />
+        </div>
       )}
       <Dock>
         {failed && (
