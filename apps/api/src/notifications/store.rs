@@ -270,6 +270,14 @@ impl MemoryNotificationStore {
         }
     }
 
+    /// Deletes what the room told the owner.
+    pub(crate) fn delete_room_of(&self, owner: AccountId, room: RoomId) {
+        self.lock().notifications.retain(|stored| {
+            stored.owner != owner
+                || !matches!(&stored.record.notice, Notice::Mention(notice) if notice.room == room)
+        });
+    }
+
     /// Deletes the mentions one message of the room made or, with none, every message of it.
     pub(crate) fn delete_mentions(&self, room: RoomId, message: Option<MessageId>) {
         self.lock()

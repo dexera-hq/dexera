@@ -326,6 +326,7 @@ impl TestApp {
         })
         .with_chat(ChatServices {
             store: chat.clone(),
+            moderation: chat.clone(),
             timer: timer.clone(),
             simulation: simulated.then(|| {
                 Arc::new(MockChat::new(

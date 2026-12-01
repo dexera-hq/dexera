@@ -153,9 +153,10 @@ fn hyperliquid_market(
 
 /// Chat over the same D1 database as auth, paced by Worker timers.
 fn chat_services(env: &Env) -> Option<ChatServices> {
-    let database = env.d1(DATABASE_BINDING).ok()?;
+    let store = Arc::new(D1Store(SendWrapper(env.d1(DATABASE_BINDING).ok()?)));
     Some(ChatServices {
-        store: Arc::new(D1Store(SendWrapper(database))),
+        store: store.clone(),
+        moderation: store,
         timer: Arc::new(WorkerTimer),
         simulation: None,
     })
