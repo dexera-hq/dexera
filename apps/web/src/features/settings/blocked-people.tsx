@@ -7,6 +7,7 @@ import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import { FetchedView } from "@/components/moderation/fetched-view";
 import {
   SettingsBlock,
+  SettingsEmpty,
   SettingsGroup,
   SettingsRow,
   SettingsRows,
@@ -57,7 +58,7 @@ export function BlockedPeople() {
         >
           {({ people }) =>
             people.length === 0 ? (
-              <SettingsRow label="Nobody is blocked" />
+              <SettingsEmpty>Nobody is blocked</SettingsEmpty>
             ) : (
               <SettingsRows>
                 {people.map((person) => (

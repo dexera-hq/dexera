@@ -418,4 +418,61 @@ test.describe("while it loads", () => {
     await page.waitForTimeout(500);
     expect((await group.boundingBox())?.height).toBe(before?.height);
   });
+
+  test("what is empty sits in the middle of its container", PHONE, async ({ page, isMobile }) => {
+    await page.route(/\/api\/moderation\/reports(\?|$)/, (route) =>
+      route.fulfill({ json: { reports: [], has_more: false } }),
+    );
+    await page.route(/\/api\/moderation\/audit/, (route) =>
+      route.fulfill({ json: { entries: [], has_more: false } }),
+    );
+    await page.route(/\/api\/chat\/blocks$/, (route) => route.fulfill({ json: { people: [] } }));
+    /** How far the middle of what its parts span is from the middle of what holds them. */
+    const off = (holder: string, parts: string[]) =>
+      page.getByRole("main").evaluate(
+        (main, [holder, parts]) => {
+          const box = main.querySelector(holder)!.getBoundingClientRect();
+          const all = parts.map((part) => {
+            const range = document.createRange();
+            range.selectNodeContents(main.querySelector(part)!);
+            return range.getBoundingClientRect();
+          });
+          const middle = (low: number, high: number) => (low + high) / 2;
+          return [
+            middle(Math.min(...all.map((r) => r.left)), Math.max(...all.map((r) => r.right))) -
+              middle(box.left, box.right),
+            middle(Math.min(...all.map((r) => r.top)), Math.max(...all.map((r) => r.bottom))) -
+              middle(box.top, box.bottom),
+          ].map(Math.abs);
+        },
+        [holder, parts] as const,
+      );
+    const centered = async (holder: string, parts: string[]) => {
+      for (const distance of await off(holder, parts))
+        expect(distance, holder).toBeLessThanOrEqual(6);
+    };
+    await openModeration(page);
+    const main = page.getByRole("main");
+    await expect(main.getByText("No open reports.")).toBeVisible();
+    await page.waitForTimeout(400);
+    await centered('[class*="_queue"]', ['[class*="_clear"]']);
+    if (!isMobile)
+      await centered('[class*="_caseload"]', [
+        '[class*="_caseloadCount"]',
+        '[class*="_caseloadCount"] + p',
+      ]);
+    await view(page, "Closed");
+    await expect(main.getByText("No closed reports.")).toBeVisible();
+    await page.waitForTimeout(400);
+    await centered('[class*="_queue"]', ['[class*="_clear"]']);
+    await view(page, "Log");
+    await expect(main.getByText("Nothing has been done yet.")).toBeVisible();
+    await page.waitForTimeout(400);
+    await centered('[class*="_surface"]', ['[class*="_nothing"]']);
+    await page.goto("/dashboard/settings");
+    await expect(main.getByText("Nobody is blocked")).toBeVisible();
+    await page.waitForTimeout(400);
+    const blocked = 'section:has([class*="_empty"])';
+    await centered(`${blocked} > div`, [`${blocked} [class*="_empty"]`]);
+  });
 });

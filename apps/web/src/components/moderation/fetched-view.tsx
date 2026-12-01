@@ -11,6 +11,7 @@ export function FetchedView<T>({
   state,
   label,
   sample,
+  fill,
   problem = (alert) => alert,
   onRetry,
   children,
@@ -21,11 +22,13 @@ export function FetchedView<T>({
   sample: ReactNode;
   /** Wraps why it failed, where it needs room around it. */
   problem?: (alert: ReactNode) => ReactNode;
+  /** As `Loading` has it: its parent sets the height. */
+  fill?: boolean;
   onRetry: () => void;
   children: (data: T) => ReactNode;
 }) {
   return (
-    <Loading loading={state.kind === "loading"} label={label} sample={sample}>
+    <Loading loading={state.kind === "loading"} label={label} sample={sample} fill={fill ?? false}>
       {() =>
         state.kind === "ready"
           ? children(state.data)

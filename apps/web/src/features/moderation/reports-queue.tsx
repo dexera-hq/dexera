@@ -162,6 +162,7 @@ function Queue({
         <FetchedView
           state={state}
           label="Loading reports"
+          fill
           sample={<CardsSample />}
           onRetry={reload}
         >

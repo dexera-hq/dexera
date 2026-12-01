@@ -33,6 +33,17 @@
   padding: var(--space-3) var(--space-5);
 }
 
+.empty {
+  display: grid;
+  min-height: 60px;
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  place-items: center;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
 .text {
   display: grid;
   flex: 1;

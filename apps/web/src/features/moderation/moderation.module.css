@@ -134,7 +134,10 @@
   gap: var(--space-3);
   align-content: center;
   justify-items: center;
-  padding: var(--space-10) var(--space-4);
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 200px;
+  padding: var(--space-4);
   color: var(--text-muted);
   text-align: center;
 }
@@ -355,6 +358,7 @@
   align-content: center;
   gap: var(--space-2);
   padding: var(--space-8) var(--space-10);
+  text-align: center;
 }
 
 .caseloadCount {
@@ -370,7 +374,9 @@
 .bars {
   display: grid;
   gap: var(--space-3);
-  margin: var(--space-6) 0 0;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
   padding: 0;
   list-style: none;
 }
@@ -401,4 +407,13 @@
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   text-align: end;
+}
+
+/* With nothing to rank, nothing sits under the count to push it off center. */
+.bars:not(:empty) {
+  margin-top: var(--space-6);
+}
+
+.bars:empty {
+  display: none;
 }
