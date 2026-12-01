@@ -1,4 +1,5 @@
 import {
+  type AccountId,
   API_LIMITS,
   type ChatRoom,
   type MessageId,
@@ -174,7 +175,7 @@ export function mentionCandidates(
   for (const name of typing) people.set(name, { name, typing: true });
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index];
-    if (!message || message.author.mine) continue;
+    if (!message || message.author.mine || message.author.blocked) continue;
     const { name, avatar } = message.author;
     const known = people.get(name);
     if (known?.lastAt !== undefined) continue;
@@ -186,4 +187,28 @@ export function mentionCandidates(
     });
   }
   return [...people.values()].filter((person) => USERNAME.test(person.name));
+}
+
+/** The messages with everything `person` wrote marked as blocked, or no longer. */
+export function withBlocked(
+  list: readonly RoomMessage[],
+  person: AccountId,
+  blocked: boolean,
+): RoomMessage[] {
+  const mark = <T extends RoomMessage["author"]>(author: T): T =>
+    author.id === person ? { ...author, blocked } : author;
+  return list.map((message) => ({
+    ...message,
+    author: mark(message.author),
+    ...(message.reply ? { reply: { ...message.reply, author: mark(message.reply.author) } } : {}),
+  }));
+}
+
+/** The messages with one marked as reported, or no longer. */
+export function withReported(
+  list: readonly RoomMessage[],
+  id: MessageId,
+  reported: boolean,
+): RoomMessage[] {
+  return list.map((message) => (message.id === id ? { ...message, reported } : message));
 }

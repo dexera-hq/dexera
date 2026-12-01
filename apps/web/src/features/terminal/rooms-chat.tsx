@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Icon } from "@/components/icon/icon";
 import { leaveIfSignedOut } from "@/lib/login";
 import { errorCode, failureMessage } from "@/lib/web-client";
-import { deleteRoom, fetchRooms } from "./api";
+import { deleteRoom, fetchRooms, returnToRoom } from "./api";
 import { RoomConversation } from "./room-conversation";
 import { CreateRoomDialog, JoinRoomDialog } from "./room-dialogs";
 import { type Directory, RoomSearch } from "./room-search";
@@ -55,13 +55,44 @@ export function RoomsChat() {
     return () => controller.abort();
   }, [searching]);
 
-  const enter = useCallback((next: ChatRoom) => {
-    setDirectory((current) =>
-      current.kind === "ready" ? { ...current, rooms: withRoom(current.rooms, next) } : current,
-    );
-    setSearching(false);
-    setRoom(next);
-  }, []);
+  const list = useCallback(
+    (change: (rooms: readonly ChatRoom[]) => readonly ChatRoom[]) =>
+      setDirectory((current) =>
+        current.kind === "ready" ? { ...current, rooms: change(current.rooms) } : current,
+      ),
+    [],
+  );
+
+  const enter = useCallback(
+    (next: ChatRoom) => {
+      list((rooms) => withRoom(rooms, next));
+      setSearching(false);
+      setRoom(next);
+    },
+    [list],
+  );
+
+  // What the person may do in a room changed. It opens nothing.
+  const update = useCallback(
+    (next: ChatRoom) => {
+      list((rooms) => withRoom(rooms, next));
+      setRoom((current) => (current?.id === next.id ? next : current));
+    },
+    [list],
+  );
+
+  // Choosing a room the person left brings them back to it first.
+  const choose = useCallback(
+    (next: ChatRoom) => {
+      if (!next.left) return enter(next);
+      setDeleteError(null);
+      returnToRoom(next.id).then(enter, (failure: unknown) => {
+        if (leaveIfSignedOut(failure)) return;
+        setDeleteError(failureMessage(failure, "You couldn't come back to the room."));
+      });
+    },
+    [enter],
+  );
 
   // The room's delete button has already asked; the room leaves the search once it is gone, and a
   // room already gone counts as deleted.
@@ -117,6 +148,20 @@ export function RoomsChat() {
             setRoom(null);
             openSearch();
           }}
+          onRoom={update}
+          onLeft={(left) => {
+            setRoom(null);
+            // A public room stays, among those left; a private one needs its password again.
+            list((rooms) =>
+              left.visibility === "public"
+                ? withRoom(rooms, { ...left, left: true, moderates: false })
+                : withoutRoom(rooms, left.id),
+            );
+          }}
+          onDeleted={(gone) => {
+            setRoom(null);
+            list((rooms) => withoutRoom(rooms, gone.id));
+          }}
         />
       ) : (
         <div className={styles.chat}>
@@ -134,7 +179,7 @@ export function RoomsChat() {
         // Opened by the switcher, not a trigger, so the dialog only ever reports closing.
         onOpenChange={() => setSearching(false)}
         directory={directory}
-        onOpenRoom={enter}
+        onOpenRoom={choose}
         onCreate={() => openForm("create")}
         onJoin={() => openForm("join")}
         onDelete={removeRoom}

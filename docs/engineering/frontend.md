@@ -51,6 +51,14 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `PUT, DELETE /api/chat/rooms/[room]/messages/[message]/reactions/[reaction]` | Add or remove a reaction                                                                         |
 | `PUT, DELETE /api/chat/rooms/[room]/typing`                                  | Show the person typing, or stop                                                                  |
 | `GET /api/chat/rooms/[room]/stream`                                          | Changes and typing; the API's event stream passed through                                        |
+| `PUT, DELETE /api/chat/rooms/[room]/membership`                              | Come back to a room, or leave it                                                                 |
+| `GET /api/chat/rooms/[room]/people`                                          | Its people, and what the person may do to each                                                   |
+| `GET, POST /api/chat/rooms/[room]/people/[person]`                           | One of them, or act on them                                                                      |
+| `POST /api/chat/rooms/[room]/messages/[message]/removal`                     | Delete someone else's message                                                                    |
+| `GET /api/chat/rooms/[room]/audit, /reports`                                 | What was done there, and open reports                                                            |
+| `POST /api/chat/reports`                                                     | Report a message, person or room                                                                 |
+| `GET /api/chat/blocks; PUT, DELETE /api/chat/blocks/[person]`                | Blocked people; block or unblock one                                                             |
+| `GET, POST /api/moderation/*`                                                | Reports, people, staff and the log, for staff                                                    |
 | `GET, POST /api/alerts`                                                      | The person's alerts, or create one                                                               |
 | `PUT, DELETE /api/alerts/[alert]`                                            | Edit (and restart) or delete an alert                                                            |
 | `POST /api/alerts/[alert]/restart`                                           | Restart a triggered or expired alert                                                             |
@@ -264,7 +272,7 @@ The toolbar holds the list selector (Arc's `dropdown-menu` as one choice, drawn 
 and the room's selectors in `selector.module.css`), Add market, which opens the market search,
 and More actions: adding the chart's market, New list and, for a custom list, Rename and Delete.
 Renaming turns the selector into Arc's `inline-edit`; the field opens once the menu has left, as
-an open menu keeps focus. Creating and deleting use `form-dialog.tsx`, the rooms' form dialog,
+an open menu keeps focus. Creating and deleting use `components/form-dialog`, as the rooms do,
 which also says why a save failed and reloads in place. A whole row opens its chart, the charted
 market's row is marked (`aria-current`), and Remove waits for hover or focus with a mouse.
 Removing by keyboard moves focus to the next row. Controls are the tool tabs' small size, and
@@ -424,6 +432,11 @@ instead of letting the request fail.
   button is an up-right arrow that becomes Stop while a reply
   streams. The log uses `ScrollArea`'s thin scrollbar. New conversation, at the panel's top
   right, stops any reply and clears the turns and the draft; nothing is stored server-side.
+- A room's menu and a message's menu (`room-tools.tsx`) hold leaving, people, moderating, reporting and
+  blocking, offered only as the server said they may be (`RoomPerson.actions`, `ChatRoom.moderates`). One
+  dialog is open at a time; each confirms with its consequence, and what can be taken back offers Undo in a
+  toast. A `standing` event updates the room's rights, `reported` a message's badge. What someone blocked
+  wrote is folded into a line with Show. See [moderation](moderation.md).
 - Chat (`rooms-chat.tsx`) has a room switcher at its top, drawn as the market selector is (`selector.module.css`), that
   names the open room and opens the room search (`room-search.tsx`): a `CommandDialog`
   like the market search, listing the person's private rooms and then public rooms, filtered by name; private rooms of

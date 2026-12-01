@@ -5,12 +5,20 @@ import {
   ArrowTurnBackwardIcon,
   AtIcon,
   Copy01Icon,
+  Delete02Icon,
+  Flag03Icon,
+  MoreHorizontalIcon,
   PencilEdit02Icon,
   SmilePlusIcon,
   Tick02Icon,
+  UserBlock01Icon,
+  UserShield01Icon,
 } from "@hugeicons/core-free-icons";
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/arc/avatar/avatar";
+import { Badge } from "@/components/arc/badge/badge";
+import { Button } from "@/components/arc/button/button";
+import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import {
   FloatingButtonGroup,
   type FloatingButtonGroupItem,
@@ -50,6 +58,16 @@ export type MessageActions = {
   save: (message: RoomMessage, body: string) => Promise<void>;
   /** Deletes the person's message, once they have confirmed it. */
   remove: (message: RoomMessage) => void;
+  /** Keeps the toolbar of the message while its menu is open; null lets it go. */
+  hold: (id: MessageId | null) => void;
+  /** Reports the message to Dexera. */
+  report: (message: RoomMessage) => void;
+  /** Blocks its author, or no longer. */
+  block: (message: RoomMessage, on: boolean) => void;
+  /** Deletes someone else's message, once confirmed. */
+  moderate: (message: RoomMessage) => void;
+  /** Opens what can be done to its author in the room. */
+  person: (message: RoomMessage) => void;
   /** Scrolls to a message shown in the list. */
   jump: (id: MessageId) => void;
 };
@@ -69,9 +87,12 @@ export function MessageView({
   picking,
   editing,
   focusable,
+  moderates,
   actions,
 }: {
   message: RoomMessage;
+  /** Whether the person moderates the room. */
+  moderates: boolean;
   first: boolean;
   active: boolean;
   picking: boolean;
@@ -91,6 +112,9 @@ export function MessageView({
     </span>
   );
   const id = message.id;
+  // What someone blocked wrote is folded away until asked for.
+  const [revealed, setRevealed] = useState(false);
+  const folded = author.blocked && !revealed;
 
   // The pointer moves the toolbar between messages, unless the keyboard holds one.
   const pointerLeads = (event: PointerEvent) =>
@@ -140,8 +164,23 @@ export function MessageView({
       }}
       onKeyDown={onKeyDown}
     >
-      {message.reply && <ReplyPreview reply={message.reply} onJump={actions.jump} />}
-      {first ? (
+      {message.reply && !folded && <ReplyPreview reply={message.reply} onJump={actions.jump} />}
+      {folded ? (
+        <p className={styles.folded}>
+          <span>A message from someone you blocked</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={(event) => {
+              event.currentTarget.closest<HTMLElement>(MESSAGE_SELECTOR)?.focus();
+              setRevealed(true);
+            }}
+          >
+            Show
+          </Button>
+        </p>
+      ) : first ? (
         <>
           <Avatar name={author.name} className={styles.avatar} {...avatarSrc(author.avatar)} />
           <p className={styles.meta}>
@@ -150,6 +189,7 @@ export function MessageView({
             <time className={styles.time} dateTime={sent}>
               {time}
             </time>
+            {message.reported && <Reported />}
           </p>
         </>
       ) : (
@@ -161,7 +201,7 @@ export function MessageView({
           {time}
         </time>
       )}
-      {author.mine ? (
+      {folded ? null : author.mine ? (
         // The person's own text turns into the field in place, so nothing around it moves.
         <InlineEdit
           className={styles.bodyEdit}
@@ -188,9 +228,15 @@ export function MessageView({
         <p className={styles.body}>
           <MessageText text={message.body} />
           {edited}
+          {message.reported && !first && (
+            <>
+              {" "}
+              <Reported />
+            </>
+          )}
         </p>
       )}
-      {message.reactions.length > 0 && (
+      {message.reactions.length > 0 && !folded && (
         <ul className={styles.reactions} aria-label="Reactions">
           {message.reactions.map((item) => (
             <li key={item.reaction}>
@@ -219,9 +265,24 @@ export function MessageView({
         </ul>
       )}
       {active && !editing && (
-        <MessageToolbar message={message} picking={picking} actions={actions} />
+        <MessageToolbar
+          message={message}
+          picking={picking}
+          folded={folded}
+          moderates={moderates}
+          actions={actions}
+        />
       )}
     </li>
+  );
+}
+
+/** Marks a reported message for those who moderate the room. */
+function Reported() {
+  return (
+    <Badge size="sm" tone="danger" className={styles.reported}>
+      Reported
+    </Badge>
   );
 }
 
@@ -261,7 +322,8 @@ function ReplyPreview({
   onJump: (id: MessageId) => void;
 }) {
   // A reply outlives the message it answers, which then has no excerpt.
-  const excerpt = reply.excerpt ?? null;
+  const blocked = reply.author.blocked;
+  const excerpt = blocked ? "Someone you blocked" : (reply.excerpt ?? null);
   return (
     <div className={styles.replyLine}>
       <span className={styles.replySpine} aria-hidden />
@@ -272,7 +334,7 @@ function ReplyPreview({
         onClick={() => onJump(reply.id)}
       >
         <span className={styles.srOnly}>Replying to </span>
-        <span className={styles.replyAuthor}>@{reply.author.name}</span>
+        {!blocked && <span className={styles.replyAuthor}>@{reply.author.name}</span>}
         <span className={styles.replyExcerpt}>{excerpt ?? "The original message was deleted"}</span>
       </button>
     </div>
@@ -287,10 +349,14 @@ function ReplyPreview({
 function MessageToolbar({
   message,
   picking,
+  folded,
+  moderates,
   actions,
 }: {
   message: RoomMessage;
   picking: boolean;
+  folded: boolean;
+  moderates: boolean;
   actions: MessageActions;
 }) {
   const [copied, setCopied] = useState(false);
@@ -354,13 +420,16 @@ function MessageToolbar({
     >
       <PopoverAnchor asChild>
         <div ref={tray} className={styles.actions}>
-          <FloatingButtonGroup
-            label={`Actions for ${message.author.name}'s message`}
-            variant="floating"
-            size="sm"
-            items={items}
-            iconOnly
-          />
+          {!folded && (
+            <FloatingButtonGroup
+              label={`Actions for ${message.author.name}'s message`}
+              variant="floating"
+              size="sm"
+              items={items}
+              iconOnly
+            />
+          )}
+          {!mine && <MoreMenu message={message} moderates={moderates} actions={actions} />}
           {mine && (
             // Deleting asks in place: the bin opens a confirm and a cancel beside it.
             <DeleteButton
@@ -392,6 +461,68 @@ function MessageToolbar({
         />
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** What else can be done about someone else's message and its author. */
+function MoreMenu({
+  message,
+  moderates,
+  actions,
+}: {
+  message: RoomMessage;
+  moderates: boolean;
+  actions: MessageActions;
+}) {
+  const { author } = message;
+  return (
+    <DropdownMenu
+      label={`More about ${author.name}'s message`}
+      onOpenChange={(open) => actions.hold(open ? message.id : null)}
+      onCloseAutoFocus={(event) => {
+        // A dialog the pick opened keeps the focus it took.
+        focusOnClose(event, document.getElementById(`message-${message.id}`));
+      }}
+      trigger={
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className={styles.moreButton}
+          aria-label={`More about ${author.name}'s message`}
+        >
+          <Icon icon={MoreHorizontalIcon} />
+        </Button>
+      }
+      items={[
+        ...(moderates
+          ? [
+              {
+                label: "Delete message",
+                icon: <Icon icon={Delete02Icon} />,
+                destructive: true,
+                onSelect: () => actions.moderate(message),
+              },
+              {
+                label: `Moderate ${author.name}`,
+                icon: <Icon icon={UserShield01Icon} />,
+                onSelect: () => actions.person(message),
+              },
+            ]
+          : []),
+        {
+          label: author.blocked ? `Unblock ${author.name}` : `Block ${author.name}`,
+          icon: <Icon icon={UserBlock01Icon} />,
+          separatorBefore: moderates,
+          onSelect: () => actions.block(message, !author.blocked),
+        },
+        {
+          label: "Report message",
+          icon: <Icon icon={Flag03Icon} />,
+          onSelect: () => actions.report(message),
+        },
+      ]}
+    />
   );
 }
 

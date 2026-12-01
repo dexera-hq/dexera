@@ -1,4 +1,5 @@
 import {
+  type AccountId,
   type AlertId,
   type AvatarId,
   type EmailCodeAccepted,
@@ -66,6 +67,38 @@ export const WEB_API = {
   chatTyping: (room: RoomId) => `/api/chat/rooms/${room}/typing` as const,
   /** GET `?after` (a revision): an event stream of `RoomEvent`. */
   chatStream: (room: RoomId) => `/api/chat/rooms/${room}/stream` as const,
+  /** PUT comes back to a public room: `ChatRoom`. DELETE leaves the room: 204. */
+  chatMembership: (room: RoomId) => `/api/chat/rooms/${room}/membership` as const,
+  /** GET: `RoomPeople`. */
+  chatPeople: (room: RoomId) => `/api/chat/rooms/${room}/people` as const,
+  /** GET: `RoomPerson`. POST `RoomActionRequest`: `RoomPerson`, as they then stand. */
+  chatPerson: (room: RoomId, person: AccountId) =>
+    `/api/chat/rooms/${room}/people/${person}` as const,
+  /** POST `MessageRemoval`: 204, for someone else's message. */
+  chatRemoval: (room: RoomId, message: MessageId) =>
+    `/api/chat/rooms/${room}/messages/${message}/removal` as const,
+  /** GET `?before`: `AuditLog`. */
+  chatAudit: (room: RoomId) => `/api/chat/rooms/${room}/audit` as const,
+  /** GET: `ReportPage`. */
+  chatRoomReports: (room: RoomId) => `/api/chat/rooms/${room}/reports` as const,
+  /** POST `ReportRequest`: 204. */
+  chatReports: "/api/chat/reports",
+  /** GET: `BlockList`. */
+  chatBlocks: "/api/chat/blocks",
+  /** PUT blocks, DELETE unblocks: 204. */
+  chatBlock: (person: AccountId) => `/api/chat/blocks/${person}` as const,
+  /** GET: `Staff`. Staff only, like everything under `/api/moderation`. */
+  moderationStaff: "/api/moderation/staff",
+  /** GET `?username`: `PlatformPerson`. */
+  moderationPeople: "/api/moderation/people",
+  /** POST `PlatformActionRequest`: `PlatformPerson`, as they then stand. */
+  moderationPerson: (person: AccountId) => `/api/moderation/people/${person}` as const,
+  /** GET `?before`: `AuditLog`. */
+  moderationAudit: "/api/moderation/audit",
+  /** GET `?closed&before`: `ReportPage`. */
+  moderationReports: "/api/moderation/reports",
+  /** GET: `ReportDetail`. POST `ReportActionRequest`: `Report`, as it then is. */
+  moderationReport: (report: number) => `/api/moderation/reports/${report}` as const,
   /** GET: `AlertList`. POST `AlertRequest`: `Alert` with 201. */
   alerts: "/api/alerts",
   /** POST `AlertSelection`: `AlertList`, every listed alert after the stopped ones restart. */

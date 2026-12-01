@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  type AccountId,
   API_LIMITS,
   API_RATE_LIMITS,
+  type ChatRoom,
   type MessageId,
   type Reaction,
   type Revision,
@@ -31,7 +33,14 @@ import {
   setReaction,
   setTyping,
 } from "./api";
-import { applyMessage, mergeMessages, withoutMessage, withReaction } from "./rooms";
+import {
+  applyMessage,
+  mergeMessages,
+  withBlocked,
+  withoutMessage,
+  withReaction,
+  withReported,
+} from "./rooms";
 
 /** Typing is renewed this often while the person types, inside the API's window. */
 const TYPING_RENEW_MS = (API_LIMITS.room_typing_seconds * 1000) / 2;
@@ -54,7 +63,9 @@ const posts = new SlidingLimit(API_RATE_LIMITS.post_message.quotas[0]);
  * reconnect with jittered backoff from the last revision the history or stream delivered, so
  * nothing is missed while disconnected. Older pages load on request.
  */
-export function useRoom(room: RoomId) {
+export function useRoom(room: RoomId, onStanding: (room: ChatRoom) => void) {
+  const standing = useRef(onStanding);
+  standing.current = onStanding;
   const [messages, setMessages] = useState<RoomMessage[]>([]);
   const [status, setStatus] = useState<RoomStatus>({ kind: "loading" });
   const [connection, setConnection] = useState<StreamConnection>("connecting");
@@ -140,6 +151,10 @@ export function useRoom(room: RoomId) {
           } else if (event.type === "deleted") {
             streamed.current = Math.max(streamed.current, event.revision);
             update((list) => withoutMessage(list, event.id));
+          } else if (event.type === "standing") {
+            standing.current(event.room);
+          } else if (event.type === "reported") {
+            update((list) => withReported(list, event.id, event.reported));
           } else if (event.type === "typing") {
             setTypingPeople(event.people);
           }
@@ -282,6 +297,15 @@ export function useRoom(room: RoomId) {
     }
   }, [room, update, loadingOlder]);
 
+  /** Shows what someone wrote as blocked, or no longer, once the server has it. */
+  const showBlocked = useCallback(
+    (person: AccountId, blocked: boolean) => update((list) => withBlocked(list, person, blocked)),
+    [update],
+  );
+
+  /** Takes away a message someone else wrote, once the server deleted it. */
+  const drop = useCallback((id: MessageId) => update((list) => withoutMessage(list, id)), [update]);
+
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
   return {
@@ -299,6 +323,8 @@ export function useRoom(room: RoomId) {
     react,
     draftChanged,
     loadOlder,
+    showBlocked,
+    drop,
     retry,
   };
 }

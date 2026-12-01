@@ -458,3 +458,31 @@
 .srOnly {
   composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
 }
+
+/* A message by someone the person blocked, folded into one quiet line. */
+.folded {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.reported {
+  align-self: center;
+  vertical-align: middle;
+}
+
+.moreButton.moreButton {
+  width: var(--control-height-sm);
+  padding-inline: 0;
+  background: var(--surface-raised);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-4);
+}

@@ -944,6 +944,13 @@ export const API_ERRORS = {
     },
     "status": 404
   },
+  "unknown_report": {
+    "error": {
+      "code": "unknown_report",
+      "message": "That report isn't here any more."
+    },
+    "status": 404
+  },
   "unknown_room": {
     "error": {
       "code": "unknown_room",

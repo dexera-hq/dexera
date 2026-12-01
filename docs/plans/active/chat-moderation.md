@@ -21,10 +21,10 @@ access to private rooms, appeals, and notifying people of decisions by email.
 - [x] Suspend an account from chat; give and take platform roles; never without an admin (API).
 - [x] An append-only log, for the room and for staff.
 - [x] A first admin by an operator command only.
-- [ ] The room's screens: leaving, people, moderating, the log.
+- [x] The room's screens: leaving, people, moderating, reporting, blocking, the log.
 - [x] Report a message, a person or a room; a queue for staff; what a room's moderators see (API).
 - [x] Blocking (API).
-- [ ] The screens of both: reporting, the Moderation page, blocked people in settings.
+- [ ] The Moderation page, and blocked people in settings.
 - [ ] The simulation exercises it; security.md, the debt table and chat-rooms.md are updated.
 
 ## Steps
@@ -61,6 +61,7 @@ Everything in ADR 0017 not quoted from the owner. In particular:
 - `tests/harness/chat-moderation.test.mjs`: the Worker's own statements on D1, migrated from a filled
   database of today: stale decisions, concurrent ones, the last admin, costs, and the previous
   Worker's statements after it.
+- `tests/e2e/chat-moderation.spec.ts`: each flow between real pages on the built Workers, desktop and phone.
 - `tests/harness/stream-reads.test.mjs`: unchanged and passing, so a quiet stream reads what it did.
 
 ## Remaining risks

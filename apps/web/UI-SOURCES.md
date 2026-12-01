@@ -489,7 +489,8 @@ Motion was additionally checked on the local implementation through frame sample
   names the menu), `side`, `align` and `disabled` place and turn off the menu, and an item with
   `checked` becomes a `menuitemcheckbox` with a check at its end. The highlight follows
   checkbox items too. `onCloseAutoFocus` lets a pick send focus elsewhere instead of the
-  trigger, such as back to the text it changed. A menu `value` makes its items one choice, Radix
+  trigger, such as back to the text it changed, and `onOpenChange` tells when it opens and closes,
+  so a message keeps its toolbar while its menu is open. A menu `value` makes its items one choice, Radix
   radio items (`menuitemradio`) in a group with the item whose `value` (or label) matches
   checked, ending in the same check as a `checked` item (the chart's tool categories). A pick
   closes the menu in the same update as its change, and the menu keeps the items and value it
@@ -780,3 +781,10 @@ Source: upstream commit `8b17ed7`, built unmodified into [`vendor/skullet`](../.
 - `notification-center`: `loading` and `error`, which the empty list and its header would otherwise
   present as nothing to read.
 - `skeleton`: no longer used by features; `line-chart` still imports it.
+
+## Moderation (2026-12-01)
+
+Composes installed free Arc pieces: `dropdown-menu`, `dialog`, `select`, `input`, `badge`, `avatar`,
+`alert`, `button`, `segmented-control` and `toast-stack` for undo. Nothing was installed. The form
+dialog moved from `features/terminal` to `components/form-dialog`; lists that the terminal and the
+Moderation page share are in `components/moderation`.
