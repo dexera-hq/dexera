@@ -5,23 +5,12 @@ Owner: Dexera maintainers | Reviewed: 2026-12-01
 ## Screen and source
 
 `/dashboard/portfolio` requires an account and appears beside Terminal in the dashboard.
-Locally it shows a deterministic USD perpetual simulation from the authenticated Rust API.
-The same service supplies Era's Portfolio, Open positions and Latest trade attachments.
-`PORTFOLIO_DATA=mock` is refused outside local configuration. Once a wallet is connected the page
-shows that instead ([below](#connected-wallets)), and without either it asks for a wallet. The rest
-of this document describes the screen and, where it names the simulation, the demo.
-
-Every account has its own reproducible six-hour openings, deterministic 6–48-hour holding
-periods, and 60 rolling days of available history. Positions are simulated; prices are real:
-the terminal's Hyperliquid perpetuals (the market mock offline), with a mock-only USDC/USD
-parity of 1. An execution is priced at the open of the hour it happens in, past daily marks the
-same way, and the latest mark is the live price. Executions retain their IDs and historical
-prices. The account opens with $25,000 at 00:00 UTC, 62 days before each day, and is replayed
-to now without portfolio storage or background work: reads in one UTC day agree, and the
-curve's level moves once a day by the results that left the replay. A snapshot is valued
-when it is read, to five seconds. When Hyperliquid cannot be read, the last prices read stay in use and the toolbar
-says "Delayed prices" with their time; with none read yet, simulated prices stand in and the
-toolbar says so.
+It shows the account's connected wallets and nothing before one is, locally as in production:
+without a wallet the page asks for one. Local development differs only in the Demo wallet it adds to
+the connect dialog, whose accounts read a simulated Hyperliquid
+([below](#connected-wallets)). The unconnected simulation that used to stand here was removed on
+2026-12-01 at the owner's request. Comparison with the previous period, open P&L history and
+per-asset change, described below, are now reached only by tests over a recorded reference.
 
 The period selects 7 days, 30 days or all history. It changes performance, drawdown, realized
 P&L, closed-trade statistics and history together. Current portfolio value, open positions
@@ -33,8 +22,7 @@ dates, size, gross result, fees and net result; closing it returns keyboard focu
 The screen keeps labels, dates, counts and fee context concise. Calculation explanations and
 demo methodology live in this document, without a page footer or educational captions. Trade
 notes appear only when populated; the fixture has no placeholder notes.
-The demo carries a Demo data badge beside the title and a notice: since 2026-12-01 the page can also
-show real funds, which replaced the owner's earlier wish to omit the badge.
+The page says when simulated figures are included.
 
 ## Connected wallets
 
@@ -340,6 +328,6 @@ is $30,501.93 = $29,463.93 cash + $1,038.00 unrealized P&L. Golden values preser
 the native test example `portfolio_fixture` to calculate API responses from this reference;
 separate browser cases exercise the actual Rust Worker, live updates and recovery.
 
-The demo has no transfers, funding, partial closes, margin or liquidation. The API's current fixed-point scales and valuation grid are versioned,
+The archived reference has no transfers, funding, partial closes, margin or liquidation. The API's current fixed-point scales and valuation grid are versioned,
 not a claim that every future market can be represented without extending them.
 See the [execution plan](../plans/completed/portfolio-rust.md) for current validation evidence.

@@ -4,7 +4,6 @@ import type { WalletId } from "@dexera/api-client";
 import { RefreshIcon, Wallet01Icon } from "@hugeicons/core-free-icons";
 import Link from "next/link";
 import { Alert } from "@/components/arc/alert/alert";
-import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
@@ -77,41 +76,14 @@ export function WalletActions({
   );
 }
 
-/** Above the portfolio: that it is a demo, or what reading the wallets met. */
-export function PortfolioNotice({
-  wallets,
-  demo,
-  simulated = false,
-  onConnect,
-}: {
-  wallets: Wallets;
-  demo: boolean;
-  /** A pretend Hyperliquid was read, in local development. */
-  simulated?: boolean;
-  onConnect: () => void;
-}) {
-  if (demo) {
-    return (
-      <div className={styles.demo}>
-        <p className={styles.note}>Simulated. Not your trades or funds.</p>
-        <Button type="button" size="sm" onClick={onConnect}>
-          Connect wallet
-        </Button>
-      </div>
-    );
-  }
+/** Above the portfolio: what reading the wallets met. */
+export function PortfolioNotice({ wallets }: { wallets: Wallets }) {
   const list = wallets.wallets ?? [];
   const failed = list.find((state) => state.reading === "failed");
   const waiting = list.some((state) => state.reading === "waiting");
   const first = list.filter((state) => state.reading !== "idle" && !state.wallet.sync?.complete);
   return (
     <>
-      {simulated && (
-        <div className={styles.demo}>
-          <Badge tone="warning">Simulated Hyperliquid</Badge>
-          <p className={styles.note}>Includes simulated trades and funds.</p>
-        </div>
-      )}
       {failed && (
         <Alert tone="warning" title={`${failed.wallet.name} couldn't be read. Showing what was.`}>
           {failed.error === undefined ? "Try again in a moment." : failureMessage(failed.error)}
@@ -181,7 +153,7 @@ export function PortfolioEmpty({
             foot={<span data-sensitive="">{shortAddress(wallet.address)}</span>}
           />
         ))}
-        <PortfolioNotice wallets={wallets} demo={false} onConnect={onConnect} />
+        <PortfolioNotice wallets={wallets} />
         {failed && (
           <div className={styles.actions}>
             <Button

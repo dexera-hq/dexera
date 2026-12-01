@@ -1,19 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expect, fitsViewport, hydrated, PHONE, signUp, test } from "./fixtures";
-import { generatedKey, installWallet } from "./wallet";
+import { connect, generatedKey, installWallet } from "./wallet";
 
 const dialog = (page: Page) => page.getByRole("dialog");
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-
-/** Connects the pretend wallet from the portfolio. */
-async function connect(page: Page) {
-  await page.locator("main").getByRole("button", { name: "Connect wallet" }).click();
-  await dialog(page).getByRole("button", { name: "Test Wallet" }).click();
-  await dialog(page).getByRole("button", { name: "Sign message" }).click();
-  await expect(dialog(page).getByText("History read", { exact: true })).toBeVisible();
-  await dialog(page).getByRole("button", { name: "Done" }).click();
-  await expect(dialog(page)).toHaveCount(0);
-}
 
 async function open(page: Page, baseURL: string | undefined, label: string) {
   await signUp(page.request, baseURL, label);
@@ -21,44 +11,13 @@ async function open(page: Page, baseURL: string | undefined, label: string) {
   await hydrated(page);
 }
 
-const EMPTY = /\/api\/portfolio(?:\?|$)/;
-
-/** What the API answers without a demo, as in production. */
-async function withoutDemo(page: Page) {
-  await page.route(EMPTY, async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    if (body.source !== "simulated") return route.fulfill({ response, json: body });
-    return route.fulfill({
-      json: {
-        ...body,
-        source: "hyperliquid",
-        available_from_ms: null,
-        current: null,
-        curve: [],
-        previous: null,
-        stats: null,
-        trades: [],
-        closed_ids: [],
-        filtered_ids: [],
-        positions: [],
-        assets: [],
-        visible_assets: [],
-        movements: [],
-      },
-    });
-  });
-}
-
 test(
-  "connecting a wallet replaces the demo with what Hyperliquid says",
+  "connecting a wallet shows what Hyperliquid says",
   PHONE,
   async ({ page, baseURL }, testInfo) => {
     await installWallet(page);
     await open(page, baseURL, "pwallet");
-    await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
     await connect(page);
-    await expect(page.getByText("Demo data", { exact: true })).toHaveCount(0);
     // Offline tests read a pretend Hyperliquid, and the page says that too.
     await expect(page.getByText("Simulated Hyperliquid", { exact: true })).toBeVisible();
     const performance = region(page, "Performance");
@@ -96,23 +55,18 @@ test(
   },
 );
 
-test(
-  "production has no demo: without a wallet the page asks for one",
-  PHONE,
-  async ({ page, baseURL }, testInfo) => {
-    await withoutDemo(page);
-    await installWallet(page);
-    await open(page, baseURL, "pempty");
-    await expect(
-      page.getByRole("heading", { name: "Connect a wallet to see your portfolio" }),
-    ).toBeVisible();
-    await expect(page.locator("main")).toContainText("Can't trade, move funds or see your keys");
-    await testInfo.attach("empty", { body: await page.screenshot(), contentType: "image/png" });
-    expect(await fitsViewport(page)).toBe(true);
-    await connect(page);
-    await expect(region(page, "Performance")).toBeVisible();
-  },
-);
+test("without a wallet the page asks for one", PHONE, async ({ page, baseURL }, testInfo) => {
+  await installWallet(page);
+  await open(page, baseURL, "pempty");
+  await expect(
+    page.getByRole("heading", { name: "Connect a wallet to see your portfolio" }),
+  ).toBeVisible();
+  await expect(page.locator("main")).toContainText("Can't trade, move funds or see your keys");
+  await testInfo.attach("empty", { body: await page.screenshot(), contentType: "image/png" });
+  expect(await fitsViewport(page)).toBe(true);
+  await connect(page);
+  await expect(region(page, "Performance")).toBeVisible();
+});
 
 test("one wallet or all of them, and a disconnected one leaves", async ({ page, baseURL }) => {
   const wallet = await installWallet(page);
@@ -149,7 +103,9 @@ test("one wallet or all of them, and a disconnected one leaves", async ({ page, 
     expect(gone.status()).toBe(204);
   }
   await page.reload();
-  await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Connect a wallet to see your portfolio" }),
+  ).toBeVisible();
 });
 
 test("an outage keeps what was read on screen and says so", async ({ page, baseURL }) => {

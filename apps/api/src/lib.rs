@@ -83,7 +83,6 @@ pub struct AppState {
     alerts: Option<Arc<AlertServices>>,
     notifications: Option<Arc<dyn NotificationStore>>,
     pictures: Option<Arc<dyn PictureStore>>,
-    portfolio: Option<Arc<portfolio::PortfolioServices>>,
     watchlists: Option<Arc<WatchlistServices>>,
     wallets: Option<Arc<wallets::WalletServices>>,
     limiter: Arc<limits::Limiter>,
@@ -166,15 +165,6 @@ impl AppState {
     #[must_use]
     pub fn with_pictures(mut self, pictures: Arc<dyn PictureStore>) -> Self {
         self.pictures = Some(pictures);
-        self
-    }
-
-    #[must_use]
-    pub fn with_portfolio(
-        mut self,
-        services: impl Into<Arc<portfolio::PortfolioServices>>,
-    ) -> Self {
-        self.portfolio = Some(services.into());
         self
     }
 
@@ -355,7 +345,7 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or, locally, a demo) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
     ),
     components(schemas(portfolio::PortfolioOutcome, avatar::AvatarType)),
     modifiers(&SessionSecurity),

@@ -94,16 +94,17 @@ ask trading platforms for an enterprise agreement. It stays off until a project 
 
 ## Era
 
-Era never receives real holdings. It is a local mock, its portfolio attachments read the local
-simulation, and the production portfolio is not connected to it.
+Era never receives real holdings. It is a local mock, its attachments read simulated wallets
+only (say the Demo wallet's, or that none is connected), and the production portfolio is not connected to it.
 
 ## Local development
 
 `pnpm dev` has a wallet of its own, found and asked like any other, whose signatures the API checks
-as it does everyone's. Its keys are hashes of public words and protect nothing. Where the demo
-portfolio is configured, which is refused outside local configuration, the API reads its four
+as it does everyone's. Its keys are hashes of public words and protect nothing. Where
+`PORTFOLIO_DATA=mock` is configured, which is refused outside local configuration, the API reads its four
 addresses from the simulated venue and every other address from the configured one. Elsewhere they
 are ordinary addresses. Production builds have none of its code.
+Nothing else differs: without a wallet local development has no portfolio either.
 
 ## Alternatives
 
