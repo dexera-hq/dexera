@@ -1,11 +1,13 @@
 "use client";
 
 import { API_LIMITS, type Wallet } from "@dexera/api-client";
-import { ArrowRight01Icon, CheckmarkCircle02Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
+import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
+import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { Progress } from "@/components/arc/progress/progress";
 import { CooldownNotice } from "@/components/cooldown/cooldown";
 import { useCooldown } from "@/components/cooldown/use-cooldown";
@@ -23,6 +25,7 @@ import {
   watchConnectors,
 } from "./provider";
 import type { Wallets } from "./use-wallets";
+import { BLANK, WalletCard } from "./wallet-card";
 import styles from "./wallets.module.css";
 
 type Step =
@@ -30,7 +33,7 @@ type Step =
   | { at: "opening"; connector: Connector }
   | { at: "account"; connector: Connector; accounts: string[]; address: string }
   | { at: "signing" | "checking"; connector: Connector; accounts: string[]; address: string }
-  | { at: "linked"; wallet: Wallet };
+  | { at: "linked"; connector: Connector; wallet: Wallet };
 
 /** What the dialog is for: a new wallet, or proving one again. */
 export type Connecting = { again?: Wallet };
@@ -45,15 +48,73 @@ const TITLES: Record<Step["at"], string> = {
 };
 
 function WalletIcon({ connector }: { connector: Connector }) {
+  const reduced = useReducedMotion();
   return (
-    <span className={styles.logo}>
+    // The same logo in the list and on the card, so it flies from one to the other.
+    <motion.span
+      className={styles.logo}
+      {...(reduced ? {} : { layoutId: `wallet-logo-${connector.id}` })}
+      transition={motionTokens.spring.smooth}
+    >
       {connector.icon ? (
         // An `img` runs no script an SVG may hold.
         <img src={connector.icon} alt="" width={24} height={24} draggable={false} />
       ) : (
         <Icon icon={Wallet01Icon} size={20} />
       )}
-    </span>
+    </motion.span>
+  );
+}
+
+/** What the card shows at each step: whose it is, how far it is proven, how much was read. */
+function StepCard({
+  step,
+  again,
+  wallets,
+  troubled,
+}: {
+  step: Step;
+  again: Wallet | undefined;
+  wallets: Wallets;
+  troubled: boolean;
+}) {
+  const connector = "connector" in step ? step.connector : null;
+  const linked = step.at === "linked" ? step.wallet : null;
+  const full = linked?.address ?? ("address" in step ? step.address : again?.address);
+  const address = full === undefined ? null : shortAddress(full);
+  const state = linked && wallets.wallets?.find(({ wallet }) => wallet.id === linked.id);
+  const name = linked?.name ?? connector?.name ?? again?.name ?? "Your wallet";
+  const signature =
+    step.at === "signing"
+      ? "asked"
+      : step.at === "checking" || step.at === "linked"
+        ? "given"
+        : "none";
+  return (
+    <WalletCard
+      seed={address ?? BLANK}
+      // Flat until an address is known, and again when the wallet or Dexera refuses.
+      formed={step.at === "opening" || (address !== null && !troubled)}
+      waiting={step.at === "opening" || step.at === "signing" || step.at === "checking"}
+      signature={signature}
+      inked={state?.wallet.sync?.progress_pct ?? 0}
+      top={
+        <>
+          <span className={styles.cardName}>
+            {connector && <WalletIcon connector={connector} />}
+            <span className={styles.connectorName}>{name}</span>
+          </span>
+          <span className={styles.cardNote}>Read-only</span>
+        </>
+      }
+      foot={
+        address && (
+          <span className={styles.address} data-sensitive="">
+            {address}
+          </span>
+        )
+      }
+    />
   );
 }
 
@@ -210,7 +271,7 @@ function Steps({
       if (!wallet) return;
       // Linked even if the dialog closed meanwhile, so the page shows it.
       wallets.add(wallet);
-      if (wanted()) go({ at: "linked", wallet });
+      if (wanted()) go({ at: "linked", connector, wallet });
     } catch (error) {
       if (wanted()) failed(error, connector.name, asked);
     }
@@ -227,90 +288,95 @@ function Steps({
     </>
   );
 
-  switch (step.at) {
-    case "choose":
-      return (
-        <div className={styles.steps}>
-          {problem}
-          {connectors.length === 0 ? (
-            <NoWallet onLook={() => setLooked((count) => count + 1)} looked={looked > 0} />
-          ) : (
-            <ul className={styles.connectors} aria-label="Wallets in this browser">
-              {connectors.map((connector) => (
-                <li key={connector.id}>
-                  <button
-                    type="button"
-                    className={styles.connector}
-                    onClick={() => void open(connector)}
-                  >
-                    <WalletIcon connector={connector} />
-                    <span className={styles.connectorName}>{connector.name}</span>
-                    <Icon icon={ArrowRight01Icon} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      );
-    case "opening":
-      return (
-        <Waiting
-          connector={step.connector}
-          title={`Open ${step.connector.name}`}
-          hint="Unlock it if it asks, and allow this site to see your address."
-          onBack={back}
-        />
-      );
-    case "account":
-      return (
-        <div className={styles.steps}>
-          {problem}
-          <Accounts
-            accounts={step.accounts}
-            address={step.address}
-            wallets={wallets}
-            onPick={(address) => setStep({ ...step, address })}
-          />
-          <p className={styles.note}>
-            {step.connector.name} will show a message to sign. It costs nothing, moves no funds and
-            grants no permission.
-          </p>
-          <div className={styles.actions}>
-            <Button type="button" variant="secondary" onClick={back}>
-              Back
-            </Button>
-            <Button
-              type="button"
-              disabled={limit.cooldown !== null}
-              onClick={() => void sign(step)}
-            >
-              Sign message
-            </Button>
+  const content = () => {
+    switch (step.at) {
+      case "choose":
+        return (
+          <div className={styles.steps}>
+            {problem}
+            {connectors.length === 0 ? (
+              <NoWallet onLook={() => setLooked((count) => count + 1)} looked={looked > 0} />
+            ) : (
+              <ul className={styles.connectors} aria-label="Wallets in this browser">
+                {connectors.map((connector) => (
+                  <li key={connector.id}>
+                    <button
+                      type="button"
+                      className={styles.connector}
+                      onClick={() => void open(connector)}
+                    >
+                      <WalletIcon connector={connector} />
+                      <span className={styles.connectorName}>{connector.name}</span>
+                      <Icon icon={ArrowRight01Icon} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        </div>
-      );
-    case "signing":
-      return (
-        <Waiting
-          connector={step.connector}
-          title={`Sign in ${step.connector.name}`}
-          hint="Read the message and sign it. If you leave, the signature is not used."
-          onBack={back}
-        />
-      );
-    case "checking":
-      return (
-        <Waiting
-          connector={step.connector}
-          title="Checking the signature"
-          hint="This takes a moment."
-        />
-      );
-    case "linked":
-      return <Linked wallet={step.wallet} wallets={wallets} onClose={onClose} />;
-  }
+        );
+      case "opening":
+        return (
+          <Waiting
+            title={`Open ${step.connector.name}`}
+            hint="Unlock it if it asks, and allow this site to see your address."
+            onBack={back}
+          />
+        );
+      case "account":
+        return (
+          <div className={styles.steps}>
+            {problem}
+            <Accounts
+              accounts={step.accounts}
+              address={step.address}
+              wallets={wallets}
+              onPick={(address) => setStep({ ...step, address })}
+            />
+            <p className={styles.note}>
+              {step.connector.name} will show a message to sign. It costs nothing, moves no funds
+              and grants no permission.
+            </p>
+            <div className={styles.actions}>
+              <Button type="button" variant="secondary" onClick={back}>
+                Back
+              </Button>
+              <Button
+                type="button"
+                disabled={limit.cooldown !== null}
+                onClick={() => void sign(step)}
+              >
+                Sign message
+              </Button>
+            </div>
+          </div>
+        );
+      case "signing":
+        return (
+          <Waiting
+            title={`Sign in ${step.connector.name}`}
+            hint="Read the message and sign it. If you leave, the signature is not used."
+            onBack={back}
+          />
+        );
+      case "checking":
+        return <Waiting title="Checking the signature" hint="This takes a moment." />;
+      case "linked":
+        return <Linked wallet={step.wallet} wallets={wallets} onClose={onClose} />;
+    }
+  };
+
+  return (
+    <div className={styles.steps}>
+      <StepCard step={step} again={again} wallets={wallets} troubled={failure !== null} />
+      {content()}
+    </div>
+  );
 }
+
+/** The day, where the person is. Only ever shown after a click. */
+const dayOf = (ms: number) =>
+  new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 function NoWallet({ onLook, looked }: { onLook: () => void; looked: boolean }) {
   return (
@@ -335,23 +401,10 @@ function NoWallet({ onLook, looked }: { onLook: () => void; looked: boolean }) {
   );
 }
 
-function Waiting({
-  connector,
-  title,
-  hint,
-  onBack,
-}: {
-  connector: Connector;
-  title: string;
-  hint: string;
-  onBack?: () => void;
-}) {
+function Waiting({ title, hint, onBack }: { title: string; hint: string; onBack?: () => void }) {
   return (
     <div className={styles.steps}>
-      <div className={styles.waiting}>
-        <span className={styles.pulse}>
-          <WalletIcon connector={connector} />
-        </span>
+      <div>
         <div role="status">
           <p className={styles.lead}>{title}</p>
           <p className={styles.note}>{hint}</p>
@@ -389,7 +442,10 @@ function Accounts({
       {connected(item) && <span className={styles.note}>Connected as {connected(item)}</span>}
     </>
   );
-  if (accounts.length === 1) return <p className={styles.account}>{text(address)}</p>;
+  if (accounts.length === 1) {
+    const name = connected(address);
+    return name ? <p className={styles.note}>Connected as {name}</p> : null;
+  }
   return (
     <fieldset className={styles.accounts}>
       <legend className={styles.lead}>Choose an account</legend>
@@ -429,10 +485,14 @@ function Linked({
             : failureMessage(state.error, "Try again in a moment.")}
         </Alert>
       ) : sync?.complete ? (
-        <div className={styles.waiting}>
-          <Icon icon={CheckmarkCircle02Icon} size={24} />
+        <div>
           <p role="status" className={styles.lead}>
             {sync.empty ? "This address has no Hyperliquid history yet" : "History read"}
+          </p>
+          <p className={styles.note}>
+            {sync.empty || sync.from_ms === null
+              ? "Dexera reads it again each time you open your portfolio."
+              : `Your portfolio starts on ${dayOf(sync.from_ms)}.`}
           </p>
         </div>
       ) : (

@@ -12,7 +12,9 @@ import { Progress } from "@/components/arc/progress/progress";
 import { Icon } from "@/components/icon/icon";
 import { ROUTES } from "@/lib/routes";
 import { failureMessage } from "@/lib/web-client";
+import { shortAddress } from "./provider";
 import type { Wallets } from "./use-wallets";
+import { CardFan, MiniCard, MiniDeck, WalletCard } from "./wallet-card";
 import styles from "./wallets.module.css";
 
 const ALL = "all";
@@ -31,20 +33,30 @@ export function WalletActions({
   if (list.length === 0) return null;
   const reading = list.some((state) => state.reading === "reading" || state.reading === "waiting");
   const name = list.find((state) => state.wallet.id === wallet)?.wallet.name ?? "All wallets";
+  const seeds = list
+    .filter((state) => wallet === null || state.wallet.id === wallet)
+    .map((state) => shortAddress(state.wallet.address));
   return (
     <div className={styles.pageActions}>
       {list.length > 1 && (
         <DropdownMenu
           label={name}
+          icon={<MiniDeck seeds={seeds} />}
           value={wallet ?? ALL}
           items={[
-            { label: "All wallets", value: ALL, onSelect: () => onWallet(null) },
+            {
+              label: "All wallets",
+              value: ALL,
+              icon: <Icon icon={Wallet01Icon} />,
+              onSelect: () => onWallet(null),
+            },
             ...list.map(({ wallet: item }, index) => ({
               // Names may repeat, and a menu tells its items apart by their label.
               label: list.some((other, at) => at < index && other.wallet.name === item.name)
                 ? `${item.name} (${index + 1})`
                 : item.name,
               value: item.id,
+              icon: <MiniCard seed={shortAddress(item.address)} small />,
               onSelect: () => onWallet(item.id),
             })),
           ]}
@@ -146,23 +158,34 @@ export function PortfolioEmpty({
   }
   if (list.length === 0) {
     return (
-      <EmptyState
-        icon={icon}
-        title="Connect a wallet to see your portfolio"
-        description="Dexera reads its Hyperliquid equity, trades, fees and funding. Read-only: it can't trade, move funds or see your keys."
-        action={
-          <Button type="button" onClick={onConnect}>
-            Connect wallet
-          </Button>
-        }
-      />
+      <section className={styles.hero}>
+        <CardFan />
+        <h2 className={styles.heroTitle}>Connect a wallet to see your portfolio</h2>
+        <p className={styles.heroText}>
+          Dexera reads its Hyperliquid equity, trades, fees and funding. Read-only: it can't trade,
+          move funds or see your keys.
+        </p>
+        <Button type="button" onClick={onConnect}>
+          Connect wallet
+        </Button>
+      </section>
     );
   }
   const unread = list.filter((state) => !state.wallet.sync?.complete);
   const failed = list.find((state) => state.reading === "failed");
   if (unread.length > 0 || failed) {
     return (
-      <div className={styles.steps}>
+      <div className={styles.unread}>
+        {unread.map(({ wallet, reading }) => (
+          <WalletCard
+            key={wallet.id}
+            seed={shortAddress(wallet.address)}
+            inked={wallet.sync?.progress_pct ?? 0}
+            waiting={reading === "reading" || reading === "waiting"}
+            top={<span className={styles.connectorName}>{wallet.name}</span>}
+            foot={<span data-sensitive="">{shortAddress(wallet.address)}</span>}
+          />
+        ))}
         <PortfolioNotice wallets={wallets} demo={false} onConnect={onConnect} />
         {failed && (
           <div className={styles.actions}>

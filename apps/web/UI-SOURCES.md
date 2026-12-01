@@ -788,3 +788,10 @@ Source: upstream commit `8b17ed7`, built unmodified into [`vendor/skullet`](../.
 - `notification-center`: `loading` and `error`, which the empty list and its header would otherwise
   present as nothing to read.
 - `skeleton`: no longer used by features; `line-chart` still imports it.
+
+## Wallet cards
+
+`features/wallets/wallet-card.tsx` is Dexera's own: Arc has no generated engraving. A card is
+neutral, with one chart line color as ink ([ADR 0004](../../docs/decisions/0004-ui-library.md)).
+The engraving and the pen stroke come from the shortened address already shown, so they tell
+nothing more, and both blur with it while streaming.
