@@ -271,7 +271,7 @@ test(
     await open(page, baseURL, "none");
     await connect(page);
     await expect(dialog(page).getByText("No wallet found in this browser")).toBeVisible();
-    await expect(dialog(page)).toContainText("open this link in your wallet app's browser");
+    await expect(dialog(page).getByRole("button", { name: "Wallet app" })).toBeVisible();
     await dialog(page).getByRole("button", { name: "Look again" }).click();
     await expect(dialog(page).getByText("Still no wallet found")).toBeAttached();
     expect(await fitsViewport(page)).toBe(true);

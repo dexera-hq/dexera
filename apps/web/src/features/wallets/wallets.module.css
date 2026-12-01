@@ -263,37 +263,39 @@ label.account {
   }
 }
 
-/* A camera needs dark on light, whatever the theme. */
-.code {
-  display: block;
-  width: min(100%, 240px);
-  margin-inline: auto;
-  aspect-ratio: 1;
-  border-radius: var(--radius-control);
-  background: white;
-  fill: black;
-}
-
-.notice {
-  flex: 1 1 100%;
+.caption {
   margin: 0;
   color: var(--text-secondary);
-  font-size: var(--text-xs);
-}
-
-.notice a {
-  color: inherit;
-}
-
-/* On the device that shows the code, the app is opened instead. */
-.openApp {
-  color: var(--foreground);
   font-size: var(--text-sm);
-  font-weight: 500;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.said {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: center;
+  text-align: center;
+}
+
+.sampleCard {
+  width: 100%;
+  height: 180px;
+  border-radius: var(--radius-panel);
+}
+
+.secured {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-decoration: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .openApp {
-    display: none;
+  .secured:hover {
+    color: var(--foreground);
   }
 }
