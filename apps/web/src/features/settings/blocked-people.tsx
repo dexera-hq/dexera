@@ -5,7 +5,12 @@ import { useState } from "react";
 import { Button } from "@/components/arc/button/button";
 import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import { FetchedView } from "@/components/moderation/fetched-view";
-import { SettingsGroup, SettingsRow } from "@/components/settings-list/settings-list";
+import {
+  SettingsBlock,
+  SettingsGroup,
+  SettingsRow,
+  SettingsRows,
+} from "@/components/settings-list/settings-list";
 import { leaveIfSignedOut } from "@/lib/login";
 import { formatMoment } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
@@ -41,32 +46,43 @@ export function BlockedPeople() {
   };
   return (
     <SettingsGroup title="Blocked people">
-      <FetchedView state={state} label="Loading blocked people" onRetry={reload}>
-        {({ people }) =>
-          people.length === 0 ? (
-            <SettingsRow label="Nobody is blocked" />
-          ) : (
-            people.map((person) => (
-              <SettingsRow
-                key={person.id}
-                label={person.name}
-                hint={`Blocked ${formatMoment(person.since_ms)}`}
-              >
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  loading={pending === person.id}
-                  aria-label={`Unblock ${person.name}`}
-                  onClick={() => void unblock(person)}
-                >
-                  Unblock
-                </Button>
-              </SettingsRow>
-            ))
-          )
-        }
-      </FetchedView>
+      <div>
+        <FetchedView
+          state={state}
+          label="Loading blocked people"
+          // Most people have blocked nobody, and that is one row.
+          sample={<SettingsRow label="Filler for blocked people" />}
+          problem={(alert) => <SettingsBlock>{alert}</SettingsBlock>}
+          onRetry={reload}
+        >
+          {({ people }) =>
+            people.length === 0 ? (
+              <SettingsRow label="Nobody is blocked" />
+            ) : (
+              <SettingsRows>
+                {people.map((person) => (
+                  <SettingsRow
+                    key={person.id}
+                    label={person.name}
+                    hint={`Blocked ${formatMoment(person.since_ms)}`}
+                  >
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={pending === person.id}
+                      aria-label={`Unblock ${person.name}`}
+                      onClick={() => void unblock(person)}
+                    >
+                      Unblock
+                    </Button>
+                  </SettingsRow>
+                ))}
+              </SettingsRows>
+            )
+          }
+        </FetchedView>
+      </div>
     </SettingsGroup>
   );
 }

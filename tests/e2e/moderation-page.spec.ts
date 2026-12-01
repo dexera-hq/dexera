@@ -297,3 +297,125 @@ test(
     await other.dispose();
   },
 );
+
+test.describe("while it loads", () => {
+  test.use(asAdmin);
+
+  /** Holds a path until released. */
+  async function hold(page: Page, path: RegExp) {
+    let release = () => {};
+    const opened = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(path, async (route) => {
+      await opened;
+      await route.continue();
+    });
+    return () => release();
+  }
+
+  /** Where the first of each starts under its surface. Their heights are up to what they say. */
+  const places = (page: Page, inside: string, names: string[]) =>
+    page.getByRole("main").evaluate(
+      (main, [inside, names]) =>
+        names.flatMap((name) => {
+          const surface = main.querySelector(inside)?.getBoundingClientRect();
+          const box = main.querySelector(`${inside} [class*="${name}"]`)?.getBoundingClientRect();
+          return surface && box ? [box.top - surface.top, box.left - surface.left] : [];
+        }),
+      [inside, names] as const,
+    );
+
+  const swapsInPlace = async (
+    page: Page,
+    inside: string,
+    names: string[],
+    release: () => void,
+    start: () => Promise<void>,
+  ) => {
+    const skeleton = page.getByRole("main").locator("[skullet-loading]");
+    await start();
+    await expect(skeleton).toHaveCount(1);
+    await expect(skeleton).toHaveCSS("opacity", "1");
+    expect(await skeleton.evaluate((node) => node.textContent)).not.toMatch(/\d/);
+    const before = await places(page, inside, names);
+    expect(before).toHaveLength(names.length * 2);
+    release();
+    await expect(skeleton).toHaveCount(0);
+    await page.waitForTimeout(500);
+    for (const [edge, value] of (await places(page, inside, names)).entries())
+      expect(Math.abs(value - before[edge]!), `${names} ${edge}`).toBeLessThanOrEqual(2);
+  };
+
+  test(
+    "reports, a report, staff and the log show where they will be, and count nothing",
+    PHONE,
+    async ({ page, playwright, baseURL, isMobile }) => {
+      test.setTimeout(90_000);
+      const guest = await someone(playwright, baseURL);
+      const owner = await someone(playwright, baseURL);
+      const { name } = await reported(guest, owner, baseURL);
+      const main = page.getByRole("main");
+      const row = main.getByRole("listitem").filter({ hasText: name });
+      const queue = await hold(page, /\/api\/moderation\/reports(\?|$)/);
+      await swapsInPlace(page, '[class*="_queue"]', ["_cardHead", "_cardBody"], queue, async () => {
+        await openModeration(page);
+        await expect(main.getByText(/^reports?$/)).toHaveCount(0);
+      });
+      // On a phone a title of any length may wrap, and moves what is under it.
+      const one = await hold(page, /\/api\/moderation\/reports\/\d+$/);
+      await swapsInPlace(
+        page,
+        '[class*="_caseInner"]',
+        isMobile ? ["_whoName"] : ["_whoName", "_scene"],
+        one,
+        () => row.getByRole("button", { name: /^Open report/ }).click(),
+      );
+      const staff = await hold(page, /\/api\/moderation\/staff/);
+      await swapsInPlace(page, '[class*="_subtitle"] + div', ["_open", "_name"], staff, () =>
+        view(page, "People"),
+      );
+      const log = await hold(page, /\/api\/moderation\/audit/);
+      const skeleton = main.locator("[skullet-loading]");
+      await view(page, "Log");
+      await expect(skeleton).toHaveCSS("opacity", "1");
+      const top = async (selector: string) => (await main.locator(selector).first().boundingBox())!;
+      const before = await top('[class*="_logTitle"]');
+      log();
+      await expect(skeleton).toHaveCount(0);
+      await page.waitForTimeout(500);
+      const after = await top('ol [class*="_title"]');
+      expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(2);
+      expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(2);
+    },
+  );
+
+  test("a queue that fails says so, and counts nothing", async ({ page }) => {
+    await page.route(/\/api\/moderation\/reports(\?|$)/, (route) =>
+      route.fulfill({ status: 503, body: "Unavailable" }),
+    );
+    await openModeration(page);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(main.getByText(/^reports?$/)).toHaveCount(0);
+    await expect(main.locator("[skullet-loading]")).toHaveCount(0);
+    await expect(main).not.toContainText("Filler");
+  });
+
+  test("blocked people fill the row they end up with", async ({ page, baseURL }) => {
+    const release = await hold(page, /\/api\/chat\/blocks$/);
+    await page.context().clearCookies();
+    await signUp(page.request, baseURL, "loadblk");
+    const group = page.getByRole("region", { name: "Blocked people" });
+    await page.goto("/dashboard/settings");
+    await hydrated(page);
+    const skeleton = group.locator("[skullet-loading]");
+    await expect(skeleton).toHaveCSS("opacity", "1");
+    const before = await group.boundingBox();
+    release();
+    await expect(group.getByText("Nobody is blocked")).toBeVisible();
+    await expect(skeleton).toHaveCount(0);
+    await page.waitForTimeout(500);
+    expect((await group.boundingBox())?.height).toBe(before?.height);
+  });
+});

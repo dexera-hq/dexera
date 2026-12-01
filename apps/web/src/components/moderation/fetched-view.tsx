@@ -11,6 +11,7 @@ export function FetchedView<T>({
   state,
   label,
   sample,
+  problem = (alert) => alert,
   onRetry,
   children,
 }: {
@@ -18,21 +19,25 @@ export function FetchedView<T>({
   label: string;
   /** The list's own layout, as `Loading` asks. */
   sample: ReactNode;
+  /** Wraps why it failed, where it needs room around it. */
+  problem?: (alert: ReactNode) => ReactNode;
   onRetry: () => void;
   children: (data: T) => ReactNode;
 }) {
   return (
     <Loading loading={state.kind === "loading"} label={label} sample={sample}>
       {() =>
-        state.kind === "ready" ? (
-          children(state.data)
-        ) : state.kind === "error" ? (
-          <Alert tone="danger" title={state.message}>
-            <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
-              Try again
-            </Button>
-          </Alert>
-        ) : null
+        state.kind === "ready"
+          ? children(state.data)
+          : state.kind === "error"
+            ? problem(
+                <Alert tone="danger" title={state.message}>
+                  <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+                    Try again
+                  </Button>
+                </Alert>,
+              )
+            : null
       }
     </Loading>
   );

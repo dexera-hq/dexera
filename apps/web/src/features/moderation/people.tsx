@@ -19,6 +19,7 @@ import { failureMessage } from "@/lib/web-client";
 import { fetchStaff, findPerson } from "./api";
 import styles from "./moderation.module.css";
 import { type Done, PersonDialog, PlatformStanding, rolesOf } from "./person-dialog";
+import { StaffSample } from "./samples";
 
 /** The staff, and one person at a time by their username. */
 export function People() {
@@ -120,7 +121,12 @@ export function People() {
       </div>
       <h3 className={styles.subtitle}>Staff</h3>
       <div className={styles.surface}>
-        <FetchedView state={state} label="Loading the staff" onRetry={reload}>
+        <FetchedView
+          state={state}
+          label="Loading the staff"
+          sample={<StaffSample />}
+          onRetry={reload}
+        >
           {({ people }) => (
             <ul className={`${list.list} ${list.bleed}`} aria-label="Staff">
               {people.map(row)}

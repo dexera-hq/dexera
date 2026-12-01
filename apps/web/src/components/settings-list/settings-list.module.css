@@ -20,7 +20,8 @@
   background: var(--surface);
 }
 
-.group > * + * {
+.group > * + *,
+.rows > * + * {
   border-top: 1px solid var(--border-subtle);
 }
 

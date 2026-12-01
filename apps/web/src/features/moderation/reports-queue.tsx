@@ -25,6 +25,7 @@ import { failureMessage } from "@/lib/web-client";
 import { actOn, fetchReport, fetchReports, handleReport } from "./api";
 import type { Finding } from "./decision";
 import styles from "./moderation.module.css";
+import { CardsSample, CaseSample } from "./samples";
 import { type Decided, Findings, VerdictDialog } from "./verdict";
 
 const STATES = [
@@ -158,7 +159,12 @@ function Queue({
   return (
     <>
       <div ref={surface} className={styles.queue} tabIndex={-1}>
-        <FetchedView state={state} label="Loading reports" onRetry={reload}>
+        <FetchedView
+          state={state}
+          label="Loading reports"
+          sample={<CardsSample />}
+          onRetry={reload}
+        >
           {({ reports, has_more }) => {
             const last = reports.at(-1);
             return (
@@ -228,10 +234,10 @@ function Queue({
       )}
       <div className={styles.case}>
         {opened === null ? (
-          <Caseload
-            reports={state.kind === "ready" ? state.data.reports : []}
-            more={state.kind === "ready" && state.data.has_more}
-          />
+          // Nothing is counted before it loads, or when it did not.
+          state.kind === "ready" && (
+            <Caseload reports={state.data.reports} more={state.data.has_more} />
+          )
         ) : (
           <Case
             key={opened}
@@ -359,7 +365,12 @@ function Case({
         <Icon icon={ArrowLeft01Icon} />
         All reports
       </button>
-      <FetchedView state={state} label="Loading the report" onRetry={reload}>
+      <FetchedView
+        state={state}
+        label="Loading the report"
+        sample={<CaseSample />}
+        onRetry={reload}
+      >
         {(detail) => <Detail detail={detail} onChanged={reload} onLeft={onLeft} onFind={onFind} />}
       </FetchedView>
     </div>
