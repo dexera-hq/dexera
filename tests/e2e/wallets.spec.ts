@@ -44,9 +44,7 @@ test(
     const wallet = await installWallet(page);
     const account = await open(page, baseURL, "wallet");
     await connect(page);
-    await expect(dialog(page)).toContainText("Can't trade, move funds or see your keys");
     await choose(page);
-    await expect(dialog(page)).toContainText("moves no funds and grants no permission");
     await testInfo.attach("prove", { body: await page.screenshot(), contentType: "image/png" });
     expect(await fitsViewport(page)).toBe(true);
     await sign(page);
@@ -68,7 +66,7 @@ test(
     await page.getByRole("textbox", { name: "Wallet name" }).press("Enter");
     await expect(row(page, "Main")).toBeVisible();
     await page.reload();
-    await expect(row(page, "Main")).toContainText("Read ");
+    await expect(row(page, "Main")).toBeVisible();
     const synced = page.waitForResponse((response) => response.url().endsWith("/sync"));
     await act(page, "Main", "Refresh");
     expect((await synced).status()).toBe(200);

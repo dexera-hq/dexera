@@ -20,7 +20,7 @@
 
 /* Room for the last to show its engraving above the pocket's front. */
 .card:last-child {
-  height: 168px;
+  height: 120px;
 }
 
 .lift {
@@ -77,19 +77,11 @@
 .lip {
   position: absolute;
   inset: auto 0 0;
-  display: grid;
-  place-items: center;
   box-sizing: border-box;
-  min-height: 76px;
-  margin: 0;
-  padding: var(--space-4) var(--space-5);
+  height: 28px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-control);
   background: var(--surface-raised);
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  text-align: center;
-  text-wrap: balance;
 }
 
 .none {

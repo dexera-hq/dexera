@@ -387,7 +387,6 @@ function Steps({
               wallets={wallets}
               onPick={(address) => setStep({ ...step, address })}
             />
-            <p className={styles.caption}>Signing moves no funds and grants no permission.</p>
             <Dock>
               <Action label="Back" icon={ArrowLeft01Icon} onPress={back} />
             </Dock>
@@ -427,10 +426,6 @@ function Steps({
     </div>
   );
 }
-
-/** The day, where the person is. Only ever shown after a click. */
-const dayOf = (ms: number) =>
-  new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 /** What a wallet app scans, or on the phone it is on, opens. */
 function Scan({ code, onBack }: { code: string | null; onBack: () => void }) {
@@ -562,14 +557,10 @@ function Linked({
             : failureMessage(state.error, "Try again in a moment.")}
         </Alert>
       ) : sync?.complete ? (
-        <div className={styles.said}>
-          <p role="status" className={styles.lead}>
-            {sync.empty ? "No Hyperliquid history yet" : "History read"}
-          </p>
-          {!sync.empty && sync.from_ms !== null && (
-            <p className={styles.caption}>Since {dayOf(sync.from_ms)}</p>
-          )}
-        </div>
+        // The card says it was read, all inked; this is for who can't see it.
+        <p role="status" className={sync.empty ? styles.caption : styles.hidden}>
+          {sync.empty ? "No Hyperliquid history yet" : "History read"}
+        </p>
       ) : (
         <Progress value={sync?.progress_pct ?? 0} label="Reading Hyperliquid history" showValue />
       )}

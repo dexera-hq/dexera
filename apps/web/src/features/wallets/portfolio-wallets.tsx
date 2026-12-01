@@ -131,7 +131,6 @@ export function PortfolioEmpty({
       <section className={styles.hero}>
         <CardFan />
         <h2 className={styles.heroTitle}>Connect a wallet to see your portfolio</h2>
-        <p className={styles.heroText}>Read-only. Can't trade, move funds or see your keys.</p>
         <Button type="button" onClick={onConnect}>
           Connect wallet
         </Button>

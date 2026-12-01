@@ -78,7 +78,7 @@ export function Pocket({
           </motion.li>
         ))}
       </ul>
-      <p className={styles.lip}>Can't trade, move funds or see your keys.</p>
+      <div className={styles.lip} aria-hidden="true" />
     </div>
   );
 }
