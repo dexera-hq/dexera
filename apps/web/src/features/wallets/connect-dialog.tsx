@@ -1,7 +1,7 @@
 "use client";
 
 import { API_LIMITS, type Wallet } from "@dexera/api-client";
-import { ArrowRight01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, SmartPhone01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
 import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
@@ -16,6 +16,7 @@ import { Loading, LoadingValue, SampleCircle } from "@/components/loading/loadin
 import { leaveIfSignedOut } from "@/lib/login";
 import { failureMessage } from "@/lib/web-client";
 import { proveWallet } from "./api";
+import { Code } from "./code";
 import { type Failure, failureOf } from "./failures";
 import {
   type Connector,
@@ -23,10 +24,12 @@ import {
   requestAccounts,
   sameAddress,
   shortAddress,
+  WalletProblem,
   watchConnectors,
 } from "./provider";
 import { BUSY, type Wallets } from "./use-wallets";
 import { BLANK, WalletCard } from "./wallet-card";
+import { type Phone, phone } from "./walletconnect";
 import styles from "./wallets.module.css";
 
 type Step =
@@ -128,21 +131,21 @@ function StepCard({
   );
 }
 
-/** Copies this page's address, for opening it in a wallet app's own browser. */
-function CopyLink() {
+/** Copies `value`, or this page's address, for a wallet app. */
+function Copy({ label, value }: { label: string; value?: string }) {
   const [said, setSaid] = useState("");
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
-      setSaid("Link copied");
+      await navigator.clipboard.writeText(value ?? window.location.href);
+      setSaid("Copied");
     } catch {
-      setSaid("Copy the address from your browser's bar.");
+      setSaid("Copying isn't allowed here.");
     }
   };
   return (
     <>
       <Button type="button" variant="secondary" onClick={() => void copy()}>
-        Copy link
+        {label}
       </Button>
       <span role="status" className={styles.note}>
         {said}
@@ -209,6 +212,9 @@ function Steps({
   const [step, setStep] = useState<Step>({ at: "choose" });
   const [failure, setFailure] = useState<Failure | null>(null);
   const limit = useCooldown();
+  // The wallet app being connected, and what it scans.
+  const remote = useRef<Phone | null>(null);
+  const [code, setCode] = useState<string | null>(null);
   // Counts what was started: an answer to anything but the latest comes too late.
   const run = useRef(0);
 
@@ -236,6 +242,7 @@ function Steps({
   useEffect(
     () => () => {
       run.current += 1;
+      remote.current?.close();
     },
     [],
   );
@@ -244,8 +251,22 @@ function Steps({
     setFailure(null);
     setStep(next);
   };
+  const leave = () => {
+    remote.current?.close();
+    remote.current = null;
+    setCode(null);
+  };
+  const openPhone = () => {
+    leave();
+    const opened = phone((uri) => {
+      if (remote.current === opened) setCode(uri);
+    });
+    remote.current = opened;
+    void open(opened.connector);
+  };
   const back = () => {
     run.current += 1;
+    leave();
     go({ at: "choose" });
   };
   const failed = (error: unknown, name: string, next: Step) => {
@@ -257,19 +278,24 @@ function Steps({
     );
   };
 
-  const open = async (connector: Connector) => {
+  const open = async (chosen: Connector) => {
+    let connector = chosen;
     run.current += 1;
     const mine = run.current;
     go({ at: "opening", connector });
     try {
       const accounts = await requestAccounts(connector.provider);
       if (mine !== run.current) return;
+      // A wallet app says its name once it answers.
+      const name = plainName(connector.name, 40) || "Wallet app";
+      connector = { ...connector, name };
       const linked = (address: string) =>
         wallets.wallets?.some(({ wallet }) => sameAddress(wallet.address, address)) ?? false;
       const wanted = again
         ? accounts.find((address) => sameAddress(address, again.address))
         : (accounts.find((address) => !linked(address)) ?? accounts[0]);
       if (wanted === undefined) {
+        leave();
         go({ at: "choose" });
         setFailure({
           title: "Another account is selected",
@@ -279,7 +305,9 @@ function Steps({
       }
       go({ at: "account", connector, accounts: again ? [wanted] : accounts, address: wanted });
     } catch (error) {
-      if (mine === run.current) failed(error, connector.name, { at: "choose" });
+      if (mine !== run.current) return;
+      leave();
+      failed(error, connector.name, { at: "choose" });
     }
   };
 
@@ -300,9 +328,17 @@ function Steps({
       if (!wallet) return;
       // Linked even if the dialog closed meanwhile, so the page shows it.
       wallets.add(wallet);
+      // A signature is all it was for.
+      leave();
       if (wanted()) go({ at: "linked", connector, wallet });
     } catch (error) {
-      if (wanted()) failed(error, connector.name, asked);
+      if (!wanted()) return;
+      const gone = error instanceof WalletProblem && error.problem === "offline";
+      // A wallet app that left has to be paired again.
+      if (gone && connector.id === "walletconnect") {
+        leave();
+        failed(error, connector.name, { at: "choose" });
+      } else failed(error, connector.name, asked);
     }
   };
 
@@ -315,6 +351,16 @@ function Steps({
       )}
       <CooldownNotice cooldown={limit.cooldown} ended={limit.ended} />
     </>
+  );
+
+  const byApp = (
+    <button type="button" className={styles.connector} onClick={openPhone}>
+      <span className={styles.logo}>
+        <Icon icon={SmartPhone01Icon} size={20} />
+      </span>
+      <span className={styles.connectorName}>Wallet app</span>
+      <Icon icon={ArrowRight01Icon} />
+    </button>
   );
 
   const content = () => {
@@ -337,7 +383,10 @@ function Steps({
                 {() => null}
               </Loading>
             ) : connectors.length === 0 ? (
-              <NoWallet onLook={() => setLooked((count) => count + 1)} looked={looked > 0} />
+              <>
+                {byApp}
+                <NoWallet onLook={() => setLooked((count) => count + 1)} looked={looked > 0} />
+              </>
             ) : (
               // Outside the skeleton, whose reveal would hold back the flying logo.
               <ul className={styles.connectors} aria-label="Wallets in this browser">
@@ -356,9 +405,11 @@ function Steps({
                 ))}
               </ul>
             )}
+            {connectors !== null && connectors.length > 0 && byApp}
           </div>
         );
       case "opening":
+        if (step.connector.id === "walletconnect") return <Scan code={code} onBack={back} />;
         return (
           <Waiting
             title={`Open ${step.connector.name}`}
@@ -392,7 +443,13 @@ function Steps({
           </div>
         );
       case "signing":
-        return <Waiting title={`Sign in ${step.connector.name}`} onBack={back} />;
+        return (
+          <Waiting
+            title={`Sign in ${step.connector.name}`}
+            link={remote.current?.link() ?? null}
+            onBack={back}
+          />
+        );
       case "checking":
         return <Waiting title="Checking the signature" />;
       case "linked":
@@ -402,7 +459,10 @@ function Steps({
 
   return (
     <div className={styles.steps}>
-      <StepCard step={step} again={again} wallets={wallets} troubled={failure !== null} />
+      {/* A wallet app's code takes the card's place. */}
+      {!(step.at === "opening" && step.connector.id === "walletconnect") && (
+        <StepCard step={step} again={again} wallets={wallets} troubled={failure !== null} />
+      )}
       {content()}
     </div>
   );
@@ -422,7 +482,7 @@ function NoWallet({ onLook, looked }: { onLook: () => void; looked: boolean }) {
         </p>
       </div>
       <div className={styles.actions}>
-        <CopyLink />
+        <Copy label="Copy link" />
         <Button type="button" onClick={onLook}>
           Look again
         </Button>
@@ -434,7 +494,55 @@ function NoWallet({ onLook, looked }: { onLook: () => void; looked: boolean }) {
   );
 }
 
-function Waiting({ title, hint, onBack }: { title: string; hint?: string; onBack?: () => void }) {
+/** What a wallet app scans, or on the phone it is on, opens. */
+function Scan({ code, onBack }: { code: string | null; onBack: () => void }) {
+  return (
+    <div className={styles.steps}>
+      <div role="status">
+        <p className={styles.lead}>Scan with your wallet app</p>
+      </div>
+      <Loading
+        loading={code === null}
+        label="Making the code"
+        sample={<div skullet-block="" className={styles.code} />}
+      >
+        {() => code && <Code value={code} label="Code for your wallet app" />}
+      </Loading>
+      <div className={styles.actions}>
+        <p className={styles.notice}>
+          Through WalletConnect, which sees your IP.{" "}
+          <a href="/licenses/walletconnect.txt" target="_blank" rel="noreferrer">
+            © Reown
+          </a>
+        </p>
+        <Button type="button" variant="secondary" onClick={onBack}>
+          Cancel
+        </Button>
+        {code && (
+          <>
+            <Copy label="Copy code" value={code} />
+            <a href={code} className={styles.openApp}>
+              Open wallet app
+            </a>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Waiting({
+  title,
+  hint,
+  link = null,
+  onBack,
+}: {
+  title: string;
+  hint?: string;
+  /** Opens the wallet app. */
+  link?: string | null;
+  onBack?: () => void;
+}) {
   return (
     <div className={styles.steps}>
       <div>
@@ -448,6 +556,11 @@ function Waiting({ title, hint, onBack }: { title: string; hint?: string; onBack
           <Button type="button" variant="secondary" onClick={onBack}>
             Cancel
           </Button>
+          {link && (
+            <a href={link} className={styles.openApp} target="_blank" rel="noreferrer">
+              Open wallet app
+            </a>
+          )}
         </div>
       )}
     </div>

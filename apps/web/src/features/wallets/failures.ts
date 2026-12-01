@@ -25,6 +25,10 @@ const PROBLEMS: Record<Problem, (wallet: string) => Failure> = {
     title: `${wallet} is offline`,
     hint: "Check that it is connected to a network and try again.",
   }),
+  expired: (wallet) => ({
+    title: "The request expired",
+    hint: `${wallet} didn't answer in time. Try again.`,
+  }),
   odd: (wallet) => ({
     title: `${wallet} didn't answer as expected`,
     hint: "Open it to see whether it needs something, then try again.",

@@ -262,3 +262,38 @@ label.account {
     flex: 1;
   }
 }
+
+/* A camera needs dark on light, whatever the theme. */
+.code {
+  display: block;
+  width: min(100%, 240px);
+  margin-inline: auto;
+  aspect-ratio: 1;
+  border-radius: var(--radius-control);
+  background: white;
+  fill: black;
+}
+
+.notice {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.notice a {
+  color: inherit;
+}
+
+/* On the device that shows the code, the app is opened instead. */
+.openApp {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .openApp {
+    display: none;
+  }
+}

@@ -52,10 +52,8 @@ bounds what anyone can write. A page view reads the session, the wallets and one
       venue for tests and offline development.
 - [x] Connect and manage wallets UI, in settings.
 - [x] Portfolio page on real data. Without a wallet there is none, locally too (the local demo was removed).
-- [ ] WalletConnect, off until a project id is configured. Waits for the owner: the licence of
-      `@walletconnect/sign-client` 2.26.1 takes installing it as acceptance by someone who may bind
-      the organization, asks for a notice on the site, and allows only Reown's network. Bundled alone it is 439 KB (137 KB
-      gzipped), without `eval` or `new Function`, and names telemetry and verification hosts.
+- [x] WalletConnect. Tested through a relay in the test with real keys and sealing, and once by hand
+      over Reown's own relay. Not tried with a real wallet app.
 
 ## Decisions
 
