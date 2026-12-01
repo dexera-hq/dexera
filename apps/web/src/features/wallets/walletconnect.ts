@@ -5,13 +5,14 @@
  */
 
 import type SignClient from "@walletconnect/sign-client";
-import type { Connector, Provider } from "./provider";
+import { isRecord, problemOf, refusal } from "./problems";
+import { type Connector, type Method, type Provider, WALLET_APP } from "./provider";
 
 /** Not a secret: it is in every page that uses it. Reown limits it to the site's own domains. */
 const PROJECT_ID = "1d8a755c5be7369f48beb3e6eec9eb3a";
 /** Ethereum, which every wallet has, then Arbitrum, where Hyperliquid's deposits come from. */
 const CHAINS = ["eip155:1", "eip155:42161"];
-const METHODS = ["personal_sign"];
+const SIGN = "personal_sign" satisfies Method;
 const CODE_MS = 20_000;
 
 export type Phone = {
@@ -22,15 +23,18 @@ export type Phone = {
   close(): void;
 };
 
-const refusal = (code: number) => Object.assign(new Error("refused"), { code });
+/** WalletConnect's own codes for a person who declined. */
+const DECLINED: readonly unknown[] = [5000, 5001, 5002];
 
-/** EIP-1193's code for what WalletConnect calls it. */
+/** What WalletConnect calls it, as a wallet in this browser would have said it. */
 function translated(error: unknown): Error {
-  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
-  if (code === 4001 || code === 5000 || code === 5001 || code === 5002) return refusal(4001);
-  if (typeof message === "string" && /expired/i.test(message)) return refusal(-32003);
-  if (code === 4100 || code === 4200 || code === -32601) return refusal(code);
-  return refusal(4900);
+  if (!isRecord(error)) return refusal("offline");
+  const { code, message } = error;
+  if (DECLINED.includes(code)) return refusal("rejected");
+  if (typeof message === "string" && /expired/i.test(message)) return refusal("expired");
+  const problem = problemOf(error);
+  // Its other failures are the relay's, or the network's.
+  return refusal(problem === "odd" ? "offline" : problem);
 }
 
 /** Nothing is written to the browser: keys and sessions are gone with the page. */
@@ -61,7 +65,7 @@ function load(): Promise<SignClient> {
         storage: memory(),
         metadata: {
           name: "Dexera",
-          description: "Read-only. Can't trade or move funds.",
+          description: "Read-only portfolio.",
           url: window.location.origin,
           icons: [],
         },
@@ -77,7 +81,7 @@ function load(): Promise<SignClient> {
 async function within<T>(work: Promise<T>): Promise<T> {
   let timer = 0;
   const late = new Promise<never>((_, reject) => {
-    timer = window.setTimeout(() => reject(refusal(4900)), CODE_MS);
+    timer = window.setTimeout(() => reject(refusal("offline")), CODE_MS);
   });
   try {
     return await Promise.race([work, late]);
@@ -106,7 +110,6 @@ export function phone(onCode: (uri: string) => void): Phone {
   let chain = "";
   // Rejects what waits on the wallet when the wallet ends the session.
   let left: (error: Error) => void = () => {};
-
   let unwatch = () => {};
 
   const end = async (topic: string | undefined) => {
@@ -126,22 +129,22 @@ export function phone(onCode: (uri: string) => void): Phone {
     const signer = await within(load());
     const { uri, approval } = await within(
       signer.connect({
-        optionalNamespaces: { eip155: { chains: CHAINS, methods: METHODS, events: [] } },
+        optionalNamespaces: { eip155: { chains: CHAINS, methods: [SIGN], events: [] } },
       }),
     );
-    if (!uri) throw refusal(4900);
-    if (closed) throw refusal(4001);
+    if (!uri) throw refusal("offline");
+    if (closed) throw refusal("rejected");
     onCode(uri);
     const given = await approval();
     if (closed) {
       void end(given.topic);
-      throw refusal(4001);
+      throw refusal("rejected");
     }
     session = given;
     const deleted = ({ topic }: { topic: string }) => {
       if (topic !== given.topic) return;
       session = null;
-      left(refusal(4900));
+      left(refusal("offline"));
     };
     signer.on("session_delete", deleted);
     unwatch = () => signer.off("session_delete", deleted);
@@ -156,12 +159,12 @@ export function phone(onCode: (uri: string) => void): Phone {
 
   const sign = async (params: readonly string[] | undefined) => {
     const signer = await load();
-    if (!session) throw refusal(4900);
+    if (!session) throw refusal("offline");
     const { topic } = session;
     const gone = new Promise<never>((_, reject) => {
       left = reject;
     });
-    const request = { method: "personal_sign", params: [...(params ?? [])] };
+    const request = { method: SIGN, params: [...(params ?? [])] };
     return Promise.race([signer.request<unknown>({ topic, chainId: chain, request }), gone]);
   };
 
@@ -181,7 +184,7 @@ export function phone(onCode: (uri: string) => void): Phone {
       }
     },
   };
-  const connector: Connector = { id: "walletconnect", name: "Wallet app", provider };
+  const connector: Connector = { ...WALLET_APP, provider };
   const self: Phone = {
     connector,
     link: () => {
@@ -193,7 +196,7 @@ export function phone(onCode: (uri: string) => void): Phone {
       if (open === self) open = null;
       if (client) void end(session?.topic);
       session = null;
-      left(refusal(4001));
+      left(refusal("rejected"));
     },
   };
   open = self;

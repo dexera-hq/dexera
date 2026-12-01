@@ -9,7 +9,7 @@ use crate::{
     limits::{Admission, Window},
     store::{AccountId, ChallengeId, StoreError, StoreResult, WalletId},
     wallets::{
-        MAX_WALLETS,
+        MAX_WALLETS, WalletName,
         ledger::Ledger,
         ownership::WalletAddress,
         sql,
@@ -31,7 +31,7 @@ impl WalletRow {
         Ok(WalletRecord {
             id: WalletId::from_stored(&self.id)?,
             address: WalletAddress::parse(&self.address).ok_or(StoreError)?,
-            name: self.name,
+            name: WalletName::try_from(self.name).map_err(|_| StoreError)?,
             linked_at: Timestamp::from_unix_ms(self.linked_at),
             verified_at: Timestamp::from_unix_ms(self.verified_at),
         })
@@ -163,7 +163,7 @@ impl WalletStore for D1Store {
                     text(&wallet.id.to_string()),
                     text(&owner.to_string()),
                     text(wallet.address.as_str()),
-                    text(&wallet.name),
+                    text(wallet.name.as_str()),
                     time(wallet.verified_at),
                     number(MAX_WALLETS),
                 ],
@@ -180,11 +180,15 @@ impl WalletStore for D1Store {
         })
     }
 
-    async fn rename(&self, owner: AccountId, id: WalletId, name: &str) -> StoreResult<bool> {
+    async fn rename(&self, owner: AccountId, id: WalletId, name: &WalletName) -> StoreResult<bool> {
         self.changes(
             "wallet_rename",
             sql::WALLET_RENAME,
-            vec![text(&id.to_string()), text(&owner.to_string()), text(name)],
+            vec![
+                text(&id.to_string()),
+                text(&owner.to_string()),
+                text(name.as_str()),
+            ],
         )
         .await
         .map(|changes| changes == 1)

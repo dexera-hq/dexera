@@ -243,8 +243,11 @@ appears in the app. Never add one without a new decision
 
 - `provider.ts` finds wallets (EIP-6963, then `window.ethereum`) and checks everything they say.
   Icons are inline images shown with `img`; two wallets with one id are both left out.
-- `connect-dialog.tsx`: choose, allow the address, prove it, read its history. Leaving a step drops
-  what the wallet answers later. `failures.ts` words what a wallet or the API refuses. Wallets say
+- `use-connect.ts` is the flow of connecting one: choose, allow the address, prove it, read its
+  history. Leaving a step drops what the wallet answers later. `connect-dialog.tsx` shows its step with
+  the parts in `connect-steps.tsx`; a linked wallet is a `LinkedCard` everywhere.
+- `problems.ts` holds the codes a wallet refuses with, for reading them and for the wallets made here
+  (WalletConnect, the demo wallet). `failures.ts` words what a wallet or the API refuses. Wallets say
   locked and not allowed with the same code, so they share one message.
 - `use-wallets.ts` reads on step by step while the page is open, and goes on after the venue's budget
   is spent for the minute. Addresses are shown shortened and marked `data-sensitive`.
@@ -335,34 +338,27 @@ which supplies the wallet filter, Refresh, notices and empty states (`portfolio-
 reads a wallet again when it is five minutes old and the page is visible (`use-refresh.ts`). The
 portfolio is read again after each step. `coverage.ts` words what the figures rest on, and unknown
 values show as unavailable, never as zero. The accounting and UI conventions are described in
-[Portfolio](../product/portfolio-demo.md). `use-portfolio.ts` debounces search by 250 ms, aborts
+[Portfolio](../product/portfolio.md). `use-portfolio.ts` debounces search by 250 ms, aborts
 obsolete requests and applies each snapshot atomically.
 It retains the last snapshot after a failure, offers Retry and redirects expired sessions
 to login. Chart controls, filters and the drawer survive updates. `model.ts` only maps decimal
 strings to safe display units and formats dates; financial calculations stay in Rust.
 Arc's line chart and sortable tables provide responsive, keyboard-accessible data views.
-`portfolio-toolbar.tsx` shows a warning badge and sentence when the snapshot's `prices` are
-stale: "Delayed prices" with the time of the Hyperliquid prices in use, or "Simulated prices"
-when Hyperliquid could not be read at all. Current prices show nothing.
 `portfolio-toolbar.tsx` keeps the shared period, actual snapshot range/time, connection status
 and in-page section navigation sticky in both the desktop scroll viewport and mobile document.
 A ResizeObserver measures its height for anchor offsets, including wrapped controls and retry
 states; section links keep the charts mounted. Performance precedes current positions/exposure,
 then grouped trading analysis and history. History filters have an explicit local scope, and
 asset drill-down scrolls and focuses history below the toolbar. Duplicate overview cards and
-sparklines remain removed. `performance-chart.tsx` selects equity, cumulative realized
-P&L, daily unrealized P&L
-or drawdown through four interactive Radix value tabs with a sliding underline, composing Arc's
-counter, checkbox and line chart. Performance's compact hover/focus readout shows the date and
-current value; its previous-day line appears only when Compare is enabled. The six period,
-unit, sort, scale and trade-filter selectors use Arc's segmented-control.
-`view-controls.module.css` restores its native 1.125rem control
-radius, 36px button height and neutral dark surface tokens through scoped overrides; other
-Portfolio controls retain their own dimensions and theme.
-`performance.ts` selects values from the API's independently rebased current/previous curves. `equity-change.tsx` composes Arc counters and segmented control with
-a responsive opening/closing equity bridge, mouse preview, roving selection and animated contributors.
-`equity-movements.ts` only defines display geometry; Rust reconciles gross closed P&L, changes
-in latent and fees paid inside the window.
+sparklines remain removed. `performance-chart.tsx` selects equity, P&L, cumulative realized P&L or
+drawdown (its `METRICS`) through four interactive Radix value tabs with a sliding underline, composing
+Arc's counter and line chart. The six period, unit, sort, scale and trade-filter selectors use Arc's
+segmented-control. `view-controls.module.css` restores its native 1.125rem control radius, 36px button
+height and neutral dark surface tokens through scoped overrides; other Portfolio controls retain
+their own dimensions and theme. `equity-change.tsx` composes Arc counters and segmented control with a
+responsive opening/closing equity bridge, mouse preview, roving selection and animated contributors.
+`equity-movements.ts` names each movement and contribution once and defines display geometry; Rust
+reconciles them.
 `asset-performance.tsx` composes Arc controls and line charts for up to eight server-selected
 assets. `asset-performance-data.ts` computes only chart domains. `trade-analytics.tsx` renders
 the API's closed-trade statistics with a feature-owned responsive layout around the existing

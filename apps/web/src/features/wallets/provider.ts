@@ -3,8 +3,11 @@
  * three things ever asked of one. All of it comes from extensions, so all of it is untrusted.
  */
 
+import { API_LIMITS } from "@dexera/api-client";
+import { isRecord, problemOf, WalletProblem } from "./problems";
+
 /** Dexera reads an address, a chain id and a signature over a plain message, and nothing else. */
-type Method = "eth_requestAccounts" | "eth_chainId" | "personal_sign";
+export type Method = "eth_requestAccounts" | "eth_chainId" | "personal_sign";
 
 export type Provider = {
   request(call: { method: Method; params?: readonly string[] }): Promise<unknown>;
@@ -13,32 +16,33 @@ export type Provider = {
 /** A wallet someone can choose. */
 export type Connector = { id: string; name: string; icon?: string; provider: Provider };
 
-const ANNOUNCE = "eip6963:announceProvider";
-const REQUEST = "eip6963:requestProvider";
+/** A wallet on another device or in another app, until it says its name. */
+export const WALLET_APP = { id: "walletconnect", name: "Wallet app" } as const;
+export const isWalletApp = ({ id }: Connector) => id === WALLET_APP.id;
+
+export const ANNOUNCE = "eip6963:announceProvider";
+export const REQUEST = "eip6963:requestProvider";
 const MAX_CONNECTORS = 20;
 const MAX_ICON_CHARS = 100_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** An image inlined as data. A wallet cannot make the page fetch anything. */
 const ICON = /^data:image\/(?:png|webp|jpeg|gif|svg\+xml)[;,]/;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
 const isProvider = (value: unknown): value is Provider =>
   isRecord(value) && typeof value.request === "function";
 
-/** A wallet's name as the API takes one: one line without control characters, within `max`. */
-export function plainName(value: unknown, max: number): string {
+/** A wallet's name as the API takes one: one line without control characters, within its limit. */
+export function plainName(value: unknown): string {
   const text = typeof value === "string" ? value.toWellFormed() : "";
   const line = text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").replace(/\s+/g, " ");
-  return Array.from(line.trim()).slice(0, max).join("").trim();
+  return Array.from(line.trim()).slice(0, API_LIMITS.wallet_name_chars).join("").trim();
 }
 
 /** What a wallet announced, or null when it is malformed. */
 export function announced(detail: unknown): Connector | null {
   if (!isRecord(detail) || !isRecord(detail.info) || !isProvider(detail.provider)) return null;
   const { uuid, icon } = detail.info;
-  const name = plainName(detail.info.name, 40);
+  const name = plainName(detail.info.name);
   if (typeof uuid !== "string" || !UUID.test(uuid) || !name) return null;
   const shown = typeof icon === "string" && icon.length <= MAX_ICON_CHARS && ICON.test(icon);
   return { id: uuid, name, provider: detail.provider, ...(shown ? { icon } : {}) };
@@ -81,40 +85,11 @@ export function watchConnectors(onChange: (connectors: Connector[]) => void): ()
   return () => window.removeEventListener(ANNOUNCE, onAnnounce);
 }
 
-/** Why a wallet did not answer as asked. */
-export type Problem =
-  | "rejected"
-  | "unauthorized"
-  | "pending"
-  | "unsupported"
-  | "offline"
-  | "expired"
-  | "odd";
-
-export class WalletProblem extends Error {
-  constructor(readonly problem: Problem) {
-    super(problem);
-    this.name = "WalletProblem";
-  }
-}
-
-/** EIP-1193's codes, and -32002, with which wallets say an earlier request still waits. */
-const CODES = new Map<unknown, Problem>([
-  [4001, "rejected"],
-  [4100, "unauthorized"],
-  [4200, "unsupported"],
-  [4900, "offline"],
-  [4901, "offline"],
-  [-32002, "pending"],
-  [-32003, "expired"],
-  [-32601, "unsupported"],
-]);
-
 async function ask(provider: Provider, method: Method, params?: readonly string[]) {
   try {
     return await provider.request(params ? { method, params } : { method });
   } catch (error) {
-    throw new WalletProblem(CODES.get(isRecord(error) ? error.code : undefined) ?? "odd");
+    throw new WalletProblem(problemOf(error));
   }
 }
 

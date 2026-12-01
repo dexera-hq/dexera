@@ -172,9 +172,7 @@ empty state and button. Adaptations to the new items:
   native table semantics without allowing the table's intrinsic width to enlarge the page.
   `yAxisSide` defaults to right; Portfolio opts into a left 48px value gutter without
   changing pointer/plot coordinates. A `renderTooltip(datum, index)` slot retains the measured
-  gliding container and lets Performance supply its compact daily readout. The previous-day
-  line appears only while Compare is enabled, with N/A at the first point; the comparison
-  series never replaces the previous-day value.
+  gliding container and lets Performance supply its compact daily readout.
   Feature CSS uses compact Arc 12/16/12px tokens at every width; the custom tooltip has
   8px vertical and 12px horizontal padding.
   A series-level `curve` overrides the chart default for paths, cursor dots and morphs:
@@ -262,8 +260,7 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
   owner's latest follow-up removes the cards entirely because they repeat Performance.
   The date range and period control now lead directly into Performance's value tabs and chart.
 - [Metrics dashboard](https://uiarc.dev/components/blocks/metrics-dashboard): the Performance
-  panel retains four interactive value tabs, a sliding underline, a single chart and Compare
-  checkbox. The owner's clarification on 2026-10-12 excludes Performance from the switch to
+  panel retains four interactive value tabs, a sliding underline and a single chart. The owner's clarification on 2026-10-12 excludes Performance from the switch to
   [Segmented control](https://uiarc.dev/components/segmented-control). Arc MCP confirmed the
   installed free component's controlled API, shared selection pill, roving buttons and
   keyboard/overflow behavior. The six other view selectors reuse it. A feature-owned
@@ -273,29 +270,24 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
   Dexera's darker surfaces as remaining differences. The scoped class now restores Arc's
   36px button / 44px overall height and neutral dark surface, muted surface, foreground and
   border tokens from foundation. Registry component CSS and motion remain unchanged.
-  Free animated-counter, checkbox and line-chart provide the other primitives.
+  Free animated-counter and line-chart provide the other primitives.
   Segmented-control internals, dependencies and binary settings are unchanged. Container queries
   switch to two columns below 640px; a ResizeObserver reduces chart height below 460px.
   Period selection stays in the shared overview control. Web-traffic lists and the preview's
-  simulated Export action are omitted from this trading chart. Compare uses actual prior
-  fixture observations and is disabled when a full previous period is unavailable.
+  simulated Export action are omitted from this trading chart.
 - [MRR waterfall](https://uiarc.dev/components/blocks/mrr-waterfall): `equity-change.tsx` evolves
   the existing feature-owned waterfall into an opening/closing equity bridge. The public preview
   informs the headline, summary row, floating bars, mouse preview and contributor panel.
   Pro access was unavailable on 2026-10-12; no licensed source was accessed or reconstructed.
-  Two contextual ratios replace the four repeated movement totals: period fees / gross realized
-  gains, and unrealized change / positive net equity growth. Available ratios show only label
-  and value; unavailable ratios include a reason. Their labels use the installed Arc Tooltip with its chart appearance
+  One contextual ratio replaces the four repeated movement totals: period fees / gross realized
+  gains. Its label uses the installed Arc Tooltip with its chart appearance
   and opt-in click/tap toggling. There is no separate Popover surface. The period, ending-equity
   and ratio labels use `--text-sm`; ratio values remain `--text-lg` on mobile.
   Fees use the loss color in the bridge, details and portaled trade drawer.
   Installed free animated-counter, segmented-control and Motion tokens provide rolling totals,
-  USD / % of start and transitions. Six stable bars show starting equity, gross realized gains,
-  unrealized change, gross realized losses, fees paid within the period and ending equity. The
-  order stays fixed even when the unrealized movement is negative. Units apply to the chart,
-  right-hand totals/contributions, all relative to opening equity in
-  percent mode. Endpoint rows show cash and
-  open P&L. The shared highlight appears and glides only on mouse hover. Public-preview inspection on
+  USD / % of start and transitions. Eight stable bars run from starting to ending equity through
+  what moved it, in one order. Units apply to the chart and right-hand totals/contributions, all
+  relative to opening equity in percent mode. The shared highlight appears and glides only on mouse hover. Public-preview inspection on
   2026-10-12 confirmed full opacity at rest and 28% for non-hovered bars; the feature-owned
   implementation adopts that behavior, with faded inactive amounts. Click/tap pins, arrows/Home/End select, and
   leaving the chart restores selection, including when entering the contributor panel. Closed contributors open the existing drawer. A cropped
@@ -731,13 +723,11 @@ Additions to `resizable-panels`, each marked `Dexera` in its source:
 
 ### Portfolio chart presentation (2026-10-13)
 
-Performance's header now holds the elapsed-day subtitle and Compare; its repeated chart title
-is removed. The four value tabs use 12px vertical padding, 8px gaps and single-line changes.
+Performance's header now holds the elapsed-day subtitle; its repeated chart title is removed. The four value tabs use 12px vertical padding, 8px gaps and single-line changes.
 Their main amounts stay neutral; only the secondary change indicators use gain/loss colors.
-Equity shows period return, realized/unrealized compare the preceding complete window, and
-drawdown compares ending values in percentage points. Free Hugeicons provide direction marks.
+Equity shows period return. Free Hugeicons provide direction marks.
 Asset sort, scale and dim controls share the title row on wide panels and wrap beneath it
-when needed. Non-flat asset changes say `vs previous X days` for the actual comparison window.
+when needed.
 The waterfall stretches to the contributor panel's height on desktop and remains 280px when
 stacked. Its domain has 6% observed-range padding with a flat-data fallback; rounded ticks do
 not inflate the domain. Gray endpoint bars, markers, amounts and cash tracks use the same

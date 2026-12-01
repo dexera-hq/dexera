@@ -64,12 +64,12 @@ the server-only helpers (API transport, session cookie, route wrappers, origin a
 checks). Wire contracts generated from Rust live in `packages/api-client/`.
 
 Portfolio uses authenticated Rust snapshots. `wallets::{venue, ledger, sync}` read a linked wallet's
-records in steps and fold them into one document each, and `portfolio::wallets` turns those documents
-into the snapshot ([conventions](docs/product/portfolio-demo.md)). Without a
+records in steps and fold them into one document each, and `portfolio::snapshot` turns those documents
+into what the page shows ([conventions](docs/product/portfolio.md)). Without a
 wallet there is nothing, locally too. Era reads simulated wallets only.
 
 The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `Mailer`,
-`Clock`, `Timer`, `PortfolioData`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1 (`worker_entry::d1`, a module per store), Resend,
+`Clock`, `Timer`, `WalletStore`, `WalletVenue`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1 (`worker_entry::d1`, a module per store), Resend,
 Worker time and timers, and selects provider adapters (`market::hyperliquid`, `mock`) from configuration. Credentials,
 ids and times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed
 once at the edge; their schemas in the contract come from the same constants that enforce
@@ -99,8 +99,8 @@ refreshes never write D1. See the [watchlists plan](docs/plans/completed/watchli
 signs and recovers who signed it; the store takes each message once. Nothing in it can make a
 transaction, and nothing maps an address to an account. `wallets::venue` reads an address's records from
 Hyperliquid behind a trait, `wallets::sync` takes one bounded step a request, and `wallets::ledger`
-folds each page into one document per wallet. `mock::venue` answers as Hyperliquid would, offline. Every statement is in `sql.rs` and runs over
-the real migrations in `tests/harness/wallets.test.mjs`.
+folds each page into one document per wallet; `wallets::market` names what it holds. `mock::venue`
+answers as Hyperliquid would, offline. Every statement is in `wallets/sql.rs` and runs over the real migrations in `tests/harness/wallets.test.mjs`.
 
 ## Future domain map
 

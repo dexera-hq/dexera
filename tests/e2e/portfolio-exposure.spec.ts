@@ -169,10 +169,10 @@ test("hedges, tiny parts and both themes fit every exposure layout", async ({
   await signUp(page.request, baseURL, "exlayout");
   const data = structuredClone(fixture);
   const btc = data.trades.find((trade: { id: string }) => trade.id === "DEMO-019");
-  data.trades.push({ ...btc, id: "HEDGE", side: "short" });
+  data.trades.push({ ...btc, id: "DEMO-091", side: "short" });
   data.trades.push({
     ...btc,
-    id: "TINY",
+    id: "DEMO-092",
     asset: "AAVE",
     quantityMicros: 100,
     entryPriceCents: data.points.at(-1).prices.AAVE,

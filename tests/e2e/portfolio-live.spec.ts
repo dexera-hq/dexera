@@ -20,7 +20,7 @@ test("the portfolio, labelled as simulated, refreshes without losing chart contr
   const data: unknown = await initial.json();
   expect(isPortfolioSnapshot(data)).toBe(true);
   // Mocks show nothing of a portfolio before a wallet is connected, as in production.
-  expect(data).toMatchObject({ source: "hyperliquid", current: null, trades: [] });
+  expect(data).toMatchObject({ source: "hyperliquid", curve: [], trades: [] });
   await hydrated(page);
   await connect(page);
   await expect(page.getByText("Simulated Hyperliquid", { exact: true })).toBeVisible();

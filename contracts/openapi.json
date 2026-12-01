@@ -6871,6 +6871,11 @@
           }
         }
       },
+      "ChainId": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 1
+      },
       "ChallengeId": {
         "type": "string",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
@@ -7244,8 +7249,6 @@
           "unknown_alert",
           "alert_expired",
           "unknown_notification",
-          "invalid_wallet",
-          "invalid_wallet_name",
           "invalid_signature",
           "wallet_mismatch",
           "contract_wallet",
@@ -7896,26 +7899,6 @@
         "maxLength": 24,
         "pattern": "^-?(0|[1-9][0-9]{0,12})\\.[0-9]{2}$"
       },
-      "PortfolioAssetExposure": {
-        "type": "object",
-        "required": [
-          "asset",
-          "notional",
-          "share_pct"
-        ],
-        "properties": {
-          "asset": {
-            "type": "string"
-          },
-          "notional": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
-          "share_pct": {
-            "type": "number",
-            "format": "double"
-          }
-        }
-      },
       "PortfolioAssetSeries": {
         "type": "object",
         "required": [
@@ -7927,13 +7910,6 @@
         "properties": {
           "asset": {
             "type": "string"
-          },
-          "change_pct": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
           },
           "flat": {
             "type": "boolean"
@@ -7979,40 +7955,6 @@
           }
         }
       },
-      "PortfolioChanges": {
-        "type": "object",
-        "properties": {
-          "drawdown": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double",
-            "description": "Percentage points; the other fields are percentages."
-          },
-          "equity": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
-          },
-          "realized": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
-          },
-          "unrealized": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
-          }
-        }
-      },
       "PortfolioContribution": {
         "type": "object",
         "required": [
@@ -8022,17 +7964,12 @@
         ],
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "The market's name, or the kind's.",
+            "maxLength": 64
           },
           "kind": {
             "$ref": "#/components/schemas/PortfolioContributionKind"
-          },
-          "trade_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "References a record in `trades`; absent for balance components and markets."
           },
           "value": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -8042,14 +7979,6 @@
       "PortfolioContributionKind": {
         "type": "string",
         "enum": [
-          "cash",
-          "open_pnl",
-          "closed_trade",
-          "released_pnl",
-          "changed_pnl",
-          "entry_fee",
-          "exit_fee",
-          "both_fees",
           "account",
           "transfers",
           "market",
@@ -8062,32 +7991,6 @@
           "USD"
         ]
       },
-      "PortfolioExit": {
-        "type": "object",
-        "required": [
-          "at_ms",
-          "price"
-        ],
-        "properties": {
-          "at_ms": {
-            "$ref": "#/components/schemas/Timestamp"
-          },
-          "fee": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PortfolioAmount",
-                "description": "Absent when only the trade's total is known."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "price": {
-            "$ref": "#/components/schemas/PortfolioPrice"
-          }
-        }
-      },
       "PortfolioExposure": {
         "type": "object",
         "required": [
@@ -8095,17 +7998,9 @@
           "short",
           "gross",
           "net",
-          "assets",
           "pairs"
         ],
         "properties": {
-          "assets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PortfolioAssetExposure"
-            },
-            "maxItems": 256
-          },
           "gross": {
             "$ref": "#/components/schemas/PortfolioAmount"
           },
@@ -8128,31 +8023,6 @@
           }
         }
       },
-      "PortfolioInsights": {
-        "type": "object",
-        "required": [
-          "change"
-        ],
-        "properties": {
-          "change": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
-          "fees_to_gains_pct": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
-          },
-          "unrealized_share_pct": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
-          }
-        }
-      },
       "PortfolioMovement": {
         "type": "object",
         "required": [
@@ -8168,7 +8038,7 @@
             "items": {
               "$ref": "#/components/schemas/PortfolioContribution"
             },
-            "maxItems": 512
+            "maxItems": 101
           },
           "from": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -8188,12 +8058,11 @@
         "type": "string",
         "enum": [
           "start",
-          "gains",
-          "unrealized",
-          "losses",
-          "fees",
           "transfers",
+          "gains",
+          "losses",
           "funding",
+          "fees",
           "other",
           "end"
         ]
@@ -8252,21 +8121,12 @@
         "type": "object",
         "required": [
           "at_ms",
-          "equity"
+          "equity",
+          "pnl"
         ],
         "properties": {
           "at_ms": {
             "$ref": "#/components/schemas/Timestamp"
-          },
-          "cash": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PortfolioAmount"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "drawdown_pct": {
             "type": [
@@ -8280,15 +8140,8 @@
             "$ref": "#/components/schemas/PortfolioAmount"
           },
           "pnl": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PortfolioAmount",
-                "description": "The venue's P&L since this curve's opening boundary, open positions included. Deposits and\nwithdrawals are not part of it."
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/PortfolioAmount",
+            "description": "The venue's P&L since this curve's opening boundary, open positions included. Deposits and\nwithdrawals are not part of it."
           },
           "realized": {
             "oneOf": [
@@ -8300,37 +8153,27 @@
                 "type": "null"
               }
             ]
-          },
-          "unrealized": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PortfolioAmount"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         }
       },
       "PortfolioPosition": {
         "type": "object",
+        "description": "An open position, as the venue reports it.",
         "required": [
-          "trade",
+          "id",
+          "asset",
+          "side",
+          "quantity",
           "mark_price",
           "unrealized",
           "notional"
         ],
         "properties": {
-          "leverage": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "minimum": 0
+          "asset": {
+            "type": "string",
+            "maxLength": 64
           },
-          "liquidation_price": {
+          "entry_price": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PortfolioPrice"
@@ -8340,14 +8183,21 @@
               }
             ]
           },
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
           "mark_price": {
             "$ref": "#/components/schemas/PortfolioPrice"
           },
           "notional": {
             "$ref": "#/components/schemas/PortfolioAmount"
           },
-          "trade": {
-            "$ref": "#/components/schemas/PortfolioTrade"
+          "quantity": {
+            "$ref": "#/components/schemas/PortfolioQuantity"
+          },
+          "side": {
+            "$ref": "#/components/schemas/PortfolioSide"
           },
           "unrealized": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -8356,31 +8206,9 @@
       },
       "PortfolioPrice": {
         "type": "string",
-        "description": "Nonnegative USD price, eight fractional digits. USDC/USD is 1 only in the local mock.",
+        "description": "Nonnegative USD price, eight fractional digits.",
         "maxLength": 24,
         "pattern": "^(0|[1-9][0-9]{0,8})\\.[0-9]{8}$"
-      },
-      "PortfolioPrices": {
-        "type": "object",
-        "description": "Where the records' prices come from. Positions can be simulated while prices are real.",
-        "required": [
-          "source",
-          "as_of_ms",
-          "stale"
-        ],
-        "properties": {
-          "as_of_ms": {
-            "$ref": "#/components/schemas/Timestamp",
-            "description": "When the latest marks were read."
-          },
-          "source": {
-            "$ref": "#/components/schemas/DataSource"
-          },
-          "stale": {
-            "type": "boolean",
-            "description": "True when the latest marks are older than a minute, or stand in for a provider that\ncould not be read."
-          }
-        }
       },
       "PortfolioQuantity": {
         "type": "string",
@@ -8399,23 +8227,20 @@
         "type": "object",
         "required": [
           "source",
-          "prices",
           "currency",
           "calculation_version",
           "observed_at_ms",
           "period",
           "curve",
-          "changes",
           "trades",
           "closed_ids",
           "filtered_ids",
           "filtered_net",
           "positions",
           "assets",
-          "visible_assets",
           "exposure",
           "movements",
-          "insights"
+          "wallets"
         ],
         "properties": {
           "assets": {
@@ -8423,7 +8248,8 @@
             "items": {
               "$ref": "#/components/schemas/PortfolioAssetSeries"
             },
-            "maxItems": 32
+            "description": "The assets with the most closed trades, with alphabetical ties.",
+            "maxItems": 8
           },
           "available_from_ms": {
             "oneOf": [
@@ -8438,11 +8264,8 @@
           "calculation_version": {
             "type": "integer",
             "format": "int32",
-            "maximum": 2,
-            "minimum": 2
-          },
-          "changes": {
-            "$ref": "#/components/schemas/PortfolioChanges"
+            "maximum": 3,
+            "minimum": 3
           },
           "closed_ids": {
             "type": "array",
@@ -8455,25 +8278,31 @@
           "currency": {
             "$ref": "#/components/schemas/PortfolioCurrency"
           },
-          "current": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PortfolioPoint"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "curve": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PortfolioPoint"
             },
+            "description": "Oldest first; the last is now. Empty when there is nothing to show.",
             "maxItems": 366
+          },
+          "equity_change_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "How much equity moved. Absent when money moved in or out, like `max_drawdown_pct`."
           },
           "exposure": {
             "$ref": "#/components/schemas/PortfolioExposure"
+          },
+          "fees_to_gains_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
           },
           "filtered_ids": {
             "type": "array",
@@ -8484,9 +8313,6 @@
           },
           "filtered_net": {
             "$ref": "#/components/schemas/PortfolioAmount"
-          },
-          "insights": {
-            "$ref": "#/components/schemas/PortfolioInsights"
           },
           "max_drawdown_pct": {
             "type": [
@@ -8503,7 +8329,8 @@
             "maxItems": 8
           },
           "observed_at_ms": {
-            "$ref": "#/components/schemas/Timestamp"
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the wallet read longest ago was read."
           },
           "period": {
             "$ref": "#/components/schemas/PortfolioPeriod"
@@ -8515,22 +8342,9 @@
             },
             "maxItems": 256
           },
-          "previous": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/PortfolioPoint"
-            },
-            "description": "Absent unless the preceding complete window is available. All-history has none.",
-            "maxItems": 366
-          },
-          "prices": {
-            "$ref": "#/components/schemas/PortfolioPrices"
-          },
           "source": {
-            "$ref": "#/components/schemas/PortfolioSource"
+            "$ref": "#/components/schemas/DataSource",
+            "description": "Where the records come from. Simulated only in local development."
           },
           "stats": {
             "oneOf": [
@@ -8550,33 +8364,10 @@
             },
             "maxItems": 1000
           },
-          "visible_assets": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Up to eight assets, selected by closed-trade count with alphabetical ties.",
-            "maxItems": 8
-          },
           "wallets": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PortfolioWallets",
-                "description": "What the figures of linked wallets rest on. Absent for the demo."
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/PortfolioWallets"
           }
         }
-      },
-      "PortfolioSource": {
-        "type": "string",
-        "enum": [
-          "simulated",
-          "hyperliquid"
-        ]
       },
       "PortfolioStatistics": {
         "type": "object",
@@ -8584,12 +8375,7 @@
           "count",
           "wins",
           "losses",
-          "winning",
-          "losing",
-          "realized",
-          "gross_wins",
-          "gross_losses",
-          "fees"
+          "realized"
         ],
         "properties": {
           "average": {
@@ -8637,24 +8423,12 @@
             "format": "int32",
             "minimum": 0
           },
-          "fees": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
-          "gross_losses": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
-          "gross_wins": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
           "holding_days": {
             "type": [
               "number",
               "null"
             ],
             "format": "double"
-          },
-          "losing": {
-            "$ref": "#/components/schemas/PortfolioAmount"
           },
           "losses": {
             "type": "integer",
@@ -8685,9 +8459,6 @@
             ],
             "format": "double"
           },
-          "winning": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
           "wins": {
             "type": "integer",
             "format": "int32",
@@ -8707,13 +8478,14 @@
       },
       "PortfolioTrade": {
         "type": "object",
+        "description": "A closed trade: a position from flat to flat.",
         "required": [
           "id",
           "asset",
-          "instrument",
           "side",
           "quantity",
-          "note",
+          "closed_at_ms",
+          "exit_price",
           "liquidated"
         ],
         "properties": {
@@ -8721,26 +8493,8 @@
             "type": "string",
             "maxLength": 64
           },
-          "entry_at_ms": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Timestamp",
-                "description": "Absent when it was opened before the history that could be read."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "entry_fee": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PortfolioAmount"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "closed_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
           },
           "entry_price": {
             "oneOf": [
@@ -8752,15 +8506,8 @@
               }
             ]
           },
-          "exit": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PortfolioExit"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "exit_price": {
+            "$ref": "#/components/schemas/PortfolioPrice"
           },
           "fees": {
             "oneOf": [
@@ -8797,10 +8544,6 @@
             "type": "string",
             "maxLength": 64
           },
-          "instrument": {
-            "type": "string",
-            "maxLength": 64
-          },
           "liquidated": {
             "type": "boolean"
           },
@@ -8814,9 +8557,16 @@
               }
             ]
           },
-          "note": {
-            "type": "string",
-            "maxLength": 400
+          "opened_at_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Absent when it was opened before the history that could be read."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "quantity": {
             "$ref": "#/components/schemas/PortfolioQuantity"
@@ -8828,12 +8578,11 @@
       },
       "PortfolioWallets": {
         "type": "object",
-        "description": "What was read of the linked wallets, what was not, and how it compares with the venue.",
+        "description": "What the figures rest on: what was read of the linked wallets, what was not, and how it compares\nwith the venue.",
         "required": [
           "included",
           "unread",
           "covered",
-          "trades_from_ms",
           "partial_trades",
           "trades_cut",
           "balances"
@@ -8896,8 +8645,15 @@
             "description": "True when the list holds only the newest trades of the period."
           },
           "trades_from_ms": {
-            "$ref": "#/components/schemas/Timestamp",
-            "description": "Trades are known from here on."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Trades are known from here on. Absent while nothing was read."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "transfers": {
             "oneOf": [
@@ -10220,9 +9976,7 @@
             "$ref": "#/components/schemas/Timestamp"
           },
           "name": {
-            "type": "string",
-            "maxLength": 40,
-            "minLength": 1
+            "$ref": "#/components/schemas/WalletName"
           },
           "sync": {
             "oneOf": [
@@ -10280,11 +10034,8 @@
             "description": "The address the wallet gave."
           },
           "chain_id": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The chain the wallet is on. An address is the same on each, so any is accepted.",
-            "maximum": 9007199254740991,
-            "minimum": 1
+            "$ref": "#/components/schemas/ChainId",
+            "description": "The chain the wallet is on. An address is the same on each, so any is accepted."
           }
         },
         "additionalProperties": false
@@ -10305,9 +10056,7 @@
             "$ref": "#/components/schemas/ChallengeId"
           },
           "name": {
-            "type": "string",
-            "maxLength": 40,
-            "minLength": 1
+            "$ref": "#/components/schemas/WalletName"
           },
           "signature": {
             "type": "string",
@@ -10334,6 +10083,12 @@
           }
         }
       },
+      "WalletName": {
+        "type": "string",
+        "description": "What its owner calls a wallet. One line.",
+        "maxLength": 40,
+        "minLength": 1
+      },
       "WalletRename": {
         "type": "object",
         "required": [
@@ -10341,9 +10096,7 @@
         ],
         "properties": {
           "name": {
-            "type": "string",
-            "maxLength": 40,
-            "minLength": 1
+            "$ref": "#/components/schemas/WalletName"
           }
         },
         "additionalProperties": false
@@ -10791,8 +10544,6 @@
       "default_candles": 300,
       "password_max_chars": 128,
       "password_min_chars": 8,
-      "portfolio_assets": 32,
-      "portfolio_observations": 366,
       "portfolio_search_chars": 100,
       "portfolio_trades": 500,
       "reason_chars": 200,

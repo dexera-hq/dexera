@@ -1,8 +1,8 @@
 "use client";
 
 import { SortableDataTable } from "@/components/arc/sortable-data-table/sortable-data-table";
-import { coverage, type Wallets } from "./coverage";
-import { money, type PortfolioView } from "./model";
+import { coverage, isComplete } from "./coverage";
+import { money, type PortfolioView, type Wallets } from "./model";
 import styles from "./portfolio.module.css";
 
 /** Spot balances. */
@@ -42,15 +42,9 @@ export function Balances({ wallets }: { wallets: Wallets }) {
 }
 
 /** What all the figures rest on: folded away when nothing is amiss, open when something is. */
-export function Coverage({ wallets, view }: { wallets: Wallets; view: PortfolioView }) {
-  const complete =
-    wallets.covered &&
-    wallets.unread === 0 &&
-    wallets.partialTrades === 0 &&
-    !wallets.differenceCents &&
-    !wallets.positionDifferences &&
-    wallets.vaultsCents !== null &&
-    wallets.subAccounts === 0;
+export function Coverage({ view }: { view: PortfolioView }) {
+  const { wallets } = view;
+  const complete = isComplete(wallets);
   return (
     <section aria-labelledby="coverage-heading" className={styles.section}>
       <details className={styles.covers} open={!complete}>
@@ -59,7 +53,7 @@ export function Coverage({ wallets, view }: { wallets: Wallets; view: PortfolioV
           <span className={styles.caption}>{complete ? "All trades read" : "Has gaps"}</span>
         </summary>
         <ul className={styles.coverage} data-covered={wallets.covered}>
-          {coverage(wallets, view).map((line) => (
+          {coverage(view).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>

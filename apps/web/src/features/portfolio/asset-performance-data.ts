@@ -1,6 +1,4 @@
-import type { PortfolioView } from "./model";
-export type AssetSeries = PortfolioView["assetSeries"][number];
-
+/** A domain around zero with round ends. */
 export function assetDomain(values: number[]) {
   const low = Math.min(0, ...values);
   const high = Math.max(0, ...values);

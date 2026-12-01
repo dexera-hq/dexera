@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::{
     ledger::*,
+    market::Market,
     ownership::testing::TestWallet,
     sync,
     units::{Fixed, Unreadable},
@@ -35,7 +36,6 @@ fn holdings(now: i64) -> Holdings {
         balances: Vec::new(),
         vaults: None,
         sub_accounts: None,
-        lifetime_pnl: Fixed::ZERO,
     }
 }
 
@@ -60,7 +60,7 @@ fn fill(ms: i64, size: &str, price: &str, start: &str, gross: &str, fee: &str) -
     Fill {
         at: at(ms),
         product: Product::Perpetual,
-        market: "BTC-PERP".into(),
+        market: Market::named("BTC-PERP"),
         size: usd(size),
         price: usd(price),
         start: usd(start),
@@ -87,7 +87,7 @@ fn partial_closes_belong_to_one_trade_and_a_reversal_to_two() {
     ledger
         .funding(&Funding {
             at: at(t + 2),
-            market: "BTC-PERP".into(),
+            market: Market::named("BTC-PERP"),
             amount: usd("-1"),
         })
         .unwrap();
@@ -105,9 +105,9 @@ fn partial_closes_belong_to_one_trade_and_a_reversal_to_two() {
     assert_eq!(long.net().unwrap(), Some(usd("48.155")));
     assert_eq!(short.fees, usd("0.18"));
     assert_eq!(short.net().unwrap(), Some(usd("29.82")));
-    assert_eq!(ledger.tracked["BTC-PERP"].size, Fixed::ZERO);
-    let sums = ledger.points[2].1.markets["BTC-PERP"];
-    let after = ledger.points[3].1.markets["BTC-PERP"];
+    assert_eq!(ledger.tracked[&Market::named("BTC-PERP")].size, Fixed::ZERO);
+    let sums = ledger.points[2].1.markets[&Market::named("BTC-PERP")];
+    let after = ledger.points[3].1.markets[&Market::named("BTC-PERP")];
     // The first fill is at the second day's observation, so it belongs to it.
     assert_eq!(sums.fees, usd("0.2"));
     assert_eq!(after.gains, usd("80"));
@@ -129,7 +129,10 @@ fn a_trade_opened_before_what_was_read_is_partial_and_has_no_result() {
     assert_eq!(trip.gross, usd("60"));
     assert_eq!(trip.net().unwrap(), None);
     // What it realized is still known.
-    assert_eq!(ledger.points[2].1.markets["BTC-PERP"].gains, usd("20"));
+    assert_eq!(
+        ledger.points[2].1.markets[&Market::named("BTC-PERP")].gains,
+        usd("20")
+    );
 }
 
 #[test]
@@ -159,8 +162,11 @@ fn liquidations_and_unknown_fees_are_marked() {
     assert!(ledger.trips[0].liquidated);
     assert!(ledger.trips[0].unknown);
     assert_eq!(ledger.trips[0].net().unwrap(), None);
-    assert!(ledger.points[3].1.markets["BTC-PERP"].unknown);
-    assert_eq!(ledger.points[3].1.markets["BTC-PERP"].losses, usd("-50"));
+    assert!(ledger.points[3].1.markets[&Market::named("BTC-PERP")].unknown);
+    assert_eq!(
+        ledger.points[3].1.markets[&Market::named("BTC-PERP")].losses,
+        usd("-50")
+    );
 }
 
 #[test]
@@ -168,13 +174,16 @@ fn spot_results_are_summed_without_positions() {
     let mut ledger = ledger();
     let mut sell = fill(NOW - DAY, "-1", "50", "7", "5", "0.1");
     sell.product = Product::Spot;
-    sell.market = "HYPE-USDC".into();
+    sell.market = Market::named("HYPE-USDC");
     ledger.fill(&sell).unwrap();
     // Balances move without fills, so a different start says nothing.
     sell.start = usd("99");
     ledger.fill(&sell).unwrap();
     assert!(ledger.tracked.is_empty() && ledger.trips.is_empty());
-    assert_eq!(ledger.points[2].1.markets["HYPE-USDC"].gains, usd("10"));
+    assert_eq!(
+        ledger.points[2].1.markets[&Market::named("HYPE-USDC")].gains,
+        usd("10")
+    );
 }
 
 #[test]
@@ -240,7 +249,7 @@ fn a_ledger_stays_bounded() {
         let t = NOW - DAY + index * 2;
         let mut open = fill(t, "1", "100", "0", "0", "0");
         let mut close = fill(t + 1, "-1", "100", "1", "0", "0");
-        open.market = format!("M{}-PERP", index % 40);
+        open.market = Market::named(format!("M{}-PERP", index % 40));
         close.market.clone_from(&open.market);
         ledger.fill(&open).unwrap();
         ledger.fill(&close).unwrap();
@@ -248,7 +257,7 @@ fn a_ledger_stays_bounded() {
     assert_eq!(ledger.trips.len(), MAX_TRIPS);
     assert!(ledger.trips_from > ledger.fills.from);
     let markets = &ledger.points[3].1.markets;
-    assert!(markets.len() <= 13 && markets.contains_key(OTHER_MARKETS));
+    assert!(markets.len() <= 13 && markets.contains_key(&Market::other()));
     for day in 1..=MAX_POINTS as i64 {
         let now = NOW + day * DAY;
         ledger.observe(&[point(now, "1", "1")], holdings(now));
@@ -534,21 +543,21 @@ async fn fills_are_named_and_valued_by_what_they_trade() {
     .unwrap();
     let shown: Vec<_> = read
         .iter()
-        .map(|fill| (fill.market.as_str(), fill.gross, fill.fee))
+        .map(|fill| (fill.market.clone(), fill.gross, fill.fee))
         .collect();
     let zero = Some(Fixed::ZERO);
     assert_eq!(
         shown,
         [
-            ("BTC-PERP", zero, Some(usd("0.1"))),
-            ("KPEPE-PERP", zero, Some(usd("-0.02"))),
-            ("xyz:TSLA-PERP", zero, Some(usd("0.1"))),
-            ("flx:GOLD-PERP", None, None),
-            ("HYPE-USDC", zero, zero),
-            ("HYPE-USDC", Some(usd("5")), Some(usd("0.1"))),
-            ("HYPE-SPOT", None, None),
-            ("@999", zero, Some(usd("0.1"))),
-            ("Outcomes", zero, None),
+            (Market::named("BTC-PERP"), zero, Some(usd("0.1"))),
+            (Market::named("KPEPE-PERP"), zero, Some(usd("-0.02"))),
+            (Market::named("xyz:TSLA-PERP"), zero, Some(usd("0.1"))),
+            (Market::named("flx:GOLD-PERP"), None, None),
+            (Market::named("HYPE-USDC"), zero, zero),
+            (Market::named("HYPE-USDC"), Some(usd("5")), Some(usd("0.1"))),
+            (Market::named("HYPE-SPOT"), None, None),
+            (Market::named("@999"), zero, Some(usd("0.1"))),
+            (Market::named("Outcomes"), zero, None),
         ]
     );
     assert_eq!(read[1].size, usd("-2"));
@@ -689,7 +698,7 @@ fn funding_on_another_exchange_counts_once_its_collateral_is_known() {
     let mut ledger = ledger();
     let payment = |market: &str| Funding {
         at: at(NOW - HOUR),
-        market: market.into(),
+        market: Market::named(market),
         amount: usd("2"),
     };
     ledger.venues.insert("xyz".into(), true);
@@ -698,9 +707,12 @@ fn funding_on_another_exchange_counts_once_its_collateral_is_known() {
         ledger.funding(&payment(market)).unwrap();
     }
     let markets = &ledger.points[3].1.markets;
-    assert_eq!(markets["xyz:TSLA-PERP"].funding, usd("2"));
-    assert!(!markets["xyz:TSLA-PERP"].unknown);
-    assert!(markets["flx:GOLD-PERP"].unknown && markets["new:A-PERP"].unknown);
+    assert_eq!(markets[&Market::named("xyz:TSLA-PERP")].funding, usd("2"));
+    assert!(!markets[&Market::named("xyz:TSLA-PERP")].unknown);
+    assert!(
+        markets[&Market::named("flx:GOLD-PERP")].unknown
+            && markets[&Market::named("new:A-PERP")].unknown
+    );
 }
 
 #[tokio::test]

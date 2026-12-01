@@ -1,17 +1,25 @@
-import { dayLabel, fullDate, money, type PortfolioView, signedMoney } from "./model";
+import { dayLabel, fullDate, money, type PortfolioView, signedMoney, type Wallets } from "./model";
 
-export type Wallets = NonNullable<PortfolioView["wallets"]>;
+/** Whether everything was read and agrees. */
+export const isComplete = (wallets: Wallets) =>
+  wallets.covered &&
+  wallets.unread === 0 &&
+  wallets.partialTrades === 0 &&
+  !wallets.differenceCents &&
+  !wallets.positionDifferences &&
+  wallets.vaultsCents !== null &&
+  wallets.subAccounts === 0;
 
 /** What the figures rest on, in sentences: what was read, what was not, and what does not agree. */
-export function coverage(wallets: Wallets, view: Pick<PortfolioView, "start">): string[] {
+export function coverage({ wallets, start }: Pick<PortfolioView, "wallets" | "start">): string[] {
   const lines: string[] = [];
   const plural = (count: number, one: string, many: string) =>
     `${count} ${count === 1 ? one : many}`;
-  const since = fullDate(new Date(wallets.tradesFromMs).toISOString());
+  const since = wallets.tradesFromMs === null ? null : fullDate(wallets.tradesFromMs);
   lines.push(
     wallets.covered
-      ? `Every trade, fee, funding payment and transfer since ${dayLabel(view.start.date)} was read.`
-      : `This period is not wholly known: trades can be read from ${since}. Totals that need the rest are not shown. Equity and P&L are Hyperliquid's own.`,
+      ? `Every trade, fee, funding payment and transfer since ${dayLabel(start.date)} was read.`
+      : `This period is not wholly known${since ? `: trades can be read from ${since}` : ""}. Totals that need the rest are not shown. Equity and P&L are Hyperliquid's own.`,
   );
   if (wallets.unread > 0)
     lines.push(

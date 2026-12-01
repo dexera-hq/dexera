@@ -6,7 +6,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 Cloudflare Worker ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). One axum router serves
 both the Worker entry (`src/worker_entry.rs`, wasm only) and native tests. Storage
 (`AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `PictureStore`), email (`Mailer`), time (`Clock`, `Timer`) and
-providers (`MarketData`, `PortfolioData`, `Assistant`) are traits: D1, R2, Resend, `Date.now()`, `setTimeout`
+providers (`MarketData`, `WalletVenue`, `Assistant`) are traits: D1, R2, Resend, `Date.now()`, `setTimeout`
 and the configured providers in the Worker; memory, a recording mailer, a fixed clock that
 sleeping advances and the mock providers in tests.
 
@@ -154,7 +154,7 @@ so development and smoke tests can sign in without email.
 
 ## Providers and mocks
 
-Portfolio records, market data and the assistant depend on provider ports so a vendor can be added as an adapter
+Wallet records, market data and the assistant depend on provider ports so a vendor can be added as an adapter
 without touching routes or the frontend ([ADR 0006](../decisions/0006-mock-providers.md)).
 
 `market::hyperliquid` is the real market data adapter, used in production and by default
@@ -209,16 +209,16 @@ listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliq
   `LocalVenue` reads the demo wallet's four addresses from it whatever `MARKET_DATA` is: deposits and
   a withdrawal, a larger account, one without history, and one that cannot be read.
 
-`GET /v1/portfolio` answers from the account's linked wallets (`portfolio::wallets`, from their stored
+`GET /v1/portfolio` answers from the account's linked wallets (`portfolio::snapshot`, from their stored
 documents, without asking the venue), or without any an empty
 snapshot. It accepts `period=7d|30d|all`, `search`, `side=long|short`, `outcome=all|wins|losses` and
 `wallet`, the id of one of the account's wallets; another's answers 404. Defaults are 30 days and no filters. Filters
 only affect `filtered_ids` and `filtered_net`. All history means the provider's available
 history, not the account's lifetime. Snapshot collections are capped at 366 points, 500 listed trades,
-32 assets, eight visible assets and six waterfall movements. Every response has provenance,
+eight assets and eight waterfall movements. Every response has provenance,
 UTC valuation time and calculation version. Amounts (2 decimals), prices (8) and quantities (6)
 are decimal strings; checked integer arithmetic rejects overflow or invalid normalized records.
-The local mock assumes USDC/USD = 1. See [accounting conventions](../product/portfolio-demo.md).
+USDC counts as one dollar. See [accounting conventions](../product/portfolio.md).
 
 Every market response names its `source` (`hyperliquid`, or `simulated` for the mock). Streams are bounded: a
 market stream ends after 600 updates and a reply after 4,000 events, and clients reconnect.

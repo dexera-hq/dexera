@@ -1,6 +1,6 @@
 "use client";
 
-import type { WalletId } from "@dexera/api-client";
+import { API_LIMITS, type WalletId } from "@dexera/api-client";
 import { type ReactNode, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Badge } from "@/components/arc/badge/badge";
@@ -90,7 +90,7 @@ export function Portfolio({
     <main className={styles.page} data-portfolio-observed-at={source.view?.observedAtMs}>
       <header className={styles.titleRow}>
         <h1>Portfolio</h1>
-        {source.view?.prices.source === "simulated" && (
+        {source.view?.source === "simulated" && (
           <Badge size="sm" tone="warning">
             Simulated Hyperliquid
           </Badge>
@@ -201,7 +201,7 @@ function PortfolioData({
         {range}. {view.closed.length} closed trades. Portfolio loaded.
       </p>
       <div id="portfolio-overview" tabIndex={-1} className={styles.anchor}>
-        <PerformanceChart view={view} previous={view.previous} />
+        <PerformanceChart view={view} />
       </div>
       <div id="portfolio-positions" tabIndex={-1} className={`${styles.holdings} ${styles.anchor}`}>
         <section aria-labelledby="positions-heading" className={styles.section}>
@@ -212,10 +212,7 @@ function PortfolioData({
           </div>
           {view.positions.length ? (
             <SortableDataTable
-              rows={view.positions.map((row) => ({
-                ...row,
-                entryPriceCents: row.entryPriceCents ?? null,
-              }))}
+              rows={view.positions}
               rowKey="id"
               caption="Open positions"
               itemName={{ one: "position", other: "positions" }}
@@ -279,7 +276,7 @@ function PortfolioData({
         </section>
         <Exposure view={view} />
       </div>
-      {view.wallets && view.wallets.balances.length > 0 && <Balances wallets={view.wallets} />}
+      {view.wallets.balances.length > 0 && <Balances wallets={view.wallets} />}
       <section
         id="portfolio-analysis"
         tabIndex={-1}
@@ -290,13 +287,7 @@ function PortfolioData({
           <h2 id="analysis-heading">Trading analysis</h2>
         </div>
         <TradeStatistics view={view} />
-        <EquityChange
-          view={view}
-          onOpenTrade={(trade, element) => {
-            trigger.current = element;
-            setSelected(trade);
-          }}
-        />
+        <EquityChange view={view} />
         {view.stats && view.current.realizedCents !== null && (
           <AssetPerformance
             view={view}
@@ -330,7 +321,7 @@ function PortfolioData({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search asset or trade ID"
-              maxLength={100}
+              maxLength={API_LIMITS.portfolio_search_chars}
               type="search"
             />
           </div>
@@ -356,21 +347,16 @@ function PortfolioData({
         </div>
         <p role="status" className={styles.caption}>
           {filtered.length} of {view.closed.length} trades
-          {view.wallets?.tradesCut ? " (the newest)" : ""} · Net P&L{" "}
+          {view.wallets.tradesCut ? " (the newest)" : ""} · Net P&L{" "}
           {signedMoney(view.filteredNetCents)}
         </p>
         {filtered.length ? (
           <SortableDataTable
-            rows={filtered.map((trade) => ({
-              ...trade,
-              result: trade.netCents,
-              closedDate: trade.exit!.date,
-              fees: trade.feesCents,
-            }))}
+            rows={filtered}
             rowKey="id"
             caption="Closed trades"
             itemName={{ one: "trade", other: "trades" }}
-            defaultSort={{ key: "closedDate", direction: "desc" }}
+            defaultSort={{ key: "closedAt", direction: "desc" }}
             columns={[
               {
                 key: "asset",
@@ -393,22 +379,22 @@ function PortfolioData({
                 ),
               },
               {
-                key: "result",
+                key: "netCents",
                 label: "Net result",
                 render: (_, row) =>
-                  row.result === null ? (
+                  row.netCents === null ? (
                     <span>Unknown</span>
                   ) : (
-                    <span data-pnl={pnlTone(row.result)}>{signedMoney(row.result)}</span>
+                    <span data-pnl={pnlTone(row.netCents)}>{signedMoney(row.netCents)}</span>
                   ),
               },
               {
-                key: "closedDate",
+                key: "closedAt",
                 label: "Closed",
                 render: (_, row) => (
                   <>
                     <span className={styles.mobileLabel}>Closed </span>
-                    {dayLabel(row.closedDate)}
+                    {dayLabel(row.closedAt)}
                   </>
                 ),
               },
@@ -430,12 +416,12 @@ function PortfolioData({
                 ),
               },
               {
-                key: "fees",
+                key: "feesCents",
                 label: "Fees",
                 render: (_, row) => (
                   <>
                     <span className={styles.mobileLabel}>Fees </span>
-                    {row.fees === null ? "Unknown" : money(row.fees)}
+                    {row.feesCents === null ? "Unknown" : money(row.feesCents)}
                   </>
                 ),
               },
@@ -463,7 +449,7 @@ function PortfolioData({
           />
         )}
       </section>
-      {view.wallets && <Coverage wallets={view.wallets} view={view} />}
+      <Coverage view={view} />
       <Drawer
         open={selected !== null}
         onOpenChange={(open) => {
@@ -479,7 +465,7 @@ function PortfolioData({
             trigger.current?.focus();
           }}
         >
-          {detail && <TradeDetail trade={detail} demo={view.demo} />}
+          {detail && <TradeDetail trade={detail} />}
         </DrawerContent>
       </Drawer>
     </>
@@ -496,8 +482,7 @@ function AssetName({ asset }: { asset: string }) {
   );
 }
 
-function TradeDetail({ trade, demo }: { trade: Trade; demo: boolean }) {
-  if (!trade.exit) return null;
+function TradeDetail({ trade }: { trade: Trade }) {
   return (
     <div className={styles.detail}>
       <div>
@@ -522,11 +507,11 @@ function TradeDetail({ trade, demo }: { trade: Trade; demo: boolean }) {
         </div>
         <div>
           <dt>Opened</dt>
-          <dd>{trade.entryDate === null ? "Unknown" : dateTime(trade.entryDate)}</dd>
+          <dd>{trade.openedAt === null ? "Unknown" : dateTime(trade.openedAt)}</dd>
         </div>
         <div>
           <dt>Closed</dt>
-          <dd>{dateTime(trade.exit.date)}</dd>
+          <dd>{dateTime(trade.closedAt)}</dd>
         </div>
         <div>
           <dt>Entry price</dt>
@@ -534,7 +519,7 @@ function TradeDetail({ trade, demo }: { trade: Trade; demo: boolean }) {
         </div>
         <div>
           <dt>Exit price</dt>
-          <dd>{priceText(trade.exit.priceCents)}</dd>
+          <dd>{priceText(trade.exitPriceCents)}</dd>
         </div>
         <div>
           <dt>Gross P&L</dt>
@@ -542,36 +527,18 @@ function TradeDetail({ trade, demo }: { trade: Trade; demo: boolean }) {
             {trade.grossCents === null ? "Unknown" : signedMoney(trade.grossCents)}
           </dd>
         </div>
-        {trade.entryFeeCents !== null && (
-          <div>
-            <dt>Entry fee</dt>
-            <dd data-tone={trade.entryFeeCents ? "cost" : undefined}>
-              {money(trade.entryFeeCents)}
-            </dd>
-          </div>
-        )}
-        {trade.exit.feeCents !== null && (
-          <div>
-            <dt>Exit fee</dt>
-            <dd data-tone={trade.exit.feeCents ? "cost" : undefined}>
-              {money(trade.exit.feeCents)}
-            </dd>
-          </div>
-        )}
         <div>
           <dt>Total fees</dt>
           <dd data-tone={trade.feesCents && trade.feesCents > 0 ? "cost" : undefined}>
             {trade.feesCents === null ? "Unknown" : money(trade.feesCents)}
           </dd>
         </div>
-        {!demo && (
-          <div>
-            <dt>Funding</dt>
-            <dd data-pnl={pnlTone(trade.fundingCents)}>
-              {trade.fundingCents === null ? "Unknown" : signedMoney(trade.fundingCents)}
-            </dd>
-          </div>
-        )}
+        <div>
+          <dt>Funding</dt>
+          <dd data-pnl={pnlTone(trade.fundingCents)}>
+            {trade.fundingCents === null ? "Unknown" : signedMoney(trade.fundingCents)}
+          </dd>
+        </div>
         {trade.liquidated && (
           <div>
             <dt>Closed by</dt>
@@ -585,12 +552,6 @@ function TradeDetail({ trade, demo }: { trade: Trade; demo: boolean }) {
           </dd>
         </div>
       </dl>
-      {trade.note && (
-        <section>
-          <h3>Trade note</h3>
-          <p>{trade.note}</p>
-        </section>
-      )}
     </div>
   );
 }

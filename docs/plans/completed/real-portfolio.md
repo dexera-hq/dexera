@@ -47,18 +47,20 @@ bounds what anyone can write. A page view reads the session, the wallets and one
 
 ## Steps
 
-- [x] Ownership and linking: API, contract, client, web routes, migration 0007, ADR.
-- [x] Venue adapter, sync and accounting: `wallets::{venue, ledger, sync}`, migration 0008, a simulated
+- [x] Ownership and linking: API, contract, client, web routes, migration 0008, ADR.
+- [x] Venue adapter, sync and accounting: `wallets::{venue, ledger, sync}`, a simulated
       venue for tests and offline development.
 - [x] Connect and manage wallets UI, in settings.
 - [x] Portfolio page on real data. Without a wallet there is none, locally too (the local demo was removed).
 - [x] WalletConnect. Tested through a relay in the test with real keys and sealing, and once by hand
       over Reown's own relay. Not tried with a real wallet app.
 
+- [x] Cleanup before merging: one accounting (the former demo calculator and its contract are gone),
+      typed markets, names and steps, tables for what a movement or a refusal is called.
+
 ## Decisions
 
-- Migration 0007 is also wanted by "Chat roles, moderation and reporting": whoever merges second
-  renumbers before merging.
+- Chat moderation took migration 0007 first, so the wallets' two became 0008 before merging.
 - The owner answered on 2026-12-01: add WalletConnect; store the compact document.
 
 ## Validation

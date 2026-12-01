@@ -9,7 +9,7 @@ async function expectScrollEnd(page: Page) {
         const content = main.parentElement!;
         content.scrollTop = content.scrollHeight;
         window.scrollTo(0, document.documentElement.scrollHeight);
-        const lastSection = main.querySelector("#portfolio-history")!;
+        const lastSection = [...main.querySelectorAll("section")].at(-1)!;
         const padding = Number.parseFloat(getComputedStyle(main).paddingBottom);
         return {
           // Wide layouts scroll inside the dashboard; mobile scrolls the document.
@@ -45,7 +45,6 @@ for (const width of [390, 768, 1024, 1440]) {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/dashboard/portfolio");
       await expect(page.getByRole("table", { name: "Closed trades" })).toBeVisible();
-      await page.getByRole("checkbox", { name: "Compare", exact: true }).check();
       await page.setViewportSize({ width, height: 900 });
       for (const period of ["All time", "7 days", "30 days"]) {
         await page.getByRole("button", { name: period, exact: true }).click();

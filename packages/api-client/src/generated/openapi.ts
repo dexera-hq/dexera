@@ -1322,6 +1322,7 @@ export interface components {
             interval: components["schemas"]["Interval"];
             source: components["schemas"]["DataSource"];
         };
+        ChainId: number;
         ChallengeId: string;
         ChatAuthor: {
             avatar?: components["schemas"]["AvatarId"] | null;
@@ -1417,7 +1418,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_wallet" | "invalid_wallet_name" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unavailable";
+        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1610,16 +1611,8 @@ export interface components {
         PlatformRole: "member" | "moderator" | "admin";
         /** @description USD amount as a decimal string, two fractional digits. Calculated in integer cents. */
         PortfolioAmount: string;
-        PortfolioAssetExposure: {
-            asset: string;
-            notional: components["schemas"]["PortfolioAmount"];
-            /** Format: double */
-            share_pct: number;
-        };
         PortfolioAssetSeries: {
             asset: string;
-            /** Format: double */
-            change_pct?: number | null;
             flat: boolean;
             stats: components["schemas"]["PortfolioStatistics"];
             values: components["schemas"]["PortfolioAmount"][];
@@ -1630,50 +1623,23 @@ export interface components {
             total: string;
             value?: components["schemas"]["PortfolioAmount"] | null;
         };
-        PortfolioChanges: {
-            /**
-             * Format: double
-             * @description Percentage points; the other fields are percentages.
-             */
-            drawdown?: number | null;
-            /** Format: double */
-            equity?: number | null;
-            /** Format: double */
-            realized?: number | null;
-            /** Format: double */
-            unrealized?: number | null;
-        };
         PortfolioContribution: {
+            /** @description The market's name, or the kind's. */
             id: string;
             kind: components["schemas"]["PortfolioContributionKind"];
-            /** @description References a record in `trades`; absent for balance components and markets. */
-            trade_id?: string | null;
             value: components["schemas"]["PortfolioAmount"];
         };
         /** @enum {string} */
-        PortfolioContributionKind: "cash" | "open_pnl" | "closed_trade" | "released_pnl" | "changed_pnl" | "entry_fee" | "exit_fee" | "both_fees" | "account" | "transfers" | "market" | "remainder";
+        PortfolioContributionKind: "account" | "transfers" | "market" | "remainder";
         /** @enum {string} */
         PortfolioCurrency: "USD";
-        PortfolioExit: {
-            at_ms: components["schemas"]["Timestamp"];
-            fee?: components["schemas"]["PortfolioAmount"] | null;
-            price: components["schemas"]["PortfolioPrice"];
-        };
         PortfolioExposure: {
-            assets: components["schemas"]["PortfolioAssetExposure"][];
             gross: components["schemas"]["PortfolioAmount"];
             long: components["schemas"]["PortfolioAmount"];
             net: components["schemas"]["PortfolioAmount"];
             /** @description Positive gross exposure only, ordered by instrument id. Both hedge legs are retained. */
             pairs: components["schemas"]["PortfolioPairExposure"][];
             short: components["schemas"]["PortfolioAmount"];
-        };
-        PortfolioInsights: {
-            change: components["schemas"]["PortfolioAmount"];
-            /** Format: double */
-            fees_to_gains_pct?: number | null;
-            /** Format: double */
-            unrealized_share_pct?: number | null;
         };
         PortfolioMovement: {
             entries: components["schemas"]["PortfolioContribution"][];
@@ -1683,7 +1649,7 @@ export interface components {
             value: components["schemas"]["PortfolioAmount"];
         };
         /** @enum {string} */
-        PortfolioMovementKind: "start" | "gains" | "unrealized" | "losses" | "fees" | "transfers" | "funding" | "other" | "end";
+        PortfolioMovementKind: "start" | "transfers" | "gains" | "losses" | "funding" | "fees" | "other" | "end";
         /** @enum {string} */
         PortfolioOutcome: "all" | "wins" | "losses";
         PortfolioPairExposure: {
@@ -1702,76 +1668,70 @@ export interface components {
         PortfolioPeriod: "7d" | "30d" | "all";
         PortfolioPoint: {
             at_ms: components["schemas"]["Timestamp"];
-            cash?: components["schemas"]["PortfolioAmount"] | null;
             /**
              * Format: double
              * @description Absent when money moved in or out, which would read as profit or loss.
              */
             drawdown_pct?: number | null;
             equity: components["schemas"]["PortfolioAmount"];
-            pnl?: components["schemas"]["PortfolioAmount"] | null;
+            /**
+             * @description The venue's P&L since this curve's opening boundary, open positions included. Deposits and
+             *     withdrawals are not part of it.
+             */
+            pnl: components["schemas"]["PortfolioAmount"];
             realized?: components["schemas"]["PortfolioAmount"] | null;
-            unrealized?: components["schemas"]["PortfolioAmount"] | null;
         };
+        /** @description An open position, as the venue reports it. */
         PortfolioPosition: {
-            /** Format: int32 */
-            leverage?: number | null;
-            liquidation_price?: components["schemas"]["PortfolioPrice"] | null;
+            asset: string;
+            entry_price?: components["schemas"]["PortfolioPrice"] | null;
+            id: string;
             mark_price: components["schemas"]["PortfolioPrice"];
             notional: components["schemas"]["PortfolioAmount"];
-            trade: components["schemas"]["PortfolioTrade"];
+            quantity: components["schemas"]["PortfolioQuantity"];
+            side: components["schemas"]["PortfolioSide"];
             unrealized: components["schemas"]["PortfolioAmount"];
         };
-        /** @description Nonnegative USD price, eight fractional digits. USDC/USD is 1 only in the local mock. */
+        /** @description Nonnegative USD price, eight fractional digits. */
         PortfolioPrice: string;
-        /** @description Where the records' prices come from. Positions can be simulated while prices are real. */
-        PortfolioPrices: {
-            /** @description When the latest marks were read. */
-            as_of_ms: components["schemas"]["Timestamp"];
-            source: components["schemas"]["DataSource"];
-            /**
-             * @description True when the latest marks are older than a minute, or stand in for a provider that
-             *     could not be read.
-             */
-            stale: boolean;
-        };
         /** @description Nonnegative base-asset quantity, six fractional digits. */
         PortfolioQuantity: string;
         /** @enum {string} */
         PortfolioSide: "long" | "short";
         PortfolioSnapshot: {
+            /** @description The assets with the most closed trades, with alphabetical ties. */
             assets: components["schemas"]["PortfolioAssetSeries"][];
             available_from_ms?: components["schemas"]["Timestamp"] | null;
             /** Format: int32 */
             calculation_version: number;
-            changes: components["schemas"]["PortfolioChanges"];
             /** @description Closed records in the selected period, unaffected by history filters. */
             closed_ids: string[];
             currency: components["schemas"]["PortfolioCurrency"];
-            current?: components["schemas"]["PortfolioPoint"] | null;
+            /** @description Oldest first; the last is now. Empty when there is nothing to show. */
             curve: components["schemas"]["PortfolioPoint"][];
+            /**
+             * Format: double
+             * @description How much equity moved. Absent when money moved in or out, like `max_drawdown_pct`.
+             */
+            equity_change_pct?: number | null;
             exposure: components["schemas"]["PortfolioExposure"];
+            /** Format: double */
+            fees_to_gains_pct?: number | null;
             filtered_ids: string[];
             filtered_net: components["schemas"]["PortfolioAmount"];
-            insights: components["schemas"]["PortfolioInsights"];
             /** Format: double */
             max_drawdown_pct?: number | null;
             movements: components["schemas"]["PortfolioMovement"][];
+            /** @description When the wallet read longest ago was read. */
             observed_at_ms: components["schemas"]["Timestamp"];
             period: components["schemas"]["PortfolioPeriod"];
             positions: components["schemas"]["PortfolioPosition"][];
-            /** @description Absent unless the preceding complete window is available. All-history has none. */
-            previous?: components["schemas"]["PortfolioPoint"][] | null;
-            prices: components["schemas"]["PortfolioPrices"];
-            source: components["schemas"]["PortfolioSource"];
+            /** @description Where the records come from. Simulated only in local development. */
+            source: components["schemas"]["DataSource"];
             stats?: components["schemas"]["PortfolioStatistics"] | null;
             trades: components["schemas"]["PortfolioTrade"][];
-            /** @description Up to eight assets, selected by closed-trade count with alphabetical ties. */
-            visible_assets: string[];
-            wallets?: components["schemas"]["PortfolioWallets"] | null;
+            wallets: components["schemas"]["PortfolioWallets"];
         };
-        /** @enum {string} */
-        PortfolioSource: "simulated" | "hyperliquid";
         PortfolioStatistics: {
             average?: components["schemas"]["PortfolioAmount"] | null;
             average_loss?: components["schemas"]["PortfolioAmount"] | null;
@@ -1779,12 +1739,8 @@ export interface components {
             best?: components["schemas"]["PortfolioAmount"] | null;
             /** Format: int32 */
             count: number;
-            fees: components["schemas"]["PortfolioAmount"];
-            gross_losses: components["schemas"]["PortfolioAmount"];
-            gross_wins: components["schemas"]["PortfolioAmount"];
             /** Format: double */
             holding_days?: number | null;
-            losing: components["schemas"]["PortfolioAmount"];
             /** Format: int32 */
             losses: number;
             /** Format: double */
@@ -1794,29 +1750,30 @@ export interface components {
             realized: components["schemas"]["PortfolioAmount"];
             /** Format: double */
             win_rate?: number | null;
-            winning: components["schemas"]["PortfolioAmount"];
             /** Format: int32 */
             wins: number;
             worst?: components["schemas"]["PortfolioAmount"] | null;
         };
+        /** @description A closed trade: a position from flat to flat. */
         PortfolioTrade: {
             asset: string;
-            entry_at_ms?: components["schemas"]["Timestamp"] | null;
-            entry_fee?: components["schemas"]["PortfolioAmount"] | null;
+            closed_at_ms: components["schemas"]["Timestamp"];
             entry_price?: components["schemas"]["PortfolioPrice"] | null;
-            exit?: components["schemas"]["PortfolioExit"] | null;
+            exit_price: components["schemas"]["PortfolioPrice"];
             fees?: components["schemas"]["PortfolioAmount"] | null;
             funding?: components["schemas"]["PortfolioAmount"] | null;
             gross_pnl?: components["schemas"]["PortfolioAmount"] | null;
             id: string;
-            instrument: string;
             liquidated: boolean;
             net_pnl?: components["schemas"]["PortfolioAmount"] | null;
-            note: string;
+            opened_at_ms?: components["schemas"]["Timestamp"] | null;
             quantity: components["schemas"]["PortfolioQuantity"];
             side: components["schemas"]["PortfolioSide"];
         };
-        /** @description What was read of the linked wallets, what was not, and how it compares with the venue. */
+        /**
+         * @description What the figures rest on: what was read of the linked wallets, what was not, and how it compares
+         *     with the venue.
+         */
         PortfolioWallets: {
             balances: components["schemas"]["PortfolioBalance"][];
             /** @description True when every event of the period was read and has a value in dollars. */
@@ -1844,8 +1801,7 @@ export interface components {
             sub_accounts?: number | null;
             /** @description True when the list holds only the newest trades of the period. */
             trades_cut: boolean;
-            /** @description Trades are known from here on. */
-            trades_from_ms: components["schemas"]["Timestamp"];
+            trades_from_ms?: components["schemas"]["Timestamp"] | null;
             transfers?: components["schemas"]["PortfolioAmount"] | null;
             /**
              * Format: int32
@@ -2207,7 +2163,7 @@ export interface components {
             address: components["schemas"]["WalletAddress"];
             id: components["schemas"]["WalletId"];
             linked_at_ms: components["schemas"]["Timestamp"];
-            name: string;
+            name: components["schemas"]["WalletName"];
             sync?: components["schemas"]["WalletSync"] | null;
             /** @description When ownership was last proved. */
             verified_at_ms: components["schemas"]["Timestamp"];
@@ -2224,16 +2180,13 @@ export interface components {
         WalletChallengeRequest: {
             /** @description The address the wallet gave. */
             address: components["schemas"]["WalletAddress"];
-            /**
-             * Format: int64
-             * @description The chain the wallet is on. An address is the same on each, so any is accepted.
-             */
-            chain_id: number;
+            /** @description The chain the wallet is on. An address is the same on each, so any is accepted. */
+            chain_id: components["schemas"]["ChainId"];
         };
         WalletId: string;
         WalletLinkRequest: {
             challenge: components["schemas"]["ChallengeId"];
-            name: string;
+            name: components["schemas"]["WalletName"];
             /** @description What `personal_sign` answered, in hexadecimal. */
             signature: string;
         };
@@ -2241,8 +2194,10 @@ export interface components {
             /** @description Oldest first. */
             wallets: components["schemas"]["Wallet"][];
         };
+        /** @description What its owner calls a wallet. One line. */
+        WalletName: string;
         WalletRename: {
-            name: string;
+            name: components["schemas"]["WalletName"];
         };
         /** @description How far reading a wallet got. */
         WalletSync: {

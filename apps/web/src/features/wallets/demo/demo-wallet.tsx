@@ -16,22 +16,23 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/icon/icon";
 import { Action, Dock } from "../dock";
-import { shortAddress } from "../provider";
+import { refusal } from "../problems";
+import { ANNOUNCE, REQUEST, shortAddress } from "../provider";
 import { currentStage, watchStage } from "../stage";
 import { WalletCard } from "../wallet-card";
 import { ACCOUNTS, sign } from "./accounts";
 import styles from "./demo-wallet.module.css";
 import { readMessage } from "./message";
 
+type Refusal = Parameters<typeof refusal>[0];
+
 /** What the page asked, until the person answers. */
 type Asked = {
   kind: "accounts" | "sign";
   text: string;
   answer: (result: unknown) => void;
-  refuse: (code: number) => void;
+  refuse: (problem: Refusal) => void;
 };
-
-const refusal = (code: number) => Object.assign(new Error("Demo wallet refused"), { code });
 
 const ICON = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#71717a"/><path d="M6 9h12v8H6zM6 9l8-3v3M15 13h1" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>',
@@ -51,7 +52,7 @@ export default function DemoWallet() {
     const ask = (kind: Asked["kind"], text: string) =>
       new Promise<unknown>((resolve, reject) => {
         // As wallets do while an earlier request waits.
-        if (busy.current) return reject(refusal(-32002));
+        if (busy.current) return reject(refusal("pending"));
         busy.current = true;
         const done = () => {
           busy.current = false;
@@ -64,9 +65,9 @@ export default function DemoWallet() {
             done();
             resolve(result);
           },
-          refuse: (code) => {
+          refuse: (problem) => {
             done();
-            reject(refusal(code));
+            reject(refusal(problem));
           },
         });
       });
@@ -74,10 +75,10 @@ export default function DemoWallet() {
       request: async ({ method, params = [] }: { method: string; params?: string[] }) => {
         if (method === "eth_chainId") return "0xa4b1";
         if (method === "eth_requestAccounts") return ask("accounts", "");
-        if (method !== "personal_sign") throw refusal(4200);
+        if (method !== "personal_sign") throw refusal("unsupported");
         const [message = "", address = ""] = params;
         const account = ACCOUNTS.find((item) => item.address === address.toLowerCase());
-        if (!account) throw refusal(4100);
+        if (!account) throw refusal("unauthorized");
         const bytes = hexToBytes(message.slice(2));
         const other = ACCOUNTS.find((item) => item !== account)!;
         const right = await ask("sign", new TextDecoder().decode(bytes));
@@ -93,11 +94,10 @@ export default function DemoWallet() {
       }),
       provider: Object.freeze(provider),
     });
-    const announce = () =>
-      window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail }));
-    window.addEventListener("eip6963:requestProvider", announce);
+    const announce = () => window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail }));
+    window.addEventListener(REQUEST, announce);
     announce();
-    return () => window.removeEventListener("eip6963:requestProvider", announce);
+    return () => window.removeEventListener(REQUEST, announce);
   }, []);
 
   // The dialog's step was left: nobody is there to answer.
@@ -107,7 +107,7 @@ export default function DemoWallet() {
     if (stage && asked) shown.current = true;
     else if (shown.current) {
       shown.current = false;
-      asked?.refuse(4001);
+      asked?.refuse("rejected");
     }
   }, [stage, asked]);
 
@@ -166,7 +166,7 @@ function Share({
         })}
       </fieldset>
       <Dock>
-        <Action label="Reject" icon={Cancel01Icon} onPress={() => asked.refuse(4001)} />
+        <Action label="Reject" icon={Cancel01Icon} onPress={() => asked.refuse("rejected")} />
         <Action label="Stay locked" icon={SquareLock02Icon} onPress={() => asked.answer([])} />
         <Action
           label="Share"
@@ -217,7 +217,7 @@ function Sign({ asked }: { asked: Asked }) {
         </pre>
       )}
       <Dock>
-        <Action label="Reject" icon={Cancel01Icon} onPress={() => asked.refuse(4001)} />
+        <Action label="Reject" icon={Cancel01Icon} onPress={() => asked.refuse("rejected")} />
         <Action
           label="Sign as another account"
           icon={UserSwitchIcon}

@@ -9,7 +9,7 @@ use dexera_api::{
     limits::Exact,
     wallets::{
         self, CHALLENGE_TTL, MAX_WALLETS,
-        ownership::{OwnershipMessage, SiteOrigin, testing::TestWallet},
+        ownership::{ChainId, OwnershipMessage, SiteOrigin, testing::TestWallet},
     },
 };
 use serde_json::{Value, json};
@@ -50,6 +50,10 @@ async fn listed(app: &TestApp, token: &str) -> Vec<Value> {
 
 fn code(body: &Value) -> &str {
     body["error"]["code"].as_str().unwrap()
+}
+
+fn chain(id: u64) -> ChainId {
+    ChainId::try_from(id).unwrap()
 }
 
 #[tokio::test]
@@ -172,7 +176,7 @@ async fn a_signature_made_for_another_site_chain_account_or_moment_proves_nothin
     let elsewhere = SiteOrigin::parse("https://dexera.example.evil.test", false).unwrap();
     type Change = (&'static str, &'static dyn Fn(&mut OwnershipMessage<'_>));
     let changes: [Change; 4] = [
-        ("chain", &|message| message.chain_id = 1),
+        ("chain", &|message| message.chain_id = chain(1)),
         ("account", &|message| message.account = "bob"),
         ("nonce", &|message| {
             message.nonce = "00000000000000000000000000000000"
@@ -192,7 +196,7 @@ async fn a_signature_made_for_another_site_chain_account_or_moment_proves_nothin
             site: &site,
             address: &address,
             account: "ada",
-            chain_id: ARBITRUM,
+            chain_id: chain(ARBITRUM),
             nonce,
             issued_at: now,
             expires_at: now + CHALLENGE_TTL,
@@ -312,7 +316,7 @@ async fn malformed_requests_are_refused() {
     for (body, expected) in [
         (
             json!({ "address": "0x12", "chain_id": 1 }),
-            "invalid_wallet",
+            "invalid_request",
         ),
         (
             json!({ "address": address, "chain_id": 0 }),
@@ -340,12 +344,12 @@ async fn malformed_requests_are_refused() {
     let wallet = TestWallet::named("ada");
     let pending = challenge(&app, &token, &wallet).await;
     let signature = wallet.sign(text(&pending));
-    for name in ["", "  ", "a\nb", &"é".repeat(41)] {
+    for name in ["", "  ", "\n\u{0}", &"é".repeat(41)] {
         let body = json!({ "challenge": pending["id"], "signature": signature, "name": name });
         let (status, answer) = app
             .authorized_json("POST", "/v1/wallets", &token, Some(body))
             .await;
-        assert_eq!((status, code(&answer)), (400, "invalid_wallet_name"));
+        assert_eq!((status, code(&answer)), (400, "invalid_request"));
     }
     // A refused name spends nothing.
     assert_eq!(link(&app, &token, &pending, &signature).await.0, 201);

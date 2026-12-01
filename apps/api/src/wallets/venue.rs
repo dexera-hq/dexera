@@ -13,11 +13,15 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    ledger::{Balance, Fill, Flow, Funding, Holdings, Point, Position, Product, Stream},
+    ledger::{
+        Balance, Fill, Flow, Funding, Holdings, MAX_BALANCES, MAX_POSITIONS, Point, Position,
+        Product, Stream,
+    },
+    market::Market,
     ownership::WalletAddress,
     units::{Fixed, Unreadable},
 };
-use crate::clock::Timestamp;
+use crate::{clock::Timestamp, market::DataSource};
 
 /// A page this long may have more behind it. The venue answers 500 or 2,000 depending on what is
 /// asked; assuming the smaller costs one more request.
@@ -26,14 +30,13 @@ const FULL_PAGE: usize = 500;
 const MAX_PAGE: usize = 2_000;
 /// Replies past this are refused unread.
 pub const MAX_REPLY_BYTES: usize = 4 * 1024 * 1024;
-const MAX_POSITIONS: usize = 256;
-const MAX_BALANCES: usize = 100;
 /// Builder-deployed exchanges read for one wallet.
 pub const MAX_VENUES: usize = 5;
 /// Spot names change with listings.
 const SPOT_NAMES_TTL: Duration = Duration::from_secs(60 * 60);
 /// Weight an isolate spends on wallets a minute, of the 1,200 its address shares with market data.
 pub const WEIGHT_PER_MINUTE: u32 = 400;
+const MINUTE_MS: i64 = 60_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VenueError {
@@ -75,8 +78,8 @@ pub struct Snapshot {
 
 #[async_trait]
 pub trait WalletVenue: Send + Sync {
-    /// Local development only: nothing it answers about `address` is anyone's.
-    fn simulated(&self, address: &WalletAddress) -> bool;
+    /// Where what it answers about `address` comes from. Simulated records are nobody's.
+    fn source(&self, address: &WalletAddress) -> DataSource;
 
     /// Positions on the main exchange and on `venues`, balances, and the venue's history of account
     /// value and P&L.
@@ -134,7 +137,7 @@ struct SpotNames {
 
 pub struct HyperliquidWallets {
     transport: Arc<dyn VenueTransport>,
-    per_minute: u32,
+    source: DataSource,
     spent: Mutex<Spent>,
     spot: Mutex<Option<Arc<SpotNames>>>,
 }
@@ -177,26 +180,24 @@ struct RawEvent<D> {
 }
 
 #[derive(Deserialize)]
-struct RawFunding<'a> {
-    #[serde(borrow)]
-    coin: Text<'a>,
-    #[serde(borrow)]
-    usdc: Text<'a>,
+struct RawFunding {
+    coin: String,
+    usdc: String,
 }
 
 /// Every kind of ledger update, with the fields any of them has.
 #[derive(Deserialize)]
-struct RawFlow<'a> {
-    #[serde(rename = "type", borrow)]
-    kind: Text<'a>,
-    #[serde(default, borrow)]
-    usdc: Option<Text<'a>>,
-    #[serde(rename = "usdcValue", default, borrow)]
-    value: Option<Text<'a>>,
-    #[serde(default, borrow)]
-    user: Option<Text<'a>>,
-    #[serde(default, borrow)]
-    destination: Option<Text<'a>>,
+struct RawFlow {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    usdc: Option<String>,
+    #[serde(rename = "usdcValue", default)]
+    value: Option<String>,
+    #[serde(default)]
+    user: Option<String>,
+    #[serde(default)]
+    destination: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -227,22 +228,6 @@ struct RawPosition {
     entry_px: Option<String>,
     position_value: String,
     unrealized_pnl: String,
-    leverage: RawLeverage,
-    #[serde(default)]
-    liquidation_px: Option<String>,
-    margin_used: String,
-    cum_funding: RawCumFunding,
-}
-
-#[derive(Deserialize)]
-struct RawLeverage {
-    value: u32,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawCumFunding {
-    since_open: String,
 }
 
 #[derive(Deserialize)]
@@ -296,13 +281,8 @@ fn name(value: &str) -> Result<&str, Unreadable> {
     if valid { Ok(value) } else { Err(Unreadable) }
 }
 
-/// A perpetual as Dexera names it. Builder-deployed ones keep their exchange's prefix.
-fn perpetual(coin: &str) -> Result<String, Unreadable> {
-    let coin = name(coin)?;
-    Ok(match coin.split_once(':') {
-        Some((venue, symbol)) => format!("{venue}:{}-PERP", symbol.to_ascii_uppercase()),
-        None => format!("{}-PERP", coin.to_ascii_uppercase()),
-    })
+fn perpetual(coin: &str) -> Result<Market, Unreadable> {
+    name(coin).map(Market::perpetual)
 }
 
 fn is_spot(coin: &str) -> bool {
@@ -320,29 +300,31 @@ impl HyperliquidWallets {
     pub fn new(transport: Arc<dyn VenueTransport>) -> Self {
         Self {
             transport,
-            per_minute: WEIGHT_PER_MINUTE,
+            source: DataSource::Hyperliquid,
             spent: Mutex::default(),
             spot: Mutex::default(),
         }
     }
 
-    /// Over a simulated venue, which no address shares a budget at.
+    /// Over a simulated venue, which has no budget to share.
     pub fn simulated(transport: Arc<dyn VenueTransport>) -> Self {
         Self {
-            per_minute: u32::MAX,
+            source: DataSource::Simulated,
             ..Self::new(transport)
         }
     }
 
     /// Takes `weight` of this isolate's budget for the minute.
     fn spend(&self, weight: u32, now: Timestamp) -> Result<(), VenueError> {
-        const MINUTE_MS: i64 = 60_000;
+        if self.source == DataSource::Simulated {
+            return Ok(());
+        }
         let minute = now.unix_ms().div_euclid(MINUTE_MS);
         let mut spent = self.spent.lock().unwrap_or_else(PoisonError::into_inner);
         if spent.minute != minute {
             *spent = Spent { minute, weight: 0 };
         }
-        if spent.weight.saturating_add(weight) > self.per_minute {
+        if spent.weight.saturating_add(weight) > WEIGHT_PER_MINUTE {
             return Err(VenueError::Busy {
                 until: Timestamp::from_unix_ms((minute + 1) * MINUTE_MS),
             });
@@ -365,7 +347,7 @@ impl HyperliquidWallets {
     fn charge(&self, items: usize, now: Timestamp) {
         let extra = u32::try_from(items / 20).unwrap_or(u32::MAX);
         let mut spent = self.spent.lock().unwrap_or_else(PoisonError::into_inner);
-        if spent.minute == now.unix_ms().div_euclid(60_000) {
+        if spent.minute == now.unix_ms().div_euclid(MINUTE_MS) {
             spent.weight = spent.weight.saturating_add(extra);
         }
     }
@@ -436,11 +418,6 @@ impl HyperliquidWallets {
                 entry_price: optional(position.entry_px.as_deref())?,
                 value: Fixed::parse(&position.position_value)?,
                 unrealized: Fixed::parse(&position.unrealized_pnl)?,
-                leverage: position.leverage.value,
-                liquidation_price: optional(position.liquidation_px.as_deref())?,
-                margin: Fixed::parse(&position.margin_used)?,
-                // The venue counts what the position paid.
-                funding: Fixed::parse(&position.cum_funding.since_open)?.negated()?,
             });
         }
         Ok(positions)
@@ -542,49 +519,90 @@ impl HyperliquidWallets {
         Ok(all)
     }
 
-    async fn page<T>(
+    /// Reads a page of `stream`, as text.
+    async fn page(
         &self,
         kind: &'static str,
         address: &WalletAddress,
         (stream, until): (Stream, Timestamp),
         now: Timestamp,
-        read: impl Fn(&str) -> Result<Vec<(Timestamp, T)>, VenueError>,
-    ) -> Result<Page<T>, VenueError> {
+    ) -> Result<String, VenueError> {
         let request = json!({
             "type": kind,
             "user": address.as_str(),
             "startTime": stream.next.unix_ms(),
             "endTime": until.unix_ms() - 1,
         });
-        let body = self.read(20, request, now).await?;
-        let events = read(&body)?;
-        self.charge(events.len(), now);
-        let ordered = events.windows(2).all(|pair| pair[0].0 <= pair[1].0);
-        let inside = events
-            .iter()
-            .all(|(at, _)| *at >= stream.next && *at < until);
-        if events.len() > MAX_PAGE || !ordered || !inside {
+        self.read(20, request, now).await
+    }
+
+    /// Checks when a page's events were, and decides where the next one starts.
+    fn next(
+        &self,
+        kind: &'static str,
+        times: &[i64],
+        (stream, until): (Stream, Timestamp),
+        now: Timestamp,
+    ) -> Result<Timestamp, VenueError> {
+        self.charge(times.len(), now);
+        let window = stream.next.unix_ms()..until.unix_ms();
+        if times.len() > MAX_PAGE
+            || !times.is_sorted()
+            || !times.iter().all(|at| window.contains(at))
+        {
             tracing::error!(kind, "wallet_venue_inconsistent");
             return Err(VenueError::Unavailable);
         }
         // A full page may end within a millisecond that has more, so that one is read again.
-        let next = match events.last() {
-            Some((last, _)) if events.len() >= FULL_PAGE => *last,
+        let next = match times.last() {
+            Some(last) if times.len() >= FULL_PAGE => Timestamp::from_unix_ms(*last),
             _ => until,
         };
         if next <= stream.next {
             tracing::error!(kind, "wallet_venue_stuck");
             return Err(VenueError::Unavailable);
         }
+        Ok(next)
+    }
+
+    /// A page of events that need nothing else to be understood. What `event` answers none for
+    /// counts for nothing.
+    async fn events<D: serde::de::DeserializeOwned, T>(
+        &self,
+        kind: &'static str,
+        address: &WalletAddress,
+        window: (Stream, Timestamp),
+        now: Timestamp,
+        event: impl Fn(Timestamp, &D) -> Result<Option<T>, Unreadable>,
+    ) -> Result<Page<T>, VenueError> {
+        let body = self.page(kind, address, window, now).await?;
+        let raw: Vec<RawEvent<D>> = parsed(&body)?;
+        let times: Vec<i64> = raw.iter().map(|event| event.time).collect();
+        let next = self.next(kind, &times, window, now)?;
+        let mut events = Vec::with_capacity(raw.len());
+        for RawEvent { time, delta } in &raw {
+            let at = Timestamp::from_unix_ms(*time);
+            if at < next {
+                events.extend(event(at, delta)?);
+            }
+        }
         Ok(Page {
-            events: events
-                .into_iter()
-                .filter(|(at, _)| *at < next)
-                .map(|(_, event)| event)
-                .collect(),
+            events,
             next,
             venues: Vec::new(),
         })
+    }
+
+    /// Context beside the figures, where a failure leaves it unknown rather than failing them all.
+    async fn context<T: serde::de::DeserializeOwned>(
+        &self,
+        kind: &'static str,
+        address: &WalletAddress,
+        now: Timestamp,
+    ) -> Option<T> {
+        let request = json!({ "type": kind, "user": address.as_str() });
+        let body = self.read(20, request, now).await.ok()?;
+        parsed(&body).ok()
     }
 }
 
@@ -621,13 +639,13 @@ fn fill(
             Some(pair) if pair.base == *raw.fee_token && size.sign() > 0 => Some(Fixed::ZERO),
             _ => None,
         };
-        let market = match pair {
+        let market = Market::named(match pair {
             Some(pair) => format!("{}-{}", pair.base, if dollars { USDC } else { "SPOT" }),
             None => name(&raw.coin)?.to_owned(),
-        };
+        });
         (Product::Spot, market, dollars, fee)
     } else if is_outcome(&raw.coin) {
-        (Product::Spot, "Outcomes".to_owned(), false, None)
+        (Product::Spot, Market::named("Outcomes"), false, None)
     } else {
         // Perpetuals are collateralized by the token their fees are taken in.
         (
@@ -656,8 +674,8 @@ fn fill(
 
 /// How a ledger update moved what the account value counts. `None` is no movement: perpetuals, spot
 /// and vaults are all inside it. `Some(None)` moved it by an unknown amount.
-fn flow(raw: &RawFlow<'_>, address: &WalletAddress) -> Result<Option<Option<Fixed>>, Unreadable> {
-    let is_self = |user: &Option<Text<'_>>| {
+fn flow(raw: &RawFlow, address: &WalletAddress) -> Result<Option<Option<Fixed>>, Unreadable> {
+    let is_self = |user: &Option<String>| {
         user.as_deref()
             .is_some_and(|user| user.eq_ignore_ascii_case(address.as_str()))
     };
@@ -695,8 +713,8 @@ fn flow(raw: &RawFlow<'_>, address: &WalletAddress) -> Result<Option<Option<Fixe
 
 #[async_trait]
 impl WalletVenue for HyperliquidWallets {
-    fn simulated(&self, _address: &WalletAddress) -> bool {
-        self.per_minute == u32::MAX
+    fn source(&self, _address: &WalletAddress) -> DataSource {
+        self.source
     }
 
     async fn snapshot(
@@ -706,26 +724,16 @@ impl WalletVenue for HyperliquidWallets {
         now: Timestamp,
     ) -> Result<Snapshot, VenueError> {
         let balances = self.balances(address, now).await?;
-        // The next two only add context, so a failure leaves them unknown rather than failing all.
-        let request = json!({ "type": "userVaultEquities", "user": address.as_str() });
-        let vaults = match self.read(20, request, now).await {
-            Ok(body) => parsed::<Vec<RawVault>>(&body).ok().and_then(|vaults| {
-                vaults
-                    .iter()
-                    .try_fold(Fixed::ZERO, |sum, vault| {
-                        sum.plus(Fixed::parse(&vault.equity)?)
-                    })
-                    .ok()
-            }),
-            Err(_) => None,
-        };
-        let request = json!({ "type": "subAccounts", "user": address.as_str() });
-        let sub_accounts = match self.read(20, request, now).await {
-            Ok(body) => parsed::<Option<Vec<serde::de::IgnoredAny>>>(&body)
+        let vaults: Option<Vec<RawVault>> = self.context("userVaultEquities", address, now).await;
+        let vaults = vaults.and_then(|vaults| {
+            let mut sums = vaults.iter().map(|vault| Fixed::parse(&vault.equity));
+            sums.try_fold(Fixed::ZERO, |sum, equity| sum.plus(equity?))
                 .ok()
-                .map(|list| u32::try_from(list.map_or(0, |list| list.len())).unwrap_or(u32::MAX)),
-            Err(_) => None,
-        };
+        });
+        let sub_accounts: Option<Option<Vec<serde::de::IgnoredAny>>> =
+            self.context("subAccounts", address, now).await;
+        let sub_accounts = sub_accounts
+            .map(|list| u32::try_from(list.unwrap_or_default().len()).unwrap_or(u32::MAX));
         // These last and together, so positions and account value are of the same moment.
         let mut positions = self.positions(address, "", now).await?;
         for venue in venues.iter().copied().take(MAX_VENUES) {
@@ -740,7 +748,6 @@ impl WalletVenue for HyperliquidWallets {
                 balances,
                 vaults,
                 sub_accounts,
-                lifetime_pnl: points.last().map_or(Fixed::ZERO, |point| point.pnl),
             },
             points,
         })
@@ -753,37 +760,17 @@ impl WalletVenue for HyperliquidWallets {
         until: Timestamp,
         now: Timestamp,
     ) -> Result<Page<Fill>, VenueError> {
-        let request = json!({
-            "type": "userFillsByTime",
-            "user": address.as_str(),
-            "startTime": stream.next.unix_ms(),
-            "endTime": until.unix_ms() - 1,
-        });
-        // Read apart from `page`, because naming spot pairs may need one more request.
-        let body = self.read(20, request, now).await?;
+        const KIND: &str = "userFillsByTime";
+        let window = (stream, until);
+        let body = self.page(KIND, address, window, now).await?;
         let raw: Vec<RawFill<'_>> = parsed(&body)?;
-        self.charge(raw.len(), now);
+        let times: Vec<i64> = raw.iter().map(|fill| fill.time).collect();
+        let next = self.next(KIND, &times, window, now)?;
         let names = if raw.iter().any(|fill| is_spot(&fill.coin)) {
             Some(self.spot_names(now).await?)
         } else {
             None
         };
-        let ordered = raw.windows(2).all(|pair| pair[0].time <= pair[1].time);
-        let inside = raw
-            .iter()
-            .all(|fill| fill.time >= stream.next.unix_ms() && fill.time < until.unix_ms());
-        if raw.len() > MAX_PAGE || !ordered || !inside {
-            tracing::error!("wallet_fills_inconsistent");
-            return Err(VenueError::Unavailable);
-        }
-        let next = match raw.last() {
-            Some(last) if raw.len() >= FULL_PAGE => Timestamp::from_unix_ms(last.time),
-            _ => until,
-        };
-        if next <= stream.next {
-            tracing::error!("wallet_fills_stuck");
-            return Err(VenueError::Unavailable);
-        }
         let mut events = Vec::with_capacity(raw.len());
         let mut venues = HashMap::new();
         for raw in raw.iter().filter(|fill| fill.time < next.unix_ms()) {
@@ -806,23 +793,19 @@ impl WalletVenue for HyperliquidWallets {
         until: Timestamp,
         now: Timestamp,
     ) -> Result<Page<Funding>, VenueError> {
-        self.page("userFunding", address, (stream, until), now, |body| {
-            let raw: Vec<RawEvent<RawFunding<'_>>> = parsed(body)?;
-            let mut events = Vec::with_capacity(raw.len());
-            for event in raw {
-                let at = Timestamp::from_unix_ms(event.time);
-                let amount = Fixed::parse(&event.delta.usdc)?;
-                events.push((
+        self.events(
+            "userFunding",
+            address,
+            (stream, until),
+            now,
+            |at, raw: &RawFunding| {
+                Ok(Some(Funding {
                     at,
-                    Funding {
-                        at,
-                        market: perpetual(&event.delta.coin)?,
-                        amount,
-                    },
-                ));
-            }
-            Ok(events)
-        })
+                    market: perpetual(&raw.coin)?,
+                    amount: Fixed::parse(&raw.usdc)?,
+                }))
+            },
+        )
         .await
     }
 
@@ -833,28 +816,13 @@ impl WalletVenue for HyperliquidWallets {
         until: Timestamp,
         now: Timestamp,
     ) -> Result<Page<Flow>, VenueError> {
-        let page = self
-            .page(
-                "userNonFundingLedgerUpdates",
-                address,
-                (stream, until),
-                now,
-                |body| {
-                    let raw: Vec<RawEvent<RawFlow<'_>>> = parsed(body)?;
-                    let mut events = Vec::with_capacity(raw.len());
-                    for event in raw {
-                        let at = Timestamp::from_unix_ms(event.time);
-                        let moved = flow(&event.delta, address)?;
-                        events.push((at, moved.map(|amount| Flow { at, amount })));
-                    }
-                    Ok(events)
-                },
-            )
-            .await?;
-        Ok(Page {
-            events: page.events.into_iter().flatten().collect(),
-            next: page.next,
-            venues: page.venues,
-        })
+        self.events(
+            "userNonFundingLedgerUpdates",
+            address,
+            (stream, until),
+            now,
+            |at, raw: &RawFlow| Ok(flow(raw, address)?.map(|amount| Flow { at, amount })),
+        )
+        .await
     }
 }

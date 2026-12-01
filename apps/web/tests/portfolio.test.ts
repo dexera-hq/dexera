@@ -2,18 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { API_LIMITS, isPortfolioSnapshot } from "@dexera/api-client";
 import { coverage } from "../src/features/portfolio/coverage";
-import {
-  dateTime,
-  money,
-  portfolioView,
-  priceNotice,
-  priceText,
-} from "../src/features/portfolio/model";
+import { dateTime, money, portfolioView, priceText } from "../src/features/portfolio/model";
 import { portfolioQuery } from "../src/lib/server/portfolio";
 import { snapshot } from "./portfolio-fixture";
 
 const data = snapshot();
 test("Rust amounts and timestamps cross the generated contract into presentation without recalculation", () => {
+  assert.equal(portfolioView({ ...data, curve: [] }), null);
   const view = portfolioView(data)!;
   assert.equal(view.current.equityCents, 3050193);
   assert.equal(money(view.current.equityCents), "$30,501.93");
@@ -35,8 +30,8 @@ test("invalid money, provenance, versions, timestamps and unbounded collections 
 });
 test("broken trade references and misaligned chart arrays cannot partially update a view", () => {
   assert.throws(() => portfolioView({ ...data, filtered_ids: ["unknown"] }));
-  assert.throws(() => portfolioView({ ...data, curve: [] }));
-  assert.throws(() => portfolioView({ ...data, previous: [] }));
+  assert.throws(() => portfolioView({ ...data, curve: data.curve.slice(1) }));
+  assert.throws(() => portfolioView({ ...data, movements: data.movements.slice(1) }));
   assert.throws(() => portfolioView({ ...data, assets: [{ ...data.assets[0]!, values: [] }] }));
 });
 test("Next validates query shape including duplicates and leaves defaults explicit", () => {
@@ -67,27 +62,12 @@ test("Next validates query shape including duplicates and leaves defaults explic
     "?outcome=flat",
     "?period=7d&period=all",
     "?search=%00",
-    `?search=${"x".repeat(101)}`,
+    `?search=${"x".repeat(API_LIMITS.portfolio_search_chars + 1)}`,
   ])
     assert.equal(query(value), undefined, value);
 });
-test("stale or simulated prices are labeled; current ones are not", () => {
-  const view = portfolioView(data)!;
-  assert.equal(priceNotice(view.prices), null);
-  const asOfMs = Date.UTC(2027, 0, 15, 8, 4, 5);
-  assert.deepEqual(priceNotice({ source: "hyperliquid", asOfMs, stale: true }), {
-    badge: "Delayed prices",
-    text: "Hyperliquid is unavailable. Showing its prices from 08:04:05 UTC.",
-  });
-  assert.equal(
-    priceNotice({ source: "simulated", asOfMs, stale: true })!.badge,
-    "Simulated prices",
-  );
-  assert.equal(priceNotice({ source: "hyperliquid", asOfMs, stale: false }), null);
-});
-
 test("what is unknown is said to be unknown, and never shown as zero", () => {
-  const point = { ...data.current!, cash: null, unrealized: null, realized: null, pnl: "1.00" };
+  const point = { ...data.curve.at(-1)!, realized: null, pnl: "1.00" };
   const own = {
     included: 1,
     unread: 1,
@@ -104,18 +84,14 @@ test("what is unknown is said to be unknown, and never shown as zero", () => {
   };
   const partial = {
     ...data,
-    source: "hyperliquid",
-    current: point,
     curve: [{ ...point, at_ms: point.at_ms - 1 }, point],
-    previous: null,
     stats: null,
     assets: [],
     wallets: own,
     trades: data.trades.map((trade) => ({
       ...trade,
-      entry_at_ms: null,
+      opened_at_ms: null,
       entry_price: null,
-      entry_fee: null,
       gross_pnl: null,
       net_pnl: null,
       fees: null,
@@ -128,19 +104,15 @@ test("what is unknown is said to be unknown, and never shown as zero", () => {
   };
   assert.ok(isPortfolioSnapshot(partial));
   const view = portfolioView(partial)!;
-  assert.equal(view.demo, false);
   assert.equal(view.stats, null);
-  assert.deepEqual(
-    [view.current.realizedCents, view.current.unrealizedCents, view.current.pnlCents],
-    [null, null, 100],
-  );
+  assert.deepEqual([view.current.realizedCents, view.current.pnlCents], [null, 100]);
   const [trade] = view.closed;
   assert.deepEqual(
-    [trade!.netCents, trade!.feesCents, trade!.entryPriceCents, trade!.entryDate],
+    [trade!.netCents, trade!.feesCents, trade!.entryPriceCents, trade!.openedAt],
     [null, null, null, null],
   );
-  assert.equal(view.wallets!.balances[0]!.total, "10.5");
-  const text = coverage(view.wallets!, view).join(" ");
+  assert.equal(view.wallets.balances[0]!.total, "10.5");
+  const text = coverage(view).join(" ");
   for (const part of [
     /not wholly known: trades can be read from Jan 2, 2027/,
     /1 wallet was not read yet/,
@@ -151,10 +123,10 @@ test("what is unknown is said to be unknown, and never shown as zero", () => {
   ])
     assert.match(text, part);
   assert.doesNotMatch(text, /agree|moved/);
-  const agreeing = { ...view.wallets!, covered: true, differenceCents: 0 };
-  assert.match(coverage(agreeing, view).join(" "), /agree with Hyperliquid/);
+  const agreeing = { ...view.wallets, covered: true, differenceCents: 0 };
+  assert.match(coverage({ ...view, wallets: agreeing }).join(" "), /agree with Hyperliquid/);
   assert.match(
-    coverage({ ...agreeing, differenceCents: -250 }, view).join(" "),
+    coverage({ ...view, wallets: { ...agreeing, differenceCents: -250 } }).join(" "),
     /moved -\$2\.50 more/,
   );
 });

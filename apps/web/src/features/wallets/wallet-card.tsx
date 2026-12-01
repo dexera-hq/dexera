@@ -1,11 +1,20 @@
 "use client";
 
+import type { Wallet } from "@dexera/api-client";
 import { SignatureIcon } from "@hugeicons/core-free-icons";
 import { useReducedMotion } from "motion/react";
-import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useRef } from "react";
+import {
+  type ComponentProps,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+} from "react";
 import { Icon } from "@/components/icon/icon";
 import styles from "./card.module.css";
 import { drawn, HEIGHT, inkOf, POINTER, type Shape, shapeOf, stroke, WIDTH } from "./engraving";
+import { shortAddress } from "./provider";
 
 /** What a card that is nobody's yet is engraved from. */
 export const BLANK = "blank";
@@ -173,6 +182,28 @@ export function WalletCard({
       <div className={styles.top}>{top}</div>
       <div className={styles.foot}>{foot}</div>
     </div>
+  );
+}
+
+/** A wallet that is linked: its name, its address, and as much ink as was read of it. */
+export function LinkedCard({
+  wallet,
+  top = <span className={styles.name}>{wallet.name}</span>,
+  inked = wallet.sync?.progress_pct ?? 0,
+  ...card
+}: { wallet: Wallet } & Pick<
+  ComponentProps<typeof WalletCard>,
+  "formed" | "waiting" | "top" | "inked"
+>) {
+  const address = shortAddress(wallet.address);
+  return (
+    <WalletCard
+      seed={address}
+      inked={inked}
+      top={top}
+      foot={<span data-sensitive="">{address}</span>}
+      {...card}
+    />
   );
 }
 

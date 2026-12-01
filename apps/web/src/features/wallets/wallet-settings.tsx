@@ -22,23 +22,30 @@ import { Loading } from "@/components/loading/loading";
 import { SettingsBlock, SettingsGroup } from "@/components/settings-list/settings-list";
 import { leaveIfSignedOut } from "@/lib/login";
 import { overLimit } from "@/lib/text";
+import { useOpened } from "@/lib/use-opened";
 import { errorCode, failureMessage } from "@/lib/web-client";
 import { disconnect, saveName } from "./api";
 import { ConnectDialog, type Connecting } from "./connect-dialog";
-import { shortAddress } from "./provider";
-import { BUSY, useWallets, type WalletState, type Wallets } from "./use-wallets";
-import { BLANK, SampleCard, WalletCard } from "./wallet-card";
+import {
+  BUSY,
+  isReading,
+  isUnread,
+  useWallets,
+  type WalletState,
+  type Wallets,
+} from "./use-wallets";
+import { BLANK, LinkedCard, SampleCard, WalletCard } from "./wallet-card";
 import styles from "./wallets.module.css";
 
 /** The wallets linked to the account: connect, rename, refresh, prove again, disconnect. */
 export function WalletSettings() {
   const wallets = useWallets();
-  const [connecting, setConnecting] = useState<Connecting | null>(null);
-  const [leaving, setLeaving] = useState<Wallet | null>(null);
+  const connecting = useOpened<Connecting>();
+  const leaving = useOpened<Wallet>();
   return (
     <SettingsGroup title="Wallets">
       <Loading
-        loading={wallets.wallets === null && wallets.error === null}
+        loading={wallets.list === null && wallets.error === null}
         label="Loading wallets"
         sample={
           <div className={styles.cards}>
@@ -48,8 +55,8 @@ export function WalletSettings() {
         }
       >
         {() => (
-          <div className={wallets.wallets === null ? "" : styles.cards}>
-            {wallets.wallets === null ? (
+          <div className={wallets.list === null ? "" : styles.cards}>
+            {wallets.list === null ? (
               <SettingsBlock>
                 <Alert tone="warning" title={failureMessage(wallets.error)}>
                   <Button type="button" variant="secondary" size="sm" onClick={wallets.reload}>
@@ -60,13 +67,13 @@ export function WalletSettings() {
             ) : (
               <>
                 <AnimatePresence initial={false}>
-                  {wallets.wallets.map((state) => (
+                  {wallets.list.map((state) => (
                     <WalletItem
                       key={state.wallet.id}
                       state={state}
                       wallets={wallets}
-                      onProve={() => setConnecting({ again: state.wallet })}
-                      onDisconnect={() => setLeaving(state.wallet)}
+                      onProve={() => connecting.show({ again: state.wallet })}
+                      onDisconnect={() => leaving.show(state.wallet)}
                     />
                   ))}
                 </AnimatePresence>
@@ -80,7 +87,7 @@ export function WalletSettings() {
                       type="button"
                       size="sm"
                       disabled={wallets.full}
-                      onClick={() => setConnecting({})}
+                      onClick={() => connecting.show({})}
                     >
                       Connect wallet
                     </Button>
@@ -91,25 +98,40 @@ export function WalletSettings() {
           </div>
         )}
       </Loading>
-      <ConnectDialog
-        connecting={connecting}
-        wallets={wallets}
-        onClose={() => setConnecting(null)}
-      />
-      <DisconnectDialog
-        wallet={leaving}
-        onClose={() => setLeaving(null)}
-        onGone={(id) => {
-          wallets.remove(id);
-          setLeaving(null);
-        }}
-      />
+      <ConnectDialog opened={connecting.opened} wallets={wallets} onClose={connecting.close} />
+      {leaving.opened && (
+        <DisconnectDialog
+          key={leaving.opened.key}
+          wallet={leaving.opened.shown}
+          open={leaving.opened.open}
+          onClose={leaving.close}
+          onGone={(id) => {
+            wallets.remove(id);
+            leaving.close();
+          }}
+        />
+      )}
     </SettingsGroup>
   );
 }
 
+/** What reading a wallet is at, where its card does not say it. */
+function statusOf({ wallet: { sync }, reading, error }: WalletState): string {
+  switch (reading) {
+    case "reading":
+      return "Reading Hyperliquid";
+    case "waiting":
+      return BUSY;
+    case "failed":
+      return error === undefined ? "Not fully read" : failureMessage(error);
+    case "idle":
+      if (!sync?.complete) return "Not fully read";
+      return sync.empty ? "No Hyperliquid history yet" : "";
+  }
+}
+
 function WalletItem({
-  state: { wallet, reading, error },
+  state,
   wallets,
   onProve,
   onDisconnect,
@@ -120,21 +142,8 @@ function WalletItem({
   onDisconnect: () => void;
 }) {
   const reduced = useReducedMotion();
-  const { sync } = wallet;
-  const status =
-    reading === "reading"
-      ? "Reading Hyperliquid"
-      : reading === "waiting"
-        ? BUSY
-        : reading === "failed"
-          ? error === undefined
-            ? "Not fully read"
-            : failureMessage(error)
-          : !sync?.complete
-            ? "Not fully read"
-            : sync.empty
-              ? "No Hyperliquid history yet"
-              : "";
+  const { wallet } = state;
+  const reading = isReading(state);
   return (
     <motion.div
       className={styles.item}
@@ -143,10 +152,9 @@ function WalletItem({
       exit={{ opacity: 0, scale: reduced ? 1 : 0.94 }}
       transition={{ duration: motionTokens.duration.exit }}
     >
-      <WalletCard
-        seed={shortAddress(wallet.address)}
-        inked={sync?.progress_pct ?? 0}
-        waiting={reading === "reading" || reading === "waiting"}
+      <LinkedCard
+        wallet={wallet}
+        waiting={reading}
         top={
           <>
             <div className={styles.about}>
@@ -185,7 +193,7 @@ function WalletItem({
                 {
                   label: "Refresh",
                   icon: <Icon icon={RefreshIcon} />,
-                  disabled: reading === "reading" || reading === "waiting",
+                  disabled: reading,
                   onSelect: () => void wallets.read(wallet.id),
                 },
                 {
@@ -204,13 +212,12 @@ function WalletItem({
             />
           </>
         }
-        foot={<span data-sensitive="">{shortAddress(wallet.address)}</span>}
       />
       <p role="status" className={styles.note}>
-        {status}
+        {statusOf(state)}
       </p>
-      {(reading === "reading" || reading === "waiting") && !sync?.complete && (
-        <Progress value={sync?.progress_pct ?? 0} aria-label={`Reading ${wallet.name}`} />
+      {reading && isUnread(state) && (
+        <Progress value={wallet.sync?.progress_pct ?? 0} aria-label={`Reading ${wallet.name}`} />
       )}
     </motion.div>
   );
@@ -218,22 +225,20 @@ function WalletItem({
 
 function DisconnectDialog({
   wallet,
+  open,
   onClose,
   onGone,
 }: {
-  wallet: Wallet | null;
+  wallet: Wallet;
+  open: boolean;
   onClose: () => void;
   onGone: (id: WalletId) => void;
 }) {
-  const [shown, setShown] = useState<Wallet | null>(wallet);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  if (wallet && wallet !== shown) {
-    setShown(wallet);
-    setError(null);
-  }
+  // Its lines fall flat and its ink goes with what is deleted.
+  const going = busy || !open;
   const confirm = async () => {
-    if (!wallet) return;
     setBusy(true);
     setError(null);
     try {
@@ -248,22 +253,13 @@ function DisconnectDialog({
     }
   };
   return (
-    <Dialog open={wallet !== null} onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent
-        title={`Disconnect ${shown?.name ?? "wallet"}?`}
+        title={`Disconnect ${wallet.name}?`}
         description="Its data is deleted from Dexera now."
       >
         <div className={styles.steps}>
-          {shown && (
-            // Its lines fall flat and its ink goes with what is deleted.
-            <WalletCard
-              seed={shortAddress(shown.address)}
-              formed={!busy && wallet !== null}
-              inked={busy || wallet === null ? 0 : (shown.sync?.progress_pct ?? 0)}
-              top={<span className={styles.connectorName}>{shown.name}</span>}
-              foot={<span data-sensitive="">{shortAddress(shown.address)}</span>}
-            />
-          )}
+          <LinkedCard wallet={wallet} formed={!going} {...(going && { inked: 0 })} />
           {error !== null && (
             <Alert tone="warning" title="Still connected">
               {failureReason(error)}

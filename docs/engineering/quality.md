@@ -248,7 +248,7 @@ existing checks and screenshots under the unchanged timeout. Both cases pass thr
 repetitions on desktop and mobile (12 runs) with `CI=true`, `--workers=2` and
 `--repeat-each=3`. Focused Biome/Prettier and documentation checks pass.
 
-The [Portfolio demo](../product/portfolio-demo.md) has fourteen arithmetic/validation tests,
+The [Portfolio demo](../product/portfolio.md) has fourteen arithmetic/validation tests,
 including independent reconciliation of every daily observation, and seven browser scenarios
 on desktop and reduced-motion phones. They cover periods, composite filters, sorting, detail
 fees, keyboard focus, authenticated navigation, loading, malformed/unavailable sources, retry,

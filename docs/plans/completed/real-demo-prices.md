@@ -19,7 +19,7 @@ Out of scope: the mock assistant (it already reads `MarketData`), open orders (a
 - [ADR 0011](../../decisions/0011-hyperliquid-market-data.md): Hyperliquid adapter, caches and
   stored history (`lean` in production: 1h, 4h and 1d only).
 - [ADR 0006](../../decisions/0006-mock-providers.md): mock providers, local only.
-- [Portfolio conventions](../../product/portfolio-demo.md).
+- [Portfolio conventions](../../product/portfolio.md).
 - Constraints from the brief: Cloudflare free plan (100,000 D1 rows written a day, about 10 ms
   CPU a request), Hyperliquid's 1,200 weight a minute per IP shared by Workers, no Hyperliquid
   call per request or per simulated message, a working and clearly labeled fallback, owner

@@ -5,6 +5,7 @@
 pub mod ledger;
 #[cfg(test)]
 mod ledger_tests;
+pub mod market;
 pub mod ownership;
 pub mod sql;
 pub mod store;
@@ -27,21 +28,18 @@ use crate::{
     clock::{DAY, Timestamp},
     error::{ApiError, ErrorResponse},
     limits::{Action, Exact, Limit, Window},
-    schema::{self, named_schema},
+    schema::{self, named_schema, words},
     store::{ChallengeId, StoreError, StoreResult, WalletId},
 };
 use ledger::Ledger;
-use ownership::{OwnershipMessage, ProofError, SiteOrigin, WalletAddress};
+use ownership::{ChainId, OwnershipMessage, ProofError, SiteOrigin, WalletAddress};
 use store::{Challenge, Linked, StoredLedger, WalletRecord, WalletStore};
 use venue::{VenueError, WalletVenue};
 
 /// Wallets one account may link.
 pub const MAX_WALLETS: u32 = 5;
-pub const MAX_NAME_CHARS: usize = 40;
 /// How long a message may wait for its signature: finding a hardware wallet, and no longer.
 pub const CHALLENGE_TTL: Duration = Duration::from_secs(5 * 60);
-/// Chain ids are whole numbers JavaScript can hold.
-const MAX_CHAIN_ID: u64 = (1 << 53) - 1;
 
 pub struct WalletServices {
     pub store: Arc<dyn WalletStore>,
@@ -50,6 +48,17 @@ pub struct WalletServices {
     /// The venue wallets are read from. Without it they can be linked and not read.
     pub venue: Option<Arc<dyn WalletVenue>>,
 }
+
+words!(
+    /// What its owner calls a wallet.
+    WalletName,
+    40,
+    |text: &str| {
+        let line = text.replace(char::is_control, " ");
+        line.split_whitespace().collect::<Vec<_>>().join(" ")
+    },
+    "What its owner calls a wallet. One line."
+);
 
 named_schema!(
     WalletId,
@@ -79,8 +88,7 @@ impl From<ProofError> for ApiError {
 pub struct Wallet {
     pub id: WalletId,
     pub address: WalletAddress,
-    #[schema(min_length = 1, max_length = 40)]
-    pub name: String,
+    pub name: WalletName,
     pub linked_at_ms: Timestamp,
     /// When ownership was last proved.
     pub verified_at_ms: Timestamp,
@@ -113,11 +121,9 @@ pub struct WalletList {
 #[serde(deny_unknown_fields)]
 pub struct WalletChallengeRequest {
     /// The address the wallet gave.
-    #[schema(value_type = WalletAddress)]
-    pub address: String,
+    pub address: WalletAddress,
     /// The chain the wallet is on. An address is the same on each, so any is accepted.
-    #[schema(minimum = 1, maximum = 9007199254740991_i64)]
-    pub chain_id: u64,
+    pub chain_id: ChainId,
 }
 
 /// What to ask the wallet to sign, exactly as it is.
@@ -137,27 +143,13 @@ pub struct WalletLinkRequest {
     /// What `personal_sign` answered, in hexadecimal.
     #[schema(max_length = 3000, pattern = "^0x[0-9a-fA-F]*$")]
     pub signature: String,
-    #[schema(min_length = 1, max_length = 40)]
-    pub name: String,
+    pub name: WalletName,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WalletRename {
-    #[schema(min_length = 1, max_length = 40)]
-    pub name: String,
-}
-
-fn wallet_name(value: &str) -> Result<&str, ApiError> {
-    let name = value.trim();
-    let valid = !name.is_empty()
-        && name.chars().count() <= MAX_NAME_CHARS
-        && !name.chars().any(char::is_control);
-    if valid {
-        Ok(name)
-    } else {
-        Err(ApiError::InvalidWalletName)
-    }
+    pub name: WalletName,
 }
 
 fn wallet_id(value: &str) -> Result<WalletId, ApiError> {
@@ -194,10 +186,7 @@ pub async fn create_wallet_challenge(
 ) -> Result<(StatusCode, Json<WalletChallenge>), ApiError> {
     let account = auth::authenticate(&state, &headers).await?.account;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
-    let address = WalletAddress::parse(&body.address).ok_or(ApiError::InvalidWallet)?;
-    if !(1..=MAX_CHAIN_ID).contains(&body.chain_id) {
-        return Err(ApiError::InvalidRequest);
-    }
+    let WalletChallengeRequest { address, chain_id } = body;
     let services = state.wallets()?;
     let site = services.site.as_ref().ok_or(ApiError::WalletsUnavailable)?;
     let now = state.services()?.clock.now();
@@ -211,7 +200,7 @@ pub async fn create_wallet_challenge(
             .username
             .as_ref()
             .map_or("you use", |name| name.as_str()),
-        chain_id: body.chain_id,
+        chain_id,
         nonce: &hex::encode(nonce),
         issued_at: now,
         expires_at: now + CHALLENGE_TTL,
@@ -257,7 +246,6 @@ pub async fn link_wallet(
 ) -> Result<(StatusCode, Json<Wallet>), ApiError> {
     let owner = auth::authenticate(&state, &headers).await?.account.id;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
-    let name = wallet_name(&body.name)?;
     let store = &state.wallets()?.store;
     let now = state.services()?.clock.now();
     let challenge = store
@@ -269,7 +257,7 @@ pub async fn link_wallet(
     let wallet = WalletRecord {
         id: WalletId::new(),
         address: challenge.address,
-        name: name.to_owned(),
+        name: body.name,
         linked_at: now,
         verified_at: now,
     };
@@ -307,8 +295,7 @@ pub async fn rename_wallet(
     let owner = auth::authenticate(&state, &headers).await?.account.id;
     let id = wallet_id(&wallet)?;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
-    let name = wallet_name(&body.name)?;
-    let renamed = state.wallets()?.store.rename(owner, id, name).await;
+    let renamed = state.wallets()?.store.rename(owner, id, &body.name).await;
     found(renamed)
 }
 
@@ -345,7 +332,7 @@ pub struct WalletSync {
 impl From<&Ledger> for WalletSync {
     fn from(ledger: &Ledger) -> Self {
         Self {
-            complete: ledger.complete && ledger.caught_up(),
+            complete: ledger.settled(),
             progress_pct: (ledger.progress() * 100.0) as u32,
             as_of_ms: ledger.holdings.at,
             from_ms: ledger.fills.from,

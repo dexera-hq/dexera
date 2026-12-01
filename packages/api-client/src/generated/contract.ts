@@ -37,6 +37,7 @@ export type BlockList = Schemas["BlockList"];
 export type BlockedPerson = Schemas["BlockedPerson"];
 export type Candle = Schemas["Candle"];
 export type CandleSeries = Schemas["CandleSeries"];
+export type ChainId = Schemas["ChainId"];
 export type ChallengeId = Schemas["ChallengeId"];
 export type ChatAuthor = Schemas["ChatAuthor"];
 export type ChatMessage = Schemas["ChatMessage"];
@@ -81,16 +82,12 @@ export type PlatformActionRequest = Schemas["PlatformActionRequest"];
 export type PlatformPerson = Schemas["PlatformPerson"];
 export type PlatformRole = Schemas["PlatformRole"];
 export type PortfolioAmount = Schemas["PortfolioAmount"];
-export type PortfolioAssetExposure = Schemas["PortfolioAssetExposure"];
 export type PortfolioAssetSeries = Schemas["PortfolioAssetSeries"];
 export type PortfolioBalance = Schemas["PortfolioBalance"];
-export type PortfolioChanges = Schemas["PortfolioChanges"];
 export type PortfolioContribution = Schemas["PortfolioContribution"];
 export type PortfolioContributionKind = Schemas["PortfolioContributionKind"];
 export type PortfolioCurrency = Schemas["PortfolioCurrency"];
-export type PortfolioExit = Schemas["PortfolioExit"];
 export type PortfolioExposure = Schemas["PortfolioExposure"];
-export type PortfolioInsights = Schemas["PortfolioInsights"];
 export type PortfolioMovement = Schemas["PortfolioMovement"];
 export type PortfolioMovementKind = Schemas["PortfolioMovementKind"];
 export type PortfolioOutcome = Schemas["PortfolioOutcome"];
@@ -99,11 +96,9 @@ export type PortfolioPeriod = Schemas["PortfolioPeriod"];
 export type PortfolioPoint = Schemas["PortfolioPoint"];
 export type PortfolioPosition = Schemas["PortfolioPosition"];
 export type PortfolioPrice = Schemas["PortfolioPrice"];
-export type PortfolioPrices = Schemas["PortfolioPrices"];
 export type PortfolioQuantity = Schemas["PortfolioQuantity"];
 export type PortfolioSide = Schemas["PortfolioSide"];
 export type PortfolioSnapshot = Schemas["PortfolioSnapshot"];
-export type PortfolioSource = Schemas["PortfolioSource"];
 export type PortfolioStatistics = Schemas["PortfolioStatistics"];
 export type PortfolioTrade = Schemas["PortfolioTrade"];
 export type PortfolioWallets = Schemas["PortfolioWallets"];
@@ -163,6 +158,7 @@ export type WalletChallengeRequest = Schemas["WalletChallengeRequest"];
 export type WalletId = Schemas["WalletId"];
 export type WalletLinkRequest = Schemas["WalletLinkRequest"];
 export type WalletList = Schemas["WalletList"];
+export type WalletName = Schemas["WalletName"];
 export type WalletRename = Schemas["WalletRename"];
 export type WalletSync = Schemas["WalletSync"];
 export type Watchlist = Schemas["Watchlist"];
@@ -294,8 +290,6 @@ export const API_ENUMS = {
     "unknown_alert",
     "alert_expired",
     "unknown_notification",
-    "invalid_wallet",
-    "invalid_wallet_name",
     "invalid_signature",
     "wallet_mismatch",
     "contract_wallet",
@@ -337,14 +331,6 @@ export const API_ENUMS = {
     "admin"
   ],
   "PortfolioContributionKind": [
-    "cash",
-    "open_pnl",
-    "closed_trade",
-    "released_pnl",
-    "changed_pnl",
-    "entry_fee",
-    "exit_fee",
-    "both_fees",
     "account",
     "transfers",
     "market",
@@ -355,12 +341,11 @@ export const API_ENUMS = {
   ],
   "PortfolioMovementKind": [
     "start",
-    "gains",
-    "unrealized",
-    "losses",
-    "fees",
     "transfers",
+    "gains",
+    "losses",
     "funding",
+    "fees",
     "other",
     "end"
   ],
@@ -377,10 +362,6 @@ export const API_ENUMS = {
   "PortfolioSide": [
     "long",
     "short"
-  ],
-  "PortfolioSource": [
-    "simulated",
-    "hyperliquid"
   ],
   "Reaction": [
     "like",
@@ -454,7 +435,7 @@ export const API_ENUMS = {
     "failed"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "ReportAction" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */
@@ -479,8 +460,6 @@ export const API_LIMITS = {
   "default_candles": 300,
   "password_max_chars": 128,
   "password_min_chars": 8,
-  "portfolio_assets": 32,
-  "portfolio_observations": 366,
   "portfolio_search_chars": 100,
   "portfolio_trades": 500,
   "reason_chars": 200,

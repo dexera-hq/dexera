@@ -7,12 +7,12 @@ import type { Wallets } from "./use-wallets";
 const REFRESH_MS = 5 * MINUTE_MS;
 
 /** Reads every wallet again when it is five minutes old, while the page is looked at. */
-export function useRefresh({ wallets, read }: Wallets) {
-  const latest = useRef(wallets);
+export function useRefresh({ list, read }: Wallets) {
+  const latest = useRef(list);
   useEffect(() => {
-    latest.current = wallets;
+    latest.current = list;
   });
-  const known = wallets !== null;
+  const known = list !== null;
   useEffect(() => {
     if (!known) return;
     const refresh = () => {

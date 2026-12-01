@@ -143,15 +143,6 @@
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
-.priceNotice {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-}
 .updateStatus {
   display: flex;
   align-items: center;
@@ -241,10 +232,6 @@
   display: inline-flex;
   font-size: var(--counter-text-size);
   line-height: 1;
-}
-/* The change indicator's line, set by its icon. */
-.sampleChange {
-  min-height: 20.2px;
 }
 .sampleChart {
   border-radius: var(--radius-small);

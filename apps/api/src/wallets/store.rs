@@ -9,7 +9,7 @@ use std::{
 
 use async_trait::async_trait;
 
-use super::{MAX_WALLETS, ledger::Ledger, ownership::WalletAddress};
+use super::{MAX_WALLETS, WalletName, ledger::Ledger, ownership::WalletAddress};
 use crate::{
     clock::Timestamp,
     limits::{Admission, Window},
@@ -32,7 +32,7 @@ pub struct Challenge {
 pub struct WalletRecord {
     pub id: WalletId,
     pub address: WalletAddress,
-    pub name: String,
+    pub name: WalletName,
     pub linked_at: Timestamp,
     /// When ownership was last proved.
     pub verified_at: Timestamp,
@@ -57,6 +57,20 @@ pub struct StoredLedger {
     pub ledger: Option<Ledger>,
 }
 
+/// A wallet something was read for.
+#[derive(Clone, Copy)]
+pub struct ReadWallet<'a> {
+    pub wallet: &'a WalletRecord,
+    pub ledger: &'a Ledger,
+}
+
+impl StoredLedger {
+    pub fn read(&self) -> Option<ReadWallet<'_>> {
+        let Self { wallet, ledger, .. } = self;
+        ledger.as_ref().map(|ledger| ReadWallet { wallet, ledger })
+    }
+}
+
 #[async_trait]
 pub trait WalletStore: Send + Sync {
     /// Stores a message unless `window` is full, and forgets the owner's earlier unsigned ones.
@@ -79,7 +93,7 @@ pub trait WalletStore: Send + Sync {
     /// same statement.
     async fn link(&self, owner: AccountId, wallet: &WalletRecord) -> StoreResult<Linked>;
 
-    async fn rename(&self, owner: AccountId, id: WalletId, name: &str) -> StoreResult<bool>;
+    async fn rename(&self, owner: AccountId, id: WalletId, name: &WalletName) -> StoreResult<bool>;
 
     /// Deletes the wallet and everything read for it.
     async fn unlink(&self, owner: AccountId, id: WalletId) -> StoreResult<bool>;
@@ -130,18 +144,14 @@ impl MemoryWalletStore {
         Ok(state)
     }
 
-    /// Everything kept, to show what a disconnect leaves behind.
     /// How often anything read was asked for.
     pub fn ledger_reads(&self) -> usize {
         self.state().map_or(0, |state| state.ledger_reads)
     }
 
+    /// How many ledgers are kept, to show what a disconnect leaves behind.
     pub fn kept_ledgers(&self) -> usize {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .ledgers
-            .len()
+        self.state().map_or(0, |state| state.ledgers.len())
     }
 
     pub fn set_unavailable(&self, unavailable: bool) {
@@ -215,14 +225,14 @@ impl WalletStore for MemoryWalletStore {
         Ok(Linked::Created(wallet.clone()))
     }
 
-    async fn rename(&self, owner: AccountId, id: WalletId, name: &str) -> StoreResult<bool> {
+    async fn rename(&self, owner: AccountId, id: WalletId, name: &WalletName) -> StoreResult<bool> {
         let mut state = self.state()?;
         let wallet = state
             .wallets
             .iter_mut()
             .find(|(account, wallet)| *account == owner && wallet.id == id);
         Ok(wallet.is_some_and(|(_, wallet)| {
-            wallet.name = name.to_owned();
+            wallet.name = name.clone();
             true
         }))
     }

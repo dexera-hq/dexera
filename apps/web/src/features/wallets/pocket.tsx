@@ -7,10 +7,8 @@ import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { Icon } from "@/components/icon/icon";
 import { Action, CopyAction, Dock, useCopy } from "./dock";
 import styles from "./pocket.module.css";
-import type { Connector } from "./provider";
+import { type Connector, WALLET_APP } from "./provider";
 import { WalletCard } from "./wallet-card";
-
-export const WALLET_APP = "Wallet app";
 
 /** The wallets to choose from, as cards in a pocket. Pressing one takes it out. */
 export function Pocket({
@@ -33,8 +31,7 @@ export function Pocket({
       choose: () => onChoose(connector),
     })),
     {
-      id: "walletconnect",
-      name: WALLET_APP,
+      ...WALLET_APP,
       logo: (
         <span className={styles.phone}>
           <Icon icon={SmartPhone01Icon} size={20} />

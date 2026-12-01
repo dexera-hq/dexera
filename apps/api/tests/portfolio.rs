@@ -69,13 +69,12 @@ async fn linked_wallets_are_their_owners_alone() {
     let (status, both) = read(&ada, "?period=all").await;
     assert_eq!(status, 200, "{both}");
     assert_eq!(both["source"], "hyperliquid");
-    assert_eq!(both["prices"]["source"], "hyperliquid");
     assert_eq!(both["wallets"]["included"], 2);
     assert!(!both.to_string().contains("0x"), "no address");
     let (_, one) = read(&ada, &format!("?period=all&wallet={}", ids[0])).await;
     let (_, two) = read(&ada, &format!("?period=all&wallet={}", ids[1])).await;
     let equity = |value: &Value| {
-        let text = value["current"]["equity"]
+        let text = value["curve"].as_array().unwrap().last().unwrap()["equity"]
             .as_str()
             .unwrap()
             .replace('.', "");
@@ -84,7 +83,7 @@ async fn linked_wallets_are_their_owners_alone() {
     assert!((equity(&one) + equity(&two) - equity(&both)).abs() <= 1);
     // Another account neither sees them nor can name them; its own page is empty.
     let bob = app.sign_up("bob@example.com").await;
-    assert!(read(&bob, "").await.1["current"].is_null());
+    assert!(read(&bob, "").await.1["curve"] == json!([]));
     assert_eq!(read(&bob, &format!("?wallet={}", ids[0])).await.0, 404);
     let (eve, _) = with_wallets(&app, "eve@example.com", &["eve"]).await;
     assert_eq!(read(&eve, &format!("?wallet={}", ids[0])).await.0, 404);
@@ -94,7 +93,7 @@ async fn linked_wallets_are_their_owners_alone() {
         app.authorized_json("DELETE", &format!("/v1/wallets/{id}"), &ada, None)
             .await;
     }
-    assert!(read(&ada, "").await.1["current"].is_null());
+    assert!(read(&ada, "").await.1["curve"] == json!([]));
 }
 
 #[tokio::test]
@@ -104,7 +103,8 @@ async fn an_account_without_wallets_has_an_empty_portfolio_with_mocks_or_without
         let (status, body) = app.request_json(authorized("/v1/portfolio", &token)).await;
         assert_eq!(status, 200, "{body}");
         assert_eq!(body["source"], "hyperliquid");
-        assert!(body["current"].is_null() && body["wallets"].is_null() && body["stats"].is_null());
+        assert!(body["stats"].is_null());
+        assert_eq!(body["wallets"]["included"], 0);
         for list in ["curve", "trades", "positions", "movements", "assets"] {
             assert_eq!(body[list], json!([]), "{list}");
         }

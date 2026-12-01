@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { drawn, INKS, inkOf, shapeOf, stroke } from "../src/features/wallets/engraving";
 import { failureOf } from "../src/features/wallets/failures";
+import { WalletProblem } from "../src/features/wallets/problems";
 import {
   announced,
   type Connector,
@@ -12,7 +13,6 @@ import {
   requestChain,
   requestSignature,
   shortAddress,
-  WalletProblem,
   withAnnounced,
 } from "../src/features/wallets/provider";
 import { RequestFailed } from "../src/lib/web-client";
@@ -43,7 +43,7 @@ test("an announcement is checked before it is shown", () => {
     "data:image/png-ish,x",
     `data:image/png;base64,${"A".repeat(200_000)}`,
   ]) {
-    assert.equal(announce({ icon: bad })?.icon, undefined, bad.slice(0, 40));
+    assert.equal(announce({ icon: bad })?.icon, undefined, bad.slice(0));
   }
 });
 
@@ -78,7 +78,6 @@ test("answers are checked, and a locked wallet shares nothing", async () => {
         "m",
         address,
       ),
-      WalletProblem,
     );
   }
 });
@@ -132,9 +131,9 @@ test("nothing in the app asks a wallet for anything but an address, a chain and 
 });
 
 test("names and addresses are shortened for people", () => {
-  assert.equal(plainName("  My\twallet ", 40), "My wallet");
-  assert.equal(plainName("😀".repeat(50), 40), "😀".repeat(40));
-  assert.equal(plainName(null, 40), "");
+  assert.equal(plainName("  My\twallet "), "My wallet");
+  assert.equal(plainName("😀".repeat(50)), "😀".repeat(40));
+  assert.equal(plainName(null), "");
   assert.equal(shortAddress(`0x1234${"0".repeat(32)}abcd`), "0x1234…abcd");
 });
 

@@ -7,9 +7,10 @@ use std::fmt;
 
 use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
 use sha3::{Digest, Keccak256};
+use utoipa::openapi::{ObjectBuilder, Type};
 
 use crate::{
-    clock::Timestamp,
+    clock::{DAY, Timestamp},
     schema::{self, named_schema},
 };
 
@@ -77,11 +78,47 @@ impl serde::Serialize for WalletAddress {
     }
 }
 
+impl<'de> serde::Deserialize<'de> for WalletAddress {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Self::parse(&value).ok_or_else(|| serde::de::Error::custom("malformed address"))
+    }
+}
+
 named_schema!(
     WalletAddress,
     schema::string()
         .pattern(Some("^0x[0-9a-fA-F]{40}$"))
         .description(Some("An EVM address, with its EIP-55 checksum."))
+);
+
+/// The chain a wallet is on: a whole number JavaScript can hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(try_from = "u64")]
+pub struct ChainId(u64);
+
+impl ChainId {
+    const MAX: u64 = (1 << 53) - 1;
+}
+
+impl TryFrom<u64> for ChainId {
+    type Error = String;
+
+    fn try_from(value: u64) -> Result<Self, Self::Error> {
+        if (1..=Self::MAX).contains(&value) {
+            Ok(Self(value))
+        } else {
+            Err(format!("outside 1..={}", Self::MAX))
+        }
+    }
+}
+
+named_schema!(
+    ChainId,
+    ObjectBuilder::new()
+        .schema_type(Type::Integer)
+        .minimum(Some(1))
+        .maximum(Some(Self::MAX as i64))
 );
 
 /// Where people sign in, as wallets check it: the message must name the page asking.
@@ -121,7 +158,7 @@ pub struct OwnershipMessage<'a> {
     pub site: &'a SiteOrigin,
     pub address: &'a WalletAddress,
     pub account: &'a str,
-    pub chain_id: u64,
+    pub chain_id: ChainId,
     pub nonce: &'a str,
     pub issued_at: Timestamp,
     pub expires_at: Timestamp,
@@ -146,7 +183,7 @@ impl OwnershipMessage<'_> {
              URI: {origin}/dashboard/portfolio\nVersion: 1\nChain ID: {chain_id}\nNonce: {nonce}\n\
              Issued At: {issued}\nExpiration Time: {expires}\nResources:\n- {PURPOSE}",
             account = self.account,
-            chain_id = self.chain_id,
+            chain_id = self.chain_id.0,
             nonce = self.nonce,
         )
     }
@@ -154,12 +191,8 @@ impl OwnershipMessage<'_> {
 
 /// RFC 3339 in UTC, from days since 1970 (Howard Hinnant's `civil_from_days`).
 fn iso(at: Timestamp) -> String {
-    let milliseconds = at.unix_ms();
-    let (days, time) = (
-        milliseconds.div_euclid(86_400_000),
-        milliseconds.rem_euclid(86_400_000),
-    );
-    let z = days + 719_468;
+    let time = at.unix_ms().rem_euclid(DAY.as_millis() as i64);
+    let z = at.day() + 719_468;
     let era = z.div_euclid(146_097);
     let day_of_era = z.rem_euclid(146_097);
     let year_of_era =

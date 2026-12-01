@@ -1,7 +1,7 @@
 //! A simulated Hyperliquid for wallets: it answers the same requests with the same shapes, so the
 //! real adapter, ledger and accounting run over it offline. Everything it says follows from the
-//! time alone, the same for every address but the demo wallet's, and its figures agree with each other exactly, so a test can
-//! demand that they reconcile. Local only.
+//! time alone, the same for every address but the demo wallet's, and its figures agree with each
+//! other exactly, so a test can demand that they reconcile. Local only.
 
 use std::sync::{
     Arc,
@@ -12,7 +12,8 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 
 use crate::{
-    clock::{Clock, Timestamp},
+    clock::{Clock, DAY, Timestamp},
+    market::DataSource,
     wallets::{
         ledger::{Fill, Flow, Funding, Stream},
         ownership::WalletAddress,
@@ -75,37 +76,66 @@ fn decimal(value: Fixed) -> String {
     )
 }
 
-/// The demo wallet's accounts, whose keys anyone can make: the Keccak-256 hash of "Dexera
-/// development wallet 1" and so on (apps/web/src/features/wallets/demo/accounts.ts). They are only
-/// for local development, where they read this venue.
-const DEMO: [&str; 4] = [
-    "0x41adc4ea1e02f0ca37fabef8becdad2b6d5d98ea",
-    "0xd2d8a759caf06cdf81955d0d3b0726ca7b628df7",
-    "0x2602c49fc798fc8583628f6739778f26f3f248f6",
-    "0xa7675f6328e69f7e21d50dcd63237e7f2010093e",
-];
-
-/// How an account went. Every address has the first, but for three of the demo wallet's.
-#[derive(Clone, Copy)]
-struct Story {
-    deposit: i64,
-    withdrawal: i64,
-    /// Rounds of trades it is ahead by.
-    ahead: i64,
+/// How an account went.
+#[derive(Clone, Copy, PartialEq)]
+enum Story {
+    /// Deposited first, and withdrew some later. Every address but the demo wallet's has this one.
+    DepositsAndWithdrawals,
+    Larger,
+    NoHistory,
+    Unreadable,
 }
 
-const STORIES: [Story; 2] = [
-    Story {
-        deposit: DEPOSIT,
-        withdrawal: WITHDRAWAL,
-        ahead: 0,
-    },
-    Story {
-        deposit: 25_000,
-        withdrawal: 0,
-        ahead: 1,
-    },
+/// The demo wallet's accounts, whose keys anyone can make: the Keccak-256 hash of "Dexera
+/// development wallet 1" and so on (apps/web/src/features/wallets/demo/accounts.ts, whose test
+/// holds them to these). They are only for local development, where they read this venue.
+const DEMO: [(&str, Story); 4] = [
+    (
+        "0x41adc4ea1e02f0ca37fabef8becdad2b6d5d98ea",
+        Story::DepositsAndWithdrawals,
+    ),
+    ("0xd2d8a759caf06cdf81955d0d3b0726ca7b628df7", Story::Larger),
+    (
+        "0x2602c49fc798fc8583628f6739778f26f3f248f6",
+        Story::NoHistory,
+    ),
+    (
+        "0xa7675f6328e69f7e21d50dcd63237e7f2010093e",
+        Story::Unreadable,
+    ),
 ];
+
+impl Story {
+    fn of(address: &str) -> Option<Self> {
+        let demo = DEMO.iter().find(|(demo, _)| *demo == address);
+        demo.map(|(_, story)| *story)
+    }
+
+    /// Of the address `request` asks about.
+    fn told(request: &Value) -> Self {
+        let address = request["user"].as_str().unwrap_or_default();
+        Self::of(address).unwrap_or(Self::DepositsAndWithdrawals)
+    }
+
+    fn deposit(self) -> i64 {
+        match self {
+            Self::Larger => 25_000,
+            _ => DEPOSIT,
+        }
+    }
+
+    fn withdrawal(self) -> i64 {
+        match self {
+            Self::Larger => 0,
+            _ => WITHDRAWAL,
+        }
+    }
+
+    /// Rounds of trades it is ahead by.
+    fn ahead(self) -> i64 {
+        i64::from(self == Self::Larger)
+    }
+}
 
 const EIGHTH: i64 = Fixed::SCALE / 8;
 
@@ -167,11 +197,11 @@ impl Account {
                 break;
             }
             if since == 0 {
-                flows += story.deposit * Fixed::SCALE;
-                account.push(at, 0, Kind::Flow(story.deposit * Fixed::SCALE));
-            } else if since == WITHDRAWAL_HOUR && story.withdrawal > 0 {
-                flows -= story.withdrawal * Fixed::SCALE;
-                account.push(at, 0, Kind::Flow(-story.withdrawal * Fixed::SCALE));
+                flows += story.deposit() * Fixed::SCALE;
+                account.push(at, 0, Kind::Flow(story.deposit() * Fixed::SCALE));
+            } else if since == WITHDRAWAL_HOUR && story.withdrawal() > 0 {
+                flows -= story.withdrawal() * Fixed::SCALE;
+                account.push(at, 0, Kind::Flow(-story.withdrawal() * Fixed::SCALE));
             }
             for (index, coin) in COINS.iter().enumerate() {
                 let held = account.held[index];
@@ -190,7 +220,7 @@ impl Account {
                 }
             }
             if since > 0 && since % STEP_HOURS == 0 {
-                let round = since / STEP_HOURS + story.ahead * 8;
+                let round = since / STEP_HOURS + story.ahead() * 8;
                 let index = (round / 8 % COINS.len() as i64) as usize;
                 earned += account.trade(index, round, hour, at + 1_000);
             }
@@ -460,11 +490,11 @@ impl MockVenue {
     fn answer(&self, request: &Value) -> Value {
         let now = self.clock.now().unix_ms();
         let kind = request["type"].as_str().unwrap_or_default();
-        let account = DEMO.iter().position(|demo| request["user"] == *demo);
-        if self.empty.load(Ordering::Relaxed) || account == Some(2) {
+        let story = Story::told(request);
+        if self.empty.load(Ordering::Relaxed) || story == Story::NoHistory {
             let zeros = json!({
-                "accountValueHistory": [[now - 86_400_000, "0.0"], [now, "0.0"]],
-                "pnlHistory": [[now - 86_400_000, "0.0"], [now, "0.0"]],
+                "accountValueHistory": [[now - DAY.as_millis() as i64, "0.0"], [now, "0.0"]],
+                "pnlHistory": [[now - DAY.as_millis() as i64, "0.0"], [now, "0.0"]],
                 "vlm": "0.0",
             });
             return match kind {
@@ -475,7 +505,6 @@ impl MockVenue {
                 _ => json!([]),
             };
         }
-        let story = STORIES[account.unwrap_or(0).min(1)];
         let account = Account::replay(story, self.born, now);
         match kind {
             "portfolio" => account.history(now),
@@ -512,7 +541,7 @@ impl MockVenue {
 impl VenueTransport for MockVenue {
     async fn read(&self, request: Value) -> Result<String, VenueError> {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        if self.down.load(Ordering::Relaxed) || request["user"] == DEMO[3] {
+        if self.down.load(Ordering::Relaxed) || Story::told(&request) == Story::Unreadable {
             return Err(VenueError::Unavailable);
         }
         Ok(self.answer(&request).to_string())
@@ -535,7 +564,7 @@ impl LocalVenue {
     }
 
     fn of(&self, address: &WalletAddress) -> &dyn WalletVenue {
-        if DEMO.contains(&address.as_str()) {
+        if Story::of(address.as_str()).is_some() {
             &self.demo
         } else {
             &*self.venue
@@ -545,8 +574,8 @@ impl LocalVenue {
 
 #[async_trait]
 impl WalletVenue for LocalVenue {
-    fn simulated(&self, address: &WalletAddress) -> bool {
-        self.of(address).simulated(address)
+    fn source(&self, address: &WalletAddress) -> DataSource {
+        self.of(address).source(address)
     }
 
     async fn snapshot(
@@ -617,15 +646,15 @@ mod tests {
         let real = Arc::new(HyperliquidWallets::new(Arc::new(Unreachable)));
         let venue = LocalVenue::new(Arc::new(Still), real);
         let other = TestWallet::named("ada").address();
-        assert!(!venue.simulated(&other));
+        assert_eq!(venue.source(&other), DataSource::Hyperliquid);
         let now = Still.now();
         assert!(sync::step(&venue, None, &other, now).await.is_err());
         let mut values = Vec::new();
-        for (index, demo) in DEMO.iter().enumerate() {
+        for (index, (demo, _)) in DEMO.iter().enumerate() {
             let address =
                 TestWallet::named(&format!("Dexera development wallet {}", index + 1)).address();
             assert_eq!(address.as_str(), *demo);
-            assert!(venue.simulated(&address));
+            assert_eq!(venue.source(&address), DataSource::Simulated);
             values.push(
                 sync::step(&venue, None, &address, now)
                     .await

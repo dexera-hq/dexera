@@ -1,10 +1,15 @@
 //! Session-owned, read-only portfolio accounting of the account's linked wallets.
 
 pub mod amount;
-pub mod calculate;
+mod days;
+mod holdings;
 mod models;
-mod wallets;
+mod movements;
+mod snapshot;
+mod statistics;
+mod trades;
 pub use models::*;
+pub use snapshot::snapshot;
 
 use std::sync::Arc;
 
@@ -24,12 +29,12 @@ use crate::{
 };
 
 pub const MAX_OBSERVATIONS: usize = 366;
-pub const MAX_TRADES: usize = 256;
 /// Closed trades listed, newest first, and as many more that match a search. Statistics count all.
 pub const MAX_LISTED: usize = 500;
-pub const MAX_ASSETS: usize = 32;
+/// Assets with a curve of their own.
+pub const MAX_ASSETS: usize = 8;
 pub const MAX_SEARCH_CHARS: usize = 100;
-/// Invalid normalized records or a failed provider. Never contains vendor/private payloads.
+/// Records that make no sense together. It names nothing, since what they were is private.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PortfolioError;
 
@@ -61,13 +66,13 @@ impl SimulatedWallets {
             .map_err(|_| PortfolioError)?;
         let simulated: Vec<&StoredLedger> = linked
             .iter()
-            .filter(|stored| venue.simulated(&stored.wallet.address))
+            .filter(|stored| venue.source(&stored.wallet.address) == DataSource::Simulated)
             .collect();
         if simulated.is_empty() {
             return Ok(None);
         }
         let query = PortfolioQuery::default();
-        wallets::snapshot(&simulated, DataSource::Simulated, &query, now).map(Some)
+        snapshot(&simulated, DataSource::Simulated, &query, now).map(Some)
     }
 }
 
@@ -88,7 +93,7 @@ pub async fn portfolio_snapshot(
 ) -> Result<Json<PortfolioSnapshot>, ApiError> {
     let owner = auth::authenticate(&state, &headers).await?.account.id;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
-    if !calculate::validate_query(&query) {
+    if !query.valid() {
         return Err(ApiError::InvalidRequest);
     }
     let now = state.services()?.clock.now();
@@ -109,16 +114,18 @@ pub async fn portfolio_snapshot(
         return Err(ApiError::UnknownWallet);
     }
     // One simulated wallet makes the sum simulated.
-    let source = if services.venue.as_ref().is_some_and(|venue| {
-        chosen
-            .iter()
-            .any(|stored| venue.simulated(&stored.wallet.address))
-    }) {
+    let simulated = chosen.iter().any(|stored| {
+        services
+            .venue
+            .as_ref()
+            .is_some_and(|venue| venue.source(&stored.wallet.address) == DataSource::Simulated)
+    });
+    let source = if simulated {
         DataSource::Simulated
     } else {
         DataSource::Hyperliquid
     };
-    Ok(Json(wallets::snapshot(&chosen, source, &query, now)?))
+    Ok(Json(snapshot(&chosen, source, &query, now)?))
 }
 
 #[cfg(test)]

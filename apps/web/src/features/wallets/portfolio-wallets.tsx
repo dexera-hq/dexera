@@ -12,8 +12,8 @@ import { Icon } from "@/components/icon/icon";
 import { ROUTES } from "@/lib/routes";
 import { failureMessage } from "@/lib/web-client";
 import { shortAddress } from "./provider";
-import { BUSY, type Wallets } from "./use-wallets";
-import { CardFan, MiniCard, MiniDeck, WalletCard } from "./wallet-card";
+import { BUSY, isReading, isUnread, type Wallets } from "./use-wallets";
+import { CardFan, LinkedCard, MiniCard, MiniDeck } from "./wallet-card";
 import styles from "./wallets.module.css";
 
 const ALL = "all";
@@ -28,10 +28,10 @@ export function WalletActions({
   wallet: WalletId | null;
   onWallet: (wallet: WalletId | null) => void;
 }) {
-  const list = wallets.wallets ?? [];
+  const list = wallets.list ?? [];
   if (list.length === 0) return null;
-  const reading = list.some((state) => state.reading === "reading" || state.reading === "waiting");
-  const name = list.find((state) => state.wallet.id === wallet)?.wallet.name ?? "All wallets";
+  const reading = list.some(isReading);
+  const name = (wallet && wallets.of(wallet)?.wallet.name) ?? "All wallets";
   const seeds = list
     .filter((state) => wallet === null || state.wallet.id === wallet)
     .map((state) => shortAddress(state.wallet.address));
@@ -78,10 +78,10 @@ export function WalletActions({
 
 /** Above the portfolio: what reading the wallets met. */
 export function PortfolioNotice({ wallets }: { wallets: Wallets }) {
-  const list = wallets.wallets ?? [];
+  const list = wallets.list ?? [];
   const failed = list.find((state) => state.reading === "failed");
   const waiting = list.some((state) => state.reading === "waiting");
-  const first = list.filter((state) => state.reading !== "idle" && !state.wallet.sync?.complete);
+  const first = list.filter((state) => state.reading !== "idle" && isUnread(state));
   return (
     <>
       {failed && (
@@ -115,8 +115,7 @@ export function PortfolioEmpty({
   wallets: Wallets;
   onConnect: () => void;
 }) {
-  const icon = <Icon icon={Wallet01Icon} size={24} />;
-  const list = wallets.wallets;
+  const { list } = wallets;
   if (list === null) {
     return (
       <Alert tone="warning" title={failureMessage(wallets.error)}>
@@ -137,20 +136,13 @@ export function PortfolioEmpty({
       </section>
     );
   }
-  const unread = list.filter((state) => !state.wallet.sync?.complete);
+  const unread = list.filter(isUnread);
   const failed = list.find((state) => state.reading === "failed");
   if (unread.length > 0 || failed) {
     return (
       <div className={styles.unread}>
-        {unread.map(({ wallet, reading }) => (
-          <WalletCard
-            key={wallet.id}
-            seed={shortAddress(wallet.address)}
-            inked={wallet.sync?.progress_pct ?? 0}
-            waiting={reading === "reading" || reading === "waiting"}
-            top={<span className={styles.connectorName}>{wallet.name}</span>}
-            foot={<span data-sensitive="">{shortAddress(wallet.address)}</span>}
-          />
+        {unread.map((state) => (
+          <LinkedCard key={state.wallet.id} wallet={state.wallet} waiting={isReading(state)} />
         ))}
         <PortfolioNotice wallets={wallets} />
         {failed && (
@@ -169,7 +161,7 @@ export function PortfolioEmpty({
   }
   return (
     <EmptyState
-      icon={icon}
+      icon={<Icon icon={Wallet01Icon} size={24} />}
       title="No Hyperliquid history yet"
       description=""
       action={<Link href={ROUTES.settings}>Manage wallets</Link>}

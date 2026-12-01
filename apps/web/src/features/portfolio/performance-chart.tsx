@@ -4,34 +4,27 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AnimatedCounter } from "@/components/arc/animated-counter/animated-counter";
-import { Checkbox } from "@/components/arc/checkbox/checkbox";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { LineChart } from "@/components/arc/line-chart/line-chart";
 import { DAY_MS } from "@/lib/time";
-import type { PortfolioView } from "./analytics";
 import { ChangeIndicator } from "./change-indicator";
 import { pnlColor } from "./colors";
-import { compactMoney, dayLabel, fullDate, money, percent } from "./model";
-import { type PerformanceCurve, type PerformanceMetric, performanceValue } from "./performance";
+import { compactMoney, dayLabel, fullDate, money, type PortfolioView, percent } from "./model";
 import styles from "./performance.module.css";
 
-const METRICS = [
-  { key: "equity", label: "Equity", chartLabel: "Equity" },
-  { key: "pnl", label: "P&L", chartLabel: "P&L" },
-  { key: "realized", label: "Realized P&L", chartLabel: "Realized P&L" },
-  { key: "unrealized", label: "Unrealized P&L", chartLabel: "Unrealized P&L" },
-  { key: "drawdown", label: "Drawdown", chartLabel: "Drawdown" },
-] as const;
+type Point = PortfolioView["curve"][number];
+type Metric = "equity" | "pnl" | "realized" | "drawdown";
 
-export function PerformanceChart({
-  view,
-  previous,
-}: {
-  view: PortfolioView;
-  previous: PerformanceCurve | null;
-}) {
-  const [chosen, setMetric] = useState<PerformanceMetric>("equity");
-  const [compare, setCompare] = useState(false);
+/** A metric of the curve: its name and its value at a point, absent where it is not known. */
+const METRICS: readonly { key: Metric; label: string; at: (point: Point) => number | null }[] = [
+  { key: "equity", label: "Equity", at: (point) => point.equityCents },
+  { key: "pnl", label: "P&L", at: (point) => point.pnlCents },
+  { key: "realized", label: "Realized P&L", at: (point) => point.realizedCents },
+  { key: "drawdown", label: "Drawdown", at: (point) => point.drawdownPct },
+];
+
+export function PerformanceChart({ view }: { view: PortfolioView }) {
+  const [chosen, setMetric] = useState<Metric>("equity");
   const [compact, setCompact] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const id = useId();
@@ -41,15 +34,12 @@ export function PerformanceChart({
     observer.observe(panel.current!);
     return () => observer.disconnect();
   }, []);
-  // The demo knows open P&L each day; a venue knows its own P&L, and open P&L only now.
-  const metrics = METRICS.filter((item) => item.key !== (view.demo ? "pnl" : "unrealized"));
-  const known = (key: PerformanceMetric) =>
-    view.curve.every((point) => performanceValue(point, view.curve[0]!, key) !== null);
-  const metric = metrics.some((item) => item.key === chosen) && known(chosen) ? chosen : "equity";
-  const comparing = compare && previous !== null;
+  const known = ({ at }: (typeof METRICS)[number]) =>
+    view.curve.every((point) => at(point) !== null);
+  const selected = METRICS.find((item) => item.key === chosen && known(item)) ?? METRICS[0]!;
+  const metric = selected.key;
   const drawdown = metric === "drawdown";
-  const selected = METRICS.find((item) => item.key === metric)!;
-  const latest = view.curve.at(-1)!;
+  const latest = view.current;
   const chartColor =
     metric === "equity"
       ? "var(--portfolio-value)"
@@ -57,26 +47,17 @@ export function PerformanceChart({
         ? (view.maxDrawdownPct ?? 0) < 0
           ? "var(--portfolio-loss)"
           : "var(--foreground)"
-        : pnlColor(performanceValue(latest, view.curve[0]!, metric) ?? 0);
-  const changes = { ...view.changes, pnl: null };
-  const days = Math.round((latest.atMs - view.curve[0]!.atMs) / DAY_MS);
+        : pnlColor(selected.at(latest) ?? 0);
+  const days = Math.round((latest.atMs - view.start.atMs) / DAY_MS);
   const chartData = useMemo(
     () =>
-      view.curve.map((point, index) => {
-        const prior = comparing ? previous[index]! : null;
-        return {
-          key: point.date,
-          label: `${fullDate(point.date)} · UTC${prior ? ` · Previous: ${fullDate(prior.date)}` : ""}`,
-          axisLabel: dayLabel(point.date),
-          values: {
-            [metric]: performanceValue(point, view.curve[0]!, metric) ?? undefined,
-            previous: prior
-              ? (performanceValue(prior, previous![0]!, metric) ?? undefined)
-              : undefined,
-          },
-        };
-      }),
-    [view, metric, comparing, previous],
+      view.curve.map((point) => ({
+        key: point.date,
+        label: `${fullDate(point.date)} · UTC`,
+        axisLabel: dayLabel(point.date),
+        values: { [metric]: selected.at(point) ?? undefined },
+      })),
+    [view, metric, selected],
   );
   return (
     <section ref={panel} className={styles.panel} aria-labelledby={`${id}-heading`}>
@@ -87,26 +68,19 @@ export function PerformanceChart({
             Last {days} {days === 1 ? "day" : "days"}
           </p>
         </div>
-        {previous && (
-          <Checkbox
-            label="Compare"
-            checked={comparing}
-            onCheckedChange={(checked) => setCompare(checked === true)}
-          />
-        )}
       </header>
       <LayoutGroup id={id}>
-        <Tabs.Root value={metric} onValueChange={(value) => setMetric(value as PerformanceMetric)}>
+        <Tabs.Root value={metric} onValueChange={(value) => setMetric(value as Metric)}>
           <Tabs.List aria-label="Chart metric" className={styles.metrics}>
-            {metrics.map((item) => {
-              const value = performanceValue(latest, view.curve[0]!, item.key);
+            {METRICS.map((item) => {
+              const value = item.at(latest);
               const isDrawdown = item.key === "drawdown";
               return (
                 <Tabs.Trigger
                   key={item.key}
                   value={item.key}
                   className={styles.metric}
-                  disabled={!known(item.key)}
+                  disabled={!known(item)}
                   aria-label={item.label}
                   aria-describedby={`${id}-${item.key}-value`}
                 >
@@ -117,10 +91,12 @@ export function PerformanceChart({
                         <span title="Not available for this period">N/A</span>
                       ) : (
                         <AnimatedCounter
-                          value={isDrawdown ? value : Math.abs(value) / 100}
+                          value={isDrawdown ? Math.abs(value) : Math.abs(value) / 100}
                           prefix={
                             isDrawdown
-                              ? ""
+                              ? value < 0
+                                ? "−"
+                                : ""
                               : `${value < 0 ? "−" : value > 0 && item.key !== "equity" ? "+" : ""}$`
                           }
                           suffix={isDrawdown ? "%" : ""}
@@ -128,14 +104,11 @@ export function PerformanceChart({
                         />
                       )}
                     </span>
-                    <span
-                      className={styles.detail}
-                      data-testid={item.key === "equity" ? "period-change" : undefined}
-                    >
-                      {view.demo || changes[item.key] !== null ? (
-                        <ChangeIndicator value={changes[item.key]} points={isDrawdown} />
-                      ) : null}
-                    </span>
+                    {item.key === "equity" && view.changePct !== null && (
+                      <span className={styles.detail} data-testid="period-change">
+                        <ChangeIndicator percent={view.changePct} />
+                      </span>
+                    )}
                   </span>
                   {metric === item.key && (
                     <motion.span
@@ -153,57 +126,24 @@ export function PerformanceChart({
             <LineChart
               className={styles.chart}
               data={chartData}
-              series={[
-                { key: metric, label: selected.chartLabel, color: chartColor, area: true },
-                ...(comparing
-                  ? [
-                      {
-                        key: "previous",
-                        label: "Previous period",
-                        color: "var(--portfolio-reference)",
-                        dashed: true,
-                        area: false,
-                      },
-                    ]
-                  : []),
-              ]}
-              label={`Portfolio ${selected.chartLabel.toLowerCase()}`}
+              series={[{ key: metric, label: selected.label, color: chartColor, area: true }]}
+              label={`Portfolio ${selected.label.toLowerCase()}`}
               height={compact ? 168 : 240}
               includeZero={metric !== "equity"}
               curve={metric === "realized" ? "step" : "smooth"}
               legend={false}
               yAxisSide="left"
-              renderTooltip={(datum, index) => (
+              renderTooltip={(datum) => (
                 <div className={styles.readout} data-testid="performance-tooltip">
                   <p className={styles.readoutDate}>{dayLabel(datum.key)}</p>
                   <p className={styles.readoutValue}>
                     {(drawdown ? percent : money)(datum.values[metric]!)}
                   </p>
-                  {comparing && (
-                    <p className={styles.readoutPrevious}>
-                      {index > 0
-                        ? (drawdown ? percent : money)(chartData[index - 1]!.values[metric]!)
-                        : "N/A"}{" "}
-                      previous
-                    </p>
-                  )}
                 </div>
               )}
               formatValue={drawdown ? percent : money}
               formatTick={drawdown ? (value) => `${value.toFixed(1)}%` : compactMoney}
             />
-            {comparing && (
-              <div className={styles.legend} aria-label="Chart periods">
-                <span>
-                  <i style={{ borderColor: chartColor }} aria-hidden="true" />
-                  {dayLabel(view.start.date)} to {dayLabel(view.current.date)}
-                </span>
-                <span>
-                  <i className={styles.previous} aria-hidden="true" />
-                  {dayLabel(previous[0]!.date)} to {dayLabel(previous.at(-1)!.date)}
-                </span>
-              </div>
-            )}
           </Tabs.Content>
         </Tabs.Root>
       </LayoutGroup>

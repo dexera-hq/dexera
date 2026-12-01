@@ -1,10 +1,13 @@
-//! Exact accounting units. Only presentation ratios use floating point. The price adapter
-//! converts vendor values before they reach these types; all products use checked i128.
+//! Exact units the API answers in, and how the ledger's amounts become them. Only presentation ratios
+//! use floating point.
 
 use serde::{Serialize, Serializer};
 
 use super::PortfolioError;
-use crate::schema::{self, named_schema};
+use crate::{
+    schema::{self, named_schema},
+    wallets::units::{Fixed, Unreadable},
+};
 
 macro_rules! fixed {
     ($name:ident, $digits:literal, $limit:literal, $pattern:literal, $description:literal) => {
@@ -68,7 +71,7 @@ fixed!(
     8,
     10_000_000_000_000_000,
     "^(0|[1-9][0-9]{0,8})\\.[0-9]{8}$",
-    "Nonnegative USD price, eight fractional digits. USDC/USD is 1 only in the local mock."
+    "Nonnegative USD price, eight fractional digits."
 );
 fixed!(
     PortfolioQuantity,
@@ -95,7 +98,7 @@ impl PortfolioAmount {
 }
 
 /// Nearest integer, ties away from zero. No intermediate amount goes through f64.
-pub(super) fn rounded(numerator: i128, denominator: i128) -> Result<i64, PortfolioError> {
+fn rounded(numerator: i128, denominator: i128) -> Result<i64, PortfolioError> {
     if denominator <= 0 {
         return Err(PortfolioError);
     }
@@ -107,26 +110,45 @@ pub(super) fn rounded(numerator: i128, denominator: i128) -> Result<i64, Portfol
     i64::try_from(result * numerator.signum()).map_err(|_| PortfolioError)
 }
 
-pub fn marked(
-    entry: PortfolioPrice,
-    mark: PortfolioPrice,
-    quantity: PortfolioQuantity,
-    short: bool,
-) -> Result<PortfolioAmount, PortfolioError> {
-    let difference = i128::from(mark.units()) - i128::from(entry.units());
-    let product = difference
-        .checked_mul(i128::from(quantity.units()))
-        .ok_or(PortfolioError)?;
-    PortfolioAmount::new(rounded(
-        if short { -product } else { product },
-        i128::from(PortfolioPrice::SCALE) * i128::from(PortfolioQuantity::SCALE)
-            / i128::from(PortfolioAmount::SCALE),
-    )?)
+impl From<Unreadable> for PortfolioError {
+    fn from(_: Unreadable) -> Self {
+        Self
+    }
 }
 
-pub fn notional(
-    price: PortfolioPrice,
-    quantity: PortfolioQuantity,
-) -> Result<PortfolioAmount, PortfolioError> {
-    marked(PortfolioPrice::default(), price, quantity, false)
+/// `value` in units of `scale` to the whole, rounded half away from zero.
+fn scaled(value: Fixed, scale: i64) -> Result<i64, PortfolioError> {
+    rounded(
+        i128::from(value.units()) * i128::from(scale),
+        i128::from(Fixed::SCALE),
+    )
+}
+
+pub(super) fn cents(value: Fixed) -> Result<PortfolioAmount, PortfolioError> {
+    PortfolioAmount::new(scaled(value, PortfolioAmount::SCALE)?)
+}
+
+pub(super) fn price(value: Fixed) -> Result<PortfolioPrice, PortfolioError> {
+    PortfolioPrice::new(scaled(value.abs()?, PortfolioPrice::SCALE)?)
+}
+
+pub(super) fn quantity(value: Fixed) -> Result<PortfolioQuantity, PortfolioError> {
+    PortfolioQuantity::new(scaled(value.abs()?, PortfolioQuantity::SCALE)?)
+}
+
+/// A quantity of a token, with its sign.
+pub(super) fn balance(value: Fixed) -> Result<PortfolioQuantity, PortfolioError> {
+    PortfolioQuantity::new(scaled(value, PortfolioQuantity::SCALE)?)
+}
+
+/// A sum that is unknown when any part of it is.
+pub(super) fn whole_sum(
+    values: impl Iterator<Item = Option<Fixed>>,
+) -> Result<Option<PortfolioAmount>, PortfolioError> {
+    let mut sum = Fixed::ZERO;
+    for value in values {
+        let Some(value) = value else { return Ok(None) };
+        sum = sum.plus(value)?;
+    }
+    Ok(Some(cents(sum)?))
 }

@@ -82,7 +82,7 @@ Three designs were compared:
 
 Chosen: read incrementally, fold each page into one compact document and write that, one row. The
 venue's own account value and P&L are the figures shown; what is computed from fills is reconciled
-with them and the difference is shown. Details are in the [plan](../plans/active/real-portfolio.md).
+with them and the difference is shown. Details are in the [plan](../plans/completed/real-portfolio.md).
 
 ## Decision: connecting
 

@@ -1,63 +1,22 @@
 "use client";
 
-import { API_LIMITS, type Wallet } from "@dexera/api-client";
-import {
-  ArrowLeft01Icon,
-  ArrowRight01Icon,
-  ArrowUpRight01Icon,
-  RefreshIcon,
-  SecurityCheckIcon,
-  Tick02Icon,
-  Wallet01Icon,
-} from "@hugeicons/core-free-icons";
-import { motion, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import type { Wallet } from "@dexera/api-client";
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
+import { useEffect, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
-import { motionTokens } from "@/components/arc/lib/motion-tokens";
-import { Progress } from "@/components/arc/progress/progress";
 import { CooldownNotice } from "@/components/cooldown/cooldown";
-import { useCooldown } from "@/components/cooldown/use-cooldown";
-import { Icon } from "@/components/icon/icon";
-import { Loading, LoadingValue } from "@/components/loading/loading";
-import { leaveIfSignedOut } from "@/lib/login";
-import { failureMessage } from "@/lib/web-client";
-import { proveWallet } from "./api";
-import { Code } from "./code";
-import codes from "./code.module.css";
-import { Action, AppLink, CopyAction, Dock, useCopy } from "./dock";
-import { type Failure, failureOf } from "./failures";
+import { Loading } from "@/components/loading/loading";
+import type { useOpened } from "@/lib/use-opened";
+import { Accounts, Linked, Scan, StepCard, Waiting, WalletIcon } from "./connect-steps";
+import { Action, Dock } from "./dock";
 import { Glide } from "./glide";
 import { NoneFound, Pocket } from "./pocket";
-import {
-  type Connector,
-  plainName,
-  requestAccounts,
-  sameAddress,
-  shortAddress,
-  WalletProblem,
-  watchConnectors,
-} from "./provider";
+import { isWalletApp } from "./provider";
 import { setStage } from "./stage";
-import { BUSY, type Wallets } from "./use-wallets";
-import { BLANK, MiniCard, WalletCard } from "./wallet-card";
-import { type Phone, phone } from "./walletconnect";
+import { type Step, useConnect } from "./use-connect";
+import type { Wallets } from "./use-wallets";
 import styles from "./wallets.module.css";
-
-type Step =
-  | { at: "choose" }
-  | { at: "opening"; connector: Connector }
-  | { at: "account"; connector: Connector; accounts: string[]; address: string }
-  | { at: "signing" | "checking"; connector: Connector; accounts: string[]; address: string }
-  | { at: "linked"; connector: Connector; accounts: string[]; wallet: Wallet };
-
-const lower = (address: string) => address.toLowerCase();
-
-/** How long wallets get to announce themselves before it says there is none. */
-const ANNOUNCED_MS = 400;
-
-/** How long a signed card stays before the next account to sign with takes its place. */
-const SIGNED_MS = 1_800;
 
 /** What the dialog is for: a new wallet, or proving one again. */
 export type Connecting = { again?: Wallet };
@@ -71,124 +30,24 @@ const TITLES: Record<Step["at"], string> = {
   linked: "Wallet connected",
 };
 
-function WalletIcon({ connector }: { connector: Connector }) {
-  const reduced = useReducedMotion();
-  return (
-    // The same logo in the list and on the card, so it flies from one to the other.
-    <motion.span
-      className={styles.logo}
-      {...(reduced ? {} : { layoutId: `wallet-logo-${connector.id}` })}
-      // Only then: a dialog that grows or shrinks around it is no reason to move.
-      layoutDependency={null}
-      transition={motionTokens.spring.smooth}
-    >
-      {connector.icon ? (
-        // An `img` runs no script an SVG may hold.
-        <img src={connector.icon} alt="" width={24} height={24} draggable={false} />
-      ) : (
-        <Icon icon={Wallet01Icon} size={20} />
-      )}
-    </motion.span>
-  );
-}
-
-/** What the card shows at each step: whose it is, how far it is proven, how much was read. */
-function StepCard({
-  step,
-  again,
-  wallets,
-  troubled,
-  onSign,
-}: {
-  step: Step;
-  again: Wallet | undefined;
-  wallets: Wallets;
-  troubled: boolean;
-  /** Signs on the card's line. */
-  onSign: (() => void) | undefined;
-}) {
-  const connector = "connector" in step ? step.connector : null;
-  const linked = step.at === "linked" ? step.wallet : null;
-  const full = linked?.address ?? ("address" in step ? step.address : again?.address);
-  const address = full === undefined ? null : shortAddress(full);
-  const state = linked && wallets.wallets?.find(({ wallet }) => wallet.id === linked.id);
-  const name = linked?.name ?? connector?.name ?? again?.name ?? "Your wallet";
-  const signature =
-    step.at === "signing" || step.at === "account"
-      ? "asked"
-      : step.at === "checking" || step.at === "linked"
-        ? "given"
-        : "none";
-  return (
-    <WalletCard
-      seed={address ?? connector?.name ?? BLANK}
-      // Flat until an address is known, and again when the wallet or Dexera refuses.
-      formed={step.at === "opening" || (address !== null && !troubled)}
-      waiting={step.at === "opening" || step.at === "signing" || step.at === "checking"}
-      signature={signature}
-      signing={step.at === "account"}
-      onSign={onSign}
-      inked={state?.wallet.sync?.progress_pct ?? 0}
-      top={
-        <>
-          <span className={styles.cardName}>
-            {connector && <WalletIcon connector={connector} />}
-            <span className={styles.connectorName}>{name}</span>
-          </span>
-          <span className={styles.cardNote}>
-            {state?.wallet.sync?.complete && state.wallet.sync.empty
-              ? "No Hyperliquid history yet"
-              : "Read-only"}
-          </span>
-        </>
-      }
-      foot={
-        address ? (
-          <span className={styles.address} data-sensitive="">
-            {address}
-          </span>
-        ) : (
-          step.at === "opening" && (
-            <span>
-              <LoadingValue width="12ch" />
-            </span>
-          )
-        )
-      }
-    />
-  );
-}
-
 /** Connects a wallet step by step: choose one, allow its address, sign, read its history. */
 export function ConnectDialog({
-  connecting,
+  opened,
   wallets,
   onClose,
 }: {
-  /** Null while closed. */
-  connecting: Connecting | null;
+  opened: ReturnType<typeof useOpened<Connecting>>["opened"];
   wallets: Wallets;
   onClose: () => void;
 }) {
-  // What it was opened for stays while it leaves.
-  const [shown, setShown] = useState<Connecting>({});
-  const [session, setSession] = useState(0);
-  const [seen, setSeen] = useState<Connecting | null>(null);
-  if (connecting !== seen) {
-    setSeen(connecting);
-    if (connecting) {
-      setShown(connecting);
-      setSession(session + 1);
-    }
-  }
   const [at, setAt] = useState<Step["at"]>("choose");
   return (
-    <Dialog open={connecting !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={opened?.open ?? false} onOpenChange={(open) => !open && onClose()}>
       <DialogContent title={TITLES[at]} aria-describedby={undefined}>
         <Glide>
           <Steps
-            key={session}
-            again={shown.again}
+            key={opened?.key}
+            again={opened?.shown.again}
             wallets={wallets}
             onStep={setAt}
             onClose={onClose}
@@ -210,157 +69,19 @@ function Steps({
   onStep: (at: Step["at"]) => void;
   onClose: () => void;
 }) {
-  const [connectors, setConnectors] = useState<Connector[] | null>(null);
-  const [looked, setLooked] = useState(0);
-  const [step, setStep] = useState<Step>({ at: "choose" });
-  const [failure, setFailure] = useState<Failure | null>(null);
-  const limit = useCooldown();
-  // The wallet app being connected, and what it scans.
-  const remote = useRef<Phone | null>(null);
-  const [code, setCode] = useState<string | null>(null);
-  // Counts what was started: an answer to anything but the latest comes too late.
-  const run = useRef(0);
-
-  // Looks again when `looked` changes. A wallet may announce itself a moment late.
-  useEffect(() => {
-    let settled = false;
-    let found: Connector[] = [];
-    const tell = () => {
-      if (settled || found.length > 0) setConnectors(found);
-    };
-    const stop = watchConnectors((list) => {
-      found = list;
-      tell();
-    });
-    const timer = window.setTimeout(() => {
-      settled = true;
-      tell();
-    }, ANNOUNCED_MS);
-    return () => {
-      stop();
-      window.clearTimeout(timer);
-    };
-  }, [looked]);
+  const connect = useConnect(wallets, again);
+  const { step } = connect;
   useEffect(() => onStep(step.at), [step.at, onStep]);
-  useEffect(
-    () => () => {
-      run.current += 1;
-      remote.current?.close();
-    },
-    [],
-  );
-
-  const go = (next: Step) => {
-    setFailure(null);
-    setStep(next);
-  };
-  const leave = () => {
-    remote.current?.close();
-    remote.current = null;
-    setCode(null);
-  };
-  const openPhone = () => {
-    leave();
-    const opened = phone((uri) => {
-      if (remote.current === opened) setCode(uri);
-    });
-    remote.current = opened;
-    void open(opened.connector);
-  };
-  const back = () => {
-    run.current += 1;
-    leave();
-    go({ at: "choose" });
-  };
-  const failed = (error: unknown, name: string, next: Step) => {
-    if (leaveIfSignedOut(error)) return;
-    setStep(next);
-    if (limit.holdFor(error)) return;
-    setFailure(
-      failureOf(error, name) ?? { title: "That didn't work", hint: failureMessage(error) },
-    );
-  };
-
-  /** Of the accounts the wallet shared, the first that is not connected yet. */
-  const nextOf = (accounts: readonly string[], signed: string) => {
-    const list = wallets.wallets ?? [];
-    const known = new Set([signed, ...list.map(({ wallet }) => wallet.address)].map(lower));
-    if (again || known.size >= API_LIMITS.wallets) return undefined;
-    return accounts.find((address) => !known.has(lower(address)));
-  };
-
-  const open = async (chosen: Connector) => {
-    let connector = chosen;
-    run.current += 1;
-    const mine = run.current;
-    go({ at: "opening", connector });
-    try {
-      const accounts = await requestAccounts(connector.provider);
-      if (mine !== run.current) return;
-      // A wallet app says its name once it answers.
-      const name = plainName(connector.name, 40) || "Wallet app";
-      connector = { ...connector, name };
-      const linked = (address: string) =>
-        wallets.wallets?.some(({ wallet }) => sameAddress(wallet.address, address)) ?? false;
-      const wanted = again
-        ? accounts.find((address) => sameAddress(address, again.address))
-        : (accounts.find((address) => !linked(address)) ?? accounts[0]);
-      if (wanted === undefined) {
-        leave();
-        go({ at: "choose" });
-        setFailure({
-          title: "Another account is selected",
-          hint: `Select ${again ? shortAddress(again.address) : "the account"} in ${connector.name}, then try again.`,
-        });
-        return;
-      }
-      go({ at: "account", connector, accounts: again ? [wanted] : accounts, address: wanted });
-    } catch (error) {
-      if (mine !== run.current) return;
-      leave();
-      failed(error, connector.name, { at: "choose" });
-    }
-  };
-
-  const sign = async (asked: Extract<Step, { at: "account" }>) => {
-    run.current += 1;
-    const mine = run.current;
-    const { connector, accounts, address } = asked;
-    const wanted = () => mine === run.current;
-    go({ at: "signing", connector, accounts, address });
-    try {
-      const wallet = await proveWallet(
-        connector.provider,
-        address,
-        again?.name ?? (plainName(connector.name, API_LIMITS.wallet_name_chars) || "Wallet"),
-        wanted,
-        () => setStep({ at: "checking", connector, accounts, address }),
-      );
-      if (!wallet) return;
-      // Linked even if the dialog closed meanwhile, so the page shows it.
-      wallets.add(wallet);
-      // A signature is all it was for, unless another account is to be signed with.
-      if (!nextOf(accounts, wallet.address)) leave();
-      if (wanted()) go({ at: "linked", connector, accounts, wallet });
-    } catch (error) {
-      if (!wanted()) return;
-      const gone = error instanceof WalletProblem && error.problem === "offline";
-      // A wallet app that left has to be paired again.
-      if (gone && connector.id === "walletconnect") {
-        leave();
-        failed(error, connector.name, { at: "choose" });
-      } else failed(error, connector.name, asked);
-    }
-  };
+  const scanning = step.at === "opening" && isWalletApp(step.connector);
 
   const problem = (
     <>
-      {failure && (
-        <Alert tone="warning" title={failure.title}>
-          {failure.hint}
+      {connect.failure && (
+        <Alert tone="warning" title={connect.failure.title}>
+          {connect.failure.hint}
         </Alert>
       )}
-      <CooldownNotice cooldown={limit.cooldown} ended={limit.ended} />
+      <CooldownNotice cooldown={connect.limit.cooldown} ended={connect.limit.ended} />
     </>
   );
 
@@ -370,7 +91,7 @@ function Steps({
         return (
           <div className={styles.steps}>
             {problem}
-            {connectors === null ? (
+            {connect.connectors === null ? (
               <Loading
                 loading
                 label="Looking for wallets"
@@ -381,24 +102,24 @@ function Steps({
             ) : (
               // Outside the skeleton, whose reveal would hold back the flying logo.
               <Pocket
-                connectors={connectors}
+                connectors={connect.connectors}
                 logo={(connector) => <WalletIcon connector={connector} />}
-                onChoose={(connector) => void open(connector)}
-                onApp={openPhone}
+                onChoose={(connector) => void connect.open(connector)}
+                onApp={connect.openApp}
               />
             )}
-            {connectors?.length === 0 && (
-              <NoneFound looked={looked > 0} onLook={() => setLooked((count) => count + 1)} />
+            {connect.connectors?.length === 0 && (
+              <NoneFound looked={connect.looked} onLook={connect.look} />
             )}
           </div>
         );
       case "opening":
-        if (step.connector.id === "walletconnect") return <Scan code={code} onBack={back} />;
+        if (scanning) return <Scan code={connect.code} onBack={connect.back} />;
         return (
           <Waiting
             title={`Open ${step.connector.name}`}
             hint="Let this site see your address."
-            onBack={back}
+            onBack={connect.back}
           />
         );
       case "account":
@@ -409,10 +130,10 @@ function Steps({
               accounts={step.accounts}
               address={step.address}
               wallets={wallets}
-              onPick={(address) => setStep({ ...step, address })}
+              onPick={(address) => connect.pick(step, address)}
             />
             <Dock>
-              <Action label="Back" icon={ArrowLeft01Icon} onPress={back} />
+              <Action label="Back" icon={ArrowLeft01Icon} onPress={connect.back} />
             </Dock>
           </div>
         );
@@ -420,8 +141,8 @@ function Steps({
         return (
           <Waiting
             title={`Sign in ${step.connector.name}`}
-            link={remote.current?.link() ?? null}
-            onBack={back}
+            link={connect.appLink()}
+            onBack={connect.back}
           />
         );
       case "checking":
@@ -436,10 +157,8 @@ function Steps({
             key={step.wallet.id}
             wallet={step.wallet}
             wallets={wallets}
-            next={nextOf(step.accounts, step.wallet.address)}
-            onNext={(address) =>
-              go({ at: "account", connector: step.connector, accounts: step.accounts, address })
-            }
+            next={connect.nextOf(step.accounts, step.wallet.address)}
+            onNext={(address) => connect.prove(step, address)}
             onClose={onClose}
           />
         );
@@ -449,198 +168,24 @@ function Steps({
   return (
     <div className={`${styles.steps} ${styles.flow}`}>
       {/* In the pocket, or turned over to a wallet app's code, there is no card apart. */}
-      {step.at !== "choose" &&
-        !(step.at === "opening" && step.connector.id === "walletconnect") && (
-          <StepCard
-            step={step}
-            again={again}
-            wallets={wallets}
-            troubled={failure !== null}
-            onSign={
-              step.at === "account" && limit.cooldown === null ? () => void sign(step) : undefined
-            }
-          />
-        )}
+      {step.at !== "choose" && !scanning && (
+        <StepCard
+          step={step}
+          again={again}
+          wallets={wallets}
+          troubled={connect.failure !== null}
+          onSign={
+            step.at === "account" && connect.limit.cooldown === null
+              ? () => void connect.sign(step)
+              : undefined
+          }
+        />
+      )}
       {/* A wallet that lives in this page asks here, in place of being waited for. */}
       {(step.at === "opening" || step.at === "signing") && (
         <div ref={setStage} className={styles.stage} />
       )}
       {content()}
-    </div>
-  );
-}
-
-/** What a wallet app scans, or on the phone it is on, opens. */
-function Scan({ code, onBack }: { code: string | null; onBack: () => void }) {
-  const copy = useCopy(() => code ?? "");
-  return (
-    <div className={styles.steps}>
-      <p role="status" className={styles.caption}>
-        Scan with your wallet app
-      </p>
-      <Loading
-        loading={code === null}
-        label="Making the code"
-        sample={<div skullet-block="" className={codes.sample} />}
-      >
-        {() => code && <Code value={code} copied={copy.copied} onCopy={copy.copy} />}
-      </Loading>
-      <Dock>
-        <Action label="Cancel" icon={ArrowLeft01Icon} onPress={onBack} />
-        {code && (
-          <>
-            <AppLink href={code} icon={ArrowUpRight01Icon} label="Open wallet app" />
-            <CopyAction label="Copy code" state={copy} />
-          </>
-        )}
-      </Dock>
-      <a
-        href="/licenses/walletconnect.txt"
-        target="_blank"
-        rel="noreferrer"
-        className={styles.secured}
-      >
-        <Icon icon={SecurityCheckIcon} size={14} />
-        Secured by Reown
-      </a>
-    </div>
-  );
-}
-
-function Waiting({
-  title,
-  hint,
-  link = null,
-  onBack,
-}: {
-  title: string;
-  hint?: string;
-  /** Opens the wallet app. */
-  link?: string | null;
-  onBack?: () => void;
-}) {
-  return (
-    <div className={styles.steps}>
-      <div role="status" className={styles.said}>
-        <p className={styles.lead}>{title}</p>
-        {hint && <p className={styles.caption}>{hint}</p>}
-      </div>
-      {onBack && (
-        <Dock>
-          <Action label="Cancel" icon={ArrowLeft01Icon} onPress={onBack} />
-          {link && <AppLink href={link} icon={ArrowUpRight01Icon} label="Open wallet app" />}
-        </Dock>
-      )}
-    </div>
-  );
-}
-
-function Accounts({
-  accounts,
-  address,
-  wallets,
-  onPick,
-}: {
-  accounts: string[];
-  address: string;
-  wallets: Wallets;
-  onPick: (address: string) => void;
-}) {
-  const connected = (item: string) =>
-    wallets.wallets?.find(({ wallet }) => sameAddress(wallet.address, item))?.wallet.name;
-  const text = (item: string): ReactNode => (
-    <>
-      <MiniCard seed={shortAddress(item)} />
-      <span className={styles.address} data-sensitive="">
-        {shortAddress(item)}
-      </span>
-      {connected(item) && <span className={styles.note}>Connected as {connected(item)}</span>}
-    </>
-  );
-  if (accounts.length === 1) {
-    const name = connected(address);
-    return name ? <p className={styles.caption}>Connected as {name}</p> : null;
-  }
-  return (
-    <fieldset className={styles.accounts}>
-      <legend className={styles.lead}>Choose an account</legend>
-      {accounts.map((item) => (
-        <label key={item} className={styles.account}>
-          <input
-            type="radio"
-            name="account"
-            checked={item === address}
-            onChange={() => onPick(item)}
-          />
-          {text(item)}
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
-function Linked({
-  wallet,
-  wallets,
-  next,
-  onNext,
-  onClose,
-}: {
-  wallet: Wallet;
-  wallets: Wallets;
-  /** Another account to connect, which follows by itself. */
-  next: string | undefined;
-  onNext: (address: string) => void;
-  onClose: () => void;
-}) {
-  const state = wallets.wallets?.find((item) => item.wallet.id === wallet.id);
-  const sync = state?.wallet.sync;
-  const failed = state?.reading === "failed";
-  const advance = useEffectEvent(() => {
-    if (next !== undefined) onNext(next);
-  });
-  const follows = next !== undefined && !failed;
-  useEffect(() => {
-    if (!follows) return;
-    const timer = window.setTimeout(advance, SIGNED_MS);
-    return () => window.clearTimeout(timer);
-  }, [follows]);
-  return (
-    <div className={styles.steps}>
-      {failed ? (
-        <Alert tone="warning" title="Connected, but its history couldn't be read yet">
-          {state.error === undefined
-            ? "Try again in a moment."
-            : failureMessage(state.error, "Try again in a moment.")}
-        </Alert>
-      ) : sync?.complete ? (
-        // The card says it: all inked, or that there is nothing. This is for who can't see it.
-        <p role="status" className={styles.hidden}>
-          {sync.empty ? "No history" : "History read"}
-        </p>
-      ) : (
-        <div className={styles.hidden}>
-          <Progress value={sync?.progress_pct ?? 0} label="Reading Hyperliquid history" />
-        </div>
-      )}
-      <Dock>
-        {failed && (
-          <Action
-            label="Try again"
-            icon={RefreshIcon}
-            onPress={() => void wallets.read(wallet.id)}
-          />
-        )}
-        <Action label="Done" icon={Tick02Icon} main={next === undefined} onPress={onClose} />
-        {next !== undefined && (
-          <Action label="Next account" icon={ArrowRight01Icon} main onPress={() => onNext(next)} />
-        )}
-      </Dock>
-      {!failed && !sync?.complete && state?.reading === "waiting" && (
-        <p role="status" className={styles.note}>
-          {BUSY}
-        </p>
-      )}
     </div>
   );
 }

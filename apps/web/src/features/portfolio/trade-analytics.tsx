@@ -3,10 +3,9 @@
 import { AnimatedCounter } from "@/components/arc/animated-counter/animated-counter";
 import { DonutChart } from "@/components/arc/donut-chart/donut-chart";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
-import { type PortfolioView } from "./analytics";
 import panels from "./analytics.module.css";
 import { pnlTone } from "./colors";
-import { signedMoney } from "./model";
+import { type PortfolioView, signedMoney } from "./model";
 import styles from "./trade-statistics.module.css";
 
 function MoneyCounter({ cents, empty = "N/A" }: { cents: number | null; empty?: string }) {

@@ -4,7 +4,7 @@ import performance from "./performance.module.css";
 import styles from "./portfolio.module.css";
 
 const SECTIONS = ["Overview", "Positions", "Analysis", "History"];
-const METRICS = ["Equity", "Realized P&L", "Unrealized P&L", "Drawdown"];
+const METRICS = ["Equity", "P&L", "Realized P&L", "Drawdown"];
 
 const Rows = () => (
   <div>
@@ -73,7 +73,7 @@ export function PortfolioSample() {
                 <span>
                   <span className={styles.sampleAmount}>Amount</span>
                 </span>
-                <span className={`${performance.detail} ${styles.sampleChange}`}>Change</span>
+                {label === METRICS[0] && <span className={performance.detail}>Change</span>}
               </span>
             </div>
           ))}

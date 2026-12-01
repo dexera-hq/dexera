@@ -42,7 +42,7 @@ provider. Real records and authoritative financial calculations must later live 
 The terminal's API provider policy remains unchanged. All demo records are public fictional
 content and shared between visitors; no account data is embedded in the fixture.
 
-[Detailed conventions](../../product/portfolio-demo.md) record period boundaries, costs,
+[Detailed conventions](../../product/portfolio.md) record period boundaries, costs,
 drawdown sampling, positions and cash reconciliation. The snapshot is independent of the
 terminal's hourly simulated account attachments; a future Rust domain must unify real sources.
 
