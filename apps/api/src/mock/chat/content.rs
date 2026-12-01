@@ -1,4 +1,4 @@
-//! The simulated chat's cast: forty people around the world, the seven rooms they hang out in,
+//! The simulated chat's cast: forty-one people around the world, the seven rooms they hang out in,
 //! and the conversations, one-off lines and replies they use.
 
 use super::model::{Hangout, Person, Picture, Room, Script, Single, Topic, Voice, say};
@@ -369,6 +369,16 @@ pub(super) const PEOPLE: &[Person] = &[
         chattiness: 1.0,
         hangouts: &[Hangout::OffTopic, Hangout::Lobby, Hangout::Perps],
         voice: Voice::Lowercase,
+    },
+    // Only ever advertises (`spam`).
+    Person {
+        username: "moonpromo",
+        picture: Picture::Robohash("set2"),
+        utc_offset: 4,
+        night_owl: true,
+        chattiness: 0.4,
+        hangouts: &[Hangout::Lobby],
+        voice: Voice::Plain,
     },
 ];
 

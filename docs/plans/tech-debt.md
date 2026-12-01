@@ -17,6 +17,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-01
 | Old replies after an edit     | Chat owner    | Only the 50 newest replies of an open room refresh; the rest on reload   |
 | Edits of very old messages    | Chat owner    | The search for replies scans the room after it; index `reply_to` if seen |
 | Reaction picker's exit        | Chat owner    | A click on Add reaction while the picker fades out only dismisses it     |
+| Moderation beyond its rules   | Product owner | No appeals, emails or automatic moderation; decide before launch         |
 | Local API stall in CI         | Maintainers   | One 18 s stall, cause unknown; read `machine.jsonl` when it recurs       |
 | Assistant tooltip test        | Feature owner | Failed once, not reproduced; read its trace for a scroll when it recurs  |
 | Targeted sign-in lockout      | Backend owner | Others can spend an address's hourly limits; add per-client caps if seen |

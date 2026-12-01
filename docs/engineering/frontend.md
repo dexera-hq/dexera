@@ -37,7 +37,8 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                           |
 | `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                  |
 | `/dashboard/portfolio`                                                       | Fictional portfolio, period performance, positions and trade details                             |
-| `/dashboard/settings`                                                        | The person's name and picture, and the control center's preferences                              |
+| `/dashboard/moderation`                                                      | Reports, people, staff and the log of chat; 404 for members                                      |
+| `/dashboard/settings`                                                        | The person's name and picture, the control center's preferences and the people they blocked      |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                   |
 | `GET /api/market/candles`                                                    | Candle history, validated query                                                                  |
 | `GET /api/market/logos/[instrument]`                                         | A market's logo (SVG) when the app carries none, cached for a day                                |
@@ -448,6 +449,8 @@ instead of letting the request fail.
   path. A `standing` event updates the room's rights, `reported` a message's marker: who moderates it sees
   the message tinted, its bin and its author's profile under it, and a count beside the room's menu. What
   someone blocked wrote is folded into a line with Show. See [moderation](moderation.md).
+- Moderation (`features/moderation`) is a section only staff have (`navItems`); its page answers 404 to
+  members and the API checks every request again. Chat is its first area: reports, people and the log.
 - Chat (`rooms-chat.tsx`) has a room switcher at its top, drawn as the market selector is (`selector.module.css`), that
   names the open room and opens the room search (`room-search.tsx`): a `CommandDialog`
   like the market search, listing the person's private rooms and then public rooms, filtered by name; private rooms of
