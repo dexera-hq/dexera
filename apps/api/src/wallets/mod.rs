@@ -2,8 +2,14 @@
 //! signature over a plain message that proves it, and nothing else: there is no transaction, order,
 //! approval, agent key or private key here, and linking never signs anyone in.
 
+pub mod ledger;
+#[cfg(test)]
+mod ledger_tests;
 pub mod ownership;
 pub mod store;
+pub mod sync;
+pub mod units;
+pub mod venue;
 
 use std::{sync::Arc, time::Duration};
 
@@ -19,12 +25,14 @@ use crate::{
     AppState, auth,
     clock::{DAY, Timestamp},
     error::{ApiError, ErrorResponse},
-    limits::{Exact, Window},
+    limits::{Action, Exact, Limit, Window},
     schema::{self, named_schema},
     store::{ChallengeId, StoreError, StoreResult, WalletId},
 };
+use ledger::Ledger;
 use ownership::{OwnershipMessage, ProofError, SiteOrigin, WalletAddress};
-use store::{Challenge, Linked, WalletRecord, WalletStore};
+use store::{Challenge, Linked, StoredLedger, WalletRecord, WalletStore};
+use venue::{VenueError, WalletVenue};
 
 /// Wallets one account may link.
 pub const MAX_WALLETS: u32 = 5;
@@ -38,6 +46,8 @@ pub struct WalletServices {
     pub store: Arc<dyn WalletStore>,
     /// The site people sign on. Without it nothing can be linked.
     pub site: Option<SiteOrigin>,
+    /// The venue wallets are read from. Without it they can be linked and not read.
+    pub venue: Option<Arc<dyn WalletVenue>>,
 }
 
 named_schema!(
@@ -73,11 +83,15 @@ pub struct Wallet {
     pub linked_at_ms: Timestamp,
     /// When ownership was last proved.
     pub verified_at_ms: Timestamp,
+    /// How far reading it got. Absent before its first step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sync: Option<WalletSync>,
 }
 
-impl From<WalletRecord> for Wallet {
-    fn from(wallet: WalletRecord) -> Self {
+impl From<StoredLedger> for Wallet {
+    fn from(StoredLedger { wallet, ledger, .. }: StoredLedger) -> Self {
         Self {
+            sync: ledger.as_ref().map(WalletSync::from),
             id: wallet.id,
             address: wallet.address,
             name: wallet.name,
@@ -157,7 +171,7 @@ pub async fn list_wallets(
     headers: HeaderMap,
 ) -> Result<Json<WalletList>, ApiError> {
     let owner = auth::authenticate(&state, &headers).await?.account.id;
-    let wallets = state.wallets()?.store.wallets(owner).await;
+    let wallets = state.wallets()?.store.ledgers(owner).await;
     Ok(Json(WalletList {
         wallets: wallets
             .map_err(unavailable)?
@@ -259,8 +273,21 @@ pub async fn link_wallet(
         verified_at: now,
     };
     match store.link(owner, &wallet).await.map_err(unavailable)? {
-        Linked::Created(wallet) | Linked::Confirmed(wallet) => {
-            Ok((StatusCode::CREATED, Json(wallet.into())))
+        Linked::Created(wallet) => {
+            let stored = StoredLedger {
+                wallet,
+                revision: 0,
+                ledger: None,
+            };
+            Ok((StatusCode::CREATED, Json(stored.into())))
+        }
+        Linked::Confirmed(wallet) => {
+            let stored = store
+                .ledger(owner, wallet.id)
+                .await
+                .map_err(unavailable)?
+                .ok_or(ApiError::UnknownWallet)?;
+            Ok((StatusCode::CREATED, Json(stored.into())))
         }
         Linked::Full => Err(ApiError::WalletLimitReached),
     }
@@ -296,6 +323,98 @@ pub async fn unlink_wallet(
     let owner = auth::authenticate(&state, &headers).await?.account.id;
     let id = wallet_id(&wallet)?;
     found(state.wallets()?.store.unlink(owner, id).await)
+}
+
+/// How far reading a wallet got.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WalletSync {
+    /// False while the first read goes on: call again.
+    pub complete: bool,
+    /// How much of the first read is done, in percent.
+    #[schema(minimum = 0, maximum = 100)]
+    pub progress_pct: u32,
+    /// When the venue was last read.
+    pub as_of_ms: Timestamp,
+    /// Closed trades, fees and funding are known from here on.
+    pub from_ms: Timestamp,
+    /// The venue knows nothing of the address: there is no history to read.
+    pub empty: bool,
+}
+
+impl From<&Ledger> for WalletSync {
+    fn from(ledger: &Ledger) -> Self {
+        Self {
+            complete: ledger.complete && ledger.caught_up(),
+            progress_pct: (ledger.progress() * 100.0) as u32,
+            as_of_ms: ledger.holdings.at,
+            from_ms: ledger.fills.from,
+            empty: ledger.untouched(),
+        }
+    }
+}
+
+fn venue_refusal(error: VenueError, now: Timestamp) -> ApiError {
+    match error {
+        VenueError::Unavailable => ApiError::VenueUnavailable,
+        VenueError::Busy { until } => Limit::from(Action::SyncWallets).refusal(now.until(until)),
+    }
+}
+
+/// Reads one step of a wallet's records from the venue. The first read takes several; after it, one
+/// step brings the wallet up to date. A wallet read seconds ago is answered as it is.
+#[utoipa::path(post, path = "/v1/wallets/{wallet}/sync", tag = "wallets", security(("session" = [])),
+    params(("wallet" = WalletId, Path)),
+    responses((status = 200, body = WalletSync), (status = 401, body = ErrorResponse), (status = 404, body = ErrorResponse),
+        (status = 503, description = "Wallets or the venue are unavailable; what was read stays", body = ErrorResponse)))]
+pub async fn sync_wallet(
+    Path(wallet): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<WalletSync>, ApiError> {
+    let owner = auth::authenticate(&state, &headers).await?.account.id;
+    let id = wallet_id(&wallet)?;
+    state.spend(Action::SyncWallets, owner, 1)?;
+    let services = state.wallets()?;
+    let venue = services.venue.as_ref().ok_or(ApiError::VenueUnavailable)?;
+    let now = state.services()?.clock.now();
+    let stored = services
+        .store
+        .ledger(owner, id)
+        .await
+        .map_err(unavailable)?
+        .ok_or(ApiError::UnknownWallet)?;
+    if let Some(ledger) = &stored.ledger
+        && !sync::due(Some(ledger), now)
+    {
+        return Ok(Json(ledger.into()));
+    }
+    services
+        .store
+        .take_step(owner, Window::new(Exact::SyncWallet, now))
+        .await
+        .map_err(unavailable)?
+        .admitted(now)?;
+    let ledger = sync::step(&**venue, stored.ledger, &stored.wallet.address, now)
+        .await
+        .map_err(|error| venue_refusal(error, now))?;
+    let saved = services
+        .store
+        .save_ledger(owner, id, stored.revision, &ledger)
+        .await
+        .map_err(unavailable)?;
+    if saved {
+        return Ok(Json((&ledger).into()));
+    }
+    // Another tab's step was stored first, or the wallet was disconnected meanwhile.
+    let current = services.store.ledger(owner, id).await;
+    match current
+        .map_err(unavailable)?
+        .ok_or(ApiError::UnknownWallet)?
+        .ledger
+    {
+        Some(current) => Ok(Json((&current).into())),
+        None => Err(ApiError::WalletsUnavailable),
+    }
 }
 
 fn found(changed: StoreResult<bool>) -> Result<StatusCode, ApiError> {

@@ -39,10 +39,19 @@ use crate::{
         history::{self, HistoryMode, MarketStore},
         hyperliquid::HyperliquidMarket,
     },
-    mock::{assistant::MockAssistant, chat::MockChat, market::MockMarket, prices::DemoPrices},
+    mock::{
+        assistant::MockAssistant,
+        chat::MockChat,
+        market::MockMarket,
+        prices::DemoPrices,
+        venue::{LocalVenue, MockVenue},
+    },
     notifications::{self, store::NotificationStore},
     router, telemetry,
-    wallets::{self, WalletServices},
+    wallets::{
+        self, WalletServices,
+        venue::{HyperliquidWallets, WalletVenue},
+    },
     watchlists::WatchlistServices,
 };
 
@@ -184,9 +193,28 @@ fn wallet_services(env: &Env) -> Option<WalletServices> {
         tracing::error!(reason = %error, "site_origin_unconfigured");
         None
     });
+    let providers = Providers::from_settings(|setting| setting_value(env, setting));
+    // Wallets are read where market data is: offline, from the simulated venue, which `Providers`
+    // refuses outside local development.
+    let venue: Option<Arc<dyn WalletVenue>> = match providers.market {
+        Ok(Some(MarketProvider::Hyperliquid)) => Some(Arc::new(HyperliquidWallets::new(Arc::new(
+            WorkerHyperliquid,
+        )))),
+        Ok(Some(MarketProvider::Mock)) => {
+            let venue = MockVenue::new(Arc::new(SystemClock));
+            Some(Arc::new(HyperliquidWallets::simulated(Arc::new(venue))))
+        }
+        Ok(None) | Err(_) => None,
+    };
+    // The demo wallet is local.
+    let local = matches!(providers.portfolio, Ok(Some(_)));
     Some(WalletServices {
         store: Arc::new(D1Store(SendWrapper(database))),
         site,
+        venue: venue.map(|venue| match local {
+            true => Arc::new(LocalVenue::new(Arc::new(SystemClock), venue)) as _,
+            false => venue,
+        }),
     })
 }
 
@@ -256,6 +284,7 @@ fn state_from(env: &Env) -> AppState {
     };
     // The simulations' prices, read once per isolate for both of them.
     let prices = Arc::new(DemoPrices::new(market.clone()));
+    let mut simulated = None;
     let mut state = match services(env) {
         // Chat, alerts, notifications and pictures need accounts, so they are configured with
         // auth.
@@ -298,7 +327,10 @@ fn state_from(env: &Env) -> AppState {
                     timer: timer.clone(),
                 });
             }
-            if let Some(wallets) = wallet_services(env) {
+            if let Some(wallets) = wallet_services(env).map(Arc::new) {
+                simulated = Some(Arc::new(crate::portfolio::SimulatedWallets(
+                    wallets.clone(),
+                )));
                 state = state.with_wallets(wallets);
             }
             if let Some(pictures) = pictures {
@@ -311,24 +343,10 @@ fn state_from(env: &Env) -> AppState {
             AppState::unconfigured()
         }
     };
-    let portfolio = match providers.portfolio {
-        Ok(Some(Provider::Mock)) => Some(Arc::new(crate::portfolio::PortfolioServices {
-            data: Arc::new(crate::mock::portfolio::MockPortfolio::new(prices)),
-            timer: timer.clone(),
-        })),
-        Ok(None) => None,
-        Err(error) => {
-            tracing::error!(reason = %error, "portfolio_unconfigured");
-            None
-        }
-    };
-    if let Some(portfolio) = &portfolio {
-        state = state.with_portfolio(portfolio.clone());
-    }
     match (providers.assistant, &market) {
         (Ok(Some(Provider::Mock)), Some(market)) => {
             state = state.with_assistant(Arc::new(
-                MockAssistant::new(market.clone(), clock, timer).with_portfolio(portfolio),
+                MockAssistant::new(market.clone(), clock, timer).with_portfolio(simulated),
             ));
         }
         (Err(error), _) => tracing::error!(reason = %error, "assistant_unconfigured"),

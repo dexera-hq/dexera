@@ -1,0 +1,256 @@
+/* A wallet as a card: neutral, with the one ink its engraving is drawn in. */
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  padding: var(--space-3);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--foreground);
+  transform: perspective(900px) rotateX(var(--turn-x, 0deg)) rotateY(var(--turn-y, 0deg));
+  transition: transform var(--duration-spring) var(--ease-spring);
+  isolation: isolate;
+}
+
+.engraving {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.plain,
+.ink {
+  fill: none;
+  stroke-width: 1;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.plain {
+  stroke: var(--border-strong);
+  opacity: 0.55;
+}
+
+/* Inked from the left, as far as the history was read. */
+.ink {
+  stroke: var(--ink);
+  clip-path: inset(-20px var(--uninked) -20px 0);
+  opacity: 0.8;
+  transition: clip-path var(--duration-considered) var(--ease-standard);
+}
+
+.top,
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 32px;
+  font-size: var(--text-sm);
+}
+
+/* Text rests on the card's own color, and the lines fade toward it. */
+.top > *,
+.foot > * {
+  min-width: 0;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: 0 0 10px 8px var(--surface);
+}
+
+.top:empty,
+.foot:empty {
+  min-height: 0;
+}
+
+.signature {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  bottom: var(--space-4);
+  width: 132px;
+  height: 52px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: 0 0 10px 8px var(--surface);
+  overflow: visible;
+}
+
+.signOn {
+  stroke: var(--text-muted);
+  stroke-dasharray: 2 4;
+}
+
+.pen {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+
+.signature[data-state="given"] .pen {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 900ms var(--ease-in-out);
+}
+
+/* Signing happens on the line itself. */
+.sign {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  bottom: var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 132px;
+  height: 52px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: transform var(--duration-spring) var(--ease-spring);
+}
+
+.sign:active {
+  transform: scale(0.96);
+}
+
+.sign:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+/* The pen waits over the line, and comes down to it. */
+.sign svg {
+  transform: translateY(-3px);
+  transition: transform var(--duration-spring) var(--ease-spring);
+}
+
+.sign:enabled svg {
+  animation: pen-waits 1.8s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes pen-waits {
+  to {
+    transform: translate(-5px, 3px) rotate(-8deg);
+  }
+}
+
+.mini {
+  display: block;
+  flex: none;
+  width: 26px;
+  height: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+}
+
+.mini svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.miniDeck {
+  display: flex;
+}
+
+.miniDeck > * + * {
+  margin-inline-start: -18px;
+}
+
+.fan {
+  position: relative;
+  width: min(100%, 300px);
+  margin: var(--space-8) auto var(--space-6);
+}
+
+.fanned {
+  transform-origin: 50% 130%;
+  transition: transform var(--duration-spring) var(--ease-spring);
+}
+
+.fanned:not(:last-child) {
+  position: absolute;
+  inset: 0;
+}
+
+.fanned:nth-child(1) {
+  transform: rotate(-11deg) translateY(-6px);
+}
+
+.fanned:nth-child(2) {
+  transform: rotate(8deg) translateY(-3px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fan:hover .fanned:nth-child(1) {
+    transform: rotate(-17deg) translateY(-10px);
+  }
+
+  .fan:hover .fanned:nth-child(2) {
+    transform: rotate(14deg) translateY(-6px);
+  }
+}
+
+@media (max-width: 560px) {
+  .fan {
+    width: 72%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .ink,
+  .fanned,
+  .sign,
+  .signature[data-state="given"] .pen {
+    transition: none;
+  }
+}
+
+.sample {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  min-width: 0;
+}
+
+.sampleFace {
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  border-radius: var(--radius-panel);
+}
+
+/* In a menu, as wide as the icons there. */
+.mini[data-small] {
+  width: 18px;
+  height: 13px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sign:enabled svg {
+    animation: none;
+  }
+}

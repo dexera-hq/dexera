@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented.",
+    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -3445,6 +3445,15 @@
             "schema": {
               "$ref": "#/components/schemas/PortfolioOutcome"
             }
+          },
+          {
+            "name": "wallet",
+            "in": "query",
+            "description": "One linked wallet; all of them without it.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/WalletId"
+            }
           }
         ],
         "responses": {
@@ -3470,6 +3479,16 @@
           },
           "401": {
             "description": "Missing or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a wallet of the account",
             "content": {
               "application/json": {
                 "schema": {
@@ -3505,107 +3524,6 @@
           }
         ],
         "x-dexera-limit": "expensive"
-      }
-    },
-    "/v1/portfolio/stream": {
-      "get": {
-        "tags": [
-          "portfolio"
-        ],
-        "operationId": "portfolio_stream",
-        "parameters": [
-          {
-            "name": "period",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/PortfolioPeriod"
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 100
-            }
-          },
-          {
-            "name": "side",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/PortfolioSide"
-            }
-          },
-          {
-            "name": "outcome",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/PortfolioOutcome"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Session-bound snapshots every five seconds",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "$ref": "#/components/schemas/PortfolioEvent"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid query",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or expired session",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests; retry after `retry_after_seconds`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Portfolio is unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "x-dexera-limit": "stream"
       }
     },
     "/v1/wallets": {
@@ -3991,6 +3909,80 @@
           }
         ],
         "x-dexera-limit": "write"
+      }
+    },
+    "/v1/wallets/{wallet}/sync": {
+      "post": {
+        "tags": [
+          "wallets"
+        ],
+        "summary": "Reads one step of a wallet's records from the venue. The first read takes several; after it, one\nstep brings the wallet up to date. A wallet read seconds ago is answered as it is.",
+        "operationId": "sync_wallet",
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WalletId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletSync"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Wallets or the venue are unavailable; what was read stays",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "expensive"
       }
     },
     "/v1/watchlists": {
@@ -5298,6 +5290,7 @@
           "wallet_challenge_expired",
           "wallet_limit_reached",
           "unknown_wallet",
+          "venue_unavailable",
           "unavailable"
         ]
       },
@@ -5832,6 +5825,35 @@
           }
         }
       },
+      "PortfolioBalance": {
+        "type": "object",
+        "description": "A spot balance as the venue reports it.",
+        "required": [
+          "token",
+          "total"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "total": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "value": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "Absent when the venue has no dollar price for the token."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "PortfolioChanges": {
         "type": "object",
         "properties": {
@@ -5885,7 +5907,7 @@
               "string",
               "null"
             ],
-            "description": "References a record in `trades`; absent for the two balance components."
+            "description": "References a record in `trades`; absent for balance components and markets."
           },
           "value": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -5902,7 +5924,11 @@
           "changed_pnl",
           "entry_fee",
           "exit_fee",
-          "both_fees"
+          "both_fees",
+          "account",
+          "transfers",
+          "market",
+          "remainder"
         ]
       },
       "PortfolioCurrency": {
@@ -5911,73 +5937,26 @@
           "USD"
         ]
       },
-      "PortfolioEvent": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "snapshot",
-              "type"
-            ],
-            "properties": {
-              "snapshot": {
-                "$ref": "#/components/schemas/PortfolioSnapshot"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "snapshot"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "type"
-            ],
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "heartbeat"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "error",
-              "type"
-            ],
-            "properties": {
-              "error": {
-                "$ref": "#/components/schemas/ErrorBody"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "error"
-                ]
-              }
-            }
-          }
-        ]
-      },
       "PortfolioExit": {
         "type": "object",
         "required": [
           "at_ms",
-          "price",
-          "fee"
+          "price"
         ],
         "properties": {
           "at_ms": {
             "$ref": "#/components/schemas/Timestamp"
           },
           "fee": {
-            "$ref": "#/components/schemas/PortfolioAmount"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "Absent when only the trade's total is known."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "price": {
             "$ref": "#/components/schemas/PortfolioPrice"
@@ -6000,7 +5979,7 @@
             "items": {
               "$ref": "#/components/schemas/PortfolioAssetExposure"
             },
-            "maxItems": 32
+            "maxItems": 256
           },
           "gross": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -6017,7 +5996,7 @@
               "$ref": "#/components/schemas/PortfolioPairExposure"
             },
             "description": "Positive gross exposure only, ordered by instrument id. Both hedge legs are retained.",
-            "maxItems": 32
+            "maxItems": 256
           },
           "short": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -6064,7 +6043,7 @@
             "items": {
               "$ref": "#/components/schemas/PortfolioContribution"
             },
-            "maxItems": 256
+            "maxItems": 512
           },
           "from": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -6088,6 +6067,9 @@
           "unrealized",
           "losses",
           "fees",
+          "transfers",
+          "funding",
+          "other",
           "end"
         ]
       },
@@ -6114,7 +6096,8 @@
             "$ref": "#/components/schemas/PortfolioAmount"
           },
           "instrument": {
-            "$ref": "#/components/schemas/InstrumentId"
+            "type": "string",
+            "maxLength": 64
           },
           "long": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -6144,32 +6127,64 @@
         "type": "object",
         "required": [
           "at_ms",
-          "cash",
-          "equity",
-          "unrealized",
-          "realized",
-          "drawdown_pct"
+          "equity"
         ],
         "properties": {
           "at_ms": {
             "$ref": "#/components/schemas/Timestamp"
           },
           "cash": {
-            "$ref": "#/components/schemas/PortfolioAmount"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "drawdown_pct": {
-            "type": "number",
-            "format": "double"
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Absent when money moved in or out, which would read as profit or loss."
           },
           "equity": {
             "$ref": "#/components/schemas/PortfolioAmount"
           },
+          "pnl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "The venue's P&L since this curve's opening boundary, open positions included. Deposits and\nwithdrawals are not part of it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "realized": {
-            "$ref": "#/components/schemas/PortfolioAmount",
-            "description": "Net closed P&L since this curve's opening boundary; its first point is zero."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "Net closed P&L since this curve's opening boundary; its first point is zero. Absent when the\nperiod is not wholly known."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "unrealized": {
-            "$ref": "#/components/schemas/PortfolioAmount"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -6182,6 +6197,24 @@
           "notional"
         ],
         "properties": {
+          "leverage": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "liquidation_price": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mark_price": {
             "$ref": "#/components/schemas/PortfolioPrice"
           },
@@ -6228,7 +6261,7 @@
         "type": "string",
         "description": "Nonnegative base-asset quantity, six fractional digits.",
         "maxLength": 24,
-        "pattern": "^(0|[1-9][0-9]{0,6})\\.[0-9]{6}$"
+        "pattern": "^(0|[1-9][0-9]{0,9})\\.[0-9]{6}$"
       },
       "PortfolioSide": {
         "type": "string",
@@ -6248,7 +6281,6 @@
           "period",
           "curve",
           "changes",
-          "stats",
           "trades",
           "closed_ids",
           "filtered_ids",
@@ -6281,8 +6313,8 @@
           "calculation_version": {
             "type": "integer",
             "format": "int32",
-            "maximum": 1,
-            "minimum": 1
+            "maximum": 2,
+            "minimum": 2
           },
           "changes": {
             "$ref": "#/components/schemas/PortfolioChanges"
@@ -6293,7 +6325,7 @@
               "type": "string"
             },
             "description": "Closed records in the selected period, unaffected by history filters.",
-            "maxItems": 256
+            "maxItems": 500
           },
           "currency": {
             "$ref": "#/components/schemas/PortfolioCurrency"
@@ -6323,7 +6355,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 256
+            "maxItems": 500
           },
           "filtered_net": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -6343,7 +6375,7 @@
             "items": {
               "$ref": "#/components/schemas/PortfolioMovement"
             },
-            "maxItems": 6
+            "maxItems": 8
           },
           "observed_at_ms": {
             "$ref": "#/components/schemas/Timestamp"
@@ -6376,14 +6408,22 @@
             "$ref": "#/components/schemas/PortfolioSource"
           },
           "stats": {
-            "$ref": "#/components/schemas/PortfolioStatistics"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioStatistics",
+                "description": "Absent when the period's trades are not wholly known."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "trades": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PortfolioTrade"
             },
-            "maxItems": 256
+            "maxItems": 1000
           },
           "visible_assets": {
             "type": "array",
@@ -6392,13 +6432,25 @@
             },
             "description": "Up to eight assets, selected by closed-trade count with alphabetical ties.",
             "maxItems": 8
+          },
+          "wallets": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioWallets",
+                "description": "What the figures of linked wallets rest on. Absent for the demo."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
       "PortfolioSource": {
         "type": "string",
         "enum": [
-          "simulated"
+          "simulated",
+          "hyperliquid"
         ]
       },
       "PortfolioStatistics": {
@@ -6536,26 +6588,44 @@
           "instrument",
           "side",
           "quantity",
-          "entry_at_ms",
-          "entry_price",
-          "entry_fee",
           "note",
-          "gross_pnl",
-          "fees"
+          "liquidated"
         ],
         "properties": {
           "asset": {
             "type": "string",
-            "maxLength": 10
+            "maxLength": 64
           },
           "entry_at_ms": {
-            "$ref": "#/components/schemas/Timestamp"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Absent when it was opened before the history that could be read."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "entry_fee": {
-            "$ref": "#/components/schemas/PortfolioAmount"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "entry_price": {
-            "$ref": "#/components/schemas/PortfolioPrice"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "exit": {
             "oneOf": [
@@ -6568,17 +6638,46 @@
             ]
           },
           "fees": {
-            "$ref": "#/components/schemas/PortfolioAmount"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "funding": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "gross_pnl": {
-            "$ref": "#/components/schemas/PortfolioAmount"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "Gross result, fees and funding are absent unless the whole trade is known, and then so is\nits net result. Nothing stands in for what is not known."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string",
             "maxLength": 64
           },
           "instrument": {
-            "$ref": "#/components/schemas/InstrumentId"
+            "type": "string",
+            "maxLength": 64
+          },
+          "liquidated": {
+            "type": "boolean"
           },
           "net_pnl": {
             "oneOf": [
@@ -6599,6 +6698,109 @@
           },
           "side": {
             "$ref": "#/components/schemas/PortfolioSide"
+          }
+        }
+      },
+      "PortfolioWallets": {
+        "type": "object",
+        "description": "What was read of the linked wallets, what was not, and how it compares with the venue.",
+        "required": [
+          "included",
+          "unread",
+          "covered",
+          "trades_from_ms",
+          "partial_trades",
+          "trades_cut",
+          "balances"
+        ],
+        "properties": {
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioBalance"
+            },
+            "maxItems": 100
+          },
+          "covered": {
+            "type": "boolean",
+            "description": "True when every event of the period was read and has a value in dollars."
+          },
+          "difference": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "How far the venue's change in equity is from its P&L and the transfers read. Zero agrees."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "included": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Wallets these figures are about.",
+            "minimum": 0
+          },
+          "partial_trades": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Trades of the period whose opening or costs are unknown: in the list, in no statistic.",
+            "minimum": 0
+          },
+          "position_differences": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Markets whose position, rebuilt from fills, differs from the venue's. Absent while reading.",
+            "minimum": 0
+          },
+          "sub_accounts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Sub-accounts, in no figure. Absent when the venue did not say.",
+            "minimum": 0
+          },
+          "trades_cut": {
+            "type": "boolean",
+            "description": "True when the list holds only the newest trades of the period."
+          },
+          "trades_from_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Trades are known from here on."
+          },
+          "transfers": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "Deposits less withdrawals in the period. Absent when unknown."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Wallets nothing was read of yet; no figure includes them.",
+            "minimum": 0
+          },
+          "vaults": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "Vault deposits, in equity. Absent when the venue did not say."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -7163,6 +7365,17 @@
             "maxLength": 40,
             "minLength": 1
           },
+          "sync": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WalletSync",
+                "description": "How far reading it got. Absent before its first step."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "verified_at_ms": {
             "$ref": "#/components/schemas/Timestamp",
             "description": "When ownership was last proved."
@@ -7275,6 +7488,42 @@
           }
         },
         "additionalProperties": false
+      },
+      "WalletSync": {
+        "type": "object",
+        "description": "How far reading a wallet got.",
+        "required": [
+          "complete",
+          "progress_pct",
+          "as_of_ms",
+          "from_ms",
+          "empty"
+        ],
+        "properties": {
+          "as_of_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the venue was last read."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "False while the first read goes on: call again."
+          },
+          "empty": {
+            "type": "boolean",
+            "description": "The venue knows nothing of the address: there is no history to read."
+          },
+          "from_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Closed trades, fees and funding are known from here on."
+          },
+          "progress_pct": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How much of the first read is done, in percent.",
+            "maximum": 100,
+            "minimum": 0
+          }
+        }
       },
       "Watchlist": {
         "type": "object",
@@ -7459,7 +7708,7 @@
     },
     {
       "name": "portfolio",
-      "description": "Account portfolio, calculations and live snapshots"
+      "description": "Account portfolio and its calculations"
     },
     {
       "name": "watchlists",
@@ -7661,7 +7910,7 @@
       "portfolio_assets": 32,
       "portfolio_observations": 366,
       "portfolio_search_chars": 100,
-      "portfolio_trades": 256,
+      "portfolio_trades": 500,
       "room_message_body_bytes": 8192,
       "room_message_chars": 1000,
       "room_name_max_chars": 40,
@@ -7935,6 +8184,24 @@
         "quotas": [
           {
             "max": 240,
+            "seconds": 60
+          }
+        ]
+      },
+      "sync_wallet": {
+        "message": "Your wallets have been updated many times today.",
+        "quotas": [
+          {
+            "max": 600,
+            "seconds": 86400
+          }
+        ]
+      },
+      "sync_wallets": {
+        "message": "Your wallets are updating. Give it a moment.",
+        "quotas": [
+          {
+            "max": 60,
             "seconds": 60
           }
         ]

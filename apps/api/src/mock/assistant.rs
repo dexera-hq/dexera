@@ -24,7 +24,7 @@ use crate::{
     clock::{Clock, Timer, Timestamp},
     error::ApiError,
     market::{Candle, DataSource, Instrument, InstrumentKind, Interval, MarketData, Ticker},
-    portfolio::{PortfolioQuery, PortfolioServices},
+    portfolio::SimulatedWallets,
 };
 
 /// Candles read as evidence for each reply.
@@ -560,7 +560,7 @@ fn deltas(text: &str) -> Vec<String> {
 }
 
 pub struct MockAssistant {
-    portfolio: Option<Arc<PortfolioServices>>,
+    portfolio: Option<Arc<SimulatedWallets>>,
     market: Arc<dyn MarketData>,
     clock: Arc<dyn Clock>,
     timer: Arc<dyn Timer>,
@@ -579,7 +579,7 @@ impl MockAssistant {
 
 impl MockAssistant {
     #[must_use]
-    pub fn with_portfolio(mut self, portfolio: Option<Arc<PortfolioServices>>) -> Self {
+    pub fn with_portfolio(mut self, portfolio: Option<Arc<SimulatedWallets>>) -> Self {
         self.portfolio = portfolio;
         self
     }
@@ -620,7 +620,7 @@ fn unavailable() -> AssistantEvent {
 
 async fn compose(
     market: Arc<dyn MarketData>,
-    portfolio: Option<Arc<PortfolioServices>>,
+    portfolio: Option<Arc<SimulatedWallets>>,
     now: Timestamp,
     conversation: Conversation,
 ) -> Vec<Paced> {
@@ -655,20 +655,10 @@ async fn compose(
             anchor,
         ),
         async {
-            if !conversation
-                .attachments
-                .iter()
-                .any(|kind| *kind != crate::assistant::AssistantAttachment::OpenOrders)
-            {
+            if conversation.attachments.is_empty() {
                 return None;
             }
-            match portfolio {
-                Some(portfolio) => portfolio
-                    .snapshot(conversation.account, &PortfolioQuery::default(), now)
-                    .await
-                    .ok(),
-                None => None,
-            }
+            portfolio?.snapshot(conversation.account, now).await.ok()
         },
     )
     .await;
@@ -703,6 +693,14 @@ async fn compose(
     };
     let mut attached = Vec::new();
     for &kind in &conversation.attachments {
+        // Nothing of an account is made up before it has a wallet, its orders included.
+        let Some(snapshot) = &portfolio_snapshot else {
+            continue;
+        };
+        let Some(snapshot) = snapshot else {
+            attached.push(account::unconnected(kind, now));
+            continue;
+        };
         if kind == crate::assistant::AssistantAttachment::OpenOrders {
             if let Some(Some(anchor)) = anchor {
                 attached.push(account::order(
@@ -713,7 +711,7 @@ async fn compose(
                     now,
                 ));
             }
-        } else if let Some(snapshot) = &portfolio_snapshot {
+        } else {
             attached.push(account::portfolio(snapshot, kind));
         }
     }

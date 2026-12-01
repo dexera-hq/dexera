@@ -21,8 +21,10 @@ wallets, withdrawals, seed phrases and private keys.
   protocol vault were recomputed and all matched the gross result). A trade whose opening is before
   the covered period has no known entry fee or funding: it is shown as partial and left out of the
   statistics.
-- **Fees** include builder fees, and can be negative (rebates). A fee taken in the bought token is
-  valued at the fill's price; in any other token it is unknown, never zero.
+- **Fees** include builder fees, and can be negative (rebates). A spot buy's fee is taken from the
+  bought token and is already in the venue's cost basis, so it counts once, when that is sold (287
+  sells of public accounts were recomputed and all matched). A fee in any other token is unknown,
+  never zero.
 - **Funding** is its own total and is attributed to the trade open on that market.
 - **Deposits, withdrawals and transfers** are not profit. An unknown ledger kind makes the affected
   totals unknown. Moves between spot and perpetuals are not flows.
@@ -46,10 +48,12 @@ bounds what anyone can write. A page view reads the session, the wallets and one
 ## Steps
 
 - [x] Ownership and linking: API, contract, client, web routes, migration 0007, ADR.
-- [ ] Venue adapter, sync and accounting.
-- [ ] Connect and manage wallets UI.
-- [ ] Portfolio page on real data; what becomes of the local demo.
-- [ ] WalletConnect, off until a project id is configured.
+- [x] Venue adapter, sync and accounting: `wallets::{venue, ledger, sync}`, migration 0008, a simulated
+      venue for tests and offline development.
+- [x] Connect and manage wallets UI, in settings.
+- [x] Portfolio page on real data. Without a wallet there is none, locally too (the local demo was removed).
+- [x] WalletConnect. Tested through a relay in the test with real keys and sealing, and once by hand
+      over Reown's own relay. Not tried with a real wallet app.
 
 ## Decisions
 
@@ -65,7 +69,30 @@ bounds what anyone can write. A page view reads the session, the wallets and one
   a local D1, including parallel use and the cascade on deletion.
 - Recovery measured in Node's wasm engine, not in deployed workerd.
 
+- Live, by hand, nothing recorded: the sync was run over public accounts picked from recent trades,
+  printing only totals. Three finished before the run was stopped (6,000 to 12,000 fills, 4 to 7 steps). The flows of all 86 intervals
+  agreed with the venue's; documents were 6 to 14 KB. Some accounts' positions change without a
+  fill; what came before is then no longer vouched for.
+- A full page of 2,000 fills parses and folds in about 4 ms in wasm (Node, M-series laptop), a
+  document of 1,000 trades reads in 1.4 ms and writes in 0.8 ms. `MAX_TRIPS` is 500.
+
+- The connect, refuse, wait, outage, rename and disconnect paths run in a browser with a pretend wallet
+  (`tests/e2e/wallets.spec.ts`) and generated keys.
+
+## Intervals
+
+Time is cut at the venue's own observations of account value and P&L, one a UTC day. An event belongs
+to the first observation at or after it, reading stops at the last one, and an observation never moves
+once anything after it was read. So what a ledger sums over an interval is comparable, to the cent,
+with what the venue's figures moved by. Before the last 30 days the venue keeps one a week.
+
 ## Remaining risks
+
+- The portfolio page is tested on the simulated venue (`tests/e2e/portfolio-wallets.spec.ts`) and has
+  not been shown a real wallet's records.
+- A withdrawal's fee (a dollar) is not added to the withdrawal, because whether the venue's amount
+  includes it was not confirmed. A difference would show in the reconciliation.
+- Funding of a builder-deployed exchange whose fills were not read is unknown.
 
 Nothing has been tried with a real wallet app. Hyperliquid's limits are per IP and Workers share
 IPs, so a sync can meet a 429 that Dexera did not cause.

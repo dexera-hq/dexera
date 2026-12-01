@@ -71,11 +71,11 @@ export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
 export type PortfolioAmount = Schemas["PortfolioAmount"];
 export type PortfolioAssetExposure = Schemas["PortfolioAssetExposure"];
 export type PortfolioAssetSeries = Schemas["PortfolioAssetSeries"];
+export type PortfolioBalance = Schemas["PortfolioBalance"];
 export type PortfolioChanges = Schemas["PortfolioChanges"];
 export type PortfolioContribution = Schemas["PortfolioContribution"];
 export type PortfolioContributionKind = Schemas["PortfolioContributionKind"];
 export type PortfolioCurrency = Schemas["PortfolioCurrency"];
-export type PortfolioEvent = Schemas["PortfolioEvent"];
 export type PortfolioExit = Schemas["PortfolioExit"];
 export type PortfolioExposure = Schemas["PortfolioExposure"];
 export type PortfolioInsights = Schemas["PortfolioInsights"];
@@ -94,6 +94,7 @@ export type PortfolioSnapshot = Schemas["PortfolioSnapshot"];
 export type PortfolioSource = Schemas["PortfolioSource"];
 export type PortfolioStatistics = Schemas["PortfolioStatistics"];
 export type PortfolioTrade = Schemas["PortfolioTrade"];
+export type PortfolioWallets = Schemas["PortfolioWallets"];
 export type Reaction = Schemas["Reaction"];
 export type RegistrationRequest = Schemas["RegistrationRequest"];
 export type Revision = Schemas["Revision"];
@@ -128,6 +129,7 @@ export type WalletId = Schemas["WalletId"];
 export type WalletLinkRequest = Schemas["WalletLinkRequest"];
 export type WalletList = Schemas["WalletList"];
 export type WalletRename = Schemas["WalletRename"];
+export type WalletSync = Schemas["WalletSync"];
 export type Watchlist = Schemas["Watchlist"];
 export type WatchlistEvent = Schemas["WatchlistEvent"];
 export type WatchlistQuote = Schemas["WatchlistQuote"];
@@ -229,6 +231,7 @@ export const API_ENUMS = {
     "wallet_challenge_expired",
     "wallet_limit_reached",
     "unknown_wallet",
+    "venue_unavailable",
     "unavailable"
   ],
   "EvidenceKind": [
@@ -265,7 +268,11 @@ export const API_ENUMS = {
     "changed_pnl",
     "entry_fee",
     "exit_fee",
-    "both_fees"
+    "both_fees",
+    "account",
+    "transfers",
+    "market",
+    "remainder"
   ],
   "PortfolioCurrency": [
     "USD"
@@ -276,6 +283,9 @@ export const API_ENUMS = {
     "unrealized",
     "losses",
     "fees",
+    "transfers",
+    "funding",
+    "other",
     "end"
   ],
   "PortfolioOutcome": [
@@ -293,7 +303,8 @@ export const API_ENUMS = {
     "short"
   ],
   "PortfolioSource": [
-    "simulated"
+    "simulated",
+    "hyperliquid"
   ],
   "Reaction": [
     "like",
@@ -348,7 +359,7 @@ export const API_LIMITS = {
   "portfolio_assets": 32,
   "portfolio_observations": 366,
   "portfolio_search_chars": 100,
-  "portfolio_trades": 256,
+  "portfolio_trades": 500,
   "room_message_body_bytes": 8192,
   "room_message_chars": 1000,
   "room_name_max_chars": 40,
@@ -623,6 +634,24 @@ export const API_RATE_LIMITS = {
     "quotas": [
       {
         "max": 240,
+        "seconds": 60
+      }
+    ]
+  },
+  "sync_wallet": {
+    "message": "Your wallets have been updated many times today.",
+    "quotas": [
+      {
+        "max": 600,
+        "seconds": 86400
+      }
+    ]
+  },
+  "sync_wallets": {
+    "message": "Your wallets are updating. Give it a moment.",
+    "quotas": [
+      {
+        "max": 60,
         "seconds": 60
       }
     ]

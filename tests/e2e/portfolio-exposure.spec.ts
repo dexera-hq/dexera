@@ -103,25 +103,36 @@ test(
   },
 );
 
-test("exposure retains its pair across refresh, reconnect and filters, then returns when the pair disappears", async ({
+test("exposure retains its pair across refresh, failures and filters, then returns when the pair disappears", async ({
   page,
   baseURL,
 }) => {
   await signUp(page.request, baseURL, "exlive");
   let data = structuredClone(fixture);
-  await page.route(source, (route) => fulfillPortfolio(route, { json: data }));
-  await page.route("**/api/portfolio/stream?**", (route) =>
-    route.fulfill({
-      status: 503,
-      json: { error: { code: "portfolio_unavailable", message: "Portfolio unavailable" } },
-    }),
-  );
+  // The next request fails, so its retry reads whatever the data became meanwhile.
+  let failing = false;
+  await page.route(source, (route) => {
+    const down = failing;
+    failing = false;
+    return down
+      ? route.fulfill({
+          status: 503,
+          json: { error: { code: "unavailable", message: "Portfolio unavailable" } },
+        })
+      : fulfillPortfolio(route, { json: data });
+  });
+  const failOn = async (period: string) => {
+    failing = true;
+    await page.getByRole("button", { name: period, exact: true }).click();
+    await expect(
+      page.getByText("Update failed. Showing the last available snapshot."),
+    ).toBeVisible();
+  };
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/dashboard/portfolio");
   const panel = region(page);
   await legend(panel, "BTC-PERP").click();
   const initial = await panel.locator("dl").first().innerText();
-  await expect(page.getByText("Reconnecting… Showing the last available snapshot.")).toBeVisible();
   await page.getByRole("button", { name: "7 days", exact: true }).click();
   await expect(page.getByText("Last 7 days", { exact: true })).toBeVisible();
   await page.getByRole("searchbox", { name: "Search trades" }).fill("unmatched");
@@ -129,17 +140,18 @@ test("exposure retains its pair across refresh, reconnect and filters, then retu
   await expect(panel).toHaveAttribute("data-exposure-focus", "BTC-PERP");
   await expect(panel.locator("dl").first()).toHaveText(initial, { useInnerText: true });
   data.trades.find((trade: { id: string }) => trade.id === "DEMO-019").quantityMicros *= 2;
+  await failOn("30 days");
   await page.getByRole("button", { name: "Retry loading" }).click();
   await expect(panel.locator("dl").first()).not.toHaveText(initial, { useInnerText: true });
   await expect(panel).toHaveAttribute("data-exposure-focus", "BTC-PERP");
   data.trades = data.trades.filter((trade: { id: string }) => trade.id !== "DEMO-019");
-  await expect(page.getByText("Reconnecting… Showing the last available snapshot.")).toBeVisible();
+  await failOn("All time");
   await page.getByRole("button", { name: "Retry loading" }).click();
   await expect(panel).toHaveAttribute("data-exposure-focus", "all");
   await expect(legend(panel, "BTC-PERP")).toHaveCount(0);
   await expect(panel.getByRole("status")).toContainText("no longer has open exposure");
   data.trades = data.trades.filter((trade: { exit: unknown }) => trade.exit);
-  await expect(page.getByText("Reconnecting… Showing the last available snapshot.")).toBeVisible();
+  await failOn("7 days");
   await page.getByRole("button", { name: "Retry loading" }).click();
   await expect(panel.getByText("No open positions", { exact: true })).toBeVisible();
   await expect(

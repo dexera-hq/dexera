@@ -195,7 +195,6 @@ test(
     await page.goto("/dashboard/portfolio");
     const panel = page.getByRole("region", { name: "Equity change", exact: true });
     await panel.scrollIntoViewIfNeeded();
-    await expect(panel.getByText("Sep 11 – Oct 11, 2026", { exact: true })).toBeVisible();
     const insights = panel.locator('dl[aria-label="Equity change insights"]');
     await expect(insights.getByRole("term")).toHaveCount(2);
     await expect(

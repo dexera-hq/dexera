@@ -70,11 +70,11 @@ export declare const validatePasswordSessionRequest: ValidateFunction<components
 export declare const validatePortfolioAmount: ValidateFunction<components["schemas"]["PortfolioAmount"]>;
 export declare const validatePortfolioAssetExposure: ValidateFunction<components["schemas"]["PortfolioAssetExposure"]>;
 export declare const validatePortfolioAssetSeries: ValidateFunction<components["schemas"]["PortfolioAssetSeries"]>;
+export declare const validatePortfolioBalance: ValidateFunction<components["schemas"]["PortfolioBalance"]>;
 export declare const validatePortfolioChanges: ValidateFunction<components["schemas"]["PortfolioChanges"]>;
 export declare const validatePortfolioContribution: ValidateFunction<components["schemas"]["PortfolioContribution"]>;
 export declare const validatePortfolioContributionKind: ValidateFunction<components["schemas"]["PortfolioContributionKind"]>;
 export declare const validatePortfolioCurrency: ValidateFunction<components["schemas"]["PortfolioCurrency"]>;
-export declare const validatePortfolioEvent: ValidateFunction<components["schemas"]["PortfolioEvent"]>;
 export declare const validatePortfolioExit: ValidateFunction<components["schemas"]["PortfolioExit"]>;
 export declare const validatePortfolioExposure: ValidateFunction<components["schemas"]["PortfolioExposure"]>;
 export declare const validatePortfolioInsights: ValidateFunction<components["schemas"]["PortfolioInsights"]>;
@@ -93,6 +93,7 @@ export declare const validatePortfolioSnapshot: ValidateFunction<components["sch
 export declare const validatePortfolioSource: ValidateFunction<components["schemas"]["PortfolioSource"]>;
 export declare const validatePortfolioStatistics: ValidateFunction<components["schemas"]["PortfolioStatistics"]>;
 export declare const validatePortfolioTrade: ValidateFunction<components["schemas"]["PortfolioTrade"]>;
+export declare const validatePortfolioWallets: ValidateFunction<components["schemas"]["PortfolioWallets"]>;
 export declare const validateReaction: ValidateFunction<components["schemas"]["Reaction"]>;
 export declare const validateRegistrationRequest: ValidateFunction<components["schemas"]["RegistrationRequest"]>;
 export declare const validateRevision: ValidateFunction<components["schemas"]["Revision"]>;
@@ -127,6 +128,7 @@ export declare const validateWalletId: ValidateFunction<components["schemas"]["W
 export declare const validateWalletLinkRequest: ValidateFunction<components["schemas"]["WalletLinkRequest"]>;
 export declare const validateWalletList: ValidateFunction<components["schemas"]["WalletList"]>;
 export declare const validateWalletRename: ValidateFunction<components["schemas"]["WalletRename"]>;
+export declare const validateWalletSync: ValidateFunction<components["schemas"]["WalletSync"]>;
 export declare const validateWatchlist: ValidateFunction<components["schemas"]["Watchlist"]>;
 export declare const validateWatchlistEvent: ValidateFunction<components["schemas"]["WatchlistEvent"]>;
 export declare const validateWatchlistQuote: ValidateFunction<components["schemas"]["WatchlistQuote"]>;

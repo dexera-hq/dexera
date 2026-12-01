@@ -1,0 +1,144 @@
+.step {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-md);
+  font-weight: 500;
+  text-align: center;
+}
+
+.accounts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.account {
+  position: relative;
+  opacity: 0.6;
+  transition:
+    opacity var(--duration-standard) var(--ease-standard),
+    transform var(--duration-spring) var(--ease-spring);
+}
+
+.account[data-on] {
+  opacity: 1;
+}
+
+.account:active {
+  transform: scale(0.98);
+}
+
+.name {
+  display: grid;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+.name > span {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tick {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.account[data-on] .tick {
+  border-color: transparent;
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.pick {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-panel);
+  background: none;
+  cursor: pointer;
+}
+
+.letter {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: center;
+}
+
+.terms {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.terms li {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.terms li[data-off] {
+  color: var(--text-muted);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--space-4);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.message {
+  max-height: 220px;
+  margin: 0;
+  padding: var(--space-4);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account {
+    transition: none;
+  }
+}
+
+.hidden {
+  composes: hidden from "../../../components/visually-hidden/visually-hidden.module.css";
+}

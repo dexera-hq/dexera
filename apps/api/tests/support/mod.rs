@@ -31,11 +31,17 @@ use dexera_api::{
         chat::{MockChat, PictureSource},
         market::MockMarket,
         prices::DemoPrices,
+        venue::{LocalVenue, MockVenue},
     },
     notifications::store::MemoryNotificationStore,
     router,
     store::MemoryStore,
-    wallets::{WalletServices, ownership::SiteOrigin, store::MemoryWalletStore},
+    wallets::{
+        WalletServices,
+        ownership::{SiteOrigin, testing::TestWallet},
+        store::MemoryWalletStore,
+        venue::HyperliquidWallets,
+    },
     watchlists::{MemoryWatchlistStore, WatchlistServices},
 };
 use futures_util::{
@@ -245,9 +251,6 @@ impl MarketData for ScriptedMarket {
     }
 }
 
-type PortfolioBuilder<'a> =
-    Box<dyn FnOnce(Arc<DemoPrices>) -> Arc<dyn dexera_api::portfolio::PortfolioData> + 'a>;
-
 pub struct TestApp {
     pub router: Router,
     session: Mutex<Option<String>>,
@@ -256,6 +259,7 @@ pub struct TestApp {
     pub alerts: Arc<MemoryAlertStore>,
     pub notifications: Arc<MemoryNotificationStore>,
     pub pictures: Arc<MemoryPictureStore>,
+    pub venue: Arc<MockVenue>,
     pub wallets: Arc<MemoryWalletStore>,
     pub watchlists: Arc<MemoryWatchlistStore>,
     pub mailer: Arc<RecordingMailer>,
@@ -271,10 +275,7 @@ impl TestApp {
     pub fn scripted(price: f64) -> (Self, Arc<ScriptedMarket>) {
         let clock = Arc::new(FixedClock::default());
         let market = Arc::new(ScriptedMarket::new(clock.clone(), price));
-        (
-            Self::assemble(clock, Some(market.clone()), false, None),
-            market,
-        )
+        (Self::assemble(clock, Some(market.clone()), false), market)
     }
 
     /// Auth and chat work, but no market data or assistant provider is configured.
@@ -291,17 +292,7 @@ impl TestApp {
         let clock = Arc::new(FixedClock::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let market: Arc<dyn MarketData> = Arc::new(MockMarket::new(clock.clone(), timer));
-        Self::assemble(clock, providers.then_some(market), simulated, None)
-    }
-
-    /// With the portfolio data `data` builds over the app's demo prices.
-    pub fn with_portfolio_data(
-        data: impl FnOnce(Arc<DemoPrices>) -> Arc<dyn dexera_api::portfolio::PortfolioData>,
-    ) -> Self {
-        let clock = Arc::new(FixedClock::default());
-        let timer = Arc::new(SteppingTimer(clock.clone()));
-        let market = Arc::new(MockMarket::new(clock.clone(), timer));
-        Self::assemble(clock, Some(market), false, Some(Box::new(data)))
+        Self::assemble(clock, providers.then_some(market), simulated)
     }
 
     /// The app over memory stores. With a market, the mock assistant answers from it.
@@ -309,7 +300,6 @@ impl TestApp {
         clock: Arc<FixedClock>,
         market: Option<Arc<dyn MarketData>>,
         simulated: bool,
-        portfolio_data: Option<PortfolioBuilder<'_>>,
     ) -> Self {
         let prices = Arc::new(DemoPrices::new(market.clone()));
         let store = Arc::new(MemoryStore::default());
@@ -318,9 +308,19 @@ impl TestApp {
         let alerts = Arc::new(MemoryAlertStore::new(notifications.clone()));
         let pictures = Arc::new(MemoryPictureStore::default());
         let watchlists = Arc::new(MemoryWatchlistStore::default());
+        let venue = Arc::new(MockVenue::new(clock.clone()));
         let wallets = Arc::new(MemoryWalletStore::default());
         let mailer = Arc::new(RecordingMailer::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
+        let services = Arc::new(WalletServices {
+            store: wallets.clone(),
+            site: SiteOrigin::parse(SITE, false),
+            // As in local development: the demo wallet's accounts are simulated, others are not.
+            venue: Some(Arc::new(LocalVenue::new(
+                clock.clone(),
+                Arc::new(HyperliquidWallets::new(venue.clone())),
+            ))),
+        });
         let mut state = AppState::ready(Services {
             store: store.clone(),
             mailer: mailer.clone(),
@@ -353,21 +353,12 @@ impl TestApp {
             store: watchlists.clone(),
             timer: timer.clone(),
         })
-        .with_wallets(WalletServices {
-            store: wallets.clone(),
-            site: SiteOrigin::parse(SITE, false),
-        });
+        .with_wallets(services.clone());
         if let Some(market) = market {
-            let portfolio = Arc::new(dexera_api::portfolio::PortfolioServices {
-                data: match portfolio_data {
-                    Some(build) => build(prices),
-                    None => Arc::new(dexera_api::mock::portfolio::MockPortfolio::new(prices)),
-                },
-                timer: timer.clone(),
-            });
-            state = state.with_portfolio(portfolio.clone());
             state = state.with_market(market.clone()).with_assistant(Arc::new(
-                MockAssistant::new(market, clock.clone(), timer).with_portfolio(Some(portfolio)),
+                MockAssistant::new(market, clock.clone(), timer).with_portfolio(Some(Arc::new(
+                    dexera_api::portfolio::SimulatedWallets(services),
+                ))),
             ));
         }
         let router = router(state);
@@ -379,11 +370,33 @@ impl TestApp {
             alerts,
             notifications,
             pictures,
+            venue,
             wallets,
             watchlists,
             mailer,
             clock,
         }
+    }
+
+    /// Links the wallet whose key `name` makes, reads it once, and answers its id.
+    pub async fn link(&self, token: &str, name: &str) -> String {
+        let wallet = TestWallet::named(name);
+        let body = json!({ "address": wallet.address().checksummed(), "chain_id": 1 });
+        let path = "/v1/wallets/challenges";
+        let (_, challenge) = self.authorized_json("POST", path, token, Some(body)).await;
+        let signature = wallet.sign(challenge["message"].as_str().unwrap());
+        let body = json!({ "challenge": challenge["id"], "signature": signature, "name": name });
+        let (status, linked) = self
+            .authorized_json("POST", "/v1/wallets", token, Some(body))
+            .await;
+        assert_eq!(status, 201, "{linked}");
+        let id = linked["id"].as_str().unwrap().to_owned();
+        // Each first read takes a good part of the venue's budget for the minute.
+        self.clock.advance(Duration::from_secs(60));
+        let path = format!("/v1/wallets/{id}/sync");
+        let (status, read) = self.authorized_json("POST", &path, token, None).await;
+        assert_eq!(status, 200, "{read}");
+        id
     }
 
     pub async fn send(&self, request: Request<Body>) -> Response<Body> {

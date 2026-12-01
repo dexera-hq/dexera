@@ -87,15 +87,41 @@ with them and the difference is shown. Details are in the [plan](../plans/active
 ## Decision: connecting
 
 Injected wallets found by [EIP-6963](https://eips.ethereum.org/EIPS/eip-6963) come first, without a
-dependency or a service. WalletConnect (Reown) was accepted by the owner on 2026-12-01 as a last,
-separate change, after being told that its relay sees each person's IP and full wallet address, that
-its SDK is megabytes and that its licence is a custom one, free to 500 monthly users, whose terms may
-ask trading platforms for an enterprise agreement. It stays off until a project id is configured.
+dependency or a service.
+
+Wallets in other apps and devices connect through WalletConnect (Reown), accepted by the owner on
+2026-12-01 after being told that its relay sees each person's IP, and that its licence is a custom
+one, free to 500 monthly users, whose terms may ask trading platforms for an enterprise agreement.
+The owner created the Reown project and gave its id, which is public by nature and in the source;
+Reown limits it to the domains allowed in its dashboard.
+
+- **One method.** The session is proposed for `personal_sign` on Ethereum and Arbitrum, without
+  events. The adapter answers the same three requests as a wallet in the browser and passes on no
+  other, whatever methods the wallet grants.
+- **Nothing kept.** Keys and sessions live in memory. The session ends, and the relay's socket
+  closes, once the wallet is linked, refused or the dialog closes. Telemetry is off.
+- **Nothing until chosen.** The library and its hosts (`relay.walletconnect.org`, and the hidden
+  frame of `verify.walletconnect.org`, with which wallets check the site's domain) are loaded when
+  someone chooses "Wallet app", and never by the server.
+- **The peer is untrusted.** Its name is cleaned, its icon never fetched, and only an https link of
+  its own is offered to go back to it.
+- **Dependencies.** `@walletconnect/sign-client` 2.26.1, custom licence: served at
+  `/licenses/walletconnect.txt` with the notice it asks for, linked where its code is shown. `uqr`
+  0.1.3 (MIT, no dependencies) draws the code.
 
 ## Era
 
-Era never receives real holdings. It is a local mock, its portfolio attachments read the local
-simulation, and the production portfolio is not connected to it.
+Era never receives real holdings. It is a local mock, its attachments read simulated wallets
+only (say the Demo wallet's, or that none is connected), and the production portfolio is not connected to it.
+
+## Local development
+
+`pnpm dev` has a wallet of its own, found and asked like any other, whose signatures the API checks
+as it does everyone's. Its keys are hashes of public words and protect nothing. Where
+`PORTFOLIO_DATA=mock` is configured, which is refused outside local configuration, the API reads its four
+addresses from the simulated venue and every other address from the configured one. Elsewhere they
+are ordinary addresses. Production builds have none of its code.
+Nothing else differs: without a wallet local development has no portfolio either.
 
 ## Alternatives
 
@@ -106,6 +132,6 @@ simulation, and the production portfolio is not connected to it.
 
 ## Consequences
 
-Smart contract wallets and, until WalletConnect, separate wallet apps on phones cannot connect; the
-browser built into a wallet app can. `SITE_ORIGIN` must match the address people open, or wallets
+Smart contract wallets cannot connect. Over 500 monthly users, or 2.5 million relay calls, Reown asks
+for a paid licence. `SITE_ORIGIN` must match the address people open, or wallets
 warn about the mismatch, as they should.
