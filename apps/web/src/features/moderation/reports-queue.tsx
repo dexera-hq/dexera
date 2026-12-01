@@ -1,490 +1,458 @@
 "use client";
 
-import { API_LIMITS, type Report, type ReportDetail } from "@dexera/api-client";
-import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import type { Report, ReportDetail, ReportReason } from "@dexera/api-client";
+import { ArrowLeft01Icon, InboxCheckIcon, SquareLock02Icon } from "@hugeicons/core-free-icons";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { Avatar } from "@/components/arc/avatar/avatar";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
-import { Input } from "@/components/arc/input/input";
+import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
-import { FormDialog } from "@/components/form-dialog/form-dialog";
 import { Icon } from "@/components/icon/icon";
-import { reasonLabel, reportTitle } from "@/components/moderation/copy";
+import { reportTitle } from "@/components/moderation/copy";
 import { FetchedView } from "@/components/moderation/fetched-view";
 import list from "@/components/moderation/moderation.module.css";
+import { Reason } from "@/components/moderation/reason";
+import { avatarSrc } from "@/lib/account";
 import { focusFell } from "@/lib/focus";
 import { leaveIfSignedOut } from "@/lib/login";
-import { overLimit } from "@/lib/text";
-import { formatMoment } from "@/lib/time";
+import { formatMoment, formatTime, shortAge } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
 import { failureMessage } from "@/lib/web-client";
-import { actOn, deleteRoom, fetchReport, fetchReports, handleReport } from "./api";
+import { fetchReport, fetchReports, handleReport } from "./api";
 import styles from "./moderation.module.css";
-import { SuspendDialog } from "./people";
+import { Verdict } from "./verdict";
 
 const STATES = [
   { value: "open", label: "Open" },
   { value: "closed", label: "Closed" },
 ];
 
-/** The queue of reports, and one of them when it is opened. */
+/**
+ * The reports and the one chosen, side by side, or one at a time where there is no room for both.
+ * Deciding one opens the next. A private room's message shows only when chosen, since that is
+ * recorded, so it is never opened on the way.
+ */
 export function ReportsQueue() {
   const [shown, setShown] = useState("open");
   const [opened, setOpened] = useState<number | null>(null);
-  // Focus goes to the report opened, and back to its row.
-  const back = useRef<number | null>(null);
-  if (opened !== null)
-    return (
-      <ReportView
-        id={opened}
-        onBack={() => {
-          back.current = opened;
-          setOpened(null);
-        }}
-      />
-    );
   return (
-    <>
-      <div className={styles.toolbar}>
+    <div className={styles.workspace} data-opened={opened !== null || undefined}>
+      <div className={styles.rail}>
         <SegmentedControl
           label="Reports shown"
           options={STATES}
           value={shown}
-          onValueChange={setShown}
+          onValueChange={(next) => {
+            setShown(next);
+            setOpened(null);
+          }}
         />
+        <Queue key={shown} closed={shown === "closed"} opened={opened} onOpen={setOpened} />
       </div>
-      <Queue key={shown} closed={shown === "closed"} back={back} onOpen={setOpened} />
-    </>
+    </div>
   );
 }
 
 function Queue({
   closed,
-  back,
+  opened,
   onOpen,
 }: {
   closed: boolean;
-  back: RefObject<number | null>;
-  onOpen: (id: number) => void;
+  opened: number | null;
+  onOpen: (id: number | null) => void;
 }) {
   const { state, reload, replace } = useFetched(
     (signal) => fetchReports(closed, undefined, signal),
     "Reports could not load.",
   );
+  const reduced = useReducedMotion();
+  const { toast } = useToastStack();
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const surface = useRef<HTMLDivElement>(null);
-  const ready = state.kind === "ready";
-  useEffect(() => {
-    if (!ready || back.current === null) return;
-    const row = surface.current?.querySelector<HTMLElement>(`[data-report="${back.current}"]`);
-    back.current = null;
-    if (focusFell()) (row ?? surface.current)?.focus();
-  }, [ready, back]);
+  const focusRow = (id: number) =>
+    window.requestAnimationFrame(() => {
+      const row = surface.current?.querySelector<HTMLElement>(`[data-report="${id}"]`);
+      if (focusFell()) (row ?? surface.current)?.focus();
+    });
   const older = async (last: number) => {
     setPending(true);
     setProblem(null);
     try {
       const page = await fetchReports(closed, last);
-      replace((shown) => ({
-        ...page,
-        reports: [...shown.reports, ...page.reports],
-      }));
+      replace((shown) => ({ ...page, reports: [...shown.reports, ...page.reports] }));
     } catch (error) {
       if (!leaveIfSignedOut(error)) setProblem(failureMessage(error, "Reports could not load."));
     } finally {
       setPending(false);
     }
   };
-  return (
-    <div ref={surface} className={styles.surface} tabIndex={-1}>
-      <FetchedView state={state} label="Loading reports" onRetry={reload}>
-        {({ reports, has_more }) => {
-          const last = reports.at(-1);
-          if (!last)
-            return (
-              <p className={list.empty}>{closed ? "No closed reports." : "No open reports."}</p>
-            );
-          return (
-            <>
-              <ul className={list.list} aria-label={closed ? "Closed reports" : "Open reports"}>
-                {reports.map((report) => (
-                  <Row key={report.id} report={report} onOpen={onOpen} />
-                ))}
-              </ul>
-              {problem && (
-                <p className={list.empty} role="alert">
-                  {problem}
-                </p>
-              )}
-              {has_more && (
-                <div className={list.more}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    loading={pending}
-                    onClick={() => void older(last.id)}
-                  >
-                    Load earlier reports
-                  </Button>
-                </div>
-              )}
-            </>
-          );
-        }}
-      </FetchedView>
-    </div>
-  );
-}
-
-function Status({ report }: { report: Report }) {
+  const failed = (error: unknown) => {
+    if (!leaveIfSignedOut(error)) toast({ type: "error", title: failureMessage(error) });
+  };
+  /** The report left this list: the next one opens, unless opening it is for the person to choose. */
+  const left = (id: number, title: string, undo: () => Promise<unknown>) => {
+    if (state.kind === "ready") {
+      const at = state.data.reports.findIndex((report) => report.id === id);
+      const next = state.data.reports[at + 1] ?? state.data.reports[at - 1];
+      const opens = next && !next.private && !closed ? next.id : null;
+      onOpen(opens);
+      if (opens === null) focusRow(next?.id ?? id);
+      replace((page) => ({ ...page, reports: page.reports.filter((item) => item.id !== id) }));
+    }
+    toast({
+      type: "success",
+      title,
+      action: {
+        label: "Undo",
+        onClick: () =>
+          void undo()
+            .then(() => onOpen(id), failed)
+            .finally(reload),
+      },
+    });
+  };
   return (
     <>
-      {report.status !== "open" && (
-        <Badge size="sm" tone={report.status === "resolved" ? "success" : "neutral"}>
-          {report.status === "resolved" ? "Resolved" : "Dismissed"}
-        </Badge>
-      )}
-      {report.private && <Badge size="sm">Private room</Badge>}
-      {report.reasons.map((reason) => (
-        <Badge key={reason} size="sm" tone="warning">
-          {reasonLabel(reason)}
-        </Badge>
-      ))}
+      <div ref={surface} className={styles.queue} tabIndex={-1}>
+        <FetchedView state={state} label="Loading reports" onRetry={reload}>
+          {({ reports, has_more }) => {
+            const last = reports.at(-1);
+            return (
+              <>
+                {!last && (
+                  <div className={styles.clear}>
+                    <Icon icon={InboxCheckIcon} size={28} />
+                    <p className={list.title}>
+                      {closed ? "No closed reports." : "All clear. No open reports."}
+                    </p>
+                  </div>
+                )}
+                <ul
+                  className={styles.cards}
+                  aria-label={closed ? "Closed reports" : "Open reports"}
+                >
+                  <AnimatePresence initial={false} mode="popLayout">
+                    {reports.map((report) => (
+                      <motion.li
+                        key={report.id}
+                        layout={reduced ? false : "position"}
+                        exit={reduced ? { opacity: 0 } : { opacity: 0, x: 40 }}
+                        transition={reduced ? { duration: 0 } : motionTokens.spring.smooth}
+                      >
+                        <Card report={report} current={report.id === opened} onOpen={onOpen} />
+                      </motion.li>
+                    ))}
+                  </AnimatePresence>
+                </ul>
+                {problem && (
+                  <p className={list.empty} role="alert">
+                    {problem}
+                  </p>
+                )}
+                {has_more && last && (
+                  <div className={list.more}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      loading={pending}
+                      onClick={() => void older(last.id)}
+                    >
+                      Load earlier reports
+                    </Button>
+                  </div>
+                )}
+              </>
+            );
+          }}
+        </FetchedView>
+      </div>
+      <div className={styles.case}>
+        {opened === null ? (
+          <Caseload
+            reports={state.kind === "ready" ? state.data.reports : []}
+            more={state.kind === "ready" && state.data.has_more}
+          />
+        ) : (
+          <Case
+            key={opened}
+            id={opened}
+            onBack={() => {
+              focusRow(opened);
+              onOpen(null);
+            }}
+            onLeft={(title, undo) => left(opened, title, undo)}
+          />
+        )}
+      </div>
     </>
   );
 }
 
-const count = (report: Report) =>
-  report.reports === 1 ? "Reported once" : `Reported by ${report.reports} people`;
-
-function Row({ report, onOpen }: { report: Report; onOpen: (id: number) => void }) {
-  const title = reportTitle(report);
+/** With no report chosen: how many there are, and what they are about. */
+function Caseload({ reports, more }: { reports: readonly Report[]; more: boolean }) {
+  const counts = new Map<ReportReason, number>();
+  for (const { reasons } of reports)
+    for (const reason of reasons) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  const ranked = [...counts].sort((a, b) => b[1] - a[1]);
+  const most = ranked[0]?.[1] ?? 1;
   return (
-    <li className={list.report}>
-      <p className={list.name}>
-        {title}
-        <Status report={report} />
+    <div className={styles.caseload}>
+      <p className={styles.caseloadCount}>
+        {reports.length}
+        {more && "+"}
       </p>
-      {report.body != null ? (
-        <blockquote className={list.quote}>{report.body}</blockquote>
-      ) : (
-        report.private &&
-        report.kind === "message" && (
-          <p className={list.detail}>
-            The message is shown once you open the report, which is recorded.
-          </p>
-        )
-      )}
       <p className={list.detail}>
-        {count(report)}, {formatMoment(report.created_at_ms)}
+        {reports.length === 1 ? "report" : "reports"}. Choose one to see it here. Opening it is
+        recorded.
       </p>
-      <div className={list.buttons}>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          data-report={report.id}
-          aria-label={`Open report: ${title}`}
-          onClick={() => onOpen(report.id)}
-        >
-          Open
-        </Button>
-      </div>
-    </li>
+      <ul className={styles.bars} aria-label="By reason">
+        {ranked.map(([reason, count]) => (
+          <li key={reason} className={styles.bar}>
+            <Reason reason={reason} />
+            <span className={styles.barTrack} aria-hidden>
+              <span style={{ width: `${(count / most) * 100}%` }} />
+            </span>
+            <span className={styles.barCount}>{count}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
-type Confirm = "resolve" | "dismiss" | "delete_message" | "delete_room" | "suspend";
+function Card({
+  report,
+  current,
+  onOpen,
+}: {
+  report: Report;
+  current: boolean;
+  onOpen: (id: number) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.card}
+      data-report={report.id}
+      aria-label={`Open report: ${reportTitle(report)}`}
+      aria-current={current || undefined}
+      onClick={() => onOpen(report.id)}
+    >
+      <span className={styles.cardHead}>
+        <span className={styles.cardName}>
+          {report.kind === "room" ? report.room : report.person}
+        </span>
+        <span className={list.detail}>{shortAge(report.created_at_ms, Date.now())}</span>
+      </span>
+      <span className={styles.cardBody}>
+        {report.body ??
+          (report.private && report.kind === "message" ? (
+            <>
+              <Icon icon={SquareLock02Icon} size={14} /> Sealed until opened
+            </>
+          ) : report.kind === "room" ? (
+            "The whole room"
+          ) : (
+            "How they behave"
+          ))}
+      </span>
+      <span className={styles.cardFoot}>
+        {report.reasons.slice(0, 2).map((reason) => (
+          <Reason key={reason} reason={reason} />
+        ))}
+        {report.reports > 1 && <Badge size="sm">{report.reports}</Badge>}
+        <span className={styles.cardRoom}>
+          {report.private ? "Private room" : report.kind !== "room" && report.room}
+        </span>
+      </span>
+    </button>
+  );
+}
 
-/** One report: what it is about, who made it, what was said around it, and what can be done. */
-function ReportView({ id, onBack }: { id: number; onBack: () => void }) {
+/** One report: what was said and around it, who reported it and why, and the verdict. */
+function Case({
+  id,
+  onBack,
+  onLeft,
+}: {
+  id: number;
+  onBack: () => void;
+  onLeft: (title: string, undo: () => Promise<unknown>) => void;
+}) {
   const { state, reload } = useFetched(
     (signal) => fetchReport(id, signal),
     "The report could not load.",
   );
-  const heading = useRef<HTMLButtonElement>(null);
-  useEffect(() => heading.current?.focus(), []);
+  const back = useRef<HTMLButtonElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Where the report replaces the list, its way back has focus; beside the list, the report has.
+    (back.current?.offsetParent ? back.current : top.current)?.focus({ preventScroll: true });
+  }, []);
   return (
-    <div className={styles.surface}>
-      <Button ref={heading} type="button" variant="ghost" size="sm" onClick={onBack}>
+    <div ref={top} className={styles.caseInner} tabIndex={-1}>
+      <button ref={back} type="button" className={styles.back} onClick={onBack}>
         <Icon icon={ArrowLeft01Icon} />
         All reports
-      </Button>
+      </button>
       <FetchedView state={state} label="Loading the report" onRetry={reload}>
-        {(detail) => <Detail detail={detail} onChanged={reload} />}
+        {(detail) => <Detail detail={detail} onChanged={reload} onLeft={onLeft} />}
       </FetchedView>
     </div>
   );
 }
 
-function Detail({ detail, onChanged }: { detail: ReportDetail; onChanged: () => void }) {
+function Detail({
+  detail,
+  onChanged,
+  onLeft,
+}: {
+  detail: ReportDetail;
+  onChanged: () => void;
+  onLeft: (title: string, undo: () => Promise<unknown>) => void;
+}) {
   const { report } = detail;
   const { toast } = useToastStack();
-  const [confirm, setConfirm] = useState<{
-    kind: Confirm;
-    open: boolean;
-    key: number;
-  } | null>(null);
-  const actions = useRef<HTMLDivElement>(null);
-  const ask = (kind: Confirm) =>
-    setConfirm((current) => ({
-      kind,
-      open: true,
-      key: (current?.key ?? 0) + 1,
-    }));
-  const changed = (title: string, undo?: () => Promise<unknown>) => {
-    onChanged();
-    toast({
-      type: "success",
-      title,
-      ...(undo
-        ? {
-            action: {
-              label: "Undo",
-              onClick: () =>
-                void undo().then(onChanged, (error: unknown) => {
-                  if (!leaveIfSignedOut(error))
-                    toast({ type: "error", title: failureMessage(error) });
-                }),
-            },
-          }
-        : {}),
-    });
-  };
-  const run = (action: Promise<unknown>, title: string) =>
-    void action.then(
-      () => changed(title),
-      (error: unknown) => {
-        if (!leaveIfSignedOut(error)) toast({ type: "error", title: failureMessage(error) });
-      },
-    );
+  const [reopening, setReopening] = useState(false);
+  const inContext = detail.context.some(({ id }) => id === report.message);
+  const author = detail.context.find(({ author }) => author.id === report.person_id)?.author;
   return (
-    <div className={styles.detail}>
-      <div className={styles.block}>
-        <p className={list.name}>
-          {reportTitle(report)}
-          <Status report={report} />
-        </p>
-        {report.body != null && <blockquote className={list.quote}>{report.body}</blockquote>}
-        <p className={list.detail}>
-          {report.sent_at_ms != null && `Sent ${formatMoment(report.sent_at_ms)}. `}
-          {count(report)}
-          {report.kind === "message" && !report.message_there && ". The message is gone"}.
-        </p>
-        {report.handled_by && report.handled_at_ms != null && (
-          <p className={list.detail}>
-            {report.status === "resolved" ? "Resolved" : "Dismissed"} by {report.handled_by},{" "}
-            {formatMoment(report.handled_at_ms)}
-            {report.note ? `: ${report.note}` : "."}
+    <div className={list.stack}>
+      <div className={list.who}>
+        <Avatar size="lg" name={report.person} {...avatarSrc(author?.avatar)} aria-hidden />
+        <div className={list.text}>
+          <h3 className={list.whoName}>{reportTitle(report)}</h3>
+          <p className={list.badges}>
+            {report.reasons.map((reason) => (
+              <Reason key={reason} reason={reason} />
+            ))}
+            {report.private && <Badge size="sm">Private room</Badge>}
           </p>
-        )}
+        </div>
       </div>
-      <div ref={actions} className={list.buttons} tabIndex={-1}>
-        {report.status === "open" ? (
-          <>
-            <Button type="button" size="sm" onClick={() => ask("resolve")}>
-              Resolve
-            </Button>
-            <Button type="button" size="sm" variant="secondary" onClick={() => ask("dismiss")}>
-              Dismiss
-            </Button>
-          </>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => run(handleReport(report.id, "reopen"), "Report reopened")}
-          >
-            Reopen
-          </Button>
-        )}
-        {detail.may_delete && (
-          <Button type="button" size="sm" variant="danger" onClick={() => ask("delete_message")}>
-            Delete message
-          </Button>
-        )}
-        {report.kind === "room" && report.room_id && (
-          <Button type="button" size="sm" variant="danger" onClick={() => ask("delete_room")}>
-            Delete room
-          </Button>
-        )}
-        {detail.may_suspend &&
-          (detail.suspended ? (
+
+      {(report.body != null || detail.context.length > 0) && (
+        <section className={styles.scene} aria-label="In the conversation">
+          {detail.context.map((message) => (
+            <div
+              key={message.id}
+              className={styles.line}
+              data-reported={message.id === report.message || undefined}
+            >
+              <Avatar
+                size="sm"
+                name={message.author.name}
+                {...avatarSrc(message.author.avatar)}
+                aria-hidden
+              />
+              <div className={list.text}>
+                <p className={styles.lineHead}>
+                  {message.author.name} <time>{formatTime(message.sent_at_ms)}</time>
+                </p>
+                <p className={styles.lineBody}>{message.body}</p>
+              </div>
+            </div>
+          ))}
+          {/* What was kept of it, once it is gone or when nothing around it may be shown. */}
+          {!inContext && report.body != null && (
+            <div className={styles.line} data-reported>
+              <Avatar size="sm" name={report.person} aria-hidden />
+              <div className={list.text}>
+                <p className={styles.lineHead}>
+                  {report.person}{" "}
+                  {report.sent_at_ms != null && <time>{formatTime(report.sent_at_ms)}</time>}
+                </p>
+                <p className={styles.lineBody}>{report.body}</p>
+              </div>
+            </div>
+          )}
+          {report.kind === "message" && !report.message_there && (
+            <p className={list.detail}>The message is gone from the room. This copy stays.</p>
+          )}
+          {report.private && (
+            <p className={list.detail}>
+              From a private room: the one message shared with you, and nothing around it.
+            </p>
+          )}
+        </section>
+      )}
+
+      {detail.reporters.length > 0 && (
+        <section className={styles.reporters} aria-label="Reported by">
+          <h4 className={list.group}>Reported by</h4>
+          {detail.reporters.map((reporter) => (
+            <div key={reporter.name} className={styles.reporter}>
+              <Avatar size="sm" name={reporter.name} aria-hidden />
+              <div className={list.text}>
+                <p className={styles.lineHead}>
+                  {reporter.name}
+                  <Reason reason={reporter.reason} />
+                  <time>{formatMoment(reporter.at_ms)}</time>
+                </p>
+                {reporter.note && <p className={styles.lineBody}>{reporter.note}</p>}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {report.status === "open" ? (
+        <Verdict
+          detail={detail}
+          onChanged={onChanged}
+          onDecided={({ title, undo }) => onLeft(title, undo)}
+        />
+      ) : (
+        <div className={styles.verdict}>
+          <div className={styles.verdictRow}>
+            <div className={list.text}>
+              <p className={list.fieldLabel}>
+                {report.status === "resolved" ? "Resolved" : "Dismissed"}
+                {report.handled_by && ` by ${report.handled_by}`}
+              </p>
+              <p className={list.detail}>
+                {report.note ? `“${report.note}”` : "Without a note"}
+                {report.handled_at_ms != null && `, ${formatMoment(report.handled_at_ms)}`}
+              </p>
+            </div>
             <Button
               type="button"
               size="sm"
               variant="secondary"
-              onClick={() =>
-                run(
-                  actOn(report.person_id, { action: "end_suspension" }),
-                  `${report.person} can chat again`,
-                )
-              }
+              loading={reopening}
+              onClick={() => {
+                setReopening(true);
+                void handleReport(report.id, "reopen")
+                  .then(
+                    () => {
+                      onChanged();
+                      onLeft("Report reopened", () =>
+                        handleReport(
+                          report.id,
+                          report.status === "resolved" ? "resolve" : "dismiss",
+                        ),
+                      );
+                    },
+                    (error: unknown) => {
+                      if (!leaveIfSignedOut(error))
+                        toast({ type: "error", title: failureMessage(error) });
+                    },
+                  )
+                  .finally(() => setReopening(false));
+              }}
             >
-              End {report.person}&apos;s suspension
+              <Icon icon={ArrowLeft01Icon} />
+              Reopen
             </Button>
-          ) : (
-            <Button type="button" size="sm" variant="danger" onClick={() => ask("suspend")}>
-              Suspend {report.person}
-            </Button>
-          ))}
-      </div>
-      {detail.reporters.length > 0 && (
-        <div className={styles.block}>
-          <h3 className={styles.subtitle}>Reported by</h3>
-          <ul className={list.list}>
-            {detail.reporters.map((reporter) => (
-              <li key={reporter.name} className={list.row}>
-                <div className={list.text}>
-                  <p className={list.name}>{reporter.name}</p>
-                  <p className={list.detail}>
-                    {reasonLabel(reporter.reason)}, {formatMoment(reporter.at_ms)}
-                  </p>
-                  {reporter.note && <p className={list.title}>{reporter.note}</p>}
-                </div>
-              </li>
-            ))}
-          </ul>
+          </div>
         </div>
-      )}
-      {detail.context.length > 0 && (
-        <div className={styles.block}>
-          <h3 className={styles.subtitle}>In the conversation</h3>
-          <ul className={list.list}>
-            {detail.context.map((message) => (
-              <li key={message.id} className={list.row}>
-                <div className={list.text}>
-                  <p className={list.name}>
-                    {message.author.name}
-                    {message.id === report.message && (
-                      <Badge size="sm" tone="danger">
-                        Reported
-                      </Badge>
-                    )}
-                  </p>
-                  <p className={list.title}>{message.body}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {confirm && (
-        <ConfirmDialog
-          key={confirm.key}
-          kind={confirm.kind}
-          report={report}
-          open={confirm.open}
-          onClose={() => setConfirm((current) => current && { ...current, open: false })}
-          returnFocus={actions}
-          onDone={changed}
-        />
       )}
     </div>
-  );
-}
-
-function ConfirmDialog({
-  kind,
-  report,
-  open,
-  onClose,
-  returnFocus,
-  onDone,
-}: {
-  kind: Confirm;
-  report: Report;
-  open: boolean;
-  onClose: () => void;
-  returnFocus: RefObject<HTMLElement | null>;
-  onDone: (title: string, undo?: () => Promise<unknown>) => void;
-}) {
-  const [note, setNote] = useState("");
-  const opened = {
-    open,
-    onOpenChange: (next: boolean) => {
-      if (!next) onClose();
-    },
-    returnFocus,
-  };
-  if (kind === "suspend") {
-    return (
-      <SuspendDialog
-        {...opened}
-        person={{ id: report.person_id, name: report.person }}
-        onSuspended={() =>
-          onDone(`${report.person} is suspended from chat`, () =>
-            actOn(report.person_id, { action: "end_suspension" }),
-          )
-        }
-      />
-    );
-  }
-  const copy = {
-    resolve: {
-      title: "Resolve this report?",
-      text: "Something was done about it. It can be reopened for 90 days.",
-      submit: "Resolve",
-      done: "Report resolved",
-    },
-    dismiss: {
-      title: "Dismiss this report?",
-      text: "There is nothing to do about it. It can be reopened for 90 days.",
-      submit: "Dismiss",
-      done: "Report dismissed",
-    },
-    delete_message: {
-      title: `Delete ${report.person}'s message?`,
-      text: "It goes for everyone in the room. The copy in this report stays. This can't be undone.",
-      submit: "Delete message",
-      done: "Message deleted",
-    },
-    delete_room: {
-      title: `Delete ${report.room ?? "the room"}?`,
-      text: "The room and every message in it go, for everyone. This can't be undone.",
-      submit: "Delete room",
-      done: "Room deleted",
-    },
-  }[kind];
-  const closing = kind === "resolve" || kind === "dismiss";
-  return (
-    <FormDialog<unknown>
-      {...opened}
-      title={copy.title}
-      description={copy.text}
-      submit={copy.submit}
-      destructive={!closing}
-      fieldOf={{}}
-      validate={() => {
-        const problem = overLimit(note, API_LIMITS.reason_chars);
-        return problem ? { note: problem } : {};
-      }}
-      action={() =>
-        kind === "delete_room" && report.room_id
-          ? deleteRoom(report.room_id)
-          : handleReport(report.id, kind === "delete_room" ? "resolve" : kind, note)
-      }
-      onDone={() =>
-        onDone(copy.done, closing ? () => handleReport(report.id, "reopen") : undefined)
-      }
-    >
-      {(errors) =>
-        kind === "delete_room" ? null : (
-          <Input
-            label="Note (optional)"
-            description="Kept with the report and in the log."
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            maxLength={API_LIMITS.reason_chars * 2}
-            autoComplete="off"
-            {...(errors.note ? { error: errors.note } : {})}
-          />
-        )
-      }
-    </FormDialog>
   );
 }

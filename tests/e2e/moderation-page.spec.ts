@@ -115,50 +115,63 @@ test.describe("as staff", () => {
       await expect(row.getByText(body)).toBeVisible();
       await row.getByRole("button", { name: /^Open report/ }).click();
       const back = page.getByRole("button", { name: "All reports" });
-      await expect(back).toBeFocused();
-      await expect(page.getByText(reporter.username).first()).toBeVisible();
-      await expect(page.getByText("asked me for money")).toBeVisible();
+      if (isMobile) await expect(back).toBeFocused();
+      const scene = page.getByRole("region", { name: "In the conversation" });
+      await expect(scene.getByText(body)).toBeVisible();
+      const by = page.getByRole("region", { name: "Reported by" });
+      await expect(by.getByText(reporter.username).first()).toBeVisible();
+      await expect(by.getByText("asked me for money")).toBeVisible();
 
-      await page.getByRole("button", { name: "Delete message" }).click();
-      const dialog = page.getByRole("dialog");
-      await expect(dialog).toContainText("can't be undone");
-      await dialog.getByRole("button", { name: "Delete message" }).click();
-      await expect(page.getByText("The message is gone")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Delete message" })).toHaveCount(0);
+      // Dismissing is one press; its undo brings the report back, open.
+      const closing = page.getByText("Closes with nothing done");
+      await expect(closing).toBeVisible();
+      await page.getByRole("button", { name: "Dismiss report" }).click();
+      await expect(row).toHaveCount(0);
+      await page.getByRole("button", { name: "Undo", exact: true }).last().click();
+      await expect(scene.getByText(body)).toBeVisible();
+      await expect(closing).toBeVisible();
+
+      // One verdict: the message goes, its author is suspended and the report closes.
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      const dial = page.getByRole("slider", { name: `Suspend ${author.username}` });
+      await dial.focus();
+      await dial.press("ArrowRight");
+      await dial.press("ArrowRight");
+      await expect(
+        page.getByText(
+          `${author.username} is suspended from chat for 1 week, and the message is deleted`,
+        ),
+      ).toBeVisible();
+      await page.getByLabel("Note (optional)").fill("warned them");
+      const carry = page.getByRole("button", { name: "Hold to carry it out" });
+      // A tap is not enough.
+      await carry.click();
+      await expect(row).toBeVisible({ visible: !isMobile });
+      await carry.click({ delay: 1_500 });
+      await expect(row).toHaveCount(0);
       const left = await owner.get(`/api/chat/rooms/${room}/messages`);
       expect(await left.text()).not.toContain(body);
-
-      // Deleting the message resolves nothing on its own unless the server says so.
-      const resolve = page.getByRole("button", { name: "Resolve", exact: true });
-      const reopen = page.getByRole("button", { name: "Reopen", exact: true });
-      await expect(resolve.or(reopen)).toBeVisible();
-      if (await reopen.isVisible()) await reopen.click();
-      await resolve.click();
-      await dialog.getByLabel("Note (optional)").fill("warned them");
-      await dialog.getByRole("button", { name: "Resolve" }).click();
-      await expect(page.getByText(/Resolved by .*warned them/)).toBeVisible();
-      await page.getByRole("button", { name: "Undo", exact: true }).last().click();
-      await expect(resolve).toBeVisible();
-
-      await page.getByRole("button", { name: `Suspend ${author.username}` }).click();
-      await expect(dialog).toContainText("read, leave, report and block");
-      await dialog.getByRole("button", { name: "Suspend" }).click();
-      const end = page.getByRole("button", {
-        name: `End ${author.username}'s suspension`,
-      });
-      await expect(end).toBeVisible();
       const headers = { Origin: new URL(baseURL ?? "").origin };
       const barred = await guest.post(`/api/chat/rooms/${room}/messages`, {
         data: { body: "still here" },
         headers,
       });
       expect(barred.status()).toBe(403);
-      await end.click();
-      await expect(page.getByRole("button", { name: `Suspend ${author.username}` })).toBeVisible();
-
-      await back.click();
+      // It waits among the closed ones, with its note; its message is kept there.
+      if (isMobile && (await back.isVisible())) await back.click();
+      await view(page, "Closed");
+      await page
+        .getByRole("list", { name: "Closed reports" })
+        .getByRole("listitem")
+        .filter({ hasText: name })
+        .getByRole("button")
+        .click();
+      await expect(scene.getByText(body)).toBeVisible();
+      await expect(page.getByText("warned them")).toBeVisible();
+      await page.getByRole("button", { name: "Reopen", exact: true }).click();
+      await expect(page.getByText("Report reopened")).toBeVisible();
       await view(page, "Log");
-      const log = page.getByRole("list", { name: "Log" });
+      const log = page.getByRole("region", { name: "Log" });
       for (const done of [
         `suspended ${author.username}`,
         `opened a report about ${author.username}`,
@@ -192,8 +205,9 @@ test.describe("as staff", () => {
     await expect(row.getByText("Private room")).toBeVisible();
     await expect(row.getByText(body)).toHaveCount(0);
     await row.getByRole("button", { name: /^Open report/ }).click();
-    await expect(page.getByText(body)).toBeVisible();
-    await expect(page.getByText("In the conversation")).toHaveCount(0);
+    const scene = page.getByRole("region", { name: "In the conversation" });
+    await expect(scene.getByText(body)).toBeVisible();
+    await expect(scene.getByText("the one message shared with you")).toBeVisible();
     await guest.dispose();
     await owner.dispose();
   });
@@ -218,16 +232,16 @@ test.describe("as staff", () => {
       await page.getByLabel("Find someone by username").fill(helper.username);
       await page.getByRole("button", { name: "Find", exact: true }).click();
       const found = page.getByRole("list", { name: "Found" });
+      await found.getByRole("button", { name: "Moderator", exact: true }).click();
+      await expect(found).toContainText("can't open private rooms");
       await found.getByRole("button", { name: "Make moderator" }).click();
-      const dialog = page.getByRole("dialog");
-      await expect(dialog).toContainText("can't open private rooms");
-      await dialog.getByRole("button", { name: "Make moderator" }).click();
       const staff = page.getByRole("list", { name: "Staff" });
       const row = staff.getByRole("listitem").filter({ hasText: helper.username });
       await expect(row).toBeVisible();
       expect((await other.get("/api/moderation/reports")).status()).toBe(200);
-      await row.getByRole("button", { name: "Remove as moderator" }).click();
-      await dialog.getByRole("button", { name: "Remove role" }).click();
+      await row.getByRole("button", { name: helper.username }).click();
+      await row.getByRole("button", { name: "Member", exact: true }).click();
+      await row.getByRole("button", { name: "Remove role" }).click();
       await expect(row).toHaveCount(0);
       expect((await other.get("/api/moderation/reports")).status()).toBe(404);
       await other.dispose();
