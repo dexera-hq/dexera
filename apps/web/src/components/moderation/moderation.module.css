@@ -187,21 +187,6 @@
   font-weight: 500;
 }
 
-/* A short list of quiet actions, each an icon and its words across the whole width. */
-.actions {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--border-subtle);
-  padding-top: var(--space-2);
-}
-
-.actions .open {
-  min-height: 44px;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-}
-
 /* Something was done: a drawn check over what it means. */
 .sent {
   display: grid;
@@ -233,79 +218,8 @@
   border-radius: var(--radius-control);
 }
 
-/* People to choose among, by their pictures. */
-.choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.tile {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-3) var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  line-height: var(--leading-body);
-  text-align: center;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
-}
-
-.tile input {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.tile:has(:checked) {
-  border-color: var(--foreground);
-  background: var(--surface-muted);
-  color: var(--foreground);
-}
-
-.tile:has(:focus-visible) {
-  outline: 2px solid var(--border-strong);
-  outline-offset: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .tile:hover {
-    color: var(--foreground);
-    background: var(--surface-muted);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .open,
-  .tile {
+  .open {
     transition: none;
   }
 }
@@ -325,4 +239,32 @@
 .quote[data-gone] {
   color: var(--text-muted);
   text-decoration: line-through;
+}
+
+/* The dial's value, large. */
+.readout {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  letter-spacing: var(--tracking-display);
+}
+
+.bigMark {
+  display: grid;
+  width: 88px;
+  height: 88px;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

@@ -48,6 +48,8 @@ export interface ElasticSliderProps {
   format?: (value: number) => string;
   /** Show the value beside the label. The bubble over the thumb still appears while dragging or using keys. */
   showValue?: boolean;
+  /** Dexera: the bubble over the thumb, off where the value shows large nearby. */
+  tag?: boolean;
   /** Icons at either end. The one on the side being pulled past its limit is pushed outward with the track. */
   startIcon?: ReactNode;
   endIcon?: ReactNode;
@@ -135,6 +137,7 @@ export function ElasticSlider({
   marks,
   format,
   showValue = true,
+  tag = true,
   startIcon,
   endIcon,
   name,
@@ -391,7 +394,7 @@ export function ElasticSlider({
 
   const text = formatValue(current);
   const labelled = markList.filter((mark) => mark.label);
-  const bubble = dragging || keyed || linger;
+  const bubble = tag && (dragging || keyed || linger);
 
   return (
     <div

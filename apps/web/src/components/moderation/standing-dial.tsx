@@ -11,20 +11,24 @@ export function StandingDial({
   value,
   onChange,
   disabled = false,
+  quiet = false,
 }: {
   label: string;
   stops: readonly Stop[];
   value: number;
   onChange: (value: number) => void;
   disabled?: boolean;
+  /** Its name and value are shown elsewhere; assistive technology still reads them. */
+  quiet?: boolean;
 }) {
   return (
-    <div className={styles.dial} data-tone={stops[value]?.tone}>
+    <div className={styles.dial} data-tone={stops[value]?.tone} data-quiet={quiet || undefined}>
       <ElasticSlider
         label={label}
         min={0}
         max={stops.length - 1}
         largeStep={1}
+        tag={!quiet}
         value={value}
         onValueChange={onChange}
         marks={stops.map((stop, index) => ({ value: index, label: stop.mark }))}

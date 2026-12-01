@@ -784,13 +784,17 @@ Source: upstream commit `8b17ed7`, built unmodified into [`vendor/skullet`](../.
 
 ## Moderation (2026-12-01)
 
-Installed from Arc's free items, with `lucide-react` replaced by `lib/icons` and nothing else changed:
+Installed from Arc's free items, with `lucide-react` replaced by `lib/icons`. `elastic-slider` takes `tag`, which drops the bubble where
+the value shows large nearby:
 
 | Item              | SHA-256 (first 16) | Files under `src/components/arc/` |
 | ----------------- | ------------------ | --------------------------------- |
 | `elastic-slider`  | `616dfad46c9648eb` | `elastic-slider/`                 |
 | `hold-to-confirm` | `0a92cc7e0e937c1b` | `hold-to-confirm/`                |
 | `timeline`        | `7c8ecf8f2c668101` | `timeline/`                       |
+
+`dialog` takes `leading`, a control before the title, for `components/steps`: the dialog that asks one
+thing at a time, its rows, portraits and lists. `text-morph` shows the dial's value.
 
 Built from them in `components/moderation`: the standing dial (a scale from taking part to banned,
 colored by how serious the stop is), the commit panel (what a change means, then a press, or a hold

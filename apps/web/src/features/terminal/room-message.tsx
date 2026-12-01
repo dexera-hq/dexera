@@ -11,7 +11,6 @@ import {
   PencilEdit02Icon,
   SmilePlusIcon,
   Tick02Icon,
-  UserBlock01Icon,
   UserIcon,
   UserShield01Icon,
   ViewOffSlashIcon,
@@ -522,17 +521,8 @@ function MoreMenu({
           <Icon icon={MoreHorizontalIcon} />
         </Button>
       }
+      // As in Discord: the person, then deleting, then reporting, each set apart.
       items={[
-        ...(moderates
-          ? [
-              {
-                label: "Delete message",
-                icon: <Icon icon={Delete02Icon} />,
-                destructive: true,
-                onSelect: () => actions.moderate(message),
-              },
-            ]
-          : []),
         {
           label: moderates ? `Moderate ${author.name}` : `About ${author.name}`,
           icon: <Icon icon={moderates ? UserShield01Icon : UserIcon} />,
@@ -540,13 +530,25 @@ function MoreMenu({
         },
         {
           label: author.blocked ? `Unblock ${author.name}` : `Block ${author.name}`,
-          icon: <Icon icon={UserBlock01Icon} />,
-          separatorBefore: moderates,
+          icon: <Icon icon={ViewOffSlashIcon} />,
           onSelect: () => actions.block(message, !author.blocked),
         },
+        ...(moderates
+          ? [
+              {
+                label: "Delete message",
+                icon: <Icon icon={Delete02Icon} />,
+                destructive: true,
+                separatorBefore: true,
+                onSelect: () => actions.moderate(message),
+              },
+            ]
+          : []),
         {
           label: "Report message",
           icon: <Icon icon={Flag03Icon} />,
+          destructive: true,
+          separatorBefore: true,
           onSelect: () => actions.report(message),
         },
       ]}

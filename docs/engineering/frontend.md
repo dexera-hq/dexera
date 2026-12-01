@@ -432,19 +432,20 @@ instead of letting the request fail.
   button is an up-right arrow that becomes Stop while a reply
   streams. The log uses `ScrollArea`'s thin scrollbar. New conversation, at the panel's top
   right, stops any reply and clears the turns and the draft; nothing is stored server-side.
-- Moderation shows where someone stands and lets it be moved, rather than a button per action. A person's
-  card (`person-card.tsx`), opened from their picture, a message's menu or the people list, holds one
-  standing dial (taking part, the timeouts, removed, banned) and one role control. `roomStops` builds the
-  dial from what the server says the viewer may do (`RoomPerson.actions`). Moving either opens a commit
-  panel (`components/moderation/commit.tsx`) that says what it means; moving back closes it. What shuts
-  someone out, gives the room away or deletes it is held, with Arc's `hold-to-confirm`; the rest is
-  pressed. What can be undone offers it in a toast.
-- A room's menu holds people, reported messages, the log and leaving. An owner who leaves chooses a new
-  owner or deletes the room in the same dialog (`owner-leaves.tsx`). A report (`report-dialog.tsx`) says in
-  place that it was sent and offers to block. A `standing` event updates the room's rights, `reported` a
-  message's marker: who moderates it sees the message lit, its bin and its author's card under it, and a
-  count beside the room's menu. What someone blocked wrote is folded into a line with Show. See
-  [moderation](moderation.md).
+- Moderation asks one thing at a time, in a dialog whose steps slide forward and back (`components/steps`):
+  its height follows, focus moves into the step that came, and what was typed stays on the way back. A
+  step that leads on is a row; nothing that gives power or deletes looks like a tab.
+- A person's profile (`room-person.tsx`), opened from their picture, a message's menu or the people list,
+  leads to where they stand, their role, giving them the room, blocking and reporting, offered only as the
+  server said (`RoomPerson.actions`). Where they stand is a dial (`roomStops`): taking part, the timeouts,
+  removed, banned. The last part of each is a commit panel (`components/moderation/commit.tsx`) that says
+  what it means. What shuts someone out, gives the room away or deletes it is held, with Arc's
+  `hold-to-confirm`; the rest is pressed. What can be undone offers it in a toast.
+- Reporting (`room-report.tsx`) goes from the reason to a note to a thank you that offers to block. An owner
+  who leaves (`room-leaving.tsx`) gives the room to someone or deletes it first. `room-steps.tsx` holds the
+  path. A `standing` event updates the room's rights, `reported` a message's marker: who moderates it sees
+  the message tinted, its bin and its author's profile under it, and a count beside the room's menu. What
+  someone blocked wrote is folded into a line with Show. See [moderation](moderation.md).
 - Chat (`rooms-chat.tsx`) has a room switcher at its top, drawn as the market selector is (`selector.module.css`), that
   names the open room and opens the room search (`room-search.tsx`): a `CommandDialog`
   like the market search, listing the person's private rooms and then public rooms, filtered by name; private rooms of

@@ -471,10 +471,9 @@
   font-size: var(--text-xs);
 }
 
-/* A reported message, for those who moderate the room: lit along its edge, its marker under it. */
+/* A reported message, for those who moderate the room: tinted, its marker under it. */
 .message[data-reported] {
   background: color-mix(in oklab, var(--danger) 7%, transparent);
-  box-shadow: inset 2px 0 0 var(--danger);
 }
 
 .message[data-reported][data-active] {

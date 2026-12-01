@@ -45,7 +45,8 @@ import { errorCode, failureMessage } from "@/lib/web-client";
 import { moderate, removeMessage, returnToRoom, setBlocked } from "./api";
 import { MessagesSample } from "./loading-samples";
 import { type MessageActions, MessageView } from "./room-message";
-import { ReportedPill, type RoomDialog, RoomDialogs, RoomMenu } from "./room-tools";
+import { RoomDialogs } from "./room-steps";
+import { ReportedPill, type RoomDialog, RoomMenu } from "./room-tools";
 import {
   MESSAGE_SELECTOR,
   mentionCandidates,
@@ -265,6 +266,7 @@ export function RoomConversation({
               message: message.id,
               author: message.author,
               body: message.body,
+              sentAt: message.sent_at_ms,
             },
           },
           message,
@@ -524,7 +526,6 @@ export function RoomConversation({
           room={room}
           dialog={dialog.shown}
           open={dialog.open}
-          onOpen={openDialog}
           onClose={() => setDialog((current) => current && { ...current, open: false })}
           returnFocus={opener}
           onActed={(person, action) => {

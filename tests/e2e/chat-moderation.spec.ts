@@ -88,9 +88,15 @@ test(
     ).toHaveCount(0);
 
     const other = panel.getByRole("listitem").filter({ hasText: "and again" });
-    const card = page.getByRole("dialog", { name: `In ${name}` });
+    const card = page.getByRole("dialog");
     const dial = card.getByRole("slider", { name: "Standing" });
+    const standing = card.getByRole("button", { name: /^Time out, remove or ban/ });
     await pick(page, other, `Moderate ${guest.username}`);
+    await standing.click();
+    // A step goes back to the one before, and focus is in the one that came.
+    await card.getByRole("button", { name: "Back" }).click();
+    await expect(dial).toHaveCount(0);
+    await standing.click();
     await dial.focus();
     await expect(dial).toHaveAttribute("aria-valuetext", "Taking part");
     await dial.press("ArrowRight");
@@ -107,6 +113,7 @@ test(
     await expect(box).toBeEnabled();
 
     await pick(page, other, `Moderate ${guest.username}`);
+    await standing.click();
     await dial.focus();
     await dial.press("End");
     const ban = card.getByRole("button", { name: "Hold to ban from room" });
@@ -178,11 +185,17 @@ test(
     const seen = guestPanel.getByRole("listitem").filter({ hasText: "free money here" });
     await pick(guestPage, seen, "Report message");
     const form = guestPage.getByRole("dialog");
+    await expect(form.getByRole("figure")).toContainText("free money here");
+    await form.getByRole("button", { name: "Spam" }).click();
+    await form.getByLabel("Anything to add (optional)").fill("second time today");
+    // Changing one's mind keeps what was typed.
+    await form.getByRole("button", { name: "Back" }).click();
+    await form.getByRole("button", { name: "Scam or fraud" }).click();
     await expect(form).toContainText("nobody who runs the room, is told it was you");
-    await expect(form.getByRole("button", { name: "Send report" })).toHaveCount(0);
-    await form.getByRole("radio", { name: "Scam or fraud" }).check();
+    await expect(form.getByLabel("Anything to add (optional)")).toHaveValue("second time today");
     await form.getByRole("button", { name: "Send report" }).click();
-    await expect(form.getByText("Report sent")).toBeVisible();
+    await expect(form.getByRole("heading", { name: "Thank you" })).toBeVisible();
+    await expect(form.getByRole("button", { name: "Back" })).toHaveCount(0);
     await form.getByRole("button", { name: "Done", exact: true }).click();
     const marked = panel.getByRole("listitem").filter({ hasText: "free money here" });
     await expect(marked.getByText("Reported")).toBeVisible();
@@ -229,11 +242,12 @@ test(
     await expect(guestPanel.getByRole("listitem").filter({ hasText: "hello there" })).toBeVisible();
 
     await roomMenu(page, panel, "Leave room");
-    const owns = page.getByRole("dialog", { name: "Before you leave" });
-    await owns.getByRole("button", { name: "Delete it" }).click();
+    const owns = page.getByRole("dialog");
+    await owns.getByRole("button", { name: /^Delete it/ }).click();
     await expect(owns.getByRole("button", { name: "Hold to delete room" })).toBeVisible();
-    await owns.getByRole("button", { name: "Give it to someone" }).click();
-    await owns.getByRole("radio", { name: guest.username }).check();
+    await owns.getByRole("button", { name: "Back" }).click();
+    await owns.getByRole("button", { name: /^Give it to someone/ }).click();
+    await owns.getByRole("button", { name: guest.username }).click();
     await owns.getByRole("button", { name: "Hold to give it and leave" }).click({ delay: HOLD_MS });
     await expect(panel.getByRole("heading", { name: "No room joined" })).toBeVisible();
     // The new owner learns of it without reloading.
@@ -266,3 +280,34 @@ test("the room's controls fit the narrowest tool panel and work by keyboard", as
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
 });
+
+test(
+  "an owner makes someone a moderator and takes it back, a step at a time",
+  PHONE,
+  async ({ page, browser, baseURL }) => {
+    test.setTimeout(90_000);
+    const { name, panel, context, guest, guestPage, guestPanel } = await together(
+      page,
+      browser,
+      baseURL,
+    );
+    await say(guestPanel, name, "hello there");
+    const dialog = page.getByRole("dialog");
+    const change = async (row: RegExp, shows: string, action: string) => {
+      await panel.getByRole("button", { name: `About ${guest.username}`, exact: true }).click();
+      await dialog.getByRole("button", { name: row }).click();
+      await expect(dialog).toContainText(shows);
+      await dialog.getByRole("button", { name: action, exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+    };
+    const reports = guestPage.getByRole("menuitem", { name: "Reported messages" });
+    await change(/^Make them a moderator/, "will be able to", "Make moderator");
+    await guestPanel.getByRole("button", { name: /^Room options/ }).click();
+    await expect(reports).toBeVisible();
+    await guestPage.keyboard.press("Escape");
+    await change(/^Remove as moderator/, "will no longer", "Remove as moderator");
+    await guestPanel.getByRole("button", { name: /^Room options/ }).click();
+    await expect(reports).toHaveCount(0);
+    await context.close();
+  },
+);
