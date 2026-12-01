@@ -80,12 +80,19 @@ test(
     await tab(page);
     await table.getByRole("button", { name: /^Review .* trade/ }).click();
     await expect(notes).toHaveValue(text);
-    await notes.fill("An unsaved draft");
-    await page.keyboard.press("Escape");
     const discard = page.getByRole("dialog", {
       name: "Discard unsaved journal changes?",
       exact: true,
     });
+    await tags.fill("Pending review");
+    await tags.press("Escape");
+    await expect(discard).toBeVisible();
+    await discard.getByRole("button", { name: "Keep editing" }).click();
+    await expect(
+      journal.getByRole("button", { name: "Remove Pending review", exact: true }),
+    ).toBeVisible();
+    await notes.fill("An unsaved draft");
+    await page.keyboard.press("Escape");
     await expect(discard).toBeVisible();
     await discard.getByRole("button", { name: "Keep editing" }).click();
     await expect(notes).toHaveValue("An unsaved draft");

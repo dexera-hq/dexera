@@ -331,6 +331,8 @@ owns document validation, limits, market membership, revision checks and price r
 
 ## Trading journal
 
+Uncommitted tag text is controlled by the editor and counts as unsaved work.
+
 Portfolio's History section switches between History and Journal. Journal lists all saved
 reviews across dates and wallets, with search over asset, display ID, notes and tags. A row
 opens the existing trade drawer. Every closed trade drawer has a journal editor built from

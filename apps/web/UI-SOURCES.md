@@ -14,7 +14,8 @@ Trading journal (2026-12-01) adds free [Textarea](https://uiarc.dev/components/t
 `@uiarc/tag-input` with shadcn. Existing motion tokens were preserved. Deliberate adaptations:
 Tag input imports the existing Hugeicons `X` mapping instead of lucide-react; fields use
 Dexera's existing Input border focus treatment; chip removal has 44px touch targets and long
-labels truncate within the field. Registry source is otherwise retained, including semantic
+labels truncate within the field. Optional controlled draft props let the journal track
+uncommitted tag text and reset it on an explicit reload. Registry source is otherwise retained, including semantic
 tokens, labels, keyboard behavior and reduced motion. Formatting follows the repository.
 The feature composes the existing Arc Drawer, Dialog, Button, Badge, Input, Segmented control,
 Sortable data table and shared Loading/Submission notice. No dependency or registry token

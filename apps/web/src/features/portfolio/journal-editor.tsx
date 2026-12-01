@@ -27,6 +27,7 @@ export function JournalEditor({ trade, onDirty, onBusy, onSaved }: Props) {
   const [loading, setLoading] = useState(true);
   const [notes, setNotes] = useState("");
   const [tags, setTags] = useState<string[]>([]);
+  const [tagDraft, setTagDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [pending, setPending] = useState(false);
@@ -39,7 +40,9 @@ export function JournalEditor({ trade, onDirty, onBusy, onSaved }: Props) {
   const limit = useCooldown();
   const dirty =
     loaded &&
-    (notes !== (entry?.notes ?? "") || JSON.stringify(tags) !== JSON.stringify(entry?.tags ?? []));
+    (notes !== (entry?.notes ?? "") ||
+      JSON.stringify(tags) !== JSON.stringify(entry?.tags ?? []) ||
+      tagDraft.trim().length > 0);
   useEffect(() => {
     onDirty(dirty);
   }, [dirty, onDirty]);
@@ -68,6 +71,7 @@ export function JournalEditor({ trade, onDirty, onBusy, onSaved }: Props) {
       setEntry(data.entry ?? null);
       setNotes(data.entry?.notes ?? "");
       setTags(data.entry?.tags ?? []);
+      setTagDraft("");
       setLoaded(true);
       setBlocked(false);
     } catch (failure) {
@@ -104,6 +108,7 @@ export function JournalEditor({ trade, onDirty, onBusy, onSaved }: Props) {
         setEntry(null);
         setNotes("");
         setTags([]);
+        setTagDraft("");
         setMessage("Entry deleted");
         setConfirmation(false);
       } else {
@@ -115,6 +120,7 @@ export function JournalEditor({ trade, onDirty, onBusy, onSaved }: Props) {
         setEntry(saved);
         setNotes(saved.notes);
         setTags(saved.tags);
+        setTagDraft("");
         setMessage("Saved");
       }
       onDirty(false);
@@ -166,6 +172,8 @@ export function JournalEditor({ trade, onDirty, onBusy, onSaved }: Props) {
               />
               <TagInput
                 label="Tags"
+                draft={tagDraft}
+                onDraftChange={setTagDraft}
                 value={tags}
                 onValueChange={(value) => {
                   setTags(value);

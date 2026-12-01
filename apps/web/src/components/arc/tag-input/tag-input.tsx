@@ -12,6 +12,9 @@ export interface TagInputProps {
   value?: string[];
   defaultValue?: string[];
   onValueChange?: (value: string[]) => void;
+  /** Let a form preserve and track text that has not yet become a tag. */
+  draft?: string;
+  onDraftChange?: (value: string) => void;
   placeholder?: string;
   description?: string;
   id?: string;
@@ -139,6 +142,8 @@ export function TagInput({
   value,
   defaultValue = [],
   onValueChange,
+  draft: controlledDraft,
+  onDraftChange,
   placeholder = "Add a tag",
   description,
   id,
@@ -147,7 +152,12 @@ export function TagInput({
   const inputId = id ?? generatedId;
   const hintId = description ? `${inputId}-description` : undefined;
   const [internal, setInternal] = useState(defaultValue);
-  const [draft, setDraft] = useState("");
+  const [internalDraft, setInternalDraft] = useState("");
+  const draft = controlledDraft ?? internalDraft;
+  const setDraft = (value: string) => {
+    if (controlledDraft === undefined) setInternalDraft(value);
+    onDraftChange?.(value);
+  };
   const [picked, setPicked] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const reduced = useReducedMotion();
