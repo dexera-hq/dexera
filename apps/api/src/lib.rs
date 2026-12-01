@@ -14,6 +14,7 @@ pub mod clock;
 pub mod config;
 mod error;
 mod health;
+pub mod journal;
 pub mod limits;
 pub mod mail;
 pub mod market;
@@ -90,10 +91,21 @@ pub struct AppState {
     pictures: Option<Arc<dyn PictureStore>>,
     watchlists: Option<Arc<WatchlistServices>>,
     wallets: Option<Arc<wallets::WalletServices>>,
+    journal: Option<Arc<dyn journal::store::JournalStore>>,
     limiter: Arc<limits::Limiter>,
 }
 
 impl AppState {
+    #[must_use]
+    pub fn with_journal(mut self, store: Arc<dyn journal::store::JournalStore>) -> Self {
+        self.journal = Some(store);
+        self
+    }
+    fn journal(&self) -> Result<&Arc<dyn journal::store::JournalStore>, error::ApiError> {
+        self.journal
+            .as_ref()
+            .ok_or(error::ApiError::JournalUnavailable)
+    }
     #[must_use]
     pub fn with_watchlists(mut self, watchlists: impl Into<Arc<WatchlistServices>>) -> Self {
         self.watchlists = Some(watchlists.into());
@@ -349,6 +361,10 @@ api!(
     watchlists::get_watchlists[READ],
     watchlists::put_watchlists[WRITE].layer(DefaultBodyLimit::max(watchlists::BODY_LIMIT_BYTES)),
     watchlists::watchlist_stream[STREAM],
+    journal::list_journal[READ],
+    journal::get_journal[READ],
+    journal::put_journal[WRITE].layer(DefaultBodyLimit::max(journal::BODY_LIMIT_BYTES)),
+    journal::delete_journal[WRITE],
     wallets::list_wallets[READ],
     wallets::create_wallet_challenge[WRITE],
     wallets::link_wallet[WRITE],
@@ -378,6 +394,7 @@ pub fn router(state: AppState) -> Router {
         (name = "auth", description = "Sign up, sign in with an email code (passwords are off), and server-side sessions"),
         (name = "account", description = "The signed-in account: username and profile picture"),
         (name = "portfolio", description = "Account portfolio and its calculations"),
+        (name = "journal", description = "Private notes and tags on owned closed trades"),
         (name = "watchlists", description = "Account-owned market lists and batched prices"),
         (name = "wallets", description = "Wallets linked to the account, read-only, by a signed message"),
         (name = "market", description = "Instruments, candle history and live updates"),
@@ -431,6 +448,11 @@ fn client_constants() -> Value {
             "watchlist_body_bytes": watchlists::BODY_LIMIT_BYTES,
             "watchlist_favorites_id": watchlists::FAVORITES_ID,
             "watchlist_favorites_name": watchlists::FAVORITES_NAME,
+            "journal_entries": journal::MAX_ENTRIES,
+            "journal_notes_chars": journal::NOTES_CHARS,
+            "journal_tags": journal::MAX_TAGS,
+            "journal_tag_chars": journal::TAG_CHARS,
+            "journal_body_bytes": journal::BODY_LIMIT_BYTES,
             "wallets": wallets::MAX_WALLETS,
             "wallet_name_chars": wallets::WalletName::MAX_CHARS,
             "room_message_chars": chat::MAX_MESSAGE_CHARS,

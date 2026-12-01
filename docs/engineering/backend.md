@@ -70,6 +70,28 @@ request, signed out, each domain's outage) are exported with the contract
 [ADR 0005](../decisions/0005-email-code-auth.md) and [ADR 0008](../decisions/0008-usernames-and-passwords.md).
 The API trusts `x-dexera-client` (the visitor IP) because only the web Worker can reach it.
 
+## Trading journal
+
+`GET /v1/journal` lists the account's newest updated entries (at most 200).
+`GET /v1/journal/{wallet}/{number}` returns an entry or `entry: null` for an owned closed
+trade not yet reviewed. `PUT` at that path takes `JournalDraft` (notes, tags and expected
+version) and returns the saved entry. `DELETE` takes `JournalVersion` and returns 204.
+Unknown/foreign trades answer 404; stale versions answer 409 without replacing the entry.
+
+Rust resolves the full wallet/trade reference against the authenticated account. On creation
+it captures `PortfolioTrade`; subsequent notes edits retain that canonical snapshot even if
+the wallet's older history is pruned. Portfolio responses include full `wallet_id` and
+`trade_number` references alongside the display ID. Stored decimal snapshots round-trip
+canonical strings through exact bounded integer deserialization, never floating point.
+
+Migration `0009_trading_journal.sql` adds account/wallet foreign keys, including a composite
+ownership key, and cascading deletion on wallet disconnect. Fresh version IDs and atomic
+capacity/version predicates prevent concurrent first-write races and stale mutations after
+entry deletion/recreation. Notes are at most 2,000 Unicode characters, with up to five
+case-insensitively unique, single-line tags of 24 characters. A review needs notes or a tag.
+Reads write nothing; no-op saves keep the version. The write action shares 30/minute and
+200/hour for saves and deletes, besides the route class. SQL is exported and exercised on D1.
+
 ## Rate limits
 
 Every route has a limit ([ADR 0016](../decisions/0016-rate-limits.md)). `limits/table.rs` is the

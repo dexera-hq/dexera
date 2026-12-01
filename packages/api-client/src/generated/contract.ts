@@ -63,6 +63,12 @@ export type InstrumentKind = Schemas["InstrumentKind"];
 export type InstrumentList = Schemas["InstrumentList"];
 export type Interval = Schemas["Interval"];
 export type JoinRoomRequest = Schemas["JoinRoomRequest"];
+export type JournalDraft = Schemas["JournalDraft"];
+export type JournalEntry = Schemas["JournalEntry"];
+export type JournalPage = Schemas["JournalPage"];
+export type JournalRecord = Schemas["JournalRecord"];
+export type JournalVersion = Schemas["JournalVersion"];
+export type JournalVersionId = Schemas["JournalVersionId"];
 export type MarketEvent = Schemas["MarketEvent"];
 export type MarketUpdate = Schemas["MarketUpdate"];
 export type MentionAuthor = Schemas["MentionAuthor"];
@@ -242,6 +248,10 @@ export const API_ENUMS = {
     "hyperliquid"
   ],
   "ErrorCode": [
+    "journal_conflict",
+    "invalid_journal_entry",
+    "journal_full",
+    "unknown_journal_trade",
     "watchlist_conflict",
     "unknown_watchlist",
     "invalid_request",
@@ -458,6 +468,11 @@ export const API_LIMITS = {
   "body_bytes": 4096,
   "candles": 1000,
   "default_candles": 300,
+  "journal_body_bytes": 16384,
+  "journal_entries": 200,
+  "journal_notes_chars": 2000,
+  "journal_tag_chars": 24,
+  "journal_tags": 5,
   "password_max_chars": 128,
   "password_min_chars": 8,
   "portfolio_search_chars": 100,
@@ -752,6 +767,19 @@ export const API_RATE_LIMITS = {
       }
     ]
   },
+  "save_journal": {
+    "message": "You're saving journal entries quickly. Give it a moment.",
+    "quotas": [
+      {
+        "max": 30,
+        "seconds": 60
+      },
+      {
+        "max": 200,
+        "seconds": 3600
+      }
+    ]
+  },
   "save_picture": {
     "message": "You've changed your picture a lot.",
     "quotas": [
@@ -896,6 +924,13 @@ export const API_ERRORS = {
       "message": "Usernames are 3 to 20 letters, numbers or underscores."
     },
     "status": 400
+  },
+  "journal_unavailable": {
+    "error": {
+      "code": "unavailable",
+      "message": "Your trading journal is unavailable. Try again later."
+    },
+    "status": 503
   },
   "market_data_unavailable": {
     "error": {

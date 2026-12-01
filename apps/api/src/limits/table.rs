@@ -116,6 +116,7 @@ pub enum Action {
     CreateRoom,
     SaveAlert,
     SaveWatchlists,
+    SaveJournal,
     SavePicture,
     AssistantReply,
     Moderate,
@@ -170,6 +171,12 @@ impl Action {
                 "You're changing alerts quickly. Give it a moment.",
             ),
             // Starring through a list of markets is about one a second.
+            // A review is saved explicitly, with enough room for an evening of journaling.
+            Self::SaveJournal => rule(
+                "save_journal",
+                const { &[quota(30, MINUTE), quota(200, HOUR)] },
+                "You're saving journal entries quickly. Give it a moment.",
+            ),
             Self::SaveWatchlists => rule(
                 "save_watchlists",
                 const { &[quota(60, MINUTE), quota(400, HOUR)] },

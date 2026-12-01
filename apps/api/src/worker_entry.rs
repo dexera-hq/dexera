@@ -330,6 +330,9 @@ fn state_from(env: &Env) -> AppState {
                 state = state.with_notifications(store);
             }
             if let Ok(database) = env.d1(DATABASE_BINDING) {
+                state = state.with_journal(Arc::new(D1Store(SendWrapper(database))));
+            }
+            if let Ok(database) = env.d1(DATABASE_BINDING) {
                 state = state.with_watchlists(WatchlistServices {
                     store: Arc::new(D1Store(SendWrapper(database))),
                     timer: timer.clone(),

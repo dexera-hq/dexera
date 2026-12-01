@@ -56,6 +56,7 @@ record_id!(
     CodeId
 );
 record_id!(AccountId);
+record_id!(JournalVersionId);
 record_id!(
     /// Identifies a chat room. Clients name rooms by it in paths.
     RoomId
@@ -108,7 +109,15 @@ macro_rules! public_id {
     )*};
 }
 
-public_id!(AccountId, RoomId, AvatarId, AlertId, WalletId, ChallengeId);
+public_id!(
+    AccountId,
+    RoomId,
+    AvatarId,
+    AlertId,
+    WalletId,
+    ChallengeId,
+    JournalVersionId
+);
 
 /// Ids of records the chat simulation makes, the same on every run.
 macro_rules! derived_id {
