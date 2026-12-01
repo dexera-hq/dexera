@@ -795,3 +795,10 @@ Source: upstream commit `8b17ed7`, built unmodified into [`vendor/skullet`](../.
 neutral, with one chart line color as ink ([ADR 0004](../../docs/decisions/0004-ui-library.md)).
 The engraving and the pen stroke come from the shortened address already shown, so they tell
 nothing more, and both blur with it while streaming.
+
+## Connecting a wallet
+
+The connect dialog is Arc's `dialog` with Dexera's own steps (2026-12-01): `pocket.tsx` holds the
+wallets as cards to take out, `code.tsx` draws a wallet app's code as the card's other side, signing
+happens on the card's line, and `dock.tsx` is Arc's `button` made round, named by Arc's `tooltip`.
+Arc has no such items. The code is black on white in both themes, which a camera needs.

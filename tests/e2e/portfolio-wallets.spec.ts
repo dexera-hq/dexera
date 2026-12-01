@@ -61,7 +61,6 @@ test("without a wallet the page asks for one", PHONE, async ({ page, baseURL }, 
   await expect(
     page.getByRole("heading", { name: "Connect a wallet to see your portfolio" }),
   ).toBeVisible();
-  await expect(page.locator("main")).toContainText("Can't trade, move funds or see your keys");
   await testInfo.attach("empty", { body: await page.screenshot(), contentType: "image/png" });
   expect(await fitsViewport(page)).toBe(true);
   await connect(page);

@@ -111,7 +111,10 @@ export function Portfolio({
                 </Button>
               </Alert>
             ) : !source.view ? (
-              <section aria-labelledby="empty-portfolio">
+              <section
+                aria-labelledby="empty-portfolio"
+                className={reading ? undefined : styles.empty}
+              >
                 <h2 id="empty-portfolio" className={styles.srOnly}>
                   Portfolio overview
                 </h2>

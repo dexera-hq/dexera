@@ -43,7 +43,7 @@ The page says when simulated figures are included.
   read. It is shown, not hidden in another movement.
 - Under Equity change's total, the colored amount is Hyperliquid's P&L. Net deposits or withdrawals
   are a second, neutral amount, and the Transfers movement is neutral too: money in is no gain.
-- `pnpm dev` adds a Demo wallet to the connect dialog. Its window can share several accounts, reject,
+- `pnpm dev` adds a Demo wallet to the connect dialog. Its steps of that dialog can share several accounts, reject,
   stay locked or sign as another account, and the page says when simulated figures are included.
 - "What this covers" ends the page, folded when every trade was read and open when there are gaps.
   It names the period read, differences from the venue, vaults, sub-accounts and what is excluded.

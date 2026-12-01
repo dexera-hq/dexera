@@ -1,7 +1,9 @@
 "use client";
 
+import { SignatureIcon } from "@hugeicons/core-free-icons";
 import { useReducedMotion } from "motion/react";
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useRef } from "react";
+import { Icon } from "@/components/icon/icon";
 import styles from "./card.module.css";
 import { drawn, HEIGHT, inkOf, POINTER, type Shape, shapeOf, stroke, WIDTH } from "./engraving";
 
@@ -35,6 +37,8 @@ export function WalletCard({
   inked = 0,
   waiting = false,
   signature = "none",
+  signing = false,
+  onSign,
   top,
   foot,
   className = "",
@@ -43,6 +47,9 @@ export function WalletCard({
   waiting?: boolean;
   /** An empty line to sign on, or the pen stroke on it. */
   signature?: "none" | "asked" | "given";
+  /** The line is there to be signed on; without `onSign`, not just now. */
+  signing?: boolean;
+  onSign?: (() => void) | undefined;
   top?: ReactNode;
   foot?: ReactNode;
   className?: string;
@@ -150,6 +157,18 @@ export function WalletCard({
           <path className={styles.signOn} d="M2 40H118" />
           <path className={styles.pen} d={stroke(seed)} pathLength={1} />
         </svg>
+      )}
+      {signing && (
+        <button
+          type="button"
+          className={styles.sign}
+          aria-label="Sign message"
+          disabled={!onSign}
+          onClick={onSign}
+        >
+          <span>Sign here</span>
+          <Icon icon={SignatureIcon} size={18} />
+        </button>
       )}
       <div className={styles.top}>{top}</div>
       <div className={styles.foot}>{foot}</div>
