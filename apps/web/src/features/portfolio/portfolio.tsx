@@ -306,11 +306,14 @@ function PortfolioData({
           <AssetPerformance
             view={view}
             onFilter={(asset) => {
+              setHistoryMode("history");
               setQuery(asset);
               setSide("all");
               setOutcome("all");
-              history.current?.scrollIntoView({ block: "start", behavior: "instant" });
-              search.current?.focus({ preventScroll: true });
+              requestAnimationFrame(() => {
+                history.current?.scrollIntoView({ block: "start", behavior: "instant" });
+                search.current?.focus({ preventScroll: true });
+              });
             }}
           />
         )}

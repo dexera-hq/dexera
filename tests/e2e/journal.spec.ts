@@ -112,6 +112,11 @@ test(
         .getByRole("group", { name: "History view", exact: true })
         .getByRole("button", { name: "Journal", exact: true }),
     ).toBeFocused();
+    await page.getByRole("button", { name: "View ETH trades", exact: true }).click();
+    const historySearch = page.getByRole("searchbox", { name: "Search trades", exact: true });
+    await expect(historySearch).toHaveValue("ETH");
+    await expect(historySearch).toBeFocused();
+    await expect(page.getByRole("table", { name: "Closed trades", exact: true })).toBeVisible();
     expect(await fitsViewport(page)).toBe(true);
   },
 );

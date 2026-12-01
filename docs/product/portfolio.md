@@ -21,6 +21,23 @@ The screen keeps labels, dates, counts and fee context concise. Calculation expl
 methodology live in this document, without a page footer or educational captions.
 The page says when simulated figures are included.
 
+## Trading journal
+
+History offers History and Journal views. The Journal shows the account's saved reviews
+across all linked wallets and dates; period and wallet history filters do not narrow it.
+Search finds assets, trade IDs, notes or tags. Opening a closed trade offers private notes
+and tags, with explicit save and confirmed deletion. Entries survive reload, and a saved
+trade snapshot remains available after the venue's history rolls off. That snapshot is
+captured by Rust when the review is created; subsequent note edits do not rewrite results.
+
+An account can keep 200 entries with up to 2,000 Unicode characters and five unique tags
+of 24 characters. Unsaved notes and uncommitted tag text require confirmation before the
+drawer closes. Failed saves preserve the draft; a stale or uncertain write requires an
+explicit discard and reload. Disconnecting a wallet deletes its reviews. Journal data
+never grants trading authority or enters Era context. See the [plan](../plans/active/trading-journal.md).
+An asset's View trades action returns to History and focuses its filtered search, even
+when the Journal view was selected.
+
 ## Connected wallets
 
 [ADR 0018](../decisions/0018-read-only-wallets.md) says what is read and stored, the
@@ -77,8 +94,8 @@ heading. Its tooltip has two lines, a short month/day date and the selected day'
 text with 8px vertical and 12px horizontal padding at every width. The accessible table and the
 keyboard chart description retain the complete dates.
 
-The six other view selectors use the free Arc Segmented control: period, waterfall units,
-asset order/scale and trade side/result. Its selection pill slides; arrow keys and Home/End
+The other view selectors use the free Arc Segmented control: period, waterfall units,
+asset order/scale, trade side/result and History/Journal. Its selection pill slides; arrow keys and Home/End
 select and focus an option, and overflow scrolls inside the control. A feature-owned class
 restores Arc's native 1.125rem control radius, 44px overall height and neutral dark contrasts
 within Portfolio's otherwise compact theme.
