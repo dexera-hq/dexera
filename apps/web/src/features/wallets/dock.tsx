@@ -20,12 +20,14 @@ export function Action({
   label,
   icon,
   main = false,
+  disabled = false,
   onPress,
 }: {
   label: string;
   icon: Glyph;
   /** The step's one way on. */
   main?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   const reduced = useReducedMotion();
@@ -36,6 +38,7 @@ export function Action({
         variant={main ? "primary" : "secondary"}
         className={styles.action}
         aria-label={label}
+        disabled={disabled}
         onClick={onPress}
       >
         <AnimatePresence initial={false} mode="popLayout">

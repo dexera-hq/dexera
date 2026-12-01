@@ -36,6 +36,7 @@ import {
   WalletProblem,
   watchConnectors,
 } from "./provider";
+import { setStage } from "./stage";
 import { BUSY, type Wallets } from "./use-wallets";
 import { BLANK, MiniCard, WalletCard } from "./wallet-card";
 import { type Phone, phone } from "./walletconnect";
@@ -408,7 +409,7 @@ function Steps({
   };
 
   return (
-    <div className={styles.steps}>
+    <div className={`${styles.steps} ${styles.flow}`}>
       {/* In the pocket, or turned over to a wallet app's code, there is no card apart. */}
       {step.at !== "choose" &&
         !(step.at === "opening" && step.connector.id === "walletconnect") && (
@@ -422,6 +423,10 @@ function Steps({
             }
           />
         )}
+      {/* A wallet that lives in this page asks here, in place of being waited for. */}
+      {(step.at === "opening" || step.at === "signing") && (
+        <div ref={setStage} className={styles.stage} />
+      )}
       {content()}
     </div>
   );

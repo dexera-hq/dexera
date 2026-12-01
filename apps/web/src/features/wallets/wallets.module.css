@@ -290,3 +290,16 @@ label.account {
     color: var(--foreground);
   }
 }
+
+.stage:empty {
+  display: none;
+}
+
+.stage:not(:empty) + * {
+  display: none;
+}
+
+/* Its accounts are cards themselves. */
+.flow:has([data-asks="accounts"]) > :first-child {
+  display: none;
+}

@@ -27,6 +27,18 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
+/* In the middle of the room below the title, which the page fills without scrolling. */
+.page:has(.empty) {
+  grid-template-rows: auto minmax(0, 1fr);
+  box-sizing: border-box;
+  min-height: 100%;
+}
+.empty {
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  min-height: calc(100dvh - 200px);
+}
 .page > *,
 .body > *,
 .section > *,

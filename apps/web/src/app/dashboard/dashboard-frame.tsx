@@ -16,9 +16,9 @@ import { ROUTES } from "@/lib/routes";
 import { matchesMedia, PHONE_LAYOUT } from "@/lib/use-media";
 
 /** Local development's wallet. A production build has none of it. */
-const DevWallet =
+const DemoWallet =
   process.env.NODE_ENV === "development"
-    ? dynamic(() => import("@/features/dev-wallet/dev-wallet"), { ssr: false })
+    ? dynamic(() => import("@/features/wallets/demo/demo-wallet"), { ssr: false })
     : null;
 
 type Props = {
@@ -39,7 +39,7 @@ export function DashboardFrame({ initialControls, ...props }: Props) {
     <LoadingProvider>
       <AlertsProvider initialControls={initialControls}>
         <Frame {...props} />
-        {DevWallet && <DevWallet />}
+        {DemoWallet && <DemoWallet />}
       </AlertsProvider>
     </LoadingProvider>
   );
