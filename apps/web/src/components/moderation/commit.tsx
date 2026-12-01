@@ -21,8 +21,8 @@ import type { Tone } from "./standing";
 export type Plan<T> = {
   /** Changes with what would be done. */
   key: string;
-  /** What it means, as a sentence. */
-  text: string;
+  /** Only what the button does not say, such as that it can't be undone. */
+  text?: string;
   /** The button: what is done, without "Hold to". */
   label: string;
   done: string;
@@ -31,8 +31,8 @@ export type Plan<T> = {
   hold: boolean;
   /** On the button when it is held. */
   icon?: IconSvgElement;
-  /** Asks for a reason, or a note. */
-  asks?: "Reason" | "Note";
+  /** Asks for a reason: only for what is done against someone. */
+  asks?: boolean;
   run: (note: string) => Promise<T>;
 };
 
@@ -56,7 +56,7 @@ export function Unfold({ open, children }: { open: boolean; children: ReactNode 
   );
 }
 
-/** Says what a change would mean and does it, once pressed or held. Closed while nothing changes. */
+/** Does a change, once pressed or held. Closed while nothing changes. */
 export function Commit<T>({ plan, onDone }: { plan: Plan<T> | null; onDone: (result: T) => void }) {
   const [note, setNote] = useState("");
   // It keeps the last plan while it folds away.
@@ -69,7 +69,8 @@ export function Commit<T>({ plan, onDone }: { plan: Plan<T> | null; onDone: (res
     const problem = shown.asks ? overLimit(note, API_LIMITS.reason_chars) : null;
     void submit(
       problem ? { note: problem } : {},
-      () => shown.run(note),
+      // What was typed for another plan does not follow to one that asks nothing.
+      () => shown.run(shown.asks ? note : ""),
       (result) => {
         setNote("");
         reset();
@@ -79,20 +80,21 @@ export function Commit<T>({ plan, onDone }: { plan: Plan<T> | null; onDone: (res
   };
   return (
     <Unfold open={plan !== null}>
-      <div className={styles.commit} data-tone={shown.tone}>
-        <p className={styles.sentence} aria-live="polite">
-          {shown.text}
-        </p>
+      <div className={styles.commit}>
+        {shown.text && (
+          <p className={styles.sentence} aria-live="polite">
+            {shown.text}
+          </p>
+        )}
         {shown.asks && (
           <Input
-            label={`${shown.asks} (optional)`}
+            label="Reason (optional)"
             value={note}
             onChange={(event) => setNote(event.target.value)}
             onKeyDown={(event) => {
               // Not inside a form: Enter presses the button, unless it has to be held.
               if (event.key === "Enter" && !shown.hold && !event.nativeEvent.isComposing) run();
             }}
-            placeholder="Kept in the log"
             maxLength={API_LIMITS.reason_chars * 2}
             autoComplete="off"
             {...(problems.note ? { error: problems.note } : {})}

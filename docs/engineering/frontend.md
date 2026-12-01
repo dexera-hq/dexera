@@ -434,14 +434,16 @@ instead of letting the request fail.
   right, stops any reply and clears the turns and the draft; nothing is stored server-side.
 - Moderation asks one thing at a time, in a dialog whose steps slide forward and back (`components/steps`):
   its height follows, focus moves into the step that came, and what was typed stays on the way back. A
-  step that leads on is a row; nothing that gives power or deletes looks like a tab.
+  step that leads on is a row; nothing that gives power or deletes looks like a tab. Copy says only what the
+  title and button do not, and only timing out, removing, banning and suspending ask for a reason.
 - A person's profile (`room-person.tsx`), opened from their picture, a message's menu or the people list,
-  leads to where they stand, their role, giving them the room, blocking and reporting, offered only as the
+  leads to where they stand, giving them the room, blocking and reporting, offered only as the
   server said (`RoomPerson.actions`). Where they stand is a dial (`roomStops`): taking part, the timeouts,
-  removed, banned. The last part of each is a commit panel (`components/moderation/commit.tsx`) that says
-  what it means. What shuts someone out, gives the room away or deletes it is held, with Arc's
-  `hold-to-confirm`; the rest is pressed. What can be undone offers it in a toast.
-- Reporting (`room-report.tsx`) goes from the reason to a note to a thank you that offers to block. An owner
+  removed, banned. The last part of each is a commit panel (`components/moderation/commit.tsx`). A
+  moderator is made or unmade from the profile in one press. What shuts someone out, gives the room away
+  or deletes it is held, with Arc's `hold-to-confirm`; the rest is pressed. What can be undone offers it
+  in a toast.
+- Reporting (`room-report.tsx`) goes from the reason to a note to a confirmation that offers to block. An owner
   who leaves (`room-leaving.tsx`) gives the room to someone or deletes it first. `room-steps.tsx` holds the
   path. A `standing` event updates the room's rights, `reported` a message's marker: who moderates it sees
   the message tinted, its bin and its author's profile under it, and a count beside the room's menu. What

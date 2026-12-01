@@ -80,7 +80,7 @@ test(
     await pick(page, spam, "Delete message");
     const confirm = page.getByRole("dialog");
     await expect(confirm).toContainText("can't be undone");
-    await confirm.getByLabel("Reason (optional)").fill("advertising");
+    await expect(confirm.getByRole("textbox")).toHaveCount(0);
     await confirm.getByRole("button", { name: "Delete message" }).click();
     await expect(spam).toHaveCount(0);
     await expect(
@@ -100,10 +100,10 @@ test(
     await dial.focus();
     await expect(dial).toHaveAttribute("aria-valuetext", "Taking part");
     await dial.press("ArrowRight");
-    await expect(card.getByText(/can read, but not post/)).toBeVisible();
+    await expect(card.getByRole("button", { name: "Time out for 5 minutes" })).toBeVisible();
     // Moving back asks for nothing.
     await dial.press("ArrowLeft");
-    await expect(card.getByText(/can read, but not post/)).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Time out for 5 minutes" })).toHaveCount(0);
     await dial.press("ArrowRight");
     await card.getByRole("button", { name: "Time out for 5 minutes" }).click();
     await expect(guestPanel.getByText(/You're timed out here until/)).toBeVisible();
@@ -116,6 +116,7 @@ test(
     await standing.click();
     await dial.focus();
     await dial.press("End");
+    await card.getByLabel("Reason (optional)").fill("advertising");
     const ban = card.getByRole("button", { name: "Hold to ban from room" });
     // A tap is not enough.
     await ban.click();
@@ -191,10 +192,10 @@ test(
     // Changing one's mind keeps what was typed.
     await form.getByRole("button", { name: "Back" }).click();
     await form.getByRole("button", { name: "Scam or fraud" }).click();
-    await expect(form).toContainText("nobody who runs the room, is told it was you");
+    await expect(form).toContainText("Only Dexera staff can see who reported it");
     await expect(form.getByLabel("Anything to add (optional)")).toHaveValue("second time today");
     await form.getByRole("button", { name: "Send report" }).click();
-    await expect(form.getByRole("heading", { name: "Thank you" })).toBeVisible();
+    await expect(form.getByRole("heading", { name: "Report sent" })).toBeVisible();
     await expect(form.getByRole("button", { name: "Back" })).toHaveCount(0);
     await form.getByRole("button", { name: "Done", exact: true }).click();
     const marked = panel.getByRole("listitem").filter({ hasText: "free money here" });
@@ -243,12 +244,14 @@ test(
 
     await roomMenu(page, panel, "Leave room");
     const owns = page.getByRole("dialog");
-    await owns.getByRole("button", { name: /^Delete it/ }).click();
+    await owns.getByRole("button", { name: "Delete room", exact: true }).click();
     await expect(owns.getByRole("button", { name: "Hold to delete room" })).toBeVisible();
     await owns.getByRole("button", { name: "Back" }).click();
-    await owns.getByRole("button", { name: /^Give it to someone/ }).click();
+    await owns.getByRole("button", { name: "Transfer ownership" }).click();
     await owns.getByRole("button", { name: guest.username }).click();
-    await owns.getByRole("button", { name: "Hold to give it and leave" }).click({ delay: HOLD_MS });
+    await owns
+      .getByRole("button", { name: "Hold to transfer and leave" })
+      .click({ delay: HOLD_MS });
     await expect(panel.getByRole("heading", { name: "No room joined" })).toBeVisible();
     // The new owner learns of it without reloading.
     await guestPanel.getByRole("button", { name: /^Room options/ }).click();
@@ -282,7 +285,7 @@ test("the room's controls fit the narrowest tool panel and work by keyboard", as
 });
 
 test(
-  "an owner makes someone a moderator and takes it back, a step at a time",
+  "an owner makes someone a moderator and takes it back, a press each",
   PHONE,
   async ({ page, browser, baseURL }) => {
     test.setTimeout(90_000);
@@ -293,19 +296,17 @@ test(
     );
     await say(guestPanel, name, "hello there");
     const dialog = page.getByRole("dialog");
-    const change = async (row: RegExp, shows: string, action: string) => {
+    const change = async (action: string) => {
       await panel.getByRole("button", { name: `About ${guest.username}`, exact: true }).click();
-      await dialog.getByRole("button", { name: row }).click();
-      await expect(dialog).toContainText(shows);
       await dialog.getByRole("button", { name: action, exact: true }).click();
       await expect(dialog).toHaveCount(0);
     };
     const reports = guestPage.getByRole("menuitem", { name: "Reported messages" });
-    await change(/^Make them a moderator/, "will be able to", "Make moderator");
+    await change("Make moderator");
     await guestPanel.getByRole("button", { name: /^Room options/ }).click();
     await expect(reports).toBeVisible();
     await guestPage.keyboard.press("Escape");
-    await change(/^Remove as moderator/, "will no longer", "Remove as moderator");
+    await change("Remove as moderator");
     await guestPanel.getByRole("button", { name: /^Room options/ }).click();
     await expect(reports).toHaveCount(0);
     await context.close();

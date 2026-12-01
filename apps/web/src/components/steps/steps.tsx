@@ -278,17 +278,3 @@ export function MessageCard({
     </figure>
   );
 }
-
-/** What is gained or lost, a line each. */
-export function Points({ items, lost = false }: { items: readonly string[]; lost?: boolean }) {
-  return (
-    <ul className={styles.points} data-lost={lost || undefined}>
-      {items.map((item) => (
-        <li key={item}>
-          <Icon icon={Tick02Icon} />
-          <span>{item}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}

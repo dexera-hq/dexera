@@ -206,7 +206,6 @@ export function RoomConversation({
         title: on ? `You blocked ${person.name}` : `You unblocked ${person.name}`,
         ...(on
           ? {
-              description: "They aren't told. Blocked people are listed in Settings.",
               action: { label: "Undo", onClick: () => void block(person, false) },
             }
           : {}),

@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  API_LIMITS,
   type ChatRoom,
   type Report,
   type ReportReason,
@@ -12,7 +11,6 @@ import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { type RefObject, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Avatar } from "@/components/arc/avatar/avatar";
-import { Input } from "@/components/arc/input/input";
 import { FormDialog, type OpenedDialog } from "@/components/form-dialog/form-dialog";
 import { Icon } from "@/components/icon/icon";
 import { FetchedView } from "@/components/moderation/fetched-view";
@@ -23,12 +21,11 @@ import { DeleteButton } from "@/components/rare/delete-button/delete-button";
 import { type Step, StepDialog, useSteps } from "@/components/steps/steps";
 import { avatarSrc } from "@/lib/account";
 import { leaveIfSignedOut } from "@/lib/login";
-import { overLimit } from "@/lib/text";
 import { useFetched } from "@/lib/use-fetched";
 import { failureMessage } from "@/lib/web-client";
 import { fetchPeople, fetchRoomLog, fetchRoomReports, leaveRoom, removeMessage } from "./api";
 import { DeleteStep, FateStep, GiveStep, HeirStep } from "./room-leaving";
-import { type Acted, Profile, RoleStep, Standing, StandingStep, TransferStep } from "./room-person";
+import { type Acted, Profile, Standing, StandingStep, TransferStep } from "./room-person";
 import { NoteStep, ReasonStep, SentStep } from "./room-report";
 import type { Candidate, Reported, RoomDialog, Someone } from "./room-tools";
 
@@ -82,7 +79,7 @@ export function RoomDialogs(props: Props) {
 /** Where someone is in the room's dialog. */
 type At =
   | Exclude<RoomDialog, { kind: "remove_message" }>
-  | { kind: "standing" | "role" | "transfer"; person: RoomPerson }
+  | { kind: "standing" | "transfer"; person: RoomPerson }
   | { kind: "note"; about: Reported; reason: ReportReason }
   | { kind: "sent"; about: Reported }
   | { kind: "heir" }
@@ -123,38 +120,32 @@ function RoomSteps({
       case "people":
         return {
           title: "People",
-          description:
-            room.visibility === "private"
-              ? "Everyone in this private room."
-              : "Anyone can take part in a public room. These people run it.",
           body: <People room={room} onPerson={toPerson} />,
         };
       case "reports":
         return {
           title: "Reported messages",
-          description: "People reported these to Dexera. Who did is kept private.",
           body: <Reports room={room} onPerson={toPerson} onRemoved={outcome.onMessageRemoved} />,
         };
       case "log":
         return {
           title: "Moderation log",
-          description:
-            "What was done in this room. Nobody can change it, and it is kept for a year.",
           body: (
             <LogList
               load={(before, signal) => fetchRoomLog(room.id, before, signal)}
-              empty="Nothing has been done here yet."
+              empty="Nothing here yet."
             />
           ),
         };
       case "person":
         return {
-          title: `In ${room.name}`,
+          title: room.name,
           body: (
             <Profile
               room={room}
               person={at.person}
               blocked={isBlocked(at.person.id)}
+              onActed={onActed}
               onChoose={(choice, person) => {
                 if (choice === "report") go({ kind: "report", about: { kind: "person", person } });
                 else if (choice === "block") {
@@ -167,26 +158,17 @@ function RoomSteps({
         };
       case "standing":
         return {
-          title: `What about ${at.person.name}?`,
-          description: "Drag to choose. Nothing happens until you confirm.",
+          title: `Moderate ${at.person.name}`,
           body: <StandingStep room={room} person={at.person} onActed={onActed} />,
-        };
-      case "role":
-        return {
-          title: at.person.actions.includes("make_moderator")
-            ? "Make them a moderator?"
-            : "Remove as moderator?",
-          body: <RoleStep room={room} person={at.person} onActed={onActed} />,
         };
       case "transfer":
         return {
-          title: "Give them the room?",
+          title: "Transfer ownership?",
           body: <TransferStep room={room} person={at.person} onActed={onActed} />,
         };
       case "report":
         return {
           title: reportHeading(at.about),
-          description: "Choose what describes it best.",
           body: (
             <ReasonStep
               about={at.about}
@@ -201,11 +183,10 @@ function RoomSteps({
       case "note":
         return {
           title: "Send it to Dexera?",
-          description: `${
+          description:
             at.about.kind === "message" && room.visibility === "private"
-              ? "Dexera staff will see this one message and no other in this private room."
-              : "Dexera staff will look at it."
-          } Nobody you report, and nobody who runs the room, is told it was you.`,
+              ? "Dexera staff will see this message and no other."
+              : "Only Dexera staff can see who reported it.",
           body: (
             <NoteStep
               room={room}
@@ -219,8 +200,7 @@ function RoomSteps({
         };
       case "sent":
         return {
-          title: "Thank you",
-          description: "Your report was sent. It helps keep the room worth reading.",
+          title: "Report sent",
           body: (
             <SentStep
               about={at.about}
@@ -232,22 +212,21 @@ function RoomSteps({
         };
       case "leave":
         return {
-          title: "Before you leave",
-          description: `You own ${room.name}. What should become of it?`,
+          title: `Leave ${room.name}?`,
           body: (
             <FateStep onGive={() => go({ kind: "heir" })} onDelete={() => go({ kind: "delete" })} />
           ),
         };
       case "heir":
         return {
-          title: "Who should have it?",
+          title: "Choose a new owner",
           body: (
             <HeirStep room={room} recent={recent} onHeir={(heir) => go({ kind: "give", heir })} />
           ),
         };
       case "give":
         return {
-          title: "Give it and leave?",
+          title: "Transfer and leave?",
           body: <GiveStep room={room} heir={at.heir} onLeft={onLeft} />,
         };
       case "delete":
@@ -323,34 +302,6 @@ const GROUPS: readonly { title: string; has: (person: RoomPerson) => boolean }[]
   { title: "Kept out", has: out },
 ];
 
-/** Why, for the log. Twice the limit can be typed, so a long reason is told so. */
-function ReasonInput({
-  value,
-  onChange,
-  error,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  error: string | undefined;
-}) {
-  return (
-    <Input
-      label="Reason (optional)"
-      description="Kept in the moderation log."
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      maxLength={API_LIMITS.reason_chars * 2}
-      autoComplete="off"
-      {...(error ? { error } : {})}
-    />
-  );
-}
-
-const reasonProblem = (reason: string) => {
-  const problem = overLimit(reason, API_LIMITS.reason_chars);
-  return problem ? { note: problem } : {};
-};
-
 function RemoveMessageDialog({
   room,
   message,
@@ -358,21 +309,18 @@ function RemoveMessageDialog({
   onRemoved,
   ...opened
 }: OpenedDialog & { room: ChatRoom; message: number; author: string; onRemoved: () => void }) {
-  const [reason, setReason] = useState("");
   return (
     <FormDialog
       {...opened}
       title={`Delete ${author}'s message?`}
-      description="It goes for everyone, with its reactions. This can't be undone."
+      description="This can't be undone."
       submit="Delete message"
       destructive
       fieldOf={{}}
-      validate={() => reasonProblem(reason)}
-      action={() => removeMessage(room.id, message, reason)}
+      validate={() => ({})}
+      action={() => removeMessage(room.id, message, "")}
       onDone={onRemoved}
-    >
-      {(errors) => <ReasonInput value={reason} onChange={setReason} error={errors.note} />}
-    </FormDialog>
+    />
   );
 }
 
@@ -388,8 +336,8 @@ function LeaveDialog({
       title={`Leave ${room.name}?`}
       description={
         room.visibility === "private"
-          ? "You'll need its name and password to come back. Your messages stay."
-          : "It moves to the rooms you left, where you can come back. Your messages stay, and mentions there no longer reach you."
+          ? "You'll need the password to come back."
+          : "You can come back anytime."
       }
       submit="Leave room"
       destructive
@@ -436,7 +384,7 @@ function Reports({
     <FetchedView state={state} label="Loading reports" onRetry={reload}>
       {({ reports, has_more }) =>
         reports.length === 0 ? (
-          <p className={list.empty}>Nothing reported. All quiet here.</p>
+          <p className={list.empty}>No reported messages.</p>
         ) : (
           <div className={list.stack}>
             {problem && <Alert tone="danger" title={problem} />}

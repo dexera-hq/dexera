@@ -26,9 +26,7 @@ export function TimedOut({ until }: { until: number }) {
       <span className={styles.timedOutLeft} aria-hidden>
         {left(Math.max(0, until - now))}
       </span>
-      <span role="status">
-        You're timed out here until {formatUntil(until)}. You can still read.
-      </span>
+      <span role="status">You're timed out here until {formatUntil(until)}.</span>
     </div>
   );
 }

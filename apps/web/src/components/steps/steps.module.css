@@ -216,37 +216,6 @@
   text-decoration: line-through;
 }
 
-.points {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.points li {
-  display: flex;
-  gap: var(--space-3);
-  color: var(--foreground);
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-}
-
-.points svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--success);
-}
-
-.points[data-lost] li {
-  color: var(--text-muted);
-  text-decoration: line-through;
-}
-
-.points[data-lost] svg {
-  visibility: hidden;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .row,
   .chevron,

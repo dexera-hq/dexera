@@ -7,7 +7,7 @@ import { Icon } from "@/components/icon/icon";
 import { Commit, type Plan } from "@/components/moderation/commit";
 import { FetchedView } from "@/components/moderation/fetched-view";
 import list from "@/components/moderation/moderation.module.css";
-import { Hero, Points, RowButton, Rows } from "@/components/steps/steps";
+import { Hero, RowButton, Rows } from "@/components/steps/steps";
 import { avatarSrc } from "@/lib/account";
 import { useFetched } from "@/lib/use-fetched";
 import { deleteRoom, fetchPeople, leaveRoom, moderate } from "./api";
@@ -18,19 +18,8 @@ import type { Candidate } from "./room-tools";
 export function FateStep({ onGive, onDelete }: { onGive: () => void; onDelete: () => void }) {
   return (
     <Rows label="What becomes of the room">
-      <RowButton
-        icon={UserMultipleIcon}
-        title="Give it to someone"
-        detail="Everything stays, under a new owner"
-        onClick={onGive}
-      />
-      <RowButton
-        icon={Delete02Icon}
-        tone="danger"
-        title="Delete it"
-        detail="For everyone, with every message"
-        onClick={onDelete}
-      />
+      <RowButton icon={UserMultipleIcon} title="Transfer ownership" onClick={onGive} />
+      <RowButton icon={Delete02Icon} tone="danger" title="Delete room" onClick={onDelete} />
     </Rows>
   );
 }
@@ -57,12 +46,7 @@ export function HeirStep({
           ...people.filter(({ actions }) => actions.includes("transfer")),
           ...recent.filter(({ id }) => !listed.has(id)),
         ].slice(0, 12);
-        if (candidates.length === 0)
-          return (
-            <p className={list.empty}>
-              Nobody else is here yet. Once someone writes, you can choose them.
-            </p>
-          );
+        if (candidates.length === 0) return <p className={list.empty}>Nobody else is here yet.</p>;
         return (
           <Rows label="New owner">
             {candidates.map((person) => (
@@ -93,7 +77,6 @@ export function GiveStep({
   return (
     <div className={list.stack}>
       <Hero picture={portrait(heir)} mark={CrownIcon} tone="warning" title={heir.name} />
-      <Points items={["They become the owner", "Every message stays", "You leave the room"]} />
       <Commit
         plan={{
           key: heir.id,
@@ -101,8 +84,8 @@ export function GiveStep({
           hold: true,
           icon: CrownIcon,
           text: "Only they can give it back.",
-          label: "Give it and leave",
-          done: "Given",
+          label: "Transfer and leave",
+          done: "Transferred",
           run: async () => {
             await moderate(room.id, heir.id, { action: "transfer", reason: "" });
             await leaveRoom(room.id);
@@ -121,7 +104,7 @@ export function DeleteStep({ room, onDeleted }: { room: ChatRoom; onDeleted: () 
     tone: "danger",
     hold: true,
     icon: Delete02Icon,
-    text: `${room.name} and every message in it go, for everyone. This can't be undone.`,
+    text: "This can't be undone.",
     label: "Delete room",
     done: "Deleted",
     run: () => deleteRoom(room.id),

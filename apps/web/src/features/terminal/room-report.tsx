@@ -104,7 +104,6 @@ export function NoteStep({
       <Reason reason={reason} />
       <Input
         label="Anything to add (optional)"
-        placeholder="What should we know?"
         value={note}
         onChange={(event) => onNote(event.target.value)}
         maxLength={API_LIMITS.report_note_chars * 2}
@@ -145,13 +144,11 @@ export function SentStep({
         <span className={list.srOnly}>Report sent</span>
       </div>
       {person && (
-        <section className={list.field} aria-label="More you can do">
-          <h3 className={list.group}>More you can do</h3>
+        <section aria-label="More you can do">
           <div className={list.switchRow}>
             <Icon icon={ViewOffSlashIcon} size={20} />
             <div className={list.text}>
               <p className={list.title}>Block {person.name}</p>
-              <p className={list.detail}>Stop seeing what they write. They aren't told.</p>
             </div>
             <Switch
               aria-label={`Block ${person.name}`}
