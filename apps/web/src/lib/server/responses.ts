@@ -40,6 +40,7 @@ export function emptyResponse(result: ApiResult<undefined>) {
 
 /** The API domain a route serves; an outage is reported in that domain's words. */
 export type Domain =
+  | "journal"
   | "watchlists"
   | "auth"
   | "account"
@@ -53,6 +54,7 @@ export type Domain =
   | "pictures";
 
 const OUTAGES = {
+  journal: API_ERRORS.journal_unavailable,
   watchlists: API_ERRORS.watchlists_unavailable,
   auth: API_ERRORS.auth_unavailable,
   account: API_ERRORS.account_unavailable,
