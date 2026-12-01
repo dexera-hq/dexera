@@ -1,6 +1,6 @@
 # Documentation map
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-01
 
 ## Product and decisions
 
@@ -43,8 +43,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 
 ## Execution plans
 
-- [Active: Trading journal](plans/active/trading-journal.md)
-
+- [Completed: Trading journal](plans/completed/trading-journal.md)
 - [Completed: Watchlist UI review](plans/completed/watchlist-ui-review.md)
 
 - [Completed: Account watchlists](plans/completed/watchlists.md)

@@ -1,6 +1,6 @@
 # Product context
 
-Owner: Dexera maintainers | Reviewed: 2026-11-28
+Owner: Dexera maintainers | Reviewed: 2026-12-01
 
 ## Intended product
 
@@ -79,6 +79,12 @@ named lists, adding/removing markets, prices and 24-hour changes, and selecting 
 the chart. Limits are 10 lists including Favorites and 50 markets each. These lists notify
 or organize nothing automatically and grant no execution authority. See the
 [watchlists plan](../plans/completed/watchlists.md).
+
+The owner's request on 2026-12-01 adds a private trading journal to Portfolio: notes and tags
+on closed trades, a searchable review view and versioned account storage. The first saved
+review captures the trade details available then, so the review survives the provider's
+rolling history. Entries grant no execution authority. Disconnecting a wallet removes its
+journal entries. See the [journal plan](../plans/completed/trading-journal.md).
 
 ## Sources read on 2026-10-01
 

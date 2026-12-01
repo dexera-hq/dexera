@@ -34,7 +34,7 @@ An account can keep 200 entries with up to 2,000 Unicode characters and five uni
 of 24 characters. Unsaved notes and uncommitted tag text require confirmation before the
 drawer closes. Failed saves preserve the draft; a stale or uncertain write requires an
 explicit discard and reload. Disconnecting a wallet deletes its reviews. Journal data
-never grants trading authority or enters Era context. See the [plan](../plans/active/trading-journal.md).
+never grants trading authority or enters Era context. See the [plan](../plans/completed/trading-journal.md).
 An asset's View trades action returns to History and focuses its filtered search, even
 when the Journal view was selected.
 

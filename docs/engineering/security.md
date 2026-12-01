@@ -1,6 +1,6 @@
 # Security and release boundaries
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-01
 
 The stack has sign up with a username confirmed by an emailed code, sign in with a code, and
 server sessions ([ADR 0005](../decisions/0005-email-code-auth.md),
@@ -120,6 +120,16 @@ The email-code state still uses the existing API. See the
   is refused unless `DEXERA_ENVIRONMENT=local`.
 - Secrets (`AUTH_SECRET`, `RESEND_API_KEY`, Cloudflare credentials) live in GitHub Actions
   repository secrets and Worker secrets, never in source or fixtures.
+
+## Trading journal
+
+Journal notes/tags are plain private text scoped to the authenticated owner, never supplied
+as assistant context or interpreted as code/HTML. The client cannot submit trade results:
+Rust captures the closed trade from an owner-scoped wallet ledger. Full wallet/trade keys,
+account/wallet foreign keys and conditional versions protect every read and mutation.
+Disconnecting a wallet erases its notes through a cascade. Bounds on entries, text, tags,
+body size and write rates limit storage/execution cost. Snapshots preserve existing exact
+accounting and explicitly represent unavailable results; reviews cannot execute a trade.
 
 ## Watchlists
 
