@@ -5,7 +5,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-01
 ## Objective and scope
 
 Replace the simulated portfolio with real data from wallets people connect, read-only, on
-Hyperliquid ([ADR 0017](../../decisions/0017-read-only-wallets.md)): choose a wallet, connect, prove
+Hyperliquid ([ADR 0018](../../decisions/0018-read-only-wallets.md)): choose a wallet, connect, prove
 ownership, sync with visible progress, see the portfolio, manage wallets, meet every failure with
 words, and disconnect with the data deleted.
 

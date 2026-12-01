@@ -2,6 +2,9 @@
 //! storage, email delivery, time and providers (market data, assistant) enter through traits
 //! so the router stays platform-neutral.
 
+// `client_constants` is one `json!`.
+#![recursion_limit = "256"]
+
 pub mod alerts;
 pub mod assistant;
 pub mod auth;
@@ -15,6 +18,7 @@ pub mod limits;
 pub mod mail;
 pub mod market;
 pub mod mock;
+pub mod moderation;
 pub mod notifications;
 pub mod plan;
 pub mod portfolio;
@@ -57,6 +61,7 @@ use crate::{
     limits::{ANONYMOUS, ASSET, AUTH, EXPENSIVE, POST, Policy, READ, STREAM, WRITE},
     mail::Mailer,
     market::{MarketData, logo},
+    moderation::{blocks, platform, reports, room},
     notifications::store::NotificationStore,
     store::AuthStore,
     watchlists::WatchlistServices,
@@ -309,6 +314,25 @@ api!(
     chat::start_typing[POST],
     chat::stop_typing[POST],
     chat::room_stream[STREAM],
+    room::leave_room[WRITE],
+    room::return_to_room[WRITE],
+    room::room_people[READ],
+    room::room_person[READ],
+    room::act_in_room[WRITE],
+    room::remove_message[POST],
+    room::room_audit[READ],
+    platform::list_staff[READ],
+    platform::find_person[READ],
+    platform::act_on_platform[WRITE],
+    platform::platform_audit[READ],
+    reports::file_report[WRITE],
+    reports::list_reports[READ],
+    reports::get_report[READ],
+    reports::act_on_report[WRITE],
+    reports::room_reports[READ],
+    blocks::list_blocks[READ],
+    blocks::block[WRITE],
+    blocks::unblock[WRITE],
     alerts::list_alerts[READ],
     alerts::create_alert[WRITE],
     alerts::edit_alert[WRITE],
@@ -359,6 +383,7 @@ pub fn router(state: AppState) -> Router {
         (name = "market", description = "Instruments, candle history and live updates"),
         (name = "assistant", description = "Contextual answers that cite their evidence"),
         (name = "chat", description = "Public and private rooms where people chat"),
+        (name = "moderation", description = "Roles, leaving and moderating rooms, the platform's staff and the audit log"),
         (name = "alerts", description = "Alerts on market values, and the stream that evaluates them and sends new notifications"),
         (name = "notifications", description = "Alerts that triggered and chat messages that mention the person")
     )
@@ -403,8 +428,6 @@ fn client_constants() -> Value {
             "candles": market::MAX_CANDLES,
             "default_candles": market::DEFAULT_CANDLES,
             "watchlists": watchlists::MAX_LISTS,
-            "wallet_name_chars": wallets::MAX_NAME_CHARS,
-            "wallets": wallets::MAX_WALLETS,
             "watchlist_markets": watchlists::MAX_MARKETS,
             "watchlist_name_chars": watchlists::MAX_NAME_CHARS,
             "watchlist_body_bytes": watchlists::BODY_LIMIT_BYTES,
@@ -414,6 +437,10 @@ fn client_constants() -> Value {
             "wallet_name_chars": wallets::MAX_NAME_CHARS,
             "room_message_chars": chat::MAX_MESSAGE_CHARS,
             "room_message_body_bytes": chat::MESSAGE_BODY_LIMIT_BYTES,
+            "reason_chars": moderation::Reason::MAX_CHARS,
+            "report_note_chars": reports::ReportNote::MAX_CHARS,
+            "time_out_minutes": moderation::TimeOutMinutes::MAX,
+            "suspension_days": moderation::SuspensionDays::MAX,
             "room_typing_seconds": chat::TYPING_TTL.as_secs(),
             "alerts": alerts::MAX_ALERTS,
             "alert_message_chars": alerts::MAX_MESSAGE_CHARS,
@@ -479,11 +506,40 @@ fn document_limits(document: &mut utoipa::openapi::OpenApi) {
     }
 }
 
+/// The unions a request holds. Serde refuses fields their variants do not name, which utoipa states
+/// of structs alone.
+const CLOSED: [&str; 3] = [
+    "PlatformActionRequest",
+    "ReportSubject",
+    "RoomActionRequest",
+];
+
+/// States that every variant of the `CLOSED` unions takes the fields it names and no other.
+fn close_unions(document: &mut utoipa::openapi::OpenApi) {
+    use utoipa::openapi::{RefOr, Schema, schema::AdditionalProperties};
+
+    let Some(components) = &mut document.components else {
+        return;
+    };
+    for name in CLOSED {
+        let Some(RefOr::T(Schema::OneOf(union))) = components.schemas.get_mut(name) else {
+            continue;
+        };
+        for variant in &mut union.items {
+            if let RefOr::T(Schema::Object(object)) = variant {
+                object.additional_properties =
+                    Some(Box::new(AdditionalProperties::FreeForm(false)));
+            }
+        }
+    }
+}
+
 pub fn openapi() -> utoipa::openapi::OpenApi {
     let (_, mut document) = documented().split_for_parts();
     // Utoipa derives an empty license from Cargo; licensing has not been chosen yet.
     document.info.license = None;
     document_limits(&mut document);
+    close_unions(&mut document);
     document.extensions = Some(
         Extensions::builder()
             .add("x-dexera", client_constants())

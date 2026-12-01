@@ -88,7 +88,7 @@ test("contract violations and transport failures throw ApiUnavailableError", asy
 
 test("sessions send the bearer token and accept an empty sign-out response", async () => {
   const seen: Request[] = [];
-  const session = { account: { email: "a@example.com" }, expires_at_ms: 1 };
+  const session = { account: { role: "member", email: "a@example.com" }, expires_at_ms: 1 };
   const current = await getSession(transport(200, session, seen), "token-value");
   assert.deepEqual(current, { ok: true, status: 200, data: session });
   assert.equal(seen[0]?.headers.get("authorization"), "Bearer token-value");
@@ -101,7 +101,7 @@ test("sign up and password sign in return a session", async () => {
   const created = {
     token: "a".repeat(43),
     expires_at_ms: 1,
-    account: { email: "maya@example.com", username: "Maya_Chen" },
+    account: { role: "member", email: "maya@example.com", username: "Maya_Chen" },
     account_created: true,
   };
   const seen: Request[] = [];

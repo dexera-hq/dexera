@@ -45,6 +45,8 @@ export interface DialogContentProps
   description?: string;
   /** Dexera: no body padding, for content that brings its own, such as a command palette. */
   flush?: boolean;
+  /** Dexera: before the title, such as a way back to the step before. */
+  leading?: ReactNode;
   children: ReactNode;
 }
 
@@ -97,6 +99,7 @@ export function DialogContent({
   className,
   onPointerDownOutside,
   flush = false,
+  leading,
   ...props
 }: DialogContentProps) {
   const open = useContext(OpenContext);
@@ -121,7 +124,8 @@ export function DialogContent({
   const inner = (
     <ScrollArea fade={0} focusable={false}>
       <div className={styles.header}>
-        <div>
+        {leading}
+        <div className={styles.heading}>
           <DialogPrimitive.Title className={styles.title}>
             <SwapText text={title} />
           </DialogPrimitive.Title>

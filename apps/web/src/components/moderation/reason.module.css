@@ -1,0 +1,13 @@
+.reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+}
+
+.reason svg {
+  color: var(--warning);
+}

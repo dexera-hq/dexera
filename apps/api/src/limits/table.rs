@@ -118,6 +118,9 @@ pub enum Action {
     SaveWatchlists,
     SavePicture,
     AssistantReply,
+    Moderate,
+    Membership,
+    Block,
     SyncWallets,
 }
 
@@ -184,6 +187,25 @@ impl Action {
                 const { &[quota(20, seconds(120)), quota(200, HOUR)] },
                 "That's a lot of questions at once. Give Era a moment.",
             ),
+            // Clearing a raid: one a second for a minute. Each writes about a dozen rows, so hours
+            // of banning and letting back in are bounded too.
+            Self::Moderate => rule(
+                "moderate",
+                const { &[quota(60, MINUTE), quota(300, HOUR)] },
+                "You're moderating quickly. Give it a moment.",
+            ),
+            // Leaving rooms and coming back.
+            Self::Membership => rule(
+                "membership",
+                const { &[quota(20, MINUTE), quota(100, HOUR)] },
+                "You're coming and going a lot. Give it a moment.",
+            ),
+            // Each block and its undo writes a row. More than anyone clears out in an evening.
+            Self::Block => rule(
+                "block",
+                const { &[quota(30, MINUTE), quota(100, HOUR)] },
+                "You're blocking and unblocking a lot. Give it a moment.",
+            ),
             // A first read goes step after step; a page refreshes a few wallets at once.
             Self::SyncWallets => rule(
                 "sync_wallets",
@@ -208,6 +230,7 @@ pub enum Exact {
     FindRoom,
     GuessRoomPassword,
     SignUp,
+    FileReport,
     ProveWallet,
     SyncWallet,
 }
@@ -282,6 +305,13 @@ impl Exact {
                 "sign_up",
                 const { &[quota(30, DAY)] },
                 "Too many new accounts from your network.",
+            ),
+            // Reporting a raid takes a handful; reporting everything someone says drowns the queue.
+            // Every report of one thing joins one row of it.
+            Self::FileReport => rule(
+                "file_report",
+                const { &[quota(10, HOUR)] },
+                "You've reported a lot. What you reported is being looked at.",
             ),
             // Every wallet an account may have, with a few rejections and wrong accounts each.
             Self::ProveWallet => rule(

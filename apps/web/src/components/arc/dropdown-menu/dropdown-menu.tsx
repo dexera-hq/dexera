@@ -34,6 +34,8 @@ export interface DropdownMenuProps {
   /** Dexera: runs as the menu closes, before focus returns to the trigger; prevent the event's
    *  default to send focus elsewhere, such as back to the text an item changed. */
   onCloseAutoFocus?: (event: Event) => void;
+  /** Dexera: runs as the menu opens or closes. */
+  onOpenChange?: (open: boolean) => void;
   /** Dexera: makes the items one choice (`menuitemradio`), the item with this value checked. */
   value?: string;
 }
@@ -120,6 +122,7 @@ export function DropdownMenu({
   align = "end",
   disabled,
   onCloseAutoFocus,
+  onOpenChange,
   value: liveValue,
 }: DropdownMenuProps) {
   // Dexera: a pick that changes the items (a check, the chosen radio) lands as the menu closes;
@@ -172,6 +175,7 @@ export function DropdownMenu({
     <DropdownPrimitive.Root
       onOpenChange={(next) => {
         setOpen(next);
+        onOpenChange?.(next);
         if (next) {
           window.clearTimeout(clearTimer.current);
           setHighlight(null);

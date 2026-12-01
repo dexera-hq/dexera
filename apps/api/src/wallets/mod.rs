@@ -1,4 +1,4 @@
-//! Wallets people link to their account, read-only (ADR 0017). Dexera learns an address and a
+//! Wallets people link to their account, read-only (ADR 0018). Dexera learns an address and a
 //! signature over a plain message that proves it, and nothing else: there is no transaction, order,
 //! approval, agent key or private key here, and linking never signs anyone in.
 
@@ -6,6 +6,7 @@ pub mod ledger;
 #[cfg(test)]
 mod ledger_tests;
 pub mod ownership;
+pub mod sql;
 pub mod store;
 pub mod sync;
 pub mod units;

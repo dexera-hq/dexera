@@ -19,7 +19,7 @@ import type { PaneState } from "@/lib/panes";
 import { isWithin, ROUTES } from "@/lib/routes";
 import { signOut } from "@/lib/sign-out";
 import styles from "./dashboard.module.css";
-import { NAV_ITEMS } from "./nav";
+import { type NavItem, navItems } from "./nav";
 
 type Props = {
   /** The signed-in account; the layout redirects signed-out visitors to sign in. */
@@ -51,6 +51,7 @@ export function DashboardShell({
   const [collapsed, setCollapsed] = useState(sidebar.start.collapsed);
   const panes = useRef<PanesHandle>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const items = navItems(account.role);
 
   return (
     <div className={styles.shell} data-collapsed={collapsed}>
@@ -65,7 +66,7 @@ export function DashboardShell({
               </button>
             </DrawerTrigger>
             <DrawerContent side="left" title="Dashboard" className={styles.drawer}>
-              <Navigation collapsed={false} onNavigate={() => setMenuOpen(false)} />
+              <Navigation items={items} collapsed={false} onNavigate={() => setMenuOpen(false)} />
             </DrawerContent>
           </Drawer>
         </div>
@@ -93,7 +94,7 @@ export function DashboardShell({
                 </button>
               </Tooltip>
             </div>
-            <Navigation collapsed={collapsed} />
+            <Navigation items={items} collapsed={collapsed} />
             <div className={styles.sidebarFoot}>
               {wrapAccount(
                 <Account account={account} collapsed={collapsed} items={menuItems} />,
@@ -120,13 +121,21 @@ export function DashboardShell({
 }
 
 /** Index of the section the path is in, or -1; a section's sub-pages count as the section. */
-function activeSection(pathname: string): number {
-  return NAV_ITEMS.findIndex((item) => isWithin(pathname, item.href));
+function activeSection(items: readonly NavItem[], pathname: string): number {
+  return items.findIndex((item) => isWithin(pathname, item.href));
 }
 
-function Navigation({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+function Navigation({
+  items,
+  collapsed,
+  onNavigate,
+}: {
+  items: readonly NavItem[];
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
-  const active = activeSection(pathname);
+  const active = activeSection(items, pathname);
   if (!collapsed) {
     return (
       <HookSidebar
@@ -134,7 +143,7 @@ function Navigation({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
         label="Sections"
         activeIndex={active}
         onNavigate={onNavigate}
-        items={NAV_ITEMS.map((item) => ({
+        items={items.map((item) => ({
           href: item.href,
           label: item.label,
           icon: <Icon icon={item.icon} size={18} />,
@@ -146,7 +155,7 @@ function Navigation({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
   return (
     <nav aria-label="Sections" className={styles.nav}>
       <ul className={styles.navList}>
-        {NAV_ITEMS.map((item, index) => (
+        {items.map((item, index) => (
           <li key={item.href}>
             <Tooltip content={item.label} side="bottom">
               <Link

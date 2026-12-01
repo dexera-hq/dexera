@@ -15,6 +15,7 @@ use crate::{
     },
     clock::Timestamp,
     limits::{Admission, Full, Window},
+    moderation::PlatformRole,
     schema::named_schema,
 };
 
@@ -107,7 +108,7 @@ macro_rules! public_id {
     )*};
 }
 
-public_id!(RoomId, AvatarId, AlertId, WalletId, ChallengeId);
+public_id!(AccountId, RoomId, AvatarId, AlertId, WalletId, ChallengeId);
 
 /// Ids of records the chat simulation makes, the same on every run.
 macro_rules! derived_id {
@@ -141,6 +142,8 @@ macro_rules! serial {
 
         impl $name {
             pub const MIN: i64 = $min;
+            /// As far as a number can be bound and read exactly: 2^53 - 1.
+            pub const MAX: Self = Self((1 << 53) - 1);
             /// The first value storage gives out.
             pub const FIRST: Self = Self($min);
 
@@ -150,7 +153,7 @@ macro_rules! serial {
             }
 
             pub const fn new(value: i64) -> Option<Self> {
-                if value >= Self::MIN { Some(Self(value)) } else { None }
+                if value >= Self::MIN && value <= Self::MAX.0 { Some(Self(value)) } else { None }
             }
 
             /// A value from a request path: digits only, at least `MIN`. Anything else names
@@ -180,7 +183,7 @@ macro_rules! serial {
             type Error = String;
 
             fn try_from(value: i64) -> Result<Self, Self::Error> {
-                Self::new(value).ok_or_else(|| format!("below {}", Self::MIN))
+                Self::new(value).ok_or_else(|| format!("outside {}..={}", Self::MIN, Self::MAX))
             }
         }
 
@@ -220,6 +223,18 @@ serial!(
     NotificationId,
     1,
     "Increases with every notification of any kind; the alert stream resumes after one."
+);
+serial!(
+    /// Identifies a report, in the order things were first reported.
+    ReportId,
+    1,
+    "Increases with each thing reported."
+);
+serial!(
+    /// Identifies an entry of the audit log, in the order things were done.
+    AuditId,
+    1,
+    "Increases with everything the log records."
 );
 serial!(
     /// A count of the changes to what it versions: a room's messages, or an alert. Writes can
@@ -311,6 +326,8 @@ pub struct AccountRecord {
     /// Absent only for accounts made before sign up asked for one.
     pub username: Option<Username>,
     pub avatar: Option<AvatarId>,
+    /// As the session was read. What it allows is decided again where it is used.
+    pub role: PlatformRole,
 }
 
 /// An account as sign up creates it.
@@ -539,6 +556,7 @@ impl MemoryStore {
                 email: email.clone(),
                 username: None,
                 avatar: None,
+                role: PlatformRole::Member,
             },
             password: None,
             created_at: Timestamp::from_unix_ms(0),
@@ -571,11 +589,34 @@ impl MemoryStore {
                 email: email.clone(),
                 username: Some(username.clone()),
                 avatar: None,
+                role: PlatformRole::Member,
             },
             password: None,
             created_at: Timestamp::from_unix_ms(0),
         });
         true
+    }
+
+    /// Gives the account a platform role, as the operator command does.
+    pub fn set_role(&self, id: AccountId, role: PlatformRole) {
+        if let Some(account) = self
+            .lock()
+            .accounts
+            .iter_mut()
+            .find(|account| account.record.id == id)
+        {
+            account.record.role = role;
+        }
+    }
+
+    /// Everyone with a platform role.
+    pub(crate) fn staff(&self) -> Vec<AccountRecord> {
+        self.lock()
+            .accounts
+            .iter()
+            .filter(|account| account.record.role != PlatformRole::Member)
+            .map(|account| account.record.clone())
+            .collect()
     }
 
     /// The account as other stores see it, like a join on the accounts table.
@@ -762,6 +803,7 @@ impl AuthStore for MemoryStore {
             email: account.email.clone(),
             username: Some(account.username.clone()),
             avatar: None,
+            role: PlatformRole::Member,
         };
         state.accounts.push(MemoryAccount {
             record: record.clone(),

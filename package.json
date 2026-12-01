@@ -12,6 +12,7 @@
     "setup": "pnpm install --frozen-lockfile && cargo fetch --locked && node scripts/cloudflare.mjs install-worker-build && pnpm exec playwright install chromium",
     "doctor": "node scripts/doctor.mjs",
     "firewall": "node scripts/firewall.mjs",
+    "admin:grant": "node scripts/admin.mjs",
     "dev": "node scripts/dev.mjs",
     "format": "biome check --write . && prettier --write '**/*.md' '.github/**/*.yml' 'pnpm-workspace.yaml' && cargo fmt --all",
     "format:check": "pnpm format:check:web && pnpm format:check:rust",

@@ -24,10 +24,16 @@ const ROOM = "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d";
 const message = {
   id: 7,
   revision: 7,
-  author: { name: "Trader 0B6F", mine: false },
+  author: {
+    id: "0b6f3a4e-8f1c-4e2a-9d5b-2c7e1f0a9b3d",
+    name: "Trader 0B6F",
+    mine: false,
+    blocked: false,
+  },
   body: "gm",
   sent_at_ms: 1_800_000_000_000,
   reactions: [],
+  reported: false,
 };
 
 function respond(status: number, body: unknown, seen: Request[] = []): ApiTransport {

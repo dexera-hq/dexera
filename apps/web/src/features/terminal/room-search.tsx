@@ -20,6 +20,7 @@ export type Directory =
 
 const PRIVATE = "Your private rooms";
 const PUBLIC = "Public rooms";
+const LEFT = "Rooms you left";
 const NO_ROOMS: readonly ChatRoom[] = [];
 
 /**
@@ -55,10 +56,11 @@ export function RoomSearch({
   // around it renders.
   const items = useMemo<CommandItem[]>(
     () =>
-      rooms.map((room) => ({
+      // Those left come last.
+      [...rooms.filter((room) => !room.left), ...rooms.filter((room) => room.left)].map((room) => ({
         id: room.id,
         label: room.name,
-        group: room.visibility === "private" ? PRIVATE : PUBLIC,
+        group: room.left ? LEFT : room.visibility === "private" ? PRIVATE : PUBLIC,
         icon: <Icon icon={room.visibility === "private" ? LockIcon : UserGroupIcon} />,
         action: room.owned ? (
           <DeleteButton

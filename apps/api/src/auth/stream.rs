@@ -9,6 +9,7 @@ use crate::{
     AppState,
     clock::{Clock, Timer, Timestamp},
     error::ApiError,
+    moderation::PlatformRole,
     sse::{Budget, Pacing, Rhythm},
     store::{AccountId, AuthStore, StoreResult},
 };
@@ -18,6 +19,7 @@ use crate::{
 #[derive(Clone)]
 pub(crate) struct StreamSession {
     pub owner: AccountId,
+    pub role: PlatformRole,
     pub clock: Arc<dyn Clock>,
     pub budget: Arc<Budget>,
     token: TokenDigest,
@@ -33,6 +35,7 @@ impl StreamSession {
         let services = state.services()?;
         Ok(Self {
             owner: session.account.id,
+            role: session.account.role,
             clock: services.clock.clone(),
             budget,
             token: session_digest(headers).ok_or(ApiError::Unauthenticated)?,

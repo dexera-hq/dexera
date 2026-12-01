@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MINUTE_MS } from "@/lib/time";
+import { MINUTE_MS } from "./time";
 
 /**
  * The time, renewed every `everyMs`, for relative times such as "in 3 days". The default half

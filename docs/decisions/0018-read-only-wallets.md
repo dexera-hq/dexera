@@ -1,4 +1,4 @@
-# ADR 0017: Read-only wallets and a portfolio of real data
+# ADR 0018: Read-only wallets and a portfolio of real data
 
 Owner: Dexera maintainers | Reviewed: 2026-12-01
 

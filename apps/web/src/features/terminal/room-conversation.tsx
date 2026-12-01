@@ -1,8 +1,22 @@
 "use client";
 
-import { API_RATE_LIMITS, type ChatRoom, type RoomMessage } from "@dexera/api-client";
+import {
+  API_RATE_LIMITS,
+  type ChatRoom,
+  type RoomAction,
+  type RoomActionRequest,
+  type RoomMessage,
+} from "@dexera/api-client";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Conversation,
   ConversationContent,
@@ -21,23 +35,54 @@ import { CooldownNotice } from "@/components/cooldown/cooldown";
 import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { Icon } from "@/components/icon/icon";
 import { LoadingOverlay } from "@/components/loading/loading";
+import type { Someone } from "@/components/moderation/person";
+import { useOutcome } from "@/components/outcome/use-outcome";
+import { setBlocked } from "@/lib/chat-api";
 import { focusFell } from "@/lib/focus";
 import { cleanText } from "@/lib/text";
 import { formatTime } from "@/lib/time";
+import { useDeadline } from "@/lib/use-deadline";
+import { useOpened } from "@/lib/use-opened";
 import { WEB_API } from "@/lib/web-api";
 import { errorCode, failureMessage } from "@/lib/web-client";
+import { moderate, removeMessage, returnToRoom } from "./api";
 import { MessagesSample } from "./loading-samples";
 import { type MessageActions, MessageView } from "./room-message";
+import { RoomDialogs } from "./room-steps";
+import { ReportedPill, type RoomDialog, RoomMenu } from "./room-tools";
 import {
   MESSAGE_SELECTOR,
   mentionCandidates,
   messageElementId,
   messageError,
+  recentAuthors,
   startsRun,
   typingLabel,
 } from "./rooms";
 import styles from "./rooms.module.css";
+import { TimedOut } from "./timed-out";
 import { useRoom } from "./use-room";
+
+/** What takes an action back, for its toast, and what that one says. */
+const UNDO: Partial<Record<RoomAction, RoomActionRequest>> = {
+  time_out: { action: "end_time_out" },
+  remove: { action: "readmit" },
+  ban: { action: "readmit" },
+  make_moderator: { action: "unmake_moderator" },
+  unmake_moderator: { action: "make_moderator" },
+};
+
+const ACTED: Record<RoomAction, (name: string) => string> = {
+  delete_message: () => "Message deleted",
+  time_out: (name) => `${name} is timed out`,
+  end_time_out: (name) => `${name} can take part again`,
+  remove: (name) => `${name} was removed`,
+  ban: (name) => `${name} is banned`,
+  readmit: (name) => `${name} may come back`,
+  make_moderator: (name) => `${name} is a moderator`,
+  unmake_moderator: (name) => `${name} is no longer a moderator`,
+  transfer: (name) => `${name} owns the room now`,
+};
 
 /**
  * One room's messages, live, with a composer, under `header` (the room switcher). Messages offer
@@ -50,13 +95,38 @@ export function RoomConversation({
   header,
   onGone,
   returnFocus,
+  onRoom,
+  onLeft,
+  onDeleted,
 }: {
   room: ChatRoom;
   header: ReactNode;
   onGone: () => void;
+  /** What the person may do here changed. */
+  onRoom: (room: ChatRoom) => void;
+  /** They left. An undo brings the room back through `onRoom`. */
+  onLeft: (room: ChatRoom) => void;
+  onDeleted: (room: ChatRoom) => void;
   returnFocus: RefObject<HTMLElement | null>;
 }) {
-  const chat = useRoom(room.id);
+  const chat = useRoom(room.id, onRoom);
+  const { done, failed: refused } = useOutcome();
+  const menu = useRef<HTMLButtonElement>(null);
+  // Where focus goes as a dialog closes: to the message it is about, or the room's menu.
+  const opener = useRef<HTMLElement | null>(null);
+  const { opened: dialog, show, close } = useOpened<RoomDialog>();
+  const openDialog = useCallback(
+    (shown: RoomDialog, from?: RoomMessage) => {
+      if (from) opener.current = document.getElementById(messageElementId(from.id));
+      show(shown);
+    },
+    [show],
+  );
+  // A timeout ends by itself.
+  const timedOutUntil = room.timed_out_until_ms ?? null;
+  const [, setEnded] = useState<number | null>(null);
+  useDeadline(timedOutUntil, () => setEnded(timedOutUntil));
+  const timedOut = timedOutUntil !== null && timedOutUntil > Date.now();
   const [failed, setFailed] = useState<{ text: string; message: string } | null>(null);
   const [active, setActive] = useState<number | null>(null);
   const [picking, setPicking] = useState<number | null>(null);
@@ -99,7 +169,8 @@ export function RoomConversation({
     }
   }, [chat.messages, active, editing, replying]);
   const ready = chat.status.kind === "ready";
-  const { send: post, edit, remove, react } = chat;
+  const { send: post, edit, remove, react, showBlocked, drop } = chat;
+  const roomId = room.id;
 
   /** Posts text that `messageError` accepted; a failure offers to try again. */
   const send = async (body: string, replyTo = replying) => {
@@ -123,6 +194,24 @@ export function RoomConversation({
   };
 
   const holdActing = acting.holdFor;
+
+  const block = useCallback(
+    async (person: Someone, on: boolean) => {
+      const put = async (blocked: boolean) => {
+        await setBlocked(person.id, blocked);
+        showBlocked(person.id, blocked);
+      };
+      const said = (blocked: boolean) => `You ${blocked ? "blocked" : "unblocked"} ${person.name}`;
+      try {
+        await put(on);
+      } catch (error) {
+        return refused(error);
+      }
+      done(said(on), on ? () => put(false).then(() => void done(said(false))) : undefined);
+    },
+    [showBlocked, done, refused],
+  );
+
   const actions = useMemo<MessageActions>(() => {
     const failing = (fallback: string) => (error: unknown) => {
       if (!holdActing(error)) setActionError(failureMessage(error, fallback));
@@ -161,6 +250,38 @@ export function RoomConversation({
           })
           .catch(failing("The message wasn't deleted."));
       },
+      hold: (id) => {
+        pickingRef.current = id;
+        if (id !== null) setActive(id);
+      },
+      report: (message) =>
+        openDialog(
+          {
+            kind: "report",
+            about: {
+              kind: "message",
+              message: message.id,
+              author: message.author,
+              body: message.body,
+              sentAt: message.sent_at_ms,
+            },
+          },
+          message,
+        ),
+      block: (message, on) => void block(message.author, on),
+      moderate: (message) =>
+        openDialog(
+          { kind: "remove_message", message: message.id, author: message.author.name },
+          message,
+        ),
+      person: (message) => openDialog({ kind: "person", person: message.author }, message),
+      removeFor: (message) => {
+        setActionError(null);
+        removeMessage(roomId, message.id).then(() => {
+          drop(message.id);
+          composer.current?.focus();
+        }, failing("The message wasn't deleted."));
+      },
       jump: (id) => {
         const target = document.getElementById(messageElementId(id));
         if (!target) return;
@@ -169,7 +290,7 @@ export function RoomConversation({
         window.setTimeout(() => delete target.dataset.flash, 1_600);
       },
     };
-  }, [edit, remove, react, holdActing]);
+  }, [edit, remove, react, holdActing, openDialog, block, drop, roomId]);
 
   // Typing @ in the composer suggests whoever is typing and the recent authors, with their pictures.
   const people = useMemo<MentionPerson[]>(
@@ -199,6 +320,23 @@ export function RoomConversation({
             Reconnecting
           </Badge>
         )}
+        {room.moderates && (
+          <ReportedPill
+            count={chat.messages.filter((message) => message.reported).length}
+            onOpen={() => {
+              opener.current = menu.current;
+              openDialog({ kind: "reports" });
+            }}
+          />
+        )}
+        <RoomMenu
+          room={room}
+          trigger={menu}
+          onOpen={(shown) => {
+            opener.current = menu.current;
+            openDialog(shown);
+          }}
+        />
       </div>
       <div className={styles.logFrame}>
         <Conversation className={styles.log} aria-label={`Messages in ${room.name}`}>
@@ -254,6 +392,7 @@ export function RoomConversation({
                     picking={picking === message.id}
                     editing={editing === message.id}
                     focusable={focused === message.id}
+                    moderates={room.moderates}
                     actions={actions}
                   />
                 ))}
@@ -269,6 +408,7 @@ export function RoomConversation({
         />
       </div>
       <div className={styles.composer}>
+        {timedOut && <TimedOut until={timedOutUntil} />}
         <CooldownNotice {...sending} />
         <CooldownNotice {...acting} />
         {(failed || actionError) && (
@@ -339,7 +479,7 @@ export function RoomConversation({
           layout="stacked"
           allowAttachments={false}
           placeholder={`Message ${room.name}`}
-          disabled={!ready}
+          disabled={!ready || timedOut}
           held={sending.cooldown !== null}
           people={people}
           onSend={(draft) => {
@@ -377,6 +517,48 @@ export function RoomConversation({
           className={styles.composerInput}
         />
       </div>
+      {dialog && (
+        <RoomDialogs
+          key={dialog.key}
+          room={room}
+          dialog={dialog.shown}
+          open={dialog.open}
+          onClose={close}
+          returnFocus={opener}
+          onActed={(person, action) => {
+            const undo = UNDO[action];
+            const said = (did: RoomAction) => ACTED[did](person.name);
+            done(
+              said(action),
+              undo &&
+                (async () => {
+                  await moderate(room.id, person.id, undo);
+                  done(said(undo.action));
+                }),
+            );
+          }}
+          onMessageRemoved={(id) => {
+            chat.drop(id);
+            composer.current?.focus();
+          }}
+          isBlocked={(person) =>
+            chat.messages.some(({ author }) => author.id === person && author.blocked)
+          }
+          recent={recentAuthors(chat.messages)}
+          onBlock={(person, on) => void block(person, on)}
+          onLeft={() => {
+            onLeft(room);
+            done(
+              `You left ${room.name}`,
+              room.visibility === "public" ? () => returnToRoom(room.id).then(onRoom) : undefined,
+            );
+          }}
+          onDeleted={() => {
+            onDeleted(room);
+            done(`${room.name} was deleted`);
+          }}
+        />
+      )}
     </div>
   );
 }

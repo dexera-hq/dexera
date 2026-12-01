@@ -10,6 +10,16 @@ import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
 import styles from "./settings-list.module.css";
 
+/** Rows that load together, inside a group: one child of it, with the group's hairlines. */
+export function SettingsRows({ children }: { children: ReactNode }) {
+  return <div className={styles.rows}>{children}</div>;
+}
+
+/** A group with nothing in it, as tall as a row. */
+export function SettingsEmpty({ children }: { children: ReactNode }) {
+  return <p className={styles.empty}>{children}</p>;
+}
+
 /** A titled group of settings. Its rows share one bordered surface. */
 export function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();

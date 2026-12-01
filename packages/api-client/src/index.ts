@@ -1,6 +1,7 @@
 import type {
   Account,
   AccountAvatar,
+  AccountId,
   Alert,
   AlertEvent,
   AlertId,
@@ -10,9 +11,11 @@ import type {
   AlertSelection,
   AssistantEvent,
   AssistantRequest,
+  AuditLog,
   AvatarId,
   AvatarType,
   AvatarUpload,
+  BlockList,
   CandleSeries,
   ChatRoom,
   CreateRoomRequest,
@@ -29,6 +32,7 @@ import type {
   MarketEvent,
   MentionNotification,
   MessageId,
+  MessageRemoval,
   Notification,
   NotificationId,
   NotificationKinds,
@@ -36,9 +40,18 @@ import type {
   NotificationList,
   NotificationUpdate,
   PasswordSessionRequest,
+  PlatformActionRequest,
+  PlatformPerson,
   PortfolioSnapshot,
   Reaction,
   RegistrationRequest,
+  Report,
+  ReportActionRequest,
+  ReportDetail,
+  ReportId,
+  ReportPage,
+  ReportRequest,
+  RoomActionRequest,
   RoomDirectory,
   RoomEvent,
   RoomId,
@@ -46,10 +59,13 @@ import type {
   RoomMessageEdit,
   RoomMessagePage,
   RoomMessageRequest,
+  RoomPeople,
+  RoomPerson,
   SessionCreated,
   SessionRequest,
   SessionResponse,
   SessionToken,
+  Staff,
   Username,
   UsernameChange,
   Wallet,
@@ -69,6 +85,7 @@ import type { operations, paths } from "./generated/openapi";
 import {
   validateAccount,
   validateAccountAvatar,
+  validateAccountId,
   validateAlert,
   validateAlertEvent,
   validateAlertId,
@@ -78,8 +95,10 @@ import {
   validateAlertSelection,
   validateAssistantEvent,
   validateAssistantRequest,
+  validateAuditLog,
   validateAvatarId,
   validateAvatarUpload,
+  validateBlockList,
   validateCandleSeries,
   validateChatRoom,
   validateCreateRoomRequest,
@@ -93,14 +112,23 @@ import {
   validateJoinRoomRequest,
   validateMarketEvent,
   validateMentionNotification,
+  validateMessageRemoval,
   validateNotification,
   validateNotificationKinds,
   validateNotificationKindsUpdate,
   validateNotificationList,
   validateNotificationUpdate,
   validatePasswordSessionRequest,
+  validatePlatformActionRequest,
+  validatePlatformPerson,
   validatePortfolioSnapshot,
   validateRegistrationRequest,
+  validateReport,
+  validateReportActionRequest,
+  validateReportDetail,
+  validateReportPage,
+  validateReportRequest,
+  validateRoomActionRequest,
   validateRoomDirectory,
   validateRoomEvent,
   validateRoomId,
@@ -108,10 +136,13 @@ import {
   validateRoomMessageEdit,
   validateRoomMessagePage,
   validateRoomMessageRequest,
+  validateRoomPeople,
+  validateRoomPerson,
   validateSessionCreated,
   validateSessionRequest,
   validateSessionResponse,
   validateSessionToken,
+  validateStaff,
   validateUsername,
   validateUsernameChange,
   validateWallet,
@@ -288,6 +319,21 @@ export const isChatRoom: Guard<ChatRoom> = validateChatRoom;
 export const isRoomMessagePage: Guard<RoomMessagePage> = validateRoomMessagePage;
 export const isRoomMessage: Guard<RoomMessage> = validateRoomMessage;
 export const isRoomEvent: Guard<RoomEvent> = validateRoomEvent;
+export const isAccountId: Guard<AccountId> = validateAccountId;
+export const isAuditLog: Guard<AuditLog> = validateAuditLog;
+export const isBlockList: Guard<BlockList> = validateBlockList;
+export const isMessageRemoval: Guard<MessageRemoval> = validateMessageRemoval;
+export const isPlatformActionRequest: Guard<PlatformActionRequest> = validatePlatformActionRequest;
+export const isPlatformPerson: Guard<PlatformPerson> = validatePlatformPerson;
+export const isReport: Guard<Report> = validateReport;
+export const isReportActionRequest: Guard<ReportActionRequest> = validateReportActionRequest;
+export const isReportDetail: Guard<ReportDetail> = validateReportDetail;
+export const isReportPage: Guard<ReportPage> = validateReportPage;
+export const isReportRequest: Guard<ReportRequest> = validateReportRequest;
+export const isRoomActionRequest: Guard<RoomActionRequest> = validateRoomActionRequest;
+export const isRoomPeople: Guard<RoomPeople> = validateRoomPeople;
+export const isRoomPerson: Guard<RoomPerson> = validateRoomPerson;
+export const isStaff: Guard<Staff> = validateStaff;
 
 /** Whether `value` is one of `values`, such as a member of one of the contract's enums. */
 export function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
@@ -966,6 +1012,315 @@ export function openRoomStream(
     query,
   });
 }
+
+const nothing = (value: unknown): value is undefined => value === undefined;
+
+/** A signed-in request, and its answer once `guard` accepts it. */
+async function call<T>(
+  transport: ApiTransport,
+  token: SessionToken,
+  [method, path, expected]: readonly [Method, keyof paths, number],
+  guard: Guard<T>,
+  {
+    params,
+    query,
+    body,
+    ...options
+  }: RequestOptions & { params?: Record<string, string>; query?: Query; body?: unknown } = {},
+): Promise<ApiResult<T>> {
+  const response = await send(transport, method, path, {
+    ...options,
+    headers: bearer(token),
+    ...(params ? { params } : {}),
+    ...(query ? { query } : {}),
+    ...(body === undefined ? {} : { body }),
+  });
+  return result(response, expected, guard, `answer to ${method} ${path}`);
+}
+
+/** Leaves the room. An owner gives it away or deletes it first. */
+export const leaveChatRoom = (
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["DELETE", "/v1/chat/rooms/{room}/membership", 204 satisfies Status<"leave_room">],
+    nothing,
+    { ...options, params: { room } },
+  );
+
+/** Comes back to a public room the person left. */
+export const returnToChatRoom = (
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["PUT", "/v1/chat/rooms/{room}/membership", 200 satisfies Status<"return_to_room">],
+    validateChatRoom as Guard<ChatRoom>,
+    { ...options, params: { room } },
+  );
+
+/** The room's people, and what the person may do to each. */
+export const getRoomPeople = (
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/chat/rooms/{room}/people", 200 satisfies Status<"room_people">],
+    isRoomPeople,
+    { ...options, params: { room } },
+  );
+
+export const getRoomPerson = (
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  person: AccountId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/chat/rooms/{room}/people/{person}", 200 satisfies Status<"room_person">],
+    isRoomPerson,
+    { ...options, params: { room, person } },
+  );
+
+/** Times someone out, removes or bans them, lets them back in, or changes what they are there. */
+export const actInRoom = (
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  person: AccountId,
+  body: RoomActionRequest,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["POST", "/v1/chat/rooms/{room}/people/{person}/actions", 200 satisfies Status<"act_in_room">],
+    isRoomPerson,
+    { ...options, params: { room, person }, body },
+  );
+
+/** Deletes someone else's message, as someone who moderates the room. */
+export const removeRoomMessage = (
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  message: MessageId,
+  body: MessageRemoval,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    [
+      "POST",
+      "/v1/chat/rooms/{room}/messages/{message}/removal",
+      204 satisfies Status<"remove_message">,
+    ],
+    nothing,
+    { ...options, params: { room, message: String(message) }, body },
+  );
+
+/** What was done in the room, newest first. */
+export const getRoomAudit = (
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  query: QueryOf<"room_audit">,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/chat/rooms/{room}/audit", 200 satisfies Status<"room_audit">],
+    isAuditLog,
+    { ...options, params: { room }, query },
+  );
+
+/** Open reports of messages in the room, for those who moderate it. */
+export const getRoomReports = (
+  transport: ApiTransport,
+  token: SessionToken,
+  room: RoomId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/chat/rooms/{room}/reports", 200 satisfies Status<"room_reports">],
+    isReportPage,
+    { ...options, params: { room } },
+  );
+
+/** Reports a message, a person or a room to Dexera. */
+export const fileReport = (
+  transport: ApiTransport,
+  token: SessionToken,
+  body: ReportRequest,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["POST", "/v1/chat/reports", 204 satisfies Status<"file_report">],
+    nothing,
+    { ...options, body },
+  );
+
+/** The people the person blocked. */
+export const getBlocks = (
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/chat/blocks", 200 satisfies Status<"list_blocks">],
+    isBlockList,
+    options,
+  );
+
+/** Blocks someone (`on`), or no longer. */
+export const setBlocked = (
+  transport: ApiTransport,
+  token: SessionToken,
+  person: AccountId,
+  on: boolean,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    [
+      on ? "PUT" : "DELETE",
+      "/v1/chat/blocks/{person}",
+      on ? (204 satisfies Status<"block">) : (204 satisfies Status<"unblock">),
+    ],
+    nothing,
+    { ...options, params: { person } },
+  );
+
+/** Everyone with a platform role. */
+export const getStaff = (
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/moderation/staff", 200 satisfies Status<"list_staff">],
+    isStaff,
+    options,
+  );
+
+/** One person by their exact username, for staff. */
+export const findPerson = (
+  transport: ApiTransport,
+  token: SessionToken,
+  query: QueryOf<"find_person">,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/moderation/people", 200 satisfies Status<"find_person">],
+    isPlatformPerson,
+    { ...options, query },
+  );
+
+/** Suspends someone from chat, ends that, or gives them a platform role. */
+export const actOnPlatform = (
+  transport: ApiTransport,
+  token: SessionToken,
+  person: AccountId,
+  body: PlatformActionRequest,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["POST", "/v1/moderation/people/{person}/actions", 200 satisfies Status<"act_on_platform">],
+    isPlatformPerson,
+    { ...options, params: { person }, body },
+  );
+
+/** What staff did, and what was done in public rooms, newest first. */
+export const getPlatformAudit = (
+  transport: ApiTransport,
+  token: SessionToken,
+  query: QueryOf<"platform_audit">,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/moderation/audit", 200 satisfies Status<"platform_audit">],
+    isAuditLog,
+    { ...options, query },
+  );
+
+/** The staff's queue of reports, newest first. */
+export const getReports = (
+  transport: ApiTransport,
+  token: SessionToken,
+  { closed, before }: { closed: boolean; before?: ReportId | undefined },
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/moderation/reports", 200 satisfies Status<"list_reports">],
+    isReportPage,
+    { ...options, query: { closed: closed ? "true" : undefined, before } },
+  );
+
+/** One report, for staff. Opening it is recorded. */
+export const getReport = (
+  transport: ApiTransport,
+  token: SessionToken,
+  report: ReportId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/moderation/reports/{report}", 200 satisfies Status<"get_report">],
+    isReportDetail,
+    { ...options, params: { report: String(report) } },
+  );
+
+/** Closes a report, reopens it, or deletes the message it is about. */
+export const actOnReport = (
+  transport: ApiTransport,
+  token: SessionToken,
+  report: ReportId,
+  body: ReportActionRequest,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["POST", "/v1/moderation/reports/{report}/actions", 200 satisfies Status<"act_on_report">],
+    isReport,
+    { ...options, params: { report: String(report) }, body },
+  );
 
 /** The person's alerts, newest first. */
 export async function getAlerts(

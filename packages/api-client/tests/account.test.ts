@@ -87,7 +87,7 @@ test("pictures arrive as bytes of a known image type, or not at all", async () =
 });
 
 test("usernames change for the session's own account", async () => {
-  const account = { email: "leo@example.com", username: "leo_new" };
+  const account = { role: "member", email: "leo@example.com", username: "leo_new" };
   const seen: Request[] = [];
   const renamed = await changeUsername(respond(200, account, seen), TOKEN, { username: "leo_new" });
   assert.deepEqual(renamed, { ok: true, status: 200, data: account });

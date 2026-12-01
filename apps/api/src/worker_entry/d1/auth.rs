@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use worker::wasm_bindgen::JsValue;
 
-use super::{D1Store, counted, failed, optional_text, refusal, text, time};
+use super::{D1Store, counted, failed, optional_text, refusal, stored, text, time};
 use crate::{
     auth::{
         credentials::{ClientDigest, CodeDigest, EmailAddress, TokenDigest, Username},
@@ -12,6 +12,7 @@ use crate::{
     },
     clock::Timestamp,
     limits::{Admission, Window},
+    moderation::PlatformRole,
     sql,
     store::{
         AccountId, AccountRecord, ActiveCode, Attempt, AuthStore, AvatarId, CodeId, CodeLimits,
@@ -40,6 +41,7 @@ struct AccountRow {
     email: String,
     username: Option<String>,
     avatar_id: Option<String>,
+    staff_role: Option<String>,
 }
 
 impl AccountRow {
@@ -52,6 +54,9 @@ impl AccountRow {
                 .avatar_id
                 .map(|id| AvatarId::from_stored(&id))
                 .transpose()?,
+            role: self.staff_role.map_or(Ok(PlatformRole::Member), |role| {
+                stored(&role, PlatformRole::parse)
+            })?,
         })
     }
 }
@@ -60,7 +65,7 @@ impl AccountRow {
 macro_rules! account_columns {
     () => {
         "accounts.id AS id, accounts.email AS email, accounts.username AS username, \
-         accounts.avatar_id AS avatar_id"
+         accounts.avatar_id AS avatar_id, accounts.staff_role AS staff_role"
     };
 }
 

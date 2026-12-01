@@ -31,6 +31,7 @@ use crate::{
     error::{ApiError, ErrorResponse},
     limits::{Exact, Window},
     mail::sign_in_code_email,
+    moderation::PlatformRole,
     store::{
         AccountId, AccountRecord, Attempt, AvatarId, CodeId, CodeLimits, Login, NewAccount,
         NewEmailCode, NewSession, Registered, SessionRecord, StoreResult,
@@ -119,6 +120,8 @@ pub struct Account {
     /// The account's profile picture, if it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     avatar: Option<AvatarId>,
+    /// What the account may see of moderation. The API decides every action itself.
+    role: PlatformRole,
 }
 
 impl From<AccountRecord> for Account {
@@ -127,6 +130,7 @@ impl From<AccountRecord> for Account {
             email: account.email,
             username: account.username,
             avatar: account.avatar,
+            role: account.role,
         }
     }
 }

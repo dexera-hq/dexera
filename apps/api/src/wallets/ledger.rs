@@ -1,5 +1,5 @@
 //! A wallet's history, folded. Events are read oldest first and each is added once to one compact
-//! document (ADR 0017), so accounting never holds a wallet's fills.
+//! document (ADR 0018), so accounting never holds a wallet's fills.
 //!
 //! Time is divided by the venue's own observations of account value and P&L (`points`, at most one
 //! a day). Every event after one point and up to the next belongs to the next, so what is summed

@@ -3,7 +3,7 @@
 import { API_LIMITS, type Watchlist } from "@dexera/api-client";
 import { type ReactNode, useRef, useState } from "react";
 import { Input } from "@/components/arc/input/input";
-import { FormDialog, type OpenedDialog } from "./form-dialog";
+import { FormDialog, type OpenedDialog } from "@/components/form-dialog/form-dialog";
 import { watchlistNameProblem } from "./watchlists";
 
 /** What went wrong with a save, and what recovers: nothing can be saved until a reload. */

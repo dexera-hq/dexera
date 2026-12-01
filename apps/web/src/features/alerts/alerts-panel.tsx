@@ -40,12 +40,12 @@ import { useSubmission } from "@/components/submission/use-submission";
 import { leaveIfSignedOut } from "@/lib/login";
 import { marketTitle } from "@/lib/market-format";
 import { DAY_MS, formatMoment, relativeTime } from "@/lib/time";
+import { useNow } from "@/lib/use-now";
 import { failureMessage } from "@/lib/web-client";
 import { AlertDialog, type AlertForm } from "./alert-dialog";
 import styles from "./alerts.module.css";
 import { useAlerts } from "./alerts-provider";
 import { conditionText, FREQUENCY_LABELS, formatValue, isLapsed, METRIC_LABELS } from "./format";
-import { useNow } from "./use-now";
 
 const VIEWS = ["running", "triggered"] as const;
 type View = (typeof VIEWS)[number];

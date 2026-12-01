@@ -56,6 +56,11 @@
   padding: var(--space-6);
   border-bottom: 1px solid var(--border);
 }
+/* Dexera: takes the space between a leading control and the close button. */
+.heading {
+  flex: 1;
+  min-width: 0;
+}
 .title {
   margin: 0;
   font-family: var(--font-body);

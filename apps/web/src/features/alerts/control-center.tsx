@@ -28,11 +28,11 @@ import {
 } from "@/lib/controls";
 import { snap } from "@/lib/scale";
 import { formatTime, MINUTE_MS } from "@/lib/time";
+import { useNow } from "@/lib/use-now";
 import { type Placement, useAlerts } from "./alerts-provider";
 import styles from "./control-center.module.css";
 import { KIND_COPY, type SetControls } from "./preferences-copy";
 import { SessionDial } from "./session-dial";
-import { useNow } from "./use-now";
 import { VolumeMeter } from "./volume-meter";
 
 type DetailId = "focus" | "notifications";

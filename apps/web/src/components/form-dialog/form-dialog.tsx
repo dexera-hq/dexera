@@ -2,15 +2,14 @@
 
 import type { ErrorCode } from "@dexera/api-client";
 import { type FormEvent, type ReactNode, type RefObject, useRef } from "react";
-import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
-import { CooldownNotice } from "@/components/cooldown/cooldown";
+import { SubmissionNotice } from "@/components/submission/submission-notice";
 import { type Problems, useSubmission } from "@/components/submission/use-submission";
 import { focusOnClose } from "@/lib/focus";
 import styles from "./form-dialog.module.css";
 
-type Field = "name" | "password";
+type Field = "name" | "password" | "note";
 export type FormErrors = Problems<Field>;
 
 /** Opens and closes a form dialog; `returnFocus` is where focus goes when it closes. */
@@ -30,6 +29,7 @@ export function FormDialog<T>({
   onOpenChange,
   returnFocus,
   title,
+  description,
   submit,
   fieldOf,
   validate,
@@ -43,6 +43,8 @@ export function FormDialog<T>({
   children,
 }: OpenedDialog & {
   title: string;
+  /** What submitting does, when the title does not say all of it. */
+  description?: string;
   submit: string;
   /** Which field an error code concerns; anything else shows above the button. */
   fieldOf: Partial<Record<ErrorCode, Field>>;
@@ -81,6 +83,7 @@ export function FormDialog<T>({
           opened it, unless something else has taken it. */}
       <DialogContent
         title={title}
+        {...(description ? { description } : {})}
         // A menu on its way out takes back the focus `autoFocus` gave, so it is given again here.
         onOpenAutoFocus={(event) => {
           const field = form.current?.querySelector("input");
@@ -92,12 +95,9 @@ export function FormDialog<T>({
       >
         <form ref={form} className={styles.form} onSubmit={onSubmit} noValidate>
           {children?.(problems)}
-          <CooldownNotice {...limit} />
-          {problem && !held && (
-            <Alert tone="danger" title={problem}>
-              {failureAction}
-            </Alert>
-          )}
+          <SubmissionNotice limit={limit} problem={problem}>
+            {failureAction}
+          </SubmissionNotice>
           <div className={styles.formActions}>
             {options && <div className={styles.formOptions}>{options}</div>}
             {destructive && (

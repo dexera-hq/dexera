@@ -6,12 +6,12 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | First product slice            | Agreed user outcome and bounded fixture-based acceptance criteria                                                        |
 | Always-on workload runtime     | Durable Objects, Queues, Containers or another host for automation, with costs and recovery                              |
-| Database beyond auth           | Whether D1 fits market data (portfolio: ADR 0017): size, query model, backup/restore, tenancy and the free plan's writes |
+| Database beyond auth           | Whether D1 fits market data (portfolio: ADR 0018): size, query model, backup/restore, tenancy and the free plan's writes |
 | Historical data and artifacts  | Licenses, history depth beyond `lean` (free plan, ADR 0011), freshness, volume and replay access patterns                |
 | Chart drawings across devices  | An API store for drawings and chart settings per account, and its size limits (ADR 0010)                                 |
 | User-written chart indicators  | Where code from strategies or the marketplace computes (a worker sandbox), its limits and what it may read (ADR 0010)    |
 | More market data venues        | Coverage beyond Hyperliquid, deeper history and a fan-out if shared IPs hit its limits, within D1's free writes          |
-| DEXs and wallets               | Orders, test environment, signing, revocation and reconciliation; reading is ADR 0017                                    |
+| DEXs and wallets               | Orders, test environment, signing, revocation and reconciliation; reading is ADR 0018                                    |
 | Risk controls                  | Atomic amount/loss limits, concurrent exposure, stop behavior and failure semantics                                      |
 | Strategy runtime               | Language, sandbox escape/resource tests, network isolation and reproducibility                                           |
 | Durable jobs                   | App-closed execution, restart recovery, scheduling, subscription expiry and deployment behavior                          |

@@ -5,6 +5,7 @@ type Schemas = components["schemas"];
 
 export type Account = Schemas["Account"];
 export type AccountAvatar = Schemas["AccountAvatar"];
+export type AccountId = Schemas["AccountId"];
 export type AccountPassword = Schemas["AccountPassword"];
 export type Alert = Schemas["Alert"];
 export type AlertCondition = Schemas["AlertCondition"];
@@ -23,10 +24,17 @@ export type AssistantAttachment = Schemas["AssistantAttachment"];
 export type AssistantContext = Schemas["AssistantContext"];
 export type AssistantEvent = Schemas["AssistantEvent"];
 export type AssistantRequest = Schemas["AssistantRequest"];
+export type AuditAction = Schemas["AuditAction"];
+export type AuditEntry = Schemas["AuditEntry"];
+export type AuditId = Schemas["AuditId"];
+export type AuditLog = Schemas["AuditLog"];
 export type AuthorName = Schemas["AuthorName"];
+export type Authority = Schemas["Authority"];
 export type AvatarId = Schemas["AvatarId"];
 export type AvatarType = Schemas["AvatarType"];
 export type AvatarUpload = Schemas["AvatarUpload"];
+export type BlockList = Schemas["BlockList"];
+export type BlockedPerson = Schemas["BlockedPerson"];
 export type Candle = Schemas["Candle"];
 export type CandleSeries = Schemas["CandleSeries"];
 export type ChallengeId = Schemas["ChallengeId"];
@@ -59,6 +67,7 @@ export type MarketUpdate = Schemas["MarketUpdate"];
 export type MentionAuthor = Schemas["MentionAuthor"];
 export type MentionNotification = Schemas["MentionNotification"];
 export type MessageId = Schemas["MessageId"];
+export type MessageRemoval = Schemas["MessageRemoval"];
 export type Notification = Schemas["Notification"];
 export type NotificationCounts = Schemas["NotificationCounts"];
 export type NotificationId = Schemas["NotificationId"];
@@ -68,6 +77,9 @@ export type NotificationKindsUpdate = Schemas["NotificationKindsUpdate"];
 export type NotificationList = Schemas["NotificationList"];
 export type NotificationUpdate = Schemas["NotificationUpdate"];
 export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
+export type PlatformActionRequest = Schemas["PlatformActionRequest"];
+export type PlatformPerson = Schemas["PlatformPerson"];
+export type PlatformRole = Schemas["PlatformRole"];
 export type PortfolioAmount = Schemas["PortfolioAmount"];
 export type PortfolioAssetExposure = Schemas["PortfolioAssetExposure"];
 export type PortfolioAssetSeries = Schemas["PortfolioAssetSeries"];
@@ -96,8 +108,24 @@ export type PortfolioStatistics = Schemas["PortfolioStatistics"];
 export type PortfolioTrade = Schemas["PortfolioTrade"];
 export type PortfolioWallets = Schemas["PortfolioWallets"];
 export type Reaction = Schemas["Reaction"];
+export type Reason = Schemas["Reason"];
 export type RegistrationRequest = Schemas["RegistrationRequest"];
+export type Report = Schemas["Report"];
+export type ReportAction = Schemas["ReportAction"];
+export type ReportActionRequest = Schemas["ReportActionRequest"];
+export type ReportDetail = Schemas["ReportDetail"];
+export type ReportId = Schemas["ReportId"];
+export type ReportKind = Schemas["ReportKind"];
+export type ReportNote = Schemas["ReportNote"];
+export type ReportPage = Schemas["ReportPage"];
+export type ReportReason = Schemas["ReportReason"];
+export type ReportRequest = Schemas["ReportRequest"];
+export type ReportStatus = Schemas["ReportStatus"];
+export type ReportSubject = Schemas["ReportSubject"];
+export type Reporter = Schemas["Reporter"];
 export type Revision = Schemas["Revision"];
+export type RoomAction = Schemas["RoomAction"];
+export type RoomActionRequest = Schemas["RoomActionRequest"];
 export type RoomDirectory = Schemas["RoomDirectory"];
 export type RoomEvent = Schemas["RoomEvent"];
 export type RoomId = Schemas["RoomId"];
@@ -107,14 +135,21 @@ export type RoomMessagePage = Schemas["RoomMessagePage"];
 export type RoomMessageRequest = Schemas["RoomMessageRequest"];
 export type RoomName = Schemas["RoomName"];
 export type RoomPassword = Schemas["RoomPassword"];
+export type RoomPeople = Schemas["RoomPeople"];
+export type RoomPerson = Schemas["RoomPerson"];
 export type RoomReaction = Schemas["RoomReaction"];
 export type RoomReply = Schemas["RoomReply"];
+export type RoomRole = Schemas["RoomRole"];
 export type RoomVisibility = Schemas["RoomVisibility"];
 export type SessionCreated = Schemas["SessionCreated"];
 export type SessionRequest = Schemas["SessionRequest"];
 export type SessionResponse = Schemas["SessionResponse"];
 export type SessionToken = Schemas["SessionToken"];
+export type ShutOut = Schemas["ShutOut"];
+export type Staff = Schemas["Staff"];
+export type SuspensionDays = Schemas["SuspensionDays"];
 export type Ticker = Schemas["Ticker"];
+export type TimeOutMinutes = Schemas["TimeOutMinutes"];
 export type Timestamp = Schemas["Timestamp"];
 export type ToolCall = Schemas["ToolCall"];
 export type ToolName = Schemas["ToolName"];
@@ -172,6 +207,31 @@ export const API_ENUMS = {
     "open_orders",
     "portfolio"
   ],
+  "AuditAction": [
+    "delete_message",
+    "time_out",
+    "end_time_out",
+    "remove",
+    "ban",
+    "readmit",
+    "make_moderator",
+    "unmake_moderator",
+    "transfer",
+    "delete_room",
+    "suspend",
+    "end_suspension",
+    "set_role",
+    "view_report",
+    "close_report",
+    "reopen_report"
+  ],
+  "Authority": [
+    "owner",
+    "moderator",
+    "staff_moderator",
+    "admin",
+    "operator"
+  ],
   "AvatarType": [
     "image/png",
     "image/jpeg",
@@ -214,6 +274,17 @@ export const API_ENUMS = {
     "unknown_message",
     "message_not_owned",
     "room_join_refused",
+    "unknown_person",
+    "unknown_page",
+    "unknown_report",
+    "block_limit_reached",
+    "not_allowed",
+    "already_so",
+    "last_admin",
+    "owner_cannot_leave",
+    "timed_out",
+    "chat_suspended",
+    "their_room_limit",
     "invalid_avatar",
     "unknown_avatar",
     "invalid_alert_level",
@@ -259,6 +330,11 @@ export const API_ENUMS = {
     "alert",
     "mention",
     "delisting"
+  ],
+  "PlatformRole": [
+    "member",
+    "moderator",
+    "admin"
   ],
   "PortfolioContributionKind": [
     "cash",
@@ -316,9 +392,56 @@ export const API_ENUMS = {
     "rocket",
     "eyes"
   ],
+  "ReportAction": [
+    "resolve",
+    "dismiss",
+    "reopen",
+    "delete_message"
+  ],
+  "ReportKind": [
+    "message",
+    "person",
+    "room"
+  ],
+  "ReportReason": [
+    "spam",
+    "scam",
+    "harassment",
+    "hate",
+    "sexual",
+    "violence",
+    "illegal",
+    "impersonation",
+    "other"
+  ],
+  "ReportStatus": [
+    "open",
+    "resolved",
+    "dismissed"
+  ],
+  "RoomAction": [
+    "delete_message",
+    "time_out",
+    "end_time_out",
+    "remove",
+    "ban",
+    "readmit",
+    "make_moderator",
+    "unmake_moderator",
+    "transfer"
+  ],
+  "RoomRole": [
+    "owner",
+    "moderator",
+    "member"
+  ],
   "RoomVisibility": [
     "public",
     "private"
+  ],
+  "ShutOut": [
+    "removed",
+    "banned"
   ],
   "ToolName": [
     "market_candles",
@@ -331,7 +454,7 @@ export const API_ENUMS = {
     "failed"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "RoomVisibility" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "PortfolioSource" | "Reaction" | "ReportAction" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */
@@ -360,6 +483,8 @@ export const API_LIMITS = {
   "portfolio_observations": 366,
   "portfolio_search_chars": 100,
   "portfolio_trades": 500,
+  "reason_chars": 200,
+  "report_note_chars": 500,
   "room_message_body_bytes": 8192,
   "room_message_chars": 1000,
   "room_name_max_chars": 40,
@@ -367,6 +492,8 @@ export const API_LIMITS = {
   "room_password_max_chars": 64,
   "room_password_min_chars": 6,
   "room_typing_seconds": 6,
+  "suspension_days": 365,
+  "time_out_minutes": 40320,
   "wallet_name_chars": 40,
   "wallets": 5,
   "watchlist_body_bytes": 32768,
@@ -416,6 +543,19 @@ export const API_RATE_LIMITS = {
       {
         "max": 60,
         "seconds": 60
+      }
+    ]
+  },
+  "block": {
+    "message": "You're blocking and unblocking a lot. Give it a moment.",
+    "quotas": [
+      {
+        "max": 30,
+        "seconds": 60
+      },
+      {
+        "max": 100,
+        "seconds": 3600
       }
     ]
   },
@@ -477,6 +617,15 @@ export const API_RATE_LIMITS = {
       }
     ]
   },
+  "file_report": {
+    "message": "You've reported a lot. What you reported is being looked at.",
+    "quotas": [
+      {
+        "max": 10,
+        "seconds": 3600
+      }
+    ]
+  },
   "find_room": {
     "message": "Too many attempts to join.",
     "quotas": [
@@ -495,12 +644,38 @@ export const API_RATE_LIMITS = {
       }
     ]
   },
+  "membership": {
+    "message": "You're coming and going a lot. Give it a moment.",
+    "quotas": [
+      {
+        "max": 20,
+        "seconds": 60
+      },
+      {
+        "max": 100,
+        "seconds": 3600
+      }
+    ]
+  },
   "mention": {
     "message": "You've mentioned a lot of people. Give them a moment.",
     "quotas": [
       {
         "max": 60,
         "seconds": 120
+      }
+    ]
+  },
+  "moderate": {
+    "message": "You're moderating quickly. Give it a moment.",
+    "quotas": [
+      {
+        "max": 60,
+        "seconds": 60
+      },
+      {
+        "max": 300,
+        "seconds": 3600
       }
     ]
   },
@@ -810,6 +985,27 @@ export const API_ERRORS = {
     "error": {
       "code": "unknown_notification",
       "message": "That notification doesn't exist or was cleared."
+    },
+    "status": 404
+  },
+  "unknown_page": {
+    "error": {
+      "code": "unknown_page",
+      "message": "There is nothing here."
+    },
+    "status": 404
+  },
+  "unknown_person": {
+    "error": {
+      "code": "unknown_person",
+      "message": "That person isn't here."
+    },
+    "status": 404
+  },
+  "unknown_report": {
+    "error": {
+      "code": "unknown_report",
+      "message": "That report isn't here any more."
     },
     "status": 404
   },

@@ -10,15 +10,21 @@ use crate::{
     chat::{
         self, Mentions, Reaction, RoomName, author_name,
         store::{
-            ChatStore, CreatedRoom, JoinAttempt, MessageChange, MessageLimits, MessageRange,
-            MessageRecord, NewMessage, NewRoom, ReactionCount, ReplyRecord, RoomActivity,
-            RoomRecord, StoredRoom, Typist,
+            ChatStore, CreatedRoom, JoinAttempt, Marker, MessageChange, MessageLimits,
+            MessageRange, MessageRecord, NewMessage, NewRoom, Posted, ReactionCount, ReplyRecord,
+            RoomActivity, RoomRecord, StoredRoom, Typist,
         },
     },
     clock::Timestamp,
     limits::{Admission, Window},
+    moderation::{
+        self,
+        report_sql::context_ids,
+        standing::{Bar, Rank},
+        store::ModerationStore,
+    },
     notifications::store::NotificationKind,
-    sql,
+    sql::{self, message_query},
     store::{AccountId, MessageId, Revision, RoomId, StoreError, StoreResult},
 };
 
@@ -28,6 +34,13 @@ struct RoomRow {
     name: String,
     owner_id: String,
     password_digest: Option<String>,
+    /// What the room holds about the viewer, when it was read for one.
+    #[serde(default)]
+    moderator: Option<u8>,
+    #[serde(default)]
+    timed_out_until: Option<i64>,
+    #[serde(default)]
+    left_at: Option<i64>,
 }
 
 impl RoomRow {
@@ -38,6 +51,9 @@ impl RoomRow {
                 name: RoomName::from_stored(self.name),
                 private: self.password_digest.is_some(),
                 owner: AccountId::from_stored(&self.owner_id)?,
+                moderator: self.moderator == Some(1),
+                timed_out_until: self.timed_out_until.map(Timestamp::from_unix_ms),
+                left: self.left_at.is_some(),
             },
             password: self.password_digest.map(RoomPasswordDigest::from_stored),
         })
@@ -68,6 +84,9 @@ struct MessageRow {
     reply_deleted_at: Option<i64>,
     /// JSON: `[[reaction, count, mine], ...]` in the order the kinds were first added.
     reactions: Option<String>,
+    blocked: u8,
+    reply_blocked: u8,
+    reported: Option<u8>,
 }
 
 impl MessageRow {
@@ -80,6 +99,7 @@ impl MessageRow {
                 author_avatar: avatar(self.reply_author_avatar)?,
                 body: self.reply_body.unwrap_or_default(),
                 deleted: self.reply_deleted_at.is_some(),
+                blocked: self.reply_blocked == 1,
             }),
             _ => None,
         };
@@ -90,14 +110,19 @@ impl MessageRow {
             })?,
             None => Vec::new(),
         };
+        let created_at = Timestamp::from_unix_ms(self.created_at);
+        let marker = Marker::of(&self.body, created_at, self.deleted_at.is_some());
         Ok(MessageRecord {
+            marker,
+            blocked: self.blocked == 1,
+            reported: self.reported.map(Rank::from_stored),
             id: MessageId::from_stored(self.id)?,
             revision: Revision::from_stored(self.revision)?,
             author: AccountId::from_stored(&self.author_id)?,
             author_name: self.author_name.map(Username::from_stored),
             author_avatar: avatar(self.author_avatar)?,
             body: self.body,
-            created_at: Timestamp::from_unix_ms(self.created_at),
+            created_at,
             edited_at: self.edited_at.map(Timestamp::from_unix_ms),
             deleted: self.deleted_at.is_some(),
             reply,
@@ -137,29 +162,6 @@ struct RevisionRow {
 macro_rules! room_columns {
     () => {
         "id, name, owner_id, password_digest"
-    };
-}
-
-/// A room's messages (`?1`) as a viewer (`?2`) sees them: with their authors' usernames and
-/// pictures, the message each replies to and their reactions. The range condition follows.
-macro_rules! message_query {
-    () => {
-        "SELECT m.id AS id, m.revision AS revision, m.author_id AS author_id, \
-           a.username AS author_name, a.avatar_id AS author_avatar, m.body AS body, \
-           m.created_at AS created_at, m.edited_at AS edited_at, m.deleted_at AS deleted_at, \
-           p.id AS reply_id, p.author_id AS reply_author_id, pa.username AS reply_author_name, \
-           pa.avatar_id AS reply_author_avatar, substr(p.body, 1, 100) AS reply_body, \
-           p.deleted_at AS reply_deleted_at, \
-           (SELECT json_group_array(json_array(reaction, n, mine)) FROM ( \
-              SELECT reaction, COUNT(*) AS n, MAX(account_id = ?2) AS mine, \
-                MIN(created_at) AS first_at \
-              FROM chat_reactions WHERE message_id = m.id \
-              GROUP BY reaction ORDER BY first_at)) AS reactions \
-         FROM chat_messages AS m \
-         LEFT JOIN accounts AS a ON a.id = m.author_id \
-         LEFT JOIN chat_messages AS p ON p.id = m.reply_to \
-         LEFT JOIN accounts AS pa ON pa.id = p.author_id \
-         WHERE m.room_id = ?1 "
     };
 }
 
@@ -209,6 +211,11 @@ pub(super) const NOTIFY_MENTIONS: &str = "INSERT INTO notifications \
        AND (r.password_digest IS NULL OR r.owner_id = mentioned.id OR EXISTS ( \
          SELECT 1 FROM chat_members \
          WHERE chat_members.room_id = r.id AND chat_members.account_id = mentioned.id)) \
+       AND NOT EXISTS (SELECT 1 FROM chat_standings AS s \
+         WHERE s.room_id = r.id AND s.account_id = mentioned.id \
+           AND (s.shut_out IS NOT NULL OR s.left_at IS NOT NULL)) \
+       AND NOT EXISTS (SELECT 1 FROM chat_blocks AS b \
+         WHERE b.owner_id = mentioned.id AND b.blocked_id = m.author_id) \
        AND NOT EXISTS (SELECT 1 FROM notifications WHERE message_id = m.id) \
        AND (?2 IS NULL OR EXISTS ( \
          SELECT 1 FROM chat_simulation WHERE room_id = ?1 AND claim = ?2))";
@@ -253,10 +260,49 @@ impl D1Store {
             .await?;
         Ok(match row {
             None => MessageChange::NotFound,
-            // An edit to the same text.
+            // An edit to the same text, or by someone who may not speak there.
             Some(row) if row.author_id == author.to_string() => MessageChange::Done,
             Some(_) => MessageChange::NotAuthor,
         })
+    }
+
+    /// A reported message with up to `around` on each side, oldest first, without deleted ones.
+    pub(super) async fn messages_around(
+        &self,
+        room: RoomId,
+        message: MessageId,
+        viewer: AccountId,
+        around: u32,
+    ) -> StoreResult<Vec<MessageRecord>> {
+        let rows: Vec<MessageRow> = self
+            .all(
+                "chat_messages_around",
+                concat!(
+                    message_query!(),
+                    "AND m.id IN (",
+                    context_ids!(),
+                    ") ORDER BY m.id"
+                ),
+                vec![
+                    text(&room.to_string()),
+                    text(&viewer.to_string()),
+                    number(message),
+                    JsValue::from(around),
+                ],
+            )
+            .await?;
+        rows.into_iter().map(MessageRow::into_record).collect()
+    }
+
+    /// Why the account may not speak in the room at `now`.
+    async fn bar(
+        &self,
+        room: RoomId,
+        account: AccountId,
+        now: Timestamp,
+    ) -> StoreResult<Option<Bar>> {
+        let (standing, _) = self.standings(account, account, Some(room)).await?;
+        Ok(standing.map_or(Some(Bar::Outside), |standing| standing.bar(now)))
     }
 }
 
@@ -266,16 +312,15 @@ impl ChatStore for D1Store {
         let rows: Vec<RoomRow> = self
             .all(
                 "chat_rooms",
-                concat!(
-                    "SELECT ",
-                    room_columns!(),
-                    " FROM chat_rooms \
-                     WHERE password_digest IS NULL OR owner_id = ?1 OR EXISTS ( \
-                       SELECT 1 FROM chat_members \
-                       WHERE chat_members.room_id = chat_rooms.id \
-                         AND chat_members.account_id = ?1) \
-                     ORDER BY password_digest IS NULL, name_key LIMIT ?2"
-                ),
+                "SELECT r.id AS id, r.name AS name, r.owner_id AS owner_id, \
+                   r.password_digest AS password_digest, s.moderator AS moderator, \
+                   s.timed_out_until AS timed_out_until, s.left_at AS left_at \
+                 FROM chat_rooms AS r \
+                 LEFT JOIN chat_standings AS s ON s.room_id = r.id AND s.account_id = ?1 \
+                 WHERE s.shut_out IS NULL AND (r.password_digest IS NULL OR r.owner_id = ?1 \
+                   OR EXISTS (SELECT 1 FROM chat_members \
+                     WHERE chat_members.room_id = r.id AND chat_members.account_id = ?1)) \
+                 ORDER BY r.password_digest IS NULL, r.name_key LIMIT ?2",
                 vec![text(&viewer.to_string()), JsValue::from(limit)],
             )
             .await?;
@@ -293,6 +338,8 @@ impl ChatStore for D1Store {
                    (id, name, name_key, owner_id, password_digest, created_at) \
                  SELECT ?1, ?2, ?3, ?4, ?5, ?6 \
                  WHERE (SELECT COUNT(*) FROM chat_rooms WHERE owner_id = ?4) < ?7 \
+                   AND NOT EXISTS (SELECT 1 FROM accounts \
+                     WHERE id = ?4 AND chat_suspended_until > ?6) \
                  ON CONFLICT(name_key) DO NOTHING",
                 vec![
                     text(&room.id.to_string()),
@@ -310,6 +357,13 @@ impl ChatStore for D1Store {
         }
         Ok(if self.room_named(&room.name.key()).await?.is_some() {
             CreatedRoom::NameTaken
+        } else if self
+            .standings(room.owner, room.owner, None)
+            .await?
+            .0
+            .is_some_and(|owner| owner.suspended_until(room.created_at).is_some())
+        {
+            CreatedRoom::Suspended
         } else {
             CreatedRoom::LimitReached
         })
@@ -337,14 +391,7 @@ impl ChatStore for D1Store {
     ) -> StoreResult<Option<RoomRecord>> {
         self.first::<RoomRow>(
             "chat_accessible_room",
-            concat!(
-                "SELECT ",
-                room_columns!(),
-                " FROM chat_rooms \
-                 WHERE id = ?1 AND (password_digest IS NULL OR owner_id = ?2 OR EXISTS ( \
-                   SELECT 1 FROM chat_members \
-                   WHERE chat_members.room_id = ?1 AND chat_members.account_id = ?2))"
-            ),
+            moderation::sql::ACCESSIBLE_ROOM,
             vec![text(&room.to_string()), text(&viewer.to_string())],
         )
         .await?
@@ -352,29 +399,15 @@ impl ChatStore for D1Store {
         .transpose()
     }
 
-    async fn delete_room(&self, room: RoomId, owner: AccountId) -> StoreResult<bool> {
-        // The schema's ON DELETE CASCADE removes the room's members, messages and mentions with
-        // it in the same statement; D1 enforces foreign keys, and counts the rows they remove
-        // as changes, so any change means the room went.
-        self.changes(
-            "delete_chat_room",
-            "DELETE FROM chat_rooms WHERE id = ?1 AND owner_id = ?2",
-            vec![text(&room.to_string()), text(&owner.to_string())],
-        )
-        .await
-        .map(|changes| changes > 0)
-    }
-
     async fn add_member(
         &self,
         room: RoomId,
         account: AccountId,
         now: Timestamp,
-    ) -> StoreResult<()> {
+    ) -> StoreResult<bool> {
         self.changes(
             "add_chat_member",
-            "INSERT INTO chat_members (room_id, account_id, joined_at) VALUES (?1, ?2, ?3) \
-             ON CONFLICT(room_id, account_id) DO NOTHING",
+            moderation::sql::JOIN,
             vec![
                 text(&room.to_string()),
                 text(&account.to_string()),
@@ -382,7 +415,7 @@ impl ChatStore for D1Store {
             ],
         )
         .await
-        .map(drop)
+        .map(|changes| changes > 0)
     }
 
     async fn admit_join(&self, attempt: JoinAttempt, window: Window) -> StoreResult<Admission> {
@@ -429,7 +462,7 @@ impl ChatStore for D1Store {
         message: &NewMessage,
         limits: &MessageLimits,
         mentions: Option<&Mentions>,
-    ) -> StoreResult<Admission<MessageId>> {
+    ) -> StoreResult<Posted> {
         let room = text(&message.room.to_string());
         let author = text(&message.author.to_string());
         // Without a limit on repeats, its window is the other's and `?9` is null, which refuses
@@ -446,8 +479,9 @@ impl ChatStore for D1Store {
                    SELECT SUM(created_at >= ?6) AS sent, \
                      SUM(created_at >= ?8 AND body = ?3) AS same FROM chat_messages \
                    WHERE author_id = ?2 AND created_at >= MIN(?6, ?8)) \
-                   WHERE sent >= ?7 OR same >= ?9) \
-                 RETURNING id"
+                   WHERE sent >= ?7 OR same >= ?9) AND ",
+                moderation::sql::may_speak!("?2", "?1", "?5"),
+                " RETURNING id"
             ),
             vec![
                 room.clone(),
@@ -484,19 +518,26 @@ impl ChatStore for D1Store {
             .results::<IdRow>()
             .map_err(failed("insert_chat_message"))?;
         if let Some(row) = stored.first() {
-            return MessageId::from_stored(row.id).map(Admission::Admitted);
+            return MessageId::from_stored(row.id)
+                .map(|id| Posted::Decided(Admission::Admitted(id)));
+        }
+        if let Some(bar) = self
+            .bar(message.room, message.author, message.created_at)
+            .await?
+        {
+            return Ok(Posted::Barred(bar));
         }
         // A repeat is refused as one even when the other limit is full too.
         if let Some(window) = &limits.repeated {
             let same = counted!("chat_messages", "author_id = ?3 AND body = ?4");
             let values = vec![author.clone(), text(&message.body)];
             if let Some(full) = self.full(window, same, values).await? {
-                return Ok(Admission::Refused(full));
+                return Ok(Posted::Decided(Admission::Refused(full)));
             }
         }
         let sent = counted!("chat_messages", "author_id = ?3");
         let full = self.full(&limits.sent, sent, vec![author]).await?;
-        Ok(refusal([full], &limits.sent))
+        Ok(Posted::Decided(refusal([full], &limits.sent)))
     }
 
     async fn messages(
@@ -525,10 +566,7 @@ impl ChatStore for D1Store {
             MessageRange::Changed(after) => {
                 self.all(
                     "chat_messages_changed",
-                    concat!(
-                        message_query!(),
-                        "AND m.revision > ?3 ORDER BY m.revision LIMIT ?4"
-                    ),
+                    sql::CHANGED_MESSAGES,
                     vec![room, viewer, number(after), limit],
                 )
                 .await?
@@ -576,6 +614,7 @@ impl ChatStore for D1Store {
         body: &str,
         now: Timestamp,
     ) -> StoreResult<MessageChange> {
+        let room_id = room;
         let room = text(&room.to_string());
         let author_value = text(&author.to_string());
         let results = self
@@ -587,7 +626,8 @@ impl ChatStore for D1Store {
                             "UPDATE chat_messages SET body = ?4, edited_at = ?5, revision = ",
                             next_revision!(),
                             " WHERE room_id = ?1 AND id = ?2 AND author_id = ?3 \
-                             AND deleted_at IS NULL AND body <> ?4"
+                             AND deleted_at IS NULL AND body <> ?4 AND ",
+                            moderation::sql::may_speak!("?3", "?1", "?5")
                         ),
                         vec![
                             room.clone(),
@@ -613,7 +653,13 @@ impl ChatStore for D1Store {
         if Self::changed(&results, 0, "edit_chat_message")? == 1 {
             return Ok(MessageChange::Done);
         }
-        self.unchanged(&room, id, author).await
+        let unchanged = self.unchanged(&room, id, author).await?;
+        if unchanged == MessageChange::Done
+            && let Some(bar) = self.bar(room_id, author, now).await?
+        {
+            return Ok(MessageChange::Barred(bar));
+        }
+        Ok(unchanged)
     }
 
     async fn delete_message(
@@ -683,18 +729,22 @@ impl ChatStore for D1Store {
         reaction: Reaction,
         on: bool,
         now: Timestamp,
-    ) -> StoreResult<bool> {
+    ) -> StoreResult<MessageChange> {
+        let room_id = room;
         let room = text(&room.to_string());
         // The message's new revision sends the change to streams; its update also tells
         // whether the message exists, and the reaction is only stored or removed when it is a
         // live message of this room.
         let change = if on {
             (
-                "INSERT INTO chat_reactions (message_id, account_id, reaction, created_at) \
+                concat!(
+                    "INSERT INTO chat_reactions (message_id, account_id, reaction, created_at) \
                  SELECT ?2, ?3, ?4, ?5 WHERE EXISTS ( \
                    SELECT 1 FROM chat_messages \
-                   WHERE room_id = ?1 AND id = ?2 AND deleted_at IS NULL) \
-                 ON CONFLICT (message_id, account_id, reaction) DO NOTHING",
+                   WHERE room_id = ?1 AND id = ?2 AND deleted_at IS NULL) AND ",
+                    moderation::sql::may_speak!("?3", "?1", "?5"),
+                    " ON CONFLICT (message_id, account_id, reaction) DO NOTHING"
+                ),
                 vec![
                     room.clone(),
                     number(id),
@@ -705,15 +755,19 @@ impl ChatStore for D1Store {
             )
         } else {
             (
-                "DELETE FROM chat_reactions \
+                concat!(
+                    "DELETE FROM chat_reactions \
                  WHERE message_id = ?2 AND account_id = ?3 AND reaction = ?4 AND EXISTS ( \
                    SELECT 1 FROM chat_messages \
-                   WHERE room_id = ?1 AND id = ?2 AND deleted_at IS NULL)",
+                   WHERE room_id = ?1 AND id = ?2 AND deleted_at IS NULL) AND ",
+                    moderation::sql::may_speak!("?3", "?1", "?5")
+                ),
                 vec![
                     room.clone(),
                     number(id),
                     text(&account.to_string()),
                     text(reaction.as_str()),
+                    time(now),
                 ],
             )
         };
@@ -727,7 +781,8 @@ impl ChatStore for D1Store {
                             next_revision!(),
                             " WHERE room_id = ?1 AND id = ?2 AND deleted_at IS NULL \
                                AND ?5 != EXISTS (SELECT 1 FROM chat_reactions \
-                                 WHERE message_id = ?2 AND account_id = ?3 AND reaction = ?4)"
+                                 WHERE message_id = ?2 AND account_id = ?3 AND reaction = ?4) AND ",
+                            moderation::sql::may_speak!("?3", "?1", "?6")
                         ),
                         vec![
                             room.clone(),
@@ -735,6 +790,7 @@ impl ChatStore for D1Store {
                             text(&account.to_string()),
                             text(reaction.as_str()),
                             JsValue::from(i32::from(on)),
+                            time(now),
                         ],
                     ),
                     change,
@@ -742,7 +798,10 @@ impl ChatStore for D1Store {
             )
             .await?;
         if Self::changed(&results, 0, "set_chat_reaction")? == 1 {
-            return Ok(true);
+            return Ok(MessageChange::Done);
+        }
+        if let Some(bar) = self.bar(room_id, account, now).await? {
+            return Ok(MessageChange::Barred(bar));
         }
         // Already so, or no such message.
         let live: Option<AuthorRow> = self
@@ -753,7 +812,11 @@ impl ChatStore for D1Store {
                 vec![room, number(id)],
             )
             .await?;
-        Ok(live.is_some())
+        Ok(if live.is_some() {
+            MessageChange::Done
+        } else {
+            MessageChange::NotFound
+        })
     }
 
     async fn start_typing(
@@ -765,12 +828,15 @@ impl ChatStore for D1Store {
     ) -> StoreResult<()> {
         self.changes(
             "start_chat_typing",
-            "INSERT INTO chat_typing (room_id, account_id, since_at, until_at) \
-             VALUES (?1, ?2, ?3, ?4) \
-             ON CONFLICT (room_id, account_id) DO UPDATE SET \
+            concat!(
+                "INSERT INTO chat_typing (room_id, account_id, since_at, until_at) \
+             SELECT ?1, ?2, ?3, ?4 WHERE ",
+                moderation::sql::may_speak!("?2", "?1", "?3"),
+                " ON CONFLICT (room_id, account_id) DO UPDATE SET \
                since_at = CASE WHEN chat_typing.until_at <= ?3 THEN excluded.since_at \
                           ELSE chat_typing.since_at END, \
-               until_at = excluded.until_at",
+               until_at = excluded.until_at"
+            ),
             vec![
                 text(&room.to_string()),
                 text(&account.to_string()),

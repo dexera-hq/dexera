@@ -62,7 +62,7 @@ The owner's request on 2026-10-11 adds a read-only Portfolio demonstration: cohe
 records, equity and drawdown, realized/unrealized P&L, open positions, filtered history and
 trade details. [Demo conventions](portfolio-demo.md) define its scope and calculations.
 The owner's request of 2026-12-01 replaces it with people's own wallets, read-only, on Hyperliquid
-([ADR 0017](../decisions/0017-read-only-wallets.md)). The demo stays for local development, labelled,
+([ADR 0018](../decisions/0018-read-only-wallets.md)). The demo stays for local development, labelled,
 until a wallet is connected. Other imports and DEXs remain future work.
 
 The owner's request on 2026-10-10 also adds Alerts beside Era and Chat: alerts on a market's

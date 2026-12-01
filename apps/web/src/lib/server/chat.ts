@@ -1,9 +1,12 @@
 import {
+  type AccountId,
   API_ERRORS,
+  isAccountId,
   isRoomId,
   type MessageId,
   REACTIONS,
   type Reaction,
+  type ReportId,
   type RoomId,
 } from "@dexera/api-client";
 import { serialParam } from "./request";
@@ -46,3 +49,28 @@ export async function reactionParam({ params }: ReactionContext): Promise<Reacti
   const { reaction } = await params;
   return REACTIONS.find((known) => known === reaction);
 }
+
+/** The person a route names, or undefined when the segment is not an account id. */
+export async function personParam({
+  params,
+}: {
+  params: Promise<{ person: string }>;
+}): Promise<AccountId | undefined> {
+  const { person } = await params;
+  return isAccountId(person) ? person : undefined;
+}
+
+/** The API's answer for someone who is not there, for a segment that names nobody. */
+export const unknownPerson = () => failureResponse(API_ERRORS.unknown_person);
+
+/** The report a route names, or undefined when the segment is not a report id. */
+export async function reportParam({
+  params,
+}: {
+  params: Promise<{ report: string }>;
+}): Promise<ReportId | undefined> {
+  return serialParam((await params).report);
+}
+
+/** The API's answer for a report that is not there, for a segment that names none. */
+export const unknownReport = () => failureResponse(API_ERRORS.unknown_report);

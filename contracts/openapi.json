@@ -1549,6 +1549,213 @@
         "x-dexera-limit": "asset"
       }
     },
+    "/v1/chat/blocks": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "The people the person blocked.",
+        "operationId": "list_blocks",
+        "responses": {
+          "200": {
+            "description": "Blocked people, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/chat/blocks/{person}": {
+      "put": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Blocks someone. Blocking them again changes nothing.",
+        "operationId": "block",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "description": "The person",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AccountId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The person is blocked"
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The most people allowed are blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      },
+      "delete": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Unblocks someone. Unblocking someone not blocked changes nothing.",
+        "operationId": "unblock",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "description": "The person",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AccountId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The person is not blocked"
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      }
+    },
     "/v1/chat/memberships": {
       "post": {
         "tags": [
@@ -1609,6 +1816,86 @@
           },
           "429": {
             "description": "Too many attempts to join, by the person or at the room",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      }
+    },
+    "/v1/chat/reports": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Reports a message, a person or a room to Dexera. Reporting the same again changes nothing.",
+        "operationId": "file_report",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The report was made"
+          },
+          "400": {
+            "description": "Malformed request, or something of one's own",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing there that the person can see",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many reports",
             "content": {
               "application/json": {
                 "schema": {
@@ -1739,6 +2026,16 @@
               }
             }
           },
+          "403": {
+            "description": "The account is suspended from chat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The name is taken, or the person has the most rooms allowed",
             "content": {
@@ -1783,7 +2080,7 @@
         "tags": [
           "chat"
         ],
-        "summary": "Deletes a room the person created, with its members and messages.",
+        "summary": "Deletes a room the person owns or, as staff, a public one, with its members and messages.",
         "operationId": "delete_room",
         "parameters": [
           {
@@ -1811,7 +2108,7 @@
             }
           },
           "403": {
-            "description": "Someone else created the room",
+            "description": "Someone else owns the room",
             "content": {
               "application/json": {
                 "schema": {
@@ -1822,6 +2119,270 @@
           },
           "404": {
             "description": "No such room, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      }
+    },
+    "/v1/chat/rooms/{room}/audit": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "What was done in the room and by whom, for its owner, its moderators and, when it is public,\nstaff. Staff are not named to the room.",
+        "operationId": "room_audit",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only entries older than this id.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AuditId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The room's log, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditLog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The viewer stands too low for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or a private room the viewer is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/chat/rooms/{room}/membership": {
+      "put": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Comes back to a public room the person left.",
+        "operationId": "return_to_room",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The room",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatRoom"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      },
+      "delete": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Leaves the room, with any role in it. An owner gives the room to someone or deletes it first.\nA private room then needs its password again; a public one is only put away, and mentions\nthere no longer notify.",
+        "operationId": "leave_room",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The person left"
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person owns the room",
             "content": {
               "application/json": {
                 "schema": {
@@ -2005,6 +2566,16 @@
           },
           "401": {
             "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The person is timed out there, or suspended from chat",
             "content": {
               "application/json": {
                 "schema": {
@@ -2209,7 +2780,7 @@
             }
           },
           "403": {
-            "description": "Someone else wrote the message",
+            "description": "Someone else wrote the message, or the person may not speak there",
             "content": {
               "application/json": {
                 "schema": {
@@ -2324,6 +2895,16 @@
               }
             }
           },
+          "403": {
+            "description": "The person may not speak there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such room or message, or a private room the person is not in",
             "content": {
@@ -2428,6 +3009,16 @@
               }
             }
           },
+          "403": {
+            "description": "The person may not speak there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such room or message, or a private room the person is not in",
             "content": {
@@ -2467,12 +3058,502 @@
         "x-dexera-limit": "post"
       }
     },
+    "/v1/chat/rooms/{room}/messages/{message}/removal": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Deletes someone's message, as a moderator of the room, its owner or, in a public room, staff.",
+        "operationId": "remove_message",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "description": "The message",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MessageId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageRemoval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The message was deleted"
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The viewer stands too low for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room or message, or a private room the viewer is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "post"
+      }
+    },
+    "/v1/chat/rooms/{room}/people": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "The room's people, and what the viewer may do to each.",
+        "operationId": "room_people",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The room's people",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomPeople"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or a private room the person is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/chat/rooms/{room}/people/{person}": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "One person in the room, and what the viewer may do to them.",
+        "operationId": "room_person",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          },
+          {
+            "name": "person",
+            "in": "path",
+            "description": "The person",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AccountId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomPerson"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room or person, or a private room the viewer is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/chat/rooms/{room}/people/{person}/actions": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Times a person out, removes or bans them, lets them back in, makes them a moderator or no\nlonger one, or gives them the room. Those who lose access lose it at once, on open streams too.",
+        "operationId": "act_in_room",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          },
+          {
+            "name": "person",
+            "in": "path",
+            "description": "The person",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AccountId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The person, as they now stand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomPerson"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The viewer stands too low for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room or person, or a private room the viewer is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already so, or the person owns the most rooms allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      }
+    },
+    "/v1/chat/rooms/{room}/reports": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Open reports of messages in the room, for its owner, its moderators and, when it is public,\nstaff: about people below them, and without who made them.",
+        "operationId": "room_reports",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RoomId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Open reports, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The viewer stands too low for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such room, or a private room the viewer is not in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
     "/v1/chat/rooms/{room}/stream": {
       "get": {
         "tags": [
           "chat"
         ],
-        "summary": "Streams the room's changes after revision `after` as server-sent events, as they happen: new,\nedited and reacted-to messages, deletions, and who else is typing. A room where nothing\nhappens is read every two seconds. The stream ends by itself after a minute or so, on a storage\nerror, at the session's expiry, or within fifteen seconds once the session ends or the person\ncan no longer open the room (it was deleted); clients reconnect at once from the last\nrevision.",
+        "summary": "Streams the room's changes after revision `after` as server-sent events, as they happen: new,\nedited and reacted-to messages, deletions, and who else is typing. A room where nothing\nhappens is read every two seconds. The stream ends by itself after a minute or so, on a storage\nerror, at the session's expiry, at once when the person is removed or banned, or within fifteen seconds once the session ends or the person\ncan no longer open the room (it was deleted); clients reconnect at once from the last\nrevision.",
         "operationId": "room_stream",
         "parameters": [
           {
@@ -3049,6 +4130,660 @@
           }
         ],
         "x-dexera-limit": "stream"
+      }
+    },
+    "/v1/moderation/audit": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "What staff did, and what was done in public rooms. Only admins see roles given and reports\nopened; a private room's log is its own.",
+        "operationId": "platform_audit",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only entries older than this id.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AuditId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The platform's log, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditLog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person is not staff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/moderation/people": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "One person, by username.",
+        "operationId": "find_person",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "query",
+            "description": "The person's exact username, whatever its case.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPerson"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nobody has that name, or the viewer is not staff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/moderation/people/{person}/actions": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Suspends a person from taking part in any room, ends that, or gives them a platform role.",
+        "operationId": "act_on_platform",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "description": "The person",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AccountId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The person, as they now stand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPerson"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The viewer stands too low for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such person, or the viewer is not staff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already so, or it would leave no admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      }
+    },
+    "/v1/moderation/reports": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "The staff's queue.",
+        "operationId": "list_reports",
+        "parameters": [
+          {
+            "name": "closed",
+            "in": "query",
+            "description": "Closed reports rather than open ones.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only reports older than this id.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ReportId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reports, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person is not staff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/moderation/reports/{report}": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "One report with who made it and, in a public room, the conversation around it. Opening it is\nrecorded.",
+        "operationId": "get_report",
+        "parameters": [
+          {
+            "name": "report",
+            "in": "path",
+            "description": "The report",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReportId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such report, one about the viewer, or the viewer is not staff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/moderation/reports/{report}/actions": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Closes a report, reopens it, or deletes the message it is about.",
+        "operationId": "act_on_report",
+        "parameters": [
+          {
+            "name": "report",
+            "in": "path",
+            "description": "The report",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReportId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The report, as it now is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The viewer stands too low for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such report, one about the viewer, or the viewer is not staff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already so, or another report of it is open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      }
+    },
+    "/v1/moderation/staff": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Everyone with a platform role.",
+        "operationId": "list_staff",
+        "responses": {
+          "200": {
+            "description": "The staff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Staff"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person is not staff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Chat is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
       }
     },
     "/v1/notifications": {
@@ -4207,7 +5942,8 @@
       "Account": {
         "type": "object",
         "required": [
-          "email"
+          "email",
+          "role"
         ],
         "properties": {
           "avatar": {
@@ -4223,6 +5959,10 @@
           },
           "email": {
             "$ref": "#/components/schemas/EmailAddress"
+          },
+          "role": {
+            "$ref": "#/components/schemas/PlatformRole",
+            "description": "What the account may see of moderation. The API decides every action itself."
           },
           "username": {
             "oneOf": [
@@ -4248,6 +5988,11 @@
             "description": "The picture the account now shows."
           }
         }
+      },
+      "AccountId": {
+        "type": "string",
+        "description": "Names a person in requests. It stays when they change their username.",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
       "AccountPassword": {
         "type": "string",
@@ -4848,11 +6593,142 @@
         },
         "additionalProperties": false
       },
+      "AuditAction": {
+        "type": "string",
+        "description": "What the log records.",
+        "enum": [
+          "delete_message",
+          "time_out",
+          "end_time_out",
+          "remove",
+          "ban",
+          "readmit",
+          "make_moderator",
+          "unmake_moderator",
+          "transfer",
+          "delete_room",
+          "suspend",
+          "end_suspension",
+          "set_role",
+          "view_report",
+          "close_report",
+          "reopen_report"
+        ]
+      },
+      "AuditEntry": {
+        "type": "object",
+        "description": "Rooms and people as they appear beside an action.",
+        "required": [
+          "id",
+          "action",
+          "authority",
+          "at_ms"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/AuditAction"
+          },
+          "actor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who did it, as they were named then. Absent for staff in a room's own log."
+          },
+          "at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/Authority"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AuditId"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlatformRole",
+                "description": "The role given."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "room": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "until_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Until when, for a timeout or a suspension with an end."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AuditId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Increases with everything the log records.",
+        "minimum": 1
+      },
+      "AuditLog": {
+        "type": "object",
+        "required": [
+          "entries",
+          "has_more"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "description": "Newest first.",
+            "maxItems": 50
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "True when older entries exist; request them with `before` set to the last id."
+          }
+        }
+      },
       "AuthorName": {
         "type": "string",
         "description": "The author's username. An account made before usernames existed shows a generated name with a space, such as `Trader 3F9A1C2B77D0`, which no username can take. Names tell authors apart.",
         "maxLength": 20,
         "minLength": 1
+      },
+      "Authority": {
+        "type": "string",
+        "description": "What someone acted as.",
+        "enum": [
+          "owner",
+          "moderator",
+          "staff_moderator",
+          "admin",
+          "operator"
+        ]
       },
       "AvatarId": {
         "type": "string",
@@ -4882,6 +6758,51 @@
           }
         },
         "additionalProperties": false
+      },
+      "BlockList": {
+        "type": "object",
+        "required": [
+          "people"
+        ],
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockedPerson"
+            },
+            "description": "Newest first.",
+            "maxItems": 500
+          }
+        }
+      },
+      "BlockedPerson": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "since_ms"
+        ],
+        "properties": {
+          "avatar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AvatarId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/AuthorName"
+          },
+          "since_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
       },
       "Candle": {
         "type": "object",
@@ -4957,8 +6878,10 @@
       "ChatAuthor": {
         "type": "object",
         "required": [
+          "id",
           "name",
-          "mine"
+          "mine",
+          "blocked"
         ],
         "properties": {
           "avatar": {
@@ -4971,6 +6894,13 @@
                 "type": "null"
               }
             ]
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "Whether the signed-in person blocked them. Clients fold what they wrote away."
+          },
+          "id": {
+            "$ref": "#/components/schemas/AccountId"
           },
           "mine": {
             "type": "boolean",
@@ -5012,18 +6942,39 @@
           "id",
           "name",
           "visibility",
-          "owned"
+          "owned",
+          "moderates",
+          "left"
         ],
         "properties": {
           "id": {
             "$ref": "#/components/schemas/RoomId"
+          },
+          "left": {
+            "type": "boolean",
+            "description": "Whether the person left it, which only a public room still lists."
+          },
+          "moderates": {
+            "type": "boolean",
+            "description": "Whether the person moderates it: as its owner, its moderator or, when it is public, staff."
           },
           "name": {
             "$ref": "#/components/schemas/RoomName"
           },
           "owned": {
             "type": "boolean",
-            "description": "True for the room's creator."
+            "description": "True for the room's owner: its creator, or whoever they gave it to."
+          },
+          "timed_out_until_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Until when the person may not speak there."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "visibility": {
             "$ref": "#/components/schemas/RoomVisibility"
@@ -5273,6 +7224,17 @@
           "unknown_message",
           "message_not_owned",
           "room_join_refused",
+          "unknown_person",
+          "unknown_page",
+          "unknown_report",
+          "block_limit_reached",
+          "not_allowed",
+          "already_so",
+          "last_admin",
+          "owner_cannot_leave",
+          "timed_out",
+          "chat_suspended",
+          "their_room_limit",
           "invalid_avatar",
           "unknown_avatar",
           "invalid_alert_level",
@@ -5609,6 +7571,22 @@
         "description": "Increases with each message posted, in any room.",
         "minimum": 1
       },
+      "MessageRemoval": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "Notification": {
         "oneOf": [
           {
@@ -5764,6 +7742,153 @@
           }
         },
         "additionalProperties": false
+      },
+      "PlatformActionRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "suspend"
+                ]
+              },
+              "days": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SuspensionDays",
+                    "description": "How long. Without it, it has no end."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Reason"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "end_suspension"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "role",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "set_role"
+                ]
+              },
+              "role": {
+                "$ref": "#/components/schemas/PlatformRole"
+              }
+            },
+            "additionalProperties": false
+          }
+        ],
+        "description": "What to do to someone, with what it takes."
+      },
+      "PlatformPerson": {
+        "type": "object",
+        "description": "A person as staff see them.",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "you",
+          "suspended",
+          "may_suspend",
+          "may_become"
+        ],
+        "properties": {
+          "avatar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AvatarId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "may_become": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformRole"
+            },
+            "description": "The roles the viewer may give them now.",
+            "maxItems": 3
+          },
+          "may_suspend": {
+            "type": "boolean",
+            "description": "Whether the viewer may suspend them, or end it."
+          },
+          "name": {
+            "$ref": "#/components/schemas/AuthorName"
+          },
+          "role": {
+            "$ref": "#/components/schemas/PlatformRole"
+          },
+          "suspended": {
+            "type": "boolean"
+          },
+          "suspended_until_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Absent when it has no end."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "you": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PlatformRole": {
+        "type": "string",
+        "description": "What an account is on the platform. Moderators and admins moderate every public room.",
+        "enum": [
+          "member",
+          "moderator",
+          "admin"
+        ]
       },
       "PortfolioAmount": {
         "type": "string",
@@ -6818,6 +8943,12 @@
           "eyes"
         ]
       },
+      "Reason": {
+        "type": "string",
+        "description": "Why, kept in the log. One line.",
+        "maxLength": 200,
+        "minLength": 1
+      },
       "RegistrationRequest": {
         "type": "object",
         "required": [
@@ -6849,11 +8980,564 @@
         },
         "additionalProperties": false
       },
+      "Report": {
+        "type": "object",
+        "description": "A report as those who handle it see it.",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "private",
+          "person",
+          "person_id",
+          "message_there",
+          "reports",
+          "reasons",
+          "created_at_ms"
+        ],
+        "properties": {
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The message as it was first reported. In the queue, absent for a private room: it is shown\nonce the report is opened, which is recorded.",
+            "maxLength": 1000
+          },
+          "created_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "handled_at_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handled_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/ReportId"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReportKind"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MessageId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message_there": {
+            "type": "boolean",
+            "description": "Whether the message is still in the room."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "person": {
+            "$ref": "#/components/schemas/AuthorName",
+            "description": "Whom it is about: the author, the person, or the room's owner."
+          },
+          "person_id": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportReason"
+            },
+            "maxItems": 9
+          },
+          "reports": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "room": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent when the person was met in a private room."
+          },
+          "room_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoomId",
+                "description": "The room, when it is public and the report is about it or a message there."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sent_at_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          }
+        }
+      },
+      "ReportAction": {
+        "type": "string",
+        "enum": [
+          "resolve",
+          "dismiss",
+          "reopen",
+          "delete_message"
+        ]
+      },
+      "ReportActionRequest": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ReportAction"
+          },
+          "note": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Reason",
+                "description": "Kept with the report and in the log."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportDetail": {
+        "type": "object",
+        "required": [
+          "report",
+          "reporters",
+          "context",
+          "may_delete",
+          "may_suspend",
+          "suspended"
+        ],
+        "properties": {
+          "context": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomMessage"
+            },
+            "description": "The conversation around the message, oldest first. Empty for a private room.",
+            "maxItems": 11
+          },
+          "may_delete": {
+            "type": "boolean",
+            "description": "Whether the viewer may delete the message."
+          },
+          "may_suspend": {
+            "type": "boolean",
+            "description": "Whether the viewer may suspend the person, or end it."
+          },
+          "report": {
+            "$ref": "#/components/schemas/Report"
+          },
+          "reporters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reporter"
+            },
+            "description": "Who reported it; nobody when the viewer owns the room.",
+            "maxItems": 20
+          },
+          "suspended": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReportId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Increases with each thing reported.",
+        "minimum": 1
+      },
+      "ReportKind": {
+        "type": "string",
+        "enum": [
+          "message",
+          "person",
+          "room"
+        ]
+      },
+      "ReportNote": {
+        "type": "string",
+        "description": "What staff should know beyond the reason.",
+        "maxLength": 500,
+        "minLength": 1
+      },
+      "ReportPage": {
+        "type": "object",
+        "required": [
+          "reports",
+          "has_more"
+        ],
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Report"
+            },
+            "description": "Newest first.",
+            "maxItems": 25
+          }
+        }
+      },
+      "ReportReason": {
+        "type": "string",
+        "description": "Why something is reported.",
+        "enum": [
+          "spam",
+          "scam",
+          "harassment",
+          "hate",
+          "sexual",
+          "violence",
+          "illegal",
+          "impersonation",
+          "other"
+        ]
+      },
+      "ReportRequest": {
+        "type": "object",
+        "required": [
+          "subject",
+          "room",
+          "reason"
+        ],
+        "properties": {
+          "note": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReportReason"
+          },
+          "room": {
+            "$ref": "#/components/schemas/RoomId",
+            "description": "The room, the message's room, or the room the person was met in."
+          },
+          "subject": {
+            "$ref": "#/components/schemas/ReportSubject"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "resolved",
+          "dismissed"
+        ]
+      },
+      "ReportSubject": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "message",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "message"
+                ]
+              },
+              "message": {
+                "$ref": "#/components/schemas/MessageId"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "person",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "person"
+                ]
+              },
+              "person": {
+                "$ref": "#/components/schemas/AccountId"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "room"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        ],
+        "description": "What is reported."
+      },
+      "Reporter": {
+        "type": "object",
+        "description": "Someone who reported it.",
+        "required": [
+          "name",
+          "reason",
+          "at_ms"
+        ],
+        "properties": {
+          "at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "name": {
+            "$ref": "#/components/schemas/AuthorName"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReportReason"
+          }
+        }
+      },
       "Revision": {
         "type": "integer",
         "format": "int64",
         "description": "Increases with every change; 0 before the first.",
         "minimum": 0
+      },
+      "RoomAction": {
+        "type": "string",
+        "description": "What someone with power in a room can do to a person there.",
+        "enum": [
+          "delete_message",
+          "time_out",
+          "end_time_out",
+          "remove",
+          "ban",
+          "readmit",
+          "make_moderator",
+          "unmake_moderator",
+          "transfer"
+        ]
+      },
+      "RoomActionRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "minutes",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "time_out"
+                ]
+              },
+              "minutes": {
+                "$ref": "#/components/schemas/TimeOutMinutes"
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Reason"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "end_time_out"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "remove"
+                ]
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Reason"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "ban"
+                ]
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Reason"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "readmit"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "make_moderator"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "unmake_moderator"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "transfer"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        ],
+        "description": "What to do to someone, with what it takes."
       },
       "RoomDirectory": {
         "type": "object",
@@ -6941,6 +9625,48 @@
           },
           {
             "type": "object",
+            "description": "A message was reported, or its report was closed. Sent only to those who moderate the room.",
+            "required": [
+              "id",
+              "reported",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/MessageId"
+              },
+              "reported": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "reported"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "What the person may do in the room changed.",
+            "required": [
+              "room",
+              "type"
+            ],
+            "properties": {
+              "room": {
+                "$ref": "#/components/schemas/ChatRoom"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "standing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "The stream is open and nothing new arrived. Sent first when the room is quiet.",
             "required": [
               "type"
@@ -6991,7 +9717,8 @@
           "author",
           "body",
           "sent_at_ms",
-          "reactions"
+          "reactions",
+          "reported"
         ],
         "properties": {
           "author": {
@@ -7036,6 +9763,10 @@
                 "type": "null"
               }
             ]
+          },
+          "reported": {
+            "type": "boolean",
+            "description": "Whether a report of it is open. Only those who moderate the room and stand above its author\nlearn of it."
           },
           "revision": {
             "$ref": "#/components/schemas/Revision",
@@ -7120,6 +9851,90 @@
         "maxLength": 64,
         "minLength": 6
       },
+      "RoomPeople": {
+        "type": "object",
+        "required": [
+          "people"
+        ],
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomPerson"
+            },
+            "description": "The owner, the moderators, and the members when the room is private. For those with power\nthere, also people timed out or shut out.",
+            "maxItems": 200
+          }
+        }
+      },
+      "RoomPerson": {
+        "type": "object",
+        "description": "Someone in a room, as the viewer may see and treat them.",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "staff",
+          "you",
+          "actions"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomAction"
+            },
+            "description": "What the viewer may do to them now.",
+            "maxItems": 9
+          },
+          "avatar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AvatarId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/AuthorName"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoomRole"
+          },
+          "shut_out": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShutOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "staff": {
+            "type": "boolean",
+            "description": "On the platform's staff."
+          },
+          "timed_out_until_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "you": {
+            "type": "boolean"
+          }
+        }
+      },
       "RoomReaction": {
         "type": "object",
         "description": "How many people added one reaction to a message.",
@@ -7167,6 +9982,15 @@
             "$ref": "#/components/schemas/MessageId"
           }
         }
+      },
+      "RoomRole": {
+        "type": "string",
+        "description": "What someone is in a room.",
+        "enum": [
+          "owner",
+          "moderator",
+          "member"
+        ]
       },
       "RoomVisibility": {
         "type": "string",
@@ -7235,6 +10059,35 @@
         "description": "Bearer session token. Store it only in an HttpOnly cookie.",
         "pattern": "^[A-Za-z0-9_-]{43}$"
       },
+      "ShutOut": {
+        "type": "string",
+        "description": "How someone was shut out of a room. Neither comes back with the password. Moderators let\npeople they removed back in; only the owner or staff lift a ban.",
+        "enum": [
+          "removed",
+          "banned"
+        ]
+      },
+      "Staff": {
+        "type": "object",
+        "required": [
+          "people"
+        ],
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformPerson"
+            },
+            "maxItems": 200
+          }
+        }
+      },
+      "SuspensionDays": {
+        "type": "integer",
+        "description": "How long, in days.",
+        "maximum": 365,
+        "minimum": 1
+      },
       "Ticker": {
         "type": "object",
         "description": "Rolling 24 hour statistics at `time_ms`.",
@@ -7273,6 +10126,12 @@
             "minimum": 0
           }
         }
+      },
+      "TimeOutMinutes": {
+        "type": "integer",
+        "description": "How long, in minutes; four weeks at most.",
+        "maximum": 40320,
+        "minimum": 1
       },
       "Timestamp": {
         "type": "integer",
@@ -7731,6 +10590,10 @@
       "description": "Public and private rooms where people chat"
     },
     {
+      "name": "moderation",
+      "description": "Roles, leaving and moderating rooms, the platform's staff and the audit log"
+    },
+    {
       "name": "alerts",
       "description": "Alerts on market values, and the stream that evaluates them and sends new notifications"
     },
@@ -7860,6 +10723,27 @@
         },
         "status": 404
       },
+      "unknown_page": {
+        "error": {
+          "code": "unknown_page",
+          "message": "There is nothing here."
+        },
+        "status": 404
+      },
+      "unknown_person": {
+        "error": {
+          "code": "unknown_person",
+          "message": "That person isn't here."
+        },
+        "status": 404
+      },
+      "unknown_report": {
+        "error": {
+          "code": "unknown_report",
+          "message": "That report isn't here any more."
+        },
+        "status": 404
+      },
       "unknown_room": {
         "error": {
           "code": "unknown_room",
@@ -7911,6 +10795,8 @@
       "portfolio_observations": 366,
       "portfolio_search_chars": 100,
       "portfolio_trades": 500,
+      "reason_chars": 200,
+      "report_note_chars": 500,
       "room_message_body_bytes": 8192,
       "room_message_chars": 1000,
       "room_name_max_chars": 40,
@@ -7918,6 +10804,8 @@
       "room_password_max_chars": 64,
       "room_password_min_chars": 6,
       "room_typing_seconds": 6,
+      "suspension_days": 365,
+      "time_out_minutes": 40320,
       "wallet_name_chars": 40,
       "wallets": 5,
       "watchlist_body_bytes": 32768,
@@ -7966,6 +10854,19 @@
           {
             "max": 60,
             "seconds": 60
+          }
+        ]
+      },
+      "block": {
+        "message": "You're blocking and unblocking a lot. Give it a moment.",
+        "quotas": [
+          {
+            "max": 30,
+            "seconds": 60
+          },
+          {
+            "max": 100,
+            "seconds": 3600
           }
         ]
       },
@@ -8027,6 +10928,15 @@
           }
         ]
       },
+      "file_report": {
+        "message": "You've reported a lot. What you reported is being looked at.",
+        "quotas": [
+          {
+            "max": 10,
+            "seconds": 3600
+          }
+        ]
+      },
       "find_room": {
         "message": "Too many attempts to join.",
         "quotas": [
@@ -8045,12 +10955,38 @@
           }
         ]
       },
+      "membership": {
+        "message": "You're coming and going a lot. Give it a moment.",
+        "quotas": [
+          {
+            "max": 20,
+            "seconds": 60
+          },
+          {
+            "max": 100,
+            "seconds": 3600
+          }
+        ]
+      },
       "mention": {
         "message": "You've mentioned a lot of people. Give them a moment.",
         "quotas": [
           {
             "max": 60,
             "seconds": 120
+          }
+        ]
+      },
+      "moderate": {
+        "message": "You're moderating quickly. Give it a moment.",
+        "quotas": [
+          {
+            "max": 60,
+            "seconds": 60
+          },
+          {
+            "max": 300,
+            "seconds": 3600
           }
         ]
       },

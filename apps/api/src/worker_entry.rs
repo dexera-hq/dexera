@@ -41,7 +41,7 @@ use crate::{
     },
     mock::{
         assistant::MockAssistant,
-        chat::MockChat,
+        chat::{MockChat, spam::Moderation},
         market::MockMarket,
         prices::DemoPrices,
         venue::{LocalVenue, MockVenue},
@@ -169,9 +169,12 @@ fn hyperliquid_market(
 
 /// Chat over the same D1 database as auth, paced by Worker timers.
 fn chat_services(env: &Env) -> Option<ChatServices> {
-    let database = env.d1(DATABASE_BINDING).ok()?;
+    let store = Arc::new(D1Store(SendWrapper(env.d1(DATABASE_BINDING).ok()?)));
     Some(ChatServices {
-        store: Arc::new(D1Store(SendWrapper(database))),
+        store: store.clone(),
+        moderation: store.clone(),
+        reports: store.clone(),
+        blocks: store,
         timer: Arc::new(WorkerTimer),
         simulation: None,
     })
@@ -235,7 +238,12 @@ fn chat_simulation(
     let store = Arc::new(D1Store(SendWrapper(env.d1(DATABASE_BINDING).ok()?)));
     Some(Arc::new(MockChat::new(
         store.clone(),
-        store,
+        store.clone(),
+        Moderation {
+            moderation: store.clone(),
+            reports: store.clone(),
+            blocks: store,
+        },
         services.store.clone(),
         pictures,
         Arc::new(WebPictures),

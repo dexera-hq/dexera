@@ -26,7 +26,7 @@ The page says when simulated figures are included.
 
 ## Connected wallets
 
-[ADR 0017](../decisions/0017-read-only-wallets.md) says what is read and stored, the
+[ADR 0018](../decisions/0018-read-only-wallets.md) says what is read and stored, the
 [plan](../plans/active/real-portfolio.md) how it is accounted for. On the page:
 
 - Equity and P&L are Hyperliquid's own observations. Several wallets are added up on the days they

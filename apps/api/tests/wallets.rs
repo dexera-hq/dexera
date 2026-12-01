@@ -1,4 +1,4 @@
-//! Linking wallets (ADR 0017). Every key here comes from a name and holds nothing.
+//! Linking wallets (ADR 0018). Every key here comes from a name and holds nothing.
 
 mod support;
 

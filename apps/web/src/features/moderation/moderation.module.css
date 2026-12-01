@@ -1,0 +1,417 @@
+/* Sized by its own width, since the dashboard's sidebar collapses beside it. */
+.frame {
+  container-type: inline-size;
+  --radius-control: 10px;
+  --radius-surface: 10px;
+  --radius-small: 6px;
+}
+
+.page {
+  display: grid;
+  gap: var(--space-8);
+  width: 100%;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: var(--space-10) var(--space-8) var(--space-16);
+}
+
+.title {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-display);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.sectionTitle,
+.subtitle {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.subtitle {
+  font-size: var(--text-sm);
+}
+
+.surface {
+  min-width: 0;
+  padding: var(--space-2) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.find > :first-child {
+  flex: 1 1 200px;
+}
+
+/* The reports on the left and the one chosen on the right. */
+.workspace {
+  display: grid;
+  min-width: 0;
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.rail {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "states case" "queue case";
+  min-height: 560px;
+}
+
+.rail > :first-child {
+  grid-area: states;
+  justify-self: start;
+  margin: var(--space-3);
+}
+
+.queue {
+  grid-area: queue;
+  min-width: 0;
+  padding: 0 var(--space-2) var(--space-2);
+  outline: none;
+}
+
+.case {
+  display: grid;
+  grid-area: case;
+  min-width: 0;
+  border-inline-start: 1px solid var(--border);
+}
+
+.caseInner {
+  min-width: 0;
+  padding: var(--space-6);
+  outline: none;
+}
+
+.back {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.clear {
+  display: grid;
+  gap: var(--space-3);
+  align-content: center;
+  justify-items: center;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 200px;
+  padding: var(--space-4);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.cards {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+  --focus-outline-offset: -2px;
+}
+
+.card[aria-current] {
+  background: var(--surface-muted);
+}
+
+.cardHead,
+.cardFoot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.cardHead {
+  justify-content: space-between;
+}
+
+.cardName {
+  overflow: hidden;
+  color: var(--foreground);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardBody {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cardBody svg {
+  display: inline-block;
+  vertical-align: -2px;
+}
+
+.cardRoom {
+  min-width: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What was said: the reported line is lit, what was around it steps back. */
+.scene,
+.reporters {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+}
+
+.line:not([data-reported], [data-plain]) {
+  opacity: 0.55;
+}
+
+.line[data-reported] {
+  background: color-mix(in oklab, var(--danger) 9%, transparent);
+}
+
+.lineHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.lineHead time {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.lineBody {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.findings {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Everything a decision does, before it is done. */
+.receipt {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.receipt li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.receipt svg {
+  flex: none;
+}
+
+.verdictRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    background: var(--surface-muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}
+
+/* No room for both: the report takes the list's place. */
+@container (max-width: 820px) {
+  .rail {
+    display: block;
+    min-height: 0;
+  }
+
+  .case {
+    border: 0;
+  }
+
+  .caseInner {
+    padding: var(--space-2) var(--space-4) var(--space-5);
+  }
+
+  .back {
+    display: inline-flex;
+  }
+
+  .workspace[data-opened] .rail > :not(.case),
+  .workspace:not([data-opened]) .case {
+    display: none;
+  }
+}
+
+@container (max-width: 560px) {
+  .page {
+    padding: var(--space-6) var(--space-4) var(--space-12);
+  }
+
+  .surface {
+    padding-inline: var(--space-4);
+  }
+}
+
+.caseload {
+  display: grid;
+  align-content: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-10);
+  text-align: center;
+}
+
+.caseloadCount {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-4xl);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-display);
+  line-height: 1;
+}
+
+.bars {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 3ch;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.barTrack {
+  height: 6px;
+  overflow: clip;
+  border-radius: var(--radius-pill);
+  background: var(--control-track);
+}
+
+.barTrack > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-secondary);
+}
+
+.barCount {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* With nothing to rank, nothing sits under the count to push it off center. */
+.bars:not(:empty) {
+  margin-top: var(--space-6);
+}
+
+.bars:empty {
+  display: none;
+}

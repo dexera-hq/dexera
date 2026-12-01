@@ -74,7 +74,8 @@ Worker time and timers, and selects provider adapters (`market::hyperliquid`, `m
 ids and times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed
 once at the edge; their schemas in the contract come from the same constants that enforce
 them. Each route is declared once, on its handler, and the router and the contract are both
-built from one list (`api!` in `lib.rs`). Limits, shared error responses and configuration
+built from one list (`api!` in `lib.rs`). `moderation` owns roles, the permission matrix, its
+routes and the log; the chat stores hold what it decides about a room. Limits, shared error responses and configuration
 names are Rust constants exported with the contract, so the web app and the scripts never
 restate them. Rust module visibility, strict Clippy on both targets and tests enforce the
 current boundaries. `notifications` owns the notification records, their store port, wire
@@ -120,7 +121,7 @@ public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alert
 values ([plan](docs/plans/completed/alerts.md)). Market data (instruments,
 candles, live updates with provenance) is served by Hyperliquid, and Intelligence (cited
 answers that refuse signals) has its first routes, served by a mock provider. Portfolio has read-only
-Hyperliquid wallets ([ADR 0017](docs/decisions/0017-read-only-wallets.md)). The rest of the map guides later
+Hyperliquid wallets ([ADR 0018](docs/decisions/0018-read-only-wallets.md)). The rest of the map guides later
 implementation; it does not create empty services or frozen domain APIs. Untrusted
 strategy execution will require a separately reviewed isolation boundary.
 
@@ -142,6 +143,7 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0012](docs/decisions/0012-passwords-off-on-free-plan.md): passwords off on the Workers free plan.
 - [ADR 0013](docs/decisions/0013-skullet-loading.md): Skullet for loading states, built from source.
 - [ADR 0016](docs/decisions/0016-rate-limits.md): rate limits on every route by default.
-- [ADR 0017](docs/decisions/0017-read-only-wallets.md): read-only wallets and real portfolio data.
+- [ADR 0017](docs/decisions/0017-chat-moderation.md): roles and moderation in chat.
+- [ADR 0018](docs/decisions/0018-read-only-wallets.md): read-only wallets and real portfolio data.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

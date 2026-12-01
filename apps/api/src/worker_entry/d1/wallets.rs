@@ -7,12 +7,12 @@ use super::{CreatedRow, D1Store, counted, failed, number, text, time};
 use crate::{
     clock::Timestamp,
     limits::{Admission, Window},
-    sql,
     store::{AccountId, ChallengeId, StoreError, StoreResult, WalletId},
     wallets::{
         MAX_WALLETS,
         ledger::Ledger,
         ownership::WalletAddress,
+        sql,
         store::{Challenge, Linked, StoredLedger, WalletRecord, WalletStore},
     },
 };

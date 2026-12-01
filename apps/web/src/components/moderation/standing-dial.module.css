@@ -1,0 +1,36 @@
+/* The dial takes the color of where it stands: neutral, then a warning, then a danger. */
+.dial {
+  min-width: 0;
+  --elastic-track: 10px;
+}
+
+.dial[data-tone="warning"] {
+  --control-fill: var(--warning);
+}
+
+.dial[data-tone="danger"] {
+  --control-fill: var(--danger);
+}
+
+.dial > div {
+  position: relative;
+  row-gap: 0;
+}
+
+/* Its name and value show over it. */
+.dial > div > :first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The dial's value, large. */
+.readout {
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  letter-spacing: var(--tracking-display);
+}

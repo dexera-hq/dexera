@@ -3,8 +3,10 @@ import {
   type AccountAvatar,
   AVATAR_TYPES,
   type AvatarType,
+  type BlockList,
   isAccount,
   isAccountAvatar,
+  isBlockList,
 } from "@dexera/api-client";
 import { WEB_API } from "@/lib/web-api";
 import { webEmpty, webJson } from "@/lib/web-client";
@@ -32,4 +34,9 @@ export async function fetchPicture(src: string): Promise<Picture | null> {
   } catch {
     return null;
   }
+}
+
+/** The people the person blocked, newest first. */
+export function fetchBlocks(signal?: AbortSignal): Promise<BlockList> {
+  return webJson(WEB_API.chatBlocks, isBlockList, { signal });
 }
