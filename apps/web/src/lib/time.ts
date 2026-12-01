@@ -27,6 +27,18 @@ export function formatMoment(epochMs: number): string {
   return moment.format(epochMs);
 }
 
+const shortMoment = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/** When something ends: its time today, with its day otherwise. */
+export function formatUntil(epochMs: number): string {
+  return (sameDay(epochMs, Date.now()) ? clock : shortMoment).format(epochMs);
+}
+
 const relative = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
 const units: [Intl.RelativeTimeFormatUnit, number][] = [
   ["day", DAY_MS],

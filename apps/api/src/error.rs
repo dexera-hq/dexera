@@ -488,6 +488,7 @@ impl ApiError {
             ("unknown_message", Self::UnknownMessage),
             ("unknown_person", Self::UnknownPerson),
             ("unknown_page", Self::UnknownPage),
+            ("unknown_report", Self::UnknownReport),
             ("invalid_username", Self::InvalidUsername),
             ("unknown_avatar", Self::UnknownAvatar),
             ("pictures_unavailable", Self::PicturesUnavailable),

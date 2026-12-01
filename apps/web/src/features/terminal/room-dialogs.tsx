@@ -4,8 +4,12 @@ import { API_LIMITS, type ChatRoom } from "@dexera/api-client";
 import { useState } from "react";
 import { Checkbox } from "@/components/arc/checkbox/checkbox";
 import { Input } from "@/components/arc/input/input";
+import {
+  FormDialog,
+  type FormErrors,
+  type OpenedDialog,
+} from "@/components/form-dialog/form-dialog";
 import { createRoom, joinRoom } from "./api";
-import { FormDialog, type FormErrors, type OpenedDialog } from "./form-dialog";
 import { lengthError, tidyName } from "./rooms";
 
 type FieldProps = { value: string; onChange: (value: string) => void; error?: string };

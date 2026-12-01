@@ -718,3 +718,87 @@ test("a debug link cannot show what a skeleton was measured from", async ({ page
     )
     .toBe(false);
 });
+
+/** Opens the menu of a room the account just made. */
+async function roomDialog(page: Page, baseURL: string | undefined, item: string) {
+  const name = `Loading ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const made = await page.request.post("/api/chat/rooms", {
+    data: { name },
+    headers: { Origin: new URL(baseURL ?? "").origin },
+  });
+  expect(made.status()).toBe(201);
+  await page.goto("/dashboard/terminal");
+  await hydrated(page);
+  await page.getByRole("tab", { name: "Chat" }).click();
+  const panel = page.getByRole("tabpanel", { name: "Chat" });
+  await panel.getByRole("button", { name: /room/i }).first().click();
+  const search = page.getByRole("dialog", { name: "Rooms" });
+  await search.getByRole("combobox", { name: "Search rooms" }).fill(name);
+  await search.getByRole("option", { name }).click();
+  await panel.getByRole("button", { name: /^Room options/ }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+  return page.getByRole("dialog");
+}
+
+const ROOM_LISTS = /\/api\/chat\/rooms\/[^/]+\/(people|reports|audit)(\?|$)/;
+
+test("a room's slow people show where they will be", PHONE, async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "loadppl");
+  const held = gate();
+  await page.route(ROOM_LISTS, async (route) => {
+    await held.opened;
+    await route.continue();
+  });
+  const dialog = await roomDialog(page, baseURL, "People");
+  const skeleton = dialog.locator("[skullet-loading]");
+  await expect(skeleton).toHaveCSS("opacity", "1");
+  expect(await skeleton.evaluate((node) => node.textContent)).not.toMatch(/\d/);
+  // From the list's own top: the dialog is centered, so a shorter list moves it all.
+  const places = () =>
+    dialog.evaluate((node) => {
+      const at = (name: string) => node.querySelector(`[class*="_${name}"]`);
+      const top = at("group")?.getBoundingClientRect().top ?? 0;
+      const row = at("open")?.getBoundingClientRect();
+      const name = at("open")?.querySelector('[class*="_name"]')?.getBoundingClientRect();
+      return row && name ? [row.top - top, row.height, name.top - top, name.left - row.left] : [];
+    });
+  await expect(skeleton).toHaveCount(1);
+  const before = await places();
+  expect(before).toHaveLength(4);
+  held.release();
+  await expect(dialog.getByText("Owner", { exact: true })).toBeVisible();
+  await expect(skeleton).toHaveCount(0);
+  await page.waitForTimeout(500);
+  for (const [edge, value] of (await places()).entries())
+    expect(Math.abs(value - before[edge]!), `edge ${edge}`).toBeLessThanOrEqual(2);
+});
+
+test("a room's fast people never show a skeleton", async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "loadpplf");
+  await page.route(ROOM_LISTS, (route) => route.fulfill({ json: { people: [] } }));
+  await nothingIsLate(page);
+  await watch(page);
+  const dialog = await roomDialog(page, baseURL, "People");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  // Only the dialog, opened again: the terminal under it had waits of its own.
+  await page.evaluate(() => {
+    (window as unknown as { __loading: { opacity: number } }).__loading.opacity = 0;
+  });
+  await page.getByRole("button", { name: /^Room options/ }).click();
+  await page.getByRole("menuitem", { name: "People" }).click();
+  await expect(dialog.getByRole("heading", { name: "People" })).toBeVisible();
+  await page.waitForTimeout(400);
+  expect((await seen(page)).opacity).toBeLessThan(0.2);
+});
+
+test("a room's lists that fail show their error and no skeleton", async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "loadpple");
+  await page.route(ROOM_LISTS, (route) => route.fulfill({ status: 503, body: "Unavailable" }));
+  for (const item of ["People", "Reported messages", "Moderation log"]) {
+    const dialog = await roomDialog(page, baseURL, item);
+    await expect(dialog.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(dialog.locator("[skullet-loading]")).toHaveCount(0);
+    await expect(dialog).not.toContainText("Filler");
+  }
+});

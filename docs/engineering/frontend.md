@@ -51,6 +51,14 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `PUT, DELETE /api/chat/rooms/[room]/messages/[message]/reactions/[reaction]` | Add or remove a reaction                                                                         |
 | `PUT, DELETE /api/chat/rooms/[room]/typing`                                  | Show the person typing, or stop                                                                  |
 | `GET /api/chat/rooms/[room]/stream`                                          | Changes and typing; the API's event stream passed through                                        |
+| `PUT, DELETE /api/chat/rooms/[room]/membership`                              | Come back to a room, or leave it                                                                 |
+| `GET /api/chat/rooms/[room]/people`                                          | Its people, and what the person may do to each                                                   |
+| `GET, POST /api/chat/rooms/[room]/people/[person]`                           | One of them, or act on them                                                                      |
+| `POST /api/chat/rooms/[room]/messages/[message]/removal`                     | Delete someone else's message                                                                    |
+| `GET /api/chat/rooms/[room]/audit, /reports`                                 | What was done there, and open reports                                                            |
+| `POST /api/chat/reports`                                                     | Report a message, person or room                                                                 |
+| `GET /api/chat/blocks; PUT, DELETE /api/chat/blocks/[person]`                | Blocked people; block or unblock one                                                             |
+| `GET, POST /api/moderation/*`                                                | Reports, people, staff and the log, for staff                                                    |
 | `GET, POST /api/alerts`                                                      | The person's alerts, or create one                                                               |
 | `PUT, DELETE /api/alerts/[alert]`                                            | Edit (and restart) or delete an alert                                                            |
 | `POST /api/alerts/[alert]/restart`                                           | Restart a triggered or expired alert                                                             |
@@ -264,7 +272,7 @@ The toolbar holds the list selector (Arc's `dropdown-menu` as one choice, drawn 
 and the room's selectors in `selector.module.css`), Add market, which opens the market search,
 and More actions: adding the chart's market, New list and, for a custom list, Rename and Delete.
 Renaming turns the selector into Arc's `inline-edit`; the field opens once the menu has left, as
-an open menu keeps focus. Creating and deleting use `form-dialog.tsx`, the rooms' form dialog,
+an open menu keeps focus. Creating and deleting use `components/form-dialog`, as the rooms do,
 which also says why a save failed and reloads in place. A whole row opens its chart, the charted
 market's row is marked (`aria-current`), and Remove waits for hover or focus with a mouse.
 Removing by keyboard moves focus to the next row. Controls are the tool tabs' small size, and
@@ -424,6 +432,22 @@ instead of letting the request fail.
   button is an up-right arrow that becomes Stop while a reply
   streams. The log uses `ScrollArea`'s thin scrollbar. New conversation, at the panel's top
   right, stops any reply and clears the turns and the draft; nothing is stored server-side.
+- Moderation asks one thing at a time, in a dialog whose steps slide forward and back (`components/steps`):
+  its height follows, focus moves into the step that came, and what was typed stays on the way back. A
+  step that leads on is a row; nothing that gives power or deletes looks like a tab. Copy says only what the
+  title and button do not, and only timing out, removing, banning and suspending ask for a reason.
+- A person's profile (`room-person.tsx`), opened from their picture, a message's menu or the people list,
+  leads to where they stand, giving them the room, blocking and reporting, offered only as the
+  server said (`RoomPerson.actions`). Where they stand is a dial (`roomStops`): taking part, the timeouts,
+  removed, banned. The last part of each is a commit panel (`components/moderation/commit.tsx`). A
+  moderator is made or unmade from the profile in one press. What shuts someone out, gives the room away
+  or deletes it is held, with Arc's `hold-to-confirm`; the rest is pressed. What can be undone offers it
+  in a toast.
+- Reporting (`room-report.tsx`) goes from the reason to a note to a confirmation that offers to block. An owner
+  who leaves (`room-leaving.tsx`) gives the room to someone or deletes it first. `room-steps.tsx` holds the
+  path. A `standing` event updates the room's rights, `reported` a message's marker: who moderates it sees
+  the message tinted, its bin and its author's profile under it, and a count beside the room's menu. What
+  someone blocked wrote is folded into a line with Show. See [moderation](moderation.md).
 - Chat (`rooms-chat.tsx`) has a room switcher at its top, drawn as the market selector is (`selector.module.css`), that
   names the open room and opens the room search (`room-search.tsx`): a `CommandDialog`
   like the market search, listing the person's private rooms and then public rooms, filtered by name; private rooms of
@@ -669,6 +693,9 @@ Every wait for content uses `components/loading`
 - `fill` is for content whose parent sets its height.
 - Do not set a color, animation, radius, delay or reveal per feature, and never store shapes.
 - Say nothing about a list that has not loaded: no zero count, no "all caught up".
+- Give each screen its own sample: rows of people do not stand for a profile or a log. Moderation's are
+  in `components/moderation/samples.tsx` and `components/steps/samples.tsx`.
+- What has nothing in it says so in the middle of its container, both ways.
 - Not for buttons' pending states, streamed replies, typing, toasts or status badges.
 
 Add a case to `tests/e2e/loading.spec.ts`: slow, fast and failing. The browser's layout shift score

@@ -1,0 +1,31 @@
+/* The dial takes the color of where it stands: neutral, then a warning, then a danger. */
+.dial {
+  min-width: 0;
+  --elastic-track: 10px;
+}
+
+.dial[data-tone="warning"] {
+  --control-fill: var(--warning);
+}
+
+.dial[data-tone="danger"] {
+  --control-fill: var(--danger);
+}
+
+/* Room for the tag over the thumb, so it never covers the label. */
+.dial > div {
+  row-gap: var(--space-8);
+}
+
+.dial[data-quiet] > div > :first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.dial[data-quiet] > div {
+  position: relative;
+  row-gap: 0;
+}

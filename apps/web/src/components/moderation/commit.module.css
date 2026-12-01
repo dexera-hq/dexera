@@ -1,0 +1,24 @@
+.unfold {
+  /* Clips while the height moves; the inset leaves room for focus outlines. */
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  min-width: 0;
+}
+
+.commit {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sentence {
+  margin: 0;
+  color: var(--text-secondary);
+  text-align: center;
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.action {
+  width: 100%;
+}

@@ -489,7 +489,8 @@ Motion was additionally checked on the local implementation through frame sample
   names the menu), `side`, `align` and `disabled` place and turn off the menu, and an item with
   `checked` becomes a `menuitemcheckbox` with a check at its end. The highlight follows
   checkbox items too. `onCloseAutoFocus` lets a pick send focus elsewhere instead of the
-  trigger, such as back to the text it changed. A menu `value` makes its items one choice, Radix
+  trigger, such as back to the text it changed, and `onOpenChange` tells when it opens and closes,
+  so a message keeps its toolbar while its menu is open. A menu `value` makes its items one choice, Radix
   radio items (`menuitemradio`) in a group with the item whose `value` (or label) matches
   checked, ending in the same check as a `checked` item (the chart's tool categories). A pick
   closes the menu in the same update as its change, and the menu keeps the items and value it
@@ -780,3 +781,23 @@ Source: upstream commit `8b17ed7`, built unmodified into [`vendor/skullet`](../.
 - `notification-center`: `loading` and `error`, which the empty list and its header would otherwise
   present as nothing to read.
 - `skeleton`: no longer used by features; `line-chart` still imports it.
+
+## Moderation (2026-12-01)
+
+Installed from Arc's free items, with `lucide-react` replaced by `lib/icons`. `elastic-slider` takes `tag`, which drops the bubble where
+the value shows large nearby:
+
+| Item              | SHA-256 (first 16) | Files under `src/components/arc/` |
+| ----------------- | ------------------ | --------------------------------- |
+| `elastic-slider`  | `616dfad46c9648eb` | `elastic-slider/`                 |
+| `hold-to-confirm` | `0a92cc7e0e937c1b` | `hold-to-confirm/`                |
+| `timeline`        | `7c8ecf8f2c668101` | `timeline/`                       |
+
+`dialog` takes `leading`, a control before the title, for `components/steps`: the dialog that asks one
+thing at a time, its rows, portraits and lists. `text-morph` shows the dial's value.
+
+Built from them in `components/moderation`: the standing dial (a scale from taking part to banned,
+colored by how serious the stop is), the commit panel (what a change means, then a press, or a hold
+for what shuts someone out or cannot be undone) and the log. Reuses `dialog`, `segmented-control`,
+`switch`, `input`, `badge`, `avatar`, `alert`, `button`, `dropdown-menu`, `toast-stack` and Rare UI's
+delete button. The form dialog moved from `features/terminal` to `components/form-dialog`.

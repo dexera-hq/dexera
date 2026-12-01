@@ -1,6 +1,8 @@
 import {
+  type AccountId,
   type AssistantEvent,
   type AssistantRequest,
+  type AuditLog,
   type CandleQuery,
   type CandleSeries,
   type ChatRoom,
@@ -9,23 +11,32 @@ import {
   type InstrumentList,
   type Interval,
   isAssistantEvent,
+  isAuditLog,
   isCandleSeries,
   isChatRoom,
   isInstrumentList,
   isMarketEvent,
+  isReportPage,
   isRoomDirectory,
   isRoomEvent,
   isRoomMessage,
   isRoomMessagePage,
+  isRoomPeople,
+  isRoomPerson,
   isWatchlistEvent,
   type JoinRoomRequest,
   type MarketEvent,
   type Reaction,
+  type ReportPage,
+  type ReportRequest,
+  type RoomActionRequest,
   type RoomDirectory,
   type RoomEvent,
   type RoomId,
   type RoomMessage,
   type RoomMessagePage,
+  type RoomPeople,
+  type RoomPerson,
   readEventStream,
   type WatchlistEvent,
 } from "@dexera/api-client";
@@ -75,6 +86,63 @@ export function fetchRooms(signal?: AbortSignal): Promise<RoomDirectory> {
 
 export function createRoom(body: CreateRoomRequest): Promise<ChatRoom> {
   return webJson(WEB_API.chatRooms, isChatRoom, { method: "POST", json: body, expect: 201 });
+}
+
+/** Leaves the room, or comes back to a public one. */
+export function leaveRoom(room: RoomId): Promise<void> {
+  return webEmpty(WEB_API.chatMembership(room), { method: "DELETE" });
+}
+
+export function returnToRoom(room: RoomId): Promise<ChatRoom> {
+  return webJson(WEB_API.chatMembership(room), isChatRoom, { method: "PUT" });
+}
+
+/** The room's people, and what the person may do to each. */
+export function fetchPeople(room: RoomId, signal?: AbortSignal): Promise<RoomPeople> {
+  return webJson(WEB_API.chatPeople(room), isRoomPeople, { signal });
+}
+
+export function fetchPerson(
+  room: RoomId,
+  person: AccountId,
+  signal?: AbortSignal,
+): Promise<RoomPerson> {
+  return webJson(WEB_API.chatPerson(room, person), isRoomPerson, { signal });
+}
+
+/** Does something to someone in the room; they come back as they then stand. */
+export function moderate(
+  room: RoomId,
+  person: AccountId,
+  body: RoomActionRequest,
+): Promise<RoomPerson> {
+  return webJson(WEB_API.chatPerson(room, person), isRoomPerson, { method: "POST", json: body });
+}
+
+/** Deletes someone else's message. */
+export function removeMessage(room: RoomId, message: number, reason: string): Promise<void> {
+  return webEmpty(WEB_API.chatRemoval(room, message), { method: "POST", json: { reason } });
+}
+
+export function fetchRoomLog(
+  room: RoomId,
+  before: number | undefined,
+  signal?: AbortSignal,
+): Promise<AuditLog> {
+  return webJson(withQuery(WEB_API.chatAudit(room), { before }), isAuditLog, { signal });
+}
+
+/** Open reports of messages in the room. */
+export function fetchRoomReports(room: RoomId, signal?: AbortSignal): Promise<ReportPage> {
+  return webJson(WEB_API.chatRoomReports(room), isReportPage, { signal });
+}
+
+export function fileReport(body: ReportRequest): Promise<void> {
+  return webEmpty(WEB_API.chatReports, { method: "POST", json: body });
+}
+
+export function setBlocked(person: AccountId, on: boolean): Promise<void> {
+  return webEmpty(WEB_API.chatBlock(person), { method: on ? "PUT" : "DELETE" });
 }
 
 /** Deletes a room the person created. */

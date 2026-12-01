@@ -10,7 +10,7 @@ import { type Problems, useSubmission } from "@/components/submission/use-submis
 import { focusOnClose } from "@/lib/focus";
 import styles from "./form-dialog.module.css";
 
-type Field = "name" | "password";
+type Field = "name" | "password" | "note";
 export type FormErrors = Problems<Field>;
 
 /** Opens and closes a form dialog; `returnFocus` is where focus goes when it closes. */
@@ -30,6 +30,7 @@ export function FormDialog<T>({
   onOpenChange,
   returnFocus,
   title,
+  description,
   submit,
   fieldOf,
   validate,
@@ -43,6 +44,8 @@ export function FormDialog<T>({
   children,
 }: OpenedDialog & {
   title: string;
+  /** What submitting does, when the title does not say all of it. */
+  description?: string;
   submit: string;
   /** Which field an error code concerns; anything else shows above the button. */
   fieldOf: Partial<Record<ErrorCode, Field>>;
@@ -81,6 +84,7 @@ export function FormDialog<T>({
           opened it, unless something else has taken it. */}
       <DialogContent
         title={title}
+        {...(description ? { description } : {})}
         // A menu on its way out takes back the focus `autoFocus` gave, so it is given again here.
         onOpenAutoFocus={(event) => {
           const field = form.current?.querySelector("input");
