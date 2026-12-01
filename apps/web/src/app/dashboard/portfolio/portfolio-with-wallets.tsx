@@ -34,6 +34,7 @@ export function PortfolioWithWallets() {
         revision={revision}
         wallet={wallet}
         waiting={wallets.wallets === null && wallets.error === null}
+        reading={list.some((state) => state.reading !== "failed" && !state.wallet.sync?.complete)}
         actions={<WalletActions wallets={wallets} wallet={wallet} onWallet={setChosen} />}
         notice={(data) => <PortfolioNotice wallets={wallets} {...data} onConnect={connect} />}
         empty={<PortfolioEmpty wallets={wallets} onConnect={connect} />}

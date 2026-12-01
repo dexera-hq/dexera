@@ -157,6 +157,16 @@ export function WalletCard({
   );
 }
 
+/** A card's place in a skeleton. */
+export function SampleCard({ children }: { children?: ReactNode }) {
+  return (
+    <div className={styles.sample}>
+      <div skullet-block="" className={styles.sampleFace} />
+      {children}
+    </div>
+  );
+}
+
 /** A card too small to read, to tell wallets apart by. */
 export function MiniCard({ seed, small = false }: { seed: string; small?: boolean }) {
   return (

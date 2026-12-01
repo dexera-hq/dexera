@@ -99,7 +99,7 @@ test(
     await expect(
       page.getByRole("heading", { name: "Connect a wallet to see your portfolio" }),
     ).toBeVisible();
-    await expect(page.locator("main")).toContainText("can't trade, move funds or see your keys");
+    await expect(page.locator("main")).toContainText("Can't trade, move funds or see your keys");
     await testInfo.attach("empty", { body: await page.screenshot(), contentType: "image/png" });
     expect(await fitsViewport(page)).toBe(true);
     await connect(page);
@@ -117,10 +117,23 @@ test("one wallet or all of them, and a disconnected one leaves", async ({ page, 
   await page.goto("/dashboard/portfolio");
   const covers = region(page, "What this covers");
   await expect(covers).toBeVisible();
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route(/\/api\/portfolio\?.*wallet=/, async (route) => {
+    await held;
+    await route.fallback();
+  });
   const asked = page.waitForRequest((request) => /\/api\/portfolio\?.*wallet=/.test(request.url()));
   await page.getByRole("button", { name: "All wallets" }).click();
   await page.getByRole("menuitemradio", { name: "Test Wallet (2)" }).click();
   expect((await asked).url()).not.toContain("0x");
+  // One wallet's figures never stand under another's name: a skeleton does until its own arrive.
+  await expect(page.locator("main [skullet-loading]").first()).toBeAttached();
+  await expect(region(page, "Performance")).toHaveCount(0);
+  release();
+  await expect(region(page, "Performance")).toBeVisible();
   await expect(page.getByRole("button", { name: "Test Wallet", exact: true })).toBeVisible();
   const list = await (await page.request.get("/api/wallets")).json();
   const origin = new URL(baseURL ?? "http://127.0.0.1").origin;

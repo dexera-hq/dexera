@@ -12,6 +12,7 @@ import { Progress } from "@/components/arc/progress/progress";
 import { CooldownNotice } from "@/components/cooldown/cooldown";
 import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { Icon } from "@/components/icon/icon";
+import { Loading, LoadingValue, SampleCircle } from "@/components/loading/loading";
 import { leaveIfSignedOut } from "@/lib/login";
 import { failureMessage } from "@/lib/web-client";
 import { proveWallet } from "./api";
@@ -24,7 +25,7 @@ import {
   shortAddress,
   watchConnectors,
 } from "./provider";
-import type { Wallets } from "./use-wallets";
+import { BUSY, type Wallets } from "./use-wallets";
 import { BLANK, WalletCard } from "./wallet-card";
 import styles from "./wallets.module.css";
 
@@ -34,6 +35,9 @@ type Step =
   | { at: "account"; connector: Connector; accounts: string[]; address: string }
   | { at: "signing" | "checking"; connector: Connector; accounts: string[]; address: string }
   | { at: "linked"; connector: Connector; wallet: Wallet };
+
+/** How long wallets get to announce themselves before it says there is none. */
+const ANNOUNCED_MS = 400;
 
 /** What the dialog is for: a new wallet, or proving one again. */
 export type Connecting = { again?: Wallet };
@@ -108,10 +112,16 @@ function StepCard({
         </>
       }
       foot={
-        address && (
+        address ? (
           <span className={styles.address} data-sensitive="">
             {address}
           </span>
+        ) : (
+          step.at === "opening" && (
+            <span>
+              <LoadingValue width="12ch" />
+            </span>
+          )
         )
       }
     />
@@ -163,18 +173,19 @@ export function ConnectDialog({
       setSession(session + 1);
     }
   }
-  const [title, setTitle] = useState(TITLES.choose);
+  const [at, setAt] = useState<Step["at"]>("choose");
   return (
     <Dialog open={connecting !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        title={title}
-        description="Read-only. Dexera can't trade, move funds or see your keys."
+        title={TITLES[at]}
+        {...(at === "choose" && { description: "Can't trade, move funds or see your keys." })}
+        {...(at !== "choose" && { "aria-describedby": undefined })}
       >
         <Steps
           key={session}
           again={shown.again}
           wallets={wallets}
-          onTitle={setTitle}
+          onStep={setAt}
           onClose={onClose}
         />
       </DialogContent>
@@ -185,15 +196,15 @@ export function ConnectDialog({
 function Steps({
   again,
   wallets,
-  onTitle,
+  onStep,
   onClose,
 }: {
   again: Wallet | undefined;
   wallets: Wallets;
-  onTitle: (title: string) => void;
+  onStep: (at: Step["at"]) => void;
   onClose: () => void;
 }) {
-  const [connectors, setConnectors] = useState<Connector[]>([]);
+  const [connectors, setConnectors] = useState<Connector[] | null>(null);
   const [looked, setLooked] = useState(0);
   const [step, setStep] = useState<Step>({ at: "choose" });
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -201,9 +212,27 @@ function Steps({
   // Counts what was started: an answer to anything but the latest comes too late.
   const run = useRef(0);
 
-  // Looks again when `looked` changes.
-  useEffect(() => watchConnectors(setConnectors), [looked]);
-  useEffect(() => onTitle(TITLES[step.at]), [step.at, onTitle]);
+  // Looks again when `looked` changes. A wallet may announce itself a moment late.
+  useEffect(() => {
+    let settled = false;
+    let found: Connector[] = [];
+    const tell = () => {
+      if (settled || found.length > 0) setConnectors(found);
+    };
+    const stop = watchConnectors((list) => {
+      found = list;
+      tell();
+    });
+    const timer = window.setTimeout(() => {
+      settled = true;
+      tell();
+    }, ANNOUNCED_MS);
+    return () => {
+      stop();
+      window.clearTimeout(timer);
+    };
+  }, [looked]);
+  useEffect(() => onStep(step.at), [step.at, onStep]);
   useEffect(
     () => () => {
       run.current += 1;
@@ -294,9 +323,23 @@ function Steps({
         return (
           <div className={styles.steps}>
             {problem}
-            {connectors.length === 0 ? (
+            {connectors === null ? (
+              <Loading
+                loading
+                label="Looking for wallets"
+                sample={
+                  <div className={styles.connector}>
+                    <SampleCircle size={32} />
+                    <span>Filler wallet</span>
+                  </div>
+                }
+              >
+                {() => null}
+              </Loading>
+            ) : connectors.length === 0 ? (
               <NoWallet onLook={() => setLooked((count) => count + 1)} looked={looked > 0} />
             ) : (
+              // Outside the skeleton, whose reveal would hold back the flying logo.
               <ul className={styles.connectors} aria-label="Wallets in this browser">
                 {connectors.map((connector) => (
                   <li key={connector.id}>
@@ -319,7 +362,7 @@ function Steps({
         return (
           <Waiting
             title={`Open ${step.connector.name}`}
-            hint="Unlock it if it asks, and allow this site to see your address."
+            hint="Let this site see your address."
             onBack={back}
           />
         );
@@ -333,10 +376,7 @@ function Steps({
               wallets={wallets}
               onPick={(address) => setStep({ ...step, address })}
             />
-            <p className={styles.note}>
-              {step.connector.name} will show a message to sign. It costs nothing, moves no funds
-              and grants no permission.
-            </p>
+            <p className={styles.note}>Signing is free, moves no funds and grants no permission.</p>
             <div className={styles.actions}>
               <Button type="button" variant="secondary" onClick={back}>
                 Back
@@ -352,15 +392,9 @@ function Steps({
           </div>
         );
       case "signing":
-        return (
-          <Waiting
-            title={`Sign in ${step.connector.name}`}
-            hint="Read the message and sign it. If you leave, the signature is not used."
-            onBack={back}
-          />
-        );
+        return <Waiting title={`Sign in ${step.connector.name}`} onBack={back} />;
       case "checking":
-        return <Waiting title="Checking the signature" hint="This takes a moment." />;
+        return <Waiting title="Checking the signature" />;
       case "linked":
         return <Linked wallet={step.wallet} wallets={wallets} onClose={onClose} />;
     }
@@ -384,8 +418,7 @@ function NoWallet({ onLook, looked }: { onLook: () => void; looked: boolean }) {
       <div>
         <p className={styles.lead}>No wallet found in this browser</p>
         <p className={styles.note}>
-          On a computer, install or turn on a wallet extension and look again. On a phone, copy this
-          link and open it in your wallet app's own browser.
+          Turn on a wallet extension, or open this link in your wallet app's browser.
         </p>
       </div>
       <div className={styles.actions}>
@@ -401,13 +434,13 @@ function NoWallet({ onLook, looked }: { onLook: () => void; looked: boolean }) {
   );
 }
 
-function Waiting({ title, hint, onBack }: { title: string; hint: string; onBack?: () => void }) {
+function Waiting({ title, hint, onBack }: { title: string; hint?: string; onBack?: () => void }) {
   return (
     <div className={styles.steps}>
       <div>
         <div role="status">
           <p className={styles.lead}>{title}</p>
-          <p className={styles.note}>{hint}</p>
+          {hint && <p className={styles.note}>{hint}</p>}
         </div>
       </div>
       {onBack && (
@@ -487,13 +520,11 @@ function Linked({
       ) : sync?.complete ? (
         <div>
           <p role="status" className={styles.lead}>
-            {sync.empty ? "This address has no Hyperliquid history yet" : "History read"}
+            {sync.empty ? "No Hyperliquid history yet" : "History read"}
           </p>
-          <p className={styles.note}>
-            {sync.empty || sync.from_ms === null
-              ? "Dexera reads it again each time you open your portfolio."
-              : `Your portfolio starts on ${dayOf(sync.from_ms)}.`}
-          </p>
+          {!sync.empty && sync.from_ms !== null && (
+            <p className={styles.note}>Since {dayOf(sync.from_ms)}</p>
+          )}
         </div>
       ) : (
         <Progress value={sync?.progress_pct ?? 0} label="Reading Hyperliquid history" showValue />
@@ -508,11 +539,9 @@ function Linked({
           Done
         </Button>
       </div>
-      {!failed && !sync?.complete && (
-        <p className={styles.note}>
-          {state?.reading === "waiting"
-            ? "Hyperliquid is busy. Reading goes on by itself within a minute or two."
-            : "You can close this. Reading goes on while the page is open."}
+      {!failed && !sync?.complete && state?.reading === "waiting" && (
+        <p role="status" className={styles.note}>
+          {BUSY}
         </p>
       )}
     </div>

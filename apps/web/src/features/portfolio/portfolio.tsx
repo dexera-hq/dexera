@@ -16,7 +16,7 @@ import { AssetPerformance } from "./asset-performance";
 import { pnlTone } from "./colors";
 import { EquityChange } from "./equity-change";
 import { Exposure } from "./exposure";
-import { Holdings } from "./holdings";
+import { Balances, Coverage } from "./holdings";
 import {
   dateTime,
   dayLabel,
@@ -57,6 +57,8 @@ export type PortfolioProps = {
   wallet: WalletId | null;
   /** Still finding out which wallets there are. */
   waiting: boolean;
+  /** A first read is going on, so the figures are on their way. */
+  reading: boolean;
   /** In the title's row. */
   actions: ReactNode;
   /** Above the figures. `demo` when they are the local demo, `simulated` when a
@@ -66,7 +68,15 @@ export type PortfolioProps = {
   empty: ReactNode;
 };
 
-export function Portfolio({ revision, wallet, waiting, actions, notice, empty }: PortfolioProps) {
+export function Portfolio({
+  revision,
+  wallet,
+  waiting,
+  reading,
+  actions,
+  notice,
+  empty,
+}: PortfolioProps) {
   const [period, setPeriod] = useState<Period>("30d");
   const [query, setQuery] = useState("");
   const [side, setSide] = useState<"all" | Side>("all");
@@ -107,6 +117,11 @@ export function Portfolio({ revision, wallet, waiting, actions, notice, empty }:
                   Portfolio overview
                 </h2>
                 {empty}
+                {reading && (
+                  <Loading loading label="Reading wallets" sample={<PortfolioSample />}>
+                    {() => null}
+                  </Loading>
+                )}
               </section>
             ) : (
               <>
@@ -202,7 +217,6 @@ function PortfolioData({
             <h2 id="positions-heading">
               Open positions <span className={styles.count}>{view.positions.length}</span>
             </h2>
-            <p className={styles.caption}>Current snapshot · All dates</p>
           </div>
           {view.positions.length ? (
             <SortableDataTable
@@ -273,7 +287,7 @@ function PortfolioData({
         </section>
         <Exposure view={view} />
       </div>
-      {view.wallets && <Holdings wallets={view.wallets} view={view} />}
+      {view.wallets && view.wallets.balances.length > 0 && <Balances wallets={view.wallets} />}
       <section
         id="portfolio-analysis"
         tabIndex={-1}
@@ -282,9 +296,6 @@ function PortfolioData({
       >
         <div className={styles.sectionHeader}>
           <h2 id="analysis-heading">Trading analysis</h2>
-          <p className={styles.caption}>
-            {periodLabel(view.period)} · Closed trades and equity changes
-          </p>
         </div>
         <TradeStatistics view={view} />
         <EquityChange
@@ -316,9 +327,7 @@ function PortfolioData({
       >
         <div className={styles.sectionHeader}>
           <h2 id="history-heading">Trade history</h2>
-          <p className={styles.caption}>
-            {periodLabel(view.period)} · Filters apply only to history
-          </p>
+          <p className={styles.caption}>{periodLabel(view.period)}</p>
         </div>
         <div className={styles.filters}>
           <div className={styles.search}>
@@ -443,11 +452,7 @@ function PortfolioData({
         ) : (
           <EmptyState
             title={view.closed.length ? "No matching trades" : "No closed trades in this period"}
-            description={
-              view.closed.length
-                ? "Try a different asset, side or result to find a trade."
-                : "Choose a longer period."
-            }
+            description=""
             action={
               <Button
                 variant="secondary"
@@ -466,6 +471,7 @@ function PortfolioData({
           />
         )}
       </section>
+      {view.wallets && <Coverage wallets={view.wallets} view={view} />}
       <Drawer
         open={selected !== null}
         onOpenChange={(open) => {
@@ -508,10 +514,7 @@ function TradeDetail({ trade, demo }: { trade: Trade; demo: boolean }) {
           {trade.netCents === null ? "Unknown" : signedMoney(trade.netCents)}
         </p>
         {trade.netCents === null && (
-          <p className={styles.caption}>
-            It was opened before the history that could be read, or a cost of it has no dollar
-            value. It counts in no statistic.
-          </p>
+          <p className={styles.caption}>Part of it couldn't be read. Not counted in statistics.</p>
         )}
       </div>
       <dl className={styles.detailList}>

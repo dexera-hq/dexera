@@ -70,12 +70,11 @@ test("the shared period remains usable from history while current positions and 
   await expect(sevenDays).toBeInViewport();
   await sevenDays.click();
   await expect(trades.getByRole("row")).toHaveCount(10);
-  await expect(history(page)).toContainText("7 days · Filters apply only to history");
+  await expect(history(page)).toContainText("7 days");
   await expectBelowToolbar(page, heading);
   await expect(trades).toBeInViewport();
   await expect(positions).toHaveText(positionsBefore, { useInnerText: true });
   await expect(exposure).toHaveText(exposureBefore, { useInnerText: true });
-  await expect(page.getByText("Current snapshot · All dates", { exact: true })).toBeVisible();
 
   const historyLink = navigation.getByRole("link", { name: "History", exact: true });
   const search = history(page).getByRole("searchbox", { name: "Search trades" });
@@ -142,7 +141,7 @@ test("a pending or failed period request keeps its last range and history until 
       "Updating portfolio… Showing 30 days.",
     );
     await expect(range).toHaveText(previousRange);
-    await expect(history(page)).toContainText("30 days · Filters apply only to history");
+    await expect(history(page)).toContainText("30 days");
     await expect(trades.getByRole("row")).toHaveCount(27);
   } finally {
     release();
@@ -151,7 +150,7 @@ test("a pending or failed period request keeps its last range and history until 
     "Update failed. Showing the last available snapshot.",
   );
   await expect(range).toHaveText(previousRange);
-  await expect(history(page)).toContainText("30 days · Filters apply only to history");
+  await expect(history(page)).toContainText("30 days");
   await expect(trades.getByRole("row")).toHaveCount(27);
   const retry = toolbar(page).getByRole("button", { name: "Retry loading" });
   await expect(retry).toBeInViewport();
@@ -159,7 +158,7 @@ test("a pending or failed period request keeps its last range and history until 
   await retry.click();
   await expect(trades.getByRole("row")).toHaveCount(10);
   await expect(range).not.toHaveText(previousRange);
-  await expect(history(page)).toContainText("7 days · Filters apply only to history");
+  await expect(history(page)).toContainText("7 days");
   await expect(toolbar(page).getByRole("status")).toBeEmpty();
   await expectBelowToolbar(page, history(page).getByRole("heading", { name: "Trade history" }));
 });

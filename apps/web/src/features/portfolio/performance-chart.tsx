@@ -87,13 +87,13 @@ export function PerformanceChart({
             Last {days} {days === 1 ? "day" : "days"}
           </p>
         </div>
-        <Checkbox
-          label="Compare"
-          checked={comparing}
-          onCheckedChange={(checked) => setCompare(checked === true)}
-          disabled={!previous}
-          description={!previous ? "No previous period" : undefined}
-        />
+        {previous && (
+          <Checkbox
+            label="Compare"
+            checked={comparing}
+            onCheckedChange={(checked) => setCompare(checked === true)}
+          />
+        )}
       </header>
       <LayoutGroup id={id}>
         <Tabs.Root value={metric} onValueChange={(value) => setMetric(value as PerformanceMetric)}>
@@ -192,18 +192,18 @@ export function PerformanceChart({
               formatValue={drawdown ? percent : money}
               formatTick={drawdown ? (value) => `${value.toFixed(1)}%` : compactMoney}
             />
-            <div className={styles.legend} aria-label="Chart periods">
-              <span>
-                <i style={{ borderColor: chartColor }} aria-hidden="true" />
-                {dayLabel(view.start.date)} to {dayLabel(view.current.date)}
-              </span>
-              {comparing && (
+            {comparing && (
+              <div className={styles.legend} aria-label="Chart periods">
+                <span>
+                  <i style={{ borderColor: chartColor }} aria-hidden="true" />
+                  {dayLabel(view.start.date)} to {dayLabel(view.current.date)}
+                </span>
                 <span>
                   <i className={styles.previous} aria-hidden="true" />
                   {dayLabel(previous[0]!.date)} to {dayLabel(previous.at(-1)!.date)}
                 </span>
-              )}
-            </div>
+              </div>
+            )}
           </Tabs.Content>
         </Tabs.Root>
       </LayoutGroup>

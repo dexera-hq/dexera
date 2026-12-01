@@ -53,8 +53,8 @@ show real funds, which replaced the owner's earlier wish to omit the badge.
 - The newest 500 closed trades are listed. Statistics count all that are kept.
 - Equity change adds transfers, funding and "other", what the venue's figure moved by beyond what was
   read. It is shown, not hidden in another movement.
-- "What this covers" names the period read, differences from the venue, vaults, sub-accounts and what
-  is excluded.
+- "What this covers" ends the page, folded when every trade was read and open when there are gaps.
+  It names the period read, differences from the venue, vaults, sub-accounts and what is excluded.
 
 ## Analytics and interaction
 

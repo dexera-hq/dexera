@@ -127,7 +127,7 @@ test(
     });
     await page.getByRole("button", { name: "All time", exact: true }).click();
     await expect(panel.getByText("Last 60 days", { exact: true })).toBeVisible();
-    await expect(compare).toBeDisabled();
+    await expect(compare).toHaveCount(0);
     await plot.focus();
     await page.keyboard.press("End");
     await expect(tip.locator("p")).toHaveCount(2);
@@ -354,9 +354,7 @@ test("Performance compares equal periods and explains unavailable history", asyn
   );
   await expect(realized.getByRole("row")).toHaveCount(9);
   await page.getByRole("button", { name: "All time", exact: true }).click();
-  await expect(compare).toBeDisabled();
-  await expect(compare).not.toBeChecked();
-  await expect(performance.getByText("No previous period", { exact: true })).toBeVisible();
+  await expect(compare).toHaveCount(0);
   await expect(realized.getByRole("columnheader")).toHaveCount(2);
   await page.getByRole("button", { name: "30 days", exact: true }).click();
   await expect(compare).toBeChecked();
@@ -432,7 +430,7 @@ test("Performance compares equal periods and explains unavailable history", asyn
   );
   await page.reload();
   await page.getByRole("button", { name: "7 days", exact: true }).click();
-  await expect(compare).toBeDisabled();
+  await expect(compare).toHaveCount(0);
 });
 
 test("portfolio periods keep history and keyboard chart navigation in sync", async ({

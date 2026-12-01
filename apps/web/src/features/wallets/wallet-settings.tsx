@@ -19,11 +19,7 @@ import { Progress } from "@/components/arc/progress/progress";
 import { failureReason } from "@/components/cooldown/failure-reason";
 import { Icon } from "@/components/icon/icon";
 import { Loading } from "@/components/loading/loading";
-import {
-  SettingsBlock,
-  SettingsGroup,
-  SettingsRow,
-} from "@/components/settings-list/settings-list";
+import { SettingsBlock, SettingsGroup } from "@/components/settings-list/settings-list";
 import { leaveIfSignedOut } from "@/lib/login";
 import { overLimit } from "@/lib/text";
 import { MINUTE_MS, relativeTime } from "@/lib/time";
@@ -31,8 +27,8 @@ import { errorCode, failureMessage } from "@/lib/web-client";
 import { disconnect, saveName } from "./api";
 import { ConnectDialog, type Connecting } from "./connect-dialog";
 import { shortAddress } from "./provider";
-import { useWallets, type WalletState, type Wallets } from "./use-wallets";
-import { BLANK, WalletCard } from "./wallet-card";
+import { BUSY, useWallets, type WalletState, type Wallets } from "./use-wallets";
+import { BLANK, SampleCard, WalletCard } from "./wallet-card";
 import styles from "./wallets.module.css";
 
 /** The wallets linked to the account: connect, rename, refresh, prove again, disconnect. */
@@ -46,11 +42,12 @@ export function WalletSettings() {
         loading={wallets.wallets === null && wallets.error === null}
         label="Loading wallets"
         sample={
-          <SettingsRow label="Your wallets" hint="Connected for reading only.">
-            <Button type="button" size="sm">
-              Connect wallet
-            </Button>
-          </SettingsRow>
+          <div className={styles.cards}>
+            <SampleCard>
+              <p className={styles.note}>Filler status</p>
+            </SampleCard>
+            <SampleCard />
+          </div>
         }
       >
         {() => (
@@ -79,14 +76,9 @@ export function WalletSettings() {
                 <div className={styles.next}>
                   <WalletCard seed={BLANK} formed={false} />
                   <div className={styles.nextText}>
-                    <p className={styles.lead}>
-                      {wallets.wallets.length === 0 ? "No wallet connected" : "Add a wallet"}
-                    </p>
-                    <p className={styles.note}>
-                      {wallets.full
-                        ? `You can connect up to ${API_LIMITS.wallets}.`
-                        : "Read-only. Dexera can't trade, move funds or see your keys."}
-                    </p>
+                    {wallets.full && (
+                      <p className={styles.note}>Limit of {API_LIMITS.wallets} reached</p>
+                    )}
                     <Button
                       type="button"
                       size="sm"
@@ -147,7 +139,7 @@ function WalletItem({
     reading === "reading"
       ? "Reading Hyperliquid"
       : reading === "waiting"
-        ? "Hyperliquid is busy. Reading goes on within a minute or two."
+        ? BUSY
         : reading === "failed"
           ? error === undefined
             ? "Not fully read"
@@ -273,7 +265,7 @@ function DisconnectDialog({
     <Dialog open={wallet !== null} onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         title={`Disconnect ${shown?.name ?? "wallet"}?`}
-        description="Everything Dexera stored for it is deleted now: its trades, totals and balances. Nothing changes in your wallet or on Hyperliquid."
+        description="Its data is deleted from Dexera now."
       >
         <div className={styles.steps}>
           {shown && (

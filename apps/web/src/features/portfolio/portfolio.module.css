@@ -70,6 +70,7 @@
 .titleRow {
   justify-content: flex-start;
   gap: var(--space-3);
+  min-height: 44px;
 }
 .holdings {
   display: grid;
@@ -237,6 +238,22 @@
   border-radius: var(--radius-small);
   height: 240px;
 }
+.sampleFigures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-4);
+  margin-block: var(--space-5);
+}
+.sampleRing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: center;
+  justify-items: center;
+  gap: var(--space-6);
+}
+.sampleRing > :last-child {
+  width: 100%;
+}
 .sampleRow {
   display: flex;
   align-items: center;
@@ -353,6 +370,25 @@
 .page [data-side="short"],
 .tradeDrawer [data-side="short"] {
   color: var(--portfolio-loss);
+}
+
+.covers {
+  border-top: 1px solid var(--border);
+}
+
+.covers summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 56px;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+  list-style: none;
+}
+
+.covers summary::-webkit-details-marker {
+  display: none;
 }
 
 .coverage {

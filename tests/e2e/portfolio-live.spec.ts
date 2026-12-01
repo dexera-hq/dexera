@@ -18,7 +18,7 @@ test("the demo, labelled as one, refreshes without losing chart controls, filter
   const data: unknown = await initial.json();
   expect(isPortfolioSnapshot(data)).toBe(true);
   await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
-  await expect(page.getByText("These are not your trades or funds.")).toBeVisible();
+  await expect(page.getByText("Not your trades or funds.")).toBeVisible();
   const performance = page.getByRole("region", { name: "Performance", exact: true });
   await performance.getByRole("tab", { name: "Realized P&L", exact: true }).click();
   await performance.getByRole("checkbox", { name: "Compare", exact: true }).check();

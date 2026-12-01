@@ -13,7 +13,7 @@ import { Icon } from "@/components/icon/icon";
 import { ROUTES } from "@/lib/routes";
 import { failureMessage } from "@/lib/web-client";
 import { shortAddress } from "./provider";
-import type { Wallets } from "./use-wallets";
+import { BUSY, type Wallets } from "./use-wallets";
 import { CardFan, MiniCard, MiniDeck, WalletCard } from "./wallet-card";
 import styles from "./wallets.module.css";
 
@@ -93,9 +93,7 @@ export function PortfolioNotice({
   if (demo) {
     return (
       <div className={styles.demo}>
-        <p className={styles.note}>
-          Demo data, simulated for local development. These are not your trades or funds.
-        </p>
+        <p className={styles.note}>Simulated. Not your trades or funds.</p>
         <Button type="button" size="sm" onClick={onConnect}>
           Connect wallet
         </Button>
@@ -111,7 +109,7 @@ export function PortfolioNotice({
       {simulated && (
         <div className={styles.demo}>
           <Badge tone="warning">Simulated Hyperliquid</Badge>
-          <p className={styles.note}>Offline development. These are not your trades or funds.</p>
+          <p className={styles.note}>Not your trades or funds.</p>
         </div>
       )}
       {failed && (
@@ -121,7 +119,7 @@ export function PortfolioNotice({
       )}
       {!failed && waiting && (
         <p role="status" className={styles.note}>
-          Hyperliquid is busy. Reading goes on by itself within a minute or two.
+          {BUSY}
         </p>
       )}
       {!failed &&
@@ -161,10 +159,7 @@ export function PortfolioEmpty({
       <section className={styles.hero}>
         <CardFan />
         <h2 className={styles.heroTitle}>Connect a wallet to see your portfolio</h2>
-        <p className={styles.heroText}>
-          Dexera reads its Hyperliquid equity, trades, fees and funding. Read-only: it can't trade,
-          move funds or see your keys.
-        </p>
+        <p className={styles.heroText}>Read-only. Can't trade, move funds or see your keys.</p>
         <Button type="button" onClick={onConnect}>
           Connect wallet
         </Button>
@@ -205,7 +200,7 @@ export function PortfolioEmpty({
     <EmptyState
       icon={icon}
       title="No Hyperliquid history yet"
-      description="Once a connected wallet holds or trades something on Hyperliquid, it shows here."
+      description=""
       action={<Link href={ROUTES.settings}>Manage wallets</Link>}
     />
   );

@@ -161,7 +161,6 @@ export function EquityChange({
       <header className={styles.header}>
         <div>
           <h2 id={`${id}-heading`}>Equity change</h2>
-          <p className={styles.range}>{range}</p>
         </div>
         {view.start.equityCents > 0 ? (
           <SegmentedControl
@@ -172,14 +171,12 @@ export function EquityChange({
             onValueChange={setUnit}
           />
         ) : (
-          <p className={styles.range}>
-            USD · Percentage unavailable without positive starting equity
-          </p>
+          <p className={styles.range}>USD</p>
         )}
       </header>
       <div className={styles.summary}>
         <div className={styles.headline}>
-          <span className={styles.label}>Ending equity on {dayLabel(view.current.date)}</span>
+          <span className={styles.label}>Ending equity</span>
           <div className={styles.total}>
             <AmountCounter cents={view.current.equityCents} total />
           </div>
