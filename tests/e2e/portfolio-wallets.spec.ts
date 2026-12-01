@@ -66,6 +66,13 @@ test(
     await expect(performance.getByRole("tab", { name: "Unrealized P&L" })).toHaveCount(0);
     await page.getByRole("button", { name: "All time", exact: true }).click();
     await expect(region(page, "What this covers")).toContainText("agree with Hyperliquid");
+    // Money that came in is said apart, and is no gain.
+    const equity = region(page, "Equity change");
+    const deposits = equity.getByText("net deposits", { exact: true }).locator("..");
+    await expect(deposits).toContainText("8,500.00");
+    await expect(deposits.locator("[data-pnl]")).toHaveCount(0);
+    await expect(equity.locator('[data-movement="transfers"]')).not.toHaveAttribute("data-pnl");
+    await expect(equity.getByText(/^P&L since /)).toBeVisible();
     const movements = region(page, "Equity change").getByRole("radio");
     await expect(movements).toHaveCount(8);
     for (const name of ["Transfers", "Funding", "Trading fees", "Open P&L and other"]) {
