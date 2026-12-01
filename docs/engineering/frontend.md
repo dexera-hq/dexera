@@ -329,6 +329,27 @@ or simulated, and nothing when they are current; a missing price is a dash. Chan
 The Next routes only handle session/origin checks, bounded JSON and contract validation. Rust
 owns document validation, limits, market membership, revision checks and price reads.
 
+## Trading journal
+
+Portfolio's History section switches between History and Journal. Journal lists all saved
+reviews across dates and wallets, with search over asset, display ID, notes and tags. A row
+opens the existing trade drawer. Every closed trade drawer has a journal editor built from
+free Arc Textarea, Tag input and Button. Creation captures the canonical trade; the editor
+states when it was recorded, since the provider's available history may later change.
+
+Private drafts stay in component memory. Notes and tags save explicitly through generated
+Rust contracts and thin `/api/journal` proxies; no private journal data enters localStorage
+or Era. Mutations use the full wallet ID, trade number and conditional version. A failure
+retains the draft. Conflicts/uncertain saves block another mutation until the person explicitly
+discards the draft and reloads. A rate limit counts down without losing input. Dirty drawer
+closure asks whether to keep editing or discard; pending saves keep the drawer open.
+Deleting an entry confirms that only its notes/tags are deleted and returns focus to the
+editor; after the removed journal row disappears, closing returns focus to the Journal tab.
+
+Tag chips use the existing free Hugeicons mapping, semantic tokens and 44px removal targets
+on touch. Field focus follows the existing Arc Input border treatment. Shared motion tokens
+and reduced-motion branches are retained; no dependencies or registry tokens were replaced.
+
 ## Portfolio
 
 `/dashboard/portfolio` composes `features/portfolio` in the existing authenticated shell.

@@ -1,0 +1,73 @@
+.editor,
+.list,
+.fields {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+.editor {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+.editor form {
+  display: grid;
+  gap: var(--space-4);
+}
+.editor h3 {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+.fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.status,
+.caption {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.caption {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sample {
+  height: 12rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+.preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  margin: 0;
+  max-width: 40ch;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-width: 24rem;
+  overflow-wrap: anywhere;
+}
+.open.open {
+  justify-content: flex-start;
+  padding-inline: 0;
+  min-height: var(--control-height-md);
+}
+.list [data-pnl="positive"] {
+  color: var(--portfolio-gain);
+}
+.list [data-pnl="negative"] {
+  color: var(--portfolio-loss);
+}

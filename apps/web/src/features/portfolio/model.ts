@@ -29,9 +29,11 @@ const priceCents = (value: string) => Number(value) * 100;
 const optionalPrice = (value: string | null | undefined) =>
   value == null ? null : priceCents(value);
 
-function tradeView(trade: PortfolioTrade) {
+export function tradeView(trade: PortfolioTrade) {
   return {
     id: trade.id,
+    walletId: trade.wallet_id,
+    tradeNumber: trade.trade_number,
     asset: trade.asset,
     side: trade.side,
     quantityMicros: units(trade.quantity, 6),

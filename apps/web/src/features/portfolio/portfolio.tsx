@@ -5,6 +5,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
+import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { Drawer, DrawerContent, useDrawerItem } from "@/components/arc/drawer/drawer";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Input } from "@/components/arc/input/input";
@@ -17,6 +18,8 @@ import { pnlTone } from "./colors";
 import { EquityChange } from "./equity-change";
 import { Exposure } from "./exposure";
 import { Balances, Coverage } from "./holdings";
+import { JournalEditor } from "./journal-editor";
+import { JournalList } from "./journal-list";
 import {
   dateTime,
   dayLabel,
@@ -179,6 +182,17 @@ function PortfolioData({
   const history = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState<Trade | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const [historyMode, setHistoryMode] = useState("history");
+  const [journalRevision, setJournalRevision] = useState(0);
+  const [journalDirty, setJournalDirty] = useState(false);
+  const [journalBusy, setJournalBusy] = useState(false);
+  const [discard, setDiscard] = useState(false);
+  const returnFocus = () => {
+    const target = trigger.current?.isConnected
+      ? trigger.current
+      : history.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    target?.focus();
+  };
   const detail = useDrawerItem(selected);
   const filtered = view.filtered;
   const activeFilters = Boolean(query || side !== "all" || outcome !== "all");
@@ -309,151 +323,181 @@ function PortfolioData({
         className={`${styles.section} ${styles.anchor}`}
       >
         <div className={styles.sectionHeader}>
-          <h2 id="history-heading">Trade history</h2>
-          <p className={styles.caption}>{periodLabel(view.period)}</p>
-        </div>
-        <div className={styles.filters}>
-          <div className={styles.search}>
-            <Input
-              ref={search}
-              label="Search trades"
-              hideLabel
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search asset or trade ID"
-              maxLength={API_LIMITS.portfolio_search_chars}
-              type="search"
-            />
-          </div>
+          <h2 id="history-heading">
+            {historyMode === "journal" ? "Trading journal" : "Trade history"}
+          </h2>
           <SegmentedControl
             className={controls.segmented}
-            label="Trade side"
-            options={SIDES}
-            value={side}
-            onValueChange={(value) => setSide(value as "all" | Side)}
-          />
-          <SegmentedControl
-            className={controls.segmented}
-            label="Trade result"
-            options={OUTCOMES}
-            value={outcome}
-            onValueChange={(value) => setOutcome(value as Outcome)}
-          />
-          {activeFilters && (
-            <Button variant="ghost" onClick={clearFilters}>
-              Clear filters
-            </Button>
-          )}
-        </div>
-        <p role="status" className={styles.caption}>
-          {filtered.length} of {view.closed.length} trades
-          {view.wallets.tradesCut ? " (the newest)" : ""} · Net P&L{" "}
-          {signedMoney(view.filteredNetCents)}
-        </p>
-        {filtered.length ? (
-          <SortableDataTable
-            rows={filtered}
-            rowKey="id"
-            caption="Closed trades"
-            itemName={{ one: "trade", other: "trades" }}
-            defaultSort={{ key: "closedAt", direction: "desc" }}
-            columns={[
-              {
-                key: "asset",
-                label: "Trade",
-                render: (_, row) => (
-                  <button
-                    type="button"
-                    className={styles.tradeButton}
-                    aria-label={`View ${row.asset} trade ${row.id}`}
-                    onClick={(event) => {
-                      trigger.current = event.currentTarget;
-                      setSelected(row);
-                    }}
-                  >
-                    <AssetName asset={row.asset} />
-                    <span className={styles.tradeId}>
-                      {row.liquidated ? `${row.id} · Liquidated` : row.id}
-                    </span>
-                  </button>
-                ),
-              },
-              {
-                key: "netCents",
-                label: "Net result",
-                render: (_, row) =>
-                  row.netCents === null ? (
-                    <span>Unknown</span>
-                  ) : (
-                    <span data-pnl={pnlTone(row.netCents)}>{signedMoney(row.netCents)}</span>
-                  ),
-              },
-              {
-                key: "closedAt",
-                label: "Closed",
-                render: (_, row) => (
-                  <>
-                    <span className={styles.mobileLabel}>Closed </span>
-                    {dayLabel(row.closedAt)}
-                  </>
-                ),
-              },
-              {
-                key: "side",
-                label: "Side",
-                render: (_, row) => (
-                  <span data-side={row.side}>{row.side === "long" ? "Long" : "Short"}</span>
-                ),
-              },
-              {
-                key: "quantityMicros",
-                label: "Size",
-                render: (_, row) => (
-                  <>
-                    <span className={styles.mobileLabel}>Size </span>
-                    {quantity(row.quantityMicros)} {row.asset}
-                  </>
-                ),
-              },
-              {
-                key: "feesCents",
-                label: "Fees",
-                render: (_, row) => (
-                  <>
-                    <span className={styles.mobileLabel}>Fees </span>
-                    {row.feesCents === null ? "Unknown" : money(row.feesCents)}
-                  </>
-                ),
-              },
+            label="History view"
+            value={historyMode}
+            onValueChange={setHistoryMode}
+            options={[
+              { value: "history", label: "History" },
+              { value: "journal", label: "Journal" },
             ]}
           />
-        ) : (
-          <EmptyState
-            title={view.closed.length ? "No matching trades" : "No closed trades in this period"}
-            description=""
-            action={
-              <Button
-                variant="secondary"
-                onClick={
-                  view.closed.length
-                    ? clearFilters
-                    : () => {
-                        clearFilters();
-                        setPeriod("all");
-                      }
-                }
-              >
-                {view.closed.length ? "Clear filters" : "View all history"}
-              </Button>
-            }
+          {historyMode === "history" && (
+            <p className={styles.caption}>{periodLabel(view.period)}</p>
+          )}
+        </div>
+        {historyMode === "journal" ? (
+          <JournalList
+            revision={journalRevision}
+            onOpen={(trade, button) => {
+              trigger.current = button;
+              setSelected(trade);
+            }}
           />
+        ) : (
+          <>
+            <div className={styles.filters}>
+              <div className={styles.search}>
+                <Input
+                  ref={search}
+                  label="Search trades"
+                  hideLabel
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search asset or trade ID"
+                  maxLength={API_LIMITS.portfolio_search_chars}
+                  type="search"
+                />
+              </div>
+              <SegmentedControl
+                className={controls.segmented}
+                label="Trade side"
+                options={SIDES}
+                value={side}
+                onValueChange={(value) => setSide(value as "all" | Side)}
+              />
+              <SegmentedControl
+                className={controls.segmented}
+                label="Trade result"
+                options={OUTCOMES}
+                value={outcome}
+                onValueChange={(value) => setOutcome(value as Outcome)}
+              />
+              {activeFilters && (
+                <Button variant="ghost" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              )}
+            </div>
+            <p role="status" className={styles.caption}>
+              {filtered.length} of {view.closed.length} trades
+              {view.wallets.tradesCut ? " (the newest)" : ""} · Net P&L{" "}
+              {signedMoney(view.filteredNetCents)}
+            </p>
+            {filtered.length ? (
+              <SortableDataTable
+                rows={filtered}
+                rowKey="id"
+                caption="Closed trades"
+                itemName={{ one: "trade", other: "trades" }}
+                defaultSort={{ key: "closedAt", direction: "desc" }}
+                columns={[
+                  {
+                    key: "asset",
+                    label: "Trade",
+                    render: (_, row) => (
+                      <button
+                        type="button"
+                        className={styles.tradeButton}
+                        aria-label={`View ${row.asset} trade ${row.id}`}
+                        onClick={(event) => {
+                          trigger.current = event.currentTarget;
+                          setSelected(row);
+                        }}
+                      >
+                        <AssetName asset={row.asset} />
+                        <span className={styles.tradeId}>
+                          {row.liquidated ? `${row.id} · Liquidated` : row.id}
+                        </span>
+                      </button>
+                    ),
+                  },
+                  {
+                    key: "netCents",
+                    label: "Net result",
+                    render: (_, row) =>
+                      row.netCents === null ? (
+                        <span>Unknown</span>
+                      ) : (
+                        <span data-pnl={pnlTone(row.netCents)}>{signedMoney(row.netCents)}</span>
+                      ),
+                  },
+                  {
+                    key: "closedAt",
+                    label: "Closed",
+                    render: (_, row) => (
+                      <>
+                        <span className={styles.mobileLabel}>Closed </span>
+                        {dayLabel(row.closedAt)}
+                      </>
+                    ),
+                  },
+                  {
+                    key: "side",
+                    label: "Side",
+                    render: (_, row) => (
+                      <span data-side={row.side}>{row.side === "long" ? "Long" : "Short"}</span>
+                    ),
+                  },
+                  {
+                    key: "quantityMicros",
+                    label: "Size",
+                    render: (_, row) => (
+                      <>
+                        <span className={styles.mobileLabel}>Size </span>
+                        {quantity(row.quantityMicros)} {row.asset}
+                      </>
+                    ),
+                  },
+                  {
+                    key: "feesCents",
+                    label: "Fees",
+                    render: (_, row) => (
+                      <>
+                        <span className={styles.mobileLabel}>Fees </span>
+                        {row.feesCents === null ? "Unknown" : money(row.feesCents)}
+                      </>
+                    ),
+                  },
+                ]}
+              />
+            ) : (
+              <EmptyState
+                title={
+                  view.closed.length ? "No matching trades" : "No closed trades in this period"
+                }
+                description=""
+                action={
+                  <Button
+                    variant="secondary"
+                    onClick={
+                      view.closed.length
+                        ? clearFilters
+                        : () => {
+                            clearFilters();
+                            setPeriod("all");
+                          }
+                    }
+                  >
+                    {view.closed.length ? "Clear filters" : "View all history"}
+                  </Button>
+                }
+              />
+            )}
+          </>
         )}
       </section>
       <Coverage view={view} />
       <Drawer
         open={selected !== null}
         onOpenChange={(open) => {
-          if (!open) setSelected(null);
+          if (open || journalBusy) return;
+          if (journalDirty) setDiscard(true);
+          else setSelected(null);
         }}
       >
         <DrawerContent
@@ -462,12 +506,52 @@ function PortfolioData({
           description={detail ? `${detail.id} · USD perpetual` : undefined}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            trigger.current?.focus();
+            returnFocus();
           }}
         >
-          {detail && <TradeDetail trade={detail} />}
+          {detail && (
+            <>
+              <TradeDetail trade={detail} />
+              <JournalEditor
+                key={`${detail.walletId}/${detail.tradeNumber}`}
+                trade={detail}
+                onDirty={setJournalDirty}
+                onBusy={setJournalBusy}
+                onSaved={() => setJournalRevision((value) => value + 1)}
+              />
+            </>
+          )}
         </DrawerContent>
       </Drawer>
+      <Dialog open={discard} onOpenChange={setDiscard}>
+        <DialogContent
+          title="Discard unsaved journal changes?"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (selected)
+              document
+                .querySelector<HTMLTextAreaElement>('[aria-label="Trade journal"] textarea')
+                ?.focus();
+            else returnFocus();
+          }}
+        >
+          <div className={styles.filters}>
+            <Button variant="secondary" onClick={() => setDiscard(false)}>
+              Keep editing
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setDiscard(false);
+                setJournalDirty(false);
+                setSelected(null);
+              }}
+            >
+              Discard changes
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
