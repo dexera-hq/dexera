@@ -1,6 +1,6 @@
 # Stored market history and catalog
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-01
 
 ## Objective
 
@@ -136,6 +136,9 @@ Kept active on 2026-11-30: the production criterion is not verified.
   that both databases' rows written and read stay far below the daily limits. On 2026-11-30 the
   owner reported "Production works", a general report without row figures, so it does not settle
   this ([quality](../../engineering/quality.md)).
+  On 2026-12-01 ([figures](stream-reads.md#production-reading-2026-12-01)): 1,438 of the 1,440 minute runs of
+  2026-11-30 were recorded, all successful, and daily rows were far below both limits. Not checked: the
+  `rows` in `market_synced` logs, and that storage filled.
   CI run 46334988671 on `af5de04` (full scope) and Deploy run 46335381373 passed.
 - The 1m candles stored on 2026-11-28 expire from about 23 to 27 February 2027, at roughly
   29,000 deletes a day; check the daily rows written then
