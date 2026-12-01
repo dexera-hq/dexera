@@ -75,9 +75,6 @@ function Queue({
   const { toast } = useToastStack();
   const [deciding, setDeciding] = useState<{
     detail: ReportDetail;
-    finding: Finding;
-    /** Done, with its dialog still saying so. */
-    decided: Decided | null;
     open: boolean;
     key: number;
   } | null>(null);
@@ -113,11 +110,18 @@ function Queue({
     const next = reports[at + 1] ?? reports[at - 1];
     return next && !next.private ? next.id : null;
   };
-  /** The report left this list. The next one opens, if asked to. */
-  const left = (id: number, { title, undo }: Decided, advance: boolean) => {
-    const next = advance ? following(id) : null;
-    onOpen(next);
-    if (next === null) focusRow(id);
+  // What is open by the time an answer comes.
+  const now = useRef(opened);
+  useEffect(() => {
+    now.current = opened;
+  }, [opened]);
+  /** The report left this list. The next one opens, unless another was opened meanwhile. */
+  const left = (id: number, { title, undo }: Decided) => {
+    if (now.current === id) {
+      const next = following(id);
+      onOpen(next);
+      if (next === null) focusRow(id);
+    }
     replace((page) => ({ ...page, reports: page.reports.filter((item) => item.id !== id) }));
     toast({
       type: "success",
@@ -131,10 +135,25 @@ function Queue({
       },
     });
   };
-  const finish = (advance: boolean) => {
-    if (!deciding?.open) return;
-    setDeciding({ ...deciding, open: false });
-    if (deciding.decided) left(deciding.detail.report.id, deciding.decided, advance);
+  const close = () => setDeciding((current) => current && { ...current, open: false });
+  // Nothing more to decide: the report closes at once, with Undo.
+  const closing = useRef(false);
+  const dismiss = ({ report: { id } }: ReportDetail, finding: Exclude<Finding, "broken">) => {
+    if (closing.current) return;
+    closing.current = true;
+    const dismissed = finding === "nothing";
+    void handleReport(id, dismissed ? "dismiss" : "resolve")
+      .then(
+        () =>
+          left(id, {
+            title: dismissed ? "Report dismissed" : "Report resolved",
+            undo: () => handleReport(id, "reopen"),
+          }),
+        failed,
+      )
+      .finally(() => {
+        closing.current = false;
+      });
   };
   return (
     <>
@@ -148,7 +167,7 @@ function Queue({
                   <div className={styles.clear}>
                     <Icon icon={InboxCheckIcon} size={28} />
                     <p className={list.title}>
-                      {closed ? "No closed reports." : "All clear. No open reports."}
+                      {closed ? "No closed reports." : "No open reports."}
                     </p>
                   </div>
                 )}
@@ -197,14 +216,14 @@ function Queue({
           key={deciding.key}
           open={deciding.open}
           onOpenChange={(open) => {
-            if (!open) finish(false);
+            if (!open) close();
           }}
           returnFocus={surface}
           detail={deciding.detail}
-          finding={deciding.finding}
-          hasNext={following(deciding.detail.report.id) !== null}
-          onDecided={(decided) => setDeciding((current) => current && { ...current, decided })}
-          onNext={() => finish(true)}
+          onDecided={(decided) => {
+            close();
+            left(deciding.detail.report.id, decided);
+          }}
         />
       )}
       <div className={styles.case}>
@@ -221,15 +240,11 @@ function Queue({
               focusRow(opened);
               onOpen(null);
             }}
-            onLeft={(title, undo) => left(opened, { title, undo }, true)}
+            onLeft={(title, undo) => left(opened, { title, undo })}
             onFind={(detail, finding) =>
-              setDeciding((current) => ({
-                detail,
-                finding,
-                decided: null,
-                open: true,
-                key: (current?.key ?? 0) + 1,
-              }))
+              finding === "broken"
+                ? setDeciding((current) => ({ detail, open: true, key: (current?.key ?? 0) + 1 }))
+                : dismiss(detail, finding)
             }
           />
         )}
@@ -251,10 +266,7 @@ function Caseload({ reports, more }: { reports: readonly Report[]; more: boolean
         {reports.length}
         {more && "+"}
       </p>
-      <p className={list.detail}>
-        {reports.length === 1 ? "report" : "reports"}. Choose one to see it here. Opening it is
-        recorded.
-      </p>
+      <p className={list.detail}>{reports.length === 1 ? "report" : "reports"}</p>
       <ul className={styles.bars} aria-label="By reason">
         {ranked.map(([reason, count]) => (
           <li key={reason} className={styles.bar}>
@@ -298,12 +310,12 @@ function Card({
         {report.body ??
           (report.private && report.kind === "message" ? (
             <>
-              <Icon icon={SquareLock02Icon} size={14} /> Sealed until opened
+              <Icon icon={SquareLock02Icon} size={14} /> Hidden until opened
             </>
           ) : report.kind === "room" ? (
             "The whole room"
           ) : (
-            "How they behave"
+            "Their behavior"
           ))}
       </span>
       <span className={styles.cardFoot}>
@@ -421,12 +433,7 @@ function Detail({
             </div>
           )}
           {report.kind === "message" && !report.message_there && (
-            <p className={list.detail}>The message is gone from the room. This copy stays.</p>
-          )}
-          {report.private && (
-            <p className={list.detail}>
-              From a private room: the one message shared with you, and nothing around it.
-            </p>
+            <p className={list.detail}>Deleted from the room</p>
           )}
         </section>
       )}
@@ -466,8 +473,12 @@ function Detail({
                 {report.handled_by && ` by ${report.handled_by}`}
               </p>
               <p className={list.detail}>
-                {report.note ? `“${report.note}”` : "Without a note"}
-                {report.handled_at_ms != null && `, ${formatMoment(report.handled_at_ms)}`}
+                {[
+                  report.note && `“${report.note}”`,
+                  report.handled_at_ms != null && formatMoment(report.handled_at_ms),
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
               </p>
             </div>
             <Button

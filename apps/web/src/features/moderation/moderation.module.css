@@ -285,14 +285,10 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  color: var(--text-muted);
+  color: var(--foreground);
   font-size: var(--text-sm);
   line-height: var(--leading-body);
   overflow-wrap: anywhere;
-}
-
-.receipt li[data-does] {
-  color: var(--foreground);
 }
 
 .receipt svg {

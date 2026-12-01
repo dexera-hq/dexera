@@ -44,10 +44,7 @@ export function BlockedPeople() {
       <FetchedView state={state} label="Loading blocked people" onRetry={reload}>
         {({ people }) =>
           people.length === 0 ? (
-            <SettingsRow
-              label="Nobody is blocked"
-              hint="Block someone from one of their messages in chat. They aren't told."
-            />
+            <SettingsRow label="Nobody is blocked" />
           ) : (
             people.map((person) => (
               <SettingsRow

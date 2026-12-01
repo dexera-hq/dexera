@@ -10,24 +10,19 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { type ReactNode, useState } from "react";
+import { Alert } from "@/components/arc/alert/alert";
 import { Avatar } from "@/components/arc/avatar/avatar";
 import { Badge } from "@/components/arc/badge/badge";
 import { TextMorph } from "@/components/arc/text-morph/text-morph";
+import { CooldownNotice } from "@/components/cooldown/cooldown";
 import type { OpenedDialog } from "@/components/form-dialog/form-dialog";
 import { Commit, type Plan } from "@/components/moderation/commit";
 import { ROLE_NAMES } from "@/components/moderation/copy";
 import list from "@/components/moderation/moderation.module.css";
 import { SUSPENSION_STOPS } from "@/components/moderation/standing";
 import { StandingDial } from "@/components/moderation/standing-dial";
-import {
-  Hero,
-  Points,
-  RowButton,
-  Rows,
-  type Step,
-  StepDialog,
-  useSteps,
-} from "@/components/steps/steps";
+import { Hero, RowButton, Rows, type Step, StepDialog, useSteps } from "@/components/steps/steps";
+import { useSubmission } from "@/components/submission/use-submission";
 import { avatarSrc } from "@/lib/account";
 import { DAY_MS, formatUntil } from "@/lib/time";
 import { actOn } from "./api";
@@ -41,25 +36,6 @@ const ROLE_MARKS: Record<PlatformRole, IconSvgElement> = {
   member: UserIcon,
   moderator: UserShield01Icon,
   admin: CrownIcon,
-};
-
-const ROLE_LINES: Record<PlatformRole, string> = {
-  member: "Takes part in chat, and no more",
-  moderator: "Keeps public rooms in order",
-  admin: "Moderates, and decides who else does",
-};
-
-const MODERATOR_CAN = [
-  "Moderate every public room",
-  "Decide reports, and suspend people from chat",
-] as const;
-const ADMIN_CAN = ["Give and take roles", "See who opened reports"] as const;
-
-/** What a role can do. */
-const CAN: Record<PlatformRole, readonly string[]> = {
-  member: [],
-  moderator: MODERATOR_CAN,
-  admin: [...MODERATOR_CAN, ...ADMIN_CAN],
 };
 
 /** The roles someone could have, with the one they have. The only admin keeps it. */
@@ -102,11 +78,19 @@ export function PersonDialog({
   const { step: at, go, back, key, forward } = useSteps<At>({ kind: "profile" });
   const roles = rolesOf(person, onlyAdmin);
   const picture = <Avatar size="xl" name={person.name} {...avatarSrc(person.avatar)} aria-hidden />;
+  const { problems, limit, held, submit } = useSubmission<never>();
+  // Admins can't undo these; anything else is done at once, with Undo.
+  const confirms = (role: PlatformRole) => role === "admin" || person.you;
+  const setRole = async (role: PlatformRole): Promise<Done> => ({
+    person: await actOn(person.id, { action: "set_role", role }),
+    title: `${person.name}: ${ROLE_NAMES[role]}`,
+    undo: () => actOn(person.id, { action: "set_role", role: person.role }),
+  });
   const step = (): Step => {
     switch (at.kind) {
       case "profile":
         return {
-          title: person.you ? "You" : "On Dexera",
+          title: "Profile",
           body: (
             <>
               <Hero
@@ -120,8 +104,7 @@ export function PersonDialog({
                 {person.may_suspend && (
                   <RowButton
                     icon={Clock01Icon}
-                    title={person.suspended ? "Change or end the suspension" : "Suspend from chat"}
-                    detail={person.suspended ? "They can only read" : "Taking part as usual"}
+                    title={person.suspended ? "Change or end suspension" : "Suspend from chat"}
                     onClick={() => go({ kind: "standing" })}
                   />
                 )}
@@ -129,7 +112,6 @@ export function PersonDialog({
                   <RowButton
                     icon={UserShield01Icon}
                     title="Role"
-                    detail={ROLE_LINES[person.role]}
                     value={ROLE_NAMES[person.role]}
                     onClick={() => go({ kind: "roles" })}
                   />
@@ -141,35 +123,37 @@ export function PersonDialog({
       case "standing":
         return {
           title: `Suspend ${person.name}?`,
-          description: "Drag to choose. Nothing happens until you confirm.",
           body: <SuspensionStep person={person} picture={picture} onDone={onDone} />,
         };
       case "roles":
         return {
-          title: "Which role?",
+          title: "Role",
           body: (
-            <Rows label="Role">
-              {roles.map((role) => (
-                <RowButton
-                  key={role}
-                  icon={ROLE_MARKS[role]}
-                  title={ROLE_NAMES[role]}
-                  detail={ROLE_LINES[role]}
-                  current={role === person.role}
-                  onClick={() => (role === person.role ? back?.() : go({ kind: "role", role }))}
-                />
-              ))}
-            </Rows>
+            <>
+              <CooldownNotice {...limit} />
+              {problems.form && !held && <Alert tone="danger" title={problems.form} />}
+              <Rows label="Role">
+                {roles.map((role) => (
+                  <RowButton
+                    key={role}
+                    icon={ROLE_MARKS[role]}
+                    title={ROLE_NAMES[role]}
+                    current={role === person.role}
+                    leads={confirms(role)}
+                    onClick={() => {
+                      if (role === person.role) back?.();
+                      else if (confirms(role)) go({ kind: "role", role });
+                      else void submit({}, () => setRole(role), onDone);
+                    }}
+                  />
+                ))}
+              </Rows>
+            </>
           ),
         };
       case "role":
         return {
-          title:
-            at.role === "member"
-              ? person.you
-                ? "Give up your role?"
-                : "Take their role?"
-              : `Make them ${at.role === "admin" ? "an admin" : "a moderator"}?`,
+          title: at.role === "admin" ? `Make ${person.name} an admin?` : "Give up your role?",
           body: <RoleStep person={person} role={at.role} picture={picture} onDone={onDone} />,
         };
     }
@@ -205,7 +189,6 @@ function SuspensionStep({ person, picture, onDone }: StepProps) {
             key: "end",
             tone: "calm",
             hold: false,
-            text: `${person.name} can take part in chat again, at once.`,
             label: "End suspension",
             done: "Ended",
             run: async () => ({ person: await end(), title: `${person.name} can chat again` }),
@@ -215,10 +198,7 @@ function SuspensionStep({ person, picture, onDone }: StepProps) {
             tone: stop.tone,
             hold: true,
             icon: UserBlock01Icon,
-            asks: "Reason",
-            text: `${person.name} can still read, leave, report and block, and nothing else in any room, ${
-              stop.days ? `for ${stop.name}` : "without an end"
-            }.`,
+            asks: true,
             label: `Suspend ${person.name}`,
             done: "Suspended",
             run: async (reason) => ({
@@ -255,9 +235,7 @@ function SuspensionStep({ person, picture, onDone }: StepProps) {
 }
 
 function RoleStep({ person, picture, onDone, role }: StepProps & { role: PlatformRole }) {
-  const gains = CAN[role].filter((item) => !CAN[person.role].includes(item));
-  const loses = CAN[person.role].filter((item) => !CAN[role].includes(item));
-  const losing = loses.length > 0;
+  const losing = role === "member" || (role === "moderator" && person.role === "admin");
   return (
     <div className={list.stack}>
       <Hero
@@ -265,28 +243,18 @@ function RoleStep({ person, picture, onDone, role }: StepProps & { role: Platfor
         mark={ROLE_MARKS[role]}
         tone={losing ? "warning" : "success"}
         title={person.name}
-      >
-        <p className={list.detail}>{losing ? "Will no longer" : "Will also be able to"}</p>
-      </Hero>
-      <Points items={losing ? loses : gains} lost={losing} />
+      />
       <Commit<Done>
         plan={{
           key: role,
           tone: losing || role === "admin" ? "warning" : "calm",
           icon: ROLE_MARKS[role],
           hold: role === "admin" || person.role === "admin",
-          asks: "Reason",
-          text: person.you
-            ? "You lose it at once, and need an admin to get it back."
-            : role === "admin"
-              ? "Other admins can't undo it."
-              : role === "moderator"
-                ? "Private rooms stay closed to them."
-                : "They lose the Moderation page at once.",
+          text: person.you ? "Only an admin can give it back." : "Other admins can't undo it.",
           label: role === "member" ? "Remove role" : `Make ${ROLE_NAMES[role].toLowerCase()}`,
           done: "Done",
-          run: async (reason) => ({
-            person: await actOn(person.id, { action: "set_role", role, reason }),
+          run: async () => ({
+            person: await actOn(person.id, { action: "set_role", role }),
             title: `${person.name}: ${ROLE_NAMES[role]}`,
           }),
         }}

@@ -58,39 +58,25 @@ test("lifting is ending the timeout, or letting back in", () => {
 const WEEK = SUSPENSION_STOPS.findIndex(({ key }) => key === "7");
 const ALL = { deletable: true, suspendable: true };
 const REPORT = { kind: "message", person: "rex", room: "Hall" } as const;
-const broken = { finding: "broken", gone: true, stop: WEEK } as const;
+const broken = { gone: true, stop: WEEK };
 
-test("only what breaks the rules asks what to do, and only what can be done", () => {
-  assert.deepEqual(questions("nothing", ALL), ["review"]);
-  assert.deepEqual(questions("handled", ALL), ["review"]);
-  assert.deepEqual(questions("broken", ALL), ["thing", "author", "review"]);
-  assert.deepEqual(questions("broken", { deletable: false, suspendable: true }), [
-    "author",
-    "review",
-  ]);
-  assert.deepEqual(questions("broken", { deletable: false, suspendable: false }), ["review"]);
+test("only what can be done is asked", () => {
+  assert.deepEqual(questions(ALL), ["thing", "author", "review"]);
+  assert.deepEqual(questions({ ...ALL, deletable: false }), ["author", "review"]);
+  assert.deepEqual(questions({ deletable: false, suspendable: false }), ["review"]);
 });
 
-test("a receipt lists everything a decision does", () => {
+test("a receipt lists everything a decision does, and nothing else", () => {
   const lines = (...args: Parameters<typeof receipt>) => receipt(...args).map(({ text }) => text);
-  assert.deepEqual(lines(decisionOf(broken, ALL), REPORT), [
-    "The message is deleted for everyone",
-    "rex is suspended from chat for 1 week",
-    "The report closes as resolved",
+  assert.deepEqual(lines(broken, REPORT), ["Delete the message", "Suspend rex for 1 week"]);
+  assert.deepEqual(lines({ gone: false, stop: SUSPENSION_STOPS.length - 1 }, REPORT), [
+    "Suspend rex without an end",
   ]);
-  assert.deepEqual(
-    lines({ ...broken, gone: false, stop: SUSPENSION_STOPS.length - 1 }, REPORT).slice(0, 2),
-    ["The message stays", "rex is suspended from chat without an end"],
-  );
-  assert.deepEqual(lines({ ...broken, stop: 0 }, { ...REPORT, kind: "room" }).slice(0, 2), [
-    "Hall is deleted for everyone",
-    "rex keeps taking part",
-  ]);
-  assert.deepEqual(lines({ ...broken, finding: "nothing" }, REPORT), ["The report is dismissed"]);
+  assert.deepEqual(lines({ ...broken, stop: 0 }, { ...REPORT, kind: "room" }), ["Delete Hall"]);
+  assert.deepEqual(lines({ gone: false, stop: 0 }, REPORT), []);
 });
 
-test("a decision drops what does not follow or can no longer be done", () => {
+test("a decision drops what can no longer be done", () => {
   assert.equal(acts(decisionOf(broken, ALL)), true);
   assert.equal(acts(decisionOf(broken, { deletable: false, suspendable: false })), false);
-  assert.equal(acts(decisionOf({ ...broken, finding: "nothing" }, ALL)), false);
 });

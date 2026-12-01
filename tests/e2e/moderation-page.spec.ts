@@ -124,28 +124,25 @@ test.describe("as staff", () => {
 
       // Nothing wrong: one press, and its undo brings the report back, open.
       const dialog = page.getByRole("dialog");
-      const nothing = page.getByRole("button", { name: /^Nothing wrong/ });
+      const nothing = page.getByRole("button", { name: /^No violation/ });
       await nothing.click();
-      await dialog.getByRole("button", { name: "Dismiss report" }).click();
-      await dialog.getByRole("button", { name: "Done", exact: true }).click();
-      await expect(dialog).toHaveCount(0);
       await expect(row).toHaveCount(0);
       await page.getByRole("button", { name: "Undo", exact: true }).last().click();
       await expect(scene.getByText(body)).toBeVisible();
       await expect(nothing).toBeVisible();
 
       // Closing the dialog before it is carried out decides nothing.
-      const breaks = page.getByRole("button", { name: /^It breaks the rules/ });
+      const breaks = page.getByRole("button", { name: /^Breaks the rules/ });
       await breaks.click();
-      await dialog.getByRole("button", { name: /^Delete it for everyone/ }).click();
+      await dialog.getByRole("button", { name: /^Delete message/ }).click();
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
 
       // A question at a time, then everything it does.
       await breaks.click();
-      await dialog.getByRole("button", { name: /^Leave it up/ }).click();
+      await dialog.getByRole("button", { name: /^Keep it/ }).click();
       await dialog.getByRole("button", { name: "Back" }).click();
-      await dialog.getByRole("button", { name: /^Delete it for everyone/ }).click();
+      await dialog.getByRole("button", { name: /^Delete message/ }).click();
       const dial = dialog.getByRole("slider", { name: `Suspend ${author.username}` });
       await dial.focus();
       await dial.press("ArrowRight");
@@ -153,19 +150,13 @@ test.describe("as staff", () => {
       await dialog.getByRole("button", { name: "Continue" }).click();
       await expect(
         dialog.getByRole("list", { name: "What happens" }).getByRole("listitem"),
-      ).toHaveText([
-        "The message is deleted for everyone",
-        `${author.username} is suspended from chat for 1 week`,
-        "The report closes as resolved",
-      ]);
-      await dialog.getByLabel("Note (optional)").fill("warned them");
-      const carry = dialog.getByRole("button", { name: "Hold to carry it out" });
+      ).toHaveText(["Delete the message", `Suspend ${author.username} for 1 week`]);
+      await dialog.getByLabel("Reason (optional)").fill("warned them");
+      const carry = dialog.getByRole("button", { name: "Hold to confirm" });
       // A tap is not enough.
       await carry.click();
       await expect(carry).toBeVisible();
       await carry.click({ delay: 1_500 });
-      await expect(dialog.getByRole("heading", { name: "Decided" })).toBeVisible();
-      await dialog.getByRole("button", { name: "Done", exact: true }).click();
       await expect(dialog).toHaveCount(0);
       await expect(row).toHaveCount(0);
       const left = await owner.get(`/api/chat/rooms/${room}/messages`);
@@ -226,7 +217,7 @@ test.describe("as staff", () => {
     await row.getByRole("button", { name: /^Open report/ }).click();
     const scene = page.getByRole("region", { name: "In the conversation" });
     await expect(scene.getByText(body)).toBeVisible();
-    await expect(scene.getByText("the one message shared with you")).toBeVisible();
+    await expect(scene.getByRole("time")).toHaveCount(1);
     await guest.dispose();
     await owner.dispose();
   });
@@ -254,9 +245,6 @@ test.describe("as staff", () => {
       await expect(dialog).toContainText(helper.username);
       await dialog.getByRole("button", { name: /^Role/ }).click();
       await dialog.getByRole("button", { name: /^Moderator/ }).click();
-      await expect(dialog).toContainText("Moderate every public room");
-      await expect(dialog).toContainText("Private rooms stay closed to them");
-      await dialog.getByRole("button", { name: "Make moderator" }).click();
       await expect(dialog).toHaveCount(0);
       const staff = page.getByRole("list", { name: "Staff" });
       const row = staff.getByRole("listitem").filter({ hasText: helper.username });
@@ -265,7 +253,6 @@ test.describe("as staff", () => {
       await row.getByRole("button", { name: helper.username }).click();
       await dialog.getByRole("button", { name: /^Role/ }).click();
       await dialog.getByRole("button", { name: /^Member/ }).click();
-      await dialog.getByRole("button", { name: "Remove role" }).click();
       await expect(row).toHaveCount(0);
       expect((await other.get("/api/moderation/reports")).status()).toBe(404);
       await other.dispose();

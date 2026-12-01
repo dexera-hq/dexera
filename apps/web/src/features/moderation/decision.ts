@@ -1,12 +1,11 @@
 import type { Report } from "@dexera/api-client";
 import { SUSPENSION_STOPS } from "../../components/moderation/standing";
 
-/** What staff found, the first question of a decision. */
+/** What staff found. Only what breaks the rules leads to a decision; the rest closes the report. */
 export type Finding = "nothing" | "broken" | "handled";
 
-/** What is decided about a report. */
+/** What is done about something that breaks the rules. */
 export type Decision = {
-  finding: Finding;
   /** The message, or the room, is deleted. */
   gone: boolean;
   /** Where its author ends up on the suspension dial. */
@@ -15,64 +14,44 @@ export type Decision = {
 
 type May = { deletable: boolean; suspendable: boolean };
 
-/** A choice, less what does not follow from the finding or can no longer be done. */
-export function decisionOf(choice: Decision, may: May): Decision {
-  const broken = choice.finding === "broken";
-  return {
-    finding: choice.finding,
-    gone: broken && choice.gone && may.deletable,
-    stop: broken && may.suspendable ? choice.stop : 0,
-  };
-}
+/** A choice, less what can no longer be done. */
+export const decisionOf = ({ gone, stop }: Decision, may: May): Decision => ({
+  gone: gone && may.deletable,
+  stop: may.suspendable ? stop : 0,
+});
 
 export type Question = "thing" | "author" | "review";
 
-/** What is still to be asked after a finding, in order. */
-export function questions(finding: Finding, may: May): Question[] {
-  if (finding !== "broken") return ["review"];
-  return [
-    ...(may.deletable ? (["thing"] as const) : []),
-    ...(may.suspendable ? (["author"] as const) : []),
-    "review",
-  ];
-}
+/** What is to be asked, in order. */
+export const questions = (may: May): Question[] => [
+  ...(may.deletable ? (["thing"] as const) : []),
+  ...(may.suspendable ? (["author"] as const) : []),
+  "review",
+];
 
 /** Whether it does anything beyond closing the report. */
 export const acts = ({ gone, stop }: Decision) => gone || stop > 0;
 
-export type Line = { about: "thing" | "author" | "report"; text: string; does: boolean };
+export type Line = { about: "thing" | "author"; text: string };
 
 /** Everything a decision does, a line each. */
 export function receipt(
-  decision: Decision,
+  { gone, stop: at }: Decision,
   report: Pick<Report, "kind" | "person" | "room">,
 ): Line[] {
-  const stop = SUSPENSION_STOPS[decision.stop];
+  const stop = SUSPENSION_STOPS[at];
   const lines: Line[] = [];
-  if (decision.finding === "broken") {
-    const thing = report.kind === "room" ? (report.room ?? "The room") : "The message";
-    if (report.kind !== "person")
-      lines.push({
-        about: "thing",
-        text: decision.gone ? `${thing} is deleted for everyone` : `${thing} stays`,
-        does: decision.gone,
-      });
+  if (gone)
+    lines.push({
+      about: "thing",
+      text: `Delete ${report.kind === "room" ? (report.room ?? "the room") : "the message"}`,
+    });
+  if (at > 0 && stop)
     lines.push({
       about: "author",
-      text:
-        decision.stop === 0 || !stop
-          ? `${report.person} keeps taking part`
-          : stop.days === undefined
-            ? `${report.person} is suspended from chat without an end`
-            : `${report.person} is suspended from chat for ${stop.name}`,
-      does: decision.stop > 0,
+      text: `Suspend ${report.person} ${
+        stop.days === undefined ? "without an end" : `for ${stop.name}`
+      }`,
     });
-  }
-  lines.push({
-    about: "report",
-    text:
-      decision.finding === "nothing" ? "The report is dismissed" : "The report closes as resolved",
-    does: true,
-  });
   return lines;
 }

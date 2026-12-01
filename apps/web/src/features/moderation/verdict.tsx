@@ -7,7 +7,6 @@ import {
   InboxCheckIcon,
   LegalHammerIcon,
   Message01Icon,
-  Tick02Icon,
   UserBlock01Icon,
   UserMultipleIcon,
   ViewIcon,
@@ -50,7 +49,7 @@ import styles from "./moderation.module.css";
 /** What a verdict did, for its toast and what takes it back. */
 export type Decided = { title: string; undo: () => Promise<unknown> };
 
-/** The first question, under the case: what was found. Each answer opens the rest. */
+/** The first question, under the case: what was found. */
 export function Findings({ onFind }: { onFind: (finding: Finding) => void }) {
   return (
     <section className={styles.findings} aria-label="What did you find?">
@@ -58,20 +57,17 @@ export function Findings({ onFind }: { onFind: (finding: Finding) => void }) {
       <Rows label="What did you find?">
         <RowButton
           icon={LegalHammerIcon}
-          title="It breaks the rules"
-          detail="Choose what happens to it and to its author"
+          title="Breaks the rules"
           onClick={() => onFind("broken")}
         />
         <RowButton
           icon={CheckmarkCircle02Icon}
-          title="Nothing wrong"
-          detail="Dismiss the report"
+          title="No violation"
           onClick={() => onFind("nothing")}
         />
         <RowButton
           icon={InboxCheckIcon}
-          title="Already dealt with"
-          detail="Close it, with nothing more to do"
+          title="Already handled"
           onClick={() => onFind("handled")}
         />
       </Rows>
@@ -82,7 +78,6 @@ export function Findings({ onFind }: { onFind: (finding: Finding) => void }) {
 const LINE_ICONS: Record<Line["about"], IconSvgElement> = {
   thing: Message01Icon,
   author: UserBlock01Icon,
-  report: InboxCheckIcon,
 };
 
 /**
@@ -92,18 +87,11 @@ const LINE_ICONS: Record<Line["about"], IconSvgElement> = {
  */
 export function VerdictDialog({
   detail,
-  finding,
-  hasNext,
   onDecided,
-  onNext,
   ...opened
 }: OpenedDialog & {
   detail: ReportDetail;
-  finding: Finding;
-  /** Another report may open by itself after this one. */
-  hasNext: boolean;
   onDecided: (decided: Decided) => void;
-  onNext: () => void;
 }) {
   const { report } = detail;
   const may = {
@@ -111,17 +99,9 @@ export function VerdictDialog({
       report.kind === "room" ? report.room_id != null : detail.may_delete && report.message_there,
     suspendable: detail.may_suspend && !detail.suspended,
   };
-  const path = questions(finding, may);
-  const {
-    step: at,
-    go,
-    end,
-    back,
-    key,
-    forward,
-  } = useSteps<Question | "done">(path[0] ?? "review");
+  const path = questions(may);
+  const { step: at, go, back, key, forward } = useSteps<Question>(path[0] ?? "review");
   const [choice, setChoice] = useState<Decision & { asked: boolean }>({
-    finding,
     gone: false,
     stop: 0,
     asked: false,
@@ -130,7 +110,7 @@ export function VerdictDialog({
   // A later step failed: trying again does not delete twice.
   const deleted = useRef(false);
   const next = () => {
-    const following = path[path.indexOf(at as Question) + 1];
+    const following = path[path.indexOf(at) + 1];
     if (following) go(following);
   };
   const stop = SUSPENSION_STOPS[decision.stop];
@@ -139,6 +119,7 @@ export function VerdictDialog({
     <Avatar size={size} name={report.person} {...avatarSrc(author?.avatar)} aria-hidden />
   );
   const doing = acts(decision);
+  const lines = receipt(decision, report);
 
   const run = async (note: string): Promise<Decided> => {
     if (decision.gone && !deleted.current) {
@@ -153,10 +134,9 @@ export function VerdictDialog({
         reason: note,
         ...(stop.days ? { days: stop.days } : {}),
       });
-    const dismissed = decision.finding === "nothing";
-    await handleReport(report.id, dismissed ? "dismiss" : "resolve", note);
+    await handleReport(report.id, "resolve", note);
     return {
-      title: dismissed ? "Report dismissed" : "Report resolved",
+      title: "Report resolved",
       undo: async () => {
         if (suspending) await actOn(report.person_id, { action: "end_suspension" });
         await handleReport(report.id, "reopen");
@@ -184,7 +164,7 @@ export function VerdictDialog({
           next();
         };
         return {
-          title: room ? "What about the room?" : "What about the message?",
+          title: room ? "Delete the room?" : "Delete the message?",
           body: (
             <>
               {message(choice.asked && choice.gone)}
@@ -192,17 +172,13 @@ export function VerdictDialog({
                 <RowButton
                   icon={Delete02Icon}
                   tone="danger"
-                  title={room ? `Delete ${report.room ?? "the room"}` : "Delete it for everyone"}
-                  detail={
-                    room ? "With every message in it, for good" : "Its copy stays in this report"
-                  }
+                  title={room ? `Delete ${report.room ?? "the room"}` : "Delete message"}
                   current={choice.asked && choice.gone}
                   onClick={() => decide(true)}
                 />
                 <RowButton
                   icon={room ? UserMultipleIcon : ViewIcon}
-                  title={room ? "Keep it" : "Leave it up"}
-                  detail="Nothing changes for anyone"
+                  title="Keep it"
                   current={choice.asked && !choice.gone}
                   onClick={() => decide(false)}
                 />
@@ -213,8 +189,7 @@ export function VerdictDialog({
       }
       case "author":
         return {
-          title: `What about ${report.person}?`,
-          description: "Drag to suspend them from every room. They can still read and leave.",
+          title: `Suspend ${report.person}?`,
           body: (
             <>
               <Hero
@@ -241,70 +216,35 @@ export function VerdictDialog({
         };
       case "review":
         return {
-          title: doing ? "Carry this out?" : "Close the report?",
+          title: doing ? "Confirm" : "Resolve the report?",
           body: (
             <>
               {message(decision.gone)}
-              <ul className={styles.receipt} aria-label="What happens">
-                {receipt(decision, report).map(({ about, text, does }) => (
-                  <li key={about} data-does={does || undefined}>
-                    <Icon icon={LINE_ICONS[about]} size={18} />
-                    <span>{text}</span>
-                  </li>
-                ))}
-              </ul>
+              {lines.length > 0 && (
+                <ul className={styles.receipt} aria-label="What happens">
+                  {lines.map(({ about, text }) => (
+                    <li key={about}>
+                      <Icon icon={LINE_ICONS[about]} size={18} />
+                      <span>{text}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <Commit
                 plan={{
                   key: JSON.stringify(decision),
                   tone: decision.gone ? "danger" : (stop?.tone ?? "calm"),
                   hold: doing,
                   icon: LegalHammerIcon,
-                  text: decision.gone
-                    ? "Deleting can't be undone. The rest can."
-                    : "It can be reopened for 90 days.",
-                  label: doing
-                    ? "Carry it out"
-                    : finding === "nothing"
-                      ? "Dismiss report"
-                      : "Close report",
+                  ...(decision.gone ? { text: "Deleting can't be undone." } : {}),
+                  label: doing ? "Confirm" : "Resolve report",
                   done: "Done",
-                  asks: "Note",
+                  asks: decision.stop > 0,
                   run,
                 }}
-                onDone={(decided) => {
-                  end("done");
-                  onDecided(decided);
-                }}
+                onDone={onDecided}
               />
             </>
-          ),
-        };
-      case "done":
-        return {
-          title: "Decided",
-          description: doing
-            ? "It was carried out, and the report is closed."
-            : "The report is closed.",
-          body: (
-            <div className={list.stack}>
-              <div className={list.sent} role="status">
-                <span className={list.sentMark} aria-hidden>
-                  <Icon icon={Tick02Icon} size={28} />
-                </span>
-              </div>
-              {hasNext && (
-                <Button type="button" onClick={onNext}>
-                  Next report
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant={hasNext ? "ghost" : "secondary"}
-                onClick={() => opened.onOpenChange(false)}
-              >
-                Done
-              </Button>
-            </div>
           ),
         };
     }
