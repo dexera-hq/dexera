@@ -3,6 +3,7 @@
 import { API_LIMITS, type Wallet } from "@dexera/api-client";
 import {
   ArrowLeft01Icon,
+  ArrowRight01Icon,
   ArrowUpRight01Icon,
   RefreshIcon,
   SecurityCheckIcon,
@@ -10,7 +11,7 @@ import {
   Wallet01Icon,
 } from "@hugeicons/core-free-icons";
 import { motion, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
@@ -48,10 +49,15 @@ type Step =
   | { at: "opening"; connector: Connector }
   | { at: "account"; connector: Connector; accounts: string[]; address: string }
   | { at: "signing" | "checking"; connector: Connector; accounts: string[]; address: string }
-  | { at: "linked"; connector: Connector; wallet: Wallet };
+  | { at: "linked"; connector: Connector; accounts: string[]; wallet: Wallet };
+
+const lower = (address: string) => address.toLowerCase();
 
 /** How long wallets get to announce themselves before it says there is none. */
 const ANNOUNCED_MS = 400;
+
+/** How long a signed card stays before the next account to sign with takes its place. */
+const SIGNED_MS = 1_800;
 
 /** What the dialog is for: a new wallet, or proving one again. */
 export type Connecting = { again?: Wallet };
@@ -275,6 +281,14 @@ function Steps({
     );
   };
 
+  /** Of the accounts the wallet shared, the first that is not connected yet. */
+  const nextOf = (accounts: readonly string[], signed: string) => {
+    const list = wallets.wallets ?? [];
+    const known = new Set([signed, ...list.map(({ wallet }) => wallet.address)].map(lower));
+    if (again || known.size >= API_LIMITS.wallets) return undefined;
+    return accounts.find((address) => !known.has(lower(address)));
+  };
+
   const open = async (chosen: Connector) => {
     let connector = chosen;
     run.current += 1;
@@ -325,9 +339,9 @@ function Steps({
       if (!wallet) return;
       // Linked even if the dialog closed meanwhile, so the page shows it.
       wallets.add(wallet);
-      // A signature is all it was for.
-      leave();
-      if (wanted()) go({ at: "linked", connector, wallet });
+      // A signature is all it was for, unless another account is to be signed with.
+      if (!nextOf(accounts, wallet.address)) leave();
+      if (wanted()) go({ at: "linked", connector, accounts, wallet });
     } catch (error) {
       if (!wanted()) return;
       const gone = error instanceof WalletProblem && error.problem === "offline";
@@ -417,7 +431,18 @@ function Steps({
           </div>
         );
       case "linked":
-        return <Linked wallet={step.wallet} wallets={wallets} onClose={onClose} />;
+        return (
+          <Linked
+            key={step.wallet.id}
+            wallet={step.wallet}
+            wallets={wallets}
+            next={nextOf(step.accounts, step.wallet.address)}
+            onNext={(address) =>
+              go({ at: "account", connector: step.connector, accounts: step.accounts, address })
+            }
+            onClose={onClose}
+          />
+        );
     }
   };
 
@@ -557,15 +582,29 @@ function Accounts({
 function Linked({
   wallet,
   wallets,
+  next,
+  onNext,
   onClose,
 }: {
   wallet: Wallet;
   wallets: Wallets;
+  /** Another account to connect, which follows by itself. */
+  next: string | undefined;
+  onNext: (address: string) => void;
   onClose: () => void;
 }) {
   const state = wallets.wallets?.find((item) => item.wallet.id === wallet.id);
   const sync = state?.wallet.sync;
   const failed = state?.reading === "failed";
+  const advance = useEffectEvent(() => {
+    if (next !== undefined) onNext(next);
+  });
+  const follows = next !== undefined && !failed;
+  useEffect(() => {
+    if (!follows) return;
+    const timer = window.setTimeout(advance, SIGNED_MS);
+    return () => window.clearTimeout(timer);
+  }, [follows]);
   return (
     <div className={styles.steps}>
       {failed ? (
@@ -592,7 +631,10 @@ function Linked({
             onPress={() => void wallets.read(wallet.id)}
           />
         )}
-        <Action label="Done" icon={Tick02Icon} main onPress={onClose} />
+        <Action label="Done" icon={Tick02Icon} main={next === undefined} onPress={onClose} />
+        {next !== undefined && (
+          <Action label="Next account" icon={ArrowRight01Icon} main onPress={() => onNext(next)} />
+        )}
       </Dock>
       {!failed && !sync?.complete && state?.reading === "waiting" && (
         <p role="status" className={styles.note}>
