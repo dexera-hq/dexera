@@ -79,9 +79,6 @@ pub trait WalletStore: Send + Sync {
     /// same statement.
     async fn link(&self, owner: AccountId, wallet: &WalletRecord) -> StoreResult<Linked>;
 
-    /// The owner's wallets, oldest first.
-    async fn wallets(&self, owner: AccountId) -> StoreResult<Vec<WalletRecord>>;
-
     async fn rename(&self, owner: AccountId, id: WalletId, name: &str) -> StoreResult<bool>;
 
     /// Deletes the wallet and everything read for it.
@@ -210,16 +207,6 @@ impl WalletStore for MemoryWalletStore {
         }
         state.wallets.push((owner, wallet.clone()));
         Ok(Linked::Created(wallet.clone()))
-    }
-
-    async fn wallets(&self, owner: AccountId) -> StoreResult<Vec<WalletRecord>> {
-        Ok(self
-            .state()?
-            .wallets
-            .iter()
-            .filter(|(id, _)| *id == owner)
-            .map(|(_, wallet)| wallet.clone())
-            .collect())
     }
 
     async fn rename(&self, owner: AccountId, id: WalletId, name: &str) -> StoreResult<bool> {

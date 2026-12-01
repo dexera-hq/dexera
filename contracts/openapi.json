@@ -7238,6 +7238,17 @@
             "maxLength": 40,
             "minLength": 1
           },
+          "sync": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WalletSync",
+                "description": "How far reading it got. Absent before its first step."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "verified_at_ms": {
             "$ref": "#/components/schemas/Timestamp",
             "description": "When ownership was last proved."

@@ -403,12 +403,16 @@ async fn a_wallet_is_read_step_by_step_for_its_owner_alone() {
     let (status, body) = sync(&app, &bob, &wallet).await;
     assert_eq!((status, code(&body)), (404, "unknown_wallet"));
     assert_eq!(app.venue.reads.load(Ordering::Relaxed), 0);
+    assert_eq!(listed(&app, &ada).await[0].get("sync"), None);
     let (status, body) = sync(&app, &ada, &wallet).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["complete"], true);
     assert_eq!(body["progress_pct"], 100);
     assert!(body["from_ms"].as_i64() < body["as_of_ms"].as_i64());
     assert!(!body.to_string().contains("0x"), "no address");
+    assert_eq!(listed(&app, &ada).await[0]["sync"], body);
+    let (_, confirmed) = connect(&app, &ada, &TestWallet::named("ada")).await;
+    assert_eq!(confirmed["sync"], body, "proving again keeps it");
     // Seconds later there is nothing to read.
     let reads = app.venue.reads.load(Ordering::Relaxed);
     app.clock.advance(Duration::from_secs(5));

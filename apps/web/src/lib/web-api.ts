@@ -91,6 +91,8 @@ export const WEB_API = {
   walletChallenges: "/api/wallets/challenges",
   /** PATCH `WalletRename`: 204. DELETE: 204, with what was stored for it. */
   wallet: (wallet: WalletId) => `/api/wallets/${wallet}` as const,
+  /** POST: `WalletSync`, after reading one step from the venue. */
+  walletSync: (wallet: WalletId) => `/api/wallets/${wallet}/sync` as const,
 } as const;
 
 /** `POST /api/auth/code` succeeded with 202. */

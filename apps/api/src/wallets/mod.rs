@@ -31,7 +31,7 @@ use crate::{
 };
 use ledger::Ledger;
 use ownership::{OwnershipMessage, ProofError, SiteOrigin, WalletAddress};
-use store::{Challenge, Linked, WalletRecord, WalletStore};
+use store::{Challenge, Linked, StoredLedger, WalletRecord, WalletStore};
 use venue::{VenueError, WalletVenue};
 
 /// Wallets one account may link.
@@ -83,11 +83,15 @@ pub struct Wallet {
     pub linked_at_ms: Timestamp,
     /// When ownership was last proved.
     pub verified_at_ms: Timestamp,
+    /// How far reading it got. Absent before its first step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sync: Option<WalletSync>,
 }
 
-impl From<WalletRecord> for Wallet {
-    fn from(wallet: WalletRecord) -> Self {
+impl From<StoredLedger> for Wallet {
+    fn from(StoredLedger { wallet, ledger, .. }: StoredLedger) -> Self {
         Self {
+            sync: ledger.as_ref().map(WalletSync::from),
             id: wallet.id,
             address: wallet.address,
             name: wallet.name,
@@ -167,7 +171,7 @@ pub async fn list_wallets(
     headers: HeaderMap,
 ) -> Result<Json<WalletList>, ApiError> {
     let owner = auth::authenticate(&state, &headers).await?.account.id;
-    let wallets = state.wallets()?.store.wallets(owner).await;
+    let wallets = state.wallets()?.store.ledgers(owner).await;
     Ok(Json(WalletList {
         wallets: wallets
             .map_err(unavailable)?
@@ -269,8 +273,21 @@ pub async fn link_wallet(
         verified_at: now,
     };
     match store.link(owner, &wallet).await.map_err(unavailable)? {
-        Linked::Created(wallet) | Linked::Confirmed(wallet) => {
-            Ok((StatusCode::CREATED, Json(wallet.into())))
+        Linked::Created(wallet) => {
+            let stored = StoredLedger {
+                wallet,
+                revision: 0,
+                ledger: None,
+            };
+            Ok((StatusCode::CREATED, Json(stored.into())))
+        }
+        Linked::Confirmed(wallet) => {
+            let stored = store
+                .ledger(owner, wallet.id)
+                .await
+                .map_err(unavailable)?
+                .ok_or(ApiError::UnknownWallet)?;
+            Ok((StatusCode::CREATED, Json(stored.into())))
         }
         Linked::Full => Err(ApiError::WalletLimitReached),
     }

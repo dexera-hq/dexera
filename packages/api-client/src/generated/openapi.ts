@@ -1595,6 +1595,7 @@ export interface components {
             id: components["schemas"]["WalletId"];
             linked_at_ms: components["schemas"]["Timestamp"];
             name: string;
+            sync?: components["schemas"]["WalletSync"] | null;
             /** @description When ownership was last proved. */
             verified_at_ms: components["schemas"]["Timestamp"];
         };

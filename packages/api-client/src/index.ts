@@ -60,6 +60,7 @@ import type {
   WalletLinkRequest,
   WalletList,
   WalletRename,
+  WalletSync,
   WatchlistEvent,
   WatchlistQuotes,
   Watchlists,
@@ -122,6 +123,7 @@ import {
   validateWalletLinkRequest,
   validateWalletList,
   validateWalletRename,
+  validateWalletSync,
   validateWatchlistEvent,
   validateWatchlists,
 } from "./generated/validators.js";
@@ -265,6 +267,7 @@ export const isWalletId: Guard<WalletId> = validateWalletId;
 export const isWalletLinkRequest: Guard<WalletLinkRequest> = validateWalletLinkRequest;
 export const isWalletList: Guard<WalletList> = validateWalletList;
 export const isWalletRename: Guard<WalletRename> = validateWalletRename;
+export const isWalletSync: Guard<WalletSync> = validateWalletSync;
 export const isAlertId: Guard<AlertId> = validateAlertId;
 export const isAlertRequest: Guard<AlertRequest> = validateAlertRequest;
 export const isAlertSelection: Guard<AlertSelection> = validateAlertSelection;
@@ -1363,4 +1366,19 @@ export async function unlinkWallet(
   });
   const empty = (value: unknown): value is undefined => value === undefined;
   return result(response, 204 satisfies Status<"unlink_wallet">, empty, "wallet response");
+}
+
+/** Reads one step of a wallet's records from the venue. Safe to repeat. */
+export async function syncWallet(
+  transport: ApiTransport,
+  token: SessionToken,
+  wallet: WalletId,
+  options: RequestOptions = {},
+): Promise<ApiResult<WalletSync>> {
+  const response = await send(transport, "POST", "/v1/wallets/{wallet}/sync", {
+    ...options,
+    headers: bearer(token),
+    params: { wallet },
+  });
+  return result(response, 200 satisfies Status<"sync_wallet">, validateWalletSync, "wallet sync");
 }
