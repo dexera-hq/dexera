@@ -18,15 +18,24 @@
   "rows_read_per_day": 5000000,
   "statements": {
     "alert_version": "SELECT alert_version FROM accounts WHERE id = ?1",
+    "challenge_create": "INSERT INTO wallet_challenges (id, owner_id, address, message, created_at, expires_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM wallet_challenges WHERE owner_id = ?2 AND created_at >= ?7) < ?8",
+    "challenge_erase": "UPDATE wallet_challenges SET address = NULL, message = NULL WHERE id = ?1 AND owner_id = ?2 AND expires_at > ?3 AND message IS NOT NULL",
+    "challenge_read": "SELECT address, message, created_at, expires_at FROM wallet_challenges WHERE id = ?1 AND owner_id = ?2 AND expires_at > ?3 AND message IS NOT NULL",
+    "challenge_replace": "UPDATE wallet_challenges SET address = NULL, message = NULL WHERE owner_id = ?1 AND id <> ?2 AND message IS NOT NULL AND EXISTS (SELECT 1 FROM wallet_challenges WHERE id = ?2)",
+    "challenges_stale": "DELETE FROM wallet_challenges WHERE created_at < ?1",
     "due_syncs": "SELECT synced_at, id, coin, base, name, quote, kind, price_decimals, venue, position, listed, listed_at, low_volume_since, delisted_at FROM market_syncs AS s INDEXED BY market_syncs_due JOIN market_instruments AS i ON i.id = s.instrument WHERE s.interval = ?1 AND s.paused = 0 AND s.synced_at <= ?2 AND i.listed = 1 ORDER BY s.synced_at LIMIT ?3",
     "market_instruments": "SELECT id, coin, base, name, quote, kind, price_decimals, venue, position, listed, listed_at, low_volume_since, delisted_at FROM market_instruments",
     "market_state": "SELECT catalog, complete FROM market_state WHERE id = 1",
     "new_notifications": "SELECT id, kind, alert_id, instrument, metric, condition, level, value, message, room_id, message_id, author_name, author_avatar, room_name, excerpt, created_at, read_at FROM notifications WHERE owner_id = ?1 AND id > ?2 AND kind IN (SELECT value FROM json_each(?4)) ORDER BY id LIMIT ?3",
     "owner_alerts": "SELECT id, owner_id, instrument, metric, condition, level, frequency, expires_at, message, status, side, trigger_count, last_triggered_at, last_value, revision, created_at, updated_at FROM alerts WHERE owner_id = ?1",
+    "owner_wallets": "SELECT id, address, name, linked_at, verified_at FROM wallets WHERE owner_id = ?1",
     "owner_watchlists": "SELECT revision, lists FROM watchlists WHERE owner_id = ?1",
     "room_revision": "SELECT COALESCE(MAX(revision), 0) AS revision FROM chat_messages WHERE room_id = ?1",
     "room_typing": "SELECT chat_typing.account_id AS account_id, accounts.username AS username, since_at FROM chat_typing INDEXED BY chat_typing_room_until LEFT JOIN accounts ON accounts.id = chat_typing.account_id WHERE room_id = ?1 AND account_id != ?2 AND until_at > ?3 LIMIT ?4",
-    "session_active": "SELECT 1 AS ok FROM sessions WHERE token_digest = ?1 AND expires_at > ?2"
+    "session_active": "SELECT 1 AS ok FROM sessions WHERE token_digest = ?1 AND expires_at > ?2",
+    "wallet_link": "INSERT INTO wallets (id, owner_id, address, name, linked_at, verified_at) SELECT ?1, ?2, ?3, ?4, ?5, ?5 WHERE (SELECT COUNT(*) FROM wallets WHERE owner_id = ?2 AND address <> ?3) < ?6 OR EXISTS (SELECT 1 FROM wallets WHERE owner_id = ?2 AND address = ?3) ON CONFLICT (owner_id, address) DO UPDATE SET verified_at = excluded.verified_at RETURNING id, address, name, linked_at, verified_at",
+    "wallet_rename": "UPDATE wallets SET name = ?3 WHERE id = ?1 AND owner_id = ?2",
+    "wallet_unlink": "DELETE FROM wallets WHERE id = ?1 AND owner_id = ?2"
   },
   "watchlist": {
     "poll_seconds": 5,

@@ -53,6 +53,13 @@ import type {
   SessionToken,
   Username,
   UsernameChange,
+  Wallet,
+  WalletChallenge,
+  WalletChallengeRequest,
+  WalletId,
+  WalletLinkRequest,
+  WalletList,
+  WalletRename,
   WatchlistEvent,
   WatchlistQuotes,
   Watchlists,
@@ -108,6 +115,13 @@ import {
   validateSessionToken,
   validateUsername,
   validateUsernameChange,
+  validateWallet,
+  validateWalletChallenge,
+  validateWalletChallengeRequest,
+  validateWalletId,
+  validateWalletLinkRequest,
+  validateWalletList,
+  validateWalletRename,
   validateWatchlistEvent,
   validateWatchlists,
 } from "./generated/validators.js";
@@ -243,6 +257,14 @@ export const isUsername: Guard<Username> = validateUsername;
 export const isUsernameChange: Guard<UsernameChange> = validateUsernameChange;
 export const isAccountAvatar: Guard<AccountAvatar> = validateAccountAvatar;
 export const isCreateRoomRequest: Guard<CreateRoomRequest> = validateCreateRoomRequest;
+export const isWallet: Guard<Wallet> = validateWallet;
+export const isWalletChallenge: Guard<WalletChallenge> = validateWalletChallenge;
+export const isWalletChallengeRequest: Guard<WalletChallengeRequest> =
+  validateWalletChallengeRequest;
+export const isWalletId: Guard<WalletId> = validateWalletId;
+export const isWalletLinkRequest: Guard<WalletLinkRequest> = validateWalletLinkRequest;
+export const isWalletList: Guard<WalletList> = validateWalletList;
+export const isWalletRename: Guard<WalletRename> = validateWalletRename;
 export const isAlertId: Guard<AlertId> = validateAlertId;
 export const isAlertRequest: Guard<AlertRequest> = validateAlertRequest;
 export const isAlertSelection: Guard<AlertSelection> = validateAlertSelection;
@@ -1260,4 +1282,85 @@ export function openPortfolioStream(
     headers: bearer(token),
     query,
   });
+}
+
+/** The wallets linked to the person's account. */
+export async function getWallets(
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+): Promise<ApiResult<WalletList>> {
+  const response = await send(transport, "GET", "/v1/wallets", {
+    ...options,
+    headers: bearer(token),
+  });
+  return result(response, 200 satisfies Status<"list_wallets">, validateWalletList, "wallet list");
+}
+
+/** Asks for the message a wallet signs to prove its address. */
+export async function createWalletChallenge(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: WalletChallengeRequest,
+  options: RequestOptions = {},
+): Promise<ApiResult<WalletChallenge>> {
+  const response = await send(transport, "POST", "/v1/wallets/challenges", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  return result(
+    response,
+    201 satisfies Status<"create_wallet_challenge">,
+    validateWalletChallenge,
+    "wallet challenge",
+  );
+}
+
+/** Links the wallet that signed the message. It never signs anyone in. */
+export async function linkWallet(
+  transport: ApiTransport,
+  token: SessionToken,
+  body: WalletLinkRequest,
+  options: RequestOptions = {},
+): Promise<ApiResult<Wallet>> {
+  const response = await send(transport, "POST", "/v1/wallets", {
+    ...options,
+    headers: bearer(token),
+    body,
+  });
+  return result(response, 201 satisfies Status<"link_wallet">, validateWallet, "wallet");
+}
+
+export async function renameWallet(
+  transport: ApiTransport,
+  token: SessionToken,
+  wallet: WalletId,
+  body: WalletRename,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, "PATCH", "/v1/wallets/{wallet}", {
+    ...options,
+    headers: bearer(token),
+    params: { wallet },
+    body,
+  });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(response, 204 satisfies Status<"rename_wallet">, empty, "wallet response");
+}
+
+/** Disconnects a wallet and deletes what was stored for it. */
+export async function unlinkWallet(
+  transport: ApiTransport,
+  token: SessionToken,
+  wallet: WalletId,
+  options: RequestOptions = {},
+): Promise<ApiResult<undefined>> {
+  const response = await send(transport, "DELETE", "/v1/wallets/{wallet}", {
+    ...options,
+    headers: bearer(token),
+    params: { wallet },
+  });
+  const empty = (value: unknown): value is undefined => value === undefined;
+  return result(response, 204 satisfies Status<"unlink_wallet">, empty, "wallet response");
 }

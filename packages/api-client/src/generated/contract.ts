@@ -29,6 +29,7 @@ export type AvatarType = Schemas["AvatarType"];
 export type AvatarUpload = Schemas["AvatarUpload"];
 export type Candle = Schemas["Candle"];
 export type CandleSeries = Schemas["CandleSeries"];
+export type ChallengeId = Schemas["ChallengeId"];
 export type ChatAuthor = Schemas["ChatAuthor"];
 export type ChatMessage = Schemas["ChatMessage"];
 export type ChatRole = Schemas["ChatRole"];
@@ -119,6 +120,14 @@ export type ToolName = Schemas["ToolName"];
 export type ToolStatus = Schemas["ToolStatus"];
 export type Username = Schemas["Username"];
 export type UsernameChange = Schemas["UsernameChange"];
+export type Wallet = Schemas["Wallet"];
+export type WalletAddress = Schemas["WalletAddress"];
+export type WalletChallenge = Schemas["WalletChallenge"];
+export type WalletChallengeRequest = Schemas["WalletChallengeRequest"];
+export type WalletId = Schemas["WalletId"];
+export type WalletLinkRequest = Schemas["WalletLinkRequest"];
+export type WalletList = Schemas["WalletList"];
+export type WalletRename = Schemas["WalletRename"];
 export type Watchlist = Schemas["Watchlist"];
 export type WatchlistEvent = Schemas["WatchlistEvent"];
 export type WatchlistQuote = Schemas["WatchlistQuote"];
@@ -212,6 +221,14 @@ export const API_ENUMS = {
     "unknown_alert",
     "alert_expired",
     "unknown_notification",
+    "invalid_wallet",
+    "invalid_wallet_name",
+    "invalid_signature",
+    "wallet_mismatch",
+    "contract_wallet",
+    "wallet_challenge_expired",
+    "wallet_limit_reached",
+    "unknown_wallet",
     "unavailable"
   ],
   "EvidenceKind": [
@@ -339,6 +356,8 @@ export const API_LIMITS = {
   "room_password_max_chars": 64,
   "room_password_min_chars": 6,
   "room_typing_seconds": 6,
+  "wallet_name_chars": 40,
+  "wallets": 5,
   "watchlist_body_bytes": 32768,
   "watchlist_favorites_id": "favorites",
   "watchlist_favorites_name": "Favorites",
@@ -507,6 +526,15 @@ export const API_RATE_LIMITS = {
       {
         "max": 30,
         "seconds": 60
+      }
+    ]
+  },
+  "prove_wallet": {
+    "message": "You've tried to connect wallets many times.",
+    "quotas": [
+      {
+        "max": 20,
+        "seconds": 3600
       }
     ]
   },
@@ -762,6 +790,20 @@ export const API_ERRORS = {
       "message": "That room doesn't exist, or you haven't joined it."
     },
     "status": 404
+  },
+  "unknown_wallet": {
+    "error": {
+      "code": "unknown_wallet",
+      "message": "That wallet is no longer connected."
+    },
+    "status": 404
+  },
+  "wallets_unavailable": {
+    "error": {
+      "code": "unavailable",
+      "message": "Wallets are unavailable right now. Try again later."
+    },
+    "status": 503
   },
   "watchlists_unavailable": {
     "error": {

@@ -35,6 +35,7 @@ use dexera_api::{
     notifications::store::MemoryNotificationStore,
     router,
     store::MemoryStore,
+    wallets::{WalletServices, ownership::SiteOrigin, store::MemoryWalletStore},
     watchlists::{MemoryWatchlistStore, WatchlistServices},
 };
 use futures_util::{
@@ -46,6 +47,8 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 pub const START: Timestamp = Timestamp::from_unix_ms(1_800_000_000_000);
+/// Where `TestApp` says people sign in.
+pub const SITE: &str = "https://dexera.example";
 /// The password every account made by `sign_up` has.
 pub const PASSWORD: &str = "correct horse battery";
 
@@ -253,6 +256,7 @@ pub struct TestApp {
     pub alerts: Arc<MemoryAlertStore>,
     pub notifications: Arc<MemoryNotificationStore>,
     pub pictures: Arc<MemoryPictureStore>,
+    pub wallets: Arc<MemoryWalletStore>,
     pub watchlists: Arc<MemoryWatchlistStore>,
     pub mailer: Arc<RecordingMailer>,
     pub clock: Arc<FixedClock>,
@@ -314,6 +318,7 @@ impl TestApp {
         let alerts = Arc::new(MemoryAlertStore::new(notifications.clone()));
         let pictures = Arc::new(MemoryPictureStore::default());
         let watchlists = Arc::new(MemoryWatchlistStore::default());
+        let wallets = Arc::new(MemoryWalletStore::default());
         let mailer = Arc::new(RecordingMailer::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
         let mut state = AppState::ready(Services {
@@ -347,6 +352,10 @@ impl TestApp {
         .with_watchlists(WatchlistServices {
             store: watchlists.clone(),
             timer: timer.clone(),
+        })
+        .with_wallets(WalletServices {
+            store: wallets.clone(),
+            site: SiteOrigin::parse(SITE, false),
         });
         if let Some(market) = market {
             let portfolio = Arc::new(dexera_api::portfolio::PortfolioServices {
@@ -370,6 +379,7 @@ impl TestApp {
             alerts,
             notifications,
             pictures,
+            wallets,
             watchlists,
             mailer,
             clock,

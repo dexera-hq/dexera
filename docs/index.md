@@ -22,6 +22,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Changing usernames](decisions/0014-account-settings.md)
 - [Market logos](decisions/0015-market-logos.md)
 - [Rate limits by default](decisions/0016-rate-limits.md)
+- [Read-only wallets and real portfolio data](decisions/0017-read-only-wallets.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -78,6 +79,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Completed authentication method chooser](plans/completed/auth-method-chooser.md)
 - [Completed passkey sign-up preview](plans/completed/passkey-signup-preview.md)
 - [Completed: Market logos](plans/completed/market-logos.md)
+- [Active: Real portfolio from connected wallets](plans/active/real-portfolio.md)
 - [Active: Test stability](plans/active/test-stability.md)
 - [Technical debt](plans/tech-debt.md)
 

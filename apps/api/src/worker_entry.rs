@@ -42,6 +42,7 @@ use crate::{
     mock::{assistant::MockAssistant, chat::MockChat, market::MockMarket, prices::DemoPrices},
     notifications::{self, store::NotificationStore},
     router, telemetry,
+    wallets::{self, WalletServices},
     watchlists::WatchlistServices,
 };
 
@@ -97,6 +98,12 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
                 match chat::delete_stale(&chat, services.clock.now()).await {
                     Ok(()) => tracing::info!("stale_chat_rows_deleted"),
                     Err(_) => tracing::error!("stale_chat_cleanup_failed"),
+                }
+            }
+            if let Some(wallets) = wallet_services(&env) {
+                match wallets::delete_stale(&*wallets.store, services.clock.now()).await {
+                    Ok(()) => tracing::info!("stale_wallet_challenges_deleted"),
+                    Err(_) => tracing::error!("stale_wallet_challenge_cleanup_failed"),
                 }
             }
             if let Some(store) = notification_store(&env) {
@@ -167,6 +174,19 @@ fn alert_services(env: &Env) -> Option<AlertServices> {
     Some(AlertServices {
         store: Arc::new(D1Store(SendWrapper(database))),
         timer: Arc::new(WorkerTimer),
+    })
+}
+
+/// Linked wallets over the same D1 database, for the site people sign on.
+fn wallet_services(env: &Env) -> Option<WalletServices> {
+    let database = env.d1(DATABASE_BINDING).ok()?;
+    let site = config::site_origin(|setting| setting_value(env, setting)).unwrap_or_else(|error| {
+        tracing::error!(reason = %error, "site_origin_unconfigured");
+        None
+    });
+    Some(WalletServices {
+        store: Arc::new(D1Store(SendWrapper(database))),
+        site,
     })
 }
 
@@ -277,6 +297,9 @@ fn state_from(env: &Env) -> AppState {
                     store: Arc::new(D1Store(SendWrapper(database))),
                     timer: timer.clone(),
                 });
+            }
+            if let Some(wallets) = wallet_services(env) {
+                state = state.with_wallets(wallets);
             }
             if let Some(pictures) = pictures {
                 state = state.with_pictures(pictures);

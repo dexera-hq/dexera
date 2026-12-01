@@ -201,6 +201,7 @@ pub enum Exact {
     FindRoom,
     GuessRoomPassword,
     SignUp,
+    ProveWallet,
 }
 
 impl Exact {
@@ -273,6 +274,12 @@ impl Exact {
                 "sign_up",
                 const { &[quota(30, DAY)] },
                 "Too many new accounts from your network.",
+            ),
+            // Every wallet an account may have, with a few rejections and wrong accounts each.
+            Self::ProveWallet => rule(
+                "prove_wallet",
+                const { &[quota(20, HOUR)] },
+                "You've tried to connect wallets many times.",
             ),
         }
     }

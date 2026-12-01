@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { getPlatformProxy } from "wrangler";
 import { API_DIRECTORY, workerConfig } from "../../scripts/cloudflare.mjs";
+import { migrate } from "./d1.mjs";
 
 /**
  * What open streams and the ingester read, counted by a local D1 as Cloudflare counts it: the
@@ -26,27 +27,6 @@ let directory;
 let proxy;
 let db;
 let market;
-
-/** Each statement of a migration; a trigger's body holds semicolons of its own. */
-function statements(script) {
-  return script
-    .replace(/--.*$/gm, "")
-    .split(/;\s*\n(?!\s*END)/)
-    .map((statement) => statement.trim())
-    .filter(Boolean);
-}
-
-async function migrate(database, name) {
-  const { migrations_dir } = workerConfig(API_DIRECTORY).d1_databases.find(
-    ({ binding }) => binding === name,
-  );
-  const path = resolve(API_DIRECTORY, migrations_dir);
-  for (const file of readdirSync(path).sort()) {
-    for (const statement of statements(readFileSync(join(path, file), "utf8"))) {
-      await database.prepare(statement).run();
-    }
-  }
-}
 
 const run = (statement, ...values) =>
   db

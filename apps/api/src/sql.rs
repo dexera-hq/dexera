@@ -34,6 +34,13 @@ macro_rules! instrument_columns {
     };
 }
 
+/// Columns of a linked wallet as `WalletRow` reads them.
+macro_rules! wallet_columns {
+    () => {
+        "id, address, name, linked_at, verified_at"
+    };
+}
+
 pub(crate) use {alert_columns, instrument_columns, notification_columns};
 
 /// Whether session `?1` is live at `?2`.
@@ -62,6 +69,13 @@ pub const NEW_NOTIFICATIONS: &str = concat!(
 
 /// Account `?1`'s watchlists, which a stream of prices reads once as it opens.
 pub const OWNER_WATCHLISTS: &str = "SELECT revision, lists FROM watchlists WHERE owner_id = ?1";
+
+/// Account `?1`'s linked wallets, at most `wallets::MAX_WALLETS`. The adapter orders them.
+pub const OWNER_WALLETS: &str = concat!(
+    "SELECT ",
+    wallet_columns!(),
+    " FROM wallets WHERE owner_id = ?1"
+);
 
 /// The latest change to room `?1`.
 pub const ROOM_REVISION: &str =
@@ -92,13 +106,65 @@ pub const DUE_SYNCS: &str = concat!(
      ORDER BY s.synced_at LIMIT ?3"
 );
 
-/// Every statement above, by the name it is exported under.
-pub const REPEATED: [(&str, &str); 10] = [
+/// Stores a message for account `?2` while the window since `?7` has room for `?8`.
+pub const CHALLENGE_CREATE: &str = "INSERT INTO wallet_challenges (id, owner_id, address, message, created_at, expires_at) \
+                         SELECT ?1, ?2, ?3, ?4, ?5, ?6 \
+                         WHERE (SELECT COUNT(*) FROM wallet_challenges \
+                           WHERE owner_id = ?2 AND created_at >= ?7) < ?8";
+
+/// Erases account `?1`'s other messages, once message `?2` is stored.
+pub const CHALLENGE_REPLACE: &str = "UPDATE wallet_challenges SET address = NULL, message = NULL \
+                         WHERE owner_id = ?1 AND id <> ?2 AND message IS NOT NULL \
+                           AND EXISTS (SELECT 1 FROM wallet_challenges WHERE id = ?2)";
+
+/// Message `?1` of account `?2`, unless it expired by `?3` or was taken.
+pub const CHALLENGE_READ: &str = "SELECT address, message, created_at, expires_at FROM wallet_challenges \
+                         WHERE id = ?1 AND owner_id = ?2 AND expires_at > ?3 AND message IS NOT NULL";
+
+/// Erases the same message, after which neither statement finds it.
+pub const CHALLENGE_ERASE: &str = "UPDATE wallet_challenges SET address = NULL, message = NULL \
+                         WHERE id = ?1 AND owner_id = ?2 AND expires_at > ?3 AND message IS NOT NULL";
+
+/// Links address `?3` to account `?2`, which may have `?6`, or confirms it.
+pub const WALLET_LINK: &str = concat!(
+    "INSERT INTO wallets (id, owner_id, address, name, linked_at, verified_at) \
+                     SELECT ?1, ?2, ?3, ?4, ?5, ?5 \
+                     WHERE (SELECT COUNT(*) FROM wallets WHERE owner_id = ?2 AND address <> ?3) < ?6 \
+                       OR EXISTS (SELECT 1 FROM wallets WHERE owner_id = ?2 AND address = ?3) \
+                     ON CONFLICT (owner_id, address) DO UPDATE SET verified_at = excluded.verified_at \
+                     RETURNING ",
+    wallet_columns!()
+);
+
+/// Renames wallet `?1` of account `?2`.
+pub const WALLET_RENAME: &str = "UPDATE wallets SET name = ?3 WHERE id = ?1 AND owner_id = ?2";
+
+/// Disconnects wallet `?1` of account `?2`.
+pub const WALLET_UNLINK: &str = "DELETE FROM wallets WHERE id = ?1 AND owner_id = ?2";
+
+/// Deletes the messages made before `?1`.
+pub const CHALLENGES_STALE: &str = "DELETE FROM wallet_challenges WHERE created_at < ?1";
+
+/// The wallet statements, exported so a local D1 runs these very ones in the tests.
+pub const WALLETS: [(&str, &str); 8] = [
+    ("challenge_create", CHALLENGE_CREATE),
+    ("challenge_replace", CHALLENGE_REPLACE),
+    ("challenge_read", CHALLENGE_READ),
+    ("challenge_erase", CHALLENGE_ERASE),
+    ("wallet_link", WALLET_LINK),
+    ("wallet_rename", WALLET_RENAME),
+    ("wallet_unlink", WALLET_UNLINK),
+    ("challenges_stale", CHALLENGES_STALE),
+];
+
+/// What open streams and the ingester repeat, by the name it is exported under.
+pub const REPEATED: [(&str, &str); 11] = [
     ("session_active", SESSION_ACTIVE),
     ("alert_version", ALERT_VERSION),
     ("owner_alerts", OWNER_ALERTS),
     ("new_notifications", NEW_NOTIFICATIONS),
     ("owner_watchlists", OWNER_WATCHLISTS),
+    ("owner_wallets", OWNER_WALLETS),
     ("room_revision", ROOM_REVISION),
     ("room_typing", ROOM_TYPING),
     ("market_state", MARKET_STATE),

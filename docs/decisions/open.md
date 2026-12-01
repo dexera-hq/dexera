@@ -2,24 +2,24 @@
 
 Owner: Dexera maintainers | Reviewed: 2026-11-30
 
-| Decision                       | Evidence required before choosing                                                                                     |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| First product slice            | Agreed user outcome and bounded fixture-based acceptance criteria                                                     |
-| Always-on workload runtime     | Durable Objects, Queues, Containers or another host for automation, with costs and recovery                           |
-| Database beyond auth           | Whether D1 fits portfolio and market data: size, query model, backup/restore, tenancy and the free plan's writes      |
-| Historical data and artifacts  | Licenses, history depth beyond `lean` (free plan, ADR 0011), freshness, volume and replay access patterns             |
-| Chart drawings across devices  | An API store for drawings and chart settings per account, and its size limits (ADR 0010)                              |
-| User-written chart indicators  | Where code from strategies or the marketplace computes (a worker sandbox), its limits and what it may read (ADR 0010) |
-| More market data venues        | Coverage beyond Hyperliquid, deeper history and a fan-out if shared IPs hit its limits, within D1's free writes       |
-| DEXs and wallets               | Spot/perp/order coverage, test environment, signing, revocation and reconciliation                                    |
-| Risk controls                  | Atomic amount/loss limits, concurrent exposure, stop behavior and failure semantics                                   |
-| Strategy runtime               | Language, sandbox escape/resource tests, network isolation and reproducibility                                        |
-| Durable jobs                   | App-closed execution, restart recovery, scheduling, subscription expiry and deployment behavior                       |
-| Passkeys, SSO and billing      | WebAuthn and OAuth providers, entitlements, billing provider and costs                                                |
-| AI provider and context policy | Source quality, privacy, data transmission/retention, latency and budget for `Assistant`                              |
-| Repository license             | Whether and how to license the public repository; it has no license file                                              |
-| Required approvals on `main`   | How many the ruleset requires: 0 on 2026-11-30, and the owner is about to change it                                   |
-| News ingestion                 | Sources, licences and storage for evidence the assistant cites                                                        |
+| Decision                       | Evidence required before choosing                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| First product slice            | Agreed user outcome and bounded fixture-based acceptance criteria                                                        |
+| Always-on workload runtime     | Durable Objects, Queues, Containers or another host for automation, with costs and recovery                              |
+| Database beyond auth           | Whether D1 fits market data (portfolio: ADR 0017): size, query model, backup/restore, tenancy and the free plan's writes |
+| Historical data and artifacts  | Licenses, history depth beyond `lean` (free plan, ADR 0011), freshness, volume and replay access patterns                |
+| Chart drawings across devices  | An API store for drawings and chart settings per account, and its size limits (ADR 0010)                                 |
+| User-written chart indicators  | Where code from strategies or the marketplace computes (a worker sandbox), its limits and what it may read (ADR 0010)    |
+| More market data venues        | Coverage beyond Hyperliquid, deeper history and a fan-out if shared IPs hit its limits, within D1's free writes          |
+| DEXs and wallets               | Orders, test environment, signing, revocation and reconciliation; reading is ADR 0017                                    |
+| Risk controls                  | Atomic amount/loss limits, concurrent exposure, stop behavior and failure semantics                                      |
+| Strategy runtime               | Language, sandbox escape/resource tests, network isolation and reproducibility                                           |
+| Durable jobs                   | App-closed execution, restart recovery, scheduling, subscription expiry and deployment behavior                          |
+| Passkeys, SSO and billing      | WebAuthn and OAuth providers, entitlements, billing provider and costs                                                   |
+| AI provider and context policy | Source quality, privacy, data transmission/retention, latency and budget for `Assistant`                                 |
+| Repository license             | Whether and how to license the public repository; it has no license file                                                 |
+| Required approvals on `main`   | How many the ruleset requires: 0 on 2026-11-30, and the owner is about to change it                                      |
+| News ingestion                 | Sources, licences and storage for evidence the assistant cites                                                           |
 
 Hosting on Cloudflare Workers with D1 ([ADR 0003](0003-cloudflare-hosting.md)), Arc for UI
 ([ADR 0004](0004-ui-library.md)) and email code sign in ([ADR 0005](0005-email-code-auth.md))

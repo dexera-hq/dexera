@@ -93,6 +93,13 @@ the market picker. Prices are streamed for the visible list from `MarketData::la
 using the adapter's shared caches without candles or extra market streams. Reads and price
 refreshes never write D1. See the [watchlists plan](docs/plans/completed/watchlists.md).
 
+## Wallets
+
+`wallets` links addresses to accounts, read-only. `wallets::ownership` writes the message a wallet
+signs and recovers who signed it; the store takes each message once. Nothing in it can make a
+transaction, and nothing maps an address to an account. Every statement is in `sql.rs` and runs over
+the real migrations in `tests/harness/wallets.test.mjs`.
+
 ## Future domain map
 
 | Domain       | Owns                                                    | Boundary to preserve                            |
@@ -134,5 +141,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0012](docs/decisions/0012-passwords-off-on-free-plan.md): passwords off on the Workers free plan.
 - [ADR 0013](docs/decisions/0013-skullet-loading.md): Skullet for loading states, built from source.
 - [ADR 0016](docs/decisions/0016-rate-limits.md): rate limits on every route by default.
+- [ADR 0017](docs/decisions/0017-read-only-wallets.md): read-only wallets and real portfolio data.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

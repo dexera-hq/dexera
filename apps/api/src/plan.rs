@@ -42,6 +42,7 @@ pub fn manifest() -> Value {
         "ingester": { "due_per_interval": sync::DUE_PER_INTERVAL },
         "statements": sql::REPEATED
             .iter()
+            .chain(&sql::WALLETS)
             .map(|(name, statement)| ((*name).to_owned(), json!(statement)))
             .collect::<serde_json::Map<_, _>>(),
     })

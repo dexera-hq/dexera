@@ -6,8 +6,9 @@ The stack has sign up with a username confirmed by an emailed code, sign in with
 server sessions ([ADR 0005](../decisions/0005-email-code-auth.md),
 [ADR 0008](../decisions/0008-usernames-and-passwords.md)). Passwords are off
 ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)).
-It has no transaction, wallet, signing or strategy execution capability, and accounts carry no
-entitlements.
+It has no transaction, signing or strategy execution capability, and accounts carry no
+entitlements. Wallets can be linked to be read, by proving an address with a signed message
+([ADR 0017](../decisions/0017-read-only-wallets.md)).
 
 The login card now presents passkey and Google/Apple/GitHub choices for the approved interface
 preview. Passkey sign-in and provider sign-in show an unavailable message. Passkey sign-up
@@ -116,6 +117,16 @@ names and instruments; newly added markets must exist in the market catalog. Ato
 checks prevent lost updates, including concurrent first writes. A stream of prices follows its
 session and ends within fifteen seconds of it. Prices are read-only and
 never reach an execution path. The browser stores no watchlist records in localStorage.
+
+## Wallets
+
+Linking a wallet needs a session and one signature over text the API wrote, stored and checks
+itself; a request can change neither its domain, account, chain nor purpose. Each text is used once,
+by the first attempt, in one D1 transaction, and lives five minutes. Only the canonical 65 byte
+signature of the address itself passes. Linking signs nobody in, no route or query goes from an
+address to an account, and every statement names the owner. Addresses, names and messages are never
+logged or put in URLs. Disconnecting deletes the wallet and everything read for it. There is no code
+that asks a wallet for anything but its address, its chain and this signature.
 
 ## Requirements carried from the product specification
 

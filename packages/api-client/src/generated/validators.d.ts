@@ -28,6 +28,7 @@ export declare const validateAvatarType: ValidateFunction<components["schemas"][
 export declare const validateAvatarUpload: ValidateFunction<components["schemas"]["AvatarUpload"]>;
 export declare const validateCandle: ValidateFunction<components["schemas"]["Candle"]>;
 export declare const validateCandleSeries: ValidateFunction<components["schemas"]["CandleSeries"]>;
+export declare const validateChallengeId: ValidateFunction<components["schemas"]["ChallengeId"]>;
 export declare const validateChatAuthor: ValidateFunction<components["schemas"]["ChatAuthor"]>;
 export declare const validateChatMessage: ValidateFunction<components["schemas"]["ChatMessage"]>;
 export declare const validateChatRole: ValidateFunction<components["schemas"]["ChatRole"]>;
@@ -118,6 +119,14 @@ export declare const validateToolName: ValidateFunction<components["schemas"]["T
 export declare const validateToolStatus: ValidateFunction<components["schemas"]["ToolStatus"]>;
 export declare const validateUsername: ValidateFunction<components["schemas"]["Username"]>;
 export declare const validateUsernameChange: ValidateFunction<components["schemas"]["UsernameChange"]>;
+export declare const validateWallet: ValidateFunction<components["schemas"]["Wallet"]>;
+export declare const validateWalletAddress: ValidateFunction<components["schemas"]["WalletAddress"]>;
+export declare const validateWalletChallenge: ValidateFunction<components["schemas"]["WalletChallenge"]>;
+export declare const validateWalletChallengeRequest: ValidateFunction<components["schemas"]["WalletChallengeRequest"]>;
+export declare const validateWalletId: ValidateFunction<components["schemas"]["WalletId"]>;
+export declare const validateWalletLinkRequest: ValidateFunction<components["schemas"]["WalletLinkRequest"]>;
+export declare const validateWalletList: ValidateFunction<components["schemas"]["WalletList"]>;
+export declare const validateWalletRename: ValidateFunction<components["schemas"]["WalletRename"]>;
 export declare const validateWatchlist: ValidateFunction<components["schemas"]["Watchlist"]>;
 export declare const validateWatchlistEvent: ValidateFunction<components["schemas"]["WatchlistEvent"]>;
 export declare const validateWatchlistQuote: ValidateFunction<components["schemas"]["WatchlistQuote"]>;

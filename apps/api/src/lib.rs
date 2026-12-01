@@ -23,6 +23,7 @@ pub mod sql;
 pub mod sse;
 pub mod store;
 pub mod telemetry;
+pub mod wallets;
 pub mod watchlists;
 #[cfg(target_arch = "wasm32")]
 mod worker_entry;
@@ -84,6 +85,7 @@ pub struct AppState {
     pictures: Option<Arc<dyn PictureStore>>,
     portfolio: Option<Arc<portfolio::PortfolioServices>>,
     watchlists: Option<Arc<WatchlistServices>>,
+    wallets: Option<Arc<wallets::WalletServices>>,
     limiter: Arc<limits::Limiter>,
 }
 
@@ -98,6 +100,19 @@ impl AppState {
         self.watchlists
             .as_deref()
             .ok_or(error::ApiError::WatchlistsUnavailable)
+    }
+
+    /// Linked wallets need accounts, so they also need `with_services`.
+    #[must_use]
+    pub fn with_wallets(mut self, wallets: impl Into<Arc<wallets::WalletServices>>) -> Self {
+        self.wallets = Some(wallets.into());
+        self
+    }
+
+    fn wallets(&self) -> Result<&wallets::WalletServices, error::ApiError> {
+        self.wallets
+            .as_deref()
+            .ok_or(error::ApiError::WalletsUnavailable)
     }
 
     pub fn ready(services: impl Into<Arc<Services>>) -> Self {
@@ -327,6 +342,11 @@ api!(
     watchlists::get_watchlists[READ],
     watchlists::put_watchlists[WRITE].layer(DefaultBodyLimit::max(watchlists::BODY_LIMIT_BYTES)),
     watchlists::watchlist_stream[STREAM],
+    wallets::list_wallets[READ],
+    wallets::create_wallet_challenge[WRITE],
+    wallets::link_wallet[WRITE],
+    wallets::rename_wallet[WRITE],
+    wallets::unlink_wallet[WRITE],
 );
 
 pub fn router(state: AppState) -> Router {
@@ -341,7 +361,7 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
     ),
     components(schemas(portfolio::PortfolioOutcome, avatar::AvatarType)),
     modifiers(&SessionSecurity),
@@ -351,6 +371,7 @@ pub fn router(state: AppState) -> Router {
         (name = "account", description = "The signed-in account: username and profile picture"),
         (name = "portfolio", description = "Account portfolio, calculations and live snapshots"),
         (name = "watchlists", description = "Account-owned market lists and batched prices"),
+        (name = "wallets", description = "Wallets linked to the account, read-only, by a signed message"),
         (name = "market", description = "Instruments, candle history and live updates"),
         (name = "assistant", description = "Contextual answers that cite their evidence"),
         (name = "chat", description = "Public and private rooms where people chat"),
@@ -403,6 +424,8 @@ fn client_constants() -> Value {
             "watchlist_body_bytes": watchlists::BODY_LIMIT_BYTES,
             "watchlist_favorites_id": watchlists::FAVORITES_ID,
             "watchlist_favorites_name": watchlists::FAVORITES_NAME,
+            "wallets": wallets::MAX_WALLETS,
+            "wallet_name_chars": wallets::MAX_NAME_CHARS,
             "room_message_chars": chat::MAX_MESSAGE_CHARS,
             "room_message_body_bytes": chat::MESSAGE_BODY_LIMIT_BYTES,
             "room_typing_seconds": chat::TYPING_TTL.as_secs(),

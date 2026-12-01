@@ -6,6 +6,7 @@ mod chat;
 mod market;
 mod notifications;
 mod simulation;
+mod wallets;
 mod watchlists;
 
 use std::future::Future;
