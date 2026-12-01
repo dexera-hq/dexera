@@ -10,7 +10,7 @@ export function RowsSample({
   picture?: boolean;
 }) {
   return (
-    <div className={styles.rows}>
+    <div className={`${styles.rows} ${styles.sample}`}>
       {titles.map((title) => (
         <div key={title} className={styles.row}>
           <SampleCircle size={picture ? 36 : 20} />

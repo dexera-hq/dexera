@@ -41,6 +41,11 @@
   --focus-outline-offset: -2px;
 }
 
+/* A skeleton is the same tint as the surface, and would not show on it. */
+.rows.sample {
+  background: none;
+}
+
 .row {
   display: flex;
   align-items: center;
