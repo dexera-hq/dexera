@@ -76,7 +76,7 @@ fn decimal(value: Fixed) -> String {
 }
 
 /// The demo wallet's accounts, whose keys anyone can make: the Keccak-256 hash of "Dexera
-/// development wallet 1" and so on (apps/web/src/features/dev-wallet/accounts.ts). They are only
+/// development wallet 1" and so on (apps/web/src/features/wallets/demo/accounts.ts). They are only
 /// for local development, where they read this venue.
 const DEMO: [&str; 4] = [
     "0x41adc4ea1e02f0ca37fabef8becdad2b6d5d98ea",

@@ -61,9 +61,8 @@ export type PortfolioProps = {
   reading: boolean;
   /** In the title's row. */
   actions: ReactNode;
-  /** Above the figures. `demo` when they are the local demo, `simulated` when a
-   *  pretend Hyperliquid was read. */
-  notice: (data: { demo: boolean; simulated: boolean }) => ReactNode;
+  /** Above the figures. */
+  notice: ReactNode;
   /** In place of the figures when there are none. */
   empty: ReactNode;
 };
@@ -91,9 +90,9 @@ export function Portfolio({
     <main className={styles.page} data-portfolio-observed-at={source.view?.observedAtMs}>
       <header className={styles.titleRow}>
         <h1>Portfolio</h1>
-        {source.view?.demo && (
+        {source.view?.prices.source === "simulated" && (
           <Badge size="sm" tone="warning">
-            Demo data
+            Simulated Hyperliquid
           </Badge>
         )}
         {actions}
@@ -112,7 +111,10 @@ export function Portfolio({
                 </Button>
               </Alert>
             ) : !source.view ? (
-              <section aria-labelledby="empty-portfolio">
+              <section
+                aria-labelledby="empty-portfolio"
+                className={reading ? undefined : styles.empty}
+              >
                 <h2 id="empty-portfolio" className={styles.srOnly}>
                   Portfolio overview
                 </h2>
@@ -125,9 +127,8 @@ export function Portfolio({
               </section>
             ) : (
               <>
-                {!source.view.demo && notice(shown(source.view))}
+                {notice}
                 <PortfolioData
-                  demo={source.view.demo ? notice(shown(source.view)) : null}
                   view={source.view}
                   status={source.status}
                   retry={retry}
@@ -149,13 +150,7 @@ export function Portfolio({
   );
 }
 
-const shown = (view: PortfolioView) => ({
-  demo: view.demo,
-  simulated: view.prices.source === "simulated",
-});
-
 function PortfolioData({
-  demo,
   view,
   status,
   retry,
@@ -168,8 +163,6 @@ function PortfolioData({
   outcome,
   setOutcome,
 }: {
-  /** Says it is the demo, below the first chart: above, it would move the page as it loads. */
-  demo: ReactNode;
   view: PortfolioView;
   status: ReturnType<typeof usePortfolio>["status"];
   retry: () => void;
@@ -209,7 +202,6 @@ function PortfolioData({
       </p>
       <div id="portfolio-overview" tabIndex={-1} className={styles.anchor}>
         <PerformanceChart view={view} previous={view.previous} />
-        {demo}
       </div>
       <div id="portfolio-positions" tabIndex={-1} className={`${styles.holdings} ${styles.anchor}`}>
         <section aria-labelledby="positions-heading" className={styles.section}>

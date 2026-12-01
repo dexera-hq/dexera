@@ -1,7 +1,7 @@
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { bytesToHex, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 /** A key made for one test, never anyone's. */
 export function generatedKey() {
@@ -86,4 +86,14 @@ export async function installWallet(
     announce();
   });
   return script;
+}
+
+/** Connects the pretend wallet from the portfolio. */
+export async function connect(page: Page) {
+  await page.locator("main").getByRole("button", { name: "Connect wallet" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Test Wallet" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Sign message" }).click();
+  await expect(page.getByRole("dialog").getByText("History read", { exact: true })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 }

@@ -136,6 +136,7 @@ async fn signal_requests_are_declined_with_evidence() {
 async fn attached_account_data_is_read_and_cited_after_the_market() {
     let app = TestApp::new();
     let token = app.sign_up("holder@example.com").await;
+    app.link(&token, "Dexera development wallet 1").await;
     let mut body = question("Summarize the market");
     body["attachments"] = json!(["portfolio", "latest_trade"]);
     let response = app.send(ask(Some(&token), &body)).await;
@@ -176,9 +177,22 @@ async fn attached_account_data_is_read_and_cited_after_the_market() {
     assert_eq!(holdings(&text).len(), 1, "{text}");
     let (_, again, _) = reply(&app, &token, &body).await;
     assert_eq!(holdings(&again), holdings(&text));
+    // Before a demo wallet is connected there is nothing of an account to read, orders included.
     let other = app.sign_up("neighbour@example.com").await;
-    let (_, theirs, _) = reply(&app, &other, &body).await;
-    assert_ne!(holdings(&theirs), holdings(&text));
+    body["attachments"] = json!(["portfolio", "open_orders"]);
+    let (_, text, _) = reply(&app, &other, &body).await;
+    assert!(
+        text.contains("Connect a demo wallet to let me read your portfolio"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Connect a demo wallet to let me read your open orders"),
+        "{text}"
+    );
+    // Another wallet is nothing Era reads, even in local development.
+    app.link(&other, "ada").await;
+    let (_, text, _) = reply(&app, &other, &body).await;
+    assert!(!text.contains("equity"), "{text}");
 }
 
 #[tokio::test]

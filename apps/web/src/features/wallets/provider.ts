@@ -82,7 +82,14 @@ export function watchConnectors(onChange: (connectors: Connector[]) => void): ()
 }
 
 /** Why a wallet did not answer as asked. */
-export type Problem = "rejected" | "unauthorized" | "pending" | "unsupported" | "offline" | "odd";
+export type Problem =
+  | "rejected"
+  | "unauthorized"
+  | "pending"
+  | "unsupported"
+  | "offline"
+  | "expired"
+  | "odd";
 
 export class WalletProblem extends Error {
   constructor(readonly problem: Problem) {
@@ -99,6 +106,7 @@ const CODES = new Map<unknown, Problem>([
   [4900, "offline"],
   [4901, "offline"],
   [-32002, "pending"],
+  [-32003, "expired"],
   [-32601, "unsupported"],
 ]);
 

@@ -108,6 +108,52 @@
   transition: stroke-dashoffset 900ms var(--ease-in-out);
 }
 
+/* Signing happens on the line itself. */
+.sign {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  bottom: var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 132px;
+  height: 52px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: transform var(--duration-spring) var(--ease-spring);
+}
+
+.sign:active {
+  transform: scale(0.96);
+}
+
+.sign:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+/* The pen waits over the line, and comes down to it. */
+.sign svg {
+  transform: translateY(-3px);
+  transition: transform var(--duration-spring) var(--ease-spring);
+}
+
+.sign:enabled svg {
+  animation: pen-waits 1.8s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes pen-waits {
+  to {
+    transform: translate(-5px, 3px) rotate(-8deg);
+  }
+}
+
 .mini {
   display: block;
   flex: none;
@@ -177,6 +223,7 @@
   .card,
   .ink,
   .fanned,
+  .sign,
   .signature[data-state="given"] .pen {
     transition: none;
   }
@@ -200,4 +247,10 @@
   width: 18px;
   height: 13px;
   border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sign:enabled svg {
+    animation: none;
+  }
 }

@@ -206,7 +206,7 @@ fn wallet_services(env: &Env) -> Option<WalletServices> {
         }
         Ok(None) | Err(_) => None,
     };
-    // With the demo portfolio, which is local too, comes the demo wallet.
+    // The demo wallet is local.
     let local = matches!(providers.portfolio, Ok(Some(_)));
     Some(WalletServices {
         store: Arc::new(D1Store(SendWrapper(database))),
@@ -284,6 +284,7 @@ fn state_from(env: &Env) -> AppState {
     };
     // The simulations' prices, read once per isolate for both of them.
     let prices = Arc::new(DemoPrices::new(market.clone()));
+    let mut simulated = None;
     let mut state = match services(env) {
         // Chat, alerts, notifications and pictures need accounts, so they are configured with
         // auth.
@@ -326,7 +327,10 @@ fn state_from(env: &Env) -> AppState {
                     timer: timer.clone(),
                 });
             }
-            if let Some(wallets) = wallet_services(env) {
+            if let Some(wallets) = wallet_services(env).map(Arc::new) {
+                simulated = Some(Arc::new(crate::portfolio::SimulatedWallets(
+                    wallets.clone(),
+                )));
                 state = state.with_wallets(wallets);
             }
             if let Some(pictures) = pictures {
@@ -339,23 +343,10 @@ fn state_from(env: &Env) -> AppState {
             AppState::unconfigured()
         }
     };
-    let portfolio = match providers.portfolio {
-        Ok(Some(Provider::Mock)) => Some(Arc::new(crate::portfolio::PortfolioServices {
-            data: Arc::new(crate::mock::portfolio::MockPortfolio::new(prices)),
-        })),
-        Ok(None) => None,
-        Err(error) => {
-            tracing::error!(reason = %error, "portfolio_unconfigured");
-            None
-        }
-    };
-    if let Some(portfolio) = &portfolio {
-        state = state.with_portfolio(portfolio.clone());
-    }
     match (providers.assistant, &market) {
         (Ok(Some(Provider::Mock)), Some(market)) => {
             state = state.with_assistant(Arc::new(
-                MockAssistant::new(market.clone(), clock, timer).with_portfolio(portfolio),
+                MockAssistant::new(market.clone(), clock, timer).with_portfolio(simulated),
             ));
         }
         (Err(error), _) => tracing::error!(reason = %error, "assistant_unconfigured"),
