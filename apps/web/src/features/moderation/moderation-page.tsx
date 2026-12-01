@@ -3,20 +3,30 @@
 import { useState } from "react";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { LogList } from "@/components/moderation/log-list";
+import { keysOf } from "@/lib/records";
 import { fetchLog } from "./api";
 import styles from "./moderation.module.css";
 import { People } from "./people";
 import { ReportsQueue } from "./reports-queue";
 
-const VIEWS = [
-  { value: "reports", label: "Reports" },
-  { value: "people", label: "People" },
-  { value: "log", label: "Log" },
-];
+const VIEWS = {
+  reports: { label: "Reports", view: () => <ReportsQueue /> },
+  people: { label: "People", view: () => <People /> },
+  log: {
+    label: "Log",
+    view: () => (
+      <div className={styles.surface}>
+        <LogList load={fetchLog} empty="Nothing has been done yet." rooms />
+      </div>
+    ),
+  },
+};
+
+const OPTIONS = keysOf(VIEWS).map((value) => ({ value, label: VIEWS[value].label }));
 
 /** The staff's page. Chat is its first section. */
 export function ModerationPage() {
-  const [view, setView] = useState("reports");
+  const [view, setView] = useState<keyof typeof VIEWS>("reports");
   return (
     <main className={styles.frame}>
       <div className={styles.page}>
@@ -28,18 +38,12 @@ export function ModerationPage() {
             </h2>
             <SegmentedControl
               label="Chat moderation"
-              options={VIEWS}
+              options={OPTIONS}
               value={view}
-              onValueChange={setView}
+              onValueChange={(next) => setView(next as keyof typeof VIEWS)}
             />
           </div>
-          {view === "reports" && <ReportsQueue />}
-          {view === "people" && <People />}
-          {view === "log" && (
-            <div className={styles.surface}>
-              <LogList load={fetchLog} empty="Nothing has been done yet." rooms />
-            </div>
-          )}
+          {VIEWS[view].view()}
         </section>
       </div>
     </main>

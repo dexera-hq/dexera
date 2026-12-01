@@ -54,12 +54,12 @@ use crate::{
     error::{ApiError, ErrorBody, ErrorResponse},
     limits::{Action, Exact, Window},
     moderation::{
-        self, AuditAction, Deed, PlatformRole,
+        self, Deed, PlatformRole,
         blocks::BlockStore,
-        decide, reason,
+        decide,
         reports::{self, ReportStore},
         standing::{self, Rank},
-        store::{Effect, ModerationStore},
+        store::{Effect, ModerationStore, Scope},
     },
     schema::{self, named_schema, wire_enum},
     sse,
@@ -810,29 +810,19 @@ pub async fn delete_room(
     let chat = state.chat()?;
     let record = chat.open_room(room, viewer).await?;
     let deed = Deed {
-        action: AuditAction::DeleteRoom,
         actor: viewer,
         target: record.owner,
-        room: Some(room),
-        in_room: true,
-        message: None,
+        scope: Scope::Room(room),
         report: None,
-        reason: reason(None)?,
-        until: None,
-        detail: None,
+        reason: None,
+        effect: Effect::DeleteRoom,
     };
-    decide(&state, chat, deed, |actor, owner, now| {
-        // Whoever was read as the owner may have given the room away meanwhile.
-        if !owner.owner() {
-            return Err(standing::Refusal::Pointless);
-        }
-        standing::may_delete_room(actor, owner, now).map(|rank| (rank, Effect::DeleteRoom))
-    })
-    .await
-    .map_err(|error| match error {
-        ApiError::NotAllowed => ApiError::RoomNotOwned,
-        other => other,
-    })?;
+    decide(&state, chat, deed, standing::may_delete_room)
+        .await
+        .map_err(|error| match error {
+            ApiError::NotAllowed => ApiError::RoomNotOwned,
+            other => other,
+        })?;
     tracing::info!("chat_room_deleted");
     Ok(StatusCode::NO_CONTENT)
 }

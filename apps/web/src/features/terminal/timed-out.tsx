@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { DAY_MS, formatUntil, HOUR_MS, MINUTE_MS, pad } from "@/lib/time";
+import { useNow } from "@/lib/use-now";
 import styles from "./rooms.module.css";
 
 /** "4:32", "2:04:32", "3d 2h". */
@@ -16,11 +16,7 @@ function left(ms: number) {
 
 /** Says someone is timed out, and counts down to its end. */
 export function TimedOut({ until }: { until: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const now = useNow(1_000);
   return (
     <div className={styles.timedOut}>
       <span className={styles.timedOutLeft} aria-hidden>

@@ -1192,14 +1192,18 @@ export interface components {
             actor?: string | null;
             at_ms: components["schemas"]["Timestamp"];
             authority: components["schemas"]["Authority"];
-            /** Format: int64 */
-            id: number;
+            id: components["schemas"]["AuditId"];
             reason?: string | null;
             role?: components["schemas"]["PlatformRole"] | null;
             room?: string | null;
             target?: string | null;
             until_ms?: components["schemas"]["Timestamp"] | null;
         };
+        /**
+         * Format: int64
+         * @description Increases with everything the log records.
+         */
+        AuditId: number;
         AuditLog: {
             /** @description Newest first. */
             entries: components["schemas"]["AuditEntry"][];
@@ -1455,8 +1459,7 @@ export interface components {
          */
         MessageId: number;
         MessageRemoval: {
-            /** @description Kept in the log. One line. */
-            reason?: string | null;
+            reason?: components["schemas"]["Reason"] | null;
         };
         /**
          * @description A notification, as the notification center lists it and the alert stream sends it. `kind`
@@ -1509,18 +1512,19 @@ export interface components {
             login: string;
             password: components["schemas"]["AccountPassword"];
         };
-        /** @enum {string} */
-        PlatformAction: "suspend" | "end_suspension" | "set_role";
+        /** @description What to do to someone, with what it takes. */
         PlatformActionRequest: {
-            action: components["schemas"]["PlatformAction"];
-            /**
-             * Format: int32
-             * @description How long, for a suspension. Without it, it has no end.
-             */
-            days?: number | null;
-            /** @description Kept in the log. One line. */
-            reason?: string | null;
-            role?: components["schemas"]["PlatformRole"] | null;
+            /** @enum {string} */
+            action: "suspend";
+            days?: components["schemas"]["SuspensionDays"] | null;
+            reason?: components["schemas"]["Reason"] | null;
+        } | {
+            /** @enum {string} */
+            action: "end_suspension";
+        } | {
+            /** @enum {string} */
+            action: "set_role";
+            role: components["schemas"]["PlatformRole"];
         };
         /** @description A person as staff see them. */
         PlatformPerson: {
@@ -1751,6 +1755,8 @@ export interface components {
          * @enum {string}
          */
         Reaction: "like" | "love" | "laugh" | "wow" | "sad" | "fire" | "rocket" | "eyes";
+        /** @description Why, kept in the log. One line. */
+        Reason: string;
         RegistrationRequest: {
             code: components["schemas"]["EmailCode"];
             email: components["schemas"]["EmailAddress"];
@@ -1767,8 +1773,7 @@ export interface components {
             created_at_ms: components["schemas"]["Timestamp"];
             handled_at_ms?: components["schemas"]["Timestamp"] | null;
             handled_by?: string | null;
-            /** Format: int64 */
-            id: number;
+            id: components["schemas"]["ReportId"];
             kind: components["schemas"]["ReportKind"];
             message?: components["schemas"]["MessageId"] | null;
             /** @description Whether the message is still in the room. */
@@ -1791,8 +1796,7 @@ export interface components {
         ReportAction: "resolve" | "dismiss" | "reopen" | "delete_message";
         ReportActionRequest: {
             action: components["schemas"]["ReportAction"];
-            /** @description Kept with the report and in the log. One line. */
-            note?: string | null;
+            note?: components["schemas"]["Reason"] | null;
         };
         ReportDetail: {
             /** @description The conversation around the message, oldest first. Empty for a private room. */
@@ -1806,8 +1810,15 @@ export interface components {
             reporters: components["schemas"]["Reporter"][];
             suspended: boolean;
         };
+        /**
+         * Format: int64
+         * @description Increases with each thing reported.
+         */
+        ReportId: number;
         /** @enum {string} */
         ReportKind: "message" | "person" | "room";
+        /** @description What staff should know beyond the reason. */
+        ReportNote: string;
         ReportPage: {
             has_more: boolean;
             /** @description Newest first. */
@@ -1819,16 +1830,27 @@ export interface components {
          */
         ReportReason: "spam" | "scam" | "harassment" | "hate" | "sexual" | "violence" | "illegal" | "impersonation" | "other";
         ReportRequest: {
-            kind: components["schemas"]["ReportKind"];
-            message?: components["schemas"]["MessageId"] | null;
-            note?: string | null;
-            person?: components["schemas"]["AccountId"] | null;
+            note?: components["schemas"]["ReportNote"] | null;
             reason: components["schemas"]["ReportReason"];
             /** @description The room, the message's room, or the room the person was met in. */
             room: components["schemas"]["RoomId"];
+            subject: components["schemas"]["ReportSubject"];
         };
         /** @enum {string} */
         ReportStatus: "open" | "resolved" | "dismissed";
+        /** @description What is reported. */
+        ReportSubject: {
+            /** @enum {string} */
+            kind: "message";
+            message: components["schemas"]["MessageId"];
+        } | {
+            /** @enum {string} */
+            kind: "person";
+            person: components["schemas"]["AccountId"];
+        } | {
+            /** @enum {string} */
+            kind: "room";
+        };
         /** @description Someone who reported it. */
         Reporter: {
             at_ms: components["schemas"]["Timestamp"];
@@ -1846,15 +1868,35 @@ export interface components {
          * @enum {string}
          */
         RoomAction: "delete_message" | "time_out" | "end_time_out" | "remove" | "ban" | "readmit" | "make_moderator" | "unmake_moderator" | "transfer";
+        /** @description What to do to someone, with what it takes. */
         RoomActionRequest: {
-            action: components["schemas"]["RoomAction"];
-            /**
-             * Format: int32
-             * @description How long, for a timeout.
-             */
-            minutes?: number | null;
-            /** @description Kept in the log. One line. */
-            reason?: string | null;
+            /** @enum {string} */
+            action: "time_out";
+            minutes: components["schemas"]["TimeOutMinutes"];
+            reason?: components["schemas"]["Reason"] | null;
+        } | {
+            /** @enum {string} */
+            action: "end_time_out";
+        } | {
+            /** @enum {string} */
+            action: "remove";
+            reason?: components["schemas"]["Reason"] | null;
+        } | {
+            /** @enum {string} */
+            action: "ban";
+            reason?: components["schemas"]["Reason"] | null;
+        } | {
+            /** @enum {string} */
+            action: "readmit";
+        } | {
+            /** @enum {string} */
+            action: "make_moderator";
+        } | {
+            /** @enum {string} */
+            action: "unmake_moderator";
+        } | {
+            /** @enum {string} */
+            action: "transfer";
         };
         /** @description What the room picker shows: the rooms the person can open. */
         RoomDirectory: {
@@ -2004,6 +2046,8 @@ export interface components {
         Staff: {
             people: components["schemas"]["PlatformPerson"][];
         };
+        /** @description How long, in days. */
+        SuspensionDays: number;
         /** @description Rolling 24 hour statistics at `time_ms`. */
         Ticker: {
             /** Format: double */
@@ -2021,6 +2065,8 @@ export interface components {
             /** Format: double */
             volume_24h: number;
         };
+        /** @description How long, in minutes; four weeks at most. */
+        TimeOutMinutes: number;
         /**
          * Format: int64
          * @description Unix time in milliseconds.
@@ -3829,7 +3875,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only entries older than this id. */
-                before?: number;
+                before?: components["schemas"]["AuditId"];
             };
             header?: never;
             path: {
@@ -5291,7 +5337,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only entries older than this id. */
-                before?: number;
+                before?: components["schemas"]["AuditId"];
             };
             header?: never;
             path?: never;
@@ -5519,7 +5565,7 @@ export interface operations {
                 /** @description Closed reports rather than open ones. */
                 closed?: boolean;
                 /** @description Only reports older than this id. */
-                before?: number;
+                before?: components["schemas"]["ReportId"];
             };
             header?: never;
             path?: never;
@@ -5589,7 +5635,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description The report */
-                report: number;
+                report: components["schemas"]["ReportId"];
             };
             cookie?: never;
         };
@@ -5648,7 +5694,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description The report */
-                report: number;
+                report: components["schemas"]["ReportId"];
             };
             cookie?: never;
         };

@@ -16,25 +16,23 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::{
-    AuditAction, Deed, decide,
+    AuditAction, Deed, Reason, decide, page,
     platform::staff,
-    reason,
-    room::{person_id, viewer_in},
-    standing::{Rank, Refusal},
-    store::{Effect, Who},
+    room::moderator_in,
+    standing::{self, Rank},
+    store::{Effect, Scope, Who},
     unavailable,
 };
 use crate::{
     AppState, auth,
-    chat::{AuthorName, RoomMessage, author_name, message_id, room_id},
+    chat::{AuthorName, RoomMessage, author_name, room_id},
     clock::{Timestamp, days},
     error::{ApiError, ErrorResponse},
     limits::{Action, Exact, Full, Window},
-    schema::wire_enum,
-    store::{AccountId, MessageId, RoomId, StoreResult},
+    schema::{wire_enum, words},
+    store::{AccountId, MessageId, ReportId, RoomId, StoreResult},
 };
 
-pub const MAX_NOTE_CHARS: usize = 500;
 /// A closed report is deleted this long after it was closed, with its copy and who made it.
 pub const REPORT_RETENTION: Duration = days(90);
 /// Any report is deleted this long after it was made.
@@ -44,9 +42,19 @@ pub const REPORT_PAGE: u32 = 25;
 /// People listed as having made one report; the rest are only counted.
 pub const MAX_REPORTERS: u32 = 20;
 /// Opening a report again within this long records nothing more.
-pub const VIEW_RECORDED_FOR: Duration = Duration::from_secs(60 * 60);
+pub const VIEW_RECORDED_FOR: Duration = Duration::from_millis(view_recorded_for_ms!());
+/// Reporting the same thing again within this long of the last time changes nothing.
+pub const REPORT_STANDS_FOR: Duration = Duration::from_millis(report_stands_for_ms!());
 /// Messages shown on each side of a reported one, in a public room.
 pub const REPORT_CONTEXT: u32 = 5;
+
+words!(
+    /// What someone adds to their report.
+    ReportNote,
+    500,
+    |text: &str| text.trim().to_owned(),
+    "What staff should know beyond the reason."
+);
 
 wire_enum!(
     ReportKind {
@@ -93,19 +101,21 @@ wire_enum!(
 );
 
 /// What is reported.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[schema(as = ReportSubject)]
 pub enum Subject {
-    Message(MessageId),
-    Person(AccountId),
-    Room,
+    Message { message: MessageId },
+    Person { person: AccountId },
+    Room {},
 }
 
 impl Subject {
     pub fn kind(&self) -> ReportKind {
         match self {
-            Self::Message(_) => ReportKind::Message,
-            Self::Person(_) => ReportKind::Person,
-            Self::Room => ReportKind::Room,
+            Self::Message { .. } => ReportKind::Message,
+            Self::Person { .. } => ReportKind::Person,
+            Self::Room {} => ReportKind::Room,
         }
     }
 }
@@ -117,7 +127,7 @@ pub struct NewReport {
     pub room: RoomId,
     pub by: AccountId,
     pub reason: ReportReason,
-    pub note: Option<String>,
+    pub note: Option<ReportNote>,
     pub at: Timestamp,
 }
 
@@ -125,9 +135,9 @@ impl NewReport {
     /// What reports of the same thing share.
     pub fn key(&self) -> String {
         match self.subject {
-            Subject::Message(id) => format!("message:{id}"),
-            Subject::Person(id) => format!("person:{id}"),
-            Subject::Room => format!("room:{}", self.room),
+            Subject::Message { message } => format!("message:{message}"),
+            Subject::Person { person } => format!("person:{person}"),
+            Subject::Room {} => format!("room:{}", self.room),
         }
     }
 }
@@ -144,7 +154,7 @@ pub enum Filed {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportRecord {
-    pub id: i64,
+    pub id: ReportId,
     pub kind: ReportKind,
     pub room: Option<RoomId>,
     pub room_name: Option<String>,
@@ -179,7 +189,7 @@ pub struct ReporterRecord {
 /// Something staff did about a report, decided on `seen`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Handling {
-    pub report: i64,
+    pub report: ReportId,
     pub action: AuditAction,
     pub authority: Rank,
     pub by: AccountId,
@@ -187,7 +197,7 @@ pub struct Handling {
     pub from: ReportStatus,
     /// What it becomes; none when it was only read.
     pub to: Option<ReportStatus>,
-    pub note: Option<String>,
+    pub note: Option<Reason>,
     pub at: Timestamp,
 }
 
@@ -201,12 +211,12 @@ pub trait ReportStore: Send + Sync {
         &self,
         viewer: AccountId,
         closed: bool,
-        before: i64,
+        before: ReportId,
         limit: u32,
     ) -> StoreResult<Vec<ReportRecord>>;
     /// One report, unless it is about the viewer.
-    async fn report(&self, viewer: AccountId, id: i64) -> StoreResult<Option<ReportRecord>>;
-    async fn reporters(&self, id: i64, limit: u32) -> StoreResult<Vec<ReporterRecord>>;
+    async fn report(&self, viewer: AccountId, id: ReportId) -> StoreResult<Option<ReportRecord>>;
+    async fn reporters(&self, id: ReportId, limit: u32) -> StoreResult<Vec<ReporterRecord>>;
     /// Open reports of messages in the room, about people below `rank`.
     async fn in_room(
         &self,
@@ -234,26 +244,18 @@ pub trait ReportStore: Send + Sync {
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReportRequest {
-    kind: ReportKind,
+    subject: Subject,
     /// The room, the message's room, or the room the person was met in.
     room: RoomId,
-    /// For a message.
-    #[serde(default)]
-    message: Option<MessageId>,
-    /// For a person.
-    #[serde(default)]
-    person: Option<AccountId>,
     reason: ReportReason,
     #[serde(default)]
-    #[schema(max_length = 500)]
-    note: Option<String>,
+    note: Option<ReportNote>,
 }
 
 /// A report as those who handle it see it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Report {
-    #[schema(minimum = 1)]
-    id: i64,
+    id: ReportId,
     kind: ReportKind,
     status: ReportStatus,
     /// Absent when the person was met in a private room.
@@ -363,26 +365,21 @@ pub struct QueueQuery {
     #[serde(default)]
     closed: bool,
     /// Only reports older than this id.
-    #[param(minimum = 1)]
-    before: Option<i64>,
+    before: Option<ReportId>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReportActionRequest {
     action: ReportAction,
-    /// Kept with the report and in the log. One line.
+    /// Kept with the report and in the log.
     #[serde(default)]
-    #[schema(max_length = 200)]
-    note: Option<String>,
+    note: Option<Reason>,
 }
 
 /// A report id from a path; anything else names none.
-fn report_id(value: &str) -> Result<i64, ApiError> {
-    // An id counted up by storage, as messages' are.
-    message_id(value)
-        .map(i64::from)
-        .map_err(|_| ApiError::UnknownReport)
+fn report_id(value: &str) -> Result<ReportId, ApiError> {
+    ReportId::parse(value).ok_or(ApiError::UnknownReport)
 }
 
 /// Reports a message, a person or a room to Dexera. Reporting the same again changes nothing.
@@ -408,20 +405,14 @@ pub async fn file_report(
 ) -> Result<StatusCode, ApiError> {
     let viewer = auth::authenticate(&state, &headers).await?.account.id;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
-    let subject = match (body.kind, body.message, body.person) {
-        (ReportKind::Message, Some(message), None) => Subject::Message(message),
-        (ReportKind::Person, None, Some(person)) if person != viewer => Subject::Person(person),
-        (ReportKind::Room, None, None) => Subject::Room,
-        _ => return Err(ApiError::InvalidRequest),
-    };
-    let note = body.note.as_deref().unwrap_or_default().trim();
-    if note.chars().count() > MAX_NOTE_CHARS {
+    let subject = body.subject;
+    if matches!(subject, Subject::Person { person } if person == viewer) {
         return Err(ApiError::InvalidRequest);
     }
     let now = state.services()?.clock.now();
     let chat = state.chat()?;
     let room = chat.open_room(body.room, viewer).await?;
-    if subject == Subject::Room && room.owner == viewer {
+    if subject == (Subject::Room {}) && room.owner == viewer {
         return Err(ApiError::InvalidRequest);
     }
     let report = NewReport {
@@ -429,7 +420,7 @@ pub async fn file_report(
         room: body.room,
         by: viewer,
         reason: body.reason,
-        note: (!note.is_empty()).then(|| note.to_owned()),
+        note: body.note,
         at: now,
     };
     let filed = chat
@@ -444,9 +435,9 @@ pub async fn file_report(
         }
         Filed::Refused(full) => Err(full.refusal(now)),
         Filed::NotThere => Err(match subject {
-            Subject::Message(_) => ApiError::UnknownMessage,
-            Subject::Person(_) => ApiError::UnknownPerson,
-            Subject::Room => ApiError::UnknownRoom,
+            Subject::Message { .. } => ApiError::UnknownMessage,
+            Subject::Person { .. } => ApiError::UnknownPerson,
+            Subject::Room {} => ApiError::UnknownRoom,
         }),
     }
 }
@@ -474,24 +465,25 @@ pub async fn list_reports(
     let chat = state.chat()?;
     let (viewer, _) = staff(&state, chat, &headers).await?;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
-    let before = query.before.unwrap_or(i64::from(u32::MAX) << 20);
+    let before = query.before.unwrap_or(ReportId::MAX);
     let records = chat
         .reports
         .queue(viewer, query.closed, before, REPORT_PAGE + 1)
         .await
         .map_err(unavailable)?;
-    Ok(Json(page(records, false)))
+    Ok(Json(ReportPage::new(records, false)))
 }
 
-fn page(mut records: Vec<ReportRecord>, opened: bool) -> ReportPage {
-    let has_more = records.len() > REPORT_PAGE as usize;
-    records.truncate(REPORT_PAGE as usize);
-    ReportPage {
-        reports: records
-            .into_iter()
-            .map(|record| Report::new(record, opened))
-            .collect(),
-        has_more,
+impl ReportPage {
+    fn new(records: Vec<ReportRecord>, opened: bool) -> Self {
+        let (records, has_more) = page(records, REPORT_PAGE);
+        Self {
+            reports: records
+                .into_iter()
+                .map(|record| Report::new(record, opened))
+                .collect(),
+            has_more,
+        }
     }
 }
 
@@ -502,7 +494,7 @@ fn page(mut records: Vec<ReportRecord>, opened: bool) -> ReportPage {
     path = "/v1/moderation/reports/{report}",
     tag = "moderation",
     security(("session" = [])),
-    params(("report" = i64, Path, description = "The report")),
+    params(("report" = ReportId, Path, description = "The report")),
     responses(
         (status = 200, description = "The report", body = ReportDetail),
         (status = 401, description = "Missing, unknown or expired session", body = ErrorResponse),
@@ -566,13 +558,12 @@ pub async fn get_report(
         .as_ref()
         .is_some_and(|target| target.suspended_until(now).is_some());
     let may_suspend = target.as_ref().is_some_and(|target| {
-        super::standing::may_suspend(!suspended, &actor, target, record.person == viewer, now)
-            .is_ok()
+        standing::may_suspend(!suspended, &actor, target, record.person == viewer, now).is_ok()
     });
     let may_delete = record.there
         && target
             .as_ref()
-            .is_some_and(|target| actor.platform_power(now) > target.role.into());
+            .is_some_and(|target| standing::may_delete_reported(&actor, target, now).is_ok());
     Ok(Json(ReportDetail {
         report: Report::new(record, true),
         reporters: reporters
@@ -603,7 +594,7 @@ pub async fn get_report(
     path = "/v1/moderation/reports/{report}/actions",
     tag = "moderation",
     security(("session" = [])),
-    params(("report" = i64, Path, description = "The report")),
+    params(("report" = ReportId, Path, description = "The report")),
     request_body = ReportActionRequest,
     responses(
         (status = 200, description = "The report, as it now is", body = Report),
@@ -625,7 +616,7 @@ pub async fn act_on_report(
     let (viewer, actor) = staff(&state, chat, &headers).await?;
     let Json(body) = body.map_err(|_| ApiError::InvalidRequest)?;
     let id = report_id(&report)?;
-    let note = reason(body.note.as_deref())?;
+    let note = body.note;
     let now = state.services()?.clock.now();
     let find = async || {
         chat.reports
@@ -644,27 +635,14 @@ pub async fn act_on_report(
                 return Err(ApiError::InvalidRequest);
             };
             let deed = Deed {
-                action: AuditAction::DeleteMessage,
                 actor: viewer,
                 target: record.person,
-                room: Some(room),
-                // The platform decides: staff need not be in the room.
-                in_room: false,
-                message: Some(message),
+                scope: Scope::Platform { about: Some(room) },
                 report: Some(id),
                 reason: note,
-                until: None,
-                detail: None,
+                effect: Effect::DeleteMessage(message),
             };
-            decide(&state, chat, deed, |actor, target, now| {
-                let power = actor.platform_power(now);
-                if power >= Rank::StaffModerator && power > target.role.into() {
-                    Ok((power, Effect::DeleteMessage(message)))
-                } else {
-                    Err(Refusal::Forbidden)
-                }
-            })
-            .await?;
+            decide(&state, chat, deed, standing::may_delete_reported).await?;
             return Ok(Json(Report::new(find().await?, true)));
         }
     };
@@ -719,16 +697,13 @@ pub async fn room_reports(
     let room = room_id(&room)?;
     let now = state.services()?.clock.now();
     let chat = state.chat()?;
-    let power = viewer_in(chat, room, viewer).await?.power(now);
-    if power == Rank::Member {
-        return Err(ApiError::NotAllowed);
-    }
+    let power = moderator_in(chat, room, viewer, now).await?;
     let records = chat
         .reports
         .in_room(viewer, room, power, REPORT_PAGE + 1)
         .await
         .map_err(unavailable)?;
-    let mut page = page(records, true);
+    let mut page = ReportPage::new(records, true);
     for report in &mut page.reports {
         // What people said about each other, beyond that it was reported, is the staff's.
         report.handled_by = None;
@@ -742,9 +717,4 @@ pub async fn expire(store: &dyn ReportStore, now: Timestamp) -> StoreResult<()> 
     store
         .expire(now - REPORT_RETENTION, now - MAX_REPORT_AGE)
         .await
-}
-
-/// A person named in a path, for the block routes.
-pub(super) fn person(value: &str) -> Result<AccountId, ApiError> {
-    person_id(value)
 }

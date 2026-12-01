@@ -1,7 +1,7 @@
 import { getRoomAudit } from "@dexera/api-client";
 import { apiTransport } from "@/lib/server/api";
 import { type RoomContext, roomParam, unknownRoom } from "@/lib/server/chat";
-import { apiRoute, integerParam, onlyParams } from "@/lib/server/request";
+import { apiRoute, beforeParam } from "@/lib/server/request";
 import { invalidRequest, resultResponse } from "@/lib/server/responses";
 import { withSession } from "@/lib/server/session";
 
@@ -12,9 +12,8 @@ export const runtime = "nodejs";
 export const GET = apiRoute<RoomContext>(
   { event: "chat_audit_unavailable", domain: "chat" },
   async (request, context) => {
-    const url = new URL(request.url);
-    const before = integerParam(url.searchParams.get("before"), 1, Number.MAX_SAFE_INTEGER);
-    if (!onlyParams(url, ["before"]) || before === null) return invalidRequest();
+    const before = beforeParam(new URL(request.url));
+    if (before === null) return invalidRequest();
     const room = await roomParam(context);
     if (!room) return unknownRoom();
     return withSession(async (token) =>

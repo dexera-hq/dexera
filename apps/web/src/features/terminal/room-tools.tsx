@@ -1,6 +1,6 @@
 "use client";
 
-import type { AccountId, ChatRoom } from "@dexera/api-client";
+import type { ChatRoom, MessageId } from "@dexera/api-client";
 import {
   Delete02Icon,
   Flag03Icon,
@@ -13,18 +13,16 @@ import type { RefObject } from "react";
 import { Button } from "@/components/arc/button/button";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { Icon } from "@/components/icon/icon";
+import type { Pictured, Someone } from "@/components/moderation/person";
 import { focusOnClose } from "@/lib/focus";
 import styles from "./rooms.module.css";
 
-/** Someone, as much of them as a dialog names. */
-export type Someone = { id: AccountId; name: string };
-
 /** Someone, with their picture. */
-export type Candidate = Someone & { avatar?: string | null };
+export type Candidate = Someone & Pictured;
 
 /** What a report is about. */
 export type Reported =
-  | { kind: "message"; message: number; author: Candidate; body: string; sentAt: number }
+  | { kind: "message"; message: MessageId; author: Candidate; body: string; sentAt: number }
   | { kind: "person"; person: Someone }
   | { kind: "room" };
 
@@ -36,7 +34,7 @@ export type RoomDialog =
   | { kind: "leave" }
   | { kind: "delete" }
   | { kind: "person"; person: Someone }
-  | { kind: "remove_message"; message: number; author: string }
+  | { kind: "remove_message"; message: MessageId; author: string }
   | { kind: "report"; about: Reported };
 
 /** The room's menu, beside its name. */

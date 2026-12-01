@@ -73,3 +73,90 @@ macro_rules! wire_enum {
 }
 
 pub(crate) use wire_enum;
+
+/// A whole number from 1 to `$max` in a request, refused as it is read.
+macro_rules! bounded {
+    ($(#[$meta:meta])* $name:ident, $max:expr, $description:literal) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, serde::Deserialize)]
+        #[serde(try_from = "u32")]
+        pub struct $name(u32);
+
+        impl $name {
+            pub const MAX: u32 = $max;
+
+            pub fn get(self) -> u64 {
+                self.0.into()
+            }
+        }
+
+        impl TryFrom<u32> for $name {
+            type Error = String;
+
+            fn try_from(value: u32) -> Result<Self, Self::Error> {
+                if (1..=Self::MAX).contains(&value) {
+                    Ok(Self(value))
+                } else {
+                    Err(format!("outside 1..={}", Self::MAX))
+                }
+            }
+        }
+
+        $crate::schema::named_schema!(
+            $name,
+            utoipa::openapi::ObjectBuilder::new()
+                .schema_type(utoipa::openapi::Type::Integer)
+                .minimum(Some(1))
+                .maximum(Some(Self::MAX))
+                .description(Some($description))
+        );
+    };
+}
+
+pub(crate) use bounded;
+
+/// Text in a request, as `$tidy` leaves it: refused as it is read when that is empty or longer
+/// than `$max` characters.
+macro_rules! words {
+    ($(#[$meta:meta])* $name:ident, $max:expr, $tidy:expr, $description:literal) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+        #[serde(try_from = "String")]
+        pub struct $name(String);
+
+        impl $name {
+            pub const MAX_CHARS: usize = $max;
+
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+
+            pub fn into_inner(self) -> String {
+                self.0
+            }
+        }
+
+        impl TryFrom<String> for $name {
+            type Error = String;
+
+            fn try_from(value: String) -> Result<Self, Self::Error> {
+                let text: String = $tidy(&value);
+                if (1..=Self::MAX_CHARS).contains(&text.chars().count()) {
+                    Ok(Self(text))
+                } else {
+                    Err(format!("not 1 to {} characters", Self::MAX_CHARS))
+                }
+            }
+        }
+
+        $crate::schema::named_schema!(
+            $name,
+            $crate::schema::string()
+                .min_length(Some(1))
+                .max_length(Some(Self::MAX_CHARS))
+                .description(Some($description))
+        );
+    };
+}
+
+pub(crate) use words;

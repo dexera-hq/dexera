@@ -1,24 +1,22 @@
 "use client";
 
 import type { PlatformPerson } from "@dexera/api-client";
-import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons";
+import { Search01Icon } from "@hugeicons/core-free-icons";
 import { type FormEvent, useRef, useState } from "react";
-import { Avatar } from "@/components/arc/avatar/avatar";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
-import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
-import { CooldownNotice } from "@/components/cooldown/cooldown";
+import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { Icon } from "@/components/icon/icon";
-import { FetchedView } from "@/components/moderation/fetched-view";
 import list from "@/components/moderation/moderation.module.css";
+import { PersonRow } from "@/components/moderation/person";
+import { useOutcome } from "@/components/outcome/use-outcome";
+import { SubmissionNotice } from "@/components/submission/submission-notice";
 import { useSubmission } from "@/components/submission/use-submission";
-import { avatarSrc } from "@/lib/account";
-import { leaveIfSignedOut } from "@/lib/login";
 import { useFetched } from "@/lib/use-fetched";
-import { failureMessage } from "@/lib/web-client";
+import { useOpened } from "@/lib/use-opened";
 import { fetchStaff, findPerson } from "./api";
 import styles from "./moderation.module.css";
-import { type Done, PersonDialog, PlatformStanding, rolesOf } from "./person-dialog";
+import { type Done, decidable, PersonDialog, PlatformStanding } from "./person-dialog";
 import { StaffSample } from "./samples";
 
 /** The staff, and one person at a time by their username. */
@@ -29,13 +27,9 @@ export function People() {
   const { pending, problems, limit, held, submit, reset } = useSubmission<"username">({
     unknown_person: "username",
   });
-  const { toast } = useToastStack();
-  // Each opening mounts its dialog afresh; the last one stays while it fades out.
-  const [shown, setShown] = useState<{ person: PlatformPerson; open: boolean; key: number } | null>(
-    null,
-  );
+  const { done } = useOutcome();
+  const { opened, show, close } = useOpened<PlatformPerson>();
   const surface = useRef<HTMLDivElement>(null);
-  const close = () => setShown((current) => current && { ...current, open: false });
   const search = (event: FormEvent) => {
     event.preventDefault();
     setFound(null);
@@ -53,40 +47,26 @@ export function People() {
   const changed = ({ person, title, undo }: Done) => {
     setFound((current) => (current?.id === person.id ? person : current));
     reload();
-    toast({
-      type: "success",
+    done(
       title,
-      ...(undo
-        ? {
-            action: {
-              label: "Undo",
-              onClick: () =>
-                void undo().then(
-                  (person) => changed({ person, title: `Undone for ${person.name}` }),
-                  (error: unknown) => {
-                    if (!leaveIfSignedOut(error))
-                      toast({ type: "error", title: failureMessage(error) });
-                  },
-                ),
-            },
-          }
-        : {}),
-    });
+      undo &&
+        (async () => {
+          const back = await undo();
+          changed({ person: back, title: `Undone for ${back.name}` });
+        }),
+    );
   };
-  const admins =
-    state.kind === "ready" ? state.data.people.filter(({ role }) => role === "admin").length : 0;
-  const onlyAdmin = ({ role }: PlatformPerson) => role === "admin" && admins <= 1;
-  const decidable = (person: PlatformPerson) =>
-    person.may_suspend || rolesOf(person, onlyAdmin(person)).length > 1;
-  const show = (person: PlatformPerson) =>
-    setShown((current) => ({ person, open: true, key: (current?.key ?? 0) + 1 }));
   const row = (person: PlatformPerson) => (
-    <PersonRow
-      key={person.id}
-      person={person}
-      decidable={decidable(person)}
-      onOpen={() => show(person)}
-    />
+    <li key={person.id}>
+      <PersonRow
+        person={person}
+        you={person.you}
+        disabled={!decidable(person)}
+        onOpen={() => show(person)}
+      >
+        <PlatformStanding person={person} />
+      </PersonRow>
+    </li>
   );
   return (
     <div ref={surface} className={styles.section} tabIndex={-1}>
@@ -107,12 +87,7 @@ export function People() {
             Find
           </Button>
         </form>
-        <CooldownNotice {...limit} />
-        {problems.form && (
-          <p className={list.empty} role="alert">
-            {problems.form}
-          </p>
-        )}
+        <SubmissionNotice limit={limit} problem={problems.form} />
         {found && (
           <ul className={`${list.list} ${list.bleed}`} aria-label="Found">
             {row(found)}
@@ -134,49 +109,21 @@ export function People() {
           )}
         </FetchedView>
       </div>
-      {shown && (
+      {opened && (
         <PersonDialog
-          key={shown.key}
-          open={shown.open}
+          key={opened.key}
+          open={opened.open}
           onOpenChange={(open) => {
             if (!open) close();
           }}
           returnFocus={surface}
-          person={shown.person}
-          onlyAdmin={onlyAdmin(shown.person)}
-          onDone={(done) => {
+          person={opened.shown}
+          onDone={(result) => {
             close();
-            changed(done);
+            changed(result);
           }}
         />
       )}
     </div>
-  );
-}
-
-/** Someone's row, which opens who they are. */
-function PersonRow({
-  person,
-  decidable,
-  onOpen,
-}: {
-  person: PlatformPerson;
-  decidable: boolean;
-  onOpen: () => void;
-}) {
-  return (
-    <li>
-      <button type="button" className={list.open} disabled={!decidable} onClick={onOpen}>
-        <Avatar name={person.name} {...avatarSrc(person.avatar)} aria-hidden />
-        <span className={list.text}>
-          <span className={list.name}>
-            {person.name}
-            {person.you && <span className={list.detail}>You</span>}
-          </span>
-          <PlatformStanding person={person} />
-        </span>
-        {decidable && <Icon icon={ArrowRight01Icon} />}
-      </button>
-    </li>
   );
 }

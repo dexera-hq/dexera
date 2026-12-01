@@ -1,32 +1,46 @@
 "use client";
 
-import { API_LIMITS, type ChatRoom, type ReportReason } from "@dexera/api-client";
+import {
+  API_LIMITS,
+  type ChatRoom,
+  type ReportReason,
+  type ReportSubject,
+} from "@dexera/api-client";
 import { Tick02Icon, ViewOffSlashIcon } from "@hugeicons/core-free-icons";
 import { type FormEvent, useState } from "react";
-import { Alert } from "@/components/arc/alert/alert";
-import { Avatar } from "@/components/arc/avatar/avatar";
 import { Button } from "@/components/arc/button/button";
 import { Input } from "@/components/arc/input/input";
 import { Switch } from "@/components/arc/switch/switch";
-import { CooldownNotice } from "@/components/cooldown/cooldown";
 import { Icon } from "@/components/icon/icon";
-import { REASONS } from "@/components/moderation/copy";
 import list from "@/components/moderation/moderation.module.css";
-import { REASON_ICONS, Reason } from "@/components/moderation/reason";
+import { Portrait, type Someone } from "@/components/moderation/person";
+import { REASON_LIST, REASONS, Reason } from "@/components/moderation/reason";
 import { MessageCard, RowButton, Rows } from "@/components/steps/steps";
+import { SubmissionNotice } from "@/components/submission/submission-notice";
 import { useSubmission } from "@/components/submission/use-submission";
-import { avatarSrc } from "@/lib/account";
 import { overLimit } from "@/lib/text";
 import { formatTime } from "@/lib/time";
 import { fileReport } from "./api";
-import type { Reported, Someone } from "./room-tools";
+import type { Reported } from "./room-tools";
+
+/** What a report is about, as the API has it. */
+function subjectOf(about: Reported): ReportSubject {
+  switch (about.kind) {
+    case "message":
+      return { kind: "message", message: about.message };
+    case "person":
+      return { kind: "person", person: about.person.id };
+    case "room":
+      return { kind: "room" };
+  }
+}
 
 /** The message a report is about, as it looks in the room. */
 function Subject({ about }: { about: Reported }) {
   if (about.kind !== "message") return null;
   return (
     <MessageCard
-      picture={<Avatar name={about.author.name} {...avatarSrc(about.author.avatar)} aria-hidden />}
+      picture={<Portrait person={about.author} />}
       name={about.author.name}
       time={formatTime(about.sentAt)}
       body={about.body}
@@ -48,11 +62,11 @@ export function ReasonStep({
     <>
       <Subject about={about} />
       <Rows label="What's wrong">
-        {REASONS.map(({ value, label }) => (
+        {REASON_LIST.map((value) => (
           <RowButton
             key={value}
-            icon={REASON_ICONS[value]}
-            title={label}
+            icon={REASONS[value].icon}
+            title={REASONS[value].name}
             current={reason === value}
             onClick={() => onReason(value)}
           />
@@ -88,12 +102,8 @@ export function NoteStep({
         fileReport({
           room: room.id,
           reason,
-          ...(note.trim() ? { note } : {}),
-          ...(about.kind === "message"
-            ? { kind: "message", message: about.message }
-            : about.kind === "person"
-              ? { kind: "person", person: about.person.id }
-              : { kind: "room" }),
+          subject: subjectOf(about),
+          ...(note.trim() ? { note: note.trim() } : {}),
         }),
       onSent,
     );
@@ -110,8 +120,7 @@ export function NoteStep({
         autoComplete="off"
         {...(problems.note ? { error: problems.note } : {})}
       />
-      <CooldownNotice {...limit} />
-      {problems.form && !held && <Alert tone="danger" title={problems.form} />}
+      <SubmissionNotice limit={limit} problem={problems.form} />
       <Button type="submit" loading={pending} disabled={held} focusableWhenDisabled>
         Send report
       </Button>

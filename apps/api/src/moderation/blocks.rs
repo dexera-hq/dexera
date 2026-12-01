@@ -11,7 +11,7 @@ use axum::{
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use super::{reports::person, unavailable};
+use super::{room::person_id, unavailable};
 use crate::{
     AppState, auth,
     auth::credentials::Username,
@@ -132,7 +132,7 @@ pub async fn block(
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     let viewer = auth::authenticate(&state, &headers).await?.account.id;
-    let blocked = person(&blocked)?;
+    let blocked = person_id(&blocked)?;
     let now = state.services()?.clock.now();
     let chat = state.chat()?;
     state.spend(Action::Block, viewer, 1)?;
@@ -164,7 +164,7 @@ pub async fn unblock(
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     let viewer = auth::authenticate(&state, &headers).await?.account.id;
-    let blocked = person(&blocked)?;
+    let blocked = person_id(&blocked)?;
     let chat = state.chat()?;
     state.spend(Action::Block, viewer, 1)?;
     chat.blocks

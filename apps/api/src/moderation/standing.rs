@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{PlatformRole, RoomAction, ShutOut};
+use super::{Authority, PlatformRole, RoomAction, RoomRole, ShutOut};
 use crate::{
     clock::Timestamp,
     store::{StoreError, StoreResult},
@@ -37,14 +37,24 @@ impl Rank {
         }
     }
 
-    /// As the audit log names it.
-    pub const fn authority(self) -> &'static str {
+    /// As the audit log names it. A member has no power to act with.
+    pub const fn authority(self) -> Option<Authority> {
         match self {
-            Self::Member => "member",
-            Self::Moderator => "moderator",
-            Self::Owner => "owner",
-            Self::StaffModerator => "staff_moderator",
-            Self::Admin => "admin",
+            Self::Member => None,
+            Self::Moderator => Some(Authority::Moderator),
+            Self::Owner => Some(Authority::Owner),
+            Self::StaffModerator => Some(Authority::StaffModerator),
+            Self::Admin => Some(Authority::Admin),
+        }
+    }
+}
+
+impl From<RoomRole> for Rank {
+    fn from(role: RoomRole) -> Self {
+        match role {
+            RoomRole::Member => Self::Member,
+            RoomRole::Moderator => Self::Moderator,
+            RoomRole::Owner => Self::Owner,
         }
     }
 }
@@ -168,19 +178,20 @@ impl Standing {
             && (!self.private() || self.owner() || self.member())
     }
 
-    fn room_rank(&self) -> Rank {
+    /// What they are in the room.
+    pub fn room_role(&self) -> RoomRole {
         if self.owner() {
-            Rank::Owner
+            RoomRole::Owner
         } else if self.moderator() {
-            Rank::Moderator
+            RoomRole::Moderator
         } else {
-            Rank::Member
+            RoomRole::Member
         }
     }
 
     /// How high they stand when someone acts on them. A platform role protects everywhere.
     pub fn rank(&self) -> Rank {
-        self.room_rank().max(self.role.into())
+        Rank::from(self.room_role()).max(self.role.into())
     }
 
     /// How high they stand when they act in the room. A platform role gives no power in a private
@@ -193,10 +204,15 @@ impl Standing {
             return Rank::Member;
         }
         if self.private() {
-            self.room_rank()
+            self.room_role().into()
         } else {
             self.rank()
         }
+    }
+
+    /// Whether they have power over anyone in the room.
+    pub fn moderates(&self, now: Timestamp) -> bool {
+        self.power(now) > Rank::Member
     }
 
     /// How high they stand when they act on the platform as a whole.
@@ -306,6 +322,35 @@ pub fn may(
     }
 }
 
+/// Deleting someone's message in a room. Whoever wrote it may have left a private room since:
+/// their message is still there.
+pub fn may_delete_message(
+    actor: &Standing,
+    author: &Standing,
+    same: bool,
+    now: Timestamp,
+) -> Result<Rank, Refusal> {
+    match may(RoomAction::DeleteMessage, actor, author, same, now) {
+        Err(Refusal::UnknownPerson) if actor.power(now) > author.rank() => Ok(actor.power(now)),
+        Err(Refusal::UnknownPerson) => Err(Refusal::Forbidden),
+        decided => decided,
+    }
+}
+
+/// Deleting the message a report is about. The platform decides: staff need not be in the room.
+pub fn may_delete_reported(
+    actor: &Standing,
+    author: &Standing,
+    now: Timestamp,
+) -> Result<Rank, Refusal> {
+    let power = actor.platform_power(now);
+    if power >= Rank::StaffModerator && power > author.role.into() {
+        Ok(power)
+    } else {
+        Err(Refusal::Forbidden)
+    }
+}
+
 /// Deleting a room with everything in it: its owner, or staff when it is public.
 pub fn may_delete_room(
     actor: &Standing,
@@ -314,6 +359,10 @@ pub fn may_delete_room(
 ) -> Result<Rank, Refusal> {
     if !actor.can_open() {
         return Err(Refusal::UnknownRoom);
+    }
+    // Whoever was read as the owner may have given the room away meanwhile.
+    if !owner.owner() {
+        return Err(Refusal::Pointless);
     }
     if actor.owner() {
         return Ok(Rank::Owner);

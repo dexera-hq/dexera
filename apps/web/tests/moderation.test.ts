@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { RoomPerson } from "@dexera/api-client";
-import { roomStops, SUSPENSION_STOPS } from "../src/components/moderation/standing";
+import {
+  API_LIMITS,
+  isPlatformActionRequest,
+  isReportRequest,
+  isRoomActionRequest,
+  type RoomPerson,
+} from "@dexera/api-client";
+import {
+  because,
+  roomStops,
+  SUSPENSION_STOPS,
+  suspendedAt,
+  suspending,
+  suspensionStop,
+  TIME_OUTS,
+} from "../src/components/moderation/standing";
 import { acts, decisionOf, questions, receipt } from "../src/features/moderation/decision";
 
 const NOW = Date.UTC(2026, 11, 1);
@@ -79,4 +93,51 @@ test("a receipt lists everything a decision does, and nothing else", () => {
 test("a decision drops what can no longer be done", () => {
   assert.equal(acts(decisionOf(broken, ALL)), true);
   assert.equal(acts(decisionOf(broken, { deletable: false, suspendable: false })), false);
+});
+
+test("the dials reach exactly as far as the API allows", () => {
+  assert.equal(TIME_OUTS.at(-1)?.minutes, API_LIMITS.time_out_minutes);
+  const days = SUSPENSION_STOPS.map((stop) => stop.days ?? 0);
+  assert.equal(Math.max(...days), API_LIMITS.suspension_days);
+});
+
+test("what is left of a suspension sits at the shortest stop that covers it", () => {
+  const at = (days: number | null) =>
+    suspensionStop(
+      suspendedAt({ suspended: true, suspended_until_ms: days && NOW + days * 86_400_000 }, NOW),
+    ).key;
+  assert.equal(at(0.5), "1");
+  assert.equal(at(7), "7");
+  assert.equal(at(8), "30");
+  assert.equal(at(null), "none");
+  assert.equal(suspendedAt({ suspended: false }, NOW), 0);
+});
+
+test("a request carries a reason and an end only when there are any", () => {
+  assert.deepEqual(because("  "), {});
+  assert.deepEqual(suspending(suspensionStop(WEEK), " raid "), {
+    action: "suspend",
+    days: 7,
+    reason: "raid",
+  });
+  assert.deepEqual(suspending(suspensionStop(SUSPENSION_STOPS.length - 1), ""), {
+    action: "suspend",
+  });
+  const timeOut = roomStops(person({ actions: ["time_out"] }), NOW).stops[1];
+  assert.deepEqual(timeOut?.request(""), { action: "time_out", minutes: 5 });
+});
+
+test("a request says what its action takes and nothing else", () => {
+  assert.ok(isRoomActionRequest({ action: "time_out", minutes: 5 }));
+  assert.ok(!isRoomActionRequest({ action: "time_out" }));
+  assert.ok(!isRoomActionRequest({ action: "ban", minutes: 5 }));
+  assert.ok(!isRoomActionRequest({ action: "delete_message" }));
+  assert.ok(isPlatformActionRequest({ action: "suspend" }));
+  assert.ok(!isPlatformActionRequest({ action: "set_role" }));
+  const room = "00000000-0000-4000-8000-000000000000";
+  const report = (subject: object) => isReportRequest({ room, reason: "spam", subject });
+  assert.ok(report({ kind: "message", message: 1 }));
+  assert.ok(report({ kind: "room" }));
+  assert.ok(!report({ kind: "room", message: 1 }));
+  assert.ok(!report({ kind: "person" }));
 });

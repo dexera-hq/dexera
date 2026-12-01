@@ -4,6 +4,7 @@ import {
   API_RATE_LIMITS,
   type ChatRoom,
   type RoomAction,
+  type RoomActionRequest,
   type RoomMessage,
 } from "@dexera/api-client";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
@@ -30,19 +31,21 @@ import {
   TypingDots,
 } from "@/components/arc/chat-thread/chat-thread";
 import type { MentionPerson } from "@/components/arc/mention-input/mention-input";
-import { useToastStack } from "@/components/arc/toast-stack/toast-stack";
 import { CooldownNotice } from "@/components/cooldown/cooldown";
 import { useCooldown } from "@/components/cooldown/use-cooldown";
 import { Icon } from "@/components/icon/icon";
 import { LoadingOverlay } from "@/components/loading/loading";
+import type { Someone } from "@/components/moderation/person";
+import { useOutcome } from "@/components/outcome/use-outcome";
+import { setBlocked } from "@/lib/chat-api";
 import { focusFell } from "@/lib/focus";
-import { leaveIfSignedOut } from "@/lib/login";
 import { cleanText } from "@/lib/text";
 import { formatTime } from "@/lib/time";
 import { useDeadline } from "@/lib/use-deadline";
+import { useOpened } from "@/lib/use-opened";
 import { WEB_API } from "@/lib/web-api";
 import { errorCode, failureMessage } from "@/lib/web-client";
-import { moderate, removeMessage, returnToRoom, setBlocked } from "./api";
+import { moderate, removeMessage, returnToRoom } from "./api";
 import { MessagesSample } from "./loading-samples";
 import { type MessageActions, MessageView } from "./room-message";
 import { RoomDialogs } from "./room-steps";
@@ -61,12 +64,12 @@ import { TimedOut } from "./timed-out";
 import { useRoom } from "./use-room";
 
 /** What takes an action back, for its toast, and what that one says. */
-const UNDO: Partial<Record<RoomAction, RoomAction>> = {
-  time_out: "end_time_out",
-  remove: "readmit",
-  ban: "readmit",
-  make_moderator: "unmake_moderator",
-  unmake_moderator: "make_moderator",
+const UNDO: Partial<Record<RoomAction, RoomActionRequest>> = {
+  time_out: { action: "end_time_out" },
+  remove: { action: "readmit" },
+  ban: { action: "readmit" },
+  make_moderator: { action: "unmake_moderator" },
+  unmake_moderator: { action: "make_moderator" },
 };
 
 const ACTED: Record<RoomAction, (name: string) => string> = {
@@ -107,18 +110,18 @@ export function RoomConversation({
   returnFocus: RefObject<HTMLElement | null>;
 }) {
   const chat = useRoom(room.id, onRoom);
-  const { toast } = useToastStack();
+  const { done, failed: refused } = useOutcome();
   const menu = useRef<HTMLButtonElement>(null);
   // Where focus goes as a dialog closes: to the message it is about, or the room's menu.
   const opener = useRef<HTMLElement | null>(null);
-  // Each opening mounts its dialog afresh; the last one stays while it fades out.
-  const [dialog, setDialog] = useState<{ shown: RoomDialog; open: boolean; key: number } | null>(
-    null,
+  const { opened: dialog, show, close } = useOpened<RoomDialog>();
+  const openDialog = useCallback(
+    (shown: RoomDialog, from?: RoomMessage) => {
+      if (from) opener.current = document.getElementById(messageElementId(from.id));
+      show(shown);
+    },
+    [show],
   );
-  const openDialog = useCallback((shown: RoomDialog, from?: RoomMessage) => {
-    if (from) opener.current = document.getElementById(messageElementId(from.id));
-    setDialog((current) => ({ shown, open: true, key: (current?.key ?? 0) + 1 }));
-  }, []);
   // A timeout ends by itself.
   const timedOutUntil = room.timed_out_until_ms ?? null;
   const [, setEnded] = useState<number | null>(null);
@@ -193,25 +196,20 @@ export function RoomConversation({
   const holdActing = acting.holdFor;
 
   const block = useCallback(
-    async (person: { id: string; name: string }, on: boolean) => {
+    async (person: Someone, on: boolean) => {
+      const put = async (blocked: boolean) => {
+        await setBlocked(person.id, blocked);
+        showBlocked(person.id, blocked);
+      };
+      const said = (blocked: boolean) => `You ${blocked ? "blocked" : "unblocked"} ${person.name}`;
       try {
-        await setBlocked(person.id, on);
+        await put(on);
       } catch (error) {
-        if (!leaveIfSignedOut(error)) toast({ type: "error", title: failureMessage(error) });
-        return;
+        return refused(error);
       }
-      showBlocked(person.id, on);
-      toast({
-        type: "success",
-        title: on ? `You blocked ${person.name}` : `You unblocked ${person.name}`,
-        ...(on
-          ? {
-              action: { label: "Undo", onClick: () => void block(person, false) },
-            }
-          : {}),
-      });
+      done(said(on), on ? () => put(false).then(() => void done(said(false))) : undefined);
     },
-    [showBlocked, toast],
+    [showBlocked, done, refused],
   );
 
   const actions = useMemo<MessageActions>(() => {
@@ -279,7 +277,7 @@ export function RoomConversation({
       person: (message) => openDialog({ kind: "person", person: message.author }, message),
       removeFor: (message) => {
         setActionError(null);
-        removeMessage(roomId, message.id, "").then(() => {
+        removeMessage(roomId, message.id).then(() => {
           drop(message.id);
           composer.current?.focus();
         }, failing("The message wasn't deleted."));
@@ -525,30 +523,19 @@ export function RoomConversation({
           room={room}
           dialog={dialog.shown}
           open={dialog.open}
-          onClose={() => setDialog((current) => current && { ...current, open: false })}
+          onClose={close}
           returnFocus={opener}
           onActed={(person, action) => {
             const undo = UNDO[action];
-            const said = (done: RoomAction) => ACTED[done](person.name);
-            toast({
-              type: "success",
-              title: said(action),
-              ...(undo
-                ? {
-                    action: {
-                      label: "Undo",
-                      onClick: () =>
-                        void moderate(room.id, person.id, { action: undo }).then(
-                          () => toast({ type: "success", title: said(undo) }),
-                          (error: unknown) => {
-                            if (leaveIfSignedOut(error)) return;
-                            toast({ type: "error", title: failureMessage(error) });
-                          },
-                        ),
-                    },
-                  }
-                : {}),
-            });
+            const said = (did: RoomAction) => ACTED[did](person.name);
+            done(
+              said(action),
+              undo &&
+                (async () => {
+                  await moderate(room.id, person.id, undo);
+                  done(said(undo.action));
+                }),
+            );
           }}
           onMessageRemoved={(id) => {
             chat.drop(id);
@@ -561,26 +548,14 @@ export function RoomConversation({
           onBlock={(person, on) => void block(person, on)}
           onLeft={() => {
             onLeft(room);
-            toast({
-              type: "success",
-              title: `You left ${room.name}`,
-              ...(room.visibility === "public"
-                ? {
-                    action: {
-                      label: "Undo",
-                      onClick: () =>
-                        void returnToRoom(room.id).then(onRoom, (error: unknown) => {
-                          if (leaveIfSignedOut(error)) return;
-                          toast({ type: "error", title: failureMessage(error) });
-                        }),
-                    },
-                  }
-                : {}),
-            });
+            done(
+              `You left ${room.name}`,
+              room.visibility === "public" ? () => returnToRoom(room.id).then(onRoom) : undefined,
+            );
           }}
           onDeleted={() => {
             onDeleted(room);
-            toast({ type: "success", title: `${room.name} was deleted` });
+            done(`${room.name} was deleted`);
           }}
         />
       )}

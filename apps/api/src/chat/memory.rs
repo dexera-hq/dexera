@@ -1,5 +1,7 @@
 //! The in-memory adapter of chat and moderation, for tests.
 
+mod blocks;
+mod moderation;
 mod reports;
 
 use std::sync::{Arc, Mutex};
@@ -12,11 +14,7 @@ use crate::{
     clock::Timestamp,
     limits::{Admission, Window},
     mock::chat::{Event, SeedPerson, SeedRoom, Seeded, SimulationStore, Target},
-    moderation::{
-        self, AuditAction, Authority, PlatformRole, ShutOut,
-        standing::{Facts, Standing},
-        store::{Acted, AuditRecord, Effect, Left, ModerationStore, Order, PersonRecord, Who},
-    },
+    moderation::{PlatformRole, ShutOut, standing::Facts, store::Order},
     notifications::store::{MemoryNotificationStore, MentionNotice, Notice},
     store::{
         AccountId, AccountRecord, MemoryStore, MessageId, Revision, RoomId, StoreError, StoreResult,
@@ -65,7 +63,9 @@ struct MemoryChat {
     members: Vec<(RoomId, AccountId)>,
     held: Vec<((RoomId, AccountId), Held)>,
     suspended: Vec<(AccountId, Timestamp, u8)>,
-    audit: Vec<(Order, AuditRecord)>,
+    audit: Vec<moderation::Logged>,
+    /// The newest order done.
+    last_order: Option<Order>,
     messages: Vec<StoredMessage>,
     /// In the order they were added.
     reactions: Vec<StoredReaction>,
@@ -118,7 +118,7 @@ impl MemoryChatStore {
 
     /// The newest order done.
     pub fn last_order(&self) -> Option<Order> {
-        self.lock().audit.last().map(|(order, _)| order.clone())
+        self.lock().last_order.clone()
     }
 
     pub fn join_attempt_count(&self) -> usize {
@@ -223,16 +223,24 @@ impl MemoryChat {
         self.reactions.retain(|stored| stored.message != id);
     }
 
-    /// Tells the account's streams that its standing in the room changed.
-    fn mark(&mut self, room: RoomId, author: AccountId, now: Timestamp) {
-        let id = self.push(NewMessage {
+    /// Leaves a marker for the room's streams: by the account it is about, or answering the
+    /// message it is about.
+    fn mark(
+        &mut self,
+        marker: Marker,
+        room: RoomId,
+        author: AccountId,
+        reply_to: Option<MessageId>,
+        now: Timestamp,
+    ) {
+        self.push(NewMessage {
             room,
             author,
-            body: Marker::Standing.body().to_owned(),
-            reply_to: None,
+            body: marker.body().to_owned(),
+            reply_to,
             created_at: Timestamp::from_unix_ms(0),
         });
-        if let Some(stored) = self.messages.iter_mut().find(|stored| stored.id == id) {
+        if let Some(stored) = self.messages.last_mut() {
             stored.deleted_at = Some(now);
         }
     }
@@ -779,374 +787,6 @@ impl ChatStore for MemoryChatStore {
             .join_attempts
             .retain(|(_, at)| *at >= join_attempts_before);
         state.typing.retain(|mark| mark.until > now);
-        Ok(())
-    }
-}
-
-impl MemoryChatStore {
-    /// Why the account may not speak in the room.
-    fn bar(
-        &self,
-        state: &MemoryChat,
-        room: RoomId,
-        account: AccountId,
-        now: Timestamp,
-    ) -> Option<moderation::standing::Bar> {
-        match self.standing(state, account, Some(room)) {
-            Some(standing) => standing.bar(now),
-            None => Some(moderation::standing::Bar::Outside),
-        }
-    }
-
-    fn standing(
-        &self,
-        state: &MemoryChat,
-        account: AccountId,
-        room: Option<RoomId>,
-    ) -> Option<Standing> {
-        let account = self.accounts.account(account)?;
-        Standing::of(&state.facts(&account, room)).ok()
-    }
-
-    fn name(&self, account: AccountId) -> Option<String> {
-        self.accounts
-            .account(account)?
-            .username
-            .map(|name| name.as_str().to_owned())
-    }
-
-    fn person_record(
-        &self,
-        state: &MemoryChat,
-        account: AccountRecord,
-        room: Option<RoomId>,
-    ) -> StoreResult<PersonRecord> {
-        Ok(PersonRecord {
-            id: account.id,
-            standing: Standing::of(&state.facts(&account, room))?,
-            name: account.username,
-            avatar: account.avatar,
-        })
-    }
-
-    /// Deletes the room with everything in it.
-    fn drop_room(&self, state: &mut MemoryChat, room: RoomId) {
-        state.rooms.retain(|stored| stored.id != room);
-        state.members.retain(|(id, _)| *id != room);
-        state.held.retain(|((id, _), _)| *id != room);
-        let gone: Vec<MessageId> = state
-            .messages
-            .iter()
-            .filter(|stored| stored.message.room == room)
-            .map(|stored| stored.id)
-            .collect();
-        state.messages.retain(|stored| stored.message.room != room);
-        state
-            .reactions
-            .retain(|stored| !gone.contains(&stored.message));
-        state.typing.retain(|mark| mark.room != room);
-        self.notifications.delete_mentions(room, None);
-    }
-}
-
-#[async_trait]
-impl ModerationStore for MemoryChatStore {
-    async fn standings(
-        &self,
-        actor: AccountId,
-        target: AccountId,
-        room: Option<RoomId>,
-    ) -> StoreResult<(Option<Standing>, Option<Standing>)> {
-        let standings = {
-            let state = self.available()?;
-            (
-                self.standing(&state, actor, room),
-                self.standing(&state, target, room),
-            )
-        };
-        // Lets a test put a concurrent change between a decision and its write.
-        let meanwhile = self.lock().meanwhile.take();
-        if let Some(order) = meanwhile {
-            self.act(&order).await?;
-        }
-        Ok(standings)
-    }
-
-    async fn act(&self, order: &Order) -> StoreResult<Acted> {
-        let mut state = self.available()?;
-        let audit = &order.audit;
-        let same = |account: AccountId, seen: &str| {
-            self.standing(&state, account, order.facts_room)
-                .is_some_and(|standing| standing.seen() == seen)
-        };
-        if !same(audit.actor, &order.actor) || !same(audit.target, &order.target) {
-            return Ok(Acted::Changed);
-        }
-        let room = audit.room.and_then(|id| {
-            let room = state.rooms.iter().find(|room| room.id == id)?;
-            Some((
-                room.id,
-                room.name.as_str().to_owned(),
-                room.password.is_some(),
-            ))
-        });
-        let index = match (audit.message, audit.room) {
-            (Some(id), Some(room)) => {
-                let index = state
-                    .live(room, id)
-                    .filter(|index| state.messages[*index].message.author == audit.target);
-                let Some(index) = index else {
-                    return Ok(Acted::NoMessage);
-                };
-                Some(index)
-            }
-            _ => None,
-        };
-        let rank = audit.authority as u8;
-        let target = audit.target;
-        match (&order.effect, room.as_ref().map(|(id, ..)| *id)) {
-            (Effect::DeleteMessage(id), Some(room)) => {
-                if let Some(index) = index {
-                    state.unsay(index, audit.at);
-                }
-                self.notifications.delete_mentions(room, Some(*id));
-            }
-            (Effect::TimeOut(until), Some(room)) => {
-                state.held_mut(room, target).timed_out = until.map(|until| (until, rank));
-                state
-                    .typing
-                    .retain(|mark| (mark.room, mark.account) != (room, target));
-                state.mark(room, target, audit.at);
-            }
-            (Effect::ShutOut(kind), Some(room)) => {
-                let held = state.held_mut(room, target);
-                held.shut_out = Some((*kind, rank));
-                held.moderator = false;
-                state.members.retain(|member| *member != (room, target));
-                state
-                    .typing
-                    .retain(|mark| (mark.room, mark.account) != (room, target));
-                self.notifications.delete_room_of(target, room);
-                state.mark(room, target, audit.at);
-            }
-            (Effect::Readmit, Some(room_id)) => {
-                state.held_mut(room_id, target).shut_out = None;
-                if room.as_ref().is_some_and(|(.., private)| *private) {
-                    state.members.push((room_id, target));
-                }
-                state.mark(room_id, target, audit.at);
-            }
-            (Effect::Moderator(on), Some(room)) => {
-                state.held_mut(room, target).moderator = *on;
-                state.mark(room, target, audit.at);
-            }
-            (Effect::Transfer { max_owned }, Some(room_id)) => {
-                let owned = state
-                    .rooms
-                    .iter()
-                    .filter(|room| room.owner == target)
-                    .count();
-                if owned >= *max_owned as usize {
-                    return Ok(Acted::RoomLimit);
-                }
-                for stored in &mut state.rooms {
-                    if stored.id == room_id {
-                        stored.owner = target;
-                    }
-                }
-                state.held_mut(room_id, target).moderator = false;
-                if room.as_ref().is_some_and(|(.., private)| *private) {
-                    state.members.push((room_id, audit.actor));
-                }
-                state.mark(room_id, target, audit.at);
-                state.mark(room_id, audit.actor, audit.at);
-            }
-            (Effect::DeleteRoom, Some(room)) => self.drop_room(&mut state, room),
-            (Effect::Suspend(until), _) => {
-                state.suspended.retain(|(id, ..)| *id != target);
-                if let Some(until) = until {
-                    state.suspended.push((target, *until, rank));
-                }
-            }
-            (
-                Effect::Role {
-                    role,
-                    stepping_down,
-                },
-                _,
-            ) => {
-                let admins = self
-                    .accounts
-                    .staff()
-                    .into_iter()
-                    .filter(|person| person.role == PlatformRole::Admin)
-                    .count();
-                if *stepping_down && admins < 2 {
-                    return Ok(Acted::LastAdmin);
-                }
-                self.accounts.set_role(target, *role);
-            }
-            (_, None) => return Ok(Acted::Changed),
-        }
-        let record = AuditRecord {
-            seq: i64::try_from(state.audit.len() + 1).unwrap_or(i64::MAX),
-            action: audit.action,
-            authority: Authority::parse(audit.authority.authority()).ok_or(StoreError)?,
-            actor: self.name(audit.actor),
-            target: self.name(audit.target),
-            room: room.map(|(_, name, _)| name),
-            reason: audit.reason.clone(),
-            until: audit.until,
-            detail: audit.detail.map(str::to_owned),
-            at: audit.at,
-        };
-        state.audit.push((order.clone(), record));
-        Ok(Acted::Done)
-    }
-
-    async fn people(
-        &self,
-        room: RoomId,
-        now: Timestamp,
-        limit: u32,
-    ) -> StoreResult<Vec<PersonRecord>> {
-        let state = self.available()?;
-        let owner = state.rooms.iter().find(|stored| stored.id == room);
-        let mut ids: Vec<AccountId> = owner.map(|room| room.owner).into_iter().collect();
-        let members = state.members.iter().filter(|(id, _)| *id == room);
-        let held = state.held.iter().filter(|((id, _), held)| {
-            *id == room
-                && (held.moderator
-                    || held.shut_out.is_some()
-                    || held.timed_out.is_some_and(|(until, _)| until > now))
-        });
-        for id in members
-            .map(|(_, account)| *account)
-            .chain(held.map(|((_, account), _)| *account))
-        {
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
-        ids.into_iter()
-            .filter_map(|id| self.accounts.account(id))
-            .take(limit as usize)
-            .map(|account| self.person_record(&state, account, Some(room)))
-            .collect()
-    }
-
-    async fn person(
-        &self,
-        who: Who<'_>,
-        room: Option<RoomId>,
-    ) -> StoreResult<Option<PersonRecord>> {
-        let state = self.available()?;
-        let account = match who {
-            Who::Id(id) => self.accounts.account(id),
-            Who::Named(key) => self.accounts.account_named(key),
-        };
-        account
-            .map(|account| self.person_record(&state, account, room))
-            .transpose()
-    }
-
-    async fn staff(&self, limit: u32) -> StoreResult<Vec<PersonRecord>> {
-        let state = self.available()?;
-        self.accounts
-            .staff()
-            .into_iter()
-            .take(limit as usize)
-            .map(|account| self.person_record(&state, account, None))
-            .collect()
-    }
-
-    async fn room_audit(
-        &self,
-        room: RoomId,
-        before: i64,
-        limit: u32,
-    ) -> StoreResult<Vec<AuditRecord>> {
-        let state = self.available()?;
-        let of_reports = [
-            AuditAction::ViewReport,
-            AuditAction::CloseReport,
-            AuditAction::ReopenReport,
-        ];
-        Ok(state
-            .audit
-            .iter()
-            .rev()
-            .filter(|(order, record)| {
-                order.audit.room == Some(room)
-                    && record.seq < before
-                    && !of_reports.contains(&record.action)
-            })
-            .take(limit as usize)
-            .map(|(_, record)| record.clone())
-            .collect())
-    }
-
-    async fn platform_audit(
-        &self,
-        before: i64,
-        limit: u32,
-        admin: bool,
-    ) -> StoreResult<Vec<AuditRecord>> {
-        let state = self.available()?;
-        let of_admins = [AuditAction::SetRole, AuditAction::ViewReport];
-        Ok(state
-            .audit
-            .iter()
-            .rev()
-            .filter(|(order, record)| {
-                let private = order
-                    .audit
-                    .room
-                    .is_some_and(|id| state.private.contains(&id));
-                record.seq < before
-                    && (!private || order.audit.report.is_some())
-                    && (admin || !of_admins.contains(&record.action))
-            })
-            .take(limit as usize)
-            .map(|(_, record)| record.clone())
-            .collect())
-    }
-
-    async fn leave(&self, room: RoomId, account: AccountId, _now: Timestamp) -> StoreResult<Left> {
-        let mut state = self.available()?;
-        let Some(stored) = state
-            .rooms
-            .iter()
-            .find(|stored| stored.id == room && state.visible(stored, account))
-        else {
-            return Ok(Left::Outside);
-        };
-        if stored.owner == account {
-            return Ok(Left::Owner);
-        }
-        let public = stored.password.is_none();
-        state.members.retain(|member| *member != (room, account));
-        let held = state.held_mut(room, account);
-        held.left = public;
-        held.moderator = false;
-        state
-            .typing
-            .retain(|mark| (mark.room, mark.account) != (room, account));
-        Ok(Left::Done)
-    }
-
-    async fn return_to(&self, room: RoomId, account: AccountId) -> StoreResult<()> {
-        let mut state = self.available()?;
-        if state.held(room, account).left {
-            state.held_mut(room, account).left = false;
-        }
-        Ok(())
-    }
-
-    async fn delete_stale(&self, audit_before: Timestamp, _now: Timestamp) -> StoreResult<()> {
-        self.available()?
-            .audit
-            .retain(|(_, record)| record.at >= audit_before);
         Ok(())
     }
 }

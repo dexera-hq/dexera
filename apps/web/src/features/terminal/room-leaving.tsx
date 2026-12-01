@@ -2,17 +2,16 @@
 
 import type { ChatRoom } from "@dexera/api-client";
 import { CrownIcon, Delete02Icon, UserMultipleIcon } from "@hugeicons/core-free-icons";
-import { Avatar } from "@/components/arc/avatar/avatar";
+import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { Icon } from "@/components/icon/icon";
 import { Commit, type Plan } from "@/components/moderation/commit";
-import { FetchedView } from "@/components/moderation/fetched-view";
 import list from "@/components/moderation/moderation.module.css";
+import { Portrait } from "@/components/moderation/person";
 import { RowsSample } from "@/components/steps/samples";
 import { Hero, RowButton, Rows } from "@/components/steps/steps";
-import { avatarSrc } from "@/lib/account";
+import { deleteRoom } from "@/lib/chat-api";
 import { useFetched } from "@/lib/use-fetched";
-import { deleteRoom, fetchPeople, leaveRoom, moderate } from "./api";
-import { portrait } from "./room-person";
+import { fetchPeople, leaveRoom, moderate } from "./api";
 import type { Candidate } from "./room-tools";
 
 /** An owner leaves by saying first what becomes of the room. */
@@ -61,7 +60,7 @@ export function HeirStep({
             {candidates.map((person) => (
               <RowButton
                 key={person.id}
-                picture={<Avatar name={person.name} {...avatarSrc(person.avatar)} aria-hidden />}
+                picture={<Portrait person={person} />}
                 title={person.name}
                 onClick={() => onHeir(person)}
               />
@@ -85,7 +84,12 @@ export function GiveStep({
 }) {
   return (
     <div className={list.stack}>
-      <Hero picture={portrait(heir)} mark={CrownIcon} tone="warning" title={heir.name} />
+      <Hero
+        picture={<Portrait size="xl" person={heir} />}
+        mark={CrownIcon}
+        tone="warning"
+        title={heir.name}
+      />
       <Commit
         plan={{
           key: heir.id,
@@ -96,7 +100,7 @@ export function GiveStep({
           label: "Transfer and leave",
           done: "Transferred",
           run: async () => {
-            await moderate(room.id, heir.id, { action: "transfer", reason: "" });
+            await moderate(room.id, heir.id, { action: "transfer" });
             await leaveRoom(room.id);
           },
         }}

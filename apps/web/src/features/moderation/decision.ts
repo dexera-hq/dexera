@@ -1,5 +1,13 @@
 import type { Report } from "@dexera/api-client";
-import { SUSPENSION_STOPS } from "../../components/moderation/standing";
+import { suspensionStop } from "../../components/moderation/standing";
+
+/** What a report is about, as its title. */
+export function reportTitle(report: Report): string {
+  const room = report.room ? ` in ${report.room}` : "";
+  if (report.kind === "message") return `A message by ${report.person}${room}`;
+  if (report.kind === "person") return `${report.person}${room}`;
+  return `The room ${report.room ?? ""}, owned by ${report.person}`;
+}
 
 /** What staff found. Only what breaks the rules leads to a decision; the rest closes the report. */
 export type Finding = "nothing" | "broken" | "handled";
@@ -39,14 +47,14 @@ export function receipt(
   { gone, stop: at }: Decision,
   report: Pick<Report, "kind" | "person" | "room">,
 ): Line[] {
-  const stop = SUSPENSION_STOPS[at];
+  const stop = suspensionStop(at);
   const lines: Line[] = [];
   if (gone)
     lines.push({
       about: "thing",
       text: `Delete ${report.kind === "room" ? (report.room ?? "the room") : "the message"}`,
     });
-  if (at > 0 && stop)
+  if (at > 0)
     lines.push({
       about: "author",
       text: `Suspend ${report.person} ${

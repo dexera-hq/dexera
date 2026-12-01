@@ -587,8 +587,3 @@
   padding-inline: 0;
   background: var(--surface-raised);
 }
-
-.field {
-  display: grid;
-  gap: var(--space-4);
-}

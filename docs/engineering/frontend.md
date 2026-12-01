@@ -449,6 +449,13 @@ instead of letting the request fail.
   path. A `standing` event updates the room's rights, `reported` a message's marker: who moderates it sees
   the message tinted, its bin and its author's profile under it, and a count beside the room's menu. What
   someone blocked wrote is folded into a line with Show. See [moderation](moderation.md).
+- What moderation's screens share has one place each, in `components/moderation`: `standing.ts` (the
+  stops of both dials and the requests they send), `roles.ts`, `audit.ts` and `reason.tsx` (one
+  table per contract enum, so a new variant does not compile until it is named), `person.tsx` and
+  `log-list.tsx`. `useOutcome` says what became of something done at once, with Undo; `useOpened`
+  holds the dialog that is open; `SubmissionNotice` says why a form did not go through. What more
+  than one feature asks of chat is in `lib/chat-api.ts`. What someone may do always comes from the
+  API (`actions`, `may_become`, `may_suspend`, `may_delete`); no screen works it out.
 - Moderation (`features/moderation`) is a section only staff have (`navItems`); its page answers 404 to
   members and the API checks every request again. Chat is its first area: reports, people and the log.
 - Chat (`rooms-chat.tsx`) has a room switcher at its top, drawn as the market selector is (`selector.module.css`), that
@@ -696,6 +703,8 @@ Every wait for content uses `components/loading`
 - `fill` is for content whose parent sets its height.
 - Do not set a color, animation, radius, delay or reveal per feature, and never store shapes.
 - Say nothing about a list that has not loaded: no zero count, no "all caught up".
+- What loads once is `useFetched`, a list that loads a page at a time `usePaged`, and both show
+  through `FetchedView` (`components/fetched-view`).
 - Give each screen its own sample: rows of people do not stand for a profile or a log. Moderation's are
   in `components/moderation/samples.tsx` and `components/steps/samples.tsx`.
 - What has nothing in it says so in the middle of its container, both ways.

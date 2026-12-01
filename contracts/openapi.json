@@ -2179,9 +2179,7 @@
             "description": "Only entries older than this id.",
             "required": false,
             "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 1
+              "$ref": "#/components/schemas/AuditId"
             }
           }
         ],
@@ -4148,9 +4146,7 @@
             "description": "Only entries older than this id.",
             "required": false,
             "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 1
+              "$ref": "#/components/schemas/AuditId"
             }
           }
         ],
@@ -4453,9 +4449,7 @@
             "description": "Only reports older than this id.",
             "required": false,
             "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 1
+              "$ref": "#/components/schemas/ReportId"
             }
           }
         ],
@@ -4543,8 +4537,7 @@
             "description": "The report",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64"
+              "$ref": "#/components/schemas/ReportId"
             }
           }
         ],
@@ -4622,8 +4615,7 @@
             "description": "The report",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64"
+              "$ref": "#/components/schemas/ReportId"
             }
           }
         ],
@@ -6273,9 +6265,7 @@
             "$ref": "#/components/schemas/Authority"
           },
           "id": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 1
+            "$ref": "#/components/schemas/AuditId"
           },
           "reason": {
             "type": [
@@ -6318,6 +6308,12 @@
             ]
           }
         }
+      },
+      "AuditId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Increases with everything the log records.",
+        "minimum": 1
       },
       "AuditLog": {
         "type": "object",
@@ -7189,12 +7185,14 @@
         "type": "object",
         "properties": {
           "reason": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Kept in the log. One line.",
-            "maxLength": 200
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Reason"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -7355,54 +7353,80 @@
         },
         "additionalProperties": false
       },
-      "PlatformAction": {
-        "type": "string",
-        "enum": [
-          "suspend",
-          "end_suspension",
-          "set_role"
-        ]
-      },
       "PlatformActionRequest": {
-        "type": "object",
-        "required": [
-          "action"
-        ],
-        "properties": {
-          "action": {
-            "$ref": "#/components/schemas/PlatformAction"
-          },
-          "days": {
-            "type": [
-              "integer",
-              "null"
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "action"
             ],
-            "format": "int32",
-            "description": "How long, for a suspension. Without it, it has no end.",
-            "maximum": 365,
-            "minimum": 1
-          },
-          "reason": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Kept in the log. One line.",
-            "maxLength": 200
-          },
-          "role": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PlatformRole",
-                "description": "The role to give."
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "suspend"
+                ]
               },
-              {
-                "type": "null"
+              "days": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SuspensionDays",
+                    "description": "How long. Without it, it has no end."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Reason"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
-            ]
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "end_suspension"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "role",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "set_role"
+                ]
+              },
+              "role": {
+                "$ref": "#/components/schemas/PlatformRole"
+              }
+            },
+            "additionalProperties": false
           }
-        },
-        "additionalProperties": false
+        ],
+        "description": "What to do to someone, with what it takes."
       },
       "PlatformPerson": {
         "type": "object",
@@ -8320,6 +8344,12 @@
           "eyes"
         ]
       },
+      "Reason": {
+        "type": "string",
+        "description": "Why, kept in the log. One line.",
+        "maxLength": 200,
+        "minLength": 1
+      },
       "RegistrationRequest": {
         "type": "object",
         "required": [
@@ -8395,9 +8425,7 @@
             ]
           },
           "id": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 1
+            "$ref": "#/components/schemas/ReportId"
           },
           "kind": {
             "$ref": "#/components/schemas/ReportKind"
@@ -8497,12 +8525,15 @@
             "$ref": "#/components/schemas/ReportAction"
           },
           "note": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Kept with the report and in the log. One line.",
-            "maxLength": 200
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Reason",
+                "description": "Kept with the report and in the log."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -8550,6 +8581,12 @@
           }
         }
       },
+      "ReportId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "Increases with each thing reported.",
+        "minimum": 1
+      },
       "ReportKind": {
         "type": "string",
         "enum": [
@@ -8557,6 +8594,12 @@
           "person",
           "room"
         ]
+      },
+      "ReportNote": {
+        "type": "string",
+        "description": "What staff should know beyond the reason.",
+        "maxLength": 500,
+        "minLength": 1
       },
       "ReportPage": {
         "type": "object",
@@ -8596,37 +8639,15 @@
       "ReportRequest": {
         "type": "object",
         "required": [
-          "kind",
+          "subject",
           "room",
           "reason"
         ],
         "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/ReportKind"
-          },
-          "message": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/MessageId",
-                "description": "For a message."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "note": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 500
-          },
-          "person": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/AccountId",
-                "description": "For a person."
+                "$ref": "#/components/schemas/ReportNote"
               },
               {
                 "type": "null"
@@ -8639,6 +8660,9 @@
           "room": {
             "$ref": "#/components/schemas/RoomId",
             "description": "The room, the message's room, or the room the person was met in."
+          },
+          "subject": {
+            "$ref": "#/components/schemas/ReportSubject"
           }
         },
         "additionalProperties": false
@@ -8650,6 +8674,64 @@
           "resolved",
           "dismissed"
         ]
+      },
+      "ReportSubject": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "message",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "message"
+                ]
+              },
+              "message": {
+                "$ref": "#/components/schemas/MessageId"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "person",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "person"
+                ]
+              },
+              "person": {
+                "$ref": "#/components/schemas/AccountId"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "room"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        ],
+        "description": "What is reported."
       },
       "Reporter": {
         "type": "object",
@@ -8700,34 +8782,163 @@
         ]
       },
       "RoomActionRequest": {
-        "type": "object",
-        "required": [
-          "action"
-        ],
-        "properties": {
-          "action": {
-            "$ref": "#/components/schemas/RoomAction"
-          },
-          "minutes": {
-            "type": [
-              "integer",
-              "null"
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "minutes",
+              "action"
             ],
-            "format": "int32",
-            "description": "How long, for a timeout.",
-            "maximum": 40320,
-            "minimum": 1
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "time_out"
+                ]
+              },
+              "minutes": {
+                "$ref": "#/components/schemas/TimeOutMinutes"
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Reason"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
           },
-          "reason": {
-            "type": [
-              "string",
-              "null"
+          {
+            "type": "object",
+            "required": [
+              "action"
             ],
-            "description": "Kept in the log. One line.",
-            "maxLength": 200
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "end_time_out"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "remove"
+                ]
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Reason"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "ban"
+                ]
+              },
+              "reason": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Reason"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "readmit"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "make_moderator"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "unmake_moderator"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "transfer"
+                ]
+              }
+            },
+            "additionalProperties": false
           }
-        },
-        "additionalProperties": false
+        ],
+        "description": "What to do to someone, with what it takes."
       },
       "RoomDirectory": {
         "type": "object",
@@ -9272,6 +9483,12 @@
           }
         }
       },
+      "SuspensionDays": {
+        "type": "integer",
+        "description": "How long, in days.",
+        "maximum": 365,
+        "minimum": 1
+      },
       "Ticker": {
         "type": "object",
         "description": "Rolling 24 hour statistics at `time_ms`.",
@@ -9310,6 +9527,12 @@
             "minimum": 0
           }
         }
+      },
+      "TimeOutMinutes": {
+        "type": "integer",
+        "description": "How long, in minutes; four weeks at most.",
+        "maximum": 40320,
+        "minimum": 1
       },
       "Timestamp": {
         "type": "integer",

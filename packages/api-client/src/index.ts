@@ -49,6 +49,7 @@ import type {
   Report,
   ReportActionRequest,
   ReportDetail,
+  ReportId,
   ReportPage,
   ReportRequest,
   RoomActionRequest,
@@ -1257,7 +1258,7 @@ export const getPlatformAudit = (
 export const getReports = (
   transport: ApiTransport,
   token: SessionToken,
-  { closed, before }: { closed: boolean; before?: number | undefined },
+  { closed, before }: { closed: boolean; before?: ReportId | undefined },
   options: RequestOptions = {},
 ) =>
   call(
@@ -1272,7 +1273,7 @@ export const getReports = (
 export const getReport = (
   transport: ApiTransport,
   token: SessionToken,
-  report: number,
+  report: ReportId,
   options: RequestOptions = {},
 ) =>
   call(
@@ -1287,7 +1288,7 @@ export const getReport = (
 export const actOnReport = (
   transport: ApiTransport,
   token: SessionToken,
-  report: number,
+  report: ReportId,
   body: ReportActionRequest,
   options: RequestOptions = {},
 ) =>

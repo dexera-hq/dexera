@@ -60,9 +60,8 @@ async function reported(
     baseURL,
     "/api/chat/reports",
     {
-      kind: "message",
+      subject: { kind: "message", message },
       room,
-      message,
       reason: "scam",
       note: "asked me for money",
     },
@@ -253,6 +252,8 @@ test.describe("as staff", () => {
       await row.getByRole("button", { name: helper.username }).click();
       await dialog.getByRole("button", { name: /^Role/ }).click();
       await dialog.getByRole("button", { name: /^Member/ }).click();
+      // While it is open, what is behind it counts as gone.
+      await expect(dialog).toHaveCount(0);
       await expect(row).toHaveCount(0);
       expect((await other.get("/api/moderation/reports")).status()).toBe(404);
       await other.dispose();

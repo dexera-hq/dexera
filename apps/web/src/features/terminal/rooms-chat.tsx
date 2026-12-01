@@ -5,9 +5,10 @@ import { ArrowDown01Icon, LockIcon, Search01Icon, UserGroupIcon } from "@hugeico
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Icon } from "@/components/icon/icon";
+import { deleteRoom } from "@/lib/chat-api";
 import { leaveIfSignedOut } from "@/lib/login";
 import { errorCode, failureMessage } from "@/lib/web-client";
-import { deleteRoom, fetchRooms, returnToRoom } from "./api";
+import { fetchRooms, returnToRoom } from "./api";
 import { RoomConversation } from "./room-conversation";
 import { CreateRoomDialog, JoinRoomDialog } from "./room-dialogs";
 import { type Directory, RoomSearch } from "./room-search";

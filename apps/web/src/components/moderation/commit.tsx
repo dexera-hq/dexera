@@ -5,13 +5,12 @@ import { Alert02Icon } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useState } from "react";
-import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { HoldToConfirm } from "@/components/arc/hold-to-confirm/hold-to-confirm";
 import { Input } from "@/components/arc/input/input";
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
-import { CooldownNotice } from "@/components/cooldown/cooldown";
 import { Icon } from "@/components/icon/icon";
+import { SubmissionNotice } from "@/components/submission/submission-notice";
 import { useSubmission } from "@/components/submission/use-submission";
 import { overLimit } from "@/lib/text";
 import styles from "./commit.module.css";
@@ -100,8 +99,7 @@ export function Commit<T>({ plan, onDone }: { plan: Plan<T> | null; onDone: (res
             {...(problems.note ? { error: problems.note } : {})}
           />
         )}
-        <CooldownNotice {...limit} />
-        {problems.form && !held && <Alert tone="danger" title={problems.form} />}
+        <SubmissionNotice limit={limit} problem={problems.form} />
         {shown.hold ? (
           <HoldToConfirm
             className={styles.action}

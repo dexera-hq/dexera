@@ -5,7 +5,7 @@
     allow(unused_macros, unused_imports, reason = "used by the D1 adapter")
 )]
 
-use super::sql::{claimed, facts, may_open};
+use super::sql::{claimed, facts, may_open, rank};
 
 /// Whether account `?2` may still report subject `?1` in room `?3` at `?4`: they can open it, have
 /// made fewer than `?6` reports since `?5`, and have neither an open report of it nor one of the
@@ -19,7 +19,9 @@ macro_rules! may_report {
                AND NOT EXISTS (SELECT 1 FROM chat_reporters AS x \
                  JOIN chat_reports AS r ON r.id = x.report_id \
                  WHERE x.account_id = ?2 AND r.subject = ?1 \
-                   AND (r.status = 'open' OR x.created_at > ?4 - 86400000)) "
+                   AND (r.status = 'open' OR x.created_at > ?4 - ",
+            report_stands_for_ms!(),
+            ")) "
         )
     };
 }
@@ -94,10 +96,14 @@ pub const MARK_HANDLED: &str = concat!(
 );
 
 /// Whether `?2` reported subject `?1` and that stands.
-pub const REPORTED: &str = "SELECT 1 AS ok FROM chat_reporters AS x \
+pub const REPORTED: &str = concat!(
+    "SELECT 1 AS ok FROM chat_reporters AS x \
      JOIN chat_reports AS r ON r.id = x.report_id \
      WHERE x.account_id = ?2 AND r.subject = ?1 \
-       AND (r.status = 'open' OR x.created_at > ?3 - 86400000) LIMIT 1";
+       AND (r.status = 'open' OR x.created_at > ?3 - ",
+    report_stands_for_ms!(),
+    ") LIMIT 1"
+);
 
 macro_rules! report_columns {
     () => {
@@ -138,8 +144,9 @@ pub const IN_ROOM: &str = concat!(
      JOIN chat_rooms AS room ON room.id = r.room_id \
      LEFT JOIN chat_standings AS s ON s.room_id = r.room_id AND s.account_id = r.person_id \
      WHERE r.room_id = ?2 AND r.kind = 'message' AND r.status = 'open' AND r.person_id != ?1 \
-       AND ?3 > MAX(CASE p.staff_role WHEN 'admin' THEN 4 WHEN 'moderator' THEN 3 ELSE 0 END, \
-         CASE WHEN room.owner_id = p.id THEN 2 WHEN s.moderator = 1 THEN 1 ELSE 0 END) \
+       AND ?3 > ",
+    rank!("p", "room", "s"),
+    " \
      ORDER BY r.id DESC LIMIT ?4"
 );
 
@@ -159,7 +166,9 @@ pub const REPORT_CLAIM: &str = concat!(
     facts!("?4", "NULL"),
     " IS ?8 AND (?2 != 'view_report' OR NOT EXISTS (SELECT 1 FROM chat_audit AS v \
          WHERE v.report_id = r.id AND v.actor_id = ?4 AND v.action = 'view_report' \
-           AND v.created_at > ?7 - 3600000)) \
+           AND v.created_at > ?7 - ",
+    view_recorded_for_ms!(),
+    ")) \
        AND (?2 != 'reopen_report' OR NOT EXISTS (SELECT 1 FROM chat_reports AS other \
          WHERE other.subject = r.subject AND other.status = 'open'))"
 );
@@ -190,18 +199,7 @@ pub const VIEWED: &str = "SELECT 1 AS ok FROM chat_audit \
 pub const EXPIRE: &str = "DELETE FROM chat_reports \
      WHERE (status != 'open' AND handled_at < ?1) OR created_at < ?2";
 
-/// Blocks `?2` for `?1` at `?3`, within `?4` blocks.
-pub const BLOCK: &str = "INSERT INTO chat_blocks (owner_id, blocked_id, created_at) \
-     SELECT ?1, id, ?3 FROM accounts WHERE id = ?2 AND id != ?1 \
-       AND (SELECT COUNT(*) FROM chat_blocks WHERE owner_id = ?1) < ?4 \
-     ON CONFLICT (owner_id, blocked_id) DO NOTHING";
-pub const BLOCKED: &str = "SELECT 1 AS ok FROM chat_blocks WHERE owner_id = ?1 AND blocked_id = ?2";
-pub const UNBLOCK: &str = "DELETE FROM chat_blocks WHERE owner_id = ?1 AND blocked_id = ?2";
-pub const BLOCKS: &str = "SELECT a.id AS id, a.username AS username, a.avatar_id AS avatar_id, \
-       b.created_at AS created_at FROM chat_blocks AS b JOIN accounts AS a ON a.id = b.blocked_id \
-     WHERE b.owner_id = ?1";
-
-pub const EXPORTED: [(&str, &str); 16] = [
+pub const EXPORTED: [(&str, &str); 13] = [
     ("report_message", REPORT_MESSAGE),
     ("report_person", REPORT_PERSON),
     ("report_room", REPORT_ROOM),
@@ -215,7 +213,4 @@ pub const EXPORTED: [(&str, &str); 16] = [
     ("report_claim", REPORT_CLAIM),
     ("report_status", SET_STATUS),
     ("report_expire", EXPIRE),
-    ("block", BLOCK),
-    ("unblock", UNBLOCK),
-    ("blocks", BLOCKS),
 ];

@@ -1,23 +1,22 @@
-//! Reports and blocks in memory.
+//! Reports in memory.
 
 use async_trait::async_trait;
 
-use super::{Marker, MemoryChat, MemoryChatStore, NewMessage, StoredMessage};
+use super::{Marker, MemoryChat, MemoryChatStore, StoredMessage, moderation::Logged};
 use crate::{
     chat::store::MessageRecord,
     clock::Timestamp,
     limits::Window,
     moderation::{
-        AuditAction, Authority,
-        blocks::{BlockRecord, BlockStore, Blocked},
+        AuditAction,
         reports::{
-            Filed, Handling, NewReport, ReportRecord, ReportStatus, ReportStore, ReporterRecord,
-            Subject,
+            Filed, Handling, NewReport, REPORT_STANDS_FOR, ReportRecord, ReportStatus, ReportStore,
+            ReporterRecord, Subject, VIEW_RECORDED_FOR,
         },
         standing::Rank,
-        store::{AuditRecord, Effect, NewAudit, Order},
+        store::AuditRecord,
     },
-    store::{AccountId, MessageId, RoomId, StoreError, StoreResult},
+    store::{AccountId, MessageId, ReportId, RoomId, StoreError, StoreResult},
 };
 
 #[derive(Debug, Clone)]
@@ -28,12 +27,6 @@ pub(super) struct StoredReport {
 }
 
 impl MemoryChat {
-    pub(super) fn blocks(&self, owner: AccountId, blocked: AccountId) -> bool {
-        self.blocks
-            .iter()
-            .any(|(by, who, _)| *by == owner && *who == blocked)
-    }
-
     fn mark_report(&mut self, room: RoomId, message: MessageId, now: Timestamp) {
         let Some(author) = self
             .rooms
@@ -43,16 +36,7 @@ impl MemoryChat {
         else {
             return;
         };
-        let id = self.push(NewMessage {
-            room,
-            author,
-            body: Marker::Report.body().to_owned(),
-            reply_to: Some(message),
-            created_at: Timestamp::from_unix_ms(0),
-        });
-        if let Some(stored) = self.messages.iter_mut().find(|stored| stored.id == id) {
-            stored.deleted_at = Some(now);
-        }
+        self.mark(Marker::Report, room, author, Some(message), now);
     }
 
     /// The report as `viewer` reads it.
@@ -99,13 +83,12 @@ impl ReportStore for MemoryChatStore {
     async fn file(&self, report: &NewReport, window: Window) -> StoreResult<Filed> {
         let mut state = self.available()?;
         let key = report.key();
-        let day = std::time::Duration::from_secs(24 * 60 * 60);
         let again = state.reports.iter().any(|stored| {
             stored.key == key
                 && stored.reporters.iter().any(|reporter| {
                     reporter.account == report.by
                         && (stored.record.status == ReportStatus::Open
-                            || reporter.at + day > report.at)
+                            || reporter.at + REPORT_STANDS_FOR > report.at)
                 })
         });
         if again {
@@ -121,7 +104,7 @@ impl ReportStore for MemoryChatStore {
         };
         let private = room.password.is_some();
         let (person, message) = match report.subject {
-            Subject::Message(id) => {
+            Subject::Message { message: id } => {
                 let Some(index) = state
                     .live(report.room, id)
                     .filter(|index| state.messages[*index].message.author != report.by)
@@ -131,9 +114,9 @@ impl ReportStore for MemoryChatStore {
                 let stored = state.messages[index].message.clone();
                 (stored.author, Some((id, stored)))
             }
-            Subject::Person(id) if self.accounts.account(id).is_some() => (id, None),
-            Subject::Person(_) => return Ok(Filed::NotThere),
-            Subject::Room => (room.owner, None),
+            Subject::Person { person: id } if self.accounts.account(id).is_some() => (id, None),
+            Subject::Person { .. } => return Ok(Filed::NotThere),
+            Subject::Room {} => (room.owner, None),
         };
         let made = state
             .reports
@@ -148,7 +131,7 @@ impl ReportStore for MemoryChatStore {
             account: report.by,
             name: self.name(report.by),
             reason: report.reason,
-            note: report.note.clone(),
+            note: report.note.as_ref().map(|note| note.as_str().to_owned()),
             at: report.at,
         };
         if let Some(open) = state
@@ -159,12 +142,12 @@ impl ReportStore for MemoryChatStore {
             open.reporters.push(reporter);
             return Ok(Filed::Done);
         }
-        let unnamed = private && matches!(report.subject, Subject::Person(_));
+        let unnamed = private && matches!(report.subject, Subject::Person { .. });
         let record = ReportRecord {
             id: state
                 .reports
                 .last()
-                .map_or(1, |stored| stored.record.id + 1),
+                .map_or(ReportId::FIRST, |stored| stored.record.id.next()),
             kind: report.subject.kind(),
             room: (!unnamed).then_some(room.id),
             room_name: (!unnamed).then(|| room.name.as_str().to_owned()),
@@ -199,7 +182,7 @@ impl ReportStore for MemoryChatStore {
         &self,
         viewer: AccountId,
         closed: bool,
-        before: i64,
+        before: ReportId,
         limit: u32,
     ) -> StoreResult<Vec<ReportRecord>> {
         let state = self.available()?;
@@ -217,7 +200,7 @@ impl ReportStore for MemoryChatStore {
             .collect())
     }
 
-    async fn report(&self, viewer: AccountId, id: i64) -> StoreResult<Option<ReportRecord>> {
+    async fn report(&self, viewer: AccountId, id: ReportId) -> StoreResult<Option<ReportRecord>> {
         let state = self.available()?;
         Ok(state
             .reports
@@ -226,7 +209,7 @@ impl ReportStore for MemoryChatStore {
             .map(|stored| state.report_for(stored, viewer)))
     }
 
-    async fn reporters(&self, id: i64, limit: u32) -> StoreResult<Vec<ReporterRecord>> {
+    async fn reporters(&self, id: ReportId, limit: u32) -> StoreResult<Vec<ReporterRecord>> {
         let state = self.available()?;
         Ok(state
             .reports
@@ -284,51 +267,35 @@ impl ReportStore for MemoryChatStore {
         if !same || (handling.action == AuditAction::ReopenReport && open) {
             return Ok(false);
         }
-        let hour = std::time::Duration::from_secs(60 * 60);
-        let seen = state.audit.iter().any(|(order, record)| {
-            order.audit.report == Some(handling.report)
-                && order.audit.actor == handling.by
-                && record.action == AuditAction::ViewReport
-                && record.at + hour > handling.at
+        let seen = state.audit.iter().any(|logged| {
+            logged.report == Some(handling.report)
+                && logged.by == handling.by
+                && logged.record.action == AuditAction::ViewReport
+                && logged.record.at + VIEW_RECORDED_FOR > handling.at
         });
         if handling.action == AuditAction::ViewReport && seen {
             return Ok(true);
         }
         let record = state.reports[index].record.clone();
+        let reason = handling.note.as_ref().map(|note| note.as_str().to_owned());
         let entry = AuditRecord {
-            seq: i64::try_from(state.audit.len() + 1).unwrap_or(i64::MAX),
+            seq: state.next_audit(),
             action: handling.action,
-            authority: Authority::parse(handling.authority.authority()).ok_or(StoreError)?,
+            authority: handling.authority.authority().ok_or(StoreError)?,
             actor: self.name(handling.by),
             target: record.person_name.clone(),
             room: record.room_name.clone(),
-            reason: handling.note.clone(),
+            reason: reason.clone(),
             until: None,
-            detail: None,
+            role: None,
             at: handling.at,
         };
-        let audit = NewAudit {
-            action: handling.action,
-            authority: handling.authority,
-            actor: handling.by,
-            target: record.person,
+        state.audit.push(Logged {
+            record: entry,
+            by: handling.by,
             room: record.room,
-            message: record.message,
             report: Some(handling.report),
-            reason: handling.note.clone(),
-            until: None,
-            detail: None,
-            at: handling.at,
-        };
-        // What the log's filters read; a report's handling has no effect of its own.
-        let order = Order {
-            audit,
-            facts_room: None,
-            actor: handling.seen.clone(),
-            target: String::new(),
-            effect: Effect::Readmit,
-        };
-        state.audit.push((order, entry));
+        });
         if let Some(to) = handling.to {
             let closed = to != ReportStatus::Open;
             let name = self.name(handling.by).filter(|_| closed);
@@ -336,7 +303,7 @@ impl ReportStore for MemoryChatStore {
             stored.status = to;
             stored.handled_by = name;
             stored.handled_at = closed.then_some(handling.at);
-            stored.note.clone_from(&handling.note);
+            stored.note = reason;
             if let (Some(room), Some(message)) = (record.room, record.message) {
                 state.mark_report(room, message, handling.at);
             }
@@ -377,70 +344,5 @@ impl ReportStore for MemoryChatStore {
                     .is_none_or(|at| at >= closed_before)
         });
         Ok(())
-    }
-}
-
-#[async_trait]
-impl BlockStore for MemoryChatStore {
-    async fn block(
-        &self,
-        owner: AccountId,
-        blocked: AccountId,
-        now: Timestamp,
-        max: u32,
-    ) -> StoreResult<Blocked> {
-        let mut state = self.available()?;
-        if state.blocks(owner, blocked) {
-            return Ok(Blocked::Done);
-        }
-        if owner == blocked || self.accounts.account(blocked).is_none() {
-            return Ok(Blocked::Nobody);
-        }
-        let count = state.blocks.iter().filter(|(by, ..)| *by == owner).count();
-        if count >= max as usize {
-            return Ok(Blocked::Full);
-        }
-        state.blocks.push((owner, blocked, now));
-        self.notifications
-            .hide(owner, &state.said_by(blocked), true);
-        Ok(Blocked::Done)
-    }
-
-    async fn unblock(&self, owner: AccountId, blocked: AccountId) -> StoreResult<()> {
-        let mut state = self.available()?;
-        state
-            .blocks
-            .retain(|(by, who, _)| (*by, *who) != (owner, blocked));
-        self.notifications
-            .hide(owner, &state.said_by(blocked), false);
-        Ok(())
-    }
-
-    async fn blocks(&self, owner: AccountId) -> StoreResult<Vec<BlockRecord>> {
-        let state = self.available()?;
-        Ok(state
-            .blocks
-            .iter()
-            .filter(|(by, ..)| *by == owner)
-            .filter_map(|(_, who, at)| {
-                let account = self.accounts.account(*who)?;
-                Some(BlockRecord {
-                    id: account.id,
-                    name: account.username,
-                    avatar: account.avatar,
-                    at: *at,
-                })
-            })
-            .collect())
-    }
-}
-
-impl MemoryChat {
-    fn said_by(&self, author: AccountId) -> Vec<MessageId> {
-        self.messages
-            .iter()
-            .filter(|stored| stored.message.author == author)
-            .map(|stored| stored.id)
-            .collect()
     }
 }

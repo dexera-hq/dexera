@@ -21,6 +21,10 @@ invited to. Someone timed out, suspended or shut out has no power.
 
 ## Permission matrix
 
+An action is its effect (`moderation::store::Effect`): what the log says of it, until when it holds,
+the message it deletes and the role it gives all follow from it. Requests are unions tagged by their
+action or kind, so one that makes no sense cannot be written.
+
 `moderation::standing` is the matrix in code; `apps/api/tests/moderation.rs` writes it out again
 and checks every role, action and target. "Below" means anyone of lower rank.
 

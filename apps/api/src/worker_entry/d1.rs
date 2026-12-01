@@ -2,6 +2,7 @@
 
 mod alerts;
 mod auth;
+mod blocks;
 mod chat;
 mod market;
 mod moderation;
@@ -54,6 +55,22 @@ fn optional_number(value: Option<f64>) -> JsValue {
     value.map_or(JsValue::NULL, JsValue::from_f64)
 }
 
+/// A record id, or anything else stored as its text.
+fn id(value: impl ToString) -> JsValue {
+    text(&value.to_string())
+}
+
+/// Anything bound one way, or null.
+fn optional<T>(value: Option<T>, bind: impl FnOnce(T) -> JsValue) -> JsValue {
+    value.map_or(JsValue::NULL, bind)
+}
+
+#[derive(Deserialize)]
+struct FoundRow {
+    #[serde(rename = "ok")]
+    _ok: i64,
+}
+
 /// A stored wire name, which only this adapter writes.
 fn stored<T>(value: &str, parse: fn(&str) -> Option<T>) -> StoreResult<T> {
     parse(value).ok_or(StoreError)
@@ -71,6 +88,17 @@ fn failed(operation: &'static str) -> impl Fn(worker::Error) -> StoreError {
 }
 
 impl D1Store {
+    /// Whether a `SELECT 1 AS ok` finds anything.
+    async fn finds(
+        &self,
+        operation: &'static str,
+        sql: &'static str,
+        values: Vec<JsValue>,
+    ) -> StoreResult<bool> {
+        let row: Option<FoundRow> = self.first(operation, sql, values).await?;
+        Ok(row.is_some())
+    }
+
     /// Runs a statement and returns the number of changed rows. D1 futures are not `Send`;
     /// Workers are single threaded, so the wrapper is sound.
     fn changes<'a>(

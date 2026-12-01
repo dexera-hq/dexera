@@ -10,6 +10,19 @@
 //!
 //! [ADR 0017]: ../../../../docs/decisions/0017-chat-moderation.md
 
+/// Durations that statements and Rust share, in milliseconds.
+macro_rules! report_stands_for_ms {
+    () => {
+        86_400_000
+    };
+}
+macro_rules! view_recorded_for_ms {
+    () => {
+        3_600_000
+    };
+}
+
+pub mod block_sql;
 pub mod blocks;
 pub mod platform;
 pub mod report_sql;
@@ -29,11 +42,11 @@ use crate::{
     clock::{Timestamp, days},
     error::ApiError,
     limits::Action,
-    schema::{named_schema, string, wire_enum},
-    store::{AccountId, MessageId, RoomId, StoreError},
+    schema::{bounded, named_schema, string, wire_enum, words},
+    store::{AccountId, AuditId, ReportId, StoreError},
 };
 use standing::{Rank, Refusal, Standing};
-use store::{Acted, Effect, NewAudit, Order};
+use store::{Acted, Effect, Order, Scope};
 
 /// The audit log is kept this long; a database trigger refuses to delete anything younger.
 pub const AUDIT_RETENTION: Duration = days(365);
@@ -41,14 +54,30 @@ pub const AUDIT_RETENTION: Duration = days(365);
 pub const MAX_PEOPLE: u32 = 200;
 /// Entries of the log on a page.
 pub const AUDIT_PAGE: u32 = 50;
-pub const MAX_REASON_CHARS: usize = 200;
-/// The longest a person can be timed out, four weeks.
-pub const MAX_TIME_OUT_MINUTES: u32 = 28 * 24 * 60;
-pub const MAX_SUSPENSION_DAYS: u32 = 365;
 /// Until when a suspension without an end lasts: the year 9999.
 pub const FOREVER: Timestamp = Timestamp::from_unix_ms(253_402_300_799_000);
 /// How often an action is decided again because a role, ban or ownership changed meanwhile.
 const TRIES: usize = 3;
+
+words!(
+    /// Why something was done, kept in the log.
+    Reason,
+    200,
+    |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" "),
+    "Why, kept in the log. One line."
+);
+bounded!(
+    /// How long someone is timed out.
+    TimeOutMinutes,
+    28 * 24 * 60,
+    "How long, in minutes; four weeks at most."
+);
+bounded!(
+    /// How long someone is suspended, when it has an end.
+    SuspensionDays,
+    365,
+    "How long, in days."
+);
 
 wire_enum!(
     /// What an account is on the platform. Moderators and admins moderate every public room.
@@ -127,22 +156,6 @@ wire_enum!(
     }
 );
 
-impl From<RoomAction> for AuditAction {
-    fn from(action: RoomAction) -> Self {
-        match action {
-            RoomAction::DeleteMessage => Self::DeleteMessage,
-            RoomAction::TimeOut => Self::TimeOut,
-            RoomAction::EndTimeOut => Self::EndTimeOut,
-            RoomAction::Remove => Self::Remove,
-            RoomAction::Ban => Self::Ban,
-            RoomAction::Readmit => Self::Readmit,
-            RoomAction::MakeModerator => Self::MakeModerator,
-            RoomAction::UnmakeModerator => Self::UnmakeModerator,
-            RoomAction::Transfer => Self::Transfer,
-        }
-    }
-}
-
 named_schema!(
     AccountId,
     string()
@@ -178,79 +191,61 @@ impl From<standing::Bar> for ApiError {
     }
 }
 
-/// A reason as stored: one line, none when empty.
-pub(crate) fn reason(value: Option<&str>) -> Result<Option<String>, ApiError> {
-    let line = value
-        .unwrap_or_default()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    if line.chars().count() > MAX_REASON_CHARS {
-        return Err(ApiError::InvalidRequest);
-    }
-    Ok((!line.is_empty()).then_some(line))
-}
-
-/// What is done, to whom and where.
+/// What is done, to whom, where and why.
 pub(crate) struct Deed {
-    pub action: AuditAction,
     pub actor: AccountId,
     pub target: AccountId,
-    pub room: Option<RoomId>,
-    /// Whether the room decides who stands where; otherwise the platform does.
-    pub in_room: bool,
-    pub message: Option<MessageId>,
-    pub report: Option<i64>,
-    pub reason: Option<String>,
-    pub until: Option<Timestamp>,
-    pub detail: Option<&'static str>,
+    pub scope: Scope,
+    pub report: Option<ReportId>,
+    pub reason: Option<Reason>,
+    pub effect: Effect,
 }
 
-/// Decides the deed and does it, as one step that a concurrent change cannot pass. Answers what
-/// the person acted as.
+/// Does the deed if `permit` lets the actor do it to the target, as one step that a concurrent
+/// change cannot pass.
 pub(crate) async fn decide(
     state: &AppState,
     chat: &ChatServices,
     deed: Deed,
-    decision: impl Fn(&Standing, &Standing, Timestamp) -> Result<(Rank, Effect), Refusal>,
+    permit: impl Fn(&Standing, &Standing, Timestamp) -> Result<Rank, Refusal>,
 ) -> Result<(), ApiError> {
-    state.spend(Action::Moderate, deed.actor, 1)?;
+    let Deed {
+        actor,
+        target,
+        scope,
+        report,
+        reason,
+        effect,
+    } = deed;
+    state.spend(Action::Moderate, actor, 1)?;
     let now = state.services()?.clock.now();
-    let room = deed.room.filter(|_| deed.in_room);
+    let facts = scope.facts();
     for _ in 0..TRIES {
-        let (actor, target) = chat
+        let (by, of) = chat
             .moderation
-            .standings(deed.actor, deed.target, room)
+            .standings(actor, target, facts)
             .await
             .map_err(unavailable)?;
-        let actor = actor.ok_or(ApiError::Unauthenticated)?;
-        if room.is_some() && !actor.can_open() {
+        let by = by.ok_or(ApiError::Unauthenticated)?;
+        if facts.is_some() && !by.can_open() {
             return Err(ApiError::UnknownRoom);
         }
-        let target = target.ok_or(ApiError::UnknownPerson)?;
-        let (rank, effect) = decision(&actor, &target, now)?;
+        let of = of.ok_or(ApiError::UnknownPerson)?;
         let order = Order {
-            audit: NewAudit {
-                action: deed.action,
-                authority: rank,
-                actor: deed.actor,
-                target: deed.target,
-                room: deed.room,
-                message: deed.message,
-                report: deed.report,
-                reason: deed.reason.clone(),
-                until: deed.until,
-                detail: deed.detail,
-                at: now,
-            },
-            facts_room: room,
-            actor: actor.seen().to_owned(),
-            target: target.seen().to_owned(),
-            effect,
+            authority: permit(&by, &of, now)?,
+            actor,
+            target,
+            scope,
+            report,
+            reason: reason.clone(),
+            effect: effect.clone(),
+            at: now,
+            actor_seen: by.seen().to_owned(),
+            target_seen: of.seen().to_owned(),
         };
         match chat.moderation.act(&order).await.map_err(unavailable)? {
             Acted::Done => {
-                tracing::info!(action = deed.action.as_str(), "chat_moderated");
+                tracing::info!(action = effect.action().as_str(), "chat_moderated");
                 return Ok(());
             }
             Acted::Changed => {}
@@ -263,11 +258,17 @@ pub(crate) async fn decide(
     Err(ApiError::ChatUnavailable)
 }
 
+/// The first `size` of what was read with one more, and whether there is more.
+pub(crate) fn page<T>(mut records: Vec<T>, size: u32) -> (Vec<T>, bool) {
+    let has_more = records.len() > size as usize;
+    records.truncate(size as usize);
+    (records, has_more)
+}
+
 /// Rooms and people as they appear beside an action.
 #[derive(Debug, serde::Serialize, ToSchema)]
 pub struct AuditEntry {
-    #[schema(minimum = 1)]
-    id: i64,
+    id: AuditId,
     action: AuditAction,
     authority: Authority,
     /// Who did it, as they were named then. Absent for staff in a room's own log.
@@ -300,7 +301,7 @@ impl AuditEntry {
             room: record.room,
             reason: record.reason,
             until_ms: record.until.filter(|until| *until != FOREVER),
-            role: record.detail.as_deref().and_then(PlatformRole::parse),
+            role: record.role,
             at_ms: record.at,
         }
     }
@@ -316,9 +317,8 @@ pub struct AuditLog {
 }
 
 impl AuditLog {
-    fn new(mut records: Vec<store::AuditRecord>, hide_staff: bool) -> Self {
-        let has_more = records.len() > AUDIT_PAGE as usize;
-        records.truncate(AUDIT_PAGE as usize);
+    fn new(records: Vec<store::AuditRecord>, hide_staff: bool) -> Self {
+        let (records, has_more) = page(records, AUDIT_PAGE);
         Self {
             entries: records
                 .into_iter()
@@ -334,14 +334,12 @@ impl AuditLog {
 #[into_params(parameter_in = Query)]
 pub struct AuditQuery {
     /// Only entries older than this id.
-    #[param(minimum = 1)]
-    before: Option<i64>,
+    before: Option<AuditId>,
 }
 
 impl AuditQuery {
-    fn before(&self) -> i64 {
-        // As far as a number can be bound exactly.
-        self.before.unwrap_or(i64::from(u32::MAX) << 20)
+    fn before(&self) -> AuditId {
+        self.before.unwrap_or(AuditId::MAX)
     }
 }
 
@@ -351,9 +349,43 @@ mod tests {
 
     #[test]
     fn reasons_are_one_line_within_the_limit() {
-        assert_eq!(reason(Some("  a \n b ")), Ok(Some("a b".into())));
-        assert_eq!(reason(Some("   ")), Ok(None));
-        assert_eq!(reason(None), Ok(None));
-        assert!(reason(Some(&"x".repeat(MAX_REASON_CHARS + 1))).is_err());
+        let reason = |text: &str| Reason::try_from(text.to_owned()).ok();
+        assert_eq!(reason("  a \n b ").unwrap().as_str(), "a b");
+        assert_eq!(reason("   "), None);
+        assert!(reason(&"x".repeat(Reason::MAX_CHARS)).is_some());
+        assert_eq!(reason(&"x".repeat(Reason::MAX_CHARS + 1)), None);
+    }
+
+    /// Utoipa needs literal limits, so the contract is checked against the constants here.
+    #[test]
+    fn the_contract_states_the_moderation_limits() {
+        let document = serde_json::to_value(crate::openapi()).unwrap();
+        let most = |schema: &str, property: &str| {
+            document["components"]["schemas"][schema]["properties"][property]["maxItems"]
+                .as_u64()
+                .unwrap()
+        };
+        for (schema, property, limit) in [
+            ("AuditLog", "entries", AUDIT_PAGE),
+            ("RoomPeople", "people", MAX_PEOPLE),
+            ("Staff", "people", MAX_PEOPLE),
+            ("ReportPage", "reports", reports::REPORT_PAGE),
+            ("ReportDetail", "reporters", reports::MAX_REPORTERS),
+            ("ReportDetail", "context", 2 * reports::REPORT_CONTEXT + 1),
+            ("BlockList", "people", blocks::MAX_BLOCKS),
+        ] {
+            assert_eq!(
+                most(schema, property),
+                u64::from(limit),
+                "{schema}.{property}"
+            );
+        }
+        for (schema, property, all) in [
+            ("RoomPerson", "actions", RoomAction::ALL.len()),
+            ("PlatformPerson", "may_become", PlatformRole::ALL.len()),
+            ("Report", "reasons", reports::ReportReason::ALL.len()),
+        ] {
+            assert_eq!(most(schema, property), all as u64, "{schema}.{property}");
+        }
     }
 }
