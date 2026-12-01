@@ -65,6 +65,7 @@ supply the icons. The star fills through CSS, as the free set has only its outli
 | `color-picker`          | `546e651df3a4615e` | `color-picker/`                    |
 | `text-morph`            | `13b71d8e9977f731` | `text-morph/`                      |
 | `resizable-panels`      | `f4540fe73762ec09` | `resizable-panels/`                |
+| `progress`              | `35c40452d0fb3204` | `progress/`                        |
 
 The second group was installed on 2026-10-09 for the trading terminal, with
 `@radix-ui/react-tabs` 1.1.22, `@radix-ui/react-dialog` 1.2.0 and `@radix-ui/react-tooltip`
@@ -109,6 +110,13 @@ files were preserved. The CLI-added `lucide-react` dependency was removed.
 `resizable-panels` was added on 2026-11-30 for the sidebar and the terminal (changes below). The CLI
 stopped to ask about overwriting the shared motion tokens, so its two files were written from the
 registry item; the `lucide-react` dependency the CLI had added was removed.
+
+`progress` was added on 2026-12-01 for reading a wallet's history. The shared motion tokens were kept,
+its check is Hugeicons' and the `lucide-react` the CLI added was removed. The connect dialog composes
+`alert`, `button`, `dialog` and `progress`, and the wallet rows `dropdown-menu` and `inline-edit`; its
+wallet list and account choice are Dexera's own. Arc's wallet items are Pro and were not used or
+rebuilt. Its states (asking, cancelled, locked, not installed, signing as its own step) follow what
+RainbowKit and ConnectKit say in their published texts, and rotki's question before deleting.
 
 The settings page composes the installed `avatar`, `button`, `dropdown-menu`, `inline-edit`,
 `switch`, `toast-stack` and `tooltip`. The pen on the

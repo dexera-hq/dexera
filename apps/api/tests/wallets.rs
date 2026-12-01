@@ -430,6 +430,23 @@ async fn a_wallet_is_read_step_by_step_for_its_owner_alone() {
 }
 
 #[tokio::test]
+async fn an_address_the_venue_does_not_know_is_said_to_be_empty() {
+    let app = TestApp::new();
+    let token = app.sign_up("ada@example.com").await;
+    let (_, wallet) = connect(&app, &token, &TestWallet::named("ada")).await;
+    app.venue.empty.store(true, Ordering::Relaxed);
+    let (status, body) = sync(&app, &token, &wallet).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        (&body["complete"], &body["empty"]),
+        (&json!(true), &json!(true))
+    );
+    app.venue.empty.store(false, Ordering::Relaxed);
+    let (_, other) = connect(&app, &token, &TestWallet::named("bob")).await;
+    assert_eq!(sync(&app, &token, &other).await.1["empty"], false);
+}
+
+#[tokio::test]
 async fn an_outage_is_said_and_keeps_what_was_read() {
     let app = TestApp::new();
     let token = app.sign_up("ada@example.com").await;

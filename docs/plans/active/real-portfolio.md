@@ -50,7 +50,7 @@ bounds what anyone can write. A page view reads the session, the wallets and one
 - [x] Ownership and linking: API, contract, client, web routes, migration 0007, ADR.
 - [x] Venue adapter, sync and accounting: `wallets::{venue, ledger, sync}`, migration 0008, a simulated
       venue for tests and offline development.
-- [ ] Connect and manage wallets UI.
+- [x] Connect and manage wallets UI, in settings.
 - [ ] Portfolio page on real data; what becomes of the local demo.
 - [ ] WalletConnect, off until a project id is configured.
 
@@ -74,6 +74,9 @@ bounds what anyone can write. A page view reads the session, the wallets and one
   fill; what came before is then no longer vouched for.
 - A full page of 2,000 fills parses and folds in about 4 ms in wasm (Node, M-series laptop), a
   document of 1,000 trades reads in 1.4 ms and writes in 0.8 ms. `MAX_TRIPS` is 500.
+
+- The connect, refuse, wait, outage, rename and disconnect paths run in a browser with a pretend wallet
+  (`tests/e2e/wallets.spec.ts`) and generated keys.
 
 ## Intervals
 

@@ -131,6 +131,7 @@ struct SpotNames {
 
 pub struct HyperliquidWallets {
     transport: Arc<dyn VenueTransport>,
+    per_minute: u32,
     spent: Mutex<Spent>,
     spot: Mutex<Option<Arc<SpotNames>>>,
 }
@@ -316,8 +317,17 @@ impl HyperliquidWallets {
     pub fn new(transport: Arc<dyn VenueTransport>) -> Self {
         Self {
             transport,
+            per_minute: WEIGHT_PER_MINUTE,
             spent: Mutex::default(),
             spot: Mutex::default(),
+        }
+    }
+
+    /// Over a simulated venue, which no address shares a budget at.
+    pub fn simulated(transport: Arc<dyn VenueTransport>) -> Self {
+        Self {
+            per_minute: u32::MAX,
+            ..Self::new(transport)
         }
     }
 
@@ -329,7 +339,7 @@ impl HyperliquidWallets {
         if spent.minute != minute {
             *spent = Spent { minute, weight: 0 };
         }
-        if spent.weight + weight > WEIGHT_PER_MINUTE {
+        if spent.weight.saturating_add(weight) > self.per_minute {
             return Err(VenueError::Busy {
                 until: Timestamp::from_unix_ms((minute + 1) * MINUTE_MS),
             });

@@ -420,6 +420,8 @@ fn client_constants() -> Value {
             "candles": market::MAX_CANDLES,
             "default_candles": market::DEFAULT_CANDLES,
             "watchlists": watchlists::MAX_LISTS,
+            "wallet_name_chars": wallets::MAX_NAME_CHARS,
+            "wallets": wallets::MAX_WALLETS,
             "watchlist_markets": watchlists::MAX_MARKETS,
             "watchlist_name_chars": watchlists::MAX_NAME_CHARS,
             "watchlist_body_bytes": watchlists::BODY_LIMIT_BYTES,

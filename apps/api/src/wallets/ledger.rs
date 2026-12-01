@@ -336,6 +336,17 @@ impl Ledger {
         after(self.latest().at)
     }
 
+    /// The venue knows nothing of this address: it never held or traded anything there.
+    pub fn untouched(&self) -> bool {
+        self.fills_read == 0
+            && self.holdings.positions.is_empty()
+            && self.holdings.balances.is_empty()
+            && self
+                .points
+                .iter()
+                .all(|(point, _)| point.equity == Fixed::ZERO && point.pnl == Fixed::ZERO)
+    }
+
     /// Whether every stream has been read up to the last observation.
     pub fn caught_up(&self) -> bool {
         [self.fills, self.funding, self.flows]

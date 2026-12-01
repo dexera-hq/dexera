@@ -7369,7 +7369,8 @@
           "complete",
           "progress_pct",
           "as_of_ms",
-          "from_ms"
+          "from_ms",
+          "empty"
         ],
         "properties": {
           "as_of_ms": {
@@ -7379,6 +7380,10 @@
           "complete": {
             "type": "boolean",
             "description": "False while the first read goes on: call again."
+          },
+          "empty": {
+            "type": "boolean",
+            "description": "The venue knows nothing of the address: there is no history to read."
           },
           "from_ms": {
             "$ref": "#/components/schemas/Timestamp",

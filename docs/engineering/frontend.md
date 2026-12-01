@@ -58,6 +58,10 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `POST /api/alerts/delete`                                                    | Delete the listed alerts                                                                         |
 | `GET /api/alerts/stream`                                                     | Alerts and notifications after `after`; the API's event stream passed through                    |
 | `GET, PATCH /api/notifications`                                              | Notifications and unread counts by kind; mark every one of the listed kinds                      |
+| `GET, POST /api/wallets`                                                     | The person's wallets, or link the one that signed its message                                    |
+| `POST /api/wallets/challenges`                                               | The message a wallet signs to prove its address                                                  |
+| `PATCH, DELETE /api/wallets/[wallet]`                                        | Rename a wallet, or disconnect it with its data deleted                                          |
+| `POST /api/wallets/[wallet]/sync`                                            | Reads one step of a wallet's records from the venue                                              |
 | `POST /api/notifications/clear`                                              | Delete the read notifications of the listed kinds                                                |
 | `PATCH, DELETE /api/notifications/[notification]`                            | Mark one read or unread, or delete it                                                            |
 
@@ -220,6 +224,23 @@ photo is a preloaded local WebP. The card uses semantic surface tokens with back
 and a solid fallback. Page-local corner tokens match the Arc references; the dashboard's
 compact corners are unchanged. See the [redesign plan](../plans/completed/auth-page-redesign.md).
 The [method chooser refinement](../plans/completed/auth-method-chooser.md) records the follow-up.
+
+## Wallets
+
+`features/wallets` connects and manages wallets, in settings. It asks a wallet for three things only
+(`eth_requestAccounts`, `eth_chainId`, `personal_sign`), and a unit test fails if any other method
+appears in the app. Never add one without a new decision
+([ADR 0017](../decisions/0017-read-only-wallets.md)).
+
+- `provider.ts` finds wallets (EIP-6963, then `window.ethereum`) and checks everything they say.
+  Icons are inline images shown with `img`; two wallets with one id are both left out.
+- `connect-dialog.tsx`: choose, allow the address, prove it, read its history. Leaving a step drops
+  what the wallet answers later. `failures.ts` words what a wallet or the API refuses. Wallets say
+  locked and not allowed with the same code, so they share one message.
+- `use-wallets.ts` reads on step by step while the page is open, and goes on after the venue's budget
+  is spent for the minute. Addresses are shown shortened and marked `data-sensitive`.
+- Browser tests sign with keys made for each test (`tests/e2e/wallet.ts`, `@noble/curves` and
+  `@noble/hashes`, development only).
 
 ## Panes
 

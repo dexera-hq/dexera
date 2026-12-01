@@ -193,13 +193,16 @@ fn wallet_services(env: &Env) -> Option<WalletServices> {
         // Wallets are read where market data is: offline, from the simulated venue, which
         // `Providers` refuses outside local development.
         venue: match Providers::from_settings(|setting| setting_value(env, setting)).market {
-            Ok(Some(MarketProvider::Hyperliquid)) => Some(Arc::new(WorkerHyperliquid) as _),
+            Ok(Some(MarketProvider::Hyperliquid)) => {
+                Some(HyperliquidWallets::new(Arc::new(WorkerHyperliquid)))
+            }
             Ok(Some(MarketProvider::Mock)) => {
-                Some(Arc::new(MockVenue::new(Arc::new(SystemClock))) as _)
+                let venue = MockVenue::new(Arc::new(SystemClock));
+                Some(HyperliquidWallets::simulated(Arc::new(venue)))
             }
             Ok(None) | Err(_) => None,
         }
-        .map(|transport| Arc::new(HyperliquidWallets::new(transport)) as _),
+        .map(|venue| Arc::new(venue) as _),
     })
 }
 

@@ -1637,6 +1637,8 @@ export interface components {
             as_of_ms: components["schemas"]["Timestamp"];
             /** @description False while the first read goes on: call again. */
             complete: boolean;
+            /** @description The venue knows nothing of the address: there is no history to read. */
+            empty: boolean;
             /** @description Closed trades, fees and funding are known from here on. */
             from_ms: components["schemas"]["Timestamp"];
             /**

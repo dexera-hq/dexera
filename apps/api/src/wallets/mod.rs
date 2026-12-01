@@ -337,6 +337,8 @@ pub struct WalletSync {
     pub as_of_ms: Timestamp,
     /// Closed trades, fees and funding are known from here on.
     pub from_ms: Timestamp,
+    /// The venue knows nothing of the address: there is no history to read.
+    pub empty: bool,
 }
 
 impl From<&Ledger> for WalletSync {
@@ -346,6 +348,7 @@ impl From<&Ledger> for WalletSync {
             progress_pct: (ledger.progress() * 100.0) as u32,
             as_of_ms: ledger.holdings.at,
             from_ms: ledger.fills.from,
+            empty: ledger.untouched(),
         }
     }
 }
