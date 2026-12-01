@@ -79,6 +79,7 @@ enum ErrorCode {
     WalletChallengeExpired,
     WalletLimitReached,
     UnknownWallet,
+    VenueUnavailable,
     Unavailable,
 }
 
@@ -152,6 +153,7 @@ pub enum ApiError {
     WalletLimitReached,
     UnknownWallet,
     WalletsUnavailable,
+    VenueUnavailable,
 }
 
 impl ApiError {
@@ -441,6 +443,11 @@ impl ApiError {
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::Unavailable,
                 "Wallets are unavailable right now. Try again later.",
+            ),
+            Self::VenueUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::VenueUnavailable,
+                "Hyperliquid can't be read right now. What was read before stays.",
             ),
         }
     }

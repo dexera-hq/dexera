@@ -128,6 +128,7 @@ export type WalletId = Schemas["WalletId"];
 export type WalletLinkRequest = Schemas["WalletLinkRequest"];
 export type WalletList = Schemas["WalletList"];
 export type WalletRename = Schemas["WalletRename"];
+export type WalletSync = Schemas["WalletSync"];
 export type Watchlist = Schemas["Watchlist"];
 export type WatchlistEvent = Schemas["WatchlistEvent"];
 export type WatchlistQuote = Schemas["WatchlistQuote"];
@@ -229,6 +230,7 @@ export const API_ENUMS = {
     "wallet_challenge_expired",
     "wallet_limit_reached",
     "unknown_wallet",
+    "venue_unavailable",
     "unavailable"
   ],
   "EvidenceKind": [
@@ -623,6 +625,24 @@ export const API_RATE_LIMITS = {
     "quotas": [
       {
         "max": 240,
+        "seconds": 60
+      }
+    ]
+  },
+  "sync_wallet": {
+    "message": "Your wallets have been updated many times today.",
+    "quotas": [
+      {
+        "max": 600,
+        "seconds": 86400
+      }
+    ]
+  },
+  "sync_wallets": {
+    "message": "Your wallets are updating. Give it a moment.",
+    "quotas": [
+      {
+        "max": 60,
         "seconds": 60
       }
     ]

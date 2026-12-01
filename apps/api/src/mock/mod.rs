@@ -16,6 +16,7 @@ mod format;
 pub mod market;
 pub mod portfolio;
 pub mod prices;
+pub mod venue;
 
 /// FNV-1a, to derive a stable seed from a name.
 pub(crate) fn seed(name: &str) -> u64 {

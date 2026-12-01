@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use serde::Deserialize;
 
-use super::{D1Store, counted, failed, number, text, time};
+use super::{CreatedRow, D1Store, counted, failed, number, text, time};
 use crate::{
     clock::Timestamp,
     limits::{Admission, Window},
@@ -11,8 +11,9 @@ use crate::{
     store::{AccountId, ChallengeId, StoreError, StoreResult, WalletId},
     wallets::{
         MAX_WALLETS,
+        ledger::Ledger,
         ownership::WalletAddress,
-        store::{Challenge, Linked, WalletRecord, WalletStore},
+        store::{Challenge, Linked, StoredLedger, WalletRecord, WalletStore},
     },
 };
 
@@ -36,6 +37,27 @@ impl WalletRow {
         })
     }
 }
+
+#[derive(Deserialize)]
+struct LedgerRow {
+    #[serde(flatten)]
+    wallet: WalletRow,
+    revision: Option<u32>,
+    body: Option<String>,
+}
+
+impl LedgerRow {
+    fn record(self) -> StoreResult<StoredLedger> {
+        Ok(StoredLedger {
+            wallet: self.wallet.record()?,
+            revision: self.revision.unwrap_or(0),
+            ledger: self.body.as_deref().and_then(Ledger::from_stored),
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct StepRow {}
 
 #[derive(Deserialize)]
 struct ChallengeRow {
@@ -192,6 +214,83 @@ impl WalletStore for D1Store {
         )
         .await
         .map(|changes| changes >= 1)
+    }
+
+    async fn take_step(&self, owner: AccountId, window: Window) -> StoreResult<Admission> {
+        let owner = owner.to_string();
+        let rows: Vec<StepRow> = self
+            .all(
+                "wallet_step",
+                sql::WALLET_STEP,
+                vec![
+                    text(&owner),
+                    time(window.now),
+                    time(window.since()),
+                    number(window.max()),
+                ],
+            )
+            .await?;
+        if !rows.is_empty() {
+            return Ok(Admission::Admitted(()));
+        }
+        let since: Option<CreatedRow> = self
+            .first(
+                "wallet_steps_since",
+                sql::WALLET_STEPS_SINCE,
+                vec![text(&owner)],
+            )
+            .await?;
+        let since = since.map(|row| Timestamp::from_unix_ms(row.created_at));
+        Ok(Admission::Refused(window.full(since)))
+    }
+
+    async fn ledger(&self, owner: AccountId, id: WalletId) -> StoreResult<Option<StoredLedger>> {
+        let row: Option<LedgerRow> = self
+            .first(
+                "wallet_ledger",
+                sql::WALLET_LEDGER,
+                vec![text(&id.to_string()), text(&owner.to_string())],
+            )
+            .await?;
+        row.map(LedgerRow::record).transpose()
+    }
+
+    async fn ledgers(&self, owner: AccountId) -> StoreResult<Vec<StoredLedger>> {
+        let rows: Vec<LedgerRow> = self
+            .all(
+                "wallet_ledgers",
+                sql::WALLET_LEDGERS,
+                vec![text(&owner.to_string())],
+            )
+            .await?;
+        let mut ledgers = rows
+            .into_iter()
+            .map(LedgerRow::record)
+            .collect::<StoreResult<Vec<_>>>()?;
+        ledgers.sort_by_key(|stored| (stored.wallet.linked_at, stored.wallet.id.to_string()));
+        Ok(ledgers)
+    }
+
+    async fn save_ledger(
+        &self,
+        owner: AccountId,
+        id: WalletId,
+        revision: u32,
+        ledger: &Ledger,
+    ) -> StoreResult<bool> {
+        let body = serde_json::to_string(ledger).map_err(|_| StoreError)?;
+        self.changes(
+            "wallet_ledger_save",
+            sql::WALLET_LEDGER_SAVE,
+            vec![
+                text(&id.to_string()),
+                text(&owner.to_string()),
+                number(revision),
+                text(&body),
+            ],
+        )
+        .await
+        .map(|changes| changes == 1)
     }
 
     async fn delete_stale(&self, created_before: Timestamp) -> StoreResult<()> {

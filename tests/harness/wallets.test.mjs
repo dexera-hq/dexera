@@ -151,3 +151,47 @@ test("linking a wallet writes a handful of rows", async () => {
   const written = results.reduce((sum, { meta }) => sum + meta.rows_written, 0);
   assert.ok(written <= 10, `${written} rows`);
 });
+
+const step = (owner, now, since, max) => bind("wallet_step", owner, now, since, max).all();
+const save = (wallet, owner, revision, body) =>
+  bind("wallet_ledger_save", wallet, owner, revision, body).run();
+
+test("steps are counted by the statement that takes them, and a window ends whole", async () => {
+  const taken = await Promise.all(Array.from({ length: 6 }, () => step("ada", 100, 1, 4)));
+  assert.equal(taken.filter(({ results }) => results.length).length, 4);
+  assert.equal((await bind("wallet_steps_since", "ada").first()).created_at, 100);
+  assert.equal((await step("bob", 100, 1, 4)).results.length, 1);
+  assert.equal((await step("ada", 190, 100, 4)).results.length, 0);
+  assert.equal((await step("ada", 200, 101, 4)).results.length, 1);
+  assert.equal((await bind("wallet_steps_since", "ada").first()).created_at, 200);
+});
+
+test("what was read is stored once a revision, for the owner, and goes with the wallet", async () => {
+  await link("of-ada", "ada");
+  assert.equal((await save("of-ada", "bob", 0, "x")).meta.changes, 0);
+  assert.equal((await save("gone", "ada", 0, "x")).meta.changes, 0);
+  assert.equal((await save("of-ada", "ada", 0, "one")).meta.changes, 1);
+  assert.equal((await save("of-ada", "ada", 0, "stale")).meta.changes, 0);
+  const saves = await Promise.all(["two", "three"].map((body) => save("of-ada", "ada", 1, body)));
+  assert.equal(saves.filter(({ meta }) => meta.changes === 1).length, 1);
+  const { results } = await bind("wallet_ledger", "of-ada", "ada").all();
+  assert.equal(results[0].revision, 2);
+  assert.equal((await bind("wallet_ledger", "of-ada", "bob").all()).results.length, 0);
+  assert.equal((await bind("wallet_ledgers", "bob").all()).results.length, 0);
+  await bind("wallet_unlink", "of-ada", "ada").run();
+  assert.equal(await count("wallet_ledgers"), 0);
+  // A step that was under way when the wallet was disconnected leaves nothing.
+  assert.equal((await save("of-ada", "ada", 2, "late")).meta.changes, 0);
+  assert.equal(await count("wallet_ledgers"), 0);
+});
+
+test("a step writes two rows and a page view reads a handful", async () => {
+  await link("of-ada", "ada");
+  await step("ada", 100, 1, 600);
+  await save("of-ada", "ada", 0, "x".repeat(200_000));
+  const counted = await step("ada", 101, 1, 600);
+  const saved = await save("of-ada", "ada", 1, "y".repeat(200_000));
+  assert.equal(counted.meta.rows_written + saved.meta.rows_written, 2);
+  const read = await bind("wallet_ledgers", "ada").all();
+  assert.ok(read.meta.rows_read <= 4, `${read.meta.rows_read} rows`);
+});

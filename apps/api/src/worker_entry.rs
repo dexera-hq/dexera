@@ -39,10 +39,13 @@ use crate::{
         history::{self, HistoryMode, MarketStore},
         hyperliquid::HyperliquidMarket,
     },
-    mock::{assistant::MockAssistant, chat::MockChat, market::MockMarket, prices::DemoPrices},
+    mock::{
+        assistant::MockAssistant, chat::MockChat, market::MockMarket, prices::DemoPrices,
+        venue::MockVenue,
+    },
     notifications::{self, store::NotificationStore},
     router, telemetry,
-    wallets::{self, WalletServices},
+    wallets::{self, WalletServices, venue::HyperliquidWallets},
     watchlists::WatchlistServices,
 };
 
@@ -187,6 +190,16 @@ fn wallet_services(env: &Env) -> Option<WalletServices> {
     Some(WalletServices {
         store: Arc::new(D1Store(SendWrapper(database))),
         site,
+        // Wallets are read where market data is: offline, from the simulated venue, which
+        // `Providers` refuses outside local development.
+        venue: match Providers::from_settings(|setting| setting_value(env, setting)).market {
+            Ok(Some(MarketProvider::Hyperliquid)) => Some(Arc::new(WorkerHyperliquid) as _),
+            Ok(Some(MarketProvider::Mock)) => {
+                Some(Arc::new(MockVenue::new(Arc::new(SystemClock))) as _)
+            }
+            Ok(None) | Err(_) => None,
+        }
+        .map(|transport| Arc::new(HyperliquidWallets::new(transport)) as _),
     })
 }
 

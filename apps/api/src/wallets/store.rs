@@ -2,11 +2,14 @@
 //! in-memory adapter for tests. The D1 adapter is in `worker_entry`. Every read and write names
 //! the owner, and nothing looks an address up across accounts.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 
 use async_trait::async_trait;
 
-use super::{MAX_WALLETS, ownership::WalletAddress};
+use super::{MAX_WALLETS, ledger::Ledger, ownership::WalletAddress};
 use crate::{
     clock::Timestamp,
     limits::{Admission, Window},
@@ -44,6 +47,16 @@ pub enum Linked {
     Full,
 }
 
+/// A wallet with what was read for it: nothing yet, or nothing this code can read, which is the
+/// same.
+#[derive(Clone)]
+pub struct StoredLedger {
+    pub wallet: WalletRecord,
+    /// 0 before the first.
+    pub revision: u32,
+    pub ledger: Option<Ledger>,
+}
+
 #[async_trait]
 pub trait WalletStore: Send + Sync {
     /// Stores a message unless `window` is full, and forgets the owner's earlier unsigned ones.
@@ -74,6 +87,25 @@ pub trait WalletStore: Send + Sync {
     /// Deletes the wallet and everything read for it.
     async fn unlink(&self, owner: AccountId, id: WalletId) -> StoreResult<bool>;
 
+    /// Takes one of the steps `window` allows the owner.
+    async fn take_step(&self, owner: AccountId, window: Window) -> StoreResult<Admission>;
+
+    /// The owner's wallet and what was read for it.
+    async fn ledger(&self, owner: AccountId, id: WalletId) -> StoreResult<Option<StoredLedger>>;
+
+    /// All of the owner's wallets and what was read for them, oldest wallet first.
+    async fn ledgers(&self, owner: AccountId) -> StoreResult<Vec<StoredLedger>>;
+
+    /// Replaces what was read at `revision`. False when another step got there first, or the wallet
+    /// is gone.
+    async fn save_ledger(
+        &self,
+        owner: AccountId,
+        id: WalletId,
+        revision: u32,
+        ledger: &Ledger,
+    ) -> StoreResult<bool>;
+
     /// Forgets messages made before `created_before`, signed or not.
     async fn delete_stale(&self, created_before: Timestamp) -> StoreResult<()>;
 }
@@ -83,6 +115,8 @@ struct Memory {
     /// None once taken or replaced; the row stays to be counted.
     challenges: Vec<(AccountId, Timestamp, Option<Challenge>)>,
     wallets: Vec<(AccountId, WalletRecord)>,
+    ledgers: HashMap<WalletId, (u32, String)>,
+    steps: HashMap<AccountId, (Timestamp, u32)>,
     unavailable: bool,
 }
 
@@ -96,6 +130,15 @@ impl MemoryWalletStore {
             return Err(StoreError);
         }
         Ok(state)
+    }
+
+    /// Everything kept, to show what a disconnect leaves behind.
+    pub fn kept_ledgers(&self) -> usize {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .ledgers
+            .len()
     }
 
     pub fn set_unavailable(&self, unavailable: bool) {
@@ -197,7 +240,62 @@ impl WalletStore for MemoryWalletStore {
         state
             .wallets
             .retain(|(account, wallet)| *account != owner || wallet.id != id);
+        state.ledgers.remove(&id);
         Ok(state.wallets.len() < before)
+    }
+
+    async fn take_step(&self, owner: AccountId, window: Window) -> StoreResult<Admission> {
+        let mut state = self.state()?;
+        let (since, steps) = state.steps.entry(owner).or_insert((window.now, 0));
+        if *since < window.since() {
+            (*since, *steps) = (window.now, 0);
+        }
+        if *steps >= window.max() {
+            return Ok(Admission::Refused(window.full(Some(*since))));
+        }
+        *steps += 1;
+        Ok(Admission::Admitted(()))
+    }
+
+    async fn ledger(&self, owner: AccountId, id: WalletId) -> StoreResult<Option<StoredLedger>> {
+        let ledgers = self.ledgers(owner).await?;
+        Ok(ledgers.into_iter().find(|stored| stored.wallet.id == id))
+    }
+
+    async fn ledgers(&self, owner: AccountId) -> StoreResult<Vec<StoredLedger>> {
+        let state = self.state()?;
+        let own = state.wallets.iter().filter(|(id, _)| *id == owner);
+        Ok(own
+            .map(|(_, wallet)| {
+                let stored = state.ledgers.get(&wallet.id);
+                StoredLedger {
+                    wallet: wallet.clone(),
+                    revision: stored.map_or(0, |(revision, _)| *revision),
+                    ledger: stored.and_then(|(_, body)| Ledger::from_stored(body)),
+                }
+            })
+            .collect())
+    }
+
+    async fn save_ledger(
+        &self,
+        owner: AccountId,
+        id: WalletId,
+        revision: u32,
+        ledger: &Ledger,
+    ) -> StoreResult<bool> {
+        let mut state = self.state()?;
+        let owned = state
+            .wallets
+            .iter()
+            .any(|(account, wallet)| *account == owner && wallet.id == id);
+        let stored = state.ledgers.get(&id).map_or(0, |(revision, _)| *revision);
+        if !owned || stored != revision {
+            return Ok(false);
+        }
+        let body = serde_json::to_string(ledger).map_err(|_| StoreError)?;
+        state.ledgers.insert(id, (revision + 1, body));
+        Ok(true)
     }
 
     async fn delete_stale(&self, created_before: Timestamp) -> StoreResult<()> {

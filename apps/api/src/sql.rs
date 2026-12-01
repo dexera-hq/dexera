@@ -145,8 +145,49 @@ pub const WALLET_UNLINK: &str = "DELETE FROM wallets WHERE id = ?1 AND owner_id 
 /// Deletes the messages made before `?1`.
 pub const CHALLENGES_STALE: &str = "DELETE FROM wallet_challenges WHERE created_at < ?1";
 
+/// Takes one of account `?1`'s `?4` steps since `?3`, at `?2`. Answers nothing when none is left. A
+/// window starts with its first step and ends whole.
+pub const WALLET_STEP: &str = "INSERT INTO wallet_steps (owner_id, since, steps) VALUES (?1, ?2, 1) \
+     ON CONFLICT (owner_id) DO UPDATE SET \
+       steps = CASE WHEN since < ?3 THEN 1 ELSE steps + 1 END, \
+       since = CASE WHEN since < ?3 THEN ?2 ELSE since END \
+     WHERE since < ?3 OR steps < ?4 \
+     RETURNING steps";
+
+/// When account `?1`'s window of steps began.
+pub const WALLET_STEPS_SINCE: &str =
+    "SELECT since AS created_at FROM wallet_steps WHERE owner_id = ?1";
+
+/// Wallet `?1` of account `?2`, with what was read for it.
+pub const WALLET_LEDGER: &str = concat!(
+    "SELECT ",
+    wallet_columns!(),
+    ", revision, body FROM wallets LEFT JOIN wallet_ledgers ON wallet_id = id \
+     WHERE id = ?1 AND owner_id = ?2"
+);
+
+/// All of account `?1`'s wallets, with what was read for them.
+pub const WALLET_LEDGERS: &str = concat!(
+    "SELECT ",
+    wallet_columns!(),
+    ", revision, body FROM wallets LEFT JOIN wallet_ledgers ON wallet_id = id \
+     WHERE owner_id = ?1"
+);
+
+/// Stores what was read for wallet `?1`, if account `?2` still has it and nobody stored anything
+/// since revision `?3`.
+pub const WALLET_LEDGER_SAVE: &str = "INSERT INTO wallet_ledgers (wallet_id, revision, body) \
+     SELECT ?1, ?3 + 1, ?4 WHERE EXISTS (SELECT 1 FROM wallets WHERE id = ?1 AND owner_id = ?2) \
+       AND (?3 = 0 OR EXISTS (SELECT 1 FROM wallet_ledgers WHERE wallet_id = ?1)) \
+     ON CONFLICT (wallet_id) DO UPDATE SET revision = ?3 + 1, body = ?4 WHERE revision = ?3";
+
 /// The wallet statements, exported so a local D1 runs these very ones in the tests.
-pub const WALLETS: [(&str, &str); 8] = [
+pub const WALLETS: [(&str, &str); 13] = [
+    ("wallet_step", WALLET_STEP),
+    ("wallet_steps_since", WALLET_STEPS_SINCE),
+    ("wallet_ledger", WALLET_LEDGER),
+    ("wallet_ledgers", WALLET_LEDGERS),
+    ("wallet_ledger_save", WALLET_LEDGER_SAVE),
     ("challenge_create", CHALLENGE_CREATE),
     ("challenge_replace", CHALLENGE_REPLACE),
     ("challenge_read", CHALLENGE_READ),

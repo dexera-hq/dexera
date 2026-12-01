@@ -3993,6 +3993,80 @@
         "x-dexera-limit": "write"
       }
     },
+    "/v1/wallets/{wallet}/sync": {
+      "post": {
+        "tags": [
+          "wallets"
+        ],
+        "summary": "Reads one step of a wallet's records from the venue. The first read takes several; after it, one\nstep brings the wallet up to date. A wallet read seconds ago is answered as it is.",
+        "operationId": "sync_wallet",
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WalletId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletSync"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Wallets or the venue are unavailable; what was read stays",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "expensive"
+      }
+    },
     "/v1/watchlists": {
       "get": {
         "tags": [
@@ -5298,6 +5372,7 @@
           "wallet_challenge_expired",
           "wallet_limit_reached",
           "unknown_wallet",
+          "venue_unavailable",
           "unavailable"
         ]
       },
@@ -7276,6 +7351,37 @@
         },
         "additionalProperties": false
       },
+      "WalletSync": {
+        "type": "object",
+        "description": "How far reading a wallet got.",
+        "required": [
+          "complete",
+          "progress_pct",
+          "as_of_ms",
+          "from_ms"
+        ],
+        "properties": {
+          "as_of_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the venue was last read."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "False while the first read goes on: call again."
+          },
+          "from_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Closed trades, fees and funding are known from here on."
+          },
+          "progress_pct": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How much of the first read is done, in percent.",
+            "maximum": 100,
+            "minimum": 0
+          }
+        }
+      },
       "Watchlist": {
         "type": "object",
         "required": [
@@ -7935,6 +8041,24 @@
         "quotas": [
           {
             "max": 240,
+            "seconds": 60
+          }
+        ]
+      },
+      "sync_wallet": {
+        "message": "Your wallets have been updated many times today.",
+        "quotas": [
+          {
+            "max": 600,
+            "seconds": 86400
+          }
+        ]
+      },
+      "sync_wallets": {
+        "message": "Your wallets are updating. Give it a moment.",
+        "quotas": [
+          {
+            "max": 60,
             "seconds": 60
           }
         ]

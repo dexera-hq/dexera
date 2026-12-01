@@ -707,6 +707,26 @@ export interface paths {
         patch: operations["rename_wallet"];
         trace?: never;
     };
+    "/v1/wallets/{wallet}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reads one step of a wallet's records from the venue. The first read takes several; after it, one
+         *     step brings the wallet up to date. A wallet read seconds ago is answered as it is.
+         */
+        post: operations["sync_wallet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/watchlists": {
         parameters: {
             query?: never;
@@ -1046,7 +1066,7 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_wallet" | "invalid_wallet_name" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "unavailable";
+        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_wallet" | "invalid_wallet_name" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
@@ -1609,6 +1629,20 @@ export interface components {
         };
         WalletRename: {
             name: string;
+        };
+        /** @description How far reading a wallet got. */
+        WalletSync: {
+            /** @description When the venue was last read. */
+            as_of_ms: components["schemas"]["Timestamp"];
+            /** @description False while the first read goes on: call again. */
+            complete: boolean;
+            /** @description Closed trades, fees and funding are known from here on. */
+            from_ms: components["schemas"]["Timestamp"];
+            /**
+             * Format: int32
+             * @description How much of the first read is done, in percent.
+             */
+            progress_pct: number;
         };
         Watchlist: {
             /** @description `favorites` for the built-in list; otherwise a canonical UUID. */
@@ -4717,6 +4751,61 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    sync_wallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wallet: components["schemas"]["WalletId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletSync"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Wallets or the venue are unavailable; what was read stays */
             503: {
                 headers: {
                     [name: string]: unknown;

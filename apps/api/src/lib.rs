@@ -347,6 +347,7 @@ api!(
     wallets::link_wallet[WRITE],
     wallets::rename_wallet[WRITE],
     wallets::unlink_wallet[WRITE],
+    wallets::sync_wallet[EXPENSIVE],
 );
 
 pub fn router(state: AppState) -> Router {

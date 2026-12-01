@@ -2,7 +2,7 @@
 
 mod support;
 
-use std::time::Duration;
+use std::{sync::atomic::Ordering, time::Duration};
 
 use dexera_api::{
     clock::{Clock, DAY},
@@ -387,4 +387,81 @@ async fn every_route_needs_a_session_and_reports_outages() {
             "{method} {path}"
         );
     }
+}
+
+async fn sync(app: &TestApp, token: &str, wallet: &Value) -> (u16, Value) {
+    let path = format!("/v1/wallets/{}/sync", wallet["id"].as_str().unwrap());
+    app.authorized_json("POST", &path, token, None).await
+}
+
+#[tokio::test]
+async fn a_wallet_is_read_step_by_step_for_its_owner_alone() {
+    let app = TestApp::new();
+    let ada = app.sign_up("ada@example.com").await;
+    let bob = app.sign_up("bob@example.com").await;
+    let (_, wallet) = connect(&app, &ada, &TestWallet::named("ada")).await;
+    let (status, body) = sync(&app, &bob, &wallet).await;
+    assert_eq!((status, code(&body)), (404, "unknown_wallet"));
+    assert_eq!(app.venue.reads.load(Ordering::Relaxed), 0);
+    let (status, body) = sync(&app, &ada, &wallet).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["complete"], true);
+    assert_eq!(body["progress_pct"], 100);
+    assert!(body["from_ms"].as_i64() < body["as_of_ms"].as_i64());
+    assert!(!body.to_string().contains("0x"), "no address");
+    // Seconds later there is nothing to read.
+    let reads = app.venue.reads.load(Ordering::Relaxed);
+    app.clock.advance(Duration::from_secs(5));
+    assert_eq!(sync(&app, &ada, &wallet).await.1, body);
+    assert_eq!(app.venue.reads.load(Ordering::Relaxed), reads);
+    assert_eq!(app.wallets.kept_ledgers(), 1);
+    let path = format!("/v1/wallets/{}", wallet["id"].as_str().unwrap());
+    app.authorized_json("DELETE", &path, &ada, None).await;
+    assert_eq!(
+        app.wallets.kept_ledgers(),
+        0,
+        "what was read goes with the wallet"
+    );
+    assert_eq!(sync(&app, &ada, &wallet).await.0, 404);
+}
+
+#[tokio::test]
+async fn an_outage_is_said_and_keeps_what_was_read() {
+    let app = TestApp::new();
+    let token = app.sign_up("ada@example.com").await;
+    let (_, wallet) = connect(&app, &token, &TestWallet::named("ada")).await;
+    app.venue.down.store(true, Ordering::Relaxed);
+    let (status, body) = sync(&app, &token, &wallet).await;
+    assert_eq!((status, code(&body)), (503, "venue_unavailable"));
+    assert_eq!(app.wallets.kept_ledgers(), 0);
+    app.venue.down.store(false, Ordering::Relaxed);
+    assert_eq!(sync(&app, &token, &wallet).await.0, 200);
+    app.clock.advance(Duration::from_secs(60));
+    app.venue.down.store(true, Ordering::Relaxed);
+    assert_eq!(sync(&app, &token, &wallet).await.0, 503);
+    assert_eq!(app.wallets.kept_ledgers(), 1);
+}
+
+#[tokio::test]
+async fn steps_a_day_are_bounded_exactly() {
+    let app = TestApp::new();
+    let token = app.sign_up("ada@example.com").await;
+    let (_, wallet) = connect(&app, &token, &TestWallet::named("ada")).await;
+    let path = format!("/v1/wallets/{}", wallet["id"].as_str().unwrap());
+    let quota = Exact::SyncWallet.quota();
+    // A disconnect does not give the steps back.
+    for step in 0..quota.max {
+        app.clock.advance(Duration::from_secs(20));
+        assert_eq!(sync(&app, &token, &wallet).await.0, 200, "{step}");
+    }
+    app.clock.advance(Duration::from_secs(20));
+    let (status, body) = sync(&app, &token, &wallet).await;
+    assert_eq!((status, code(&body)), (429, "rate_limited"));
+    app.authorized_json("DELETE", &path, &token, None).await;
+    let (_, again) = connect(&app, &token, &TestWallet::named("ada")).await;
+    assert_eq!(sync(&app, &token, &again).await.0, 429);
+    let wait = body["error"]["retry_after_seconds"].as_u64().unwrap();
+    app.clock.advance(Duration::from_secs(wait));
+    let token = app.sign_in_with_code("ada@example.com").await;
+    assert_eq!(sync(&app, &token, &again).await.0, 200);
 }

@@ -127,6 +127,7 @@ export declare const validateWalletId: ValidateFunction<components["schemas"]["W
 export declare const validateWalletLinkRequest: ValidateFunction<components["schemas"]["WalletLinkRequest"]>;
 export declare const validateWalletList: ValidateFunction<components["schemas"]["WalletList"]>;
 export declare const validateWalletRename: ValidateFunction<components["schemas"]["WalletRename"]>;
+export declare const validateWalletSync: ValidateFunction<components["schemas"]["WalletSync"]>;
 export declare const validateWatchlist: ValidateFunction<components["schemas"]["Watchlist"]>;
 export declare const validateWatchlistEvent: ValidateFunction<components["schemas"]["WatchlistEvent"]>;
 export declare const validateWatchlistQuote: ValidateFunction<components["schemas"]["WatchlistQuote"]>;

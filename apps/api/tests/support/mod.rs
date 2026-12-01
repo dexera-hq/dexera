@@ -31,11 +31,14 @@ use dexera_api::{
         chat::{MockChat, PictureSource},
         market::MockMarket,
         prices::DemoPrices,
+        venue::MockVenue,
     },
     notifications::store::MemoryNotificationStore,
     router,
     store::MemoryStore,
-    wallets::{WalletServices, ownership::SiteOrigin, store::MemoryWalletStore},
+    wallets::{
+        WalletServices, ownership::SiteOrigin, store::MemoryWalletStore, venue::HyperliquidWallets,
+    },
     watchlists::{MemoryWatchlistStore, WatchlistServices},
 };
 use futures_util::{
@@ -256,6 +259,7 @@ pub struct TestApp {
     pub alerts: Arc<MemoryAlertStore>,
     pub notifications: Arc<MemoryNotificationStore>,
     pub pictures: Arc<MemoryPictureStore>,
+    pub venue: Arc<MockVenue>,
     pub wallets: Arc<MemoryWalletStore>,
     pub watchlists: Arc<MemoryWatchlistStore>,
     pub mailer: Arc<RecordingMailer>,
@@ -318,6 +322,7 @@ impl TestApp {
         let alerts = Arc::new(MemoryAlertStore::new(notifications.clone()));
         let pictures = Arc::new(MemoryPictureStore::default());
         let watchlists = Arc::new(MemoryWatchlistStore::default());
+        let venue = Arc::new(MockVenue::new(clock.clone()));
         let wallets = Arc::new(MemoryWalletStore::default());
         let mailer = Arc::new(RecordingMailer::default());
         let timer = Arc::new(SteppingTimer(clock.clone()));
@@ -356,6 +361,7 @@ impl TestApp {
         .with_wallets(WalletServices {
             store: wallets.clone(),
             site: SiteOrigin::parse(SITE, false),
+            venue: Some(Arc::new(HyperliquidWallets::new(venue.clone()))),
         });
         if let Some(market) = market {
             let portfolio = Arc::new(dexera_api::portfolio::PortfolioServices {
@@ -379,6 +385,7 @@ impl TestApp {
             alerts,
             notifications,
             pictures,
+            venue,
             wallets,
             watchlists,
             mailer,

@@ -97,7 +97,9 @@ refreshes never write D1. See the [watchlists plan](docs/plans/completed/watchli
 
 `wallets` links addresses to accounts, read-only. `wallets::ownership` writes the message a wallet
 signs and recovers who signed it; the store takes each message once. Nothing in it can make a
-transaction, and nothing maps an address to an account. Every statement is in `sql.rs` and runs over
+transaction, and nothing maps an address to an account. `wallets::venue` reads an address's records from
+Hyperliquid behind a trait, `wallets::sync` takes one bounded step a request, and `wallets::ledger`
+folds each page into one document per wallet. `mock::venue` answers as Hyperliquid would, offline. Every statement is in `sql.rs` and runs over
 the real migrations in `tests/harness/wallets.test.mjs`.
 
 ## Future domain map
