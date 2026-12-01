@@ -198,10 +198,7 @@ export function AssetPerformance({
         </div>
       </div>
       {series.length === 0 ? (
-        <EmptyState
-          title="No closed trades in this period"
-          description="Choose a longer period to see realized P&L by asset."
-        />
+        <EmptyState title="No closed trades in this period" description="" />
       ) : (
         <div
           className={styles.charts}
@@ -296,7 +293,7 @@ export function AssetPerformance({
                           <HugeiconsIcon icon={MinusSignIcon} size={14} aria-hidden="true" />
                           <span>Flat</span>
                         </>
-                      ) : (
+                      ) : s.change.percent === null ? null : (
                         <>
                           <ChangeIndicator value={s.change.percent} />
                           <span className={styles.meta}>

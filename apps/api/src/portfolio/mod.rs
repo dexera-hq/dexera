@@ -1,5 +1,4 @@
-//! Session-owned, read-only portfolio accounting: of the account's linked wallets, or without any,
-//! in local development only, of a demo.
+//! Session-owned, read-only portfolio accounting of the account's linked wallets.
 
 pub mod amount;
 pub mod calculate;
@@ -9,7 +8,6 @@ pub use models::*;
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use axum::{
     Json,
     extract::{Query, State, rejection::QueryRejection},
@@ -22,7 +20,7 @@ use crate::{
     error::{ApiError, ErrorResponse},
     market::DataSource,
     store::AccountId,
-    wallets::store::StoredLedger,
+    wallets::{WalletServices, store::StoredLedger},
 };
 
 pub const MAX_OBSERVATIONS: usize = 366;
@@ -42,30 +40,34 @@ impl From<PortfolioError> for ApiError {
     }
 }
 
-#[async_trait]
-pub trait PortfolioData: Send + Sync {
-    /// A bounded history, opening cash checkpoint and all positions carried into it.
-    /// `owner` always comes from authentication, never from a browser-supplied account id.
-    async fn records(
-        &self,
-        owner: AccountId,
-        at: Timestamp,
-    ) -> Result<PortfolioRecords, PortfolioError>;
-}
+/// What the local assistant may read: the account's simulated wallets. Real holdings never reach it.
+pub struct SimulatedWallets(pub Arc<WalletServices>);
 
-/// The local demo. Era's attachments read it too, and only it: nothing here reaches a wallet.
-pub struct PortfolioServices {
-    pub data: Arc<dyn PortfolioData>,
-}
-
-impl PortfolioServices {
+impl SimulatedWallets {
+    /// `None` when the account has linked none.
     pub async fn snapshot(
         &self,
         owner: AccountId,
-        query: &PortfolioQuery,
         now: Timestamp,
-    ) -> Result<PortfolioSnapshot, PortfolioError> {
-        calculate::calculate(&self.data.records(owner, now).await?, query, now)
+    ) -> Result<Option<PortfolioSnapshot>, PortfolioError> {
+        let Some(venue) = &self.0.venue else {
+            return Ok(None);
+        };
+        let linked = self
+            .0
+            .store
+            .ledgers(owner)
+            .await
+            .map_err(|_| PortfolioError)?;
+        let simulated: Vec<&StoredLedger> = linked
+            .iter()
+            .filter(|stored| venue.simulated(&stored.wallet.address))
+            .collect();
+        if simulated.is_empty() {
+            return Ok(None);
+        }
+        let query = PortfolioQuery::default();
+        wallets::snapshot(&simulated, DataSource::Simulated, &query, now).map(Some)
     }
 }
 
@@ -90,32 +92,15 @@ pub async fn portfolio_snapshot(
         return Err(ApiError::InvalidRequest);
     }
     let now = state.services()?.clock.now();
-    let linked: Vec<StoredLedger> = match &state.wallets {
-        Some(services) => services
-            .store
-            .ledgers(owner)
-            .await
-            .map_err(|_| ApiError::PortfolioUnavailable)?,
-        None => Vec::new(),
-    };
-    if linked.is_empty() {
-        if query.wallet.is_some() {
-            return Err(ApiError::UnknownWallet);
-        }
-        // Only local development has a demo, and nobody with a wallet sees it.
-        if let Some(demo) = &state.portfolio {
-            return Ok(Json(demo.snapshot(owner, &query, now).await?));
-        }
-        if state.wallets.is_none() {
-            return Err(ApiError::PortfolioUnavailable);
-        }
-    }
-    let venue = state.wallets.as_ref().and_then(|own| own.venue.as_ref());
-    let source = if venue.is_some_and(|venue| venue.simulated()) {
-        DataSource::Simulated
-    } else {
-        DataSource::Hyperliquid
-    };
+    let services = state
+        .wallets
+        .as_ref()
+        .ok_or(ApiError::PortfolioUnavailable)?;
+    let linked = services
+        .store
+        .ledgers(owner)
+        .await
+        .map_err(|_| ApiError::PortfolioUnavailable)?;
     let chosen: Vec<&StoredLedger> = linked
         .iter()
         .filter(|stored| query.wallet.is_none_or(|id| stored.wallet.id == id))
@@ -123,6 +108,16 @@ pub async fn portfolio_snapshot(
     if chosen.is_empty() && query.wallet.is_some() {
         return Err(ApiError::UnknownWallet);
     }
+    // One simulated wallet makes the sum simulated.
+    let source = if services.venue.as_ref().is_some_and(|venue| {
+        chosen
+            .iter()
+            .any(|stored| venue.simulated(&stored.wallet.address))
+    }) {
+        DataSource::Simulated
+    } else {
+        DataSource::Hyperliquid
+    };
     Ok(Json(wallets::snapshot(&chosen, source, &query, now)?))
 }
 

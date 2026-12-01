@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { drawn, INKS, inkOf, shapeOf, stroke } from "../src/features/wallets/engraving";
 import { failureOf } from "../src/features/wallets/failures";
 import {
   announced,
@@ -135,4 +136,16 @@ test("names and addresses are shortened for people", () => {
   assert.equal(plainName("😀".repeat(50), 40), "😀".repeat(40));
   assert.equal(plainName(null, 40), "");
   assert.equal(shortAddress(`0x1234${"0".repeat(32)}abcd`), "0x1234…abcd");
+});
+
+test("an engraving is the same every time, differs between wallets and lies flat when unformed", () => {
+  const one = drawn(shapeOf("0x1234...abcd", 1));
+  assert.equal(one, drawn(shapeOf("0x1234...abcd", 1)));
+  assert.equal(one, drawn(shapeOf("0x1234...ABCD", 1)));
+  assert.notEqual(one, drawn(shapeOf("0x1234...abce", 1)));
+  assert.equal(drawn(shapeOf("a", 0)), drawn(shapeOf("b", 0)));
+  for (const seed of ["", "a", "0x1234...abcd"]) {
+    assert.ok(inkOf(seed) >= 1 && inkOf(seed) <= INKS);
+    assert.doesNotMatch(drawn(shapeOf(seed, 1)) + stroke(seed), /NaN|Infinity/);
+  }
 });

@@ -575,7 +575,9 @@ test(
     // Three market sources and the attached portfolio, cited after them.
     await expect(page.getByRole("button", { name: "Checked 4 sources" })).toBeVisible();
     await expect(page.getByText("From what you attached:")).toBeVisible();
-    await expect(page.getByText(/Your portfolio equity is \$[\d,]+\.\d{2}/)).toBeVisible();
+    await expect(
+      page.getByText(/Connect a demo wallet to let me read your portfolio/),
+    ).toBeVisible();
     // A finished reply winks, then comes to rest.
     await expect(avatar).toHaveAttribute("data-state", "idle", {
       timeout: 10_000,

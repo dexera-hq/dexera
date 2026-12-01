@@ -114,48 +114,106 @@ label.account {
   font-variant-numeric: tabular-nums;
 }
 
-.waiting {
+.cardName {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-1);
   min-width: 0;
 }
 
-.pulse {
-  animation: pulse 1.6s var(--ease-standard) infinite alternate;
+.cardNote {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
 }
 
-@keyframes pulse {
-  to {
-    opacity: 0.4;
-  }
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-5);
+  padding: var(--space-5);
 }
 
-.rows {
+.item {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
   min-width: 0;
 }
 
-.rows > * + * {
-  border-top: 1px solid var(--border-subtle);
+.item .note {
+  padding-inline: var(--space-2);
 }
 
-.wallet {
-  display: flex;
-  align-items: center;
+/* The place for the next card: its lines are flat, for it is nobody's yet. */
+.next {
+  display: grid;
+  align-self: start;
+  min-width: 0;
+}
+
+.next > * {
+  grid-area: 1 / 1;
+}
+
+.nextText {
+  z-index: 1;
+  display: grid;
+  gap: var(--space-2);
+  align-self: center;
+  justify-self: center;
+  justify-items: center;
+  width: min(100% - 2 * var(--space-5), 220px);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: 0 0 16px 12px var(--surface);
+  text-align: center;
+}
+
+.nextText .note {
+  justify-content: center;
+  font-size: var(--text-xs);
+}
+
+.hero {
+  display: grid;
+  justify-items: center;
   gap: var(--space-4);
-  padding: var(--space-3) var(--space-5);
+  padding-block: var(--space-8);
+  text-align: center;
+}
+
+.heroTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-display);
+  text-wrap: balance;
+}
+
+.unread {
+  display: grid;
+  gap: var(--space-4);
+  width: min(100%, 360px);
+  margin: var(--space-6) auto;
+}
+
+.accounts legend {
+  margin-bottom: var(--space-2);
 }
 
 .about {
-  display: grid;
-  flex: 1;
-  gap: var(--space-1);
   min-width: 0;
+  max-width: calc(100% - 44px - var(--space-3));
   --inline-edit-pencil: 1;
+  --inline-edit-ink: var(--foreground);
 }
 
 /* A true circle, over the button's own corners and padding. */
-.wallet .more {
+.item .more {
   flex: none;
   width: 36px;
   min-height: 36px;
@@ -171,24 +229,12 @@ label.account {
   margin-inline-start: auto;
 }
 
-.demo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-.demo > p {
-  flex: 1;
-  min-width: 200px;
-}
-
 .hidden {
   composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
 }
 
 @media (pointer: coarse) {
-  .wallet .more {
+  .item .more {
     width: 44px;
     min-height: 44px;
   }
@@ -199,8 +245,8 @@ label.account {
 }
 
 @media (max-width: 560px) {
-  .wallet {
-    padding-inline: var(--space-4);
+  .cards {
+    padding: var(--space-4);
   }
 
   .actions > button {
@@ -208,8 +254,57 @@ label.account {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .pulse {
-    animation: none;
+.caption {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.said {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: center;
+  text-align: center;
+}
+
+.sampleCard {
+  width: 100%;
+  height: 180px;
+  border-radius: var(--radius-panel);
+}
+
+.secured {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .secured:hover {
+    color: var(--foreground);
   }
+}
+
+.stage:empty {
+  display: none;
+}
+
+.stage:not(:empty) + * {
+  display: none;
+}
+
+/* Its accounts are cards themselves. */
+.flow:has([data-asks="accounts"]) > :first-child {
+  display: none;
+}
+
+/* As tall as the dock it stands in for, so the card stays where it is. */
+.held {
+  min-height: 48px;
 }

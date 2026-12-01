@@ -157,6 +157,8 @@ export function portfolioView(snapshot: PortfolioSnapshot) {
     return trade;
   };
   const demo = snapshot.source === "simulated";
+  const change = cents(snapshot.insights.change);
+  const result = snapshot.wallets ? optionalCents(snapshot.current.pnl) : change;
   const stats = snapshot.stats ? statistics(snapshot.stats) : null;
   const movements: EquityMovement[] = snapshot.movements.map((movement) => ({
     key: movement.kind,
@@ -197,7 +199,9 @@ export function portfolioView(snapshot: PortfolioSnapshot) {
       unrealized: snapshot.changes.unrealized ?? null,
       drawdown: snapshot.changes.drawdown ?? null,
     },
-    changeCents: cents(snapshot.insights.change),
+    changeCents: change,
+    // What was earned. Money that came or went changed equity too, and is not a result.
+    resultCents: result,
     changePct: snapshot.changes.equity ?? null,
     stats,
     maxDrawdownPct: snapshot.max_drawdown_pct ?? null,

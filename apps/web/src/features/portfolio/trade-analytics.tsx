@@ -28,7 +28,7 @@ export function TradeStatistics({ view }: { view: PortfolioView }) {
         <h2 id="statistics-heading">Closed trade stats</h2>
         <EmptyState
           title="Not available for this period"
-          description="Some of its trades could not be read. Choose a shorter period."
+          description="Some of its trades couldn't be read."
         />
       </section>
     );

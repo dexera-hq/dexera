@@ -1,12 +1,14 @@
 import { API_ERRORS, isPortfolioSnapshot } from "../../packages/api-client/src/index";
-import { expect, fitsViewport, signUp, test } from "./fixtures";
+import { expect, fitsViewport, hydrated, signUp, test } from "./fixtures";
+import { connect, installWallet } from "./wallet";
 
 const endpoint = /\/api\/portfolio(?:\?|$)/;
 
-test("the demo, labelled as one, refreshes without losing chart controls, filters or an open drawer", async ({
+test("the portfolio, labelled as simulated, refreshes without losing chart controls, filters or an open drawer", async ({
   page,
   baseURL,
 }) => {
+  await installWallet(page);
   await signUp(page.request, baseURL, "plive");
   await page.emulateMedia({ reducedMotion: "reduce" });
   const response = page.waitForResponse(
@@ -17,11 +19,13 @@ test("the demo, labelled as one, refreshes without losing chart controls, filter
   expect(initial.status()).toBe(200);
   const data: unknown = await initial.json();
   expect(isPortfolioSnapshot(data)).toBe(true);
-  await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
-  await expect(page.getByText("These are not your trades or funds.")).toBeVisible();
+  // Mocks show nothing of a portfolio before a wallet is connected, as in production.
+  expect(data).toMatchObject({ source: "hyperliquid", current: null, trades: [] });
+  await hydrated(page);
+  await connect(page);
+  await expect(page.getByText("Simulated Hyperliquid", { exact: true })).toBeVisible();
   const performance = page.getByRole("region", { name: "Performance", exact: true });
   await performance.getByRole("tab", { name: "Realized P&L", exact: true }).click();
-  await performance.getByRole("checkbox", { name: "Compare", exact: true }).check();
   await page.getByRole("button", { name: "Shared scale", exact: true }).click();
   const exposure = page.getByRole("region", { name: "Open exposure", exact: true });
   const pair = exposure.locator("[data-exposure-legend]").first();
@@ -45,7 +49,6 @@ test("the demo, labelled as one, refreshes without losing chart controls, filter
     "aria-selected",
     "true",
   );
-  await expect(performance.getByRole("checkbox", { name: "Compare", exact: true })).toBeChecked();
   await expect(page.getByRole("button", { name: "Shared scale", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -65,7 +68,14 @@ test("late responses and malformed snapshots cannot replace the current query", 
   page,
   baseURL,
 }) => {
+  await installWallet(page);
   await signUp(page.request, baseURL, "pstale");
+  await page.goto("/dashboard/portfolio");
+  await hydrated(page);
+  await connect(page);
+  const all = await page.request.get("/api/portfolio?period=all");
+  const { curve } = await all.json();
+  const days = Math.round((curve.at(-1).at_ms - curve[0].at_ms) / 86_400_000);
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -86,13 +96,13 @@ test("late responses and malformed snapshots cannot replace the current query", 
   await page.getByRole("button", { name: "7 days", exact: true }).click();
   await requested;
   await page.getByRole("button", { name: "All time", exact: true }).click();
-  await expect(page.getByText("Last 60 days", { exact: true })).toBeVisible();
+  await expect(page.getByText(`Last ${days} days`, { exact: true })).toBeVisible();
   release();
-  await expect(page.getByText("Last 60 days", { exact: true })).toBeVisible();
+  await expect(page.getByText(`Last ${days} days`, { exact: true })).toBeVisible();
   await expect(page.getByText("Portfolio unavailable", { exact: true })).toHaveCount(0);
   await page.unroute(endpoint);
   await page.route(endpoint, (route) => route.fulfill({ json: {} }));
   await page.getByRole("button", { name: "30 days", exact: true }).click();
   await expect(page.getByText(/Update failed/)).toBeVisible();
-  await expect(page.getByText("Last 60 days", { exact: true })).toBeVisible();
+  await expect(page.getByText(`Last ${days} days`, { exact: true })).toBeVisible();
 });

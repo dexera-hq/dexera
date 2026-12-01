@@ -8,9 +8,13 @@ import { type Outcome, type Period, type PortfolioView, portfolioView, type Side
 
 type State = {
   view: PortfolioView | null;
+  /** Whose figures they are. */
+  wallet: WalletId | null;
   loaded: boolean;
   status: "loading" | "ready" | "error";
 };
+
+const NOTHING: State = { view: null, wallet: null, loaded: false, status: "loading" };
 
 /**
  * The account's portfolio, read again when the query or `revision` changes, such as after a wallet
@@ -28,7 +32,7 @@ export function usePortfolio(
     const timer = setTimeout(() => setDebounced(search), 250);
     return () => clearTimeout(timer);
   }, [search]);
-  const [state, setState] = useState<State>({ view: null, loaded: false, status: "loading" });
+  const [state, setState] = useState<State>(NOTHING);
   const [attempt, setAttempt] = useState(0);
   // Read again when `attempt` or `revision` changes.
   useEffect(() => {
@@ -46,17 +50,23 @@ export function usePortfolio(
       .then((snapshot) => {
         if (signal.aborted) return;
         if (snapshot.period !== period) throw new Error("Unexpected portfolio period");
-        setState({ view: portfolioView(snapshot), loaded: true, status: "ready" });
+        setState({ view: portfolioView(snapshot), wallet, loaded: true, status: "ready" });
       })
       .catch((error: unknown) => {
         if (signal.aborted) return;
-        if (leaveIfSignedOut(error)) setState({ view: null, loaded: false, status: "loading" });
-        else setState((old) => ({ ...old, status: "error" }));
+        if (leaveIfSignedOut(error)) setState(NOTHING);
+        else
+          setState((old) => ({
+            ...(old.wallet === wallet ? old : NOTHING),
+            status: "error",
+          }));
       });
     return abort;
   }, [period, debounced, side, outcome, wallet, revision, attempt]);
   const retry = useCallback(() => setAttempt((old) => old + 1), []);
-  return { ...state, retry };
+  // One wallet's figures never stand under another's name.
+  const shown: State = state.wallet === wallet || !state.loaded ? state : NOTHING;
+  return { ...shown, retry };
 }
 
 function withAbort() {
