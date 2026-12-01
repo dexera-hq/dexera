@@ -99,6 +99,17 @@
   text-align: center;
 }
 
+/* A list with nothing in it: centered in its container. */
+.nothing {
+  display: grid;
+  min-height: 160px;
+  margin: 0;
+  place-items: center;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
 /* A row that opens what it names: the whole of it is the control. */
 .open {
   display: flex;

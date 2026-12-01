@@ -54,7 +54,8 @@ export function HeirStep({
           ...people.filter(({ actions }) => actions.includes("transfer")),
           ...recent.filter(({ id }) => !listed.has(id)),
         ].slice(0, 12);
-        if (candidates.length === 0) return <p className={list.empty}>Nobody else is here yet.</p>;
+        if (candidates.length === 0)
+          return <p className={list.nothing}>Nobody else is here yet.</p>;
         return (
           <Rows label="New owner">
             {candidates.map((person) => (

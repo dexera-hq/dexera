@@ -104,7 +104,7 @@ export function LogList({
     <FetchedView state={state} label="Loading the log" sample={<LogSample />} onRetry={reload}>
       {(log) => {
         const last = log.entries.at(-1);
-        if (!last) return <p className={styles.empty}>{empty}</p>;
+        if (!last) return <p className={styles.nothing}>{empty}</p>;
         return (
           <div className={styles.timeline}>
             <Timeline

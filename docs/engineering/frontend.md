@@ -695,6 +695,7 @@ Every wait for content uses `components/loading`
 - Say nothing about a list that has not loaded: no zero count, no "all caught up".
 - Give each screen its own sample: rows of people do not stand for a profile or a log. Moderation's are
   in `components/moderation/samples.tsx` and `components/steps/samples.tsx`.
+- What has nothing in it says so in the middle of its container, both ways.
 - Not for buttons' pending states, streamed replies, typing, toasts or status badges.
 
 Add a case to `tests/e2e/loading.spec.ts`: slow, fast and failing. The browser's layout shift score

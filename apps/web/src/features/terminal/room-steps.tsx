@@ -385,7 +385,7 @@ function Reports({
     <FetchedView state={state} label="Loading reports" sample={<ReportsSample />} onRetry={reload}>
       {({ reports, has_more }) =>
         reports.length === 0 ? (
-          <p className={list.empty}>No reported messages.</p>
+          <p className={list.nothing}>No reported messages.</p>
         ) : (
           <div className={list.stack}>
             {problem && <Alert tone="danger" title={problem} />}
