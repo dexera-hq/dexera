@@ -784,7 +784,16 @@ Source: upstream commit `8b17ed7`, built unmodified into [`vendor/skullet`](../.
 
 ## Moderation (2026-12-01)
 
-Composes installed free Arc pieces: `dropdown-menu`, `dialog`, `select`, `input`, `badge`, `avatar`,
-`alert`, `button`, `segmented-control` and `toast-stack` for undo. Nothing was installed. The form
-dialog moved from `features/terminal` to `components/form-dialog`; lists that the terminal and the
-Moderation page share are in `components/moderation`.
+Installed from Arc's free items, with `lucide-react` replaced by `lib/icons` and nothing else changed:
+
+| Item              | SHA-256 (first 16) | Files under `src/components/arc/` |
+| ----------------- | ------------------ | --------------------------------- |
+| `elastic-slider`  | `616dfad46c9648eb` | `elastic-slider/`                 |
+| `hold-to-confirm` | `0a92cc7e0e937c1b` | `hold-to-confirm/`                |
+| `timeline`        | `7c8ecf8f2c668101` | `timeline/`                       |
+
+Built from them in `components/moderation`: the standing dial (a scale from taking part to banned,
+colored by how serious the stop is), the commit panel (what a change means, then a press, or a hold
+for what shuts someone out or cannot be undone) and the log. Reuses `dialog`, `segmented-control`,
+`switch`, `input`, `badge`, `avatar`, `alert`, `button`, `dropdown-menu`, `toast-stack` and Rare UI's
+delete button. The form dialog moved from `features/terminal` to `components/form-dialog`.

@@ -12,11 +12,12 @@ import {
   SmilePlusIcon,
   Tick02Icon,
   UserBlock01Icon,
+  UserIcon,
   UserShield01Icon,
+  ViewOffSlashIcon,
 } from "@hugeicons/core-free-icons";
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/arc/avatar/avatar";
-import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import {
@@ -66,8 +67,10 @@ export type MessageActions = {
   block: (message: RoomMessage, on: boolean) => void;
   /** Deletes someone else's message, once confirmed. */
   moderate: (message: RoomMessage) => void;
-  /** Opens what can be done to its author in the room. */
+  /** Opens its author's card: who they are, and what can be done about them. */
   person: (message: RoomMessage) => void;
+  /** Deletes someone else's message, confirmed in place. */
+  removeFor: (message: RoomMessage) => void;
   /** Scrolls to a message shown in the list. */
   jump: (id: MessageId) => void;
 };
@@ -148,6 +151,7 @@ export function MessageView({
       id={messageElementId(id)}
       className={[styles.message, first && styles.first].filter(Boolean).join(" ")}
       data-active={active || undefined}
+      data-reported={(message.reported && !folded) || undefined}
       tabIndex={focusable ? 0 : -1}
       onPointerEnter={onPointerEnter}
       onPointerMove={onPointerEnter}
@@ -167,29 +171,41 @@ export function MessageView({
       {message.reply && !folded && <ReplyPreview reply={message.reply} onJump={actions.jump} />}
       {folded ? (
         <p className={styles.folded}>
-          <span>A message from someone you blocked</span>
-          <Button
+          <Icon icon={ViewOffSlashIcon} size={14} />
+          <span>From someone you blocked</span>
+          <button
             type="button"
-            variant="ghost"
-            size="sm"
+            className={styles.foldedShow}
             onClick={(event) => {
               event.currentTarget.closest<HTMLElement>(MESSAGE_SELECTOR)?.focus();
               setRevealed(true);
             }}
           >
             Show
-          </Button>
+          </button>
         </p>
       ) : first ? (
         <>
-          <Avatar name={author.name} className={styles.avatar} {...avatarSrc(author.avatar)} />
+          {author.mine ? (
+            <Avatar name={author.name} className={styles.avatar} {...avatarSrc(author.avatar)} />
+          ) : (
+            // Out of the tab order, which the list keeps to one stop; the menu offers the same.
+            <button
+              type="button"
+              tabIndex={-1}
+              className={styles.authorButton}
+              aria-label={`About ${author.name}`}
+              onClick={() => actions.person(message)}
+            >
+              <Avatar name={author.name} {...avatarSrc(author.avatar)} />
+            </button>
+          )}
           <p className={styles.meta}>
             <span className={styles.author}>{author.name}</span>
             {author.mine && <span className={styles.srOnly}> (you)</span>}
             <time className={styles.time} dateTime={sent}>
               {time}
             </time>
-            {message.reported && <Reported />}
           </p>
         </>
       ) : (
@@ -228,14 +244,9 @@ export function MessageView({
         <p className={styles.body}>
           <MessageText text={message.body} />
           {edited}
-          {message.reported && !first && (
-            <>
-              {" "}
-              <Reported />
-            </>
-          )}
         </p>
       )}
+      {message.reported && !folded && <Reported message={message} actions={actions} />}
       {message.reactions.length > 0 && !folded && (
         <ul className={styles.reactions} aria-label="Reactions">
           {message.reactions.map((item) => (
@@ -277,12 +288,29 @@ export function MessageView({
   );
 }
 
-/** Marks a reported message for those who moderate the room. */
-function Reported() {
+/** Under a reported message, for those who moderate the room: its bin, and its author's card. */
+function Reported({ message, actions }: { message: RoomMessage; actions: MessageActions }) {
   return (
-    <Badge size="sm" tone="danger" className={styles.reported}>
-      Reported
-    </Badge>
+    <div className={styles.reported}>
+      <Icon icon={Flag03Icon} size={14} />
+      <span>Reported</span>
+      <button
+        type="button"
+        className={styles.reportedAction}
+        aria-label={`Moderate ${message.author.name}`}
+        title={`Moderate ${message.author.name}`}
+        onClick={() => actions.person(message)}
+      >
+        <Icon icon={UserShield01Icon} />
+      </button>
+      <DeleteButton
+        size="sm"
+        variant="ghost"
+        label="Delete reported message"
+        confirmLabel="Delete for everyone"
+        onConfirm={() => actions.removeFor(message)}
+      />
+    </div>
   );
 }
 
@@ -503,13 +531,13 @@ function MoreMenu({
                 destructive: true,
                 onSelect: () => actions.moderate(message),
               },
-              {
-                label: `Moderate ${author.name}`,
-                icon: <Icon icon={UserShield01Icon} />,
-                onSelect: () => actions.person(message),
-              },
             ]
           : []),
+        {
+          label: moderates ? `Moderate ${author.name}` : `About ${author.name}`,
+          icon: <Icon icon={moderates ? UserShield01Icon : UserIcon} />,
+          onSelect: () => actions.person(message),
+        },
         {
           label: author.blocked ? `Unblock ${author.name}` : `Block ${author.name}`,
           icon: <Icon icon={UserBlock01Icon} />,

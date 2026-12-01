@@ -212,3 +212,11 @@ export function withReported(
 ): RoomMessage[] {
   return list.map((message) => (message.id === id ? { ...message, reported } : message));
 }
+
+/** Who else wrote lately, the latest first. */
+export function recentAuthors(messages: readonly RoomMessage[]): RoomMessage["author"][] {
+  const authors = new Map<string, RoomMessage["author"]>();
+  for (const { author } of messages.toReversed())
+    if (!author.mine && !authors.has(author.id)) authors.set(author.id, author);
+  return [...authors.values()];
+}

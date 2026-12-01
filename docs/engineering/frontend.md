@@ -432,11 +432,19 @@ instead of letting the request fail.
   button is an up-right arrow that becomes Stop while a reply
   streams. The log uses `ScrollArea`'s thin scrollbar. New conversation, at the panel's top
   right, stops any reply and clears the turns and the draft; nothing is stored server-side.
-- A room's menu and a message's menu (`room-tools.tsx`) hold leaving, people, moderating, reporting and
-  blocking, offered only as the server said they may be (`RoomPerson.actions`, `ChatRoom.moderates`). One
-  dialog is open at a time; each confirms with its consequence, and what can be taken back offers Undo in a
-  toast. A `standing` event updates the room's rights, `reported` a message's badge. What someone blocked
-  wrote is folded into a line with Show. See [moderation](moderation.md).
+- Moderation shows where someone stands and lets it be moved, rather than a button per action. A person's
+  card (`person-card.tsx`), opened from their picture, a message's menu or the people list, holds one
+  standing dial (taking part, the timeouts, removed, banned) and one role control. `roomStops` builds the
+  dial from what the server says the viewer may do (`RoomPerson.actions`). Moving either opens a commit
+  panel (`components/moderation/commit.tsx`) that says what it means; moving back closes it. What shuts
+  someone out, gives the room away or deletes it is held, with Arc's `hold-to-confirm`; the rest is
+  pressed. What can be undone offers it in a toast.
+- A room's menu holds people, reported messages, the log and leaving. An owner who leaves chooses a new
+  owner or deletes the room in the same dialog (`owner-leaves.tsx`). A report (`report-dialog.tsx`) says in
+  place that it was sent and offers to block. A `standing` event updates the room's rights, `reported` a
+  message's marker: who moderates it sees the message lit, its bin and its author's card under it, and a
+  count beside the room's menu. What someone blocked wrote is folded into a line with Show. See
+  [moderation](moderation.md).
 - Chat (`rooms-chat.tsx`) has a room switcher at its top, drawn as the market selector is (`selector.module.css`), that
   names the open room and opens the room search (`room-search.tsx`): a `CommandDialog`
   like the market search, listing the person's private rooms and then public rooms, filtered by name; private rooms of

@@ -1,6 +1,9 @@
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { expect, hydrated, PHONE, signUp, test } from "./fixtures";
 
+/** Longer than a hold button asks for. */
+const HOLD_MS = 1_500;
+
 const unique = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 async function openChat(page: Page) {
@@ -85,20 +88,33 @@ test(
     ).toHaveCount(0);
 
     const other = panel.getByRole("listitem").filter({ hasText: "and again" });
-    const moderate = async (action: string) => {
-      await pick(page, other, `Moderate ${guest.username}`);
-      const person = page.getByRole("dialog", { name: guest.username });
-      await person.getByRole("button", { name: action }).click();
-      await page.getByRole("dialog").getByRole("button", { name: action }).last().click();
-    };
-    await moderate("Time out");
+    const card = page.getByRole("dialog", { name: `In ${name}` });
+    const dial = card.getByRole("slider", { name: "Standing" });
+    await pick(page, other, `Moderate ${guest.username}`);
+    await dial.focus();
+    await expect(dial).toHaveAttribute("aria-valuetext", "Taking part");
+    await dial.press("ArrowRight");
+    await expect(card.getByText(/can read, but not post/)).toBeVisible();
+    // Moving back asks for nothing.
+    await dial.press("ArrowLeft");
+    await expect(card.getByText(/can read, but not post/)).toHaveCount(0);
+    await dial.press("ArrowRight");
+    await card.getByRole("button", { name: "Time out for 5 minutes" }).click();
     await expect(guestPanel.getByText(/You're timed out here until/)).toBeVisible();
     await expect(box).toBeDisabled();
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect(guestPanel.getByText(/You're timed out here until/)).toHaveCount(0);
     await expect(box).toBeEnabled();
 
-    await moderate("Ban from room");
+    await pick(page, other, `Moderate ${guest.username}`);
+    await dial.focus();
+    await dial.press("End");
+    const ban = card.getByRole("button", { name: "Hold to ban from room" });
+    // A tap is not enough.
+    await ban.click();
+    await expect(ban).toBeVisible();
+    await expect(guestPanel.getByRole("button", { name: "Choose another room" })).toHaveCount(0);
+    await ban.click({ delay: HOLD_MS });
     await expect(guestPanel.getByRole("button", { name: "Choose another room" })).toBeVisible({
       timeout: 15_000,
     });
@@ -163,21 +179,23 @@ test(
     await pick(guestPage, seen, "Report message");
     const form = guestPage.getByRole("dialog");
     await expect(form).toContainText("nobody who runs the room, is told it was you");
-    await form.getByRole("combobox", { name: "What's wrong" }).click();
-    await guestPage.getByRole("option", { name: "Scam or fraud" }).click();
+    await expect(form.getByRole("button", { name: "Send report" })).toHaveCount(0);
+    await form.getByRole("radio", { name: "Scam or fraud" }).check();
     await form.getByRole("button", { name: "Send report" }).click();
-    await expect(guestPage.getByText("Report sent")).toBeVisible();
+    await expect(form.getByText("Report sent")).toBeVisible();
+    await form.getByRole("button", { name: "Done", exact: true }).click();
     const marked = panel.getByRole("listitem").filter({ hasText: "free money here" });
     await expect(marked.getByText("Reported")).toBeVisible();
     await expect(guestPanel.getByText("Reported", { exact: true })).toHaveCount(0);
     await expect(thirdPanel.getByText("Reported", { exact: true })).toHaveCount(0);
-    await roomMenu(page, panel, "Reported messages");
+    await panel.getByRole("button", { name: "Review 1 reported message" }).click();
     const reports = page.getByRole("dialog", { name: "Reported messages" });
     await expect(reports.getByText("Scam or fraud")).toBeVisible();
     await expect(reports.getByText("free money here")).toBeVisible();
     await expect(reports.getByText(guest.username)).toHaveCount(0);
     await reports.getByRole("button", { name: "Delete message" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Delete message" }).last().click();
+    await reports.getByRole("button", { name: "Delete for everyone" }).click();
+    await expect(reports.getByText("Deleted", { exact: true }).last()).toBeVisible();
     await expect(marked).toHaveCount(0);
     await third.close();
     await context.close();
@@ -211,26 +229,16 @@ test(
     await expect(guestPanel.getByRole("listitem").filter({ hasText: "hello there" })).toBeVisible();
 
     await roomMenu(page, panel, "Leave room");
-    const owns = page.getByRole("dialog", { name: "You own this room" });
-    await expect(owns.getByRole("button", { name: "Delete the room" })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await pick(
-      page,
-      panel.getByRole("listitem").filter({ hasText: "hello there" }),
-      `Moderate ${guest.username}`,
-    );
-    const person = page.getByRole("dialog", { name: guest.username });
-    await person.getByRole("button", { name: "Give them the room" }).click();
-    const give = page.getByRole("dialog", { name: `Give ${guest.username} the room?` });
-    await give.getByRole("button", { name: "Give them the room" }).click();
-    // Both learn of it without reloading: the new owner can delete it, the old one only leave.
+    const owns = page.getByRole("dialog", { name: "Before you leave" });
+    await owns.getByRole("button", { name: "Delete it" }).click();
+    await expect(owns.getByRole("button", { name: "Hold to delete room" })).toBeVisible();
+    await owns.getByRole("button", { name: "Give it to someone" }).click();
+    await owns.getByRole("radio", { name: guest.username }).check();
+    await owns.getByRole("button", { name: "Hold to give it and leave" }).click({ delay: HOLD_MS });
+    await expect(panel.getByRole("heading", { name: "No room joined" })).toBeVisible();
+    // The new owner learns of it without reloading.
     await guestPanel.getByRole("button", { name: /^Room options/ }).click();
     await expect(guestPage.getByRole("menuitem", { name: "Delete room" })).toBeVisible();
-    await guestPage.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await panel.getByRole("button", { name: /^Room options/ }).click();
-    await expect(page.getByRole("menuitem", { name: "Leave room" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Delete room" })).toHaveCount(0);
     await context.close();
   },
 );
@@ -254,7 +262,7 @@ test("the room's controls fit the narrowest tool panel and work by keyboard", as
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   const people = page.getByRole("dialog", { name: "People" });
-  await expect(people.getByText("Owner")).toBeVisible();
+  await expect(people.getByText("Owner", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
 });

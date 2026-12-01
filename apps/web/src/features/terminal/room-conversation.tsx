@@ -38,23 +38,25 @@ import { LoadingOverlay } from "@/components/loading/loading";
 import { focusFell } from "@/lib/focus";
 import { leaveIfSignedOut } from "@/lib/login";
 import { cleanText } from "@/lib/text";
-import { formatMoment, formatTime, sameDay } from "@/lib/time";
+import { formatTime } from "@/lib/time";
 import { useDeadline } from "@/lib/use-deadline";
 import { WEB_API } from "@/lib/web-api";
 import { errorCode, failureMessage } from "@/lib/web-client";
-import { moderate, returnToRoom, setBlocked } from "./api";
+import { moderate, removeMessage, returnToRoom, setBlocked } from "./api";
 import { MessagesSample } from "./loading-samples";
 import { type MessageActions, MessageView } from "./room-message";
-import { type RoomDialog, RoomDialogs, RoomMenu } from "./room-tools";
+import { ReportedPill, type RoomDialog, RoomDialogs, RoomMenu } from "./room-tools";
 import {
   MESSAGE_SELECTOR,
   mentionCandidates,
   messageElementId,
   messageError,
+  recentAuthors,
   startsRun,
   typingLabel,
 } from "./rooms";
 import styles from "./rooms.module.css";
+import { TimedOut } from "./timed-out";
 import { useRoom } from "./use-room";
 
 /** What takes an action back, for its toast, and what that one says. */
@@ -163,7 +165,8 @@ export function RoomConversation({
     }
   }, [chat.messages, active, editing, replying]);
   const ready = chat.status.kind === "ready";
-  const { send: post, edit, remove, react, showBlocked } = chat;
+  const { send: post, edit, remove, react, showBlocked, drop } = chat;
+  const roomId = room.id;
 
   /** Posts text that `messageError` accepted; a failure offers to try again. */
   const send = async (body: string, replyTo = replying) => {
@@ -257,7 +260,12 @@ export function RoomConversation({
         openDialog(
           {
             kind: "report",
-            about: { kind: "message", message: message.id, author: message.author.name },
+            about: {
+              kind: "message",
+              message: message.id,
+              author: message.author,
+              body: message.body,
+            },
           },
           message,
         ),
@@ -268,6 +276,13 @@ export function RoomConversation({
           message,
         ),
       person: (message) => openDialog({ kind: "person", person: message.author }, message),
+      removeFor: (message) => {
+        setActionError(null);
+        removeMessage(roomId, message.id, "").then(() => {
+          drop(message.id);
+          composer.current?.focus();
+        }, failing("The message wasn't deleted."));
+      },
       jump: (id) => {
         const target = document.getElementById(messageElementId(id));
         if (!target) return;
@@ -276,7 +291,7 @@ export function RoomConversation({
         window.setTimeout(() => delete target.dataset.flash, 1_600);
       },
     };
-  }, [edit, remove, react, holdActing, openDialog, block]);
+  }, [edit, remove, react, holdActing, openDialog, block, drop, roomId]);
 
   // Typing @ in the composer suggests whoever is typing and the recent authors, with their pictures.
   const people = useMemo<MentionPerson[]>(
@@ -305,6 +320,15 @@ export function RoomConversation({
           <Badge size="sm" tone="warning">
             Reconnecting
           </Badge>
+        )}
+        {room.moderates && (
+          <ReportedPill
+            count={chat.messages.filter((message) => message.reported).length}
+            onOpen={() => {
+              opener.current = menu.current;
+              openDialog({ kind: "reports" });
+            }}
+          />
         )}
         <RoomMenu
           room={room}
@@ -385,16 +409,7 @@ export function RoomConversation({
         />
       </div>
       <div className={styles.composer}>
-        {timedOut && (
-          <Alert
-            tone="warning"
-            title={`You're timed out here until ${
-              sameDay(timedOutUntil, Date.now())
-                ? formatTime(timedOutUntil)
-                : formatMoment(timedOutUntil)
-            }. You can still read.`}
-          />
-        )}
+        {timedOut && <TimedOut until={timedOutUntil} />}
         <CooldownNotice {...sending} />
         <CooldownNotice {...acting} />
         {(failed || actionError) && (
@@ -539,13 +554,11 @@ export function RoomConversation({
             chat.drop(id);
             composer.current?.focus();
           }}
-          onReported={() =>
-            toast({
-              type: "success",
-              title: "Report sent",
-              description: "Thank you. You can also block people whose messages you don't want.",
-            })
+          isBlocked={(person) =>
+            chat.messages.some(({ author }) => author.id === person && author.blocked)
           }
+          recent={recentAuthors(chat.messages)}
+          onBlock={(person, on) => void block(person, on)}
           onLeft={() => {
             onLeft(room);
             toast({

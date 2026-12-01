@@ -1,0 +1,45 @@
+.unfold {
+  /* Clips while the height moves; the inset leaves room for focus outlines. */
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  min-width: 0;
+}
+
+.commit {
+  --tone: var(--text-muted);
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--tone) 30%, var(--border));
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--tone) 6%, transparent);
+  transition:
+    background-color var(--duration-standard) var(--ease-standard),
+    border-color var(--duration-standard) var(--ease-standard);
+}
+
+.commit[data-tone="warning"] {
+  --tone: var(--warning);
+}
+
+.commit[data-tone="danger"] {
+  --tone: var(--danger);
+}
+
+.sentence {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.action {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .commit {
+    transition: none;
+  }
+}

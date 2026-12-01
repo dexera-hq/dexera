@@ -5,11 +5,11 @@ import {
   API_LIMITS,
   type ChatRoom,
   type Report,
-  type ReportReason,
   type RoomAction,
   type RoomPerson,
 } from "@dexera/api-client";
 import {
+  ArrowRight01Icon,
   Delete02Icon,
   Flag03Icon,
   LegalDocument01Icon,
@@ -18,37 +18,30 @@ import {
   UserMultipleIcon,
 } from "@hugeicons/core-free-icons";
 import { type ReactNode, type RefObject, useState } from "react";
+import { Alert } from "@/components/arc/alert/alert";
 import { Avatar } from "@/components/arc/avatar/avatar";
-import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { Input } from "@/components/arc/input/input";
-import { Select } from "@/components/arc/select/select";
 import { FormDialog, type OpenedDialog } from "@/components/form-dialog/form-dialog";
 import { Icon } from "@/components/icon/icon";
-import { ACTION_NAMES, REASONS, reasonLabel, TIME_OUTS } from "@/components/moderation/copy";
+import { Commit } from "@/components/moderation/commit";
 import { FetchedView } from "@/components/moderation/fetched-view";
 import { LogList } from "@/components/moderation/log-list";
 import list from "@/components/moderation/moderation.module.css";
+import { Reason } from "@/components/moderation/reason";
+import { DeleteButton } from "@/components/rare/delete-button/delete-button";
 import { avatarSrc } from "@/lib/account";
 import { focusOnClose } from "@/lib/focus";
 import { leaveIfSignedOut } from "@/lib/login";
 import { overLimit } from "@/lib/text";
-import { formatMoment } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
 import { failureMessage } from "@/lib/web-client";
-import {
-  deleteRoom,
-  fetchPeople,
-  fetchPerson,
-  fetchRoomLog,
-  fetchRoomReports,
-  fileReport,
-  leaveRoom,
-  moderate,
-  removeMessage,
-} from "./api";
+import { fetchPeople, fetchRoomLog, fetchRoomReports, leaveRoom, removeMessage } from "./api";
+import { type Candidate, deletion, OwnerLeaves } from "./owner-leaves";
+import { PersonCard, Standing } from "./person-card";
+import { ReportForm } from "./report-dialog";
 import styles from "./rooms.module.css";
 
 /** Someone, as much of them as a dialog names. */
@@ -56,7 +49,7 @@ export type Someone = { id: AccountId; name: string };
 
 /** What a report is about. */
 export type Reported =
-  | { kind: "message"; message: number; author: string }
+  | { kind: "message"; message: number; author: Someone; body: string }
   | { kind: "person"; person: Someone }
   | { kind: "room" };
 
@@ -68,7 +61,6 @@ export type RoomDialog =
   | { kind: "leave" }
   | { kind: "delete" }
   | { kind: "person"; person: Someone }
-  | { kind: "act"; person: Someone; action: RoomAction }
   | { kind: "remove_message"; message: number; author: string }
   | { kind: "report"; about: Reported };
 
@@ -148,12 +140,28 @@ export function RoomMenu({
   );
 }
 
+/** How many messages shown here are reported, beside the menu. Opens them. */
+export function ReportedPill({ count, onOpen }: { count: number; onOpen: () => void }) {
+  if (count === 0) return null;
+  return (
+    <button
+      type="button"
+      className={styles.reportedPill}
+      aria-label={`Review ${count} reported ${count === 1 ? "message" : "messages"}`}
+      onClick={onOpen}
+    >
+      <Icon icon={Flag03Icon} size={14} />
+      <span aria-hidden>{count}</span>
+    </button>
+  );
+}
+
 /** What the dialogs tell the conversation. */
 export type RoomOutcome = {
   /** Something was done to someone. */
   onActed: (person: RoomPerson, action: RoomAction) => void;
   onMessageRemoved: (message: number) => void;
-  onReported: () => void;
+  onBlock: (person: Someone, on: boolean) => void;
   onLeft: () => void;
   onDeleted: () => void;
 };
@@ -166,6 +174,8 @@ export function RoomDialogs({
   onOpen,
   onClose,
   returnFocus,
+  isBlocked,
+  recent,
   ...outcome
 }: {
   room: ChatRoom;
@@ -174,6 +184,9 @@ export function RoomDialogs({
   onOpen: (dialog: RoomDialog) => void;
   onClose: () => void;
   returnFocus: RefObject<HTMLElement | null>;
+  isBlocked: (person: string) => boolean;
+  /** Who wrote lately, for an owner to choose from. */
+  recent: readonly Candidate[];
 } & RoomOutcome) {
   const opened: OpenedDialog = {
     open,
@@ -194,16 +207,21 @@ export function RoomDialogs({
               : "Anyone can take part in a public room. These people run it."
           }
         >
-          <People room={room} onOpen={onOpen} onActed={outcome.onActed} />
+          <People room={room} onOpen={onOpen} />
         </ListDialog>
       );
     case "person":
       return (
-        <ListDialog {...opened} title={dialog.person.name}>
-          <Person
+        <ListDialog {...opened} title={`In ${room.name}`}>
+          <PersonCard
             room={room}
             person={dialog.person}
+            blocked={isBlocked(dialog.person.id)}
             onOpen={onOpen}
+            onBlock={() => {
+              onClose();
+              outcome.onBlock(dialog.person, !isBlocked(dialog.person.id));
+            }}
             onActed={(person, action) => {
               onClose();
               outcome.onActed(person, action);
@@ -218,7 +236,7 @@ export function RoomDialogs({
           title="Reported messages"
           description="People reported these to Dexera. Who did is kept private."
         >
-          <Reports room={room} onOpen={onOpen} />
+          <Reports room={room} onOpen={onOpen} onRemoved={outcome.onMessageRemoved} />
         </ListDialog>
       );
     case "log":
@@ -235,23 +253,40 @@ export function RoomDialogs({
         </ListDialog>
       );
     case "leave":
-      return <LeaveDialog {...opened} room={room} onOpen={onOpen} onLeft={outcome.onLeft} />;
+      if (room.owned)
+        return (
+          <ListDialog
+            {...opened}
+            title="Before you leave"
+            description={`You own ${room.name}. What should become of it?`}
+          >
+            <OwnerLeaves
+              room={room}
+              recent={recent}
+              onLeft={() => {
+                onClose();
+                outcome.onLeft();
+              }}
+              onDeleted={() => {
+                onClose();
+                outcome.onDeleted();
+              }}
+            />
+          </ListDialog>
+        );
+      return <LeaveDialog {...opened} room={room} onLeft={outcome.onLeft} />;
     case "delete":
       return (
-        <FormDialog
-          {...opened}
-          title={`Delete ${room.name}?`}
-          description="The room and every message in it go, for everyone. This can't be undone."
-          submit="Delete room"
-          destructive
-          fieldOf={{}}
-          validate={() => ({})}
-          action={() => deleteRoom(room.id)}
-          onDone={outcome.onDeleted}
-        />
+        <ListDialog {...opened} title={`Delete ${room.name}?`}>
+          <Commit
+            plan={deletion(room)}
+            onDone={() => {
+              onClose();
+              outcome.onDeleted();
+            }}
+          />
+        </ListDialog>
       );
-    case "act":
-      return <ActDialog {...opened} room={room} {...dialog} onActed={outcome.onActed} />;
     case "remove_message":
       return (
         <RemoveMessageDialog
@@ -263,12 +298,27 @@ export function RoomDialogs({
       );
     case "report":
       return (
-        <ReportDialog
+        <ListDialog
           {...opened}
-          room={room}
-          about={dialog.about}
-          onReported={outcome.onReported}
-        />
+          title={reportHeading(dialog.about, room)}
+          description={`${
+            dialog.about.kind === "message" && room.visibility === "private"
+              ? "Dexera staff will see this one message and no other in this private room."
+              : "Dexera staff will look at it."
+          } Nobody you report, and nobody who runs the room, is told it was you.`}
+        >
+          <ReportForm
+            room={room}
+            about={dialog.about}
+            blocked={
+              dialog.about.kind === "message"
+                ? isBlocked(dialog.about.author.id)
+                : dialog.about.kind === "person" && isBlocked(dialog.about.person.id)
+            }
+            onBlock={outcome.onBlock}
+            onClose={onClose}
+          />
+        </ListDialog>
       );
   }
 }
@@ -287,6 +337,11 @@ function ListDialog({
       <DialogContent
         title={title}
         {...(description ? { description } : {})}
+        // The layer itself takes focus, so it doesn't open with its close button ringed.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+        }}
         onCloseAutoFocus={(event) => focusOnClose(event, returnFocus.current)}
       >
         {children}
@@ -295,240 +350,70 @@ function ListDialog({
   );
 }
 
-/** The actions done at once: each is taken back as easily as it is done. */
-const AT_ONCE: readonly RoomAction[] = ["end_time_out", "readmit"];
+const reportHeading = (about: Reported, room: ChatRoom) =>
+  about.kind === "message"
+    ? `Report ${about.author.name}'s message`
+    : `Report ${about.kind === "person" ? about.person.name : room.name}`;
 
-/** The actions on people, with what deciding them says. */
-const CONSEQUENCE: Partial<
-  Record<RoomAction, { title: (name: string) => string; text: string; danger: boolean }>
-> = {
-  time_out: {
-    title: (name) => `Time out ${name}?`,
-    text: "They can read the room, and can't post, edit, react or type until it ends.",
-    danger: false,
-  },
-  remove: {
-    title: (name) => `Remove ${name} from the room?`,
-    text: "They lose the room at once and can't come back until a moderator lets them in.",
-    danger: true,
-  },
-  ban: {
-    title: (name) => `Ban ${name} from the room?`,
-    text: "They lose the room at once. Only its owner or Dexera staff can let them back in.",
-    danger: true,
-  },
-  make_moderator: {
-    title: (name) => `Make ${name} a moderator?`,
-    text: "They can delete messages, time out, remove and ban members, and see reports and the log.",
-    danger: false,
-  },
-  unmake_moderator: {
-    title: (name) => `Remove ${name} as moderator?`,
-    text: "They stay in the room as a member.",
-    danger: false,
-  },
-  transfer: {
-    title: (name) => `Give ${name} the room?`,
-    text: "They become its owner and you become a member. Only they can give it back.",
-    danger: true,
-  },
-};
-
-/** The actions of a person, most drastic last. Messages are deleted from the message itself. */
-const actionsOf = (person: RoomPerson) =>
-  person.actions.filter((action) => action !== "delete_message");
-
-/** What someone is and how they stand, beside their name. */
-function Standing({ person }: { person: RoomPerson }) {
-  return (
-    <>
-      {person.role !== "member" && (
-        <Badge size="sm">{person.role === "owner" ? "Owner" : "Moderator"}</Badge>
-      )}
-      {person.staff && (
-        <Badge size="sm" tone="info">
-          Dexera staff
-        </Badge>
-      )}
-      {person.timed_out_until_ms != null && (
-        <Badge size="sm" tone="warning">
-          Timed out
-        </Badge>
-      )}
-      {person.shut_out && (
-        <Badge size="sm" tone="danger">
-          {person.shut_out === "banned" ? "Banned" : "Removed"}
-        </Badge>
-      )}
-    </>
-  );
-}
-
-/** Runs an action that needs no confirmation, one at a time, and says why one failed. */
-function useActing(room: ChatRoom, onActed: RoomOutcome["onActed"]) {
-  const [pending, setPending] = useState<RoomAction | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const act = async (person: Someone, action: RoomAction) => {
-    if (pending) return false;
-    setPending(action);
-    setProblem(null);
-    try {
-      onActed(await moderate(room.id, person.id, { action }), action);
-      return true;
-    } catch (error) {
-      if (!leaveIfSignedOut(error)) setProblem(failureMessage(error, "That wasn't done."));
-      return false;
-    } finally {
-      setPending(null);
-    }
-  };
-  return { pending, problem, act };
-}
-
-function People({
-  room,
-  onOpen,
-  onActed,
-}: {
-  room: ChatRoom;
-  onOpen: (dialog: RoomDialog) => void;
-  onActed: RoomOutcome["onActed"];
-}) {
+/** Everyone the room lists, by what they are and how they stand. Choosing one opens their card. */
+function People({ room, onOpen }: { room: ChatRoom; onOpen: (dialog: RoomDialog) => void }) {
   const { state, reload } = useFetched(
     (signal) => fetchPeople(room.id, signal),
     "The room's people could not load.",
   );
-  const { problem, act } = useActing(room, onActed);
   return (
     <FetchedView state={state} label="Loading people" onRetry={reload}>
-      {({ people }) => (
-        <>
-          {problem && (
-            <p className={list.empty} role="alert">
-              {problem}
-            </p>
-          )}
-          <ul className={list.list} aria-label="People">
-            {people.map((person) => (
-              <li key={person.id} className={list.row}>
-                <Avatar name={person.name} {...avatarSrc(person.avatar)} />
-                <div className={list.text}>
-                  <p className={list.name}>
-                    {person.name}
-                    {person.you && <span className={list.detail}>You</span>}
-                    <Standing person={person} />
-                  </p>
-                  {person.timed_out_until_ms != null && (
-                    <p className={list.detail}>Until {formatMoment(person.timed_out_until_ms)}</p>
-                  )}
-                </div>
-                {!person.you && (
-                  <DropdownMenu
-                    label={`Options for ${person.name}`}
-                    trigger={
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className={styles.iconButton}
-                        aria-label={`Options for ${person.name}`}
-                      >
-                        <Icon icon={MoreHorizontalIcon} />
-                      </Button>
-                    }
-                    items={[
-                      ...actionsOf(person).map((action) => ({
-                        label: ACTION_NAMES[action],
-                        destructive: CONSEQUENCE[action]?.danger ?? false,
-                        onSelect: () =>
-                          AT_ONCE.includes(action)
-                            ? void act(person, action).then((done) => done && reload())
-                            : onOpen({ kind: "act", person, action }),
-                      })),
-                      {
-                        label: `Report ${person.name}`,
-                        separatorBefore: person.actions.length > 0,
-                        onSelect: () =>
-                          onOpen({ kind: "report", about: { kind: "person", person } }),
-                      },
-                    ]}
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      {({ people }) =>
+        GROUPS.map(({ title, has }) => {
+          const members = people.filter(has);
+          if (members.length === 0) return null;
+          return (
+            <section key={title} aria-label={title}>
+              <h3 className={list.group}>
+                {title} · {members.length}
+              </h3>
+              <ul className={`${list.list} ${list.bleed}`}>
+                {members.map((person) => (
+                  <li key={person.id}>
+                    <button
+                      type="button"
+                      className={list.open}
+                      onClick={() => onOpen({ kind: "person", person })}
+                    >
+                      <Avatar name={person.name} {...avatarSrc(person.avatar)} aria-hidden />
+                      <span className={list.text}>
+                        <span className={list.name}>
+                          {person.name}
+                          {person.you && <span className={list.detail}>You</span>}
+                        </span>
+                        <Standing person={person} />
+                      </span>
+                      <Icon icon={ArrowRight01Icon} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })
+      }
     </FetchedView>
   );
 }
 
-/** One person, with a button for each thing that can be done to them here. */
-function Person({
-  room,
-  person: { id, name },
-  onOpen,
-  onActed,
-}: {
-  room: ChatRoom;
-  person: Someone;
-  onOpen: (dialog: RoomDialog) => void;
-  onActed: RoomOutcome["onActed"];
-}) {
-  const { state, reload } = useFetched(
-    (signal) => fetchPerson(room.id, id, signal),
-    "They could not load.",
-  );
-  const { pending, problem, act } = useActing(room, onActed);
-  return (
-    <FetchedView state={state} label={`Loading ${name}`} onRetry={reload}>
-      {(person) => (
-        <div className={list.stack}>
-          <div className={list.badges}>
-            <Standing person={person} />
-            {person.timed_out_until_ms != null && (
-              <span className={list.detail}>Until {formatMoment(person.timed_out_until_ms)}</span>
-            )}
-          </div>
-          {actionsOf(person).length === 0 && (
-            <p className={list.detail}>There is nothing you can do to them here.</p>
-          )}
-          {problem && (
-            <p className={list.detail} role="alert">
-              {problem}
-            </p>
-          )}
-          <div className={list.buttons}>
-            {actionsOf(person).map((action) => (
-              <Button
-                key={action}
-                type="button"
-                size="sm"
-                variant={CONSEQUENCE[action]?.danger ? "danger" : "secondary"}
-                loading={pending === action}
-                onClick={() =>
-                  AT_ONCE.includes(action)
-                    ? void act(person, action)
-                    : onOpen({ kind: "act", person, action })
-                }
-              >
-                {ACTION_NAMES[action]}
-              </Button>
-            ))}
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => onOpen({ kind: "report", about: { kind: "person", person } })}
-            >
-              Report
-            </Button>
-          </div>
-        </div>
-      )}
-    </FetchedView>
-  );
-}
+const out = (person: RoomPerson) => person.shut_out != null;
+const GROUPS: readonly { title: string; has: (person: RoomPerson) => boolean }[] = [
+  { title: "Runs the room", has: (person) => !out(person) && person.role !== "member" },
+  {
+    title: "Timed out",
+    has: (person) => !out(person) && person.role === "member" && person.timed_out_until_ms != null,
+  },
+  {
+    title: "Members",
+    has: (person) => !out(person) && person.role === "member" && person.timed_out_until_ms == null,
+  },
+  { title: "Kept out", has: out },
+];
 
 /** Why, for the log. Twice the limit can be typed, so a long reason is told so. */
 function ReasonInput({
@@ -558,57 +443,6 @@ const reasonProblem = (reason: string) => {
   return problem ? { note: problem } : {};
 };
 
-/** Confirms something done to someone, with what it means and why. */
-function ActDialog({
-  room,
-  person,
-  action,
-  onActed,
-  ...opened
-}: OpenedDialog & {
-  room: ChatRoom;
-  person: Someone;
-  action: RoomAction;
-  onActed: RoomOutcome["onActed"];
-}) {
-  const [reason, setReason] = useState("");
-  const [minutes, setMinutes] = useState<string>(TIME_OUTS[1].value);
-  const copy = CONSEQUENCE[action];
-  return (
-    <FormDialog
-      {...opened}
-      title={copy?.title(person.name) ?? ACTION_NAMES[action]}
-      description={copy?.text ?? ""}
-      submit={ACTION_NAMES[action]}
-      destructive={copy?.danger ?? false}
-      fieldOf={{}}
-      validate={() => reasonProblem(reason)}
-      action={() =>
-        moderate(room.id, person.id, {
-          action,
-          reason,
-          ...(action === "time_out" ? { minutes: Number(minutes) } : {}),
-        })
-      }
-      onDone={(done) => onActed(done, action)}
-    >
-      {(errors) => (
-        <>
-          {action === "time_out" && (
-            <Select
-              label="For how long"
-              options={TIME_OUTS}
-              value={minutes}
-              onValueChange={setMinutes}
-            />
-          )}
-          <ReasonInput value={reason} onChange={setReason} error={errors.note} />
-        </>
-      )}
-    </FormDialog>
-  );
-}
-
 function RemoveMessageDialog({
   room,
   message,
@@ -634,117 +468,12 @@ function RemoveMessageDialog({
   );
 }
 
-/** Reports something to Dexera. */
-function ReportDialog({
-  room,
-  about,
-  onReported,
-  ...opened
-}: OpenedDialog & { room: ChatRoom; about: Reported; onReported: () => void }) {
-  const [reason, setReason] = useState<ReportReason>("spam");
-  const [note, setNote] = useState("");
-  const title =
-    about.kind === "message"
-      ? `Report ${about.author}'s message`
-      : about.kind === "person"
-        ? `Report ${about.person.name}`
-        : `Report ${room.name}`;
-  const shared =
-    about.kind === "message" && room.visibility === "private"
-      ? "Dexera staff will see this one message and no other in this private room."
-      : "Dexera staff will look at it.";
-  return (
-    <FormDialog
-      {...opened}
-      title={title}
-      description={`${shared} Nobody you report, and nobody who runs the room, is told it was you.`}
-      submit="Send report"
-      fieldOf={{}}
-      validate={() => {
-        const problem = overLimit(note, API_LIMITS.report_note_chars);
-        return problem ? { note: problem } : {};
-      }}
-      action={() =>
-        fileReport({
-          room: room.id,
-          reason,
-          ...(note.trim() ? { note } : {}),
-          ...(about.kind === "message"
-            ? { kind: "message", message: about.message }
-            : about.kind === "person"
-              ? { kind: "person", person: about.person.id }
-              : { kind: "room" }),
-        })
-      }
-      onDone={onReported}
-    >
-      {(errors) => (
-        <>
-          <Select
-            label="What's wrong"
-            options={REASONS}
-            value={reason}
-            onValueChange={(next) => {
-              const chosen = REASONS.find(({ value }) => value === next);
-              if (chosen) setReason(chosen.value);
-            }}
-          />
-          <Input
-            label="Anything to add (optional)"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            maxLength={API_LIMITS.report_note_chars * 2}
-            autoComplete="off"
-            {...(errors.note ? { error: errors.note } : {})}
-          />
-        </>
-      )}
-    </FormDialog>
-  );
-}
-
-/** Leaving. An owner chooses first what becomes of the room. */
+/** Leaving, for anyone but the owner. */
 function LeaveDialog({
   room,
-  onOpen,
   onLeft,
   ...opened
-}: OpenedDialog & {
-  room: ChatRoom;
-  onOpen: (dialog: RoomDialog) => void;
-  onLeft: () => void;
-}) {
-  if (room.owned) {
-    return (
-      <ListDialog
-        {...opened}
-        title="You own this room"
-        description={`Before you leave ${room.name}, give it to someone or delete it. Giving it away keeps every message.`}
-      >
-        <div className={list.stack}>
-          {room.visibility === "public" && (
-            <p className={list.detail}>
-              To give it to someone who isn't a moderator, choose Moderate from one of their
-              messages.
-            </p>
-          )}
-          <div className={list.buttons}>
-            <Button type="button" size="sm" onClick={() => onOpen({ kind: "people" })}>
-              Choose a new owner
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="danger"
-              onClick={() => onOpen({ kind: "delete" })}
-            >
-              Delete the room
-            </Button>
-          </div>
-        </div>
-      </ListDialog>
-    );
-  }
+}: OpenedDialog & { room: ChatRoom; onLeft: () => void }) {
   return (
     <FormDialog
       {...opened}
@@ -764,76 +493,98 @@ function LeaveDialog({
   );
 }
 
-/** Open reports of messages here, with what can be done about each. */
-function Reports({ room, onOpen }: { room: ChatRoom; onOpen: (dialog: RoomDialog) => void }) {
-  const { state, reload } = useFetched(
+/** Open reports of messages here, each with its bin and a way to its author. */
+function Reports({
+  room,
+  onOpen,
+  onRemoved,
+}: {
+  room: ChatRoom;
+  onOpen: (dialog: RoomDialog) => void;
+  onRemoved: (message: number) => void;
+}) {
+  const { state, reload, replace } = useFetched(
     (signal) => fetchRoomReports(room.id, signal),
     "Reports could not load.",
   );
+  const [problem, setProblem] = useState<string | null>(null);
+  const remove = async (report: Report, message: number) => {
+    setProblem(null);
+    try {
+      await removeMessage(room.id, message, "");
+      onRemoved(message);
+      replace((page) => ({
+        ...page,
+        reports: page.reports.map((item) =>
+          item.id === report.id ? { ...item, message_there: false } : item,
+        ),
+      }));
+    } catch (error) {
+      if (!leaveIfSignedOut(error))
+        setProblem(failureMessage(error, "The message wasn't deleted."));
+    }
+  };
   return (
     <FetchedView state={state} label="Loading reports" onRetry={reload}>
       {({ reports, has_more }) =>
         reports.length === 0 ? (
-          <p className={list.empty}>No open reports.</p>
+          <p className={list.empty}>Nothing reported. All quiet here.</p>
         ) : (
-          <>
+          <div className={list.stack}>
+            {problem && <Alert tone="danger" title={problem} />}
             <ul className={list.list} aria-label="Reported messages">
               {reports.map((report) => (
-                <ReportedMessage key={report.id} report={report} onOpen={onOpen} />
+                <li key={report.id} className={list.report}>
+                  <div className={list.reportHead}>
+                    <button
+                      type="button"
+                      className={`${list.open} ${list.bleed}`}
+                      aria-label={`About ${report.person}`}
+                      onClick={() =>
+                        onOpen({
+                          kind: "person",
+                          person: { id: report.person_id, name: report.person },
+                        })
+                      }
+                    >
+                      <Avatar name={report.person} aria-hidden />
+                      <span className={list.text}>
+                        <span className={list.name}>{report.person}</span>
+                        <span className={list.badges}>
+                          {report.reasons.map((reason) => (
+                            <Reason key={reason} reason={reason} />
+                          ))}
+                          {report.reports > 1 && (
+                            <span className={list.detail}>{report.reports} people</span>
+                          )}
+                        </span>
+                      </span>
+                      <Icon icon={ArrowRight01Icon} />
+                    </button>
+                    {report.message_there && report.message != null && (
+                      <DeleteButton
+                        size="sm"
+                        variant="ghost"
+                        label="Delete message"
+                        confirmLabel="Delete for everyone"
+                        onConfirm={() => void remove(report, report.message as number)}
+                      />
+                    )}
+                  </div>
+                  <blockquote
+                    className={list.quote}
+                    data-gone={report.message_there ? undefined : ""}
+                  >
+                    {report.body}
+                  </blockquote>
+                  {!report.message_there && <p className={list.detail}>Deleted</p>}
+                </li>
               ))}
             </ul>
             {has_more && <p className={list.empty}>Only the newest reports are shown.</p>}
-          </>
+          </div>
         )
       }
     </FetchedView>
-  );
-}
-
-function ReportedMessage({
-  report,
-  onOpen,
-}: {
-  report: Report;
-  onOpen: (dialog: RoomDialog) => void;
-}) {
-  const person = { id: report.person_id, name: report.person };
-  const { message } = report;
-  return (
-    <li className={list.report}>
-      <p className={list.name}>
-        {report.person}
-        {report.reasons.map((reason) => (
-          <Badge key={reason} size="sm" tone="warning">
-            {reasonLabel(reason)}
-          </Badge>
-        ))}
-      </p>
-      <blockquote className={list.quote}>{report.body}</blockquote>
-      <p className={list.detail}>
-        {report.reports === 1 ? "Reported once" : `Reported by ${report.reports} people`}
-        {report.message_there ? "" : ", and already deleted"}
-      </p>
-      <div className={list.buttons}>
-        {report.message_there && message != null && (
-          <Button
-            type="button"
-            size="sm"
-            variant="danger"
-            onClick={() => onOpen({ kind: "remove_message", message, author: report.person })}
-          >
-            Delete message
-          </Button>
-        )}
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={() => onOpen({ kind: "person", person })}
-        >
-          Moderate {report.person}
-        </Button>
-      </div>
-    </li>
   );
 }

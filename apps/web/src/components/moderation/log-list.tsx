@@ -1,17 +1,71 @@
 "use client";
 
-import type { AuditEntry, AuditLog } from "@dexera/api-client";
-import { useState } from "react";
+import type { AuditAction, AuditEntry, AuditLog } from "@dexera/api-client";
+import {
+  Clock01Icon,
+  Delete02Icon,
+  Flag03Icon,
+  InboxCheckIcon,
+  RotateClockwiseIcon,
+  UserAdd01Icon,
+  UserBlock01Icon,
+  UserRemove01Icon,
+  UserShield01Icon,
+} from "@hugeicons/core-free-icons";
+import type { IconSvgElement } from "@hugeicons/react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/arc/button/button";
+import { Timeline, type TimelineEvent } from "@/components/arc/timeline/timeline";
+import { Icon } from "@/components/icon/icon";
 import { leaveIfSignedOut } from "@/lib/login";
-import { formatMoment } from "@/lib/time";
+import { formatUntil, MINUTE_MS } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
 import { failureMessage } from "@/lib/web-client";
 import { auditSentence } from "./copy";
 import { FetchedView } from "./fetched-view";
 import styles from "./moderation.module.css";
 
-/** The audit log, newest first, a page at a time. */
+type Look = [icon: IconSvgElement, tone: NonNullable<TimelineEvent["tone"]>];
+
+const LOOKS: Record<AuditAction, Look> = {
+  delete_message: [Delete02Icon, "danger"],
+  time_out: [Clock01Icon, "neutral"],
+  end_time_out: [RotateClockwiseIcon, "success"],
+  remove: [UserRemove01Icon, "danger"],
+  ban: [UserBlock01Icon, "danger"],
+  readmit: [UserAdd01Icon, "success"],
+  make_moderator: [UserShield01Icon, "neutral"],
+  unmake_moderator: [UserShield01Icon, "neutral"],
+  transfer: [UserShield01Icon, "neutral"],
+  delete_room: [Delete02Icon, "danger"],
+  suspend: [UserBlock01Icon, "danger"],
+  end_suspension: [RotateClockwiseIcon, "success"],
+  set_role: [UserShield01Icon, "neutral"],
+  view_report: [Flag03Icon, "neutral"],
+  close_report: [InboxCheckIcon, "success"],
+  reopen_report: [RotateClockwiseIcon, "neutral"],
+};
+
+function event(entry: AuditEntry, rooms: boolean): TimelineEvent {
+  const [icon, tone] = LOOKS[entry.action];
+  const { actor, does } = auditSentence(entry);
+  const meta = [
+    rooms && entry.room,
+    entry.until_ms != null && `until ${formatUntil(entry.until_ms)}`,
+    entry.reason,
+  ].filter(Boolean);
+  return {
+    id: String(entry.id),
+    at: entry.at_ms,
+    actor,
+    title: does,
+    icon: <Icon icon={icon} />,
+    tone,
+    ...(meta.length > 0 ? { meta: meta.join(" · ") } : {}),
+  };
+}
+
+/** The audit log as a timeline, newest first, a page at a time. */
 export function LogList({
   load,
   empty,
@@ -28,6 +82,11 @@ export function LogList({
   );
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), MINUTE_MS);
+    return () => window.clearInterval(timer);
+  }, []);
   const older = async (last: number) => {
     setPending(true);
     setProblem(null);
@@ -46,12 +105,14 @@ export function LogList({
         const last = log.entries.at(-1);
         if (!last) return <p className={styles.empty}>{empty}</p>;
         return (
-          <>
-            <ul className={styles.list} aria-label="Log">
-              {log.entries.map((entry) => (
-                <Entry key={entry.id} entry={entry} room={rooms} />
-              ))}
-            </ul>
+          <div className={styles.timeline}>
+            <Timeline
+              label="Log"
+              now={now}
+              // It shows only once loaded, in the browser, so this is never the server's.
+              timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
+              events={log.entries.map((entry) => event(entry, rooms))}
+            />
             {problem && (
               <p className={styles.empty} role="alert">
                 {problem}
@@ -70,26 +131,9 @@ export function LogList({
                 </Button>
               </div>
             )}
-          </>
+          </div>
         );
       }}
     </FetchedView>
-  );
-}
-
-function Entry({ entry, room }: { entry: AuditEntry; room: boolean }) {
-  const details = [
-    formatMoment(entry.at_ms),
-    room && entry.room,
-    entry.until_ms != null && `until ${formatMoment(entry.until_ms)}`,
-  ].filter(Boolean);
-  return (
-    <li className={styles.row}>
-      <div className={styles.text}>
-        <p className={styles.title}>{auditSentence(entry)}</p>
-        {entry.reason && <p className={styles.detail}>{entry.reason}</p>}
-        <p className={styles.detail}>{details.join(", ")}</p>
-      </div>
-    </li>
   );
 }

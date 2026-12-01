@@ -1,10 +1,4 @@
-import type {
-  AuditEntry,
-  PlatformRole,
-  Report,
-  ReportReason,
-  RoomAction,
-} from "@dexera/api-client";
+import type { AuditEntry, PlatformRole, Report, ReportReason } from "@dexera/api-client";
 
 /** Why something is reported, in the order the form offers them. */
 export const REASONS: readonly { value: ReportReason; label: string }[] = [
@@ -46,19 +40,6 @@ export const ROLE_NAMES: Record<PlatformRole, string> = {
   admin: "Admin",
 };
 
-/** What each action is called on its control. */
-export const ACTION_NAMES: Record<RoomAction, string> = {
-  delete_message: "Delete message",
-  time_out: "Time out",
-  end_time_out: "End timeout",
-  remove: "Remove from room",
-  ban: "Ban from room",
-  readmit: "Let back in",
-  make_moderator: "Make moderator",
-  unmake_moderator: "Remove as moderator",
-  transfer: "Give them the room",
-};
-
 const DONE: Record<AuditEntry["action"], string> = {
   delete_message: "deleted a message by",
   time_out: "timed out",
@@ -70,7 +51,7 @@ const DONE: Record<AuditEntry["action"], string> = {
   unmake_moderator: "removed as moderator",
   transfer: "gave the room to",
   delete_room: "deleted the room of",
-  suspend: "suspended from chat",
+  suspend: "suspended",
   end_suspension: "ended the suspension of",
   set_role: "changed the role of",
   view_report: "opened a report about",
@@ -78,14 +59,14 @@ const DONE: Record<AuditEntry["action"], string> = {
   reopen_report: "reopened a report about",
 };
 
-/** One entry of the log as a sentence: who did what to whom. */
-export function auditSentence(entry: AuditEntry): string {
-  const staff = entry.authority === "operator" ? "The operator" : "Dexera staff";
+/** One entry of the log as a sentence, apart from who did it: "timed out rex". */
+export function auditSentence(entry: AuditEntry): { actor: string; does: string } {
+  const actor = entry.actor ?? (entry.authority === "operator" ? "The operator" : "Dexera staff");
   const role = entry.action === "set_role" && entry.role ? ` to ${entry.role}` : "";
   const own = entry.actor != null && entry.actor === entry.target;
+  if (entry.action === "delete_room" && own) return { actor, does: "deleted their room" };
   const target = own ? "themselves" : (entry.target ?? "a deleted account");
-  if (entry.action === "delete_room" && own) return `${entry.actor} deleted their room`;
-  return `${entry.actor ?? staff} ${DONE[entry.action]} ${target}${role}`;
+  return { actor, does: `${DONE[entry.action]} ${target}${role}` };
 }
 
 /** What a report is about, as its title. */
