@@ -109,7 +109,7 @@ No workflow gate, retry policy or timeout was relaxed.
   enabled outside the local environment.
 - The simulation models linear perpetual P&L with a fictional USDC/USD parity of 1. Funding,
   margin, liquidation, external execution deduplication and real wallet/DEX adapters remain
-  future work, as described in the [portfolio conventions](../../product/portfolio-demo.md).
+  future work, as described in the [portfolio conventions](../../product/portfolio.md).
 - Cold reconstruction is bounded at 65,536 six-hour slots from 2024-01-01. An optional,
   bounded in-memory prefix cache accelerates it without changing results after restart.
   There are no portfolio writes, background tasks or real-funds execution paths.
@@ -117,5 +117,5 @@ No workflow gate, retry policy or timeout was relaxed.
 ## Sources
 
 - [Mock providers](../../decisions/0006-mock-providers.md)
-- [Portfolio conventions](../../product/portfolio-demo.md)
+- [Portfolio conventions](../../product/portfolio.md)
 - [Architecture](../../../ARCHITECTURE.md)

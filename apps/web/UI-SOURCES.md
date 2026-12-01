@@ -65,6 +65,7 @@ supply the icons. The star fills through CSS, as the free set has only its outli
 | `color-picker`          | `546e651df3a4615e` | `color-picker/`                    |
 | `text-morph`            | `13b71d8e9977f731` | `text-morph/`                      |
 | `resizable-panels`      | `f4540fe73762ec09` | `resizable-panels/`                |
+| `progress`              | `35c40452d0fb3204` | `progress/`                        |
 
 The second group was installed on 2026-10-09 for the trading terminal, with
 `@radix-ui/react-tabs` 1.1.22, `@radix-ui/react-dialog` 1.2.0 and `@radix-ui/react-tooltip`
@@ -109,6 +110,13 @@ files were preserved. The CLI-added `lucide-react` dependency was removed.
 `resizable-panels` was added on 2026-11-30 for the sidebar and the terminal (changes below). The CLI
 stopped to ask about overwriting the shared motion tokens, so its two files were written from the
 registry item; the `lucide-react` dependency the CLI had added was removed.
+
+`progress` was added on 2026-12-01 for reading a wallet's history. The shared motion tokens were kept,
+its check is Hugeicons' and the `lucide-react` the CLI added was removed. The connect dialog composes
+`alert`, `button`, `dialog` and `progress`, and the wallet rows `dropdown-menu` and `inline-edit`; its
+wallet list and account choice are Dexera's own. Arc's wallet items are Pro and were not used or
+rebuilt. Its states (asking, cancelled, locked, not installed, signing as its own step) follow what
+RainbowKit and ConnectKit say in their published texts, and rotki's question before deleting.
 
 The settings page composes the installed `avatar`, `button`, `dropdown-menu`, `inline-edit`,
 `switch`, `toast-stack` and `tooltip`. The pen on the
@@ -164,9 +172,7 @@ empty state and button. Adaptations to the new items:
   native table semantics without allowing the table's intrinsic width to enlarge the page.
   `yAxisSide` defaults to right; Portfolio opts into a left 48px value gutter without
   changing pointer/plot coordinates. A `renderTooltip(datum, index)` slot retains the measured
-  gliding container and lets Performance supply its compact daily readout. The previous-day
-  line appears only while Compare is enabled, with N/A at the first point; the comparison
-  series never replaces the previous-day value.
+  gliding container and lets Performance supply its compact daily readout.
   Feature CSS uses compact Arc 12/16/12px tokens at every width; the custom tooltip has
   8px vertical and 12px horizontal padding.
   A series-level `curve` overrides the chart default for paths, cursor dots and morphs:
@@ -254,8 +260,7 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
   owner's latest follow-up removes the cards entirely because they repeat Performance.
   The date range and period control now lead directly into Performance's value tabs and chart.
 - [Metrics dashboard](https://uiarc.dev/components/blocks/metrics-dashboard): the Performance
-  panel retains four interactive value tabs, a sliding underline, a single chart and Compare
-  checkbox. The owner's clarification on 2026-10-12 excludes Performance from the switch to
+  panel retains four interactive value tabs, a sliding underline and a single chart. The owner's clarification on 2026-10-12 excludes Performance from the switch to
   [Segmented control](https://uiarc.dev/components/segmented-control). Arc MCP confirmed the
   installed free component's controlled API, shared selection pill, roving buttons and
   keyboard/overflow behavior. The six other view selectors reuse it. A feature-owned
@@ -265,29 +270,24 @@ At the owner's explicit request, these public Pro previews inform feature-owned 
   Dexera's darker surfaces as remaining differences. The scoped class now restores Arc's
   36px button / 44px overall height and neutral dark surface, muted surface, foreground and
   border tokens from foundation. Registry component CSS and motion remain unchanged.
-  Free animated-counter, checkbox and line-chart provide the other primitives.
+  Free animated-counter and line-chart provide the other primitives.
   Segmented-control internals, dependencies and binary settings are unchanged. Container queries
   switch to two columns below 640px; a ResizeObserver reduces chart height below 460px.
   Period selection stays in the shared overview control. Web-traffic lists and the preview's
-  simulated Export action are omitted from this trading chart. Compare uses actual prior
-  fixture observations and is disabled when a full previous period is unavailable.
+  simulated Export action are omitted from this trading chart.
 - [MRR waterfall](https://uiarc.dev/components/blocks/mrr-waterfall): `equity-change.tsx` evolves
   the existing feature-owned waterfall into an opening/closing equity bridge. The public preview
   informs the headline, summary row, floating bars, mouse preview and contributor panel.
   Pro access was unavailable on 2026-10-12; no licensed source was accessed or reconstructed.
-  Two contextual ratios replace the four repeated movement totals: period fees / gross realized
-  gains, and unrealized change / positive net equity growth. Available ratios show only label
-  and value; unavailable ratios include a reason. Their labels use the installed Arc Tooltip with its chart appearance
+  One contextual ratio replaces the four repeated movement totals: period fees / gross realized
+  gains. Its label uses the installed Arc Tooltip with its chart appearance
   and opt-in click/tap toggling. There is no separate Popover surface. The period, ending-equity
   and ratio labels use `--text-sm`; ratio values remain `--text-lg` on mobile.
   Fees use the loss color in the bridge, details and portaled trade drawer.
   Installed free animated-counter, segmented-control and Motion tokens provide rolling totals,
-  USD / % of start and transitions. Six stable bars show starting equity, gross realized gains,
-  unrealized change, gross realized losses, fees paid within the period and ending equity. The
-  order stays fixed even when the unrealized movement is negative. Units apply to the chart,
-  right-hand totals/contributions, all relative to opening equity in
-  percent mode. Endpoint rows show cash and
-  open P&L. The shared highlight appears and glides only on mouse hover. Public-preview inspection on
+  USD / % of start and transitions. Eight stable bars run from starting to ending equity through
+  what moved it, in one order. Units apply to the chart and right-hand totals/contributions, all
+  relative to opening equity in percent mode. The shared highlight appears and glides only on mouse hover. Public-preview inspection on
   2026-10-12 confirmed full opacity at rest and 28% for non-hovered bars; the feature-owned
   implementation adopts that behavior, with faded inactive amounts. Click/tap pins, arrows/Home/End select, and
   leaving the chart restores selection, including when entering the contributor panel. Closed contributors open the existing drawer. A cropped
@@ -723,13 +723,11 @@ Additions to `resizable-panels`, each marked `Dexera` in its source:
 
 ### Portfolio chart presentation (2026-10-13)
 
-Performance's header now holds the elapsed-day subtitle and Compare; its repeated chart title
-is removed. The four value tabs use 12px vertical padding, 8px gaps and single-line changes.
+Performance's header now holds the elapsed-day subtitle; its repeated chart title is removed. The four value tabs use 12px vertical padding, 8px gaps and single-line changes.
 Their main amounts stay neutral; only the secondary change indicators use gain/loss colors.
-Equity shows period return, realized/unrealized compare the preceding complete window, and
-drawdown compares ending values in percentage points. Free Hugeicons provide direction marks.
+Equity shows period return. Free Hugeicons provide direction marks.
 Asset sort, scale and dim controls share the title row on wide panels and wrap beneath it
-when needed. Non-flat asset changes say `vs previous X days` for the actual comparison window.
+when needed.
 The waterfall stretches to the contributor panel's height on desktop and remains 280px when
 stacked. Its domain has 6% observed-range padding with a flat-data fallback; rounded ticks do
 not inflate the domain. Gray endpoint bars, markers, amounts and cash tracks use the same
@@ -781,6 +779,20 @@ Source: upstream commit `8b17ed7`, built unmodified into [`vendor/skullet`](../.
 - `notification-center`: `loading` and `error`, which the empty list and its header would otherwise
   present as nothing to read.
 - `skeleton`: no longer used by features; `line-chart` still imports it.
+
+## Wallet cards
+
+`features/wallets/wallet-card.tsx` is Dexera's own: Arc has no generated engraving. A card is
+neutral, with one chart line color as ink ([ADR 0004](../../docs/decisions/0004-ui-library.md)).
+The engraving and the pen stroke come from the shortened address already shown, so they tell
+nothing more, and both blur with it while streaming.
+
+## Connecting a wallet
+
+The connect dialog is Arc's `dialog` with Dexera's own steps (2026-12-01): `pocket.tsx` holds the
+wallets as cards to take out, `code.tsx` draws a wallet app's code as the card's other side, signing
+happens on the card's line, and `dock.tsx` is Arc's `button` made round, named by Arc's `tooltip`.
+Arc has no such items. The code is black on white in both themes, which a camera needs.
 
 ## Moderation (2026-12-01)
 

@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
-import { fullDate, type Period, type PortfolioView, priceNotice } from "./model";
+import { fullDate, type Period, type PortfolioView } from "./model";
 import styles from "./portfolio.module.css";
 import type { usePortfolio } from "./use-portfolio";
 import controls from "./view-controls.module.css";
@@ -92,15 +91,12 @@ export function PortfolioToolbar({
     };
   }, []);
   const pending = period !== view.period || status === "loading";
-  const failed = status === "error" || status === "reconnecting";
+  const failed = status === "error";
   const message = failed
-    ? status === "reconnecting"
-      ? "Reconnecting… Showing the last available snapshot."
-      : "Update failed. Showing the last available snapshot."
+    ? "Update failed. Showing the last available snapshot."
     : pending
       ? `Updating portfolio… Showing ${periodLabel(view.period).toLowerCase()}.`
       : "";
-  const notice = priceNotice(view.prices);
 
   return (
     <div ref={toolbar} className={styles.toolbar} data-portfolio-toolbar>
@@ -135,14 +131,6 @@ export function PortfolioToolbar({
           </time>
         </span>
       </div>
-      {notice && (
-        <p className={styles.priceNotice} data-portfolio-prices={view.prices.source}>
-          <Badge size="sm" tone="warning">
-            {notice.badge}
-          </Badge>
-          <span>{notice.text}</span>
-        </p>
-      )}
       <div role="status" className={message ? styles.updateStatus : styles.srOnly}>
         {message}
         {failed && (

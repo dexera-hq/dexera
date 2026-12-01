@@ -121,6 +121,7 @@ pub enum Action {
     Moderate,
     Membership,
     Block,
+    SyncWallets,
 }
 
 impl Action {
@@ -205,6 +206,12 @@ impl Action {
                 const { &[quota(30, MINUTE), quota(100, HOUR)] },
                 "You're blocking and unblocking a lot. Give it a moment.",
             ),
+            // A first read goes step after step; a page refreshes a few wallets at once.
+            Self::SyncWallets => rule(
+                "sync_wallets",
+                const { &[quota(60, MINUTE)] },
+                "Your wallets are updating. Give it a moment.",
+            ),
         }
     }
 }
@@ -224,6 +231,8 @@ pub enum Exact {
     GuessRoomPassword,
     SignUp,
     FileReport,
+    ProveWallet,
+    SyncWallet,
 }
 
 impl Exact {
@@ -303,6 +312,19 @@ impl Exact {
                 "file_report",
                 const { &[quota(10, HOUR)] },
                 "You've reported a lot. What you reported is being looked at.",
+            ),
+            // Every wallet an account may have, with a few rejections and wrong accounts each.
+            Self::ProveWallet => rule(
+                "prove_wallet",
+                const { &[quota(20, HOUR)] },
+                "You've tried to connect wallets many times.",
+            ),
+            // Each writes two rows. Five wallets in view for ten hours, refreshed every five
+            // minutes, or the first read of several long histories.
+            Self::SyncWallet => rule(
+                "sync_wallet",
+                const { &[quota(600, DAY)] },
+                "Your wallets have been updated many times today.",
             ),
         }
     }

@@ -63,14 +63,13 @@ types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `mark
 the server-only helpers (API transport, session cookie, route wrappers, origin and body
 checks). Wire contracts generated from Rust live in `packages/api-client/`.
 
-Portfolio uses authenticated Rust snapshots and SSE. `PortfolioData` supplies normalized
-executions, opening cash and marks; the domain calculates exact fixed-point accounting and
-analytics for both the page and Era. The current adapter is a local-only, deterministic
-60-day simulation with no portfolio storage ([conventions](docs/product/portfolio-demo.md)).
-A production provider is still required; without one the domain answers 503.
+Portfolio uses authenticated Rust snapshots. `wallets::{venue, ledger, sync}` read a linked wallet's
+records in steps and fold them into one document each, and `portfolio::snapshot` turns those documents
+into what the page shows ([conventions](docs/product/portfolio.md)). Without a
+wallet there is nothing, locally too. Era reads simulated wallets only.
 
 The Rust service is one crate. Routes depend on the `AuthStore`, `ChatStore`, `AlertStore`, `NotificationStore`, `Mailer`,
-`Clock`, `Timer`, `PortfolioData`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1 (`worker_entry::d1`, a module per store), Resend,
+`Clock`, `Timer`, `WalletStore`, `WalletVenue`, `MarketData` and `Assistant` traits; the wasm-only `worker_entry` module supplies D1 (`worker_entry::d1`, a module per store), Resend,
 Worker time and timers, and selects provider adapters (`market::hyperliquid`, `mock`) from configuration. Credentials,
 ids and times are distinct types (`auth::credentials`, `store`, `clock::Timestamp`), parsed
 once at the edge; their schemas in the contract come from the same constants that enforce
@@ -94,6 +93,15 @@ the market picker. Prices are streamed for the visible list from `MarketData::la
 using the adapter's shared caches without candles or extra market streams. Reads and price
 refreshes never write D1. See the [watchlists plan](docs/plans/completed/watchlists.md).
 
+## Wallets
+
+`wallets` links addresses to accounts, read-only. `wallets::ownership` writes the message a wallet
+signs and recovers who signed it; the store takes each message once. Nothing in it can make a
+transaction, and nothing maps an address to an account. `wallets::venue` reads an address's records from
+Hyperliquid behind a trait, `wallets::sync` takes one bounded step a request, and `wallets::ledger`
+folds each page into one document per wallet; `wallets::market` names what it holds. `mock::venue`
+answers as Hyperliquid would, offline. Every statement is in `wallets/sql.rs` and runs over the real migrations in `tests/harness/wallets.test.mjs`.
+
 ## Future domain map
 
 | Domain       | Owns                                                    | Boundary to preserve                            |
@@ -112,8 +120,8 @@ code sign in, passwords that are off for now, sessions and profile pictures), an
 public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alerts on market
 values ([plan](docs/plans/completed/alerts.md)). Market data (instruments,
 candles, live updates with provenance) is served by Hyperliquid, and Intelligence (cited
-answers that refuse signals) has its first routes, served by a mock provider. Portfolio has provider-independent accounting
-and account-owned snapshots backed by its local mock. The rest of the map guides later
+answers that refuse signals) has its first routes, served by a mock provider. Portfolio has read-only
+Hyperliquid wallets ([ADR 0018](docs/decisions/0018-read-only-wallets.md)). The rest of the map guides later
 implementation; it does not create empty services or frozen domain APIs. Untrusted
 strategy execution will require a separately reviewed isolation boundary.
 
@@ -136,5 +144,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0013](docs/decisions/0013-skullet-loading.md): Skullet for loading states, built from source.
 - [ADR 0016](docs/decisions/0016-rate-limits.md): rate limits on every route by default.
 - [ADR 0017](docs/decisions/0017-chat-moderation.md): roles and moderation in chat.
+- [ADR 0018](docs/decisions/0018-read-only-wallets.md): read-only wallets and real portfolio data.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.

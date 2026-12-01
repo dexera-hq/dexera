@@ -31,10 +31,7 @@ macro_rules! record_id {
             }
 
             /// Rebuilds an id read from storage; storage only holds ids this type wrote.
-            #[cfg_attr(
-                not(target_arch = "wasm32"),
-                allow(dead_code, reason = "used by the D1 adapter")
-            )]
+            #[allow(dead_code, reason = "used by the D1 adapter, for most ids")]
             pub(crate) fn from_stored(value: &str) -> StoreResult<Self> {
                 Uuid::parse_str(value).map(Self).map_err(|_| StoreError)
             }
@@ -73,6 +70,15 @@ record_id!(
     AvatarId
 );
 
+record_id!(
+    /// Identifies a wallet linked to an account. Paths name wallets by it, never by address.
+    WalletId
+);
+record_id!(
+    /// Identifies a message a wallet is asked to sign.
+    ChallengeId
+);
+
 /// Ids clients see and send back: serialized as hyphenated text and parsed from paths.
 macro_rules! public_id {
     ($($name:ident),*) => {$(
@@ -102,7 +108,7 @@ macro_rules! public_id {
     )*};
 }
 
-public_id!(AccountId, RoomId, AvatarId, AlertId);
+public_id!(AccountId, RoomId, AvatarId, AlertId, WalletId, ChallengeId);
 
 /// Ids of records the chat simulation makes, the same on every run.
 macro_rules! derived_id {

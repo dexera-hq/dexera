@@ -232,8 +232,6 @@ test(
       "SOL",
       "UNI",
     ]);
-    await panel.getByRole("button", { name: "Change %", exact: true }).click();
-    await expect(panel.getByRole("status")).toHaveText("Sorted by Change %.");
     for (const period of ["7 days", "All time", "30 days"])
       await page.getByRole("button", { name: period, exact: true }).click();
     await expect(slider).toHaveAttribute("aria-valuetext", end!);
@@ -323,7 +321,6 @@ test("asset membership ranks closed trades and limits to eight responsive cards"
       priceCents: data.points[59].prices.LONGCOIN12,
       feeCents: 1,
     },
-    note: "",
   };
   data.trades.push(extra);
   await page.route(source, (route) => fulfillPortfolio(route, { json: data }));
@@ -344,7 +341,6 @@ test("asset membership ranks closed trades and limits to eight responsive cards"
     has: page.getByRole("heading", { name: "LONGCOIN12", exact: true }),
   });
   await expect(negative).toContainText("-$2,800.10");
-  await expect(negative.getByText("N/A", { exact: true })).toBeVisible();
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1100 });
     await expect.poll(() => fitsViewport(page)).toBe(true);

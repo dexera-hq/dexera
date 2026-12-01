@@ -20,61 +20,8 @@
 .header > div > p {
   margin-top: var(--space-2);
 }
-.meta {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: 400;
-}
-.panel .total {
-  color: var(--foreground);
-  font-size: var(--text-3xl);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  margin-block: var(--space-5);
-}
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: var(--space-4);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-}
-.table th,
-.table td {
-  padding: var(--space-3) var(--space-2);
-  border-bottom: 1px solid var(--border-subtle);
-  text-align: right;
-  font-weight: 400;
-  white-space: nowrap;
-}
-.table th:first-child {
-  text-align: left;
-  padding-left: 0;
-}
-.table thead th {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-.table tr:last-child th,
-.table tr:last-child td {
-  border-bottom: 0;
-}
-.table td:last-child,
-.table th:last-child {
-  padding-right: 0;
-}
-.panel .empty {
-  padding-block: var(--space-6);
-}
-.srOnly {
-  composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
-}
 @media (max-width: 760px) {
   .panel {
     padding: var(--space-4);
-  }
-  .table th,
-  .table td {
-    padding-inline: var(--space-1);
   }
 }

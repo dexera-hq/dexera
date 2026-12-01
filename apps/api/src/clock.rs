@@ -37,6 +37,11 @@ impl Timestamp {
         self.0
     }
 
+    /// The UTC day it is in, counted from 1970.
+    pub const fn day(self) -> i64 {
+        self.0.div_euclid(DAY.as_millis() as i64)
+    }
+
     /// Time from `self` until `later`; zero once `later` has passed.
     pub fn until(self, later: Self) -> Duration {
         Duration::from_millis(u64::try_from(later.0.saturating_sub(self.0)).unwrap_or(0))

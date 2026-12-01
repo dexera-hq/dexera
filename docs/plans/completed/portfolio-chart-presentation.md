@@ -101,7 +101,7 @@ the visible horizontal grid. Arc review remains scoped to these chart surfaces.
 
 ## References
 
-- [Portfolio conventions](../../product/portfolio-demo.md)
+- [Portfolio conventions](../../product/portfolio.md)
 - [Frontend guide](../../engineering/frontend.md)
 - [UI sources](../../../apps/web/UI-SOURCES.md)
 

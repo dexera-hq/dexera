@@ -6,7 +6,7 @@ use std::{error::Error, fmt};
 use serde_json::{Value, json};
 use strum::VariantArray;
 
-use crate::market::history::HistoryMode;
+use crate::{market::history::HistoryMode, wallets::ownership::SiteOrigin};
 
 /// Every setting the API reads. Variables live in `wrangler.jsonc`; secrets are synced by the
 /// deploy script and, locally, written by the dev runner. The scripts read these names from
@@ -23,6 +23,7 @@ pub enum Setting {
     PortfolioData,
     Assistant,
     ChatSimulation,
+    SiteOrigin,
 }
 
 impl Setting {
@@ -41,6 +42,7 @@ impl Setting {
             Self::PortfolioData => "PORTFOLIO_DATA",
             Self::Assistant => "ASSISTANT",
             Self::ChatSimulation => "CHAT_SIMULATION",
+            Self::SiteOrigin => "SITE_ORIGIN",
         }
     }
 
@@ -220,6 +222,20 @@ pub fn market_history(
             setting,
             &[HistoryMode::LEAN, HistoryMode::FULL, "unset"],
         )),
+    }
+}
+
+/// Where people sign in. Wallet messages name it and nothing a request says replaces it, so a
+/// signature made for another site proves nothing here.
+pub fn site_origin(
+    read: impl Fn(Setting) -> Option<String>,
+) -> Result<Option<SiteOrigin>, ConfigError> {
+    let setting = Setting::SiteOrigin;
+    match read(setting).as_deref() {
+        None | Some("") => Ok(None),
+        Some(value) => SiteOrigin::parse(value, is_local(&read))
+            .map(Some)
+            .ok_or(ConfigError::Invalid(setting, "an https origin")),
     }
 }
 

@@ -186,6 +186,8 @@
   flex-shrink: 0;
 }
 .panel .detailCount {
+  /* Two lines, so a longer one cannot move the chart. */
+  min-height: 2lh;
   --counter-text-size: var(--text-xs);
   --counter-color: var(--text-muted);
   margin: var(--space-1) 0 0;
@@ -255,12 +257,9 @@
   background: currentColor;
   border-radius: inherit;
 }
-.side,
 .tradeList small {
   color: var(--text-muted);
   font-size: var(--text-xs);
-}
-.tradeList small {
   display: flex;
   min-width: 0;
   gap: var(--space-1);
@@ -270,9 +269,6 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.side {
-  flex-shrink: 0;
 }
 .empty {
   padding-block: var(--space-6);

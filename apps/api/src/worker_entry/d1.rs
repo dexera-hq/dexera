@@ -9,6 +9,7 @@ mod moderation;
 mod notifications;
 mod reports;
 mod simulation;
+mod wallets;
 mod watchlists;
 
 use std::future::Future;

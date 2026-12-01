@@ -32,6 +32,8 @@
     "DEXERA_ENVIRONMENT": "production",
     "EMAIL_DELIVERY": "resend",
     "EMAIL_FROM": "Dexera <auth@send.usedexera.com>",
+    // Named by the messages wallets sign to prove their address (ADR 0017).
+    "SITE_ORIGIN": "https://usedexera.com",
     // Hyperliquid's public market data API; it needs no key.
     "MARKET_DATA": "hyperliquid",
     // What the ingester stores: "lean" fits D1's free plan, "full" needs Workers Paid

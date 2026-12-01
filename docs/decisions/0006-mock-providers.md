@@ -82,6 +82,9 @@ simulation needs network access for pictures (it falls back to initials) but not
 
 ## Amendment (2026-10-14): portfolio records and shared Era evidence
 
+Superseded on 2026-12-01 by [ADR 0018](0018-read-only-wallets.md): the simulated portfolio and its
+`PortfolioData` port are gone, and local development connects a demo wallet instead.
+
 `PortfolioData` supplies bounded normalized records, not ready-made statistics. A separate
 Rust calculation service derives all portfolio accounting and analytics, so a future real
 adapter reuses the same service. `PORTFOLIO_DATA=mock` requires local mode and mock market

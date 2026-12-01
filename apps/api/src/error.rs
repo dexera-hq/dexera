@@ -82,6 +82,13 @@ enum ErrorCode {
     UnknownAlert,
     AlertExpired,
     UnknownNotification,
+    InvalidSignature,
+    WalletMismatch,
+    ContractWallet,
+    WalletChallengeExpired,
+    WalletLimitReached,
+    UnknownWallet,
+    VenueUnavailable,
     Unavailable,
 }
 
@@ -157,6 +164,14 @@ pub enum ApiError {
     UnknownNotification,
     AlertsUnavailable,
     NotificationsUnavailable,
+    InvalidSignature,
+    WalletMismatch,
+    ContractWallet,
+    WalletChallengeExpired,
+    WalletLimitReached,
+    UnknownWallet,
+    WalletsUnavailable,
+    VenueUnavailable,
 }
 
 impl ApiError {
@@ -457,6 +472,46 @@ impl ApiError {
                 ErrorCode::Unavailable,
                 "Notifications are unavailable right now. Try again later.",
             ),
+            Self::InvalidSignature => (
+                StatusCode::BAD_REQUEST,
+                ErrorCode::InvalidSignature,
+                "Your wallet's signature isn't valid. Try connecting again.",
+            ),
+            Self::WalletMismatch => (
+                StatusCode::FORBIDDEN,
+                ErrorCode::WalletMismatch,
+                "Another account in your wallet signed. Switch to the one you chose, or connect again.",
+            ),
+            Self::ContractWallet => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                ErrorCode::ContractWallet,
+                "Smart contract wallets aren't supported yet. Connect a regular wallet account.",
+            ),
+            Self::WalletChallengeExpired => (
+                StatusCode::GONE,
+                ErrorCode::WalletChallengeExpired,
+                "That request expired or was already used. Connect again.",
+            ),
+            Self::WalletLimitReached => (
+                StatusCode::CONFLICT,
+                ErrorCode::WalletLimitReached,
+                "You've connected the most wallets allowed. Disconnect one to add another.",
+            ),
+            Self::UnknownWallet => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownWallet,
+                "That wallet is no longer connected.",
+            ),
+            Self::WalletsUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "Wallets are unavailable right now. Try again later.",
+            ),
+            Self::VenueUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::VenueUnavailable,
+                "Hyperliquid can't be read right now. What was read before stays.",
+            ),
         }
     }
 
@@ -496,6 +551,8 @@ impl ApiError {
             ("unknown_alert", Self::UnknownAlert),
             ("unknown_notification", Self::UnknownNotification),
             ("notifications_unavailable", Self::NotificationsUnavailable),
+            ("wallets_unavailable", Self::WalletsUnavailable),
+            ("unknown_wallet", Self::UnknownWallet),
         ]
         .into_iter()
         .map(|(name, error)| {

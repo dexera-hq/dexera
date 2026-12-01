@@ -5,7 +5,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 ## Product and decisions
 
 - [Product context and Notion sources](product/context.md)
-- [Portfolio and calculation conventions](product/portfolio-demo.md)
+- [Portfolio and calculation conventions](product/portfolio.md)
 - [Foundation stack](decisions/0001-foundation.md)
 - [API contracts](decisions/0002-api-contracts.md)
 - [Cloudflare hosting](decisions/0003-cloudflare-hosting.md)
@@ -23,6 +23,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Market logos](decisions/0015-market-logos.md)
 - [Rate limits by default](decisions/0016-rate-limits.md)
 - [Roles and moderation in chat](decisions/0017-chat-moderation.md)
+- [Read-only wallets and real portfolio data](decisions/0018-read-only-wallets.md)
 - [Open decisions](decisions/open.md)
 
 ## Engineering
@@ -81,6 +82,7 @@ Owner: Dexera maintainers | Reviewed: 2026-11-30
 - [Completed authentication method chooser](plans/completed/auth-method-chooser.md)
 - [Completed passkey sign-up preview](plans/completed/passkey-signup-preview.md)
 - [Completed: Market logos](plans/completed/market-logos.md)
+- [Completed: Real portfolio from connected wallets](plans/completed/real-portfolio.md)
 - [Active: Test stability](plans/active/test-stability.md)
 - [Technical debt](plans/tech-debt.md)
 

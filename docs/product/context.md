@@ -60,8 +60,10 @@ does not fit a hash ([ADR 0012](../decisions/0012-passwords-off-on-free-plan.md)
 
 The owner's request on 2026-10-11 adds a read-only Portfolio demonstration: coherent fictional
 records, equity and drawdown, realized/unrealized P&L, open positions, filtered history and
-trade details. [Demo conventions](portfolio-demo.md) define its scope and calculations.
-Real portfolio imports, wallet/DEX connections and authoritative accounting remain future work.
+trade details. [Portfolio conventions](portfolio.md) define its scope and calculations.
+The owner's request of 2026-12-01 replaces it with people's own wallets, read-only, on Hyperliquid
+([ADR 0018](../decisions/0018-read-only-wallets.md)). Local development has a demo wallet to connect
+instead of a demo portfolio. Other imports and DEXs remain future work.
 
 The owner's request on 2026-10-10 also adds Alerts beside Era and Chat: alerts on a market's
 price, 24 hour change or volume (crossing, crossing up or down, greater or less than a level),

@@ -2,6 +2,9 @@
 //! storage, email delivery, time and providers (market data, assistant) enter through traits
 //! so the router stays platform-neutral.
 
+// `client_constants` is one `json!`.
+#![recursion_limit = "256"]
+
 pub mod alerts;
 pub mod assistant;
 pub mod auth;
@@ -24,6 +27,7 @@ pub mod sql;
 pub mod sse;
 pub mod store;
 pub mod telemetry;
+pub mod wallets;
 pub mod watchlists;
 #[cfg(target_arch = "wasm32")]
 mod worker_entry;
@@ -84,8 +88,8 @@ pub struct AppState {
     alerts: Option<Arc<AlertServices>>,
     notifications: Option<Arc<dyn NotificationStore>>,
     pictures: Option<Arc<dyn PictureStore>>,
-    portfolio: Option<Arc<portfolio::PortfolioServices>>,
     watchlists: Option<Arc<WatchlistServices>>,
+    wallets: Option<Arc<wallets::WalletServices>>,
     limiter: Arc<limits::Limiter>,
 }
 
@@ -100,6 +104,19 @@ impl AppState {
         self.watchlists
             .as_deref()
             .ok_or(error::ApiError::WatchlistsUnavailable)
+    }
+
+    /// Linked wallets need accounts, so they also need `with_services`.
+    #[must_use]
+    pub fn with_wallets(mut self, wallets: impl Into<Arc<wallets::WalletServices>>) -> Self {
+        self.wallets = Some(wallets.into());
+        self
+    }
+
+    fn wallets(&self) -> Result<&wallets::WalletServices, error::ApiError> {
+        self.wallets
+            .as_deref()
+            .ok_or(error::ApiError::WalletsUnavailable)
     }
 
     pub fn ready(services: impl Into<Arc<Services>>) -> Self {
@@ -154,21 +171,6 @@ impl AppState {
     pub fn with_pictures(mut self, pictures: Arc<dyn PictureStore>) -> Self {
         self.pictures = Some(pictures);
         self
-    }
-
-    #[must_use]
-    pub fn with_portfolio(
-        mut self,
-        services: impl Into<Arc<portfolio::PortfolioServices>>,
-    ) -> Self {
-        self.portfolio = Some(services.into());
-        self
-    }
-
-    fn portfolio(&self) -> Result<&Arc<portfolio::PortfolioServices>, error::ApiError> {
-        self.portfolio
-            .as_ref()
-            .ok_or(error::ApiError::PortfolioUnavailable)
     }
 
     /// Spends `cost` of an account's allowance for an action with a limit of its own.
@@ -294,7 +296,6 @@ api!(
     avatar::delete_avatar[WRITE],
     avatar::get_avatar[ASSET],
     portfolio::portfolio_snapshot[EXPENSIVE],
-    portfolio::portfolio_stream[STREAM],
     market::list_instruments[READ],
     market::candles[EXPENSIVE],
     market::stream[STREAM],
@@ -348,6 +349,12 @@ api!(
     watchlists::get_watchlists[READ],
     watchlists::put_watchlists[WRITE].layer(DefaultBodyLimit::max(watchlists::BODY_LIMIT_BYTES)),
     watchlists::watchlist_stream[STREAM],
+    wallets::list_wallets[READ],
+    wallets::create_wallet_challenge[WRITE],
+    wallets::link_wallet[WRITE],
+    wallets::rename_wallet[WRITE],
+    wallets::unlink_wallet[WRITE],
+    wallets::sync_wallet[EXPENSIVE],
 );
 
 pub fn router(state: AppState) -> Router {
@@ -362,7 +369,7 @@ pub fn router(state: AppState) -> Router {
     info(
         title = "Dexera API",
         version = "0.1.0",
-        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented."
+        description = "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented."
     ),
     components(schemas(portfolio::PortfolioOutcome, avatar::AvatarType)),
     modifiers(&SessionSecurity),
@@ -370,8 +377,9 @@ pub fn router(state: AppState) -> Router {
         (name = "infrastructure", description = "Process health and readiness"),
         (name = "auth", description = "Sign up, sign in with an email code (passwords are off), and server-side sessions"),
         (name = "account", description = "The signed-in account: username and profile picture"),
-        (name = "portfolio", description = "Account portfolio, calculations and live snapshots"),
+        (name = "portfolio", description = "Account portfolio and its calculations"),
         (name = "watchlists", description = "Account-owned market lists and batched prices"),
+        (name = "wallets", description = "Wallets linked to the account, read-only, by a signed message"),
         (name = "market", description = "Instruments, candle history and live updates"),
         (name = "assistant", description = "Contextual answers that cite their evidence"),
         (name = "chat", description = "Public and private rooms where people chat"),
@@ -413,9 +421,7 @@ fn client_constants() -> Value {
             "assistant_body_bytes": assistant::BODY_LIMIT_BYTES,
             "assistant_messages": assistant::MAX_MESSAGES,
             "assistant_message_chars": assistant::MAX_MESSAGE_CHARS,
-            "portfolio_observations": portfolio::MAX_OBSERVATIONS,
-            "portfolio_trades": portfolio::MAX_TRADES,
-            "portfolio_assets": portfolio::MAX_ASSETS,
+            "portfolio_trades": portfolio::MAX_LISTED,
             "portfolio_search_chars": portfolio::MAX_SEARCH_CHARS,
             "candles": market::MAX_CANDLES,
             "default_candles": market::DEFAULT_CANDLES,
@@ -425,6 +431,8 @@ fn client_constants() -> Value {
             "watchlist_body_bytes": watchlists::BODY_LIMIT_BYTES,
             "watchlist_favorites_id": watchlists::FAVORITES_ID,
             "watchlist_favorites_name": watchlists::FAVORITES_NAME,
+            "wallets": wallets::MAX_WALLETS,
+            "wallet_name_chars": wallets::WalletName::MAX_CHARS,
             "room_message_chars": chat::MAX_MESSAGE_CHARS,
             "room_message_body_bytes": chat::MESSAGE_BODY_LIMIT_BYTES,
             "reason_chars": moderation::Reason::MAX_CHARS,

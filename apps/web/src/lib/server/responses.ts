@@ -49,6 +49,7 @@ export type Domain =
   | "chat"
   | "alerts"
   | "notifications"
+  | "wallets"
   | "pictures";
 
 const OUTAGES = {
@@ -61,6 +62,7 @@ const OUTAGES = {
   chat: API_ERRORS.chat_unavailable,
   alerts: API_ERRORS.alerts_unavailable,
   notifications: API_ERRORS.notifications_unavailable,
+  wallets: API_ERRORS.wallets_unavailable,
   pictures: API_ERRORS.pictures_unavailable,
 } satisfies Record<Domain, { status: number; error: ErrorBody }>;
 

@@ -8,7 +8,7 @@ export function snapshot(period: PortfolioPeriod = "30d") {
   const fixture = JSON.parse(
     readFileSync(new URL("../../api/tests/fixtures/portfolio-v1.json", import.meta.url), "utf8"),
   );
-  const { json }: { json: unknown } = JSON.parse(
+  const json: unknown = JSON.parse(
     execFileSync(
       "cargo",
       ["run", "--quiet", "--locked", "-p", "dexera-api", "--example", "portfolio_fixture"],

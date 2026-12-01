@@ -27,6 +27,18 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
+/* In the middle of the room below the title, which the page fills without scrolling. */
+.page:has(.empty) {
+  grid-template-rows: auto minmax(0, 1fr);
+  box-sizing: border-box;
+  min-height: 100%;
+}
+.empty {
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  min-height: calc(100dvh - 200px);
+}
 .page > *,
 .body > *,
 .section > *,
@@ -36,9 +48,11 @@
 }
 .page h1,
 .page h2,
-.detail h3,
-.page p,
-.detail p {
+.detail h3 {
+  margin: 0;
+}
+/* As light as an element, so a component inside keeps its own margins. */
+:where(.page, .detail) p {
   margin: 0;
 }
 .page h1 {
@@ -68,6 +82,7 @@
 .titleRow {
   justify-content: flex-start;
   gap: var(--space-3);
+  min-height: 44px;
 }
 .holdings {
   display: grid;
@@ -127,15 +142,6 @@
   color: var(--text-muted);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
-}
-.priceNotice {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
 }
 .updateStatus {
   display: flex;
@@ -227,13 +233,25 @@
   font-size: var(--counter-text-size);
   line-height: 1;
 }
-/* The change indicator's line, set by its icon. */
-.sampleChange {
-  min-height: 20.2px;
-}
 .sampleChart {
   border-radius: var(--radius-small);
   height: 240px;
+}
+.sampleFigures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-4);
+  margin-block: var(--space-5);
+}
+.sampleRing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: center;
+  justify-items: center;
+  gap: var(--space-6);
+}
+.sampleRing > :last-child {
+  width: 100%;
 }
 .sampleRow {
   display: flex;
@@ -351,4 +369,34 @@
 .page [data-side="short"],
 .tradeDrawer [data-side="short"] {
   color: var(--portfolio-loss);
+}
+
+.covers {
+  border-top: 1px solid var(--border);
+}
+
+.covers summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 56px;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+  list-style: none;
+}
+
+.covers summary::-webkit-details-marker {
+  display: none;
+}
+
+.coverage {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  list-style: none;
 }

@@ -15,8 +15,7 @@
   padding: var(--space-6);
 }
 .range,
-.detail,
-.legend {
+.detail {
   color: var(--text-muted);
   font-size: var(--text-xs);
   line-height: var(--leading-body);
@@ -66,6 +65,7 @@
   min-width: 0;
 }
 .detail {
+  display: flex;
   min-height: calc(var(--text-xs) * var(--leading-body));
 }
 .indicator {
@@ -93,8 +93,7 @@
   margin: 0;
   white-space: nowrap;
 }
-.readout .readoutDate,
-.readout .readoutPrevious {
+.readout .readoutDate {
   font-size: inherit;
   color: var(--text-muted);
 }
@@ -102,27 +101,6 @@
   font-size: var(--text-base);
   color: var(--foreground);
   font-weight: 500;
-}
-.legend {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  min-height: 40px;
-  padding-top: var(--space-4);
-}
-.legend > span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.legend i {
-  width: 20px;
-  border-top: 2px solid var(--foreground);
-}
-.legend .previous {
-  border-color: var(--portfolio-reference);
-  border-top-style: dashed;
 }
 @media (hover: hover) and (pointer: fine) {
   .metric:hover {
@@ -143,9 +121,6 @@
   }
   .metric:nth-child(n + 3) {
     border-top: 1px solid var(--border-subtle);
-  }
-  .detail {
-    min-height: calc(var(--text-xs) * var(--leading-body));
   }
 }
 @container (width < 460px) {

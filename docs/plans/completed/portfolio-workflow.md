@@ -8,7 +8,7 @@ Make repeated portfolio checks faster while preserving the existing Arc componen
 financial meaning and Rust snapshots. This is a frontend layout and navigation change.
 No new financial metrics, backend behavior, execution authority or provider integration.
 
-Sources: [Portfolio conventions](../../product/portfolio-demo.md),
+Sources: [Portfolio conventions](../../product/portfolio.md),
 [frontend guide](../../engineering/frontend.md), [UI sources](../../../apps/web/UI-SOURCES.md).
 
 ## Audit and decisions

@@ -19,17 +19,14 @@ import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import { LineChart } from "@/components/arc/line-chart/line-chart";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Switch } from "@/components/arc/switch/switch";
-import { type PortfolioView } from "./analytics";
 import styles from "./asset-performance.module.css";
 import { assetDomain } from "./asset-performance-data";
-import { ChangeIndicator } from "./change-indicator";
 import { pnlColor, pnlTone } from "./colors";
-import { compactMoney, dayLabel, fullDate, percent, signedMoney } from "./model";
+import { compactMoney, dayLabel, fullDate, type PortfolioView, signedMoney } from "./model";
 import controls from "./view-controls.module.css";
 
 const SORTS = [
   { value: "pnl", label: "P&L" },
-  { value: "change", label: "Change %" },
   { value: "name", label: "Name" },
 ];
 const SCALES = [
@@ -71,30 +68,17 @@ export function AssetPerformance({
   const [announcement, setAnnouncement] = useState("");
   const reduce = !!useReducedMotion();
   const id = useId();
-  const all = view.assetSeries;
-  const chosen = view.visibleAssets;
-  const hovered = hoveredAsset && chosen.includes(hoveredAsset) ? hoveredAsset : null;
-  const series = all
-    .filter((s) => chosen.includes(s.asset))
-    .sort(
-      (a, b) =>
-        (sort === "name"
-          ? a.asset.localeCompare(b.asset)
-          : sort === "change"
-            ? a.change.percent === null
-              ? b.change.percent === null
-                ? 0
-                : 1
-              : b.change.percent === null
-                ? -1
-                : b.change.percent - a.change.percent
-            : b.realizedCents - a.realizedCents) || a.asset.localeCompare(b.asset),
-    );
+  const names = view.assets.map(({ asset }) => asset);
+  const hovered = hoveredAsset && names.includes(hoveredAsset) ? hoveredAsset : null;
+  const series = [...view.assets].sort(
+    (a, b) =>
+      (sort === "pnl" ? b.realizedCents - a.realizedCents : 0) || a.asset.localeCompare(b.asset),
+  );
   const last = view.curve.length - 1;
   const active = cursor !== null && view.curve[cursor.index]?.date === cursor.date;
   const index = active ? cursor.index : last;
   const date = view.curve[index]!.date;
-  const total = useMemo(() => view.curve.map((point) => point.realizedCents), [view.curve]);
+  const total = useMemo(() => view.curve.map((point) => point.realizedCents ?? 0), [view.curve]);
   const shared = assetDomain(series.flatMap((s) => s.values));
   const ghost = assetDomain(total);
   const select = (next: number, announce = false) => {
@@ -198,10 +182,7 @@ export function AssetPerformance({
         </div>
       </div>
       {series.length === 0 ? (
-        <EmptyState
-          title="No closed trades in this period"
-          description="Choose a longer period to see realized P&L by asset."
-        />
+        <EmptyState title="No closed trades in this period" description="" />
       ) : (
         <div
           className={styles.charts}
@@ -224,8 +205,8 @@ export function AssetPerformance({
             aria-valuemin={0}
             aria-valuemax={last}
             aria-valuenow={index}
-            aria-valuetext={`${dayLabel(date)}. ${all
-              .filter((s) => chosen.includes(s.asset))
+            aria-valuetext={`${dayLabel(date)}. ${[...view.assets]
+              .sort((a, b) => a.asset.localeCompare(b.asset))
               .map((s) => `${s.asset} ${signedMoney(s.values[index]!)}`)
               .join(". ")}`}
             aria-describedby={`${id}-hint`}
@@ -254,17 +235,17 @@ export function AssetPerformance({
             style={{ "--asset-columns": Math.min(4, series.length) } as CSSProperties}
           >
             {series.map((s) => {
-              const flatDimmed = hovered === null && dim && s.change.flat;
+              const flatDimmed = hovered === null && dim && s.flat;
               const domain = scale === "shared" ? shared : assetDomain(s.values);
               return (
                 <motion.li
                   key={s.asset}
                   layout={reduce ? false : "position"}
-                  layoutDependency={`${sort}-${chosen.join(",")}`}
+                  layoutDependency={`${sort}-${names.join(",")}`}
                   transition={reduce ? { duration: 0 } : motionTokens.spring.smooth}
                   className={styles.asset}
                   data-asset={s.asset}
-                  data-flat={s.change.flat}
+                  data-flat={s.flat}
                   onPointerEnter={(event) => {
                     if (event.pointerType === "mouse") setHoveredAsset(s.asset);
                   }}
@@ -291,17 +272,10 @@ export function AssetPerformance({
                       </strong>
                     </div>
                     <p className={styles.trend}>
-                      {s.change.flat ? (
+                      {s.flat && (
                         <>
                           <HugeiconsIcon icon={MinusSignIcon} size={14} aria-hidden="true" />
                           <span>Flat</span>
-                        </>
-                      ) : (
-                        <>
-                          <ChangeIndicator value={s.change.percent} />
-                          <span className={styles.meta}>
-                            vs previous {last} {last === 1 ? "day" : "days"}
-                          </span>
                         </>
                       )}
                     </p>
@@ -374,7 +348,6 @@ export function AssetPerformance({
             <tr>
               <th scope="col">Asset</th>
               <th scope="col">Net P&L</th>
-              <th scope="col">Change from previous period</th>
               <th scope="col">Trend</th>
             </tr>
           </thead>
@@ -384,24 +357,7 @@ export function AssetPerformance({
                 <tr key={s.asset}>
                   <th scope="row">{s.asset}</th>
                   <td>{signedMoney(s.values[index]!)}</td>
-                  <td>
-                    {s.change.flat
-                      ? "Flat"
-                      : s.change.percent === null
-                        ? "N/A"
-                        : percent(s.change.percent)}
-                  </td>
-                  <td>
-                    {s.change.flat
-                      ? "Flat"
-                      : s.change.percent === null
-                        ? "Change unavailable"
-                        : s.change.percent < 0
-                          ? "Falling"
-                          : s.change.percent > 0
-                            ? "Rising"
-                            : "Unchanged, with activity"}
-                  </td>
+                  <td>{s.flat ? "Flat" : ""}</td>
                 </tr>
               );
             })}

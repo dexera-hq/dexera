@@ -72,6 +72,7 @@ const d1State = production ? resolve(directory, "d1") : resolve(API_DIRECTORY, "
 // Resend, in the ignored apps/api/.dev.vars.
 const apiSettings = {
   ...API_SETTINGS.local,
+  SITE_ORIGIN: `http://127.0.0.1:${ports.web}`,
   ...(process.env.DEXERA_MARKET_DATA ? { MARKET_DATA: process.env.DEXERA_MARKET_DATA } : {}),
 };
 const apiVariables = resolve(directory, "api.env");

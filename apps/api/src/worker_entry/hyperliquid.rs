@@ -9,9 +9,12 @@ use worker::{
     wasm_bindgen::JsValue,
 };
 
-use crate::market::{
-    ProviderError, hyperliquid,
-    logo::{LOGO_CONTENT_TYPE, MAX_LOGO_BYTES},
+use crate::{
+    market::{
+        ProviderError, hyperliquid,
+        logo::{LOGO_CONTENT_TYPE, MAX_LOGO_BYTES},
+    },
+    wallets::venue::{MAX_REPLY_BYTES, VenueError, VenueTransport},
 };
 
 /// Hyperliquid's info endpoint answers in well under a second; a stuck read fails the request
@@ -218,4 +221,51 @@ async fn relay_hyperliquid(
     }
     drop(events);
     let _ = socket.close(Some(1000), Some("done"));
+}
+
+#[async_trait]
+impl VenueTransport for WorkerHyperliquid {
+    async fn read(&self, request: serde_json::Value) -> Result<String, VenueError> {
+        let read = async move {
+            let headers = Headers::new();
+            headers.set("Content-Type", "application/json")?;
+            headers.set("User-Agent", "dexera-api")?;
+            let mut init = RequestInit::new();
+            init.with_method(Method::Post)
+                .with_headers(headers)
+                .with_body(Some(JsValue::from_str(&request.to_string())));
+            let request = Request::new_with_init(hyperliquid::INFO_URL, &init)?;
+            let mut response = Fetch::Request(request).send().await?;
+            let status = response.status_code();
+            if !(200..300).contains(&status) {
+                return Ok(Err(status));
+            }
+            let mut body = Vec::new();
+            let mut chunks = response.stream()?;
+            while let Some(chunk) = futures_util::StreamExt::next(&mut chunks).await {
+                body.extend(chunk?);
+                if body.len() > MAX_REPLY_BYTES {
+                    return Ok(Err(status));
+                }
+            }
+            Ok::<_, worker::Error>(String::from_utf8(body).map_err(|_| status))
+        };
+        let outcome = async {
+            let read = std::pin::pin!(read);
+            let timeout = std::pin::pin!(Delay::from(HYPERLIQUID_TIMEOUT));
+            match select(read, timeout).await {
+                Either::Left((result, _)) => Some(result),
+                Either::Right(_) => None,
+            }
+        }
+        .into_send()
+        .await;
+        match outcome {
+            Some(Ok(Ok(body))) => return Ok(body),
+            Some(Ok(Err(status))) => tracing::error!(status, "wallet_venue_rejected"),
+            Some(Err(_)) => tracing::error!("wallet_venue_unreachable"),
+            None => tracing::error!("wallet_venue_timeout"),
+        }
+        Err(VenueError::Unavailable)
+    }
 }

@@ -1,0 +1,117 @@
+/* The code is the card's other side. */
+.code {
+  position: relative;
+  width: min(100%, 300px);
+  margin-inline: auto;
+  padding: 8px;
+  box-sizing: border-box;
+  aspect-ratio: 1;
+}
+
+/* A camera needs dark on light, whatever the theme. */
+.face {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--radius-panel);
+  background: white;
+  color: black;
+  transition: transform var(--duration-spring) var(--ease-spring);
+}
+
+.face:has(.copy:active) {
+  transform: scale(0.98);
+}
+
+.face > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: black;
+}
+
+.copy {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.eye {
+  fill: none;
+  stroke: black;
+  stroke-width: 1;
+}
+
+.ring {
+  animation: dots-in var(--duration-standard) var(--ease-enter) both;
+  animation-delay: calc(var(--ring) * 35ms);
+}
+
+@keyframes dots-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.mark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.mark > span {
+  display: grid;
+}
+
+.time {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.time rect {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 0.6;
+  stroke-dasharray: 1 1;
+  animation: time-out 300s linear both;
+}
+
+@keyframes time-out {
+  to {
+    stroke-dashoffset: 1;
+  }
+}
+
+.sample {
+  width: min(100%, 300px);
+  margin-inline: auto;
+  aspect-ratio: 1;
+  border-radius: var(--radius-panel);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .face {
+    transition: none;
+  }
+
+  .ring {
+    animation: none;
+  }
+
+  .time {
+    display: none;
+  }
+}

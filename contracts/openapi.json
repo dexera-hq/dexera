@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); portfolio records and assistant replies come from local mock providers. No trading or wallet integration is implemented.",
+    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -5180,6 +5180,15 @@
             "schema": {
               "$ref": "#/components/schemas/PortfolioOutcome"
             }
+          },
+          {
+            "name": "wallet",
+            "in": "query",
+            "description": "One linked wallet; all of them without it.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/WalletId"
+            }
           }
         ],
         "responses": {
@@ -5205,6 +5214,16 @@
           },
           "401": {
             "description": "Missing or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a wallet of the account",
             "content": {
               "application/json": {
                 "schema": {
@@ -5242,70 +5261,24 @@
         "x-dexera-limit": "expensive"
       }
     },
-    "/v1/portfolio/stream": {
+    "/v1/wallets": {
       "get": {
         "tags": [
-          "portfolio"
+          "wallets"
         ],
-        "operationId": "portfolio_stream",
-        "parameters": [
-          {
-            "name": "period",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/PortfolioPeriod"
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 100
-            }
-          },
-          {
-            "name": "side",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/PortfolioSide"
-            }
-          },
-          {
-            "name": "outcome",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/PortfolioOutcome"
-            }
-          }
-        ],
+        "summary": "The account's linked wallets.",
+        "operationId": "list_wallets",
         "responses": {
           "200": {
-            "description": "Session-bound snapshots every five seconds",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "$ref": "#/components/schemas/PortfolioEvent"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid query",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/WalletList"
                 }
               }
             }
           },
           "401": {
-            "description": "Missing or expired session",
             "content": {
               "application/json": {
                 "schema": {
@@ -5325,7 +5298,6 @@
             }
           },
           "503": {
-            "description": "Portfolio is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -5340,7 +5312,412 @@
             "session": []
           }
         ],
-        "x-dexera-limit": "stream"
+        "x-dexera-limit": "read"
+      },
+      "post": {
+        "tags": [
+          "wallets"
+        ],
+        "summary": "Links the wallet that signed the message. Each message is spent by the first attempt, right or\nwrong. An address the account already has is confirmed and keeps its name.",
+        "operationId": "link_wallet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Wallet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request, signature or name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed by another address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account has the most wallets allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The message expired, was used or is not this account's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A contract wallet, which is not supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      }
+    },
+    "/v1/wallets/challenges": {
+      "post": {
+        "tags": [
+          "wallets"
+        ],
+        "summary": "Writes the message a wallet signs to prove its address: for this account, address, chain, site\nand purpose, once, within five minutes. A new one replaces the account's earlier one.",
+        "operationId": "create_wallet_challenge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletChallengeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletChallenge"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      }
+    },
+    "/v1/wallets/{wallet}": {
+      "delete": {
+        "tags": [
+          "wallets"
+        ],
+        "summary": "Disconnects the wallet and deletes everything stored for it, at once.",
+        "operationId": "unlink_wallet",
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WalletId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      },
+      "patch": {
+        "tags": [
+          "wallets"
+        ],
+        "operationId": "rename_wallet",
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WalletId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "write"
+      }
+    },
+    "/v1/wallets/{wallet}/sync": {
+      "post": {
+        "tags": [
+          "wallets"
+        ],
+        "summary": "Reads one step of a wallet's records from the venue. The first read takes several; after it, one\nstep brings the wallet up to date. A wallet read seconds ago is answered as it is.",
+        "operationId": "sync_wallet",
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WalletId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletSync"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Wallets or the venue are unavailable; what was read stays",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "expensive"
       }
     },
     "/v1/watchlists": {
@@ -6494,6 +6871,15 @@
           }
         }
       },
+      "ChainId": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 1
+      },
+      "ChallengeId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
       "ChatAuthor": {
         "type": "object",
         "required": [
@@ -6863,6 +7249,13 @@
           "unknown_alert",
           "alert_expired",
           "unknown_notification",
+          "invalid_signature",
+          "wallet_mismatch",
+          "contract_wallet",
+          "wallet_challenge_expired",
+          "wallet_limit_reached",
+          "unknown_wallet",
+          "venue_unavailable",
           "unavailable"
         ]
       },
@@ -7506,26 +7899,6 @@
         "maxLength": 24,
         "pattern": "^-?(0|[1-9][0-9]{0,12})\\.[0-9]{2}$"
       },
-      "PortfolioAssetExposure": {
-        "type": "object",
-        "required": [
-          "asset",
-          "notional",
-          "share_pct"
-        ],
-        "properties": {
-          "asset": {
-            "type": "string"
-          },
-          "notional": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
-          "share_pct": {
-            "type": "number",
-            "format": "double"
-          }
-        }
-      },
       "PortfolioAssetSeries": {
         "type": "object",
         "required": [
@@ -7537,13 +7910,6 @@
         "properties": {
           "asset": {
             "type": "string"
-          },
-          "change_pct": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
           },
           "flat": {
             "type": "boolean"
@@ -7560,37 +7926,32 @@
           }
         }
       },
-      "PortfolioChanges": {
+      "PortfolioBalance": {
         "type": "object",
+        "description": "A spot balance as the venue reports it.",
+        "required": [
+          "token",
+          "total"
+        ],
         "properties": {
-          "drawdown": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double",
-            "description": "Percentage points; the other fields are percentages."
+          "token": {
+            "type": "string",
+            "maxLength": 64
           },
-          "equity": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
+          "total": {
+            "type": "string",
+            "maxLength": 32
           },
-          "realized": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
-          },
-          "unrealized": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
+          "value": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "Absent when the venue has no dollar price for the token."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -7603,17 +7964,12 @@
         ],
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "The market's name, or the kind's.",
+            "maxLength": 64
           },
           "kind": {
             "$ref": "#/components/schemas/PortfolioContributionKind"
-          },
-          "trade_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "References a record in `trades`; absent for the two balance components."
           },
           "value": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -7623,14 +7979,10 @@
       "PortfolioContributionKind": {
         "type": "string",
         "enum": [
-          "cash",
-          "open_pnl",
-          "closed_trade",
-          "released_pnl",
-          "changed_pnl",
-          "entry_fee",
-          "exit_fee",
-          "both_fees"
+          "account",
+          "transfers",
+          "market",
+          "remainder"
         ]
       },
       "PortfolioCurrency": {
@@ -7639,79 +7991,6 @@
           "USD"
         ]
       },
-      "PortfolioEvent": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "snapshot",
-              "type"
-            ],
-            "properties": {
-              "snapshot": {
-                "$ref": "#/components/schemas/PortfolioSnapshot"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "snapshot"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "type"
-            ],
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "heartbeat"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "error",
-              "type"
-            ],
-            "properties": {
-              "error": {
-                "$ref": "#/components/schemas/ErrorBody"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "error"
-                ]
-              }
-            }
-          }
-        ]
-      },
-      "PortfolioExit": {
-        "type": "object",
-        "required": [
-          "at_ms",
-          "price",
-          "fee"
-        ],
-        "properties": {
-          "at_ms": {
-            "$ref": "#/components/schemas/Timestamp"
-          },
-          "fee": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
-          "price": {
-            "$ref": "#/components/schemas/PortfolioPrice"
-          }
-        }
-      },
       "PortfolioExposure": {
         "type": "object",
         "required": [
@@ -7719,17 +7998,9 @@
           "short",
           "gross",
           "net",
-          "assets",
           "pairs"
         ],
         "properties": {
-          "assets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PortfolioAssetExposure"
-            },
-            "maxItems": 32
-          },
           "gross": {
             "$ref": "#/components/schemas/PortfolioAmount"
           },
@@ -7745,35 +8016,10 @@
               "$ref": "#/components/schemas/PortfolioPairExposure"
             },
             "description": "Positive gross exposure only, ordered by instrument id. Both hedge legs are retained.",
-            "maxItems": 32
+            "maxItems": 256
           },
           "short": {
             "$ref": "#/components/schemas/PortfolioAmount"
-          }
-        }
-      },
-      "PortfolioInsights": {
-        "type": "object",
-        "required": [
-          "change"
-        ],
-        "properties": {
-          "change": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
-          "fees_to_gains_pct": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
-          },
-          "unrealized_share_pct": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
           }
         }
       },
@@ -7792,7 +8038,7 @@
             "items": {
               "$ref": "#/components/schemas/PortfolioContribution"
             },
-            "maxItems": 256
+            "maxItems": 101
           },
           "from": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -7812,10 +8058,12 @@
         "type": "string",
         "enum": [
           "start",
+          "transfers",
           "gains",
-          "unrealized",
           "losses",
+          "funding",
           "fees",
+          "other",
           "end"
         ]
       },
@@ -7842,7 +8090,8 @@
             "$ref": "#/components/schemas/PortfolioAmount"
           },
           "instrument": {
-            "$ref": "#/components/schemas/InstrumentId"
+            "type": "string",
+            "maxLength": 64
           },
           "long": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -7872,52 +8121,83 @@
         "type": "object",
         "required": [
           "at_ms",
-          "cash",
           "equity",
-          "unrealized",
-          "realized",
-          "drawdown_pct"
+          "pnl"
         ],
         "properties": {
           "at_ms": {
             "$ref": "#/components/schemas/Timestamp"
           },
-          "cash": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
           "drawdown_pct": {
-            "type": "number",
-            "format": "double"
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Absent when money moved in or out, which would read as profit or loss."
           },
           "equity": {
             "$ref": "#/components/schemas/PortfolioAmount"
           },
-          "realized": {
+          "pnl": {
             "$ref": "#/components/schemas/PortfolioAmount",
-            "description": "Net closed P&L since this curve's opening boundary; its first point is zero."
+            "description": "The venue's P&L since this curve's opening boundary, open positions included. Deposits and\nwithdrawals are not part of it."
           },
-          "unrealized": {
-            "$ref": "#/components/schemas/PortfolioAmount"
+          "realized": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "Net closed P&L since this curve's opening boundary; its first point is zero. Absent when the\nperiod is not wholly known."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
       "PortfolioPosition": {
         "type": "object",
+        "description": "An open position, as the venue reports it.",
         "required": [
-          "trade",
+          "id",
+          "asset",
+          "side",
+          "quantity",
           "mark_price",
           "unrealized",
           "notional"
         ],
         "properties": {
+          "asset": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "entry_price": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
           "mark_price": {
             "$ref": "#/components/schemas/PortfolioPrice"
           },
           "notional": {
             "$ref": "#/components/schemas/PortfolioAmount"
           },
-          "trade": {
-            "$ref": "#/components/schemas/PortfolioTrade"
+          "quantity": {
+            "$ref": "#/components/schemas/PortfolioQuantity"
+          },
+          "side": {
+            "$ref": "#/components/schemas/PortfolioSide"
           },
           "unrealized": {
             "$ref": "#/components/schemas/PortfolioAmount"
@@ -7926,37 +8206,15 @@
       },
       "PortfolioPrice": {
         "type": "string",
-        "description": "Nonnegative USD price, eight fractional digits. USDC/USD is 1 only in the local mock.",
+        "description": "Nonnegative USD price, eight fractional digits.",
         "maxLength": 24,
         "pattern": "^(0|[1-9][0-9]{0,8})\\.[0-9]{8}$"
-      },
-      "PortfolioPrices": {
-        "type": "object",
-        "description": "Where the records' prices come from. Positions can be simulated while prices are real.",
-        "required": [
-          "source",
-          "as_of_ms",
-          "stale"
-        ],
-        "properties": {
-          "as_of_ms": {
-            "$ref": "#/components/schemas/Timestamp",
-            "description": "When the latest marks were read."
-          },
-          "source": {
-            "$ref": "#/components/schemas/DataSource"
-          },
-          "stale": {
-            "type": "boolean",
-            "description": "True when the latest marks are older than a minute, or stand in for a provider that\ncould not be read."
-          }
-        }
       },
       "PortfolioQuantity": {
         "type": "string",
         "description": "Nonnegative base-asset quantity, six fractional digits.",
         "maxLength": 24,
-        "pattern": "^(0|[1-9][0-9]{0,6})\\.[0-9]{6}$"
+        "pattern": "^(0|[1-9][0-9]{0,9})\\.[0-9]{6}$"
       },
       "PortfolioSide": {
         "type": "string",
@@ -7969,24 +8227,20 @@
         "type": "object",
         "required": [
           "source",
-          "prices",
           "currency",
           "calculation_version",
           "observed_at_ms",
           "period",
           "curve",
-          "changes",
-          "stats",
           "trades",
           "closed_ids",
           "filtered_ids",
           "filtered_net",
           "positions",
           "assets",
-          "visible_assets",
           "exposure",
           "movements",
-          "insights"
+          "wallets"
         ],
         "properties": {
           "assets": {
@@ -7994,7 +8248,8 @@
             "items": {
               "$ref": "#/components/schemas/PortfolioAssetSeries"
             },
-            "maxItems": 32
+            "description": "The assets with the most closed trades, with alphabetical ties.",
+            "maxItems": 8
           },
           "available_from_ms": {
             "oneOf": [
@@ -8009,11 +8264,8 @@
           "calculation_version": {
             "type": "integer",
             "format": "int32",
-            "maximum": 1,
-            "minimum": 1
-          },
-          "changes": {
-            "$ref": "#/components/schemas/PortfolioChanges"
+            "maximum": 3,
+            "minimum": 3
           },
           "closed_ids": {
             "type": "array",
@@ -8021,43 +8273,46 @@
               "type": "string"
             },
             "description": "Closed records in the selected period, unaffected by history filters.",
-            "maxItems": 256
+            "maxItems": 500
           },
           "currency": {
             "$ref": "#/components/schemas/PortfolioCurrency"
-          },
-          "current": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PortfolioPoint"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "curve": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PortfolioPoint"
             },
+            "description": "Oldest first; the last is now. Empty when there is nothing to show.",
             "maxItems": 366
+          },
+          "equity_change_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "How much equity moved. Absent when money moved in or out, like `max_drawdown_pct`."
           },
           "exposure": {
             "$ref": "#/components/schemas/PortfolioExposure"
+          },
+          "fees_to_gains_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
           },
           "filtered_ids": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "maxItems": 256
+            "maxItems": 500
           },
           "filtered_net": {
             "$ref": "#/components/schemas/PortfolioAmount"
-          },
-          "insights": {
-            "$ref": "#/components/schemas/PortfolioInsights"
           },
           "max_drawdown_pct": {
             "type": [
@@ -8071,10 +8326,11 @@
             "items": {
               "$ref": "#/components/schemas/PortfolioMovement"
             },
-            "maxItems": 6
+            "maxItems": 8
           },
           "observed_at_ms": {
-            "$ref": "#/components/schemas/Timestamp"
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the wallet read longest ago was read."
           },
           "period": {
             "$ref": "#/components/schemas/PortfolioPeriod"
@@ -8086,48 +8342,32 @@
             },
             "maxItems": 256
           },
-          "previous": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/PortfolioPoint"
-            },
-            "description": "Absent unless the preceding complete window is available. All-history has none.",
-            "maxItems": 366
-          },
-          "prices": {
-            "$ref": "#/components/schemas/PortfolioPrices"
-          },
           "source": {
-            "$ref": "#/components/schemas/PortfolioSource"
+            "$ref": "#/components/schemas/DataSource",
+            "description": "Where the records come from. Simulated only in local development."
           },
           "stats": {
-            "$ref": "#/components/schemas/PortfolioStatistics"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioStatistics",
+                "description": "Absent when the period's trades are not wholly known."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "trades": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PortfolioTrade"
             },
-            "maxItems": 256
+            "maxItems": 1000
           },
-          "visible_assets": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Up to eight assets, selected by closed-trade count with alphabetical ties.",
-            "maxItems": 8
+          "wallets": {
+            "$ref": "#/components/schemas/PortfolioWallets"
           }
         }
-      },
-      "PortfolioSource": {
-        "type": "string",
-        "enum": [
-          "simulated"
-        ]
       },
       "PortfolioStatistics": {
         "type": "object",
@@ -8135,12 +8375,7 @@
           "count",
           "wins",
           "losses",
-          "winning",
-          "losing",
-          "realized",
-          "gross_wins",
-          "gross_losses",
-          "fees"
+          "realized"
         ],
         "properties": {
           "average": {
@@ -8188,24 +8423,12 @@
             "format": "int32",
             "minimum": 0
           },
-          "fees": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
-          "gross_losses": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
-          "gross_wins": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
           "holding_days": {
             "type": [
               "number",
               "null"
             ],
             "format": "double"
-          },
-          "losing": {
-            "$ref": "#/components/schemas/PortfolioAmount"
           },
           "losses": {
             "type": "integer",
@@ -8236,9 +8459,6 @@
             ],
             "format": "double"
           },
-          "winning": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
           "wins": {
             "type": "integer",
             "format": "int32",
@@ -8258,55 +8478,74 @@
       },
       "PortfolioTrade": {
         "type": "object",
+        "description": "A closed trade: a position from flat to flat.",
         "required": [
           "id",
           "asset",
-          "instrument",
           "side",
           "quantity",
-          "entry_at_ms",
-          "entry_price",
-          "entry_fee",
-          "note",
-          "gross_pnl",
-          "fees"
+          "closed_at_ms",
+          "exit_price",
+          "liquidated"
         ],
         "properties": {
           "asset": {
             "type": "string",
-            "maxLength": 10
+            "maxLength": 64
           },
-          "entry_at_ms": {
+          "closed_at_ms": {
             "$ref": "#/components/schemas/Timestamp"
           },
-          "entry_fee": {
-            "$ref": "#/components/schemas/PortfolioAmount"
-          },
           "entry_price": {
-            "$ref": "#/components/schemas/PortfolioPrice"
-          },
-          "exit": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/PortfolioExit"
+                "$ref": "#/components/schemas/PortfolioPrice"
               },
               {
                 "type": "null"
               }
             ]
           },
+          "exit_price": {
+            "$ref": "#/components/schemas/PortfolioPrice"
+          },
           "fees": {
-            "$ref": "#/components/schemas/PortfolioAmount"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "funding": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "gross_pnl": {
-            "$ref": "#/components/schemas/PortfolioAmount"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "Gross result, fees and funding are absent unless the whole trade is known, and then so is\nits net result. Nothing stands in for what is not known."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string",
             "maxLength": 64
           },
-          "instrument": {
-            "$ref": "#/components/schemas/InstrumentId"
+          "liquidated": {
+            "type": "boolean"
           },
           "net_pnl": {
             "oneOf": [
@@ -8318,15 +8557,131 @@
               }
             ]
           },
-          "note": {
-            "type": "string",
-            "maxLength": 400
+          "opened_at_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Absent when it was opened before the history that could be read."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "quantity": {
             "$ref": "#/components/schemas/PortfolioQuantity"
           },
           "side": {
             "$ref": "#/components/schemas/PortfolioSide"
+          }
+        }
+      },
+      "PortfolioWallets": {
+        "type": "object",
+        "description": "What the figures rest on: what was read of the linked wallets, what was not, and how it compares\nwith the venue.",
+        "required": [
+          "included",
+          "unread",
+          "covered",
+          "partial_trades",
+          "trades_cut",
+          "balances"
+        ],
+        "properties": {
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioBalance"
+            },
+            "maxItems": 100
+          },
+          "covered": {
+            "type": "boolean",
+            "description": "True when every event of the period was read and has a value in dollars."
+          },
+          "difference": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "How far the venue's change in equity is from its P&L and the transfers read. Zero agrees."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "included": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Wallets these figures are about.",
+            "minimum": 0
+          },
+          "partial_trades": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Trades of the period whose opening or costs are unknown: in the list, in no statistic.",
+            "minimum": 0
+          },
+          "position_differences": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Markets whose position, rebuilt from fills, differs from the venue's. Absent while reading.",
+            "minimum": 0
+          },
+          "sub_accounts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Sub-accounts, in no figure. Absent when the venue did not say.",
+            "minimum": 0
+          },
+          "trades_cut": {
+            "type": "boolean",
+            "description": "True when the list holds only the newest trades of the period."
+          },
+          "trades_from_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Trades are known from here on. Absent while nothing was read."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transfers": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "Deposits less withdrawals in the period. Absent when unknown."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Wallets nothing was read of yet; no figure includes them.",
+            "minimum": 0
+          },
+          "vaults": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount",
+                "description": "Vault deposits, in equity. Absent when the venue did not say."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -9600,6 +9955,188 @@
         },
         "additionalProperties": false
       },
+      "Wallet": {
+        "type": "object",
+        "description": "A linked wallet, as only its owner sees it.",
+        "required": [
+          "id",
+          "address",
+          "name",
+          "linked_at_ms",
+          "verified_at_ms"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/WalletAddress"
+          },
+          "id": {
+            "$ref": "#/components/schemas/WalletId"
+          },
+          "linked_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "name": {
+            "$ref": "#/components/schemas/WalletName"
+          },
+          "sync": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WalletSync",
+                "description": "How far reading it got. Absent before its first step."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verified_at_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When ownership was last proved."
+          }
+        }
+      },
+      "WalletAddress": {
+        "type": "string",
+        "description": "An EVM address, with its EIP-55 checksum.",
+        "pattern": "^0x[0-9a-fA-F]{40}$"
+      },
+      "WalletChallenge": {
+        "type": "object",
+        "description": "What to ask the wallet to sign, exactly as it is.",
+        "required": [
+          "id",
+          "message",
+          "expires_at_ms"
+        ],
+        "properties": {
+          "expires_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ChallengeId"
+          },
+          "message": {
+            "type": "string",
+            "description": "An EIP-4361 message. It says it moves no funds and grants no permission.",
+            "maxLength": 2000
+          }
+        }
+      },
+      "WalletChallengeRequest": {
+        "type": "object",
+        "required": [
+          "address",
+          "chain_id"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/WalletAddress",
+            "description": "The address the wallet gave."
+          },
+          "chain_id": {
+            "$ref": "#/components/schemas/ChainId",
+            "description": "The chain the wallet is on. An address is the same on each, so any is accepted."
+          }
+        },
+        "additionalProperties": false
+      },
+      "WalletId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "WalletLinkRequest": {
+        "type": "object",
+        "required": [
+          "challenge",
+          "signature",
+          "name"
+        ],
+        "properties": {
+          "challenge": {
+            "$ref": "#/components/schemas/ChallengeId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/WalletName"
+          },
+          "signature": {
+            "type": "string",
+            "description": "What `personal_sign` answered, in hexadecimal.",
+            "maxLength": 3000,
+            "pattern": "^0x[0-9a-fA-F]*$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WalletList": {
+        "type": "object",
+        "required": [
+          "wallets"
+        ],
+        "properties": {
+          "wallets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Wallet"
+            },
+            "description": "Oldest first.",
+            "maxItems": 5
+          }
+        }
+      },
+      "WalletName": {
+        "type": "string",
+        "description": "What its owner calls a wallet. One line.",
+        "maxLength": 40,
+        "minLength": 1
+      },
+      "WalletRename": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/WalletName"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WalletSync": {
+        "type": "object",
+        "description": "How far reading a wallet got.",
+        "required": [
+          "complete",
+          "progress_pct",
+          "as_of_ms",
+          "from_ms",
+          "empty"
+        ],
+        "properties": {
+          "as_of_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the venue was last read."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "False while the first read goes on: call again."
+          },
+          "empty": {
+            "type": "boolean",
+            "description": "The venue knows nothing of the address: there is no history to read."
+          },
+          "from_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Closed trades, fees and funding are known from here on."
+          },
+          "progress_pct": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How much of the first read is done, in percent.",
+            "maximum": 100,
+            "minimum": 0
+          }
+        }
+      },
       "Watchlist": {
         "type": "object",
         "required": [
@@ -9783,11 +10320,15 @@
     },
     {
       "name": "portfolio",
-      "description": "Account portfolio, calculations and live snapshots"
+      "description": "Account portfolio and its calculations"
     },
     {
       "name": "watchlists",
       "description": "Account-owned market lists and batched prices"
+    },
+    {
+      "name": "wallets",
+      "description": "Wallets linked to the account, read-only, by a signed message"
     },
     {
       "name": "market",
@@ -9963,6 +10504,20 @@
         },
         "status": 404
       },
+      "unknown_wallet": {
+        "error": {
+          "code": "unknown_wallet",
+          "message": "That wallet is no longer connected."
+        },
+        "status": 404
+      },
+      "wallets_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "Wallets are unavailable right now. Try again later."
+        },
+        "status": 503
+      },
       "watchlists_unavailable": {
         "error": {
           "code": "unavailable",
@@ -9989,10 +10544,8 @@
       "default_candles": 300,
       "password_max_chars": 128,
       "password_min_chars": 8,
-      "portfolio_assets": 32,
-      "portfolio_observations": 366,
       "portfolio_search_chars": 100,
-      "portfolio_trades": 256,
+      "portfolio_trades": 500,
       "reason_chars": 200,
       "report_note_chars": 500,
       "room_message_body_bytes": 8192,
@@ -10004,6 +10557,8 @@
       "room_typing_seconds": 6,
       "suspension_days": 365,
       "time_out_minutes": 40320,
+      "wallet_name_chars": 40,
+      "wallets": 5,
       "watchlist_body_bytes": 32768,
       "watchlist_favorites_id": "favorites",
       "watchlist_favorites_name": "Favorites",
@@ -10222,6 +10777,15 @@
           }
         ]
       },
+      "prove_wallet": {
+        "message": "You've tried to connect wallets many times.",
+        "quotas": [
+          {
+            "max": 20,
+            "seconds": 3600
+          }
+        ]
+      },
       "react": {
         "message": "You're reacting quickly. Give it a moment.",
         "quotas": [
@@ -10307,6 +10871,24 @@
         "quotas": [
           {
             "max": 240,
+            "seconds": 60
+          }
+        ]
+      },
+      "sync_wallet": {
+        "message": "Your wallets have been updated many times today.",
+        "quotas": [
+          {
+            "max": 600,
+            "seconds": 86400
+          }
+        ]
+      },
+      "sync_wallets": {
+        "message": "Your wallets are updating. Give it a moment.",
+        "quotas": [
+          {
+            "max": 60,
             "seconds": 60
           }
         ]

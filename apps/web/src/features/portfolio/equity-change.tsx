@@ -20,15 +20,28 @@ import { AnimatedCounter } from "@/components/arc/animated-counter/animated-coun
 import { motionTokens } from "@/components/arc/lib/motion-tokens";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import Tooltip from "@/components/arc/tooltip/tooltip";
-import type { PortfolioView } from "./analytics";
 import { pnlTone } from "./colors";
 import styles from "./equity-change.module.css";
-import { type EquityContributor, type EquityMovement, equityDomain } from "./equity-movements";
-import { compactMoney, dayLabel, money, percent, signedMoney, type Trade } from "./model";
+import {
+  byMarket,
+  contribution,
+  equityDomain,
+  isNeutral,
+  isTotal,
+  MOVEMENTS,
+} from "./equity-movements";
+import {
+  type Contribution,
+  compactMoney,
+  dayLabel,
+  type Movement,
+  money,
+  type PortfolioView,
+  percent,
+  signedMoney,
+} from "./model";
 import controls from "./view-controls.module.css";
 
-type Movement = EquityMovement;
-type OpenTrade = (trade: Trade, trigger: HTMLButtonElement) => void;
 const UNITS = [
   { value: "usd", label: "USD" },
   { value: "percent", label: "% of start" },
@@ -37,12 +50,23 @@ const TOP = 32;
 const LEFT = 52;
 const RIGHT = 12;
 
-function countLabel(item: Movement) {
-  const count = item.entries.length;
-  return `${count} ${item.total ? "components" : count === 1 ? "trade" : "trades"}`;
-}
+/** A line of the list, or the one that stands for the rest of them. */
+type Line = Pick<Contribution, "id" | "value"> & { label: string; detail: string };
+const REST = "other";
+const line = (entry: Contribution): Line => ({
+  id: entry.id,
+  value: entry.value,
+  ...contribution(entry),
+});
+const marketCount = (count: number) => `${count} ${count === 1 ? "market" : "markets"}`;
+
+/** What a movement is made of, where it has parts. */
+const parts = (item: Movement) => (byMarket(item) ? marketCount(item.entries.length) : "");
+/** A movement as it is said. */
+const spoken = (item: Movement) =>
+  [MOVEMENTS[item.kind].label, amountLabel(item), parts(item)].filter(Boolean);
 function amountLabel(item: Movement) {
-  return item.total ? money(item.value) : signedMoney(item.value);
+  return isTotal(item) ? money(item.value) : signedMoney(item.value);
 }
 function AmountCounter({
   cents,
@@ -80,14 +104,8 @@ function InsightLabel({ label, explanation }: { label: string; explanation: stri
   );
 }
 
-export function EquityChange({
-  view,
-  onOpenTrade,
-}: {
-  view: PortfolioView;
-  onOpenTrade: OpenTrade;
-}) {
-  const [active, setActive] = useState(1);
+export function EquityChange({ view }: { view: PortfolioView }) {
+  const [pinned, setPinned] = useState<Movement["kind"]>("gains");
   const [preview, setPreview] = useState<number | null>(null);
   const [unit, setUnit] = useState("usd");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -96,50 +114,53 @@ export function EquityChange({
   const list = useRef<HTMLUListElement>(null);
   const focusExpanded = useRef(false);
   const movements = view.movements;
-  const insights = view.insights;
+  // A period that is less known has fewer movements.
+  const active = Math.max(
+    movements.findIndex(({ kind }) => kind === pinned),
+    0,
+  );
+  // What was earned. Money that came or went changed equity too, and is not a result.
+  const result = view.current.pnlCents;
+  const transfers = view.wallets.transfersCents;
   const chartUnit = view.start.equityCents > 0 ? unit : "usd";
   const percentOf = chartUnit === "percent" ? view.start.equityCents : undefined;
-  const selected = movements[preview ?? active]!;
-  const entries = selected.total
-    ? selected.entries
-    : [...selected.entries].sort(
-        (a, b) => Math.abs(b.value) - Math.abs(a.value) || a.id.localeCompare(b.id),
-      );
-  const entryKey = `${selected.key}-${view.start.date}-${view.current.date}`;
+  const selected = movements[Math.min(preview ?? active, movements.length - 1)]!;
+  const { label } = MOVEMENTS[selected.kind];
+  const entries = [...selected.entries].sort(
+    (a, b) => Math.abs(b.value) - Math.abs(a.value) || a.id.localeCompare(b.id),
+  );
+  const entryKey = `${selected.kind}-${view.start.date}-${view.current.date}`;
+  const folded = entries.length > 6 && expanded !== entryKey;
   const remainder = entries.slice(5);
-  const magnitude = entries.reduce((sum, entry) => sum + Math.abs(entry.value), 0);
-  const other: EquityContributor = {
-    id: "other",
-    label: "Other trades",
-    detail: `${remainder.length} ${remainder.length === 1 ? "trade" : "trades"}`,
+  const size = (items: readonly Contribution[]) =>
+    items.reduce((sum, entry) => sum + Math.abs(entry.value), 0);
+  const magnitude = size(entries);
+  const rest: Line = {
+    id: REST,
+    label: "Other markets",
+    detail: marketCount(remainder.length),
     value: remainder.reduce((sum, entry) => sum + entry.value, 0),
   };
-  const visibleEntries =
-    entries.length > 6 && expanded !== entryKey ? [...entries.slice(0, 5), other] : entries;
+  const lines = (folded ? entries.slice(0, 5) : entries).map(line);
+  if (folded) lines.push(rest);
   const startYear = view.start.date.slice(0, 4);
   const endYear = view.current.date.slice(0, 4);
   const range = `${dayLabel(view.start.date)}${startYear === endYear ? "" : `, ${startYear}`} – ${dayLabel(view.current.date)}, ${endYear}`;
   const firstOtherId = remainder[0]?.id;
-  const tradeNoun = selected.entries.length === 1 ? "trade" : "trades";
   useEffect(() => {
     if (list.current) list.current.scrollTop = 0;
-  }, [selected.key, view.start.date]);
+  }, [selected.kind, view.start.date]);
   useEffect(() => {
     if (!focusExpanded.current || expanded !== entryKey || !firstOtherId) return;
     focusExpanded.current = false;
     const row = Array.from(
       list.current?.querySelectorAll<HTMLElement>("[data-contributor]") ?? [],
     ).find((node) => node.dataset.contributor === firstOtherId);
-    (row?.querySelector<HTMLButtonElement>("button") ?? row)?.focus();
+    row?.focus();
   }, [expanded, entryKey, firstOtherId]);
   const select = (index: number) => {
-    setActive(index);
+    setPinned(movements[index]!.kind);
     setPreview(null);
-  };
-  const openTrade: OpenTrade = (trade, trigger) => {
-    // Keep the previewed row mounted while the drawer covers the block, so focus can return.
-    select(preview ?? active);
-    onOpenTrade(trade, trigger);
   };
   return (
     <section
@@ -152,7 +173,6 @@ export function EquityChange({
       <header className={styles.header}>
         <div>
           <h2 id={`${id}-heading`}>Equity change</h2>
-          <p className={styles.range}>{range}</p>
         </div>
         {view.start.equityCents > 0 ? (
           <SegmentedControl
@@ -163,39 +183,43 @@ export function EquityChange({
             onValueChange={setUnit}
           />
         ) : (
-          <p className={styles.range}>
-            USD · Percentage unavailable without positive starting equity
-          </p>
+          <p className={styles.range}>USD</p>
         )}
       </header>
       <div className={styles.summary}>
         <div className={styles.headline}>
-          <span className={styles.label}>Ending equity on {dayLabel(view.current.date)}</span>
+          <span className={styles.label}>Ending equity</span>
           <div className={styles.total}>
             <AmountCounter cents={view.current.equityCents} total />
           </div>
           <div className={styles.change}>
-            {view.changeCents !== 0 && (
+            {result !== 0 && (
               <HugeiconsIcon
-                icon={view.changeCents > 0 ? ArrowUpRight01Icon : ArrowDownRight01Icon}
+                icon={result > 0 ? ArrowUpRight01Icon : ArrowDownRight01Icon}
                 size={16}
-                data-pnl={pnlTone(view.changeCents)}
+                data-pnl={pnlTone(result)}
                 aria-hidden="true"
               />
             )}
-            <AmountCounter cents={view.changeCents} />
-            {view.start.equityCents > 0 && (
-              <span data-pnl={pnlTone(view.changeCents)}>
+            <AmountCounter cents={result} />
+            {view.start.equityCents > 0 && view.changePct !== null && (
+              <span data-pnl={pnlTone(view.changePct)}>
                 <AnimatedCounter
                   value={Math.abs(view.changePct)}
-                  prefix={view.changeCents < 0 ? "−" : view.changeCents > 0 ? "+" : ""}
+                  prefix={view.changePct < 0 ? "−" : view.changePct > 0 ? "+" : ""}
                   suffix="%"
                   decimals={2}
                 />
               </span>
             )}
-            <span className={styles.range}>since {dayLabel(view.start.date)}</span>
+            <span className={styles.range}>P&L since {dayLabel(view.start.date)}</span>
           </div>
+          {transfers !== null && transfers !== 0 && (
+            <div className={styles.change}>
+              <AmountCounter cents={transfers} neutral />
+              <span className={styles.range}>net {transfers > 0 ? "deposits" : "withdrawals"}</span>
+            </div>
+          )}
         </div>
         <dl className={styles.metrics} aria-label="Equity change insights">
           <div>
@@ -206,42 +230,19 @@ export function EquityChange({
               />
             </dt>
             <dd>
-              {insights.feesToGainsPct === null ? (
+              {view.feesToGainsPct === null ? (
                 <span aria-label="Unavailable">—</span>
               ) : (
-                <span data-pnl={insights.feesToGainsPct > 0 ? "negative" : "neutral"}>
-                  <AnimatedCounter value={insights.feesToGainsPct} suffix="%" decimals={2} />
+                <span data-pnl={view.feesToGainsPct > 0 ? "negative" : "neutral"}>
+                  <AnimatedCounter value={view.feesToGainsPct} suffix="%" decimals={2} />
                 </span>
               )}
             </dd>
-            {insights.feesToGainsPct === null && (
-              <dd className={styles.metricContext}>No gross realized gains</dd>
-            )}
-          </div>
-          <div>
-            <dt>
-              <InsightLabel
-                label="Unrealized contribution"
-                explanation="(Ending unrealized P&L − starting unrealized P&L) ÷ (ending equity − starting equity) × 100"
-              />
-            </dt>
-            <dd>
-              {insights.unrealizedSharePct === null ? (
-                <span aria-label="Unavailable">—</span>
-              ) : (
-                <AnimatedCounter
-                  value={Math.abs(insights.unrealizedSharePct)}
-                  prefix={insights.unrealizedSharePct < 0 ? "−" : ""}
-                  suffix="%"
-                  decimals={2}
-                />
-              )}
-            </dd>
-            {insights.unrealizedSharePct === null && (
+            {view.feesToGainsPct === null && (
               <dd className={styles.metricContext}>
-                {insights.changeCents < 0
-                  ? "Unavailable when equity declines"
-                  : "No net equity change"}
+                {movements.some((item) => item.kind === "gains")
+                  ? "No gross realized gains"
+                  : "Not wholly known for this period"}
               </dd>
             )}
           </div>
@@ -262,52 +263,45 @@ export function EquityChange({
         <section
           className={styles.contributors}
           id={`${id}-trades`}
-          aria-label={`${selected.label} details`}
+          aria-label={`${label} details`}
           aria-description={percentOf === undefined ? undefined : "Percentages of starting equity."}
         >
           <div className={styles.detailHeading}>
             <div className={styles.detailTitle}>
               <span
                 className={styles.movementDot}
-                data-neutral={selected.total || undefined}
-                data-pnl={selected.total ? undefined : pnlTone(selected.value)}
-                data-tone={selected.key === "fees" && selected.value !== 0 ? "cost" : undefined}
+                data-neutral={isNeutral(selected) || undefined}
+                data-pnl={isNeutral(selected) ? undefined : pnlTone(selected.value)}
+                data-tone={selected.kind === "fees" && selected.value !== 0 ? "cost" : undefined}
                 aria-hidden="true"
               />
               <AnimatePresence initial={false} mode="popLayout">
                 <motion.h3
-                  key={selected.key}
+                  key={selected.kind}
                   initial={{ opacity: 0, y: reduce ? 0 : 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: reduce ? 0 : -6 }}
                   transition={{ duration: reduce ? 0 : motionTokens.duration.fast }}
                 >
-                  {selected.label}
+                  {label}
                 </motion.h3>
               </AnimatePresence>
             </div>
-            <div className={styles.subtotal} data-neutral={selected.total || undefined}>
+            <div className={styles.subtotal} data-neutral={isNeutral(selected) || undefined}>
               <AmountCounter
                 cents={selected.value}
-                total={selected.total}
-                neutral={selected.key !== "fees"}
+                total={isTotal(selected)}
+                neutral={selected.kind !== "fees"}
                 percentOf={percentOf}
               />
             </div>
           </div>
           <p className={styles.detailCount}>
-            <AnimatedCounter value={selected.entries.length} />{" "}
-            {selected.total
-              ? "balance components"
-              : selected.key === "gains"
-                ? `${tradeNoun} closed in profit`
-                : selected.key === "losses"
-                  ? `${tradeNoun} closed at a loss`
-                  : selected.key === "fees"
-                    ? `${tradeNoun} with fees paid`
-                    : `${tradeNoun} with open P&L changes`}
+            {byMarket(selected) ? "By market" : MOVEMENTS[selected.kind].description}
           </p>
-          <p className={styles.srOnly}>{selected.description}</p>
+          {byMarket(selected) && (
+            <p className={styles.srOnly}>{MOVEMENTS[selected.kind].description}</p>
+          )}
           <motion.ul
             ref={list}
             layoutScroll
@@ -315,23 +309,20 @@ export function EquityChange({
             data-expanded={expanded === entryKey}
           >
             <AnimatePresence initial={false} mode="popLayout">
-              {visibleEntries.map((entry) => (
+              {lines.map((entry) => (
                 <ContributorRow
                   key={entry.id}
-                  entry={entry}
+                  line={entry}
                   movement={selected}
                   percentOf={percentOf}
                   share={
                     magnitude === 0
                       ? 0
-                      : (entry.id === "other"
-                          ? remainder.reduce((sum, item) => sum + Math.abs(item.value), 0)
-                          : Math.abs(entry.value)) / magnitude
+                      : (entry === rest ? size(remainder) : Math.abs(entry.value)) / magnitude
                   }
                   reduce={reduce}
-                  onOpenTrade={openTrade}
                   onExpand={
-                    entry.id === "other"
+                    entry === rest
                       ? () => {
                           select(preview ?? active);
                           focusExpanded.current = true;
@@ -359,23 +350,20 @@ export function EquityChange({
           </thead>
           <tbody>
             {movements.map((item) => (
-              <tr key={item.key}>
-                <th scope="row">{item.label}</th>
+              <tr key={item.kind}>
+                <th scope="row">{MOVEMENTS[item.kind].label}</th>
                 <td>{amountLabel(item)}</td>
                 <td>
                   {view.start.equityCents > 0
                     ? percent((item.value / view.start.equityCents) * 100)
                     : "Not available"}
                 </td>
-                <td>{countLabel(item)}</td>
+                <td>{parts(item)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p role="status">
-          {movements[active]!.label}. {amountLabel(movements[active]!)}.{" "}
-          {countLabel(movements[active]!)}.
-        </p>
+        <p role="status">{spoken(movements[active]!).join(". ")}.</p>
       </div>
     </section>
   );
@@ -479,7 +467,7 @@ function WaterfallChart({
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`Equity waterfall, ${range}. ${movements.map((item) => `${item.label} ${amountLabel(item)}`).join(", ")}.`}
+        aria-label={`Equity waterfall, ${range}. ${movements.map((item) => `${MOVEMENTS[item.kind].label} ${amountLabel(item)}`).join(", ")}.`}
       >
         <title>Equity waterfall</title>
         {ticks.map((value) => (
@@ -526,7 +514,7 @@ function WaterfallChart({
           const top = Math.min(y(from), y(to));
           const bottom = Math.max(y(from), y(to));
           return (
-            <g key={item.key}>
+            <g key={item.kind}>
               {index < movements.length - 1 && (
                 <motion.line
                   initial={false}
@@ -552,19 +540,19 @@ function WaterfallChart({
                 transition={transition}
                 rx={4}
                 className={styles.bar}
-                data-total={item.total}
-                data-neutral={item.total || undefined}
-                data-movement={item.key}
-                data-pnl={item.total ? undefined : pnlTone(item.value)}
-                data-tone={item.key === "fees" && item.value !== 0 ? "cost" : undefined}
+                data-total={isTotal(item)}
+                data-neutral={isNeutral(item) || undefined}
+                data-movement={item.kind}
+                data-pnl={isNeutral(item) ? undefined : pnlTone(item.value)}
+                data-tone={item.kind === "fees" && item.value !== 0 ? "cost" : undefined}
               />
               <BarValue
                 value={item.value}
                 x={x(index)}
                 y={top - 10}
                 dimmed={hovered !== null && index !== hovered}
-                visible={width >= 460 || item.total || index === highlighted}
-                format={(value) => format(value, !item.total)}
+                visible={width >= 460 || isTotal(item) || index === highlighted}
+                format={(value) => format(value, !isTotal(item))}
                 reduce={reduce}
               />
             </g>
@@ -594,12 +582,12 @@ function WaterfallChart({
       >
         {movements.map((item, index) => (
           <button
-            key={item.key}
+            key={item.kind}
             type="button"
             role="radio"
             aria-checked={index === active}
             aria-controls={detailsId}
-            aria-label={`${item.label}, ${amountLabel(item)}, ${countLabel(item)}`}
+            aria-label={spoken(item).join(", ")}
             tabIndex={index === active ? 0 : -1}
             data-highlighted={index === highlighted}
             ref={(node) => {
@@ -614,21 +602,7 @@ function WaterfallChart({
               }
             }}
           >
-            <span>
-              {item.key === "start"
-                ? "Start"
-                : item.key === "end"
-                  ? "End"
-                  : item.key === "fees"
-                    ? "Fees"
-                    : item.key === "gains"
-                      ? "Gains"
-                      : item.key === "losses"
-                        ? "Losses"
-                        : width < 460
-                          ? "Latent"
-                          : "Unrealized change"}
-            </span>
+            <span>{MOVEMENTS[item.kind][width < 460 ? "narrow" : "bar"]}</span>
           </button>
         ))}
       </div>
@@ -682,58 +656,48 @@ function BarValue({
 
 function ContributorRow({
   ref,
-  entry,
+  line,
   movement,
   percentOf,
   share,
   reduce,
-  onOpenTrade,
   onExpand,
 }: {
   ref?: Ref<HTMLLIElement>;
-  entry: EquityContributor;
+  line: Line;
   movement: Movement;
   percentOf?: number;
   share: number;
   reduce: boolean;
-  onOpenTrade: OpenTrade;
   onExpand?: () => void;
 }) {
   const present = useIsPresent();
+  const neutral = isNeutral(movement);
   const content = (
     <>
       <span className={styles.contributorHeading}>
-        <b>{entry.label}</b>
-        <span
-          className={styles.contributorAmount}
-          data-neutral={(movement.total && entry.id === "cash") || undefined}
-        >
+        <b>{line.label}</b>
+        <span className={styles.contributorAmount} data-neutral={neutral || undefined}>
           <AmountCounter
-            cents={entry.value}
-            total={movement.total && entry.id === "cash"}
-            neutral={movement.key !== "fees"}
+            cents={line.value}
+            total={isTotal(movement)}
+            neutral={movement.kind !== "fees"}
             percentOf={percentOf}
           />
         </span>
       </span>
       <small>
-        <span className={styles.contributorDetail} title={entry.detail}>
-          {entry.detail}
+        <span className={styles.contributorDetail} title={line.detail}>
+          {line.detail}
         </span>
-        {entry.trade && (
-          <span className={styles.side} data-side={entry.trade.side}>
-            {" "}
-            · {entry.trade.side}
-          </span>
-        )}
       </small>
       <span className={styles.contributionTrack} aria-hidden="true">
         <motion.span
           className={styles.contributionFill}
           data-contribution-fill="true"
-          data-neutral={(movement.total && entry.id === "cash") || undefined}
-          data-pnl={movement.total && entry.id === "cash" ? undefined : pnlTone(entry.value)}
-          data-tone={movement.key === "fees" && entry.value !== 0 ? "cost" : undefined}
+          data-neutral={neutral || undefined}
+          data-pnl={neutral ? undefined : pnlTone(line.value)}
+          data-tone={movement.kind === "fees" && line.value !== 0 ? "cost" : undefined}
           initial={{ scaleX: reduce ? share : 0 }}
           animate={{ scaleX: share }}
           transition={reduce ? { duration: 0 } : motionTokens.spring.smooth}
@@ -750,7 +714,7 @@ function ContributorRow({
       exit={{ opacity: 0, y: reduce ? 0 : -4 }}
       transition={reduce ? { duration: 0 } : motionTokens.spring.smooth}
       aria-hidden={present ? undefined : true}
-      data-contributor={entry.id}
+      data-contributor={line.id}
       tabIndex={-1}
       data-other={onExpand ? true : undefined}
     >
@@ -759,19 +723,9 @@ function ContributorRow({
           className={styles.contributorRow}
           type="button"
           tabIndex={present ? 0 : -1}
-          aria-label={`Show ${entry.detail} contributing to ${movement.label}`}
+          aria-label={`Show ${line.detail} contributing to ${MOVEMENTS[movement.kind].label}`}
           aria-expanded={false}
           onClick={onExpand}
-        >
-          {content}
-        </button>
-      ) : entry.trade?.exit ? (
-        <button
-          className={styles.contributorRow}
-          type="button"
-          tabIndex={present ? 0 : -1}
-          aria-label={`Inspect ${entry.trade.id} ${movement.label}`}
-          onClick={(event) => onOpenTrade(entry.trade!, event.currentTarget)}
         >
           {content}
         </button>

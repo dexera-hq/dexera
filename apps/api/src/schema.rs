@@ -120,8 +120,8 @@ pub(crate) use bounded;
 macro_rules! words {
     ($(#[$meta:meta])* $name:ident, $max:expr, $tidy:expr, $description:literal) => {
         $(#[$meta])*
-        #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
-        #[serde(try_from = "String")]
+        #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+        #[serde(try_from = "String", into = "String")]
         pub struct $name(String);
 
         impl $name {
@@ -133,6 +133,12 @@ macro_rules! words {
 
             pub fn into_inner(self) -> String {
                 self.0
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(text: $name) -> Self {
+                text.0
             }
         }
 

@@ -12,6 +12,7 @@
 //! - the daily cleanup's deletes (stale auth, chat and notification rows, expired candles),
 //!   which depend on how much data has aged out.
 
+use dexera_api::limits::Exact;
 use dexera_api::{
     config::{self, Setting},
     market::history::HistoryMode,
@@ -129,4 +130,23 @@ fn unknown_schedules_are_refused() {
     assert_eq!(runs_per_day("0 * * * *"), 24);
     assert!(std::panic::catch_unwind(|| runs_per_day("*/5 * * * *")).is_err());
     assert!(std::panic::catch_unwind(|| runs_per_day("0 0 * * 1")).is_err());
+}
+
+/// Rows one sync step writes: the wallet's document and the account's step counter, neither with
+/// an index on what changes. `tests/harness/wallets.test.mjs` counts them in a local D1.
+const ROWS_PER_SYNC_STEP: usize = 2;
+
+#[test]
+fn syncing_wallets_fits_beside_the_rest() {
+    let steps = Exact::SyncWallet.quota().max as usize;
+    assert_eq!(Exact::SyncWallet.quota().per, dexera_api::clock::DAY);
+    // The most any account can write in a day, whatever it does.
+    let worst = steps * ROWS_PER_SYNC_STEP;
+    assert!(worst * 20 <= FREE_PLAN_ROWS_WRITTEN_PER_DAY / 4, "{worst}");
+    // A wallet in view for eight hours, refreshed every five minutes.
+    let typical = 8 * 12 * ROWS_PER_SYNC_STEP;
+    assert!(
+        typical * 100 <= FREE_PLAN_ROWS_WRITTEN_PER_DAY / 5,
+        "{typical}"
+    );
 }

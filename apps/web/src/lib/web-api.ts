@@ -12,6 +12,7 @@ import {
   type ReportId,
   RoomId,
   type SessionResponse,
+  type WalletId,
 } from "@dexera/api-client";
 
 /**
@@ -39,7 +40,6 @@ export const WEB_API = {
   avatarImage: (avatar: AvatarId) => `/api/avatars/${avatar}` as const,
   health: "/api/health",
   portfolio: "/api/portfolio",
-  portfolioStream: "/api/portfolio/stream",
   /** GET: `InstrumentList`. */
   marketInstruments: "/api/market/instruments",
   /** GET: the market's logo (SVG), for markets `MarketLogo` carries none for. Cached for a day. */
@@ -118,6 +118,14 @@ export const WEB_API = {
   notificationsClear: "/api/notifications/clear",
   /** PATCH `NotificationUpdate`: 204. DELETE: 204. */
   notification: (notification: NotificationId) => `/api/notifications/${notification}` as const,
+  /** GET: `WalletList`. POST `WalletLinkRequest`: `Wallet` with 201. */
+  wallets: "/api/wallets",
+  /** POST `WalletChallengeRequest`: `WalletChallenge` with 201. */
+  walletChallenges: "/api/wallets/challenges",
+  /** PATCH `WalletRename`: 204. DELETE: 204, with what was stored for it. */
+  wallet: (wallet: WalletId) => `/api/wallets/${wallet}` as const,
+  /** POST: `WalletSync`, after reading one step from the venue. */
+  walletSync: (wallet: WalletId) => `/api/wallets/${wallet}/sync` as const,
 } as const;
 
 /** `POST /api/auth/code` succeeded with 202. */

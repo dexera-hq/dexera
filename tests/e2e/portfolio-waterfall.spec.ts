@@ -105,83 +105,68 @@ test(
     if (isMobile)
       await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     const insights = page.locator('dl[aria-label="Equity change insights"]');
-    const explanations = [
-      {
-        label: "Fees / realized gains",
-        formula: "Fees paid ÷ gross realized gains × 100",
-      },
-      {
-        label: "Unrealized contribution",
-        formula:
-          "(Ending unrealized P&L − starting unrealized P&L) ÷ (ending equity − starting equity) × 100",
-      },
-    ];
-    for (const { label, formula } of explanations) {
-      const trigger = insights.getByRole("button", { name: label, exact: true });
-      await trigger.scrollIntoViewIfNeeded();
-      // Supporting calculations live in the overlay, never beneath the metric value.
-      await expect(insights).not.toContainText(formula);
-      if (!isMobile) {
-        await trigger.hover();
-        await expect(page.getByRole("tooltip")).toContainText(formula);
-        await page.keyboard.press("Escape");
-        await expect(page.getByRole("tooltip")).toHaveCount(0);
-        await page.mouse.move(0, 0);
-        await trigger.focus();
-        await expect(page.getByRole("tooltip")).toContainText(formula);
-        await page.keyboard.press("Enter");
-        await expect(page.getByRole("tooltip")).toHaveCount(0);
-        await page.keyboard.press("Enter");
-      } else {
-        await trigger.tap();
-      }
-      const explanation = page.getByRole("tooltip");
-      await expect(explanation).toContainText(formula);
-      await expect(explanation).not.toContainText(/Unavailable|Includes|Can be/);
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-      const bubble = page
-        .locator("[data-radix-popper-content-wrapper]")
-        .filter({ has: explanation });
-      await expect(bubble.locator(":scope > div")).toHaveCSS("font-size", "14px");
-      const surface = (node: Element) => {
-        const style = getComputedStyle(node);
-        return [
-          style.backgroundColor,
-          style.borderColor,
-          style.borderRadius,
-          style.boxShadow,
-          style.paddingTop,
-          style.paddingRight,
-        ];
-      };
-      await expect(bubble.locator(":scope > div")).toHaveCSS(
-        "color",
-        await insights.evaluate((node) => getComputedStyle(node).color),
-      );
-      expect(await bubble.locator(":scope > div").evaluate(surface)).toEqual(
-        await page.getByTestId("performance-tooltip").locator("..").evaluate(surface),
-      );
-      const bounds = (await explanation.boundingBox())!;
-      expect(bounds.x).toBeGreaterThanOrEqual(0);
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `${label.startsWith("Fees") ? "fees" : "unrealized"}-tooltip.png`,
-        ),
-      });
+    const label = "Fees / realized gains";
+    const formula = "Fees paid ÷ gross realized gains × 100";
+    const trigger = insights.getByRole("button", { name: label, exact: true });
+    await trigger.scrollIntoViewIfNeeded();
+    // Supporting calculations live in the overlay, never beneath the metric value.
+    await expect(insights).not.toContainText(formula);
+    if (!isMobile) {
+      await trigger.hover();
+      await expect(page.getByRole("tooltip")).toContainText(formula);
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+      await page.mouse.move(0, 0);
+      await trigger.focus();
+      await expect(page.getByRole("tooltip")).toContainText(formula);
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+      await page.keyboard.press("Enter");
+    } else {
+      await trigger.tap();
+    }
+    const explanation = page.getByRole("tooltip");
+    await expect(explanation).toContainText(formula);
+    await expect(explanation).not.toContainText(/Unavailable|Includes|Can be/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const bubble = page.locator("[data-radix-popper-content-wrapper]").filter({ has: explanation });
+    await expect(bubble.locator(":scope > div")).toHaveCSS("font-size", "14px");
+    const surface = (node: Element) => {
+      const style = getComputedStyle(node);
+      return [
+        style.backgroundColor,
+        style.borderColor,
+        style.borderRadius,
+        style.boxShadow,
+        style.paddingTop,
+        style.paddingRight,
+      ];
+    };
+    await expect(bubble.locator(":scope > div")).toHaveCSS(
+      "color",
+      await insights.evaluate((node) => getComputedStyle(node).color),
+    );
+    expect(await bubble.locator(":scope > div").evaluate(surface)).toEqual(
+      await page.getByTestId("performance-tooltip").locator("..").evaluate(surface),
+    );
+    const bounds = (await explanation.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await page.screenshot({
+      path: testInfo.outputPath("fees-tooltip.png"),
+    });
+    await page.keyboard.press("Escape");
+    await expect(explanation).toHaveCount(0);
+    if (!isMobile) await expect(trigger).toBeFocused();
+    else {
+      await trigger.tap();
+      await expect(explanation).toBeVisible();
+      await trigger.tap();
       await expect(explanation).toHaveCount(0);
-      if (!isMobile) await expect(trigger).toBeFocused();
-      else {
-        await trigger.tap();
-        await expect(explanation).toBeVisible();
-        await trigger.tap();
-        await expect(explanation).toHaveCount(0);
-        await trigger.tap();
-        await expect(explanation).toBeVisible();
-        await page.getByRole("heading", { name: "Equity change", exact: true }).tap();
-        await expect(explanation).toHaveCount(0);
-      }
+      await trigger.tap();
+      await expect(explanation).toBeVisible();
+      await page.getByRole("heading", { name: "Equity change", exact: true }).tap();
+      await expect(explanation).toHaveCount(0);
     }
     await fitsViewport(page);
   },
@@ -195,26 +180,21 @@ test(
     await page.goto("/dashboard/portfolio");
     const panel = page.getByRole("region", { name: "Equity change", exact: true });
     await panel.scrollIntoViewIfNeeded();
-    await expect(panel.getByText("Sep 11 – Oct 11, 2026", { exact: true })).toBeVisible();
     const insights = panel.locator('dl[aria-label="Equity change insights"]');
-    await expect(insights.getByRole("term")).toHaveCount(2);
+    await expect(insights.getByRole("term")).toHaveCount(1);
     await expect(
       insights.getByText("Paid fees / gross realized gains", { exact: true }),
     ).toHaveCount(0);
-    await expect(insights.getByText("Share of net equity growth", { exact: true })).toHaveCount(0);
 
     await expect(insights.getByText("3.76%", { exact: true })).toBeVisible();
-    await expect(insights.getByText("32.61%", { exact: true })).toBeVisible();
     await panel.getByRole("button", { name: "% of start", exact: true }).click();
     await expect(insights.getByText("3.76%", { exact: true })).toBeVisible();
-    await expect(insights.getByText("32.61%", { exact: true })).toBeVisible();
     await panel.getByRole("button", { name: "USD", exact: true }).click();
 
     await expect(panel.getByText(/Select a bar to explore/)).toHaveCount(0);
     await expect(panel.locator('svg[data-pnl="positive"]')).toBeVisible();
     const details = panel.getByRole("region", { name: "Realized gains details" });
     await expect(details.locator("li[data-contributor]")).toHaveCount(6);
-    await expect(details.getByRole("button", { name: /^Inspect/ })).toHaveCount(5);
     // The bars are a share of all absolute contributions, including the grouped remainder.
     await expect
       .poll(() =>
@@ -234,15 +214,11 @@ test(
       .boundingBox())!;
     expect(Math.abs(heading.y + heading.height - total.y - total.height)).toBeLessThan(4);
     await details
-      .getByRole("button", { name: "Show 11 trades contributing to Realized gains" })
+      .getByRole("button", { name: "Show 2 markets contributing to Realized gains" })
       .click();
-    await expect(details.getByRole("button", { name: /^Inspect/ })).toHaveCount(16);
-    const expandedTrade = details.getByRole("button", { name: /^Inspect/ }).nth(5);
-    await expect(expandedTrade).toBeFocused();
-    await expandedTrade.click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(expandedTrade).toBeFocused();
+    const markets = details.locator("li[data-contributor]:not([aria-hidden])");
+    await expect(markets).toHaveCount(7);
+    await expect(markets.nth(5)).toBeFocused();
 
     const indicator = panel.locator("[data-selection-indicator]");
     const losses = panel.getByRole("radio", { name: /^Realized losses/ });
@@ -295,14 +271,14 @@ test(
     const movements = panel.getByRole("radiogroup", { name: "Equity movements" });
     const gains = movements.getByRole("radio", { name: /^Realized gains/ });
     const losses = movements.getByRole("radio", { name: /^Realized losses/ });
-    const unrealized = movements.getByRole("radio", { name: /^Unrealized change/ });
+    const other = movements.getByRole("radio", { name: /^Open P&L and other/ });
     const fees = movements.getByRole("radio", { name: /^Trading fees/ });
     await panel.scrollIntoViewIfNeeded();
     await expect(gains).toBeChecked();
-    await expect(gains).toHaveAttribute("aria-label", "Realized gains, +$3,694.00, 16 trades");
-    await expect(losses).toHaveAttribute("aria-label", "Realized losses, -$1,069.60, 10 trades");
+    await expect(gains).toHaveAttribute("aria-label", "Realized gains, +$3,694.00, 7 markets");
+    await expect(losses).toHaveAttribute("aria-label", "Realized losses, -$1,069.60, 6 markets");
     const bars = panel.locator("svg rect[data-movement]");
-    await expect(bars).toHaveCount(6);
+    await expect(bars).toHaveCount(8);
     await expect(panel.locator('rect[data-movement="gains"]')).toHaveAttribute(
       "data-pnl",
       "positive",
@@ -344,15 +320,15 @@ test(
           ),
         )
         .toBe(true);
-      await unrealized.hover();
+      await other.hover();
       await expect(
-        panel.getByRole("region", { name: "Unrealized change details", exact: true }),
+        panel.getByRole("region", { name: "Open P&L and other details", exact: true }),
       ).toBeVisible();
       await expect(gains).toBeChecked();
       // Exiting the chart into the right-hand list restores the pinned selection immediately.
       const detailBounds = (await panel
         .getByRole("region", {
-          name: "Unrealized change details",
+          name: "Open P&L and other details",
           exact: true,
         })
         .boundingBox())!;
@@ -365,7 +341,7 @@ test(
       ).toBeVisible();
       await expect(
         panel.getByRole("region", {
-          name: "Unrealized change details",
+          name: "Open P&L and other details",
           exact: true,
         }),
       ).toHaveCount(0);
@@ -404,7 +380,7 @@ test(
 );
 
 test(
-  "Equity waterfall opens contributing trades and converts keyboard selections",
+  "Equity waterfall follows the keyboard and converts keyboard selections",
   PHONE,
   async ({ page, baseURL, isMobile }) => {
     await signUp(page.request, baseURL, "pwaterdetails");
@@ -413,25 +389,22 @@ test(
     const movements = panel.getByRole("radiogroup", { name: "Equity movements" });
     const gains = movements.getByRole("radio", { name: /^Realized gains/ });
     const losses = movements.getByRole("radio", { name: /^Realized losses/ });
-    const unrealized = movements.getByRole("radio", { name: /^Unrealized change/ });
+    const other = movements.getByRole("radio", { name: /^Open P&L and other/ });
     const fees = movements.getByRole("radio", { name: /^Trading fees/ });
     await panel.scrollIntoViewIfNeeded();
-    if (isMobile) await unrealized.tap();
-    else await unrealized.click();
-    await expect(unrealized).toBeChecked();
-    const inspect = panel.getByRole("button", { name: /^Inspect .* Unrealized change$/ }).first();
-    await inspect.click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(inspect).toBeFocused();
-    await unrealized.focus();
+    if (isMobile) await other.tap();
+    else await other.click();
+    await expect(other).toBeChecked();
+    await gains.click();
+    await gains.focus();
     await page.keyboard.press("ArrowRight");
     await expect(losses).toBeFocused();
     await expect(losses).toBeChecked();
     await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
     await expect(fees).toBeFocused();
     await expect(fees).toBeChecked();
-    await expect(panel.getByRole("status")).toHaveText("Trading fees. -$138.85. 29 trades.");
+    await expect(panel.getByRole("status")).toHaveText("Trading fees. -$138.85. 8 markets.");
     const lossColor = await panel
       .locator('rect[data-movement="losses"]')
       .evaluate((node) => getComputedStyle(node).color);
@@ -452,7 +425,7 @@ test(
     await page.keyboard.press("Home");
     await expect(start).toBeChecked();
     await expect(panel.getByRole("region", { name: "Starting equity details" })).toContainText(
-      "Cash balance",
+      "As Hyperliquid reports it",
     );
     await gains.click();
     await panel.getByRole("button", { name: "% of start", exact: true }).click();
@@ -461,10 +434,10 @@ test(
     const gainsDetails = panel.getByRole("region", { name: "Realized gains details", exact: true });
     await expect(gainsDetails.getByText("+13.78%", { exact: true })).toHaveCount(1);
     await expect(
-      gainsDetails.locator('[data-contributor="DEMO-009"]').getByText("+1.46%", { exact: true }),
+      gainsDetails.locator('[data-contributor="ETH-PERP"]').getByText("+4.01%", { exact: true }),
     ).toHaveCount(1);
     await expect(
-      gainsDetails.locator('[data-contributor="other"]').getByText("+7.60%", { exact: true }),
+      gainsDetails.locator('[data-contributor="other"]').getByText("+0.68%", { exact: true }),
     ).toHaveCount(1);
     await expect(gainsDetails).not.toContainText("$");
     await losses.click();
@@ -478,13 +451,13 @@ test(
       panel
         .getByRole("region", { name: "Starting equity details" })
         .getByText("100.00%", { exact: true }),
-    ).toHaveCount(1);
+    ).toHaveCount(2);
     await movements.getByRole("radio", { name: /^Ending equity/ }).click();
     await expect(
       panel
         .getByRole("region", { name: "Ending equity details" })
         .getByText("113.76%", { exact: true }),
-    ).toHaveCount(1);
+    ).toHaveCount(2);
     await expect(
       panel.getByRole("table").getByRole("row", { name: /^Ending equity/ }),
     ).toContainText("$30,501.93");
@@ -510,10 +483,10 @@ test(
     const movements = panel.getByRole("radiogroup", { name: "Equity movements" });
     const gains = movements.getByRole("radio", { name: /^Realized gains/ });
     const losses = movements.getByRole("radio", { name: /^Realized losses/ });
-    const unrealized = movements.getByRole("radio", { name: /^Unrealized change/ });
+    const other = movements.getByRole("radio", { name: /^Open P&L and other/ });
     const fees = movements.getByRole("radio", { name: /^Trading fees/ });
     const chart = panel.getByRole("img", { name: /^Equity waterfall/ });
-    await expect(gains).toHaveAttribute("aria-label", "Realized gains, +$3,694.00, 16 trades");
+    await expect(gains).toHaveAttribute("aria-label", "Realized gains, +$3,694.00, 7 markets");
     // The original period filter drives the bridge; changing it morphs the existing bars.
     const period = page.getByRole("button", { name: "7 days", exact: true });
     // Starting equity has the same normalized height in both cropped domains. Gains change
@@ -551,13 +524,13 @@ test(
     if (!isMobile)
       expect(new Set(samples.map((height) => height.toFixed(2))).size).toBeGreaterThan(2);
     else expect(Math.max(...samples.slice(4)) - Math.min(...samples.slice(4))).toBeLessThan(0.01);
-    await expect(gains).toHaveAttribute("aria-label", "Realized gains, +$1,762.00, 7 trades");
+    await expect(gains).toHaveAttribute("aria-label", "Realized gains, +$1,762.00, 5 markets");
     for (const period of ["All time", "30 days", "7 days", "30 days"]) {
       await page.getByRole("button", { name: period, exact: true }).click();
     }
     await panel.scrollIntoViewIfNeeded();
     await expect(chart.getByText("+$3.7K", { exact: true })).toBeVisible();
-    await expect(gains).toHaveAttribute("aria-label", "Realized gains, +$3,694.00, 16 trades");
+    await expect(gains).toHaveAttribute("aria-label", "Realized gains, +$3,694.00, 7 markets");
 
     for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 1000 });
@@ -595,17 +568,12 @@ test(
     // Mount with reduced motion before capturing, so a running digit wheel is not photographed midway.
     await page.reload();
     await panel.scrollIntoViewIfNeeded();
-    await unrealized.click();
+    await other.click();
     await expect(chart.getByText("+$1.2K", { exact: true })).toHaveCSS("opacity", "1");
     await fees.click();
     await expect(chart.getByText("-$138.9", { exact: true })).toHaveCSS("opacity", "1");
     await gains.click();
-    await expect(
-      panel
-        .getByRole("button", { name: /^Inspect .* Realized gains$/ })
-        .first()
-        .locator(".."),
-    ).toHaveCSS("opacity", "1");
+    await expect(panel.locator("li[data-contributor]").first()).toHaveCSS("opacity", "1");
     await testInfo.attach("equity-waterfall-dark", {
       body: await panel.screenshot(),
       contentType: "image/png",
@@ -665,18 +633,11 @@ test("Equity waterfall contains zero and negative bridges without inventing cont
   const panel = page.getByRole("region", { name: "Equity change", exact: true });
   const movements = panel.getByRole("radiogroup", { name: "Equity movements" });
   await expect(panel.getByText("No gross realized gains", { exact: true })).toBeVisible();
-  await expect(panel.getByText("No net equity change", { exact: true })).toBeVisible();
-  for (const name of [
-    /^Realized gains/,
-    /^Realized losses/,
-    /^Unrealized change/,
-    /^Trading fees/,
-  ]) {
+  for (const name of [/^Realized gains/, /^Realized losses/, /^Funding/, /^Trading fees/]) {
     await movements.getByRole("radio", { name }).click();
     await expect(panel.getByText("No contributions in this period", { exact: true })).toBeVisible();
   }
-  await expect(panel.getByRole("table").getByRole("row")).toHaveCount(7);
-  await expect(panel.getByRole("button", { name: /^Inspect/ })).toHaveCount(0);
+  await expect(panel.getByRole("table").getByRole("row")).toHaveCount(9);
   await panel.getByRole("button", { name: "% of start", exact: true }).click();
   await expect(
     panel.getByRole("region", { name: "Trading fees details" }).getByText("0.00%", { exact: true }),
@@ -696,17 +657,13 @@ test("Equity waterfall contains zero and negative bridges without inventing cont
   );
   await page.reload();
   await movements.getByRole("radio", { name: /^Ending equity/ }).click();
-  await expect(panel.getByRole("status")).toHaveText("Ending equity. $24,898.00. 2 components.");
+  await expect(panel.getByRole("status")).toHaveText("Ending equity. $24,898.00.");
   await expect(panel.getByText("No gross realized gains", { exact: true })).toBeVisible();
-  await expect(panel.getByText("Unavailable when equity declines", { exact: true })).toBeVisible();
-
   await expect(panel.getByRole("region", { name: "Ending equity details" })).toContainText(
-    "Cash balance",
+    "As Hyperliquid reports it",
   );
   await movements.getByRole("radio", { name: /^Realized losses/ }).click();
-  await expect(
-    panel.getByRole("button", { name: "Inspect DEMO-099 Realized losses" }),
-  ).toBeVisible();
+  await expect(panel.locator('[data-contributor="BTC-PERP"]')).toBeVisible();
   await panel.getByRole("button", { name: "% of start", exact: true }).click();
   await expect(panel.getByRole("img").getByText("-0.40%", { exact: true })).toBeVisible();
   await expect
@@ -731,24 +688,4 @@ test("Equity waterfall contains zero and negative bridges without inventing cont
     body: await panel.screenshot(),
     contentType: "image/png",
   });
-
-  // Nonpositive equity needs liquidation rules outside this demo: reject the source, do not draw it.
-  await page.unroute(source);
-  await page.route(source, (route) =>
-    fulfillPortfolio(route, {
-      json: {
-        ...fixture,
-        initialBalanceCents: 10000,
-        trades: [{ ...loss, entryDate: "2026-09-29", exit: { ...loss.exit, date: "2026-10-01" } }],
-        points: fixture.points.map((point: { date: string; prices: Record<string, number> }) => ({
-          ...point,
-          prices: { ...point.prices, BTC: point.date < "2026-10-01" ? 100000 : 90000 },
-        })),
-      },
-    }),
-  );
-  await page.reload();
-  await expect(page.getByText("Portfolio unavailable", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Retry loading", exact: true })).toBeVisible();
-  await expect(panel).toHaveCount(0);
 });

@@ -40,18 +40,36 @@ fn amount(value: PortfolioAmount, signed: bool) -> String {
     money(value.units() as f64 / 100.0, signed)
 }
 
+/// Unknown is not zero.
+fn known(value: Option<PortfolioAmount>, signed: bool) -> String {
+    value.map_or_else(|| "unknown".to_owned(), |value| amount(value, signed))
+}
+
+/// What stands in for account data while no simulated wallet is connected.
+pub fn unconnected(kind: AssistantAttachment, now: Timestamp) -> Attached {
+    let subject = subject(kind);
+    Attached {
+        kind,
+        title: format!("Y{}", &subject[1..]),
+        summary: "No demo wallet connected".to_owned(),
+        sentence: format!(
+            "Connect a demo wallet to let me read {subject}; I never read a real one"
+        ),
+        observed_at: now,
+    }
+}
+
 /// Formatting of already calculated account evidence; never a second accounting model.
 pub fn portfolio(snapshot: &PortfolioSnapshot, kind: AssistantAttachment) -> Attached {
     let (title, summary, sentence) = match kind {
         AssistantAttachment::Portfolio => {
-            let sentence = snapshot.current.as_ref().map_or_else(
+            let sentence = snapshot.curve.last().map_or_else(
                 || "Your portfolio has no records yet".to_owned(),
                 |point| {
                     format!(
-                        "Your portfolio equity is {}, with {} cash and {} open P&L",
+                        "Your portfolio equity is {}, with {} P&L over 30 days",
                         amount(point.equity, false),
-                        amount(point.cash, false),
-                        amount(point.unrealized, true)
+                        amount(point.pnl, true)
                     )
                 },
             );
@@ -64,10 +82,11 @@ pub fn portfolio(snapshot: &PortfolioSnapshot, kind: AssistantAttachment) -> Att
                 .map(|p| {
                     format!(
                         "{} {} {} from {}, unrealized P&L {}",
-                        p.trade.side.as_str(),
-                        p.trade.quantity.decimal(),
-                        p.trade.asset,
-                        p.trade.entry_price.decimal(),
+                        p.side.as_str(),
+                        p.quantity.decimal(),
+                        p.asset,
+                        p.entry_price
+                            .map_or_else(|| "an unknown price".to_owned(), |price| price.decimal()),
                         amount(p.unrealized, true)
                     )
                 })
@@ -84,12 +103,8 @@ pub fn portfolio(snapshot: &PortfolioSnapshot, kind: AssistantAttachment) -> Att
             )
         }
         AssistantAttachment::LatestTrade => {
-            let latest = snapshot
-                .trades
-                .iter()
-                .filter(|t| t.exit.is_some())
-                .max_by_key(|t| t.exit.as_ref().map(|e| e.at_ms));
-            let sentence = latest.map_or_else(|| "You have no closed trades in the available history".to_owned(), |t| format!("Your latest trade {} closed a {} {} position for a net result of {} after {} in fees", t.id, t.side.as_str(), t.asset, amount(t.net_pnl.unwrap_or_default(), true), amount(t.fees, false)));
+            let latest = snapshot.trades.iter().max_by_key(|t| t.closed_at_ms);
+            let sentence = latest.map_or_else(|| "You have no closed trades in the available history".to_owned(), |t| format!("Your latest trade {} closed a {} {} position for a net result of {} after {} in fees", t.id, t.side.as_str(), t.asset, known(t.net_pnl, true), known(t.fees, false)));
             ("Your latest trade".to_owned(), sentence.clone(), sentence)
         }
         AssistantAttachment::OpenOrders => unreachable!("orders use their own mock"),

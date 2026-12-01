@@ -42,7 +42,6 @@ import type {
   PasswordSessionRequest,
   PlatformActionRequest,
   PlatformPerson,
-  PortfolioEvent,
   PortfolioSnapshot,
   Reaction,
   RegistrationRequest,
@@ -69,6 +68,14 @@ import type {
   Staff,
   Username,
   UsernameChange,
+  Wallet,
+  WalletChallenge,
+  WalletChallengeRequest,
+  WalletId,
+  WalletLinkRequest,
+  WalletList,
+  WalletRename,
+  WalletSync,
   WatchlistEvent,
   WatchlistQuotes,
   Watchlists,
@@ -114,7 +121,6 @@ import {
   validatePasswordSessionRequest,
   validatePlatformActionRequest,
   validatePlatformPerson,
-  validatePortfolioEvent,
   validatePortfolioSnapshot,
   validateRegistrationRequest,
   validateReport,
@@ -139,6 +145,14 @@ import {
   validateStaff,
   validateUsername,
   validateUsernameChange,
+  validateWallet,
+  validateWalletChallenge,
+  validateWalletChallengeRequest,
+  validateWalletId,
+  validateWalletLinkRequest,
+  validateWalletList,
+  validateWalletRename,
+  validateWalletSync,
   validateWatchlistEvent,
   validateWatchlists,
 } from "./generated/validators.js";
@@ -260,7 +274,6 @@ export const isErrorResponse: Guard<ErrorResponse> = validateErrorResponse;
 export const isInstrumentId: Guard<InstrumentId> = validateInstrumentId;
 export const isAssistantRequest: Guard<AssistantRequest> = validateAssistantRequest;
 export const isPortfolioSnapshot: Guard<PortfolioSnapshot> = validatePortfolioSnapshot;
-export const isPortfolioEvent: Guard<PortfolioEvent> = validatePortfolioEvent;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
 export const isAssistantEvent: Guard<AssistantEvent> = validateAssistantEvent;
 export const isInstrumentList: Guard<InstrumentList> = validateInstrumentList;
@@ -274,6 +287,15 @@ export const isUsername: Guard<Username> = validateUsername;
 export const isUsernameChange: Guard<UsernameChange> = validateUsernameChange;
 export const isAccountAvatar: Guard<AccountAvatar> = validateAccountAvatar;
 export const isCreateRoomRequest: Guard<CreateRoomRequest> = validateCreateRoomRequest;
+export const isWallet: Guard<Wallet> = validateWallet;
+export const isWalletChallenge: Guard<WalletChallenge> = validateWalletChallenge;
+export const isWalletChallengeRequest: Guard<WalletChallengeRequest> =
+  validateWalletChallengeRequest;
+export const isWalletId: Guard<WalletId> = validateWalletId;
+export const isWalletLinkRequest: Guard<WalletLinkRequest> = validateWalletLinkRequest;
+export const isWalletList: Guard<WalletList> = validateWalletList;
+export const isWalletRename: Guard<WalletRename> = validateWalletRename;
+export const isWalletSync: Guard<WalletSync> = validateWalletSync;
 export const isAlertId: Guard<AlertId> = validateAlertId;
 export const isAlertRequest: Guard<AlertRequest> = validateAlertRequest;
 export const isAlertSelection: Guard<AlertSelection> = validateAlertSelection;
@@ -1584,35 +1606,102 @@ function parseEvent<T>(text: string, guard: Guard<T>): T {
 export type PortfolioQuery = QueryOf<"portfolio_snapshot">;
 
 /** A complete, calculated snapshot for the authenticated account. */
-export async function getPortfolio(
+export const getPortfolio = (
   transport: ApiTransport,
   token: SessionToken,
   query: PortfolioQuery,
   options: RequestOptions = {},
-): Promise<ApiResult<PortfolioSnapshot>> {
-  const response = await send(transport, "GET", "/v1/portfolio", {
-    ...options,
-    headers: bearer(token),
-    query,
-  });
-  return result(
-    response,
-    200 satisfies Status<"portfolio_snapshot">,
-    validatePortfolioSnapshot,
-    "portfolio snapshot",
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/portfolio", 200 satisfies Status<"portfolio_snapshot">],
+    isPortfolioSnapshot,
+    { ...options, query },
   );
-}
 
-/** Full portfolio snapshots; consume with readEventStream(body, isPortfolioEvent). */
-export function openPortfolioStream(
+/** The wallets linked to the person's account. */
+export const getWallets = (
   transport: ApiTransport,
   token: SessionToken,
-  query: PortfolioQuery,
   options: RequestOptions = {},
-): Promise<ApiResult<ReadableStream<Uint8Array>>> {
-  return openStream(transport, "GET", "/v1/portfolio/stream", {
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/wallets", 200 satisfies Status<"list_wallets">],
+    isWalletList,
+    options,
+  );
+
+/** Asks for the message a wallet signs to prove its address. */
+export const createWalletChallenge = (
+  transport: ApiTransport,
+  token: SessionToken,
+  body: WalletChallengeRequest,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["POST", "/v1/wallets/challenges", 201 satisfies Status<"create_wallet_challenge">],
+    isWalletChallenge,
+    { ...options, body },
+  );
+
+/** Links the wallet that signed the message. It never signs anyone in. */
+export const linkWallet = (
+  transport: ApiTransport,
+  token: SessionToken,
+  body: WalletLinkRequest,
+  options: RequestOptions = {},
+) =>
+  call(transport, token, ["POST", "/v1/wallets", 201 satisfies Status<"link_wallet">], isWallet, {
     ...options,
-    headers: bearer(token),
-    query,
+    body,
   });
-}
+
+export const renameWallet = (
+  transport: ApiTransport,
+  token: SessionToken,
+  wallet: WalletId,
+  body: WalletRename,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["PATCH", "/v1/wallets/{wallet}", 204 satisfies Status<"rename_wallet">],
+    nothing,
+    { ...options, params: { wallet }, body },
+  );
+
+/** Disconnects a wallet and deletes what was stored for it. */
+export const unlinkWallet = (
+  transport: ApiTransport,
+  token: SessionToken,
+  wallet: WalletId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["DELETE", "/v1/wallets/{wallet}", 204 satisfies Status<"unlink_wallet">],
+    nothing,
+    { ...options, params: { wallet } },
+  );
+
+/** Reads one step of a wallet's records from the venue. Safe to repeat. */
+export const syncWallet = (
+  transport: ApiTransport,
+  token: SessionToken,
+  wallet: WalletId,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["POST", "/v1/wallets/{wallet}/sync", 200 satisfies Status<"sync_wallet">],
+    isWalletSync,
+    { ...options, params: { wallet } },
+  );
