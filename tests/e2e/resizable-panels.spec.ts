@@ -643,7 +643,7 @@ test("the tools work at every allowed width, and with reduced motion panes jump"
   for (const size of [TOOLS.min, TOOLS.initial, TOOLS.max]) {
     await setPanes(page, baseURL, { dexera_tools: `expanded.${size}` });
     await open(page);
-    for (const name of ["Era", "Watchlist", "Chat", "Alerts"]) {
+    for (const name of ["Era", "Watchlist", "Chat", "Alerts", "Positions"]) {
       await page.getByRole("tab", { name, exact: true }).click();
       const panel = page.getByRole("tabpanel", { name, exact: true });
       await expect(panel).toBeVisible();

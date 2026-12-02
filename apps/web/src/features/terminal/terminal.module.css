@@ -151,6 +151,7 @@
   min-width: 0;
   min-height: 0;
   background: var(--surface);
+  container: tools / inline-size;
 }
 
 /* The tool tabs sit in a bar matching the market header. */
@@ -220,6 +221,18 @@
 @container chart (max-width: 64rem) {
   .stats {
     display: none;
+  }
+}
+
+/* At narrow tool widths (down to 320px), tighten tab padding so every tab stays inside the bar. */
+@container tools (max-width: 25rem) {
+  .sideBar {
+    padding-inline: var(--space-2);
+  }
+
+  .sideBar [data-slot="gooey-nav-item"] {
+    padding-inline: 7px;
+    font-size: 11px;
   }
 }
 
