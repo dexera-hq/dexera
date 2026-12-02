@@ -1,6 +1,6 @@
 # Frontend
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-02
 
 Use Next App Router and server components by default; put interaction in small client components.
 Keep Rust-owned behavior behind the shared API client. Route handlers validate shape and origin,
@@ -367,9 +367,11 @@ reuse Arc; browser tests cover both reference API responses and the local Rust W
 
 ## Trading terminal
 
-`features/terminal` composes the page: the chart column, with a header (market button,
-interval control, a warning badge while the stream reconnects or for a delisted market, and on
-the right the last price and 24 hour statistics) over the chart, beside a full-height tabbed tool panel (`side-panel.tsx`). Each tab
+`features/terminal` composes the page: the chart column, with a header (a primary bar matching
+`--terminal-bar` with the market button, interval control, a warning badge while the stream
+reconnects or for a delisted market, last price and 24 hour change, over a single-row scrollable
+metrics strip showing Mark, Oracle, hourly Funding + countdown with an APR tooltip, Open interest
+and Max leverage on perpetuals alongside 24 hour high, low and volume) over the chart, beside a full-height tabbed tool panel (`side-panel.tsx`). Each tab
 is one component; panels stay mounted so switching keeps their state. The first tab is the
 assistant chat; the second, Chat, is chat between people; the third, Alerts, comes from
 `features/alerts` through the terminal's `tools` prop

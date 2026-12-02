@@ -16,7 +16,9 @@ import {
 import {
   change24h,
   formatChange,
+  formatFundingRate,
   formatPrice,
+  formatUsdCompact,
   formatVolume,
   priceDecimals,
 } from "@/lib/market-format";
@@ -27,6 +29,8 @@ export const METRIC_LABELS = {
   price: "Price",
   change_24h: "24h change",
   volume_24h: "24h volume",
+  funding_rate: "Funding rate",
+  open_interest: "Open interest",
 } as const satisfies Record<AlertMetric, string>;
 
 export const CONDITION_LABELS = {
@@ -65,7 +69,14 @@ export const LEVEL_LABELS = {
   price: "Price",
   change_24h: "Change (%)",
   volume_24h: "Volume",
+  funding_rate: "Funding (%/hr)",
+  open_interest: "Open interest ($)",
 } as const satisfies Record<AlertMetric, string>;
+
+/** Whether a metric is only available on perpetual instruments. */
+export function isPerpetualMetric(metric: AlertMetric): boolean {
+  return metric === "funding_rate" || metric === "open_interest";
+}
 
 /** A select's options: each of an enum's values, in the contract's order, with its label. */
 const optionsOf = <Value extends string>(values: readonly Value[], labels: Record<Value, string>) =>
@@ -75,12 +86,20 @@ export const METRIC_OPTIONS = optionsOf(ALERT_METRICS, METRIC_LABELS);
 export const CONDITION_OPTIONS = optionsOf(ALERT_CONDITIONS, CONDITION_LABELS);
 export const FREQUENCY_OPTIONS = optionsOf(ALERT_FREQUENCIES, FREQUENCY_LABELS);
 
+/** Metrics offered for `instrument`; spot markets leave out perpetual-only metrics. */
+export function metricOptionsFor(instrument: Instrument | undefined) {
+  return instrument?.kind === "spot"
+    ? METRIC_OPTIONS.filter((option) => !isPerpetualMetric(option.value))
+    : METRIC_OPTIONS;
+}
+
 /** What an alert watches and its level, as an alert or a notification carries them. */
 type Watched = Pick<Alert, "instrument" | "metric" | "condition" | "level">;
 
 /**
  * A value of `metric` as people read it: a price at the instrument's precision, a signed
- * percentage, or a compact volume in the base asset. Without the instrument, two decimals.
+ * percentage, a compact volume in the base asset, an hourly funding rate or USD open interest.
+ * Without the instrument, prices keep two decimals.
  */
 export function formatValue(
   metric: AlertMetric,
@@ -94,6 +113,10 @@ export function formatValue(
       return formatChange(value / 100);
     case "volume_24h":
       return instrument ? `${formatVolume(value)} ${instrument.base}` : formatVolume(value);
+    case "funding_rate":
+      return formatFundingRate(value / 100);
+    case "open_interest":
+      return formatUsdCompact(value);
   }
 }
 
@@ -152,14 +175,16 @@ export function delistingDetail(notification: Watched, instrument: Instrument | 
 }
 
 /**
- * The level typed in the form as a number, or why it cannot be one: thousands separators and
- * spaces are ignored, and a `k` or `m` suffix multiplies, so 50.01k is 50,010.
+ * The level typed in the form as a number, or why it cannot be one: thousands separators, spaces
+ * and a leading `$` are ignored, and `k`, `m` or `b` multiplies, so `50.01k` is 50,010 and
+ * `$2.5b` is 2,500,000,000.
  */
 export function parseLevel(text: string): number | null {
   const compact = text.replace(/[\s,_]/g, "").toLowerCase();
-  const match = /^([+-]?(?:\d+\.?\d*|\.\d+))(k|m)?%?$/.exec(compact);
+  const match = /^\$?([+-]?(?:\d+\.?\d*|\.\d+))(k|m|b)?%?$/.exec(compact);
   if (!match) return null;
-  const multiplier = match[2] === "k" ? 1_000 : match[2] === "m" ? 1_000_000 : 1;
+  const multiplier =
+    match[2] === "k" ? 1_000 : match[2] === "m" ? 1_000_000 : match[2] === "b" ? 1_000_000_000 : 1;
   const value = Number(match[1]) * multiplier;
   return Number.isFinite(value) ? value : null;
 }
@@ -189,12 +214,17 @@ export function levelProblem(metric: AlertMetric, level: number | null): string 
       ? `Enter a change from ${API_LIMITS.alert_change_min}% to ${API_LIMITS.alert_change_max.toLocaleString("en-US")}%.`
       : null;
   }
+  if (metric === "funding_rate") {
+    return level < API_LIMITS.alert_funding_min || level > API_LIMITS.alert_funding_max
+      ? `Enter a funding rate from ${API_LIMITS.alert_funding_min}% to ${API_LIMITS.alert_funding_max}%.`
+      : null;
+  }
   if (level <= 0) return "Enter a level above zero.";
   return level > API_LIMITS.alert_level_max ? "That level is too large." : null;
 }
 
-/** The value of `metric` in `ticker`, as the API checks alerts against it. */
-export function metricValue(metric: AlertMetric, ticker: Ticker): number {
+/** The value of `metric` in `ticker`, as the API checks alerts against it; null when absent. */
+export function metricValue(metric: AlertMetric, ticker: Ticker): number | null {
   switch (metric) {
     case "price":
       return ticker.last;
@@ -202,6 +232,10 @@ export function metricValue(metric: AlertMetric, ticker: Ticker): number {
       return change24h(ticker) * 100;
     case "volume_24h":
       return ticker.volume_24h;
+    case "funding_rate":
+      return ticker.perpetual ? ticker.perpetual.funding_rate * 100 : null;
+    case "open_interest":
+      return ticker.perpetual ? ticker.perpetual.open_interest : null;
   }
 }
 
@@ -237,6 +271,7 @@ export function isLapsed(alert: Pick<Alert, "expires_at">, now: number): boolean
 /** The number to start the form's level from: the value rounded to something easy to read. */
 export function levelText(metric: AlertMetric, value: number, decimals: number): string {
   if (metric === "change_24h") return String(Math.round(value * 100) / 100);
-  if (metric === "volume_24h") return String(Math.round(value));
+  if (metric === "funding_rate") return levelField(Math.round(value * 10_000) / 10_000);
+  if (metric === "volume_24h" || metric === "open_interest") return String(Math.round(value));
   return value.toFixed(decimals);
 }

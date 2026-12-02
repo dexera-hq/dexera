@@ -1,5 +1,6 @@
 // How markets and prices read across the dashboard.
 import type { Instrument, InstrumentId, InstrumentList, Ticker } from "@dexera/api-client";
+import { pad } from "./time";
 
 /** The market catalog: the listed markets, and the delisted ones kept for their history. */
 export type MarketCatalog = Pick<InstrumentList, "instruments" | "delisted">;
@@ -74,4 +75,46 @@ const compactFormat = new Intl.NumberFormat("en-US", {
 
 export function formatVolume(value: number): string {
   return compactFormat.format(value);
+}
+
+const fundingFormat = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 4,
+  signDisplay: "exceptZero",
+});
+
+/** Hourly funding rate as a signed 4-decimal percentage, e.g. `+0.0013%`. */
+export function formatFundingRate(ratio: number): string {
+  return fundingFormat.format(ratio);
+}
+
+const HOURS_PER_YEAR = 24 * 365;
+
+/** Annualized funding rate from an hourly ratio, e.g. `+10.95%`. */
+export function formatAnnualizedFunding(hourlyRatio: number): string {
+  return formatChange(hourlyRatio * HOURS_PER_YEAR);
+}
+
+const usdCompactFormat = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 2,
+});
+
+/** Compact USD notional value, e.g. `$2.14B` or `$450.2M`. */
+export function formatUsdCompact(value: number): string {
+  return usdCompactFormat.format(value);
+}
+
+/** Remaining time until the next funding settlement as `MM:SS` (or `HH:MM:SS` at >= 1 hour). */
+export function formatCountdown(remainingMs: number): string {
+  const totalSeconds = Math.max(0, Math.floor(remainingMs / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return hours > 0
+    ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
+    : `${pad(minutes)}:${pad(seconds)}`;
 }

@@ -17,7 +17,7 @@ use crate::{
     clock::{Clock, Timer, Timestamp},
     market::{
         Candle, DataSource, Instrument, InstrumentId, InstrumentKind, Interval, MarketData,
-        MarketUpdate, ProviderError, Ticker,
+        MarketUpdate, PerpetualTicker, ProviderError, Ticker,
     },
 };
 
@@ -113,6 +113,8 @@ struct Profile {
     price: f64,
     /// Mean traded volume per second, in the base asset.
     volume_per_second: f64,
+    /// Maximum leverage on perpetuals; none on spot.
+    max_leverage: Option<u32>,
 }
 
 impl Profile {
@@ -133,6 +135,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 1,
         price: 97_500.0,
         volume_per_second: 0.9,
+        max_leverage: Some(40),
     },
     Profile {
         asset: ETH,
@@ -140,6 +143,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 2,
         price: 3_450.0,
         volume_per_second: 11.0,
+        max_leverage: Some(40),
     },
     Profile {
         asset: SOL,
@@ -147,6 +151,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 3,
         price: 182.0,
         volume_per_second: 150.0,
+        max_leverage: Some(20),
     },
     Profile {
         asset: HYPE,
@@ -154,6 +159,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 3,
         price: 41.2,
         volume_per_second: 480.0,
+        max_leverage: Some(10),
     },
     Profile {
         asset: XRP,
@@ -161,6 +167,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 4,
         price: 2.31,
         volume_per_second: 9_000.0,
+        max_leverage: Some(20),
     },
     Profile {
         asset: DOGE,
@@ -168,6 +175,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 5,
         price: 0.3812,
         volume_per_second: 60_000.0,
+        max_leverage: Some(20),
     },
     Profile {
         asset: LINK,
@@ -175,6 +183,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 3,
         price: 22.4,
         volume_per_second: 700.0,
+        max_leverage: Some(20),
     },
     Profile {
         asset: AVAX,
@@ -182,6 +191,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 3,
         price: 38.6,
         volume_per_second: 420.0,
+        max_leverage: Some(20),
     },
     Profile {
         asset: SUI,
@@ -189,6 +199,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 4,
         price: 4.12,
         volume_per_second: 3_800.0,
+        max_leverage: Some(20),
     },
     Profile {
         asset: ARB,
@@ -196,6 +207,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 4,
         price: 0.812,
         volume_per_second: 12_000.0,
+        max_leverage: Some(20),
     },
     Profile {
         asset: BTC,
@@ -203,6 +215,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 2,
         price: 97_480.0,
         volume_per_second: 0.12,
+        max_leverage: None,
     },
     Profile {
         asset: ETH,
@@ -210,6 +223,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 2,
         price: 3_448.0,
         volume_per_second: 1.6,
+        max_leverage: None,
     },
     Profile {
         asset: SOL,
@@ -217,6 +231,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 3,
         price: 181.9,
         volume_per_second: 24.0,
+        max_leverage: None,
     },
     Profile {
         asset: HYPE,
@@ -224,6 +239,7 @@ const PROFILES: [Profile; 14] = [
         price_decimals: 3,
         price: 41.18,
         volume_per_second: 90.0,
+        max_leverage: None,
     },
 ];
 
@@ -341,13 +357,39 @@ impl Series {
                 }
             })
             .sum::<f64>();
+        let volume_24h = round_volume(volume_24h);
+        let time_ms = Timestamp::from_unix_ms(now * 1000);
+        let perpetual = (self.profile.kind == InstrumentKind::Perpetual).then(|| {
+            let mark = self.round(last * (1.0 + 0.00015 * signed(self.seed ^ 0x1111, now / 10)));
+            let oracle = self.round(last * (1.0 - 0.0001 * signed(self.seed ^ 0x2222, now / 10)));
+            let funding_rate = ((0.000125
+                + 0.0003 * value_noise(self.seed ^ 0x3333, now as f64 / 3600.0))
+                * 1_000_000.0)
+                .round()
+                / 1_000_000.0;
+            let next_funding_ms = Timestamp::from_unix_ms(
+                Interval::OneHour.open_of(time_ms.unix_ms()) + Interval::OneHour.millis(),
+            );
+            let open_interest = round_volume(
+                volume_24h * last * (0.45 + 0.35 * unit(self.seed ^ 0x4444, now / 60)),
+            );
+            PerpetualTicker {
+                mark,
+                oracle,
+                funding_rate,
+                next_funding_ms,
+                open_interest,
+                max_leverage: self.profile.max_leverage,
+            }
+        });
         Ticker {
-            time_ms: Timestamp::from_unix_ms(now * 1000),
+            time_ms,
             last: self.round(last),
             open_24h: self.round(self.price(start)),
             high_24h: self.round(high),
             low_24h: self.round(low),
-            volume_24h: round_volume(volume_24h),
+            volume_24h,
+            perpetual,
         }
     }
 }
@@ -533,5 +575,14 @@ mod tests {
         let ticker = eth.ticker(NOW);
         assert!(ticker.low_24h <= ticker.last && ticker.last <= ticker.high_24h);
         assert!(ticker.volume_24h > 0.0);
+        let perp = ticker.perpetual.expect("perpetual metrics on ETH-PERP");
+        assert!(perp.mark > 0.0 && perp.oracle > 0.0);
+        assert!(perp.funding_rate.is_finite());
+        assert!(perp.open_interest > 0.0);
+        assert_eq!(perp.max_leverage, Some(40));
+        assert!(perp.next_funding_ms > ticker.time_ms);
+
+        let spot = series("ETH-USDC").ticker(NOW);
+        assert_eq!(spot.perpetual, None);
     }
 }

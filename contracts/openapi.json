@@ -6228,7 +6228,9 @@
         "enum": [
           "price",
           "change_24h",
-          "volume_24h"
+          "volume_24h",
+          "funding_rate",
+          "open_interest"
         ]
       },
       "AlertNotification": {
@@ -7243,6 +7245,7 @@
           "invalid_avatar",
           "unknown_avatar",
           "invalid_alert_level",
+          "unsupported_alert_metric",
           "invalid_alert_expiry",
           "invalid_alert_message",
           "alert_limit_reached",
@@ -7745,6 +7748,53 @@
           }
         },
         "additionalProperties": false
+      },
+      "PerpetualTicker": {
+        "type": "object",
+        "description": "Live perpetual contract statistics, present on perpetual markets and absent on spot.",
+        "required": [
+          "mark",
+          "oracle",
+          "funding_rate",
+          "next_funding_ms",
+          "open_interest"
+        ],
+        "properties": {
+          "funding_rate": {
+            "type": "number",
+            "format": "double",
+            "description": "Hourly funding rate as a ratio (`0.0001` is `0.01%` per hour).\nPositive means longs pay shorts; negative means shorts pay longs."
+          },
+          "mark": {
+            "type": "number",
+            "format": "double",
+            "description": "Mark price, used for margin and liquidations."
+          },
+          "max_leverage": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Maximum leverage allowed by the venue for this perpetual (e.g. `40` for `40x`).",
+            "minimum": 1
+          },
+          "next_funding_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the next funding settlement occurs (Unix ms)."
+          },
+          "open_interest": {
+            "type": "number",
+            "format": "double",
+            "description": "Open interest in USD notional.",
+            "minimum": 0
+          },
+          "oracle": {
+            "type": "number",
+            "format": "double",
+            "description": "Spot index (oracle) price reported by the venue."
+          }
+        }
       },
       "PlatformActionRequest": {
         "oneOf": [
@@ -9873,6 +9923,17 @@
             "format": "double",
             "description": "Price 24 hours before `time_ms`."
           },
+          "perpetual": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PerpetualTicker",
+                "description": "Perpetual contract statistics; absent on spot markets."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "time_ms": {
             "$ref": "#/components/schemas/Timestamp"
           },
@@ -10530,6 +10591,8 @@
       "alert_change_max": 10000,
       "alert_change_min": -100,
       "alert_expiry_days": 365,
+      "alert_funding_max": 10,
+      "alert_funding_min": -10,
       "alert_level_max": 1000000000000,
       "alert_message_chars": 200,
       "alert_refire_seconds": 60,

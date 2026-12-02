@@ -724,3 +724,46 @@ test("terminal routes validate input, require a session and refuse cross-site re
   expect(statuses.unknown.body.error.code).toBe("unknown_instrument");
   expect(statuses.instruments.status).toBe(200);
 });
+
+test(
+  "perpetual markets show funding, countdown, open interest, mark, oracle and max leverage while spot hides them",
+  PHONE,
+  async ({ page, baseURL, isMobile }) => {
+    await signUp(page.request, baseURL, "perpmetrics");
+    await openTerminal(page);
+    const header = page.locator("main header");
+    const stat = (label: string) =>
+      header.locator("dl div", { has: page.locator("dt", { hasText: label }) }).locator("dd");
+
+    await expect(stat("Mark")).toHaveText(/\d{2},\d{3}\.\d/);
+    await expect(stat("Oracle")).toHaveText(/\d{2},\d{3}\.\d/);
+    await expect(stat("Funding / Countdown")).toHaveText(/[+-]?\d+\.\d{4}%.*\d{2}:\d{2}/);
+    await expect(stat("Open interest")).toHaveText(/^\$[\d.]+[KMBT]?$/);
+    await expect(stat("Max leverage")).toHaveText("40x");
+    await expect(stat("24h high")).toHaveText(/\d{2},\d{3}\.\d/);
+    await expect(stat("24h low")).toHaveText(/\d{2},\d{3}\.\d/);
+    await expect(stat("24h volume")).toHaveText(/BTC$/);
+    expect(await fitsViewport(page)).toBe(true);
+
+    if (!isMobile) {
+      await stat("Funding / Countdown").locator("[tabindex]").hover();
+      await expect(page.getByRole("tooltip")).toContainText("APR · Paid hourly");
+      await page.mouse.move(0, 0, { steps: 3 });
+    }
+
+    // Switching to a spot market hides perpetual-only metrics while keeping 24h stats.
+    await page.getByRole("button", { name: /^Market: BTC perpetual/ }).click();
+    const search = page.getByRole("dialog", { name: "Market search" });
+    await search.getByRole("radio", { name: "Spot", exact: true }).click();
+    await search.getByRole("option", { name: /BTC-USDC/ }).click();
+    await expect(page).toHaveURL(/instrument=BTC-USDC/);
+    await expect(header.locator("dt", { hasText: "Mark" })).toHaveCount(0);
+    await expect(header.locator("dt", { hasText: "Oracle" })).toHaveCount(0);
+    await expect(header.locator("dt", { hasText: "Funding / Countdown" })).toHaveCount(0);
+    await expect(header.locator("dt", { hasText: "Open interest" })).toHaveCount(0);
+    await expect(header.locator("dt", { hasText: "Max leverage" })).toHaveCount(0);
+    await expect(stat("24h high")).toHaveText(/\d{2},\d{3}\.\d{2}/);
+    await expect(stat("24h volume")).toHaveText(/BTC$/);
+    expect(await fitsViewport(page)).toBe(true);
+  },
+);

@@ -1,6 +1,6 @@
 # Backend and contracts
 
-Owner: Dexera maintainers | Reviewed: 2026-11-30
+Owner: Dexera maintainers | Reviewed: 2026-12-02
 
 `apps/api` is a Rust crate compiled to WebAssembly and deployed as the private `dexera-api`
 Cloudflare Worker ([ADR 0003](../decisions/0003-cloudflare-hosting.md)). One axum router serves
@@ -297,10 +297,10 @@ services; without it the routes answer 503 in alerts' words, and creating, resta
 editing also need market data. The stream opens without it, so notifications still arrive;
 armed alerts then only expire. Every store operation names the owner, so another
 account's alert answers 404 like an unknown id. An alert watches a ticker value (`price`, `change_24h` in percent, `volume_24h`
-in the base asset) against a level with a condition (`crossing`, `crossing_up`,
+in the base asset, or—on perpetual markets—hourly `funding_rate` in percent from -10% to 10% and `open_interest` in USD notional) against a level with a condition (`crossing`, `crossing_up`,
 `crossing_down`, `above`, `below`) and fires `once` (then `triggered`) or `every_time` (at most
 once a minute: a move that would fire it again within the minute is held back, its side left
-as it was, so it fires once the minute is up if the value is still there), until an optional expiration at most 365 days ahead. Messages are trimmed, one
+as it was, so it fires once the minute is up if the value is still there), until an optional expiration at most 365 days ahead. Perpetual-only metrics on spot markets are refused with 400 `unsupported_alert_metric`. Messages are trimmed, one
 line, at most 200 characters. An account keeps at most 100 alerts, counted in the insert.
 
 Each alert stores the side of its level the value was last seen on. Crossings are armed from

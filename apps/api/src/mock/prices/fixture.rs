@@ -167,6 +167,7 @@ impl MarketData for FixtureMarket {
             high_24h: last,
             low_24h: last,
             volume_24h: 1.0,
+            perpetual: None,
         }))
     }
 

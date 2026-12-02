@@ -9,7 +9,16 @@ import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
 import { LoadingValue } from "@/components/loading/loading";
 import { AnimatedCounter } from "@/components/rare/animated-counter/animated-counter";
-import { change24h, formatPrice, formatVolume, type MarketCatalog } from "@/lib/market-format";
+import {
+  change24h,
+  formatAnnualizedFunding,
+  formatCountdown,
+  formatFundingRate,
+  formatPrice,
+  formatUsdCompact,
+  formatVolume,
+  type MarketCatalog,
+} from "@/lib/market-format";
 import { useStoreValue, type ValueStore } from "@/lib/value-store";
 import {
   isTerminalInterval,
@@ -57,54 +66,58 @@ export function MarketHeader({
   connection,
   watchlistAction,
 }: Props) {
+  const waiting = connection === "connecting";
   return (
     <header className={styles.header}>
       <h1 className={styles.srOnly}>{TERMINAL_TITLE}</h1>
-      <div className={styles.market}>
-        <InstrumentPicker
-          catalog={catalog}
-          instrument={instrument}
-          onInstrumentChange={onInstrumentChange}
-        />
-        {watchlistAction}
+      <div className={styles.headerMain}>
+        <div className={styles.market}>
+          <InstrumentPicker
+            catalog={catalog}
+            instrument={instrument}
+            onInstrumentChange={onInstrumentChange}
+          />
+          {watchlistAction}
+        </div>
+        <div className={styles.tools}>
+          <SegmentedControl
+            className={styles.intervals}
+            label="Interval"
+            options={intervalOptions}
+            value={interval}
+            onValueChange={(value) => {
+              if (isTerminalInterval(value)) onIntervalChange(value);
+            }}
+          />
+          {/* A healthy stream needs no badge; prices that may be stale do. */}
+          <span role="status">
+            {connection === "history" ? (
+              <Tooltip content={DELISTED_HELP} side="bottom">
+                {/* Focusable, so the explanation reaches the keyboard and screen readers too. */}
+                <span className={styles.badgeTrigger} tabIndex={0}>
+                  <Badge size="sm" tone="warning">
+                    {connectionLabel[connection]}
+                  </Badge>
+                </span>
+              </Tooltip>
+            ) : connection === "reconnecting" ? (
+              <Badge size="sm" tone="warning">
+                {connectionLabel[connection]}
+              </Badge>
+            ) : (
+              <span className={styles.srOnly}>{connectionLabel[connection]}</span>
+            )}
+          </span>
+        </div>
+        <PrimaryQuote feed={ticker} instrument={instrument} waiting={waiting} />
       </div>
-      <div className={styles.tools}>
-        <SegmentedControl
-          className={styles.intervals}
-          label="Interval"
-          options={intervalOptions}
-          value={interval}
-          onValueChange={(value) => {
-            if (isTerminalInterval(value)) onIntervalChange(value);
-          }}
-        />
-        {/* A healthy stream needs no badge; prices that may be stale do. */}
-        <span role="status">
-          {connection === "history" ? (
-            <Tooltip content={DELISTED_HELP} side="bottom">
-              {/* Focusable, so the explanation reaches the keyboard and screen readers too. */}
-              <span className={styles.badgeTrigger} tabIndex={0}>
-                <Badge size="sm" tone="warning">
-                  {connectionLabel[connection]}
-                </Badge>
-              </span>
-            </Tooltip>
-          ) : connection === "reconnecting" ? (
-            <Badge size="sm" tone="warning">
-              {connectionLabel[connection]}
-            </Badge>
-          ) : (
-            <span className={styles.srOnly}>{connectionLabel[connection]}</span>
-          )}
-        </span>
-      </div>
-      <Quote feed={ticker} instrument={instrument} waiting={connection === "connecting"} />
+      <MetricsStrip feed={ticker} instrument={instrument} waiting={waiting} />
     </header>
   );
 }
 
-/** The last price, 24 hour change and statistics; the only part re-rendered on each tick. */
-function Quote({
+/** The last price and 24 hour change; re-rendered on ticks without touching the chart or panel. */
+function PrimaryQuote({
   feed,
   instrument,
   waiting,
@@ -145,26 +158,79 @@ function Quote({
           missing("8ch")
         )}
       </p>
+    </div>
+  );
+}
+
+/** Market statistics strip below the primary header bar: perpetual microstructure + 24h range. */
+function MetricsStrip({
+  feed,
+  instrument,
+  waiting,
+}: {
+  feed: ValueStore<Ticker>;
+  instrument: Instrument;
+  waiting: boolean;
+}) {
+  const ticker = useStoreValue(feed);
+  const perp = ticker?.perpetual ?? null;
+  const isPerpetual = instrument.kind === "perpetual";
+  const decimals = instrument.price_decimals;
+  const missing = (width: string) => (waiting ? <LoadingValue width={width} /> : "–");
+  const fundingDirection =
+    perp && perp.funding_rate > 0 ? "up" : perp && perp.funding_rate < 0 ? "down" : undefined;
+  return (
+    <div className={styles.metricsBar} aria-live="off">
       <dl className={styles.stats}>
+        {isPerpetual && (
+          <>
+            <div>
+              <dt>Mark</dt>
+              <dd>{perp ? formatPrice(perp.mark, decimals) : missing("8ch")}</dd>
+            </div>
+            <div>
+              <dt>Oracle</dt>
+              <dd>{perp ? formatPrice(perp.oracle, decimals) : missing("8ch")}</dd>
+            </div>
+            <div>
+              <dt>Funding / Countdown</dt>
+              <dd>
+                {perp && ticker ? (
+                  <Tooltip
+                    content={`${formatAnnualizedFunding(perp.funding_rate)} APR · Paid hourly`}
+                    side="bottom"
+                  >
+                    <span className={styles.fundingTrigger} tabIndex={0}>
+                      <span className={styles.fundingRate} data-direction={fundingDirection}>
+                        {formatFundingRate(perp.funding_rate)}
+                      </span>
+                      <span className={styles.countdown}>
+                        {formatCountdown(perp.next_funding_ms - ticker.time_ms)}
+                      </span>
+                    </span>
+                  </Tooltip>
+                ) : (
+                  missing("13ch")
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Open interest</dt>
+              <dd>{perp ? formatUsdCompact(perp.open_interest) : missing("7ch")}</dd>
+            </div>
+            <div>
+              <dt>Max leverage</dt>
+              <dd>{perp?.max_leverage ? `${perp.max_leverage}x` : missing("3ch")}</dd>
+            </div>
+          </>
+        )}
         <div>
           <dt>24h high</dt>
-          <dd>
-            {ticker ? (
-              <AnimatedCounter value={ticker.high_24h} decimals={decimals} />
-            ) : (
-              missing("8ch")
-            )}
-          </dd>
+          <dd>{ticker ? formatPrice(ticker.high_24h, decimals) : missing("8ch")}</dd>
         </div>
         <div>
           <dt>24h low</dt>
-          <dd>
-            {ticker ? (
-              <AnimatedCounter value={ticker.low_24h} decimals={decimals} />
-            ) : (
-              missing("8ch")
-            )}
-          </dd>
+          <dd>{ticker ? formatPrice(ticker.low_24h, decimals) : missing("8ch")}</dd>
         </div>
         <div>
           <dt>24h volume</dt>

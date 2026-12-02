@@ -35,7 +35,7 @@ use serde_json::{Value, json};
 
 use super::{
     Candle, DataSource, Instrument, InstrumentId, Interval, LastPrice, MarketData, MarketUpdate,
-    ProviderError, Ticker, history::MarketStore, logo::LogoImage,
+    PerpetualTicker, ProviderError, Ticker, history::MarketStore, logo::LogoImage,
 };
 use crate::clock::{Clock, Timer, Timestamp};
 use catalog::{Entry, Listing, Snapshot};
@@ -129,6 +129,12 @@ pub(super) struct AssetContext {
     prev_day_px: Number,
     day_ntl_vlm: Number,
     day_base_vlm: Option<Number>,
+    #[serde(default)]
+    oracle_px: Option<Number>,
+    #[serde(default)]
+    funding: Option<Number>,
+    #[serde(default)]
+    open_interest: Option<Number>,
 }
 
 #[derive(Deserialize)]
@@ -164,6 +170,16 @@ impl WireCandle {
     }
 }
 
+/// Perpetual contract statistics from a Hyperliquid asset context.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct PerpetualStatistics {
+    oracle: f64,
+    funding_rate: f64,
+    /// Open interest in USD notional (`openInterest * markPx`).
+    open_interest: f64,
+    max_leverage: Option<u32>,
+}
+
 /// A market's 24 hour statistics as of the last catalog read.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Statistics {
@@ -173,27 +189,62 @@ pub(super) struct Statistics {
     base_volume: f64,
     /// 24 hour volume in the quote asset.
     notional_volume: f64,
+    perpetual: Option<PerpetualStatistics>,
 }
 
 impl Statistics {
-    fn from_context(context: &AssetContext) -> Option<Self> {
+    pub(super) fn from_context(context: &AssetContext, max_leverage: Option<u32>) -> Option<Self> {
         let mark = context.mark_px.0;
         let base_volume = match context.day_base_vlm {
             Some(volume) => volume.0,
             None => context.day_ntl_vlm.0 / mark,
         };
-        (mark > 0.0 && base_volume >= 0.0).then_some(Self {
+        if !(mark > 0.0 && base_volume >= 0.0) {
+            return None;
+        }
+        let perpetual = match (context.oracle_px, context.funding, context.open_interest) {
+            (Some(oracle), Some(funding), Some(open_interest)) => {
+                let oracle = oracle.0;
+                let funding_rate = funding.0;
+                let open_interest_usd = open_interest.0 * mark;
+                if !(oracle > 0.0
+                    && funding_rate.is_finite()
+                    && open_interest.0 >= 0.0
+                    && open_interest_usd.is_finite()
+                    && open_interest_usd >= 0.0)
+                {
+                    return None;
+                }
+                Some(PerpetualStatistics {
+                    oracle,
+                    funding_rate,
+                    open_interest: open_interest_usd,
+                    max_leverage: max_leverage.filter(|&leverage| leverage > 0),
+                })
+            }
+            (None, None, None) => None,
+            // Partial perpetual fields indicate a malformed upstream context.
+            _ => return None,
+        };
+        Some(Self {
             mark,
             mid: context.mid_px.map(|mid| mid.0).filter(|mid| *mid > 0.0),
             previous_day: context.prev_day_px.0,
             base_volume,
             notional_volume: context.day_ntl_vlm.0,
+            perpetual,
         })
     }
 
     fn last(&self) -> f64 {
         self.mid.unwrap_or(self.mark)
     }
+}
+
+/// The top of the next UTC hour after `now`, when Hyperliquid settles funding.
+fn next_funding_ms(now: Timestamp) -> Timestamp {
+    let hour = Interval::OneHour.millis();
+    Timestamp::from_unix_ms(Interval::OneHour.open_of(now.unix_ms()) + hour)
 }
 
 /// Highest and lowest trade over roughly the last day, from hourly candles.
@@ -219,6 +270,14 @@ fn ticker(statistics: &Statistics, last: f64, range: Option<Range>, now: Timesta
         high_24h: high,
         low_24h: low,
         volume_24h: statistics.base_volume,
+        perpetual: statistics.perpetual.map(|perp| PerpetualTicker {
+            mark: statistics.mark,
+            oracle: perp.oracle,
+            funding_rate: perp.funding_rate,
+            next_funding_ms: next_funding_ms(now),
+            open_interest: perp.open_interest,
+            max_leverage: perp.max_leverage,
+        }),
     }
 }
 
@@ -654,6 +713,10 @@ impl Live {
                     candle,
                     ticker: Ticker {
                         time_ms: now,
+                        perpetual: self.ticker.perpetual.map(|perp| PerpetualTicker {
+                            next_funding_ms: next_funding_ms(now),
+                            ..perp
+                        }),
                         ..self.ticker
                     },
                 };
@@ -717,8 +780,9 @@ impl Live {
             "activeAssetCtx" | "activeSpotAssetCtx" => {
                 let context: ContextMessage =
                     serde_json::from_value(message.data).map_err(unexpected)?;
+                let max_leverage = self.ticker.perpetual.and_then(|perp| perp.max_leverage);
                 if context.coin == self.coin
-                    && let Some(statistics) = Statistics::from_context(&context.ctx)
+                    && let Some(statistics) = Statistics::from_context(&context.ctx, max_leverage)
                 {
                     let last = statistics.last();
                     let range = Range {

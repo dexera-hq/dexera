@@ -241,6 +241,27 @@ pub struct Candle {
     pub volume: f64,
 }
 
+/// Live perpetual contract statistics, present on perpetual markets and absent on spot.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
+pub struct PerpetualTicker {
+    /// Mark price, used for margin and liquidations.
+    pub mark: f64,
+    /// Spot index (oracle) price reported by the venue.
+    pub oracle: f64,
+    /// Hourly funding rate as a ratio (`0.0001` is `0.01%` per hour).
+    /// Positive means longs pay shorts; negative means shorts pay longs.
+    pub funding_rate: f64,
+    /// When the next funding settlement occurs (Unix ms).
+    pub next_funding_ms: Timestamp,
+    /// Open interest in USD notional.
+    #[schema(minimum = 0)]
+    pub open_interest: f64,
+    /// Maximum leverage allowed by the venue for this perpetual (e.g. `40` for `40x`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(minimum = 1)]
+    pub max_leverage: Option<u32>,
+}
+
 /// Rolling 24 hour statistics at `time_ms`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
 pub struct Ticker {
@@ -252,6 +273,9 @@ pub struct Ticker {
     pub low_24h: f64,
     #[schema(minimum = 0)]
     pub volume_24h: f64,
+    /// Perpetual contract statistics; absent on spot markets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub perpetual: Option<PerpetualTicker>,
 }
 
 impl Ticker {

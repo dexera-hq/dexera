@@ -48,6 +48,8 @@ struct PerpetualAsset {
     name: String,
     sz_decimals: u8,
     #[serde(default)]
+    max_leverage: Option<u32>,
+    #[serde(default)]
     is_delisted: bool,
 }
 
@@ -120,6 +122,7 @@ impl Snapshot {
                     InstrumentKind::Perpetual,
                     PERPETUAL_DECIMALS - i32::from(asset.sz_decimals),
                     context,
+                    asset.max_leverage,
                 )?;
                 found.delisted = asset.is_delisted;
                 Some(found)
@@ -152,6 +155,7 @@ impl Snapshot {
                     InstrumentKind::Spot,
                     SPOT_DECIMALS - i32::from(base.sz_decimals),
                     context,
+                    None,
                 )
             })
             .collect();
@@ -200,8 +204,9 @@ fn candidate(
     kind: InstrumentKind,
     max_decimals: i32,
     context: &AssetContext,
+    max_leverage: Option<u32>,
 ) -> Option<Candidate> {
-    let statistics = Statistics::from_context(context)?;
+    let statistics = Statistics::from_context(context, max_leverage)?;
     let id = InstrumentId::of(&symbol.to_ascii_uppercase(), QUOTE, kind)?;
     Some(Candidate {
         instrument: Instrument {

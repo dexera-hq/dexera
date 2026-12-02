@@ -101,7 +101,13 @@ test("alert requests and enums follow the contract", () => {
   assert.ok(!isAlertRequest({ ...request, owner: "someone" }));
   assert.ok(isAlertId(ALERT));
   assert.ok(!isAlertId(ALERT.toUpperCase()));
-  assert.deepEqual(ALERT_METRICS, ["price", "change_24h", "volume_24h"]);
+  assert.deepEqual(ALERT_METRICS, [
+    "price",
+    "change_24h",
+    "volume_24h",
+    "funding_rate",
+    "open_interest",
+  ]);
   assert.deepEqual(ALERT_CONDITIONS, [
     "crossing",
     "crossing_up",
@@ -111,6 +117,10 @@ test("alert requests and enums follow the contract", () => {
   ]);
   assert.deepEqual(ALERT_FREQUENCIES, ["once", "every_time"]);
   assert.ok(isOneOf(ALERT_METRICS, "change_24h"));
+  assert.ok(isOneOf(ALERT_METRICS, "funding_rate"));
+  assert.ok(isOneOf(ALERT_METRICS, "open_interest"));
+  assert.ok(isAlertRequest({ ...request, metric: "funding_rate", level: 0.01 }));
+  assert.ok(isAlertRequest({ ...request, metric: "open_interest", level: 2_500_000_000 }));
   assert.ok(!isOneOf(ALERT_METRICS, "Price"));
   assert.ok(!isOneOf(ALERT_FREQUENCIES, undefined));
 });
