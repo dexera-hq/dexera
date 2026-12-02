@@ -1,9 +1,11 @@
 import {
   isWallet,
   isWalletChallenge,
+  isWalletHoldingsSnapshot,
   isWalletList,
   isWalletSync,
   type Wallet,
+  type WalletHoldingsSnapshot,
   type WalletId,
   type WalletList,
   type WalletSync,
@@ -14,6 +16,10 @@ import { type Provider, requestChain, requestSignature } from "./provider";
 
 export function fetchWallets(signal: AbortSignal): Promise<WalletList> {
   return webJson(WEB_API.wallets, isWalletList, { signal });
+}
+
+export function fetchWalletPositions(signal: AbortSignal): Promise<WalletHoldingsSnapshot> {
+  return webJson(WEB_API.walletPositions, isWalletHoldingsSnapshot, { signal });
 }
 
 /**

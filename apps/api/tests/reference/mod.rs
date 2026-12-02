@@ -138,6 +138,12 @@ impl Trade {
             entry_price: Some(cents(self.entry_price_cents)),
             value: size.times(cents(price)).unwrap(),
             unrealized: self.result(price),
+            liquidation_price: None,
+            leverage: None,
+            isolated: false,
+            margin_used: None,
+            return_on_equity: None,
+            funding_since_open: None,
         }
     }
 }
@@ -188,6 +194,8 @@ impl Scenario {
             balances: Vec::new(),
             vaults: Some(Fixed::ZERO),
             sub_accounts: Some(0),
+            margin: None,
+            orders: Vec::new(),
         }
     }
 

@@ -124,15 +124,15 @@ fn scaled(value: Fixed, scale: i64) -> Result<i64, PortfolioError> {
     )
 }
 
-pub(super) fn cents(value: Fixed) -> Result<PortfolioAmount, PortfolioError> {
+pub(crate) fn cents(value: Fixed) -> Result<PortfolioAmount, PortfolioError> {
     PortfolioAmount::new(scaled(value, PortfolioAmount::SCALE)?)
 }
 
-pub(super) fn price(value: Fixed) -> Result<PortfolioPrice, PortfolioError> {
+pub(crate) fn price(value: Fixed) -> Result<PortfolioPrice, PortfolioError> {
     PortfolioPrice::new(scaled(value.abs()?, PortfolioPrice::SCALE)?)
 }
 
-pub(super) fn quantity(value: Fixed) -> Result<PortfolioQuantity, PortfolioError> {
+pub(crate) fn quantity(value: Fixed) -> Result<PortfolioQuantity, PortfolioError> {
     PortfolioQuantity::new(scaled(value.abs()?, PortfolioQuantity::SCALE)?)
 }
 

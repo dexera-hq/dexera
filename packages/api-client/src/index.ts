@@ -71,6 +71,7 @@ import type {
   Wallet,
   WalletChallenge,
   WalletChallengeRequest,
+  WalletHoldingsSnapshot,
   WalletId,
   WalletLinkRequest,
   WalletList,
@@ -148,6 +149,7 @@ import {
   validateWallet,
   validateWalletChallenge,
   validateWalletChallengeRequest,
+  validateWalletHoldingsSnapshot,
   validateWalletId,
   validateWalletLinkRequest,
   validateWalletList,
@@ -291,6 +293,8 @@ export const isWallet: Guard<Wallet> = validateWallet;
 export const isWalletChallenge: Guard<WalletChallenge> = validateWalletChallenge;
 export const isWalletChallengeRequest: Guard<WalletChallengeRequest> =
   validateWalletChallengeRequest;
+export const isWalletHoldingsSnapshot: Guard<WalletHoldingsSnapshot> =
+  validateWalletHoldingsSnapshot;
 export const isWalletId: Guard<WalletId> = validateWalletId;
 export const isWalletLinkRequest: Guard<WalletLinkRequest> = validateWalletLinkRequest;
 export const isWalletList: Guard<WalletList> = validateWalletList;
@@ -1704,4 +1708,18 @@ export const syncWallet = (
     ["POST", "/v1/wallets/{wallet}/sync", 200 satisfies Status<"sync_wallet">],
     isWalletSync,
     { ...options, params: { wallet } },
+  );
+
+/** Stored positions, open orders and margin health across the person's linked wallets. */
+export const getWalletPositions = (
+  transport: ApiTransport,
+  token: SessionToken,
+  options: RequestOptions = {},
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/wallets/positions", 200 satisfies Status<"wallet_positions">],
+    isWalletHoldingsSnapshot,
+    options,
   );

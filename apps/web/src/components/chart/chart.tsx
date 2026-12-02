@@ -52,6 +52,7 @@ import {
   CURSOR,
   type Drawing,
   PRICE_PANE,
+  type PriceLine,
 } from "./types";
 
 export type ChartHandle = {
@@ -96,6 +97,8 @@ export interface ChartProps {
   /** The drawings on this chart; kept inside the chart when not given. */
   drawings?: readonly Drawing[];
   onDrawingsChange?: (drawings: Drawing[]) => void;
+  /** Read-only horizontal price lines on the price pane, such as position entries or orders. */
+  priceLines?: readonly PriceLine[];
   ref?: Ref<ChartHandle>;
 }
 
@@ -121,6 +124,7 @@ export function Chart({
   onSettingsChange,
   drawings: drawingsProp,
   onDrawingsChange,
+  priceLines,
   ref,
 }: ChartProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -202,6 +206,7 @@ export function Chart({
   useEffect(() => engine.current?.setPrecision(precision), [precision, registry]);
   useEffect(() => engine.current?.setBars(bars), [bars, registry]);
   useEffect(() => engine.current?.setDrawings(drawings), [drawings, registry]);
+  useEffect(() => engine.current?.setPriceLines(priceLines ?? []), [priceLines, registry]);
   useEffect(() => engine.current?.setTool(tool), [tool, registry]);
 
   const toolboxActions: ToolboxActions = {

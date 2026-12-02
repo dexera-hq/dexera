@@ -12,6 +12,7 @@ import { Button } from "@/components/arc/button/button";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { ResizablePanel } from "@/components/arc/resizable-panels/resizable-panels";
 import { Chart, type ChartHandle } from "@/components/chart/chart";
+import type { PriceLine } from "@/components/chart/types";
 import { LoadingOverlay } from "@/components/loading/loading";
 import { flexiblePane, Panes, usePane } from "@/components/panes/panes";
 import { focusFell } from "@/lib/focus";
@@ -40,11 +41,14 @@ import { WatchlistPanel } from "./watchlist-panel";
 
 type Account = { name: string; avatarSrc?: string };
 
-/** What a tool tab from outside the terminal can read: the chart's market and its price. */
+/** What a tool tab from outside the terminal can read and do with the chart's market. */
 export type ToolContext = {
   instrument: Instrument;
+  catalog: MarketCatalog;
   /** The latest price from the live ticker, read on demand so ticks re-render nothing. */
   currentPrice: () => number | undefined;
+  /** Switches the chart to another market from the catalog. */
+  onSelectInstrument: (id: InstrumentId) => void;
 };
 
 type Props = {
@@ -57,8 +61,10 @@ type Props = {
   initialInterval: string | null;
   /** The tool panel's width and state, from its preference cookie. */
   initialTools: PaneState;
-  /** More tool tabs after Era and Chat, such as Alerts. */
+  /** More tool tabs after Era and Chat, such as Alerts and Positions. */
   tools?: (context: ToolContext) => PanelTab[];
+  /** Read-only horizontal price lines drawn on the chart for the active market. */
+  priceLines?: (context: ToolContext) => readonly PriceLine[];
 };
 
 /** The trading terminal: a chart of the selected market and a tabbed tool panel beside it. */
@@ -69,6 +75,7 @@ export function Terminal({
   initialInterval,
   initialTools,
   tools,
+  priceLines,
 }: Props) {
   const [catalog, setCatalog] = useState(serverCatalog);
   // Loaded by the person's Try again, whose button goes with the page it was on.
@@ -102,6 +109,7 @@ export function Terminal({
       initialInterval={isTerminalInterval(initialInterval) ? initialInterval : DEFAULT_INTERVAL}
       initialTools={initialTools}
       tools={tools}
+      priceLines={priceLines}
       focusChart={recovered}
     />
   );
@@ -114,6 +122,7 @@ function Workspace({
   initialInterval,
   initialTools,
   tools,
+  priceLines,
   focusChart,
 }: {
   account: Account;
@@ -123,6 +132,7 @@ function Workspace({
   initialInterval: TerminalInterval;
   initialTools: PaneState;
   tools: Props["tools"];
+  priceLines: Props["priceLines"];
   /** The plot takes focus as the workspace appears, from a control that went with the page before. */
   focusChart: boolean;
 }) {
@@ -156,6 +166,21 @@ function Workspace({
     window.history.replaceState(window.history.state, "", url);
   }, [instrument.id, interval]);
 
+  const toolContext = useMemo<ToolContext>(
+    () => ({
+      instrument,
+      catalog,
+      currentPrice,
+      onSelectInstrument: changeInstrument,
+    }),
+    [instrument, catalog, currentPrice, changeInstrument],
+  );
+
+  const chartPriceLines = useMemo<readonly PriceLine[]>(
+    () => priceLines?.(toolContext) ?? [],
+    [priceLines, toolContext],
+  );
+
   const tabs = useMemo<PanelTab[]>(
     () => [
       {
@@ -184,7 +209,7 @@ function Workspace({
       },
       // People chat with each other here; rooms are independent of the market on screen.
       { id: "chat", label: "Chat", content: <RoomsChat /> },
-      ...(tools?.({ instrument, currentPrice }) ?? []),
+      ...(tools?.(toolContext) ?? []),
     ],
     [
       instrument,
@@ -192,7 +217,7 @@ function Workspace({
       label,
       account,
       tools,
-      currentPrice,
+      toolContext,
       watchlists,
       catalog,
       changeInstrument,
@@ -228,6 +253,7 @@ function Workspace({
                 precision={instrument.price_decimals}
                 label={`${label}, ${interval}`}
                 onReachStart={market.loadOlder}
+                priceLines={chartPriceLines}
                 {...preferences}
               />
               <LoadingOverlay

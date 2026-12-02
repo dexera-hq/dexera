@@ -36,6 +36,8 @@ fn holdings(now: i64) -> Holdings {
         balances: Vec::new(),
         vaults: None,
         sub_accounts: None,
+        margin: None,
+        orders: Vec::new(),
     }
 }
 

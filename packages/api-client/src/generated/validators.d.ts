@@ -76,6 +76,7 @@ export declare const validateNotificationKinds: ValidateFunction<components["sch
 export declare const validateNotificationKindsUpdate: ValidateFunction<components["schemas"]["NotificationKindsUpdate"]>;
 export declare const validateNotificationList: ValidateFunction<components["schemas"]["NotificationList"]>;
 export declare const validateNotificationUpdate: ValidateFunction<components["schemas"]["NotificationUpdate"]>;
+export declare const validateOrderKind: ValidateFunction<components["schemas"]["OrderKind"]>;
 export declare const validatePasswordSessionRequest: ValidateFunction<components["schemas"]["PasswordSessionRequest"]>;
 export declare const validatePlatformActionRequest: ValidateFunction<components["schemas"]["PlatformActionRequest"]>;
 export declare const validatePlatformPerson: ValidateFunction<components["schemas"]["PlatformPerson"]>;
@@ -154,10 +155,15 @@ export declare const validateWallet: ValidateFunction<components["schemas"]["Wal
 export declare const validateWalletAddress: ValidateFunction<components["schemas"]["WalletAddress"]>;
 export declare const validateWalletChallenge: ValidateFunction<components["schemas"]["WalletChallenge"]>;
 export declare const validateWalletChallengeRequest: ValidateFunction<components["schemas"]["WalletChallengeRequest"]>;
+export declare const validateWalletHoldingsSnapshot: ValidateFunction<components["schemas"]["WalletHoldingsSnapshot"]>;
 export declare const validateWalletId: ValidateFunction<components["schemas"]["WalletId"]>;
 export declare const validateWalletLinkRequest: ValidateFunction<components["schemas"]["WalletLinkRequest"]>;
 export declare const validateWalletList: ValidateFunction<components["schemas"]["WalletList"]>;
+export declare const validateWalletMarginHealth: ValidateFunction<components["schemas"]["WalletMarginHealth"]>;
 export declare const validateWalletName: ValidateFunction<components["schemas"]["WalletName"]>;
+export declare const validateWalletOpenOrder: ValidateFunction<components["schemas"]["WalletOpenOrder"]>;
+export declare const validateWalletOrderSide: ValidateFunction<components["schemas"]["WalletOrderSide"]>;
+export declare const validateWalletPosition: ValidateFunction<components["schemas"]["WalletPosition"]>;
 export declare const validateWalletRename: ValidateFunction<components["schemas"]["WalletRename"]>;
 export declare const validateWalletSync: ValidateFunction<components["schemas"]["WalletSync"]>;
 export declare const validateWatchlist: ValidateFunction<components["schemas"]["Watchlist"]>;

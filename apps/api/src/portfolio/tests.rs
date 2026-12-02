@@ -41,6 +41,8 @@ fn wallet(equity: &[(&str, &str)]) -> StoredLedger {
         balances: Vec::new(),
         vaults: Some(Fixed::ZERO),
         sub_accounts: Some(0),
+        margin: None,
+        orders: Vec::new(),
     };
     StoredLedger {
         wallet: WalletRecord {
@@ -366,6 +368,12 @@ fn positions_are_the_venues_and_a_difference_from_the_fills_is_said() {
         entry_price: Some(usd("100")),
         value: usd("330"),
         unrealized: usd("30"),
+        liquidation_price: None,
+        leverage: None,
+        isolated: false,
+        margin_used: None,
+        return_on_equity: None,
+        funding_since_open: None,
     });
     read_all(&mut stored);
     let shown = view(&[&stored], PortfolioPeriod::All);

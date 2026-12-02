@@ -126,6 +126,8 @@ export const WEB_API = {
   wallet: (wallet: WalletId) => `/api/wallets/${wallet}` as const,
   /** POST: `WalletSync`, after reading one step from the venue. */
   walletSync: (wallet: WalletId) => `/api/wallets/${wallet}/sync` as const,
+  /** GET: `WalletHoldingsSnapshot`, stored positions, open orders and margin health. */
+  walletPositions: "/api/wallets/positions",
 } as const;
 
 /** `POST /api/auth/code` succeeded with 202. */

@@ -425,6 +425,19 @@ impl Account {
             .map(|(coin, held)| {
                 let worth = held.size.abs() * EIGHTH * price(coin, self.now_hour);
                 let entry = held.cost / (held.size.abs() * EIGHTH / 1_000) * Fixed::SCALE / 1_000;
+                let unrealized = (worth - held.cost) * held.size.signum();
+                let margin_used = worth / 10;
+                let liq = if held.size > 0 {
+                    (entry * 91 / 100).max(Fixed::SCALE)
+                } else {
+                    entry * 109 / 100
+                };
+                let roe = if margin_used > 0 {
+                    (i128::from(unrealized) * i128::from(Fixed::SCALE) / i128::from(margin_used))
+                        as i64
+                } else {
+                    0
+                };
                 json!({
                     "type": "oneWay",
                     "position": {
@@ -432,15 +445,118 @@ impl Account {
                         "szi": decimal(Fixed::from_units(held.size * EIGHTH)),
                         "entryPx": decimal(Fixed::from_units(entry)),
                         "positionValue": decimal(Fixed::from_units(worth)),
-                        "unrealizedPnl": decimal(Fixed::from_units((worth - held.cost) * held.size.signum())),
+                        "unrealizedPnl": decimal(Fixed::from_units(unrealized)),
                         "leverage": { "type": "cross", "value": 10 },
-                        "liquidationPx": null,
-                        "marginUsed": decimal(Fixed::from_units(worth / 10)),
+                        "liquidationPx": decimal(Fixed::from_units(liq)),
+                        "marginUsed": decimal(Fixed::from_units(margin_used)),
+                        "returnOnEquity": decimal(Fixed::from_units(roe)),
                         "cumFunding": { "allTime": "0", "sinceOpen": "0", "sinceChange": "0" },
                     },
                 })
             })
             .collect()
+    }
+
+    fn margin_summary(&self) -> (Value, String) {
+        let equity = self.history.last().map_or(0, |(_, value, _)| *value);
+        let total_notional: i64 = COINS
+            .iter()
+            .zip(self.held)
+            .filter(|(_, held)| held.size != 0)
+            .map(|(coin, held)| held.size.abs() * EIGHTH * price(coin, self.now_hour))
+            .sum();
+        let total_margin_used = total_notional / 10;
+        let withdrawable = (equity - total_margin_used).max(0);
+        (
+            json!({
+                "accountValue": decimal(Fixed::from_units(equity)),
+                "totalMarginUsed": decimal(Fixed::from_units(total_margin_used)),
+                "totalNtlPos": decimal(Fixed::from_units(total_notional)),
+                "totalRawUsd": decimal(Fixed::from_units(withdrawable)),
+            }),
+            decimal(Fixed::from_units(withdrawable)),
+        )
+    }
+
+    fn open_orders(&self, now: i64) -> Value {
+        let mut orders = Vec::new();
+        let placed = now - 2 * HOUR_MS;
+        for (index, (coin, held)) in COINS.iter().zip(self.held).enumerate() {
+            if held.size == 0 {
+                continue;
+            }
+            let current = price(coin, self.now_hour) * Fixed::SCALE;
+            let size = decimal(Fixed::from_units(held.size.abs() * EIGHTH));
+            let base_id = (self.now_hour as u64) * 100 + (index as u64) * 10;
+            let close_side = if held.size > 0 { "A" } else { "B" };
+            let add_side = if held.size > 0 { "B" } else { "A" };
+            let tp_px = if held.size > 0 {
+                current * 104 / 100
+            } else {
+                (current * 96 / 100).max(Fixed::SCALE)
+            };
+            let sl_px = if held.size > 0 {
+                (current * 97 / 100).max(Fixed::SCALE)
+            } else {
+                current * 103 / 100
+            };
+            let limit_px = if held.size > 0 {
+                (current * 98 / 100).max(Fixed::SCALE)
+            } else {
+                current * 102 / 100
+            };
+            orders.push(json!({
+                "coin": coin.name,
+                "side": close_side,
+                "limitPx": decimal(Fixed::from_units(tp_px)),
+                "sz": size,
+                "oid": base_id + 1,
+                "timestamp": placed,
+                "orderType": "Take Profit Market",
+                "triggerPx": decimal(Fixed::from_units(tp_px)),
+                "isTrigger": true,
+                "reduceOnly": true,
+            }));
+            orders.push(json!({
+                "coin": coin.name,
+                "side": close_side,
+                "limitPx": decimal(Fixed::from_units(sl_px)),
+                "sz": size,
+                "oid": base_id + 2,
+                "timestamp": placed + 1_000,
+                "orderType": "Stop Market",
+                "triggerPx": decimal(Fixed::from_units(sl_px)),
+                "isTrigger": true,
+                "reduceOnly": true,
+            }));
+            orders.push(json!({
+                "coin": coin.name,
+                "side": add_side,
+                "limitPx": decimal(Fixed::from_units(limit_px)),
+                "sz": decimal(Fixed::from_units(coin.size * EIGHTH)),
+                "oid": base_id + 3,
+                "timestamp": placed + 2_000,
+                "orderType": "Limit",
+                "isTrigger": false,
+                "reduceOnly": false,
+            }));
+        }
+        if orders.is_empty() {
+            let btc = &COINS[0];
+            let limit_px = (price(btc, self.now_hour) * Fixed::SCALE * 98 / 100).max(Fixed::SCALE);
+            orders.push(json!({
+                "coin": btc.name,
+                "side": "B",
+                "limitPx": decimal(Fixed::from_units(limit_px)),
+                "sz": decimal(Fixed::from_units(btc.size * EIGHTH)),
+                "oid": (self.now_hour as u64) * 100 + 1,
+                "timestamp": placed,
+                "orderType": "Limit",
+                "isTrigger": false,
+                "reduceOnly": false,
+            }));
+        }
+        Value::Array(orders)
     }
 }
 
@@ -509,7 +625,15 @@ impl MockVenue {
         match kind {
             "portfolio" => account.history(now),
             "clearinghouseState" if request["dex"] != "" => json!({ "assetPositions": [] }),
-            "clearinghouseState" => json!({ "assetPositions": account.positions() }),
+            "clearinghouseState" => {
+                let (margin_summary, withdrawable) = account.margin_summary();
+                json!({
+                    "assetPositions": account.positions(),
+                    "marginSummary": margin_summary,
+                    "withdrawable": withdrawable,
+                })
+            }
+            "frontendOpenOrders" => account.open_orders(now),
             "spotClearinghouseState" => json!({ "balances": [
                 { "coin": "USDC", "token": 0, "total": "0.0", "hold": "0.0", "entryNtl": "0.0" },
             ] }),

@@ -7,6 +7,7 @@ pub mod ledger;
 mod ledger_tests;
 pub mod market;
 pub mod ownership;
+pub mod positions;
 pub mod sql;
 pub mod store;
 pub mod sync;
@@ -33,6 +34,7 @@ use crate::{
 };
 use ledger::Ledger;
 use ownership::{ChainId, OwnershipMessage, ProofError, SiteOrigin, WalletAddress};
+pub use positions::{__path_wallet_positions, wallet_positions};
 use store::{Challenge, Linked, StoredLedger, WalletRecord, WalletStore};
 use venue::{VenueError, WalletVenue};
 
