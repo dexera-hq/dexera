@@ -364,6 +364,7 @@ async fn every_route_needs_a_session_and_reports_outages() {
     let wallet = format!("/v1/wallets/{id}");
     let routes = [
         ("GET", "/v1/wallets", None),
+        ("GET", "/v1/wallets/positions", None),
         (
             "POST",
             "/v1/wallets/challenges",
@@ -489,4 +490,106 @@ async fn steps_a_day_are_bounded_exactly() {
     app.clock.advance(Duration::from_secs(wait));
     let token = app.sign_in_with_code("ada@example.com").await;
     assert_eq!(sync(&app, &token, &again).await.0, 200);
+}
+
+#[tokio::test]
+async fn wallet_positions_return_enriched_holdings_orders_and_margin_for_owner_alone() {
+    let app = TestApp::new();
+    // Authentication is required.
+    let (unauth, _) = app
+        .authorized_json("GET", "/v1/wallets/positions", &"a".repeat(43), None)
+        .await;
+    assert_eq!(unauth, 401);
+
+    let ada = app.sign_up("ada@example.com").await;
+    let bob = app.sign_up("bob@example.com").await;
+
+    // Empty before any wallet is linked.
+    let (status, empty) = app
+        .authorized_json("GET", "/v1/wallets/positions", &ada, None)
+        .await;
+    assert_eq!(status, 200, "{empty}");
+    assert_eq!(empty["wallets"].as_array().unwrap().len(), 0);
+    assert_eq!(empty["positions"].as_array().unwrap().len(), 0);
+    assert_eq!(empty["orders"].as_array().unwrap().len(), 0);
+    assert!(empty["source"].is_null());
+    assert!(empty["as_of_ms"].is_null());
+
+    // Link and sync one wallet for Ada.
+    let (_, wallet) = connect(&app, &ada, &TestWallet::named("ada")).await;
+    let wallet_id = wallet["id"].as_str().unwrap();
+    for _ in 0..8 {
+        let (sync_status, body) = sync(&app, &ada, &wallet).await;
+        assert_eq!(sync_status, 200, "{body}");
+        if body["complete"] == true {
+            break;
+        }
+        app.clock.advance(Duration::from_secs(20));
+    }
+
+    let (status, holdings) = app
+        .authorized_json("GET", "/v1/wallets/positions", &ada, None)
+        .await;
+    assert_eq!(status, 200, "{holdings}");
+    assert_eq!(holdings["source"], "hyperliquid");
+    assert!(holdings["as_of_ms"].as_i64().is_some());
+
+    let wallets = holdings["wallets"].as_array().unwrap();
+    assert_eq!(wallets.len(), 1);
+    assert_eq!(wallets[0]["wallet_id"], wallet_id);
+    assert_eq!(wallets[0]["wallet_name"], "Main");
+    assert!(wallets[0]["account_value"].as_str().is_some());
+    assert!(wallets[0]["margin_used"].as_str().is_some());
+    assert!(wallets[0]["withdrawable"].as_str().is_some());
+
+    let positions = holdings["positions"].as_array().unwrap();
+    assert!(
+        !positions.is_empty(),
+        "mock wallet should carry open positions"
+    );
+    for pos in positions {
+        assert_eq!(pos["wallet_id"], wallet_id);
+        assert!(pos["entry_price"].as_str().is_some());
+        assert!(pos["liquidation_price"].as_str().is_some());
+        assert!(pos["leverage"].as_i64().is_some_and(|lev| lev > 0));
+        assert!(pos["margin_used"].as_str().is_some());
+    }
+
+    let orders = holdings["orders"].as_array().unwrap();
+    assert!(
+        !orders.is_empty(),
+        "mock wallet should carry resting open orders"
+    );
+    for ord in orders {
+        assert_eq!(ord["wallet_id"], wallet_id);
+        assert!(matches!(
+            ord["kind"].as_str(),
+            Some("limit" | "stop" | "take_profit")
+        ));
+        assert!(matches!(ord["side"].as_str(), Some("buy" | "sell")));
+        assert!(ord["price"].as_str().is_some());
+        assert!(ord["quantity"].as_str().is_some());
+    }
+
+    // Bob sees nothing of Ada's wallet holdings.
+    let (bob_status, bob_holdings) = app
+        .authorized_json("GET", "/v1/wallets/positions", &bob, None)
+        .await;
+    assert_eq!(bob_status, 200, "{bob_holdings}");
+    assert_eq!(bob_holdings["wallets"].as_array().unwrap().len(), 0);
+    assert_eq!(bob_holdings["positions"].as_array().unwrap().len(), 0);
+    assert_eq!(bob_holdings["orders"].as_array().unwrap().len(), 0);
+
+    // Unlinking removes the stored holdings immediately.
+    let path = format!("/v1/wallets/{wallet_id}");
+    assert_eq!(
+        app.authorized_json("DELETE", &path, &ada, None).await.0,
+        204
+    );
+    let (_, after_delete) = app
+        .authorized_json("GET", "/v1/wallets/positions", &ada, None)
+        .await;
+    assert_eq!(after_delete["wallets"].as_array().unwrap().len(), 0);
+    assert_eq!(after_delete["positions"].as_array().unwrap().len(), 0);
+    assert_eq!(after_delete["orders"].as_array().unwrap().len(), 0);
 }

@@ -5500,6 +5500,63 @@
         "x-dexera-limit": "write"
       }
     },
+    "/v1/wallets/positions": {
+      "get": {
+        "tags": [
+          "wallets"
+        ],
+        "summary": "Returns current open positions, open orders and margin health across the account's linked\nwallets, read from stored wallet documents.",
+        "operationId": "wallet_positions",
+        "responses": {
+          "200": {
+            "description": "Current positions, open orders and margin health",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletHoldingsSnapshot"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Wallets are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
     "/v1/wallets/{wallet}": {
       "delete": {
         "tags": [
@@ -7726,6 +7783,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "OrderKind": {
+        "type": "string",
+        "description": "Kind of open order resting on the venue.",
+        "enum": [
+          "limit",
+          "stop",
+          "take_profit"
+        ]
       },
       "PasswordSessionRequest": {
         "type": "object",
@@ -10040,6 +10106,60 @@
         },
         "additionalProperties": false
       },
+      "WalletHoldingsSnapshot": {
+        "type": "object",
+        "description": "Current positions, open orders and margin health across all of the account's linked wallets.",
+        "required": [
+          "wallets",
+          "positions",
+          "orders"
+        ],
+        "properties": {
+          "as_of_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Oldest `as_of_ms` across synced wallets, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletOpenOrder"
+            },
+            "maxItems": 500
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletPosition"
+            },
+            "maxItems": 1280
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataSource",
+                "description": "Where the wallet records came from; absent when no wallet has been synced yet."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wallets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletMarginHealth"
+            },
+            "maxItems": 5
+          }
+        }
+      },
       "WalletId": {
         "type": "string",
         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
@@ -10083,11 +10203,234 @@
           }
         }
       },
+      "WalletMarginHealth": {
+        "type": "object",
+        "description": "Margin health of one linked wallet's perpetual clearinghouse account.",
+        "required": [
+          "wallet_id",
+          "wallet_name",
+          "account_value",
+          "margin_used",
+          "total_notional",
+          "withdrawable",
+          "as_of_ms"
+        ],
+        "properties": {
+          "account_leverage": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "`total_notional / account_value` as a multiple (e.g. `2.5` for `2.5x`)."
+          },
+          "account_value": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "as_of_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "margin_ratio_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "`margin_used / account_value` in percent; absent when account value is not positive."
+          },
+          "margin_used": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "total_notional": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "wallet_id": {
+            "$ref": "#/components/schemas/WalletId"
+          },
+          "wallet_name": {
+            "$ref": "#/components/schemas/WalletName"
+          },
+          "withdrawable": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          }
+        }
+      },
       "WalletName": {
         "type": "string",
         "description": "What its owner calls a wallet. One line.",
         "maxLength": 40,
         "minLength": 1
+      },
+      "WalletOpenOrder": {
+        "type": "object",
+        "description": "An open resting or trigger order of one linked wallet.",
+        "required": [
+          "wallet_id",
+          "wallet_name",
+          "id",
+          "market",
+          "side",
+          "kind",
+          "price",
+          "quantity",
+          "reduce_only",
+          "placed_at_ms"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Venue order id, as a decimal string.",
+            "maxLength": 32
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OrderKind"
+          },
+          "market": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "placed_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "price": {
+            "$ref": "#/components/schemas/PortfolioPrice"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/PortfolioQuantity"
+          },
+          "reduce_only": {
+            "type": "boolean"
+          },
+          "side": {
+            "$ref": "#/components/schemas/WalletOrderSide"
+          },
+          "trigger_price": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wallet_id": {
+            "$ref": "#/components/schemas/WalletId"
+          },
+          "wallet_name": {
+            "$ref": "#/components/schemas/WalletName"
+          }
+        }
+      },
+      "WalletOrderSide": {
+        "type": "string",
+        "description": "Side of an open order resting on the venue.",
+        "enum": [
+          "buy",
+          "sell"
+        ]
+      },
+      "WalletPosition": {
+        "type": "object",
+        "description": "An open perpetual position of one linked wallet, enriched for terminal display and chart lines.",
+        "required": [
+          "wallet_id",
+          "wallet_name",
+          "market",
+          "side",
+          "quantity",
+          "mark_price",
+          "notional",
+          "unrealized_pnl",
+          "isolated"
+        ],
+        "properties": {
+          "entry_price": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "funding_since_open": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isolated": {
+            "type": "boolean"
+          },
+          "leverage": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 1
+          },
+          "liquidation_price": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "margin_used": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortfolioAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mark_price": {
+            "$ref": "#/components/schemas/PortfolioPrice"
+          },
+          "market": {
+            "type": "string",
+            "description": "Market identifier, e.g. `BTC-PERP` or `xyz:TSLA-PERP`.",
+            "maxLength": 64
+          },
+          "notional": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/PortfolioQuantity"
+          },
+          "roe_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Return on equity in percent (e.g. `12.5` for `+12.5%`)."
+          },
+          "side": {
+            "$ref": "#/components/schemas/PortfolioSide"
+          },
+          "unrealized_pnl": {
+            "$ref": "#/components/schemas/PortfolioAmount"
+          },
+          "wallet_id": {
+            "$ref": "#/components/schemas/WalletId"
+          },
+          "wallet_name": {
+            "$ref": "#/components/schemas/WalletName"
+          }
+        }
       },
       "WalletRename": {
         "type": "object",

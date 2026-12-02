@@ -71,6 +71,7 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `POST /api/wallets/challenges`                                               | The message a wallet signs to prove its address                                                  |
 | `PATCH, DELETE /api/wallets/[wallet]`                                        | Rename a wallet, or disconnect it with its data deleted                                          |
 | `POST /api/wallets/[wallet]/sync`                                            | Reads one step of a wallet's records from the venue                                              |
+| `GET /api/wallets/positions`                                                 | Stored open positions, resting orders and margin health across linked wallets                    |
 | `POST /api/notifications/clear`                                              | Delete the read notifications of the listed kinds                                                |
 | `PATCH, DELETE /api/notifications/[notification]`                            | Mark one read or unread, or delete it                                                            |
 
@@ -251,6 +252,10 @@ appears in the app. Never add one without a new decision
   locked and not allowed with the same code, so they share one message.
 - `use-wallets.ts` reads on step by step while the page is open, and goes on after the venue's budget
   is spent for the minute. Addresses are shown shortened and marked `data-sensitive`.
+- `use-wallet-positions.ts`, `positions-model.ts` and `terminal-positions.tsx` power the terminal's
+  right-panel `Positions` tab (margin health, open positions, open orders) and map active-market
+  entries, liquidations and resting/trigger orders into domain-agnostic `PriceLine` overlays for
+  `components/chart`, composed in `app/dashboard/terminal/terminal-with-tools.tsx`.
 - Browser tests sign with keys made for each test (`tests/e2e/wallet.ts`, `@noble/curves` and
   `@noble/hashes`, development only).
 

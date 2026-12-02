@@ -77,6 +77,7 @@ export type NotificationKinds = Schemas["NotificationKinds"];
 export type NotificationKindsUpdate = Schemas["NotificationKindsUpdate"];
 export type NotificationList = Schemas["NotificationList"];
 export type NotificationUpdate = Schemas["NotificationUpdate"];
+export type OrderKind = Schemas["OrderKind"];
 export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
 export type PlatformActionRequest = Schemas["PlatformActionRequest"];
 export type PlatformPerson = Schemas["PlatformPerson"];
@@ -155,10 +156,15 @@ export type Wallet = Schemas["Wallet"];
 export type WalletAddress = Schemas["WalletAddress"];
 export type WalletChallenge = Schemas["WalletChallenge"];
 export type WalletChallengeRequest = Schemas["WalletChallengeRequest"];
+export type WalletHoldingsSnapshot = Schemas["WalletHoldingsSnapshot"];
 export type WalletId = Schemas["WalletId"];
 export type WalletLinkRequest = Schemas["WalletLinkRequest"];
 export type WalletList = Schemas["WalletList"];
+export type WalletMarginHealth = Schemas["WalletMarginHealth"];
 export type WalletName = Schemas["WalletName"];
+export type WalletOpenOrder = Schemas["WalletOpenOrder"];
+export type WalletOrderSide = Schemas["WalletOrderSide"];
+export type WalletPosition = Schemas["WalletPosition"];
 export type WalletRename = Schemas["WalletRename"];
 export type WalletSync = Schemas["WalletSync"];
 export type Watchlist = Schemas["Watchlist"];
@@ -325,6 +331,11 @@ export const API_ENUMS = {
     "mention",
     "delisting"
   ],
+  "OrderKind": [
+    "limit",
+    "stop",
+    "take_profit"
+  ],
   "PlatformRole": [
     "member",
     "moderator",
@@ -433,9 +444,13 @@ export const API_ENUMS = {
   "ToolStatus": [
     "completed",
     "failed"
+  ],
+  "WalletOrderSide": [
+    "buy",
+    "sell"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "OrderKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "ToolName" | "ToolStatus" | "WalletOrderSide"]: readonly Schemas[Name][];
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */

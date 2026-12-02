@@ -6,7 +6,7 @@ import { clamp } from "@/lib/scale";
 import { isShortcut, UNDO_KEY } from "@/lib/shortcut";
 import { matchesMedia, REDUCED_MOTION, watchMedia } from "@/lib/use-media";
 import type { DrawingTool, Shape } from "./drawings/drawing-tool";
-import { type Frame, hairline, LINE_WIDTH, labelBox, rule } from "./frame";
+import { type Frame, GUIDE_DASH, hairline, LINE_WIDTH, labelBox, rule } from "./frame";
 import { formatValue, STUDY_PRECISION } from "./indicators/format";
 import type { IndicatorDefinition, Placement, Study } from "./indicators/indicator";
 import {
@@ -47,6 +47,8 @@ import {
   type IndicatorConfig,
   type Point,
   PRICE_PANE,
+  type PriceLine,
+  type PriceLineTone,
 } from "./types";
 
 /** Bars of empty space kept right of the newest bar when following live prices. */
@@ -98,6 +100,10 @@ const LABEL_PADDING = 6;
 const TIME_LABEL_MARGIN = 16;
 /** The crosshair's time label keeps this far from the time axis' top and bottom. */
 const TIME_LABEL_INSET = 4;
+/** Horizontal price line tag geometry: inset from the plot's right edge and inner padding. */
+const PRICE_LINE_INSET = 8;
+const PRICE_LINE_PAD_X = 6;
+const PRICE_LINE_HEIGHT = LABEL_LINE + 4;
 const HIT_TOLERANCE = 6;
 /** A finger is less precise than a mouse: it reaches this many times as far. */
 const TOUCH_HIT_FACTOR = 2;
@@ -299,6 +305,7 @@ export class ChartEngine {
   private tween: Tween | null = null;
 
   private drawings: Drawing[] = [];
+  private priceLines: readonly PriceLine[] = [];
   private draft: Drawing | null = null;
   /** The draft's anchor that follows the pointer until a click places it. */
   private placing: number | null = null;
@@ -595,6 +602,13 @@ export class ChartEngine {
     this.history = [];
     this.lastEdit = null;
     this.invalidate();
+  }
+
+  /** Read-only horizontal price lines on the price pane; never alter scales or drawings. */
+  setPriceLines(lines: readonly PriceLine[]) {
+    if (lines === this.priceLines) return;
+    this.priceLines = lines;
+    this.invalidate(false);
   }
 
   /** Changes a drawing's options, color or visibility, as one step to undo with any just before. */
@@ -1221,6 +1235,11 @@ export class ChartEngine {
     const hair = 1 / dpr;
     const ripple = this.seriesView()?.ripple ?? false;
 
+    // Read-only horizontal reference lines (entries, liquidations, resting orders), below live price.
+    if (price.scale.current && this.priceLines.length > 0 && plotWidth > 0) {
+      this.drawPriceLines(ctx, price, plotWidth);
+    }
+
     // The live price: a dashed line, its label on the axis, and the time left in the candle.
     if (price.scale.current && last) {
       const close = this.shownClose(now);
@@ -1285,6 +1304,65 @@ export class ChartEngine {
       ctx.textBaseline = "middle";
       ctx.fillText(text, left + width / 2, plotHeight + TIME_AXIS_HEIGHT / 2);
     }
+  }
+
+  private priceLineColors(tone: PriceLineTone): {
+    stroke: string;
+    background: string;
+    text: string;
+  } {
+    const { theme } = this;
+    switch (tone) {
+      case "up":
+        return { stroke: theme.up, background: theme.up, text: theme.background };
+      case "down":
+        return { stroke: theme.down, background: theme.down, text: theme.background };
+      case "warning":
+        return { stroke: theme.warning, background: theme.warning, text: theme.background };
+      case "neutral":
+        return { stroke: theme.border, background: theme.label, text: theme.foreground };
+    }
+  }
+
+  private drawPriceLines(ctx: CanvasRenderingContext2D, pane: Pane, plotWidth: number) {
+    const { dpr } = this;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, pane.top, plotWidth, pane.height);
+    ctx.clip();
+    ctx.font = this.font(500);
+    for (const line of this.priceLines) {
+      if (!Number.isFinite(line.price)) continue;
+      const y = this.yOf(pane, line.price);
+      if (!this.contains(pane, y)) continue;
+      const { stroke, background, text: textColor } = this.priceLineColors(line.tone);
+      rule({ ctx, dpr, width: plotWidth }, y, stroke, {
+        dash: line.dashed ? GUIDE_DASH : [],
+      });
+      const priceText = this.priceFormat(line.price);
+      const caption = line.label ? `${line.label}  ${priceText}` : priceText;
+      const measured = ctx.measureText(caption).width;
+      const maxWidth = plotWidth - PRICE_LINE_INSET * 2;
+      if (maxWidth <= PRICE_LINE_PAD_X * 2) continue;
+      const boxWidth = Math.min(maxWidth, measured + PRICE_LINE_PAD_X * 2);
+      const left = plotWidth - boxWidth - PRICE_LINE_INSET;
+      const top = clamp(
+        y - PRICE_LINE_HEIGHT / 2,
+        pane.top + 2,
+        Math.max(pane.top + 2, pane.top + pane.height - PRICE_LINE_HEIGHT - 2),
+      );
+      labelBox(ctx, left, top, boxWidth, PRICE_LINE_HEIGHT, background);
+      ctx.fillStyle = textColor;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        caption,
+        left + boxWidth - PRICE_LINE_PAD_X,
+        top + PRICE_LINE_HEIGHT / 2,
+        boxWidth - PRICE_LINE_PAD_X * 2,
+      );
+    }
+    ctx.restore();
   }
 
   /** A label on the price axis beside `pane`, at `y`, with one or two lines. */

@@ -13,7 +13,10 @@ use super::{
     market::Market,
     units::{Fixed, Unreadable},
 };
-use crate::clock::{Timestamp, days};
+use crate::{
+    clock::{Timestamp, days},
+    schema::wire_enum,
+};
 
 pub const VERSION: u8 = 1;
 /// How far back a first sync reads.
@@ -25,8 +28,9 @@ pub const MAX_TRIPS: usize = 500;
 const MAX_MARKETS: usize = 12;
 /// Markets a wallet may have a position in.
 const MAX_OPEN: usize = 500;
-/// Positions and balances kept of what a wallet holds.
+/// Positions, open orders and balances kept of what a wallet holds.
 pub const MAX_POSITIONS: usize = 256;
+pub const MAX_OPEN_ORDERS: usize = 100;
 pub const MAX_BALANCES: usize = 100;
 
 /// The venue's account value and cumulative P&L at one moment.
@@ -265,6 +269,15 @@ pub struct Stream {
     pub next: Timestamp,
 }
 
+wire_enum!(
+    /// Kind of open order resting on the venue.
+    OrderKind {
+        Limit = "limit",
+        Stop = "stop",
+        TakeProfit = "take_profit",
+    }
+);
+
 /// A venue position, as it is now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Position {
@@ -273,6 +286,45 @@ pub struct Position {
     pub entry_price: Option<Fixed>,
     pub value: Fixed,
     pub unrealized: Fixed,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub liquidation_price: Option<Fixed>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leverage: Option<u32>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub isolated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin_used: Option<Fixed>,
+    /// Return on equity as a ratio (`0.125` is `+12.5%`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_on_equity: Option<Fixed>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub funding_since_open: Option<Fixed>,
+}
+
+/// Perpetual account margin health as reported by the venue's clearinghouse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MarginSummary {
+    pub account_value: Fixed,
+    pub total_margin_used: Fixed,
+    pub total_notional: Fixed,
+    pub withdrawable: Fixed,
+}
+
+/// An open resting or trigger order on the venue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenOrder {
+    pub id: u64,
+    pub market: Market,
+    pub buy: bool,
+    /// Limit price, or trigger price when no limit applies.
+    pub price: Fixed,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger_price: Option<Fixed>,
+    pub size: Fixed,
+    pub kind: OrderKind,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reduce_only: bool,
+    pub placed_at: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,6 +345,12 @@ pub struct Holdings {
     pub vaults: Option<Fixed>,
     /// Sub-accounts, whose records are not part of this wallet's.
     pub sub_accounts: Option<u32>,
+    /// Perpetual clearinghouse margin health; absent on wallets without perpetual margin info.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin: Option<MarginSummary>,
+    /// Open orders resting on the venue.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub orders: Vec<OpenOrder>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

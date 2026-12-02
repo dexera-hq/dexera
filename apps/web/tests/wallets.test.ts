@@ -3,6 +3,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { drawn, INKS, inkOf, shapeOf, stroke } from "../src/features/wallets/engraving";
 import { failureOf } from "../src/features/wallets/failures";
+import {
+  aggregateMargin,
+  filterHoldings,
+  formatQuantity,
+  formatUsd,
+  marginTone,
+  orderBadgeLabel,
+  priceLinesFor,
+} from "../src/features/wallets/positions-model";
 import { WalletProblem } from "../src/features/wallets/problems";
 import {
   announced,
@@ -147,4 +156,172 @@ test("an engraving is the same every time, differs between wallets and lies flat
     assert.ok(inkOf(seed) >= 1 && inkOf(seed) <= INKS);
     assert.doesNotMatch(drawn(shapeOf(seed, 1)) + stroke(seed), /NaN|Infinity/);
   }
+});
+
+test("wallet positions and open orders map cleanly into chart price lines for the active market", () => {
+  const walletA = "01950000-0000-7000-8000-000000000001";
+  const walletB = "01950000-0000-7000-8000-000000000002";
+  const positions = [
+    {
+      wallet_id: walletA,
+      wallet_name: "Main",
+      market: "BTC-PERP",
+      side: "long" as const,
+      quantity: "0.2500",
+      notional: "25000.00",
+      entry_price: "98000.00",
+      mark_price: "100000.00",
+      liquidation_price: "89000.00",
+      leverage: 10,
+      isolated: false,
+      margin_used: "2500.00",
+      unrealized_pnl: "500.00",
+      roe_pct: 20,
+      funding_since_open: "-5.00",
+    },
+    {
+      wallet_id: walletB,
+      wallet_name: "Alt",
+      market: "ETH-PERP",
+      side: "short" as const,
+      quantity: "2.0000",
+      notional: "6000.00",
+      entry_price: "3000.00",
+      mark_price: "2950.00",
+      liquidation_price: "3300.00",
+      leverage: 5,
+      isolated: true,
+      margin_used: "1200.00",
+      unrealized_pnl: "100.00",
+      roe_pct: 8.33,
+      funding_since_open: null,
+    },
+  ];
+  const orders = [
+    {
+      wallet_id: walletA,
+      wallet_name: "Main",
+      id: "1",
+      market: "BTC-PERP",
+      side: "sell" as const,
+      kind: "take_profit" as const,
+      price: "104000.00",
+      trigger_price: "104000.00",
+      quantity: "0.2500",
+      reduce_only: true,
+      placed_at_ms: 1_800_000_000_000,
+    },
+    {
+      wallet_id: walletA,
+      wallet_name: "Main",
+      id: "2",
+      market: "BTC-PERP",
+      side: "sell" as const,
+      kind: "stop" as const,
+      price: "95000.00",
+      trigger_price: "95100.00",
+      quantity: "0.2500",
+      reduce_only: true,
+      placed_at_ms: 1_800_000_000_000,
+    },
+    {
+      wallet_id: walletA,
+      wallet_name: "Main",
+      id: "3",
+      market: "BTC-PERP",
+      side: "buy" as const,
+      kind: "limit" as const,
+      price: "96000.00",
+      trigger_price: null,
+      quantity: "0.1000",
+      reduce_only: false,
+      placed_at_ms: 1_800_000_000_000,
+    },
+    {
+      wallet_id: walletB,
+      wallet_name: "Alt",
+      id: "4",
+      market: "ETH-PERP",
+      side: "buy" as const,
+      kind: "limit" as const,
+      price: "2800.00",
+      trigger_price: null,
+      quantity: "1.0000",
+      reduce_only: false,
+      placed_at_ms: 1_800_000_000_000,
+    },
+  ];
+
+  const btcLines = priceLinesFor("BTC-PERP", positions, orders);
+  assert.deepEqual(
+    btcLines.map(({ price, label, tone, dashed }) => ({ price, label, tone, dashed })),
+    [
+      { price: 98000, label: "Long 10x · +$500.00", tone: "up", dashed: false },
+      { price: 89000, label: "Liq.", tone: "warning", dashed: true },
+      { price: 104000, label: "TP · 0.25", tone: "up", dashed: true },
+      { price: 95100, label: "SL · 0.25", tone: "down", dashed: true },
+      { price: 96000, label: "Limit Buy · 0.1", tone: "up", dashed: true },
+    ],
+  );
+  assert.equal(priceLinesFor("SOL-PERP", positions, orders).length, 0);
+  assert.equal(orderBadgeLabel(orders[0]!), "TP Sell");
+  assert.equal(orderBadgeLabel(orders[1]!), "SL Sell");
+  assert.equal(orderBadgeLabel(orders[2]!), "Limit Buy");
+  assert.equal(formatQuantity("0.2500"), "0.25");
+  assert.equal(formatQuantity("10.00"), "10");
+  assert.equal(formatUsd("-12.50", { signed: true }), "-$12.50");
+  assert.equal(formatUsd("12.50", { signed: true }), "+$12.50");
+});
+
+test("margin health aggregates across linked wallets and classifies ratio tones", () => {
+  const walletA = {
+    wallet_id: "01950000-0000-7000-8000-000000000001",
+    wallet_name: "Main",
+    account_value: "10000.00",
+    margin_used: "2500.00",
+    total_notional: "20000.00",
+    withdrawable: "7500.00",
+    margin_ratio_pct: 25,
+    account_leverage: 2,
+    as_of_ms: 1000,
+  };
+  const walletB = {
+    wallet_id: "01950000-0000-7000-8000-000000000002",
+    wallet_name: "Alt",
+    account_value: "10000.00",
+    margin_used: "5500.00",
+    total_notional: "30000.00",
+    withdrawable: "4500.00",
+    margin_ratio_pct: 55,
+    account_leverage: 3,
+    as_of_ms: 2000,
+  };
+  assert.equal(aggregateMargin([]), null);
+  const total = aggregateMargin([walletA, walletB]);
+  assert.deepEqual(total, {
+    accountValue: 20000,
+    marginUsed: 8000,
+    totalNotional: 50000,
+    withdrawable: 12000,
+    marginRatioPct: 40,
+    accountLeverage: 2.5,
+    asOfMs: 2000,
+  });
+  assert.equal(marginTone(null), "neutral");
+  assert.equal(marginTone(25), "success");
+  assert.equal(marginTone(55), "warning");
+  assert.equal(marginTone(80), "danger");
+
+  const filtered = filterHoldings(
+    {
+      wallets: [walletA, walletB],
+      positions: [],
+      orders: [],
+      source: "simulated",
+      as_of_ms: 2000,
+    },
+    walletB.wallet_id,
+  );
+  assert.equal(filtered.wallets.length, 1);
+  assert.equal(filtered.wallets[0]?.wallet_id, walletB.wallet_id);
 });

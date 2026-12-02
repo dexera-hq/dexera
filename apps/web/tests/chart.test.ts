@@ -123,6 +123,7 @@ const THEME: ChartTheme = {
   label: "label",
   up: "up",
   down: "down",
+  warning: "warning",
   palette: ["#FFFFFF", "#C1C1C1", "#C2C2C2", "#C3C3C3", "#C4C4C4", "#C5C5C5"],
   font: "sans",
 };

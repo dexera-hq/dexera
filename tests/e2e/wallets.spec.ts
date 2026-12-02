@@ -342,3 +342,59 @@ test("one person's wallet is nobody else's, and other sites cannot link", async 
   }
   await other.close();
 });
+
+test("terminal Positions tab links a read-only wallet, shows margin health, positions and orders, and switches markets", async ({
+  page,
+  baseURL,
+}) => {
+  await installWallet(page);
+  await signUp(page.request, baseURL, "termpos");
+  await page.goto("/dashboard/terminal");
+  await hydrated(page);
+
+  const tools = page.getByRole("complementary", { name: "Tools" });
+  await tools.getByRole("tab", { name: "Positions" }).click();
+  const panel = tools.getByRole("tabpanel", { name: "Positions" });
+  await expect(panel.getByText("No wallet connected")).toBeVisible();
+
+  await panel.getByRole("button", { name: "Connect wallet" }).click();
+  await choose(page);
+  await sign(page);
+  await expect(dialog(page).getByText("History read", { exact: true })).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Done" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+
+  // Margin health card and open positions appear.
+  const margin = panel.getByRole("region", { name: "Margin health" });
+  await expect(margin).toBeVisible();
+  await expect(margin.getByText("Account value")).toBeVisible();
+  await expect(margin.getByText("Withdrawable")).toBeVisible();
+  await expect(panel.getByText("Entry").first()).toBeVisible();
+  await expect(panel.getByText("Liq.").first()).toBeVisible();
+
+  // Chart lines toggle works cleanly.
+  const chartToggle = panel.getByRole("button", { name: "Chart lines" });
+  await expect(chartToggle).toHaveAttribute("aria-pressed", "true");
+  await chartToggle.click();
+  await expect(chartToggle).toHaveAttribute("aria-pressed", "false");
+  await chartToggle.click();
+  await expect(chartToggle).toHaveAttribute("aria-pressed", "true");
+
+  // Switching to Orders shows resting/trigger orders.
+  await panel.getByRole("button", { name: /^Orders/ }).click();
+  await expect(panel.getByText(/^(TP|SL|Limit) (Buy|Sell)$/).first()).toBeVisible();
+
+  // Clicking a position switches the active chart market.
+  await panel.getByRole("button", { name: /^Positions/ }).click();
+  const nonCurrent = panel
+    .locator("button:not([aria-current='true'])")
+    .filter({ hasText: "Entry" })
+    .first();
+  if ((await nonCurrent.count()) > 0) {
+    const label = ((await nonCurrent.textContent()) ?? "").split(/Long|Short/)[0]?.trim() ?? "";
+    await nonCurrent.click();
+    const active = panel.locator("button[aria-current='true']").filter({ hasText: "Entry" });
+    await expect(active).toBeVisible();
+    if (label) await expect(active).toContainText(label);
+  }
+});

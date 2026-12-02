@@ -13,6 +13,7 @@ export type ChartTheme = {
   label: string;
   up: string;
   down: string;
+  warning: string;
   /** The colors indicators and drawings are given, by palette index (`palette.ts`), in hex. */
   palette: PaletteColors;
   font: string;
@@ -70,6 +71,7 @@ export function chartTheme(element: HTMLElement): ChartTheme {
     label: token("--surface-muted"),
     up: token("--market-up"),
     down: token("--market-down"),
+    warning: token("--warning"),
     // `map` keeps the tuple's length but TypeScript types the result as a plain array.
     palette: PALETTE.map(tokenHex) as PaletteColors,
     font: style.fontFamily,

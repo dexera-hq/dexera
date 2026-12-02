@@ -162,6 +162,17 @@
   min-height: var(--terminal-bar);
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sideBar::-webkit-scrollbar {
+  display: none;
+}
+
+.sideBar > * {
+  flex-shrink: 0;
+  max-width: none;
 }
 
 .tabPanel {

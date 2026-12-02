@@ -220,6 +220,12 @@ UTC valuation time and calculation version. Amounts (2 decimals), prices (8) and
 are decimal strings; checked integer arithmetic rejects overflow or invalid normalized records.
 USDC counts as one dollar. See [accounting conventions](../product/portfolio.md).
 
+`GET /v1/wallets/positions` reads the same stored wallet documents (`wallets::positions`,
+`READ` class, zero venue requests) to return each wallet's perpetual margin health, enriched open
+positions (entry, liquidation price, leverage, cross/isolated, margin used, ROE, funding since open)
+and open resting/trigger orders (limit, stop, take profit) for the terminal `Positions` tab and
+chart overlays.
+
 Every market response names its `source` (`hyperliquid`, or `simulated` for the mock). Streams are bounded: a
 market stream ends after 600 updates and a reply after 4,000 events, and clients reconnect.
 Assistant requests carry at most 20 messages of 2,000 characters; the 256 KiB body limit holds

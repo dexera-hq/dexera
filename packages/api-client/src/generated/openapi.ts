@@ -984,6 +984,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/wallets/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Returns current open positions, open orders and margin health across the account's linked
+         *     wallets, read from stored wallet documents.
+         */
+        get: operations["wallet_positions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/wallets/{wallet}": {
         parameters: {
             query?: never;
@@ -1571,6 +1591,11 @@ export interface components {
         NotificationUpdate: {
             read: boolean;
         };
+        /**
+         * @description Kind of open order resting on the venue.
+         * @enum {string}
+         */
+        OrderKind: "limit" | "stop" | "take_profit";
         PasswordSessionRequest: {
             /** @description The account's username or email address. */
             login: string;
@@ -2183,6 +2208,14 @@ export interface components {
             /** @description The chain the wallet is on. An address is the same on each, so any is accepted. */
             chain_id: components["schemas"]["ChainId"];
         };
+        /** @description Current positions, open orders and margin health across all of the account's linked wallets. */
+        WalletHoldingsSnapshot: {
+            as_of_ms?: components["schemas"]["Timestamp"] | null;
+            orders: components["schemas"]["WalletOpenOrder"][];
+            positions: components["schemas"]["WalletPosition"][];
+            source?: components["schemas"]["DataSource"] | null;
+            wallets: components["schemas"]["WalletMarginHealth"][];
+        };
         WalletId: string;
         WalletLinkRequest: {
             challenge: components["schemas"]["ChallengeId"];
@@ -2194,8 +2227,72 @@ export interface components {
             /** @description Oldest first. */
             wallets: components["schemas"]["Wallet"][];
         };
+        /** @description Margin health of one linked wallet's perpetual clearinghouse account. */
+        WalletMarginHealth: {
+            /**
+             * Format: double
+             * @description `total_notional / account_value` as a multiple (e.g. `2.5` for `2.5x`).
+             */
+            account_leverage?: number | null;
+            account_value: components["schemas"]["PortfolioAmount"];
+            as_of_ms: components["schemas"]["Timestamp"];
+            /**
+             * Format: double
+             * @description `margin_used / account_value` in percent; absent when account value is not positive.
+             */
+            margin_ratio_pct?: number | null;
+            margin_used: components["schemas"]["PortfolioAmount"];
+            total_notional: components["schemas"]["PortfolioAmount"];
+            wallet_id: components["schemas"]["WalletId"];
+            wallet_name: components["schemas"]["WalletName"];
+            withdrawable: components["schemas"]["PortfolioAmount"];
+        };
         /** @description What its owner calls a wallet. One line. */
         WalletName: string;
+        /** @description An open resting or trigger order of one linked wallet. */
+        WalletOpenOrder: {
+            /** @description Venue order id, as a decimal string. */
+            id: string;
+            kind: components["schemas"]["OrderKind"];
+            market: string;
+            placed_at_ms: components["schemas"]["Timestamp"];
+            price: components["schemas"]["PortfolioPrice"];
+            quantity: components["schemas"]["PortfolioQuantity"];
+            reduce_only: boolean;
+            side: components["schemas"]["WalletOrderSide"];
+            trigger_price?: components["schemas"]["PortfolioPrice"] | null;
+            wallet_id: components["schemas"]["WalletId"];
+            wallet_name: components["schemas"]["WalletName"];
+        };
+        /**
+         * @description Side of an open order resting on the venue.
+         * @enum {string}
+         */
+        WalletOrderSide: "buy" | "sell";
+        /** @description An open perpetual position of one linked wallet, enriched for terminal display and chart lines. */
+        WalletPosition: {
+            entry_price?: components["schemas"]["PortfolioPrice"] | null;
+            funding_since_open?: components["schemas"]["PortfolioAmount"] | null;
+            isolated: boolean;
+            /** Format: int32 */
+            leverage?: number | null;
+            liquidation_price?: components["schemas"]["PortfolioPrice"] | null;
+            margin_used?: components["schemas"]["PortfolioAmount"] | null;
+            mark_price: components["schemas"]["PortfolioPrice"];
+            /** @description Market identifier, e.g. `BTC-PERP` or `xyz:TSLA-PERP`. */
+            market: string;
+            notional: components["schemas"]["PortfolioAmount"];
+            quantity: components["schemas"]["PortfolioQuantity"];
+            /**
+             * Format: double
+             * @description Return on equity in percent (e.g. `12.5` for `+12.5%`).
+             */
+            roe_pct?: number | null;
+            side: components["schemas"]["PortfolioSide"];
+            unrealized_pnl: components["schemas"]["PortfolioAmount"];
+            wallet_id: components["schemas"]["WalletId"];
+            wallet_name: components["schemas"]["WalletName"];
+        };
         WalletRename: {
             name: components["schemas"]["WalletName"];
         };
@@ -6496,6 +6593,53 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    wallet_positions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current positions, open orders and margin health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletHoldingsSnapshot"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Wallets are unavailable */
             503: {
                 headers: {
                     [name: string]: unknown;

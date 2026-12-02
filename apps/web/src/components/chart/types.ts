@@ -84,3 +84,18 @@ export type ChartSettings = {
 
 /** A point in CSS pixels, relative to the chart's top left corner. */
 export type Point = { x: number; y: number };
+
+/** The semantic tone of a horizontal reference line on the price pane. */
+export type PriceLineTone = "up" | "down" | "warning" | "neutral";
+
+/**
+ * A read-only horizontal price level drawn across the price pane (such as an entry, liquidation or
+ * resting order level). Never alters auto-scale bounds, drawings or pointer hit-testing.
+ */
+export type PriceLine = {
+  id: string;
+  price: number;
+  label: string;
+  tone: PriceLineTone;
+  dashed?: boolean;
+};

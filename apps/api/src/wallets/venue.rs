@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 
 use super::{
     ledger::{
-        Balance, Fill, Flow, Funding, Holdings, MAX_BALANCES, MAX_POSITIONS, Point, Position,
-        Product, Stream,
+        Balance, Fill, Flow, Funding, Holdings, MAX_BALANCES, MAX_OPEN_ORDERS, MAX_POSITIONS,
+        MarginSummary, OpenOrder, OrderKind, Point, Position, Product, Stream,
     },
     market::Market,
     ownership::WalletAddress,
@@ -209,14 +209,42 @@ struct RawHistory {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RawPerpetuals {
     #[serde(rename = "assetPositions")]
     positions: Vec<RawAssetPosition>,
+    #[serde(default)]
+    margin_summary: Option<RawMarginSummary>,
+    #[serde(default)]
+    withdrawable: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawMarginSummary {
+    account_value: String,
+    total_margin_used: String,
+    total_ntl_pos: String,
 }
 
 #[derive(Deserialize)]
 struct RawAssetPosition {
     position: RawPosition,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawLeverage {
+    #[serde(rename = "type")]
+    kind: String,
+    value: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawCumFunding {
+    #[serde(default)]
+    since_open: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -228,6 +256,35 @@ struct RawPosition {
     entry_px: Option<String>,
     position_value: String,
     unrealized_pnl: String,
+    #[serde(default)]
+    liquidation_px: Option<String>,
+    #[serde(default)]
+    leverage: Option<RawLeverage>,
+    #[serde(default)]
+    margin_used: Option<String>,
+    #[serde(default)]
+    return_on_equity: Option<String>,
+    #[serde(default)]
+    cum_funding: Option<RawCumFunding>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawOpenOrder {
+    coin: String,
+    side: String,
+    limit_px: String,
+    sz: String,
+    oid: u64,
+    timestamp: i64,
+    #[serde(default)]
+    order_type: Option<String>,
+    #[serde(default)]
+    trigger_px: Option<String>,
+    #[serde(default)]
+    is_trigger: bool,
+    #[serde(default)]
+    reduce_only: bool,
 }
 
 #[derive(Deserialize)]
@@ -400,27 +457,83 @@ impl HyperliquidWallets {
         Ok(names)
     }
 
-    async fn positions(
+    async fn clearinghouse(
         &self,
         address: &WalletAddress,
         venue: &str,
         now: Timestamp,
-    ) -> Result<Vec<Position>, VenueError> {
+    ) -> Result<(Vec<Position>, Option<MarginSummary>), VenueError> {
         let request =
             json!({ "type": "clearinghouseState", "user": address.as_str(), "dex": venue });
         let body = self.read(2, request, now).await?;
         let state: RawPerpetuals = parsed(&body)?;
         let mut positions = Vec::new();
         for RawAssetPosition { position } in state.positions {
+            let liquidation_price =
+                optional(position.liquidation_px.as_deref())?.filter(|price| price.sign() > 0);
+            let leverage = position
+                .leverage
+                .as_ref()
+                .map(|item| item.value)
+                .filter(|&value| value > 0);
+            let isolated = position
+                .leverage
+                .as_ref()
+                .is_some_and(|item| item.kind == "isolated");
+            let margin_used = optional(position.margin_used.as_deref())?;
+            let return_on_equity = optional(position.return_on_equity.as_deref())?;
+            let funding_since_open = optional(
+                position
+                    .cum_funding
+                    .as_ref()
+                    .and_then(|funding| funding.since_open.as_deref()),
+            )?;
             positions.push(Position {
                 market: perpetual(&position.coin)?,
                 size: Fixed::parse(&position.szi)?,
                 entry_price: optional(position.entry_px.as_deref())?,
                 value: Fixed::parse(&position.position_value)?,
                 unrealized: Fixed::parse(&position.unrealized_pnl)?,
+                liquidation_price,
+                leverage,
+                isolated,
+                margin_used,
+                return_on_equity,
+                funding_since_open,
             });
         }
-        Ok(positions)
+        let margin = match (state.margin_summary, state.withdrawable) {
+            (Some(summary), Some(withdrawable)) => Some(MarginSummary {
+                account_value: Fixed::parse(&summary.account_value)?,
+                total_margin_used: Fixed::parse(&summary.total_margin_used)?,
+                total_notional: Fixed::parse(&summary.total_ntl_pos)?,
+                withdrawable: Fixed::parse(&withdrawable)?,
+            }),
+            _ => None,
+        };
+        Ok((positions, margin))
+    }
+
+    async fn open_orders(&self, address: &WalletAddress, now: Timestamp) -> Vec<OpenOrder> {
+        let request = json!({ "type": "frontendOpenOrders", "user": address.as_str() });
+        let Ok(body) = self.read(2, request, now).await else {
+            return Vec::new();
+        };
+        let Ok(raw): Result<Vec<RawOpenOrder>, _> = parsed(&body) else {
+            return Vec::new();
+        };
+        let names = if raw.iter().any(|order| is_spot(&order.coin)) {
+            self.spot_names(now).await.ok()
+        } else {
+            None
+        };
+        let mut orders = Vec::new();
+        for raw in raw.into_iter().take(MAX_OPEN_ORDERS) {
+            if let Ok(Some(order)) = open_order(&raw, names.as_deref()) {
+                orders.push(order);
+            }
+        }
+        orders
     }
 
     async fn balances(
@@ -610,6 +723,70 @@ fn optional(value: Option<&str>) -> Result<Option<Fixed>, Unreadable> {
     value.map(Fixed::parse).transpose()
 }
 
+fn order_kind(order_type: Option<&str>, is_trigger: bool) -> OrderKind {
+    let label = order_type.unwrap_or_default();
+    if label.starts_with("Take Profit") {
+        OrderKind::TakeProfit
+    } else if label.starts_with("Stop") || is_trigger {
+        OrderKind::Stop
+    } else {
+        OrderKind::Limit
+    }
+}
+
+fn open_order(
+    raw: &RawOpenOrder,
+    names: Option<&SpotNames>,
+) -> Result<Option<OpenOrder>, Unreadable> {
+    if is_outcome(&raw.coin) || raw.timestamp < 0 {
+        return Ok(None);
+    }
+    let buy = match raw.side.as_str() {
+        "B" => true,
+        "A" => false,
+        _ => return Err(Unreadable),
+    };
+    let size = Fixed::parse(&raw.sz)?.abs()?;
+    if size.sign() <= 0 {
+        return Ok(None);
+    }
+    let limit = Fixed::parse(&raw.limit_px)?;
+    let trigger_price = raw
+        .is_trigger
+        .then(|| optional(raw.trigger_px.as_deref()))
+        .transpose()?
+        .flatten()
+        .filter(|price| price.sign() > 0);
+    let price = if raw.is_trigger {
+        trigger_price.unwrap_or(limit)
+    } else {
+        limit
+    };
+    if price.sign() <= 0 {
+        return Ok(None);
+    }
+    let market = if is_spot(&raw.coin) {
+        let pair = names.and_then(|names| names.pairs.get(&raw.coin));
+        Market::named(match pair {
+            Some(pair) => format!("{}-{}", pair.base, if pair.dollars { USDC } else { "SPOT" }),
+            None => name(&raw.coin)?.to_owned(),
+        })
+    } else {
+        perpetual(&raw.coin)?
+    };
+    Ok(Some(OpenOrder {
+        id: raw.oid,
+        market,
+        buy,
+        price,
+        trigger_price,
+        size,
+        kind: order_kind(raw.order_type.as_deref(), raw.is_trigger),
+        reduce_only: raw.reduce_only,
+        placed_at: Timestamp::from_unix_ms(raw.timestamp),
+    }))
+}
+
 /// What a fill is, with its fee in dollars when that is known.
 fn fill(
     raw: &RawFill<'_>,
@@ -734,10 +911,12 @@ impl WalletVenue for HyperliquidWallets {
             self.context("subAccounts", address, now).await;
         let sub_accounts = sub_accounts
             .map(|list| u32::try_from(list.unwrap_or_default().len()).unwrap_or(u32::MAX));
+        let orders = self.open_orders(address, now).await;
         // These last and together, so positions and account value are of the same moment.
-        let mut positions = self.positions(address, "", now).await?;
+        let (mut positions, margin) = self.clearinghouse(address, "", now).await?;
         for venue in venues.iter().copied().take(MAX_VENUES) {
-            positions.extend(self.positions(address, venue, now).await?);
+            let (more, _) = self.clearinghouse(address, venue, now).await?;
+            positions.extend(more);
         }
         positions.truncate(MAX_POSITIONS);
         let points = self.points(address, now).await?;
@@ -748,6 +927,8 @@ impl WalletVenue for HyperliquidWallets {
                 balances,
                 vaults,
                 sub_accounts,
+                margin,
+                orders,
             },
             points,
         })

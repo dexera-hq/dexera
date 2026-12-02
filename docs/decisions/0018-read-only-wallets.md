@@ -63,14 +63,14 @@ address, and nothing about the person.
 
 Hyperliquid's documentation and API were read on 2026-12-01.
 
-| Read by address                                | Weight (of 1,200 a minute per IP) | Bounds                                                                                   |
-| ---------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
-| `clearinghouseState`, `spotClearinghouseState` | 2 each                            | Now                                                                                      |
-| `portfolio`                                    | 20                                | Account value and P&L over a day, week, month and all time, up to the moment it is asked |
-| `userFillsByTime`                              | 20, and 1 per 20 fills            | 2,000 a page, oldest first; only the latest 10,000 exist                                 |
-| `userFunding`                                  | 20, and 1 per 20                  | 500 a page, oldest first                                                                 |
-| `userNonFundingLedgerUpdates`                  | 20, and 1 per 20                  | 2,000 a page, oldest first                                                               |
-| `subAccounts`, `userVaultEquities`, `userFees` | 20 each                           | Now                                                                                      |
+| Read by address                                                      | Weight (of 1,200 a minute per IP) | Bounds                                                                                   |
+| -------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
+| `clearinghouseState`, `spotClearinghouseState`, `frontendOpenOrders` | 2 each                            | Now (positions, margin summary, spot balances and up to 100 open resting/trigger orders) |
+| `portfolio`                                                          | 20                                | Account value and P&L over a day, week, month and all time, up to the moment it is asked |
+| `userFillsByTime`                                                    | 20, and 1 per 20 fills            | 2,000 a page, oldest first; only the latest 10,000 exist                                 |
+| `userFunding`                                                        | 20, and 1 per 20                  | 500 a page, oldest first                                                                 |
+| `userNonFundingLedgerUpdates`                                        | 20, and 1 per 20                  | 2,000 a page, oldest first                                                               |
+| `subAccounts`, `userVaultEquities`, `userFees`                       | 20 each                           | Now                                                                                      |
 
 Three designs were compared:
 
