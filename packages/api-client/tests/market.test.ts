@@ -109,7 +109,18 @@ test("documented market errors pass through", async () => {
 });
 
 test("streams parse split, multi-line and commented events", async () => {
-  const update = JSON.stringify({ type: "update", candle, ticker });
+  const perpetualTicker = {
+    ...ticker,
+    perpetual: {
+      mark: 1.51,
+      oracle: 1.5,
+      funding_rate: 0.000125,
+      next_funding_ms: 1_800_003_600_000,
+      open_interest: 2_500_000_000,
+      max_leverage: 40,
+    },
+  };
+  const update = JSON.stringify({ type: "update", candle, ticker: perpetualTicker });
   const result = await openMarketStream(
     respond(
       eventStream([
@@ -125,8 +136,8 @@ test("streams parse split, multi-line and commented events", async () => {
   assert.ok(result.ok);
   const events = await collect(readEventStream(result.data, isMarketEvent));
   assert.equal(events.length, 2);
-  assert.deepEqual(events[0], { type: "update", candle, ticker });
-  assert.deepEqual(events[1], events[0]);
+  assert.deepEqual(events[0], { type: "update", candle, ticker: perpetualTicker });
+  assert.deepEqual(events[1], { type: "update", candle, ticker });
 });
 
 test("an event that breaks the contract ends the stream", async () => {

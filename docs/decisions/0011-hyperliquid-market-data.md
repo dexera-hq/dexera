@@ -34,7 +34,11 @@ environment, including local development by default.
   Stored history below) and reads stored candles for anything older.
 - **Ticker.** The last price is the mid (`allMids`). The 24 hour open (the previous day's
   price) and the base volume come from the catalog's asset contexts. The 24 hour high and low
-  come from the hourly candles that overlap the last day, combined with the last price.
+  come from the hourly candles that overlap the last day, combined with the last price. On
+  perpetual markets, `Ticker::perpetual` also carries Mark price, Oracle price, hourly funding
+  rate, next UTC hour settlement timestamp, USD open interest (`openInterest * markPx`) and max
+  leverage—all parsed from the existing `metaAndAssetCtxs` and `activeAssetCtx` replies with no
+  extra API weight or D1 writes. Spot markets omit `perpetual`.
 - **Live updates.** One upstream WebSocket per market stream subscribes to `candle` and
   `activeAssetCtx` and sends one update each second with the latest state. A stream ends with an
   error event when the socket fails, refuses the subscription, sends inconsistent data or stays

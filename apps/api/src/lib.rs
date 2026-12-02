@@ -448,6 +448,8 @@ fn client_constants() -> Value {
             "alert_level_max": alerts::MAX_LEVEL as u64,
             "alert_change_min": *alerts::CHANGE_LEVELS.start() as i64,
             "alert_change_max": *alerts::CHANGE_LEVELS.end() as i64,
+            "alert_funding_min": *alerts::FUNDING_LEVELS.start() as i64,
+            "alert_funding_max": *alerts::FUNDING_LEVELS.end() as i64,
             "avatar_bytes": avatar::MAX_AVATAR_BYTES,
             "avatar_body_bytes": avatar::AVATAR_BODY_LIMIT_BYTES,
             "password_min_chars": auth::password::AccountPassword::MIN_CHARS,

@@ -45,13 +45,34 @@
 
 .header {
   display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.headerMain {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3) var(--space-6);
   box-sizing: border-box;
   min-height: var(--terminal-bar);
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border);
+}
+
+.metricsBar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.metricsBar::-webkit-scrollbar {
+  display: none;
 }
 
 .market {
@@ -92,13 +113,17 @@
 
 .stats {
   display: flex;
-  gap: var(--space-4);
+  flex-wrap: nowrap;
+  gap: var(--space-5);
   margin: 0;
   font-size: var(--text-xs);
+  white-space: nowrap;
 }
 
 .stats div {
   display: grid;
+  flex: none;
+  gap: 1px;
 }
 
 .stats dt {
@@ -108,6 +133,25 @@
 .stats dd {
   margin: 0;
   color: var(--text-secondary);
+}
+
+.fundingTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-xs);
+}
+
+.fundingRate[data-direction="up"] {
+  color: var(--success);
+}
+
+.fundingRate[data-direction="down"] {
+  color: var(--danger);
+}
+
+.countdown {
+  color: var(--text-muted);
 }
 
 .tools {
@@ -205,13 +249,6 @@
   composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
 }
 
-/* The 24 hour statistics show only where the header keeps them on one row. */
-@container chart (max-width: 64rem) {
-  .stats {
-    display: none;
-  }
-}
-
 @media (max-width: 900px) {
   .workspace {
     --terminal-bar: auto;
@@ -222,7 +259,7 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .header {
+  .headerMain {
     gap: var(--space-3);
   }
 

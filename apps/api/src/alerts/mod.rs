@@ -67,10 +67,12 @@ pub const MAX_MESSAGE_CHARS: usize = 200;
 pub const MAX_EXPIRY: Duration = days(365);
 /// An alert that fires every time fires at most this often.
 pub const REFIRE_INTERVAL: Duration = Duration::from_secs(60);
-/// Price and volume levels stay below this.
+/// Price, volume and open interest levels stay below this.
 pub const MAX_LEVEL: f64 = 1e12;
 /// 24 hour change levels, in percent.
 pub const CHANGE_LEVELS: RangeInclusive<f64> = -100.0..=10_000.0;
+/// Hourly funding rate levels, in percent.
+pub const FUNDING_LEVELS: RangeInclusive<f64> = -10.0..=10.0;
 /// Notifications sent from one read at most; the next read continues after them.
 pub const STREAM_BATCH: u32 = 50;
 
@@ -114,6 +116,10 @@ wire_enum!(
         Change24h = "change_24h",
         /// Volume over the last 24 hours, in the base asset.
         Volume24h = "volume_24h",
+        /// Hourly funding rate, in percent (perpetual markets only).
+        FundingRate = "funding_rate",
+        /// Open interest, in USD notional (perpetual markets only).
+        OpenInterest = "open_interest",
     }
 );
 
@@ -162,13 +168,15 @@ wire_enum!(
 );
 
 impl AlertMetric {
-    /// The metric's value in a ticker, when it is a finite number.
+    /// The metric's value in a ticker, when it is available and finite.
     pub fn value(self, ticker: &Ticker) -> Option<f64> {
         let value = match self {
-            Self::Price => ticker.last,
-            Self::Change24h => ticker.change_24h() * 100.0,
-            Self::Volume24h => ticker.volume_24h,
-        };
+            Self::Price => Some(ticker.last),
+            Self::Change24h => Some(ticker.change_24h() * 100.0),
+            Self::Volume24h => Some(ticker.volume_24h),
+            Self::FundingRate => ticker.perpetual.map(|perp| perp.funding_rate * 100.0),
+            Self::OpenInterest => ticker.perpetual.map(|perp| perp.open_interest),
+        }?;
         value.is_finite().then_some(value)
     }
 
@@ -176,8 +184,11 @@ impl AlertMetric {
     fn accepts(self, level: f64) -> bool {
         level.is_finite()
             && match self {
-                Self::Price | Self::Volume24h => level > 0.0 && level <= MAX_LEVEL,
+                Self::Price | Self::Volume24h | Self::OpenInterest => {
+                    level > 0.0 && level <= MAX_LEVEL
+                }
                 Self::Change24h => CHANGE_LEVELS.contains(&level),
+                Self::FundingRate => FUNDING_LEVELS.contains(&level),
             }
     }
 }
@@ -459,7 +470,7 @@ fn starting_side(definition: &AlertDefinition, ticker: &Ticker) -> Option<AlertS
 }
 
 /// The side an alert is armed from (`starting_side`). Reads the ticker, so an unknown instrument
-/// is refused here.
+/// or a perpetual-only metric on a spot instrument is refused here.
 async fn arming_side(
     market: &dyn MarketData,
     definition: &AlertDefinition,
@@ -468,6 +479,9 @@ async fn arming_side(
         .ticker(&definition.instrument)
         .await?
         .ok_or(ApiError::UnknownInstrument)?;
+    if definition.metric.value(&ticker).is_none() {
+        return Err(ApiError::UnsupportedAlertMetric);
+    }
     Ok(starting_side(definition, &ticker))
 }
 
@@ -751,6 +765,7 @@ pub async fn restart_alerts(
             .iter()
             .filter_map(|alert| {
                 let ticker = tickers.get(&alert.definition.instrument)?.as_ref()?;
+                alert.definition.metric.value(ticker)?;
                 Some(Restart {
                     id: alert.id,
                     revision: alert.revision,
@@ -1227,6 +1242,14 @@ mod tests {
 
     #[test]
     fn metrics_read_the_ticker_and_bound_their_levels() {
+        let perpetual = crate::market::PerpetualTicker {
+            mark: 110.2,
+            oracle: 110.0,
+            funding_rate: 0.000125,
+            next_funding_ms: NOW + Duration::from_secs(1800),
+            open_interest: 2_500_000_000.0,
+            max_leverage: Some(40),
+        };
         let ticker = Ticker {
             time_ms: NOW,
             last: 110.0,
@@ -1234,12 +1257,33 @@ mod tests {
             high_24h: 120.0,
             low_24h: 90.0,
             volume_24h: 5.0,
+            perpetual: Some(perpetual),
         };
         assert_eq!(AlertMetric::Price.value(&ticker), Some(110.0));
         let change = AlertMetric::Change24h.value(&ticker).unwrap();
         assert!((change - 10.0).abs() < 1e-9);
         assert_eq!(AlertMetric::Volume24h.value(&ticker), Some(5.0));
+        let funding = AlertMetric::FundingRate.value(&ticker).unwrap();
+        assert!((funding - 0.0125).abs() < 1e-9);
+        assert_eq!(
+            AlertMetric::OpenInterest.value(&ticker),
+            Some(2_500_000_000.0)
+        );
+        let spot = Ticker {
+            perpetual: None,
+            ..ticker
+        };
+        assert_eq!(AlertMetric::FundingRate.value(&spot), None);
+        assert_eq!(AlertMetric::OpenInterest.value(&spot), None);
         assert!(AlertMetric::Change24h.accepts(-5.0));
+        assert!(AlertMetric::FundingRate.accepts(0.0));
+        assert!(AlertMetric::FundingRate.accepts(-0.05));
+        assert!(AlertMetric::FundingRate.accepts(10.0));
+        assert!(!AlertMetric::FundingRate.accepts(10.1));
+        assert!(!AlertMetric::FundingRate.accepts(-10.1));
+        assert!(AlertMetric::OpenInterest.accepts(500_000_000.0));
+        assert!(!AlertMetric::OpenInterest.accepts(0.0));
+        assert!(!AlertMetric::OpenInterest.accepts(-1.0));
         assert!(!AlertMetric::Price.accepts(-5.0));
         assert!(!AlertMetric::Price.accepts(0.0));
         assert!(!AlertMetric::Price.accepts(f64::NAN));

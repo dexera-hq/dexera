@@ -45,11 +45,12 @@ import {
   expiryBounds,
   FREQUENCY_OPTIONS,
   isLapsed,
+  isPerpetualMetric,
   LEVEL_LABELS,
   levelField,
   levelProblem,
   levelText,
-  METRIC_OPTIONS,
+  metricOptionsFor,
   metricValue,
   parseLevel,
 } from "./format";
@@ -91,6 +92,7 @@ const FIELD_OF_DRAFT = {
 /** Which field a refusal from the API concerns; anything else shows above the buttons. */
 const FIELD_OF: Partial<Record<ErrorCode, Field>> = {
   invalid_alert_level: "level",
+  unsupported_alert_metric: "instrument",
   invalid_alert_expiry: "expiry",
   invalid_alert_message: "message",
   unknown_instrument: "instrument",
@@ -257,14 +259,22 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
   };
 
   const currentLevel = current === null ? undefined : levelText(draft.metric, current, decimals);
+  const currentButtonLabel =
+    draft.metric === "price"
+      ? "Use current price"
+      : draft.metric === "funding_rate"
+        ? "Use current funding"
+        : draft.metric === "open_interest"
+          ? "Use current OI"
+          : null;
   const useCurrent =
-    draft.metric === "price" && currentLevel !== undefined ? (
+    currentButtonLabel !== null && currentLevel !== undefined ? (
       <button
         type="button"
         className={styles.inlineAction}
         onClick={() => change({ level: currentLevel })}
       >
-        Use current price
+        {currentButtonLabel}
       </button>
     ) : null;
   const stopped = form.kind === "edit" && form.alert.status !== "active";
@@ -295,9 +305,12 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
             onSelect={(id) => {
               setSearching(false);
               if (id === draft.instrument) return;
-              // A price or volume level belongs to the market it was set on.
+              const picked = instruments.find((item) => item.id === id);
+              const unsupported = picked?.kind === "spot" && isPerpetualMetric(draft.metric);
+              // A price, volume, funding or OI level belongs to the market it was set on.
               change({
                 instrument: id,
+                ...(unsupported ? { metric: "price", level: "" } : {}),
                 ...(draft.metric === "change_24h" ? {} : { level: "" }),
               });
             }}
@@ -317,7 +330,7 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
           // A price level means nothing as a percentage, so a new value starts empty.
           change({ metric, level: metric === draft.metric ? draft.level : "" });
         }}
-        options={METRIC_OPTIONS}
+        options={metricOptionsFor(instrument)}
       />
       <div className={styles.pair}>
         <Select

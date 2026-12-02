@@ -1154,3 +1154,58 @@ async fn an_unsafe_icon_is_none_and_an_unreachable_one_an_outage() {
         assert_eq!(market.logo(&id("BTC-PERP")).await.unwrap(), None);
     }
 }
+
+#[tokio::test]
+async fn perpetual_tickers_carry_funding_oi_mark_oracle_and_leverage_while_spot_leaves_them_out() {
+    let fake = Arc::new(Fake::default());
+    let (market, _) = market(&fake);
+    let btc = market.ticker(&id("BTC-PERP")).await.unwrap().unwrap();
+    let perp = btc.perpetual.expect("perpetual metrics on BTC-PERP");
+    assert_eq!(perp.mark, 59_816.0);
+    assert_eq!(perp.oracle, 59_816.0);
+    assert!((perp.funding_rate - 0.000_012_5).abs() < 1e-12);
+    assert!((perp.open_interest - 35_744.9 * 59_816.0).abs() < 1e-3);
+    assert_eq!(perp.max_leverage, Some(40));
+    assert_eq!(
+        perp.next_funding_ms,
+        Timestamp::from_unix_ms(Interval::OneHour.open_of(NOW) + Interval::OneHour.millis())
+    );
+
+    let spot_ticker = market.ticker(&id("HYPE-USDC")).await.unwrap().unwrap();
+    assert_eq!(spot_ticker.perpetual, None);
+
+    // Live activeAssetCtx updates funding, OI, mark and oracle while preserving max_leverage.
+    fake.messages.lock().unwrap().push(Ok(json!({
+        "channel": "activeAssetCtx",
+        "data": {
+            "coin": "BTC",
+            "ctx": {
+                "funding": "-0.00025",
+                "openInterest": "40000.0",
+                "prevDayPx": "60488.0",
+                "dayNtlVlm": "3400000000.0",
+                "oraclePx": "60100.0",
+                "markPx": "60120.0",
+                "midPx": "60110.0",
+                "dayBaseVlm": "55000.0"
+            }
+        }
+    })
+    .to_string()));
+    let mut updates = market.updates(&id("BTC-PERP"), Interval::OneMinute);
+    let first = updates.next().await.unwrap().unwrap();
+    assert_eq!(first.ticker.perpetual.unwrap().max_leverage, Some(40));
+    let second = updates.next().await.unwrap().unwrap();
+    let updated = second.ticker.perpetual.unwrap();
+    assert_eq!(updated.mark, 60_120.0);
+    assert_eq!(updated.oracle, 60_100.0);
+    assert!((updated.funding_rate - -0.000_25).abs() < 1e-12);
+    assert!((updated.open_interest - 40_000.0 * 60_120.0).abs() < 1e-3);
+    assert_eq!(updated.max_leverage, Some(40));
+
+    // Malformed perpetual fields (negative OI or partial perp fields) are rejected.
+    let mut bad = perpetuals();
+    bad[1][0]["openInterest"] = json!("-5");
+    let snapshot = snapshot_from(bad, spot());
+    assert!(snapshot.statistics("BTC").is_none());
+}

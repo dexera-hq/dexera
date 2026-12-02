@@ -78,6 +78,7 @@ export type NotificationKindsUpdate = Schemas["NotificationKindsUpdate"];
 export type NotificationList = Schemas["NotificationList"];
 export type NotificationUpdate = Schemas["NotificationUpdate"];
 export type PasswordSessionRequest = Schemas["PasswordSessionRequest"];
+export type PerpetualTicker = Schemas["PerpetualTicker"];
 export type PlatformActionRequest = Schemas["PlatformActionRequest"];
 export type PlatformPerson = Schemas["PlatformPerson"];
 export type PlatformRole = Schemas["PlatformRole"];
@@ -183,7 +184,9 @@ export const API_ENUMS = {
   "AlertMetric": [
     "price",
     "change_24h",
-    "volume_24h"
+    "volume_24h",
+    "funding_rate",
+    "open_interest"
   ],
   "AlertSide": [
     "above",
@@ -284,6 +287,7 @@ export const API_ENUMS = {
     "invalid_avatar",
     "unknown_avatar",
     "invalid_alert_level",
+    "unsupported_alert_metric",
     "invalid_alert_expiry",
     "invalid_alert_message",
     "alert_limit_reached",
@@ -446,6 +450,8 @@ export const API_LIMITS = {
   "alert_change_max": 10000,
   "alert_change_min": -100,
   "alert_expiry_days": 365,
+  "alert_funding_max": 10,
+  "alert_funding_min": -10,
   "alert_level_max": 1000000000000,
   "alert_message_chars": 200,
   "alert_refire_seconds": 60,
