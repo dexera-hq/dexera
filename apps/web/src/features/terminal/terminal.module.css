@@ -263,6 +263,10 @@
     gap: var(--space-3);
   }
 
+  .metricsBar {
+    padding: var(--space-1) var(--space-4);
+  }
+
   .market {
     flex: 1 1 12rem;
   }
@@ -274,7 +278,7 @@
   }
 
   .chartPane {
-    height: min(60dvh, 32rem);
+    height: min(52dvh, 30rem);
     min-height: 18rem;
   }
 

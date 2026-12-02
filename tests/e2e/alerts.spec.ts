@@ -585,6 +585,7 @@ test(
     // Switch back to BTC-PERP and create an Open interest alert that fires on the next tick.
     await form.getByRole("button", { name: "Market" }).click();
     const perpSearch = page.getByRole("dialog", { name: "Market search" });
+    await perpSearch.getByRole("radio", { name: "All", exact: true }).click();
     await perpSearch.getByRole("combobox", { name: "Search markets" }).fill("BTC-PERP");
     await perpSearch.getByRole("option", { name: /^BTC-PERP/ }).click();
     await form.getByRole("combobox", { name: "Watch" }).click();
