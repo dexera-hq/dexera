@@ -6,6 +6,7 @@ mod blocks;
 mod chat;
 mod market;
 mod moderation;
+mod news;
 mod notifications;
 mod reports;
 mod simulation;

@@ -89,6 +89,7 @@ enum ErrorCode {
     WalletLimitReached,
     UnknownWallet,
     VenueUnavailable,
+    UnknownArticle,
     Unavailable,
 }
 
@@ -172,6 +173,8 @@ pub enum ApiError {
     UnknownWallet,
     WalletsUnavailable,
     VenueUnavailable,
+    UnknownArticle,
+    NewsUnavailable,
 }
 
 impl ApiError {
@@ -512,6 +515,16 @@ impl ApiError {
                 ErrorCode::VenueUnavailable,
                 "Hyperliquid can't be read right now. What was read before stays.",
             ),
+            Self::UnknownArticle => (
+                StatusCode::NOT_FOUND,
+                ErrorCode::UnknownArticle,
+                "That story isn't here any more.",
+            ),
+            Self::NewsUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "News is unavailable right now. Try again later.",
+            ),
         }
     }
 
@@ -553,6 +566,8 @@ impl ApiError {
             ("notifications_unavailable", Self::NotificationsUnavailable),
             ("wallets_unavailable", Self::WalletsUnavailable),
             ("unknown_wallet", Self::UnknownWallet),
+            ("unknown_article", Self::UnknownArticle),
+            ("news_unavailable", Self::NewsUnavailable),
         ]
         .into_iter()
         .map(|(name, error)| {

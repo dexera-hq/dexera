@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dexera API",
-    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, and notifications of alerts and chat mentions. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented.",
+    "description": "Internal API behind the Dexera web application: sign up and sign in with an email code (passwords are off), profile pictures, portfolio accounting, market data, the contextual assistant, chat rooms between people, alerts on market values, notifications of alerts and chat mentions, and news with what it may mean for markets. Market data comes from Hyperliquid's public API (or a local mock); the portfolio is read from linked wallets (or a local mock) and assistant replies come from a local mock provider. Wallets can be linked to an account to be read; no trading, transfer or signing is implemented.",
     "version": "0.1.0"
   },
   "paths": {
@@ -3785,6 +3785,343 @@
         "x-dexera-limit": "post"
       }
     },
+    "/v1/intelligence/articles": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Lists stored articles, newest first.",
+        "operationId": "list_articles",
+        "parameters": [
+          {
+            "name": "categories",
+            "in": "query",
+            "description": "Only articles in any of these categories.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CategorySet"
+            }
+          },
+          {
+            "name": "market",
+            "in": "query",
+            "description": "Only articles that may influence this market.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/InstrumentId"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/NewsSourceId"
+            }
+          },
+          {
+            "name": "since_ms",
+            "in": "query",
+            "description": "Only articles published at or after this time.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Timestamp"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The `next` of the previous page.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/NewsCursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 30,
+              "maximum": 50,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of articles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "News is not configured or cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/intelligence/articles/{article}": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "One stored article.",
+        "operationId": "get_article",
+        "parameters": [
+          {
+            "name": "article",
+            "in": "path",
+            "description": "The article's id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArticleId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The article",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsArticle"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such article, or it expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "News is not configured or cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/intelligence/overview": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "Every tracked market and category over a window, bucketed: how much news touched each and\nwhich way it leaned. Read at most once a minute per isolate.",
+        "operationId": "overview",
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/NewsWindow"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "News is not configured or cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
+    "/v1/intelligence/sources": {
+      "get": {
+        "tags": [
+          "intelligence"
+        ],
+        "summary": "The sources this deployment reads, their licences and how their latest runs went.",
+        "operationId": "list_sources",
+        "responses": {
+          "200": {
+            "description": "The sources",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsSources"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after `retry_after_seconds`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "News is not configured or cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-dexera-limit": "read"
+      }
+    },
     "/v1/market/candles": {
       "get": {
         "tags": [
@@ -6392,6 +6729,13 @@
           "dexera-api"
         ]
       },
+      "ArticleId": {
+        "type": "string",
+        "examples": [
+          "3f2a9c4e1b7d8a6f0e5c2b1a9d8c7e6f"
+        ],
+        "pattern": "^[0-9a-f]{32}$"
+      },
       "AssistantAttachment": {
         "type": "string",
         "description": "Account data the person attaches to a question. The client names the kind only: the API\nreads it for the signed-in account, so a request can never attach another account's data.",
@@ -6871,6 +7215,11 @@
           }
         }
       },
+      "CategorySet": {
+        "type": "string",
+        "description": "Category names, comma separated; an article in any of them matches",
+        "pattern": "^(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical)(,(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical))*$"
+      },
       "ChainId": {
         "type": "integer",
         "maximum": 9007199254740991,
@@ -7256,6 +7605,7 @@
           "wallet_limit_reached",
           "unknown_wallet",
           "venue_unavailable",
+          "unknown_article",
           "unavailable"
         ]
       },
@@ -7279,6 +7629,14 @@
           "account"
         ]
       },
+      "EvidencePlace": {
+        "type": "string",
+        "description": "Where an evidence term was found.",
+        "enum": [
+          "headline",
+          "body"
+        ]
+      },
       "HealthResponse": {
         "type": "object",
         "required": [
@@ -7299,6 +7657,58 @@
         "enum": [
           "ok",
           "unavailable"
+        ]
+      },
+      "ImpactChannel": {
+        "type": "string",
+        "description": "Why a market was linked to an item.",
+        "enum": [
+          "mention",
+          "monetary_policy",
+          "risk_sentiment"
+        ]
+      },
+      "ImpactDirection": {
+        "type": "string",
+        "description": "Which way an item's wording leans for a market.",
+        "enum": [
+          "up",
+          "down",
+          "mixed",
+          "unclear"
+        ]
+      },
+      "ImpactEvidence": {
+        "type": "object",
+        "description": "A term that tied an item to a market, from Dexera's dictionary, and where it was found.",
+        "required": [
+          "term",
+          "place"
+        ],
+        "properties": {
+          "place": {
+            "$ref": "#/components/schemas/EvidencePlace"
+          },
+          "term": {
+            "type": "string"
+          }
+        }
+      },
+      "ImpactHorizon": {
+        "type": "string",
+        "description": "How long such a story usually takes to play out.",
+        "enum": [
+          "intraday",
+          "days",
+          "weeks"
+        ]
+      },
+      "ImpactStrength": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
         ]
       },
       "Instrument": {
@@ -7465,6 +7875,99 @@
         ],
         "description": "One server-sent event of `GET /v1/market/stream`."
       },
+      "MarketImpact": {
+        "type": "object",
+        "description": "How an item may influence one market. Context, not a signal.",
+        "required": [
+          "instrument",
+          "channel",
+          "direction",
+          "strength",
+          "horizon",
+          "confidence",
+          "evidence"
+        ],
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/ImpactChannel"
+          },
+          "confidence": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 to 100. A keyword model never says more than 70.",
+            "maximum": 100,
+            "minimum": 0
+          },
+          "direction": {
+            "$ref": "#/components/schemas/ImpactDirection"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImpactEvidence"
+            }
+          },
+          "horizon": {
+            "$ref": "#/components/schemas/ImpactHorizon"
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "strength": {
+            "$ref": "#/components/schemas/ImpactStrength"
+          }
+        }
+      },
+      "MarketPulse": {
+        "type": "object",
+        "description": "How news touched one market over the window.",
+        "required": [
+          "instrument",
+          "articles",
+          "up",
+          "down",
+          "mixed",
+          "net",
+          "buckets"
+        ],
+        "properties": {
+          "articles": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PulseBucket"
+            },
+            "description": "Oldest first, one per `bucket_ms`."
+          },
+          "down": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "instrument": {
+            "$ref": "#/components/schemas/InstrumentId"
+          },
+          "mixed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "net": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Strength-weighted up minus down over the window."
+          },
+          "up": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "MarketUpdate": {
         "type": "object",
         "description": "A live update: the forming candle, the candle that just closed (once per interval), and\nthe ticker.",
@@ -7589,6 +8092,293 @@
           }
         },
         "additionalProperties": false
+      },
+      "NewsArticle": {
+        "type": "object",
+        "description": "A story, as Dexera keeps it.",
+        "required": [
+          "id",
+          "source",
+          "url",
+          "headline",
+          "summary",
+          "published_at_ms",
+          "ingested_at_ms",
+          "categories",
+          "impacts",
+          "terms",
+          "provenance"
+        ],
+        "properties": {
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsCategory"
+            },
+            "description": "The first is the main one."
+          },
+          "headline": {
+            "type": "string",
+            "description": "The source's headline, tidied by the rewriter."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ArticleId"
+          },
+          "impacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketImpact"
+            }
+          },
+          "ingested_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/Provenance"
+          },
+          "published_at_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The source's own section, as it names it."
+          },
+          "source": {
+            "$ref": "#/components/schemas/NewsSourceId"
+          },
+          "summary": {
+            "type": "string",
+            "description": "Written by Dexera from its own classification and impact, never from the story's text."
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The dictionary terms that decided the categories."
+          },
+          "url": {
+            "type": "string",
+            "description": "The story's page at its source, always `https` on the source's own host."
+          }
+        }
+      },
+      "NewsCategory": {
+        "type": "string",
+        "description": "What a story is about. Dexera's own taxonomy, the same for every source.",
+        "enum": [
+          "central_banks",
+          "macro",
+          "crypto",
+          "regulation",
+          "commodities",
+          "equities",
+          "forex",
+          "geopolitics",
+          "technical"
+        ]
+      },
+      "NewsCursor": {
+        "type": "string",
+        "description": "Where the next page starts; pass it back as `before`",
+        "pattern": "^[0-9]{1,16}\\.[0-9a-f]{32}$"
+      },
+      "NewsOverview": {
+        "type": "object",
+        "description": "News over a window: every tracked market and every category, in their declared orders.",
+        "required": [
+          "window",
+          "start_ms",
+          "end_ms",
+          "bucket_ms",
+          "markets",
+          "topics",
+          "read_at_ms"
+        ],
+        "properties": {
+          "bucket_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "end_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "markets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketPulse"
+            }
+          },
+          "read_at_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the overview was read; it may be up to a minute old."
+          },
+          "start_ms": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopicPulse"
+            }
+          },
+          "window": {
+            "$ref": "#/components/schemas/NewsWindow"
+          }
+        }
+      },
+      "NewsPage": {
+        "type": "object",
+        "description": "A page of articles, newest first.",
+        "required": [
+          "articles"
+        ],
+        "properties": {
+          "articles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsArticle"
+            }
+          },
+          "next": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewsCursor",
+                "description": "Absent on the last page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "NewsSourceId": {
+        "type": "string",
+        "description": "A source of news Dexera ingests.",
+        "enum": [
+          "investinglive",
+          "simulated"
+        ]
+      },
+      "NewsSourceStatus": {
+        "type": "string",
+        "description": "How the latest run of a source went.",
+        "enum": [
+          "waiting",
+          "fresh",
+          "unchanged",
+          "unreachable",
+          "rejected",
+          "malformed",
+          "oversized"
+        ]
+      },
+      "NewsSourceView": {
+        "type": "object",
+        "description": "A source and how its latest run went.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "home_url",
+          "cadence_seconds",
+          "licence",
+          "status",
+          "failures",
+          "articles_day"
+        ],
+        "properties": {
+          "articles_day": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its stories published in the last 24 hours.",
+            "minimum": 0
+          },
+          "cadence_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How often it is read.",
+            "minimum": 0
+          },
+          "changed_at_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "The last run that read new stories."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checked_at_ms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failures": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Runs that failed in a row.",
+            "minimum": 0
+          },
+          "home_url": {
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/NewsSourceId"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SourceKind"
+          },
+          "licence": {
+            "$ref": "#/components/schemas/SourceLicence"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/NewsSourceStatus"
+          }
+        }
+      },
+      "NewsSources": {
+        "type": "object",
+        "required": [
+          "sources"
+        ],
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsSourceView"
+            }
+          }
+        }
+      },
+      "NewsWindow": {
+        "type": "string",
+        "description": "The span an overview covers, and its buckets.",
+        "enum": [
+          "day",
+          "week"
+        ]
       },
       "Notification": {
         "oneOf": [
@@ -8682,6 +9472,54 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "Provenance": {
+        "type": "object",
+        "description": "What made an article: the source's licence and the versions of Dexera's stages.",
+        "required": [
+          "classifier",
+          "rewriter",
+          "impact_model",
+          "stored"
+        ],
+        "properties": {
+          "classifier": {
+            "type": "string"
+          },
+          "impact_model": {
+            "type": "string"
+          },
+          "rewriter": {
+            "type": "string"
+          },
+          "stored": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoredField"
+            },
+            "description": "What the source's licence lets Dexera keep; nothing else of the source is stored."
+          }
+        }
+      },
+      "PulseBucket": {
+        "type": "object",
+        "description": "One bucket of a market's or category's timeline.",
+        "required": [
+          "articles",
+          "net"
+        ],
+        "properties": {
+          "articles": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "net": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Strength-weighted up minus down (1 to 3 each); mixed and unclear count as articles only."
           }
         }
       },
@@ -9823,6 +10661,41 @@
           "banned"
         ]
       },
+      "SourceKind": {
+        "type": "string",
+        "description": "How a source delivers. More kinds come with their first adapter (ADR 0019).",
+        "enum": [
+          "rss"
+        ]
+      },
+      "SourceLicence": {
+        "type": "object",
+        "description": "What a source's licence lets Dexera do.",
+        "required": [
+          "stored",
+          "rewriting",
+          "terms_url",
+          "note"
+        ],
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "rewriting": {
+            "type": "boolean",
+            "description": "Whether a model may rewrite its text. False until the publisher agrees in writing."
+          },
+          "stored": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoredField"
+            }
+          },
+          "terms_url": {
+            "type": "string"
+          }
+        }
+      },
       "Staff": {
         "type": "object",
         "required": [
@@ -9837,6 +10710,17 @@
             "maxItems": 200
           }
         }
+      },
+      "StoredField": {
+        "type": "string",
+        "description": "What Dexera keeps and shows of a source's items.",
+        "enum": [
+          "headline",
+          "link",
+          "published_at",
+          "byline",
+          "section"
+        ]
       },
       "SuspensionDays": {
         "type": "integer",
@@ -9934,6 +10818,34 @@
           "completed",
           "failed"
         ]
+      },
+      "TopicPulse": {
+        "type": "object",
+        "description": "How many stories a category had over the window.",
+        "required": [
+          "category",
+          "articles",
+          "buckets"
+        ],
+        "properties": {
+          "articles": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "buckets": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Oldest first, one per `bucket_ms`."
+          },
+          "category": {
+            "$ref": "#/components/schemas/NewsCategory"
+          }
+        }
       },
       "Username": {
         "type": "string",
@@ -10353,6 +11265,10 @@
     {
       "name": "notifications",
       "description": "Alerts that triggered and chat messages that mention the person"
+    },
+    {
+      "name": "intelligence",
+      "description": "News Dexera ingests, classifies and links to markets, with its provenance; context, never a trading signal"
     }
   ],
   "x-dexera": {
@@ -10413,6 +11329,13 @@
         },
         "status": 503
       },
+      "news_unavailable": {
+        "error": {
+          "code": "unavailable",
+          "message": "News is unavailable right now. Try again later."
+        },
+        "status": 503
+      },
       "notifications_unavailable": {
         "error": {
           "code": "unavailable",
@@ -10445,6 +11368,13 @@
         "error": {
           "code": "unknown_alert",
           "message": "That alert doesn't exist or was deleted."
+        },
+        "status": 404
+      },
+      "unknown_article": {
+        "error": {
+          "code": "unknown_article",
+          "message": "That story isn't here any more."
         },
         "status": 404
       },
@@ -10542,6 +11472,24 @@
       "body_bytes": 4096,
       "candles": 1000,
       "default_candles": 300,
+      "news_default_page": 30,
+      "news_markets": [
+        "BTC-PERP",
+        "ETH-PERP",
+        "SOL-PERP",
+        "XRP-PERP",
+        "BNB-PERP",
+        "DOGE-PERP",
+        "HYPE-PERP",
+        "LINK-PERP",
+        "AVAX-PERP",
+        "SUI-PERP",
+        "ARB-PERP",
+        "PAXG-PERP"
+      ],
+      "news_max_confidence": 70,
+      "news_page": 50,
+      "news_retention_days": 90,
       "password_max_chars": 128,
       "password_min_chars": 8,
       "portfolio_search_chars": 100,

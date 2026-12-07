@@ -1,0 +1,163 @@
+//! The statements of stored news, exported like `wallets::sql` so a local D1 runs these very ones
+//! in the harness (`tests/harness/news.test.mjs`). Every write takes its rows as one JSON array,
+//! so a run's articles are one statement however many there are.
+
+#![cfg_attr(
+    not(target_arch = "wasm32"),
+    allow(dead_code, reason = "used by the D1 adapter")
+)]
+
+/// Columns of an article as the D1 adapter reads them.
+macro_rules! article_columns {
+    ($table:literal) => {
+        concat!(
+            $table,
+            ".id, ",
+            $table,
+            ".source, ",
+            $table,
+            ".url, ",
+            $table,
+            ".headline, ",
+            $table,
+            ".summary, ",
+            $table,
+            ".author, ",
+            $table,
+            ".section, ",
+            $table,
+            ".published_at, ",
+            $table,
+            ".ingested_at, ",
+            $table,
+            ".detail"
+        )
+    };
+}
+
+/// Source `?1`'s state.
+pub const SOURCE_STATE: &str = "SELECT source, status, etag, last_modified, checked_at, changed_at, failures, \
+       day, day_articles FROM news_sources WHERE source = ?1";
+
+/// Every source's state, with its articles published since `?1`.
+pub const SOURCES: &str = "SELECT source, status, etag, last_modified, checked_at, changed_at, failures, \
+       day, day_articles, \
+       (SELECT COUNT(*) FROM news_articles WHERE news_articles.source = news_sources.source \
+          AND news_articles.published_at >= ?1) AS articles_day \
+     FROM news_sources";
+
+/// Which of the ids in `?1`, a JSON array, are stored.
+pub const KNOWN: &str =
+    "SELECT id FROM news_articles WHERE id IN (SELECT value FROM json_each(?1))";
+
+/// Stores the articles of `?1`, a JSON array of objects, unless already stored.
+pub const SAVE_ARTICLES: &str = "INSERT INTO news_articles \
+       (id, source, url, headline, summary, author, section, published_at, ingested_at, categories, detail) \
+     SELECT json_extract(value, '$.id'), json_extract(value, '$.source'), json_extract(value, '$.url'), \
+       json_extract(value, '$.headline'), json_extract(value, '$.summary'), \
+       json_extract(value, '$.author'), json_extract(value, '$.section'), \
+       json_extract(value, '$.published_at'), json_extract(value, '$.ingested_at'), \
+       json_extract(value, '$.categories'), json_extract(value, '$.detail') \
+     FROM json_each(?1) WHERE true \
+     ON CONFLICT (id) DO NOTHING";
+
+/// Stores the categories of the articles of `?1`.
+pub const SAVE_TOPICS: &str = "INSERT INTO news_topics (category, published_at, article) \
+     SELECT topic.value, json_extract(article.value, '$.published_at'), json_extract(article.value, '$.id') \
+     FROM json_each(?1) AS article, json_each(article.value, '$.topics') AS topic WHERE true \
+     ON CONFLICT DO NOTHING";
+
+/// Stores the impacts of the articles of `?1`, each `[instrument, direction, strength]`.
+pub const SAVE_IMPACTS: &str = "INSERT INTO news_impacts (instrument, published_at, article, direction, strength) \
+     SELECT json_extract(impact.value, '$[0]'), json_extract(article.value, '$.published_at'), \
+       json_extract(article.value, '$.id'), json_extract(impact.value, '$[1]'), \
+       json_extract(impact.value, '$[2]') \
+     FROM json_each(?1) AS article, json_each(article.value, '$.impacts') AS impact WHERE true \
+     ON CONFLICT DO NOTHING";
+
+/// Records how source `?1`'s run went.
+pub const SAVE_SOURCE: &str = "INSERT INTO news_sources \
+       (source, status, etag, last_modified, checked_at, changed_at, failures, day, day_articles) \
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
+     ON CONFLICT (source) DO UPDATE SET status = excluded.status, etag = excluded.etag, \
+       last_modified = excluded.last_modified, checked_at = excluded.checked_at, \
+       changed_at = excluded.changed_at, failures = excluded.failures, day = excluded.day, \
+       day_articles = excluded.day_articles";
+
+/// Articles published from `?1` and before the cursor (`?2`, `?3`), in any of the categories of
+/// bits `?4` (0 for any), from source `?5` (null for any), newest first, at most `?6`.
+pub const ARTICLES: &str = concat!(
+    "SELECT ",
+    article_columns!("news_articles"),
+    " FROM news_articles \
+     WHERE published_at >= ?1 AND (published_at, id) < (?2, ?3) \
+       AND (?4 = 0 OR (categories & ?4) <> 0) AND (?5 IS NULL OR source = ?5) \
+     ORDER BY published_at DESC, id DESC LIMIT ?6"
+);
+
+/// As `ARTICLES`, for articles that may influence market `?7`, through its index.
+pub const ARTICLES_BY_MARKET: &str = concat!(
+    "SELECT ",
+    article_columns!("news_articles"),
+    " FROM news_impacts JOIN news_articles ON news_articles.id = news_impacts.article \
+     WHERE news_impacts.instrument = ?7 AND news_impacts.published_at >= ?1 \
+       AND (news_impacts.published_at, news_impacts.article) < (?2, ?3) \
+       AND (?4 = 0 OR (news_articles.categories & ?4) <> 0) \
+       AND (?5 IS NULL OR news_articles.source = ?5) \
+     ORDER BY news_impacts.published_at DESC, news_impacts.article DESC LIMIT ?6"
+);
+
+/// As `ARTICLES`, for articles in category `?7`, through its index.
+pub const ARTICLES_BY_CATEGORY: &str = concat!(
+    "SELECT ",
+    article_columns!("news_articles"),
+    " FROM news_topics JOIN news_articles ON news_articles.id = news_topics.article \
+     WHERE news_topics.category = ?7 AND news_topics.published_at >= ?1 \
+       AND (news_topics.published_at, news_topics.article) < (?2, ?3) \
+       AND (?4 = 0 OR (news_articles.categories & ?4) <> 0) \
+       AND (?5 IS NULL OR news_articles.source = ?5) \
+     ORDER BY news_topics.published_at DESC, news_topics.article DESC LIMIT ?6"
+);
+
+/// Article `?1`.
+pub const ARTICLE: &str = concat!(
+    "SELECT ",
+    article_columns!("news_articles"),
+    " FROM news_articles WHERE id = ?1"
+);
+
+/// Impacts of articles published from `?1`, at most `?2`.
+pub const IMPACTS_SINCE: &str = "SELECT instrument, published_at, direction, strength FROM news_impacts \
+     WHERE published_at >= ?1 ORDER BY published_at LIMIT ?2";
+
+/// Categories of articles published from `?1`, at most `?2`.
+pub const TOPICS_SINCE: &str = "SELECT category, published_at FROM news_topics \
+     WHERE published_at >= ?1 ORDER BY published_at LIMIT ?2";
+
+/// Deletes what was published before `?1`, in one batch.
+pub const EXPIRE_IMPACTS: &str = "DELETE FROM news_impacts WHERE published_at < ?1";
+pub const EXPIRE_TOPICS: &str = "DELETE FROM news_topics WHERE published_at < ?1";
+pub const EXPIRE_ARTICLES: &str = "DELETE FROM news_articles WHERE published_at < ?1";
+
+/// A cursor past every stored article: later than any time, and above every hex id.
+pub const NO_CURSOR_ID: &str = "g";
+
+/// The statements by name, for the harness.
+pub const EXPORTED: [(&str, &str); 16] = [
+    ("news_source_state", SOURCE_STATE),
+    ("news_sources", SOURCES),
+    ("news_known", KNOWN),
+    ("news_save_articles", SAVE_ARTICLES),
+    ("news_save_topics", SAVE_TOPICS),
+    ("news_save_impacts", SAVE_IMPACTS),
+    ("news_save_source", SAVE_SOURCE),
+    ("news_articles", ARTICLES),
+    ("news_articles_by_market", ARTICLES_BY_MARKET),
+    ("news_articles_by_category", ARTICLES_BY_CATEGORY),
+    ("news_article", ARTICLE),
+    ("news_impacts_since", IMPACTS_SINCE),
+    ("news_topics_since", TOPICS_SINCE),
+    ("news_expire_impacts", EXPIRE_IMPACTS),
+    ("news_expire_topics", EXPIRE_TOPICS),
+    ("news_expire_articles", EXPIRE_ARTICLES),
+];

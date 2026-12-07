@@ -89,6 +89,10 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   `dexera-market` (`market_synced`, `market_catalog_synced`; failures `market_sync_*`). It
   copies forward only, within a row budget a run set by `MARKET_HISTORY` (`lean` for D1's free
   plan, `full` for Workers Paid; see ADR 0011). Production keeps `lean`.
+- **News ingester:** a cron every five minutes reads investingLive's feed into `dexera-market`
+  (`news_ingested` with counts; `news_source_failed`, `news_feed_*`). At most 10 stories a run
+  and 300 a day, 21 rows each at most (6,588 a day worst case, about 2,000 typical;
+  [ADR 0019](../decisions/0019-news-ingestion.md)). Unset `NEWS` to stop it.
 - **Free plan:** the account stays on Cloudflare's free plan (decided 2026-11-28). D1's
   100,000 rows written a day are shared by `dexera` and `dexera-market`; past them, every
   write to either fails until 00:00 UTC, sign-in, sessions, alerts and notifications included.
@@ -116,7 +120,7 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   2026-11-29, none since (the last about 22 hours before #190, which is not shown to be the cause); most streams and pages use far more than 10 ms, so this holds only while Cloudflare tolerates it.
 - **Cleanup:** a daily cron (03:17 UTC) deletes codes and password attempts older than a day,
   expired sessions, old chat join attempts and every market's 1m, 5m and 15m candles older
-  than 90 days. Picture objects whose delete failed are logged
+  than 90 days, and stories older than 90 days. Picture objects whose delete failed are logged
   (`avatar_object_orphaned`) and never served; nothing removes them yet.
 - **Pictures:** the R2 bucket is private; the API serves pictures only to signed-in people.
 

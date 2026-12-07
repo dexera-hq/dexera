@@ -20,6 +20,7 @@ export type AlertSelection = Schemas["AlertSelection"];
 export type AlertSide = Schemas["AlertSide"];
 export type AlertStatus = Schemas["AlertStatus"];
 export type ApiService = Schemas["ApiService"];
+export type ArticleId = Schemas["ArticleId"];
 export type AssistantAttachment = Schemas["AssistantAttachment"];
 export type AssistantContext = Schemas["AssistantContext"];
 export type AssistantEvent = Schemas["AssistantEvent"];
@@ -37,6 +38,7 @@ export type BlockList = Schemas["BlockList"];
 export type BlockedPerson = Schemas["BlockedPerson"];
 export type Candle = Schemas["Candle"];
 export type CandleSeries = Schemas["CandleSeries"];
+export type CategorySet = Schemas["CategorySet"];
 export type ChainId = Schemas["ChainId"];
 export type ChallengeId = Schemas["ChallengeId"];
 export type ChatAuthor = Schemas["ChatAuthor"];
@@ -55,8 +57,14 @@ export type ErrorBody = Schemas["ErrorBody"];
 export type ErrorCode = Schemas["ErrorCode"];
 export type ErrorResponse = Schemas["ErrorResponse"];
 export type EvidenceKind = Schemas["EvidenceKind"];
+export type EvidencePlace = Schemas["EvidencePlace"];
 export type HealthResponse = Schemas["HealthResponse"];
 export type HealthStatus = Schemas["HealthStatus"];
+export type ImpactChannel = Schemas["ImpactChannel"];
+export type ImpactDirection = Schemas["ImpactDirection"];
+export type ImpactEvidence = Schemas["ImpactEvidence"];
+export type ImpactHorizon = Schemas["ImpactHorizon"];
+export type ImpactStrength = Schemas["ImpactStrength"];
 export type Instrument = Schemas["Instrument"];
 export type InstrumentId = Schemas["InstrumentId"];
 export type InstrumentKind = Schemas["InstrumentKind"];
@@ -64,11 +72,23 @@ export type InstrumentList = Schemas["InstrumentList"];
 export type Interval = Schemas["Interval"];
 export type JoinRoomRequest = Schemas["JoinRoomRequest"];
 export type MarketEvent = Schemas["MarketEvent"];
+export type MarketImpact = Schemas["MarketImpact"];
+export type MarketPulse = Schemas["MarketPulse"];
 export type MarketUpdate = Schemas["MarketUpdate"];
 export type MentionAuthor = Schemas["MentionAuthor"];
 export type MentionNotification = Schemas["MentionNotification"];
 export type MessageId = Schemas["MessageId"];
 export type MessageRemoval = Schemas["MessageRemoval"];
+export type NewsArticle = Schemas["NewsArticle"];
+export type NewsCategory = Schemas["NewsCategory"];
+export type NewsCursor = Schemas["NewsCursor"];
+export type NewsOverview = Schemas["NewsOverview"];
+export type NewsPage = Schemas["NewsPage"];
+export type NewsSourceId = Schemas["NewsSourceId"];
+export type NewsSourceStatus = Schemas["NewsSourceStatus"];
+export type NewsSourceView = Schemas["NewsSourceView"];
+export type NewsSources = Schemas["NewsSources"];
+export type NewsWindow = Schemas["NewsWindow"];
 export type Notification = Schemas["Notification"];
 export type NotificationCounts = Schemas["NotificationCounts"];
 export type NotificationId = Schemas["NotificationId"];
@@ -102,6 +122,8 @@ export type PortfolioSnapshot = Schemas["PortfolioSnapshot"];
 export type PortfolioStatistics = Schemas["PortfolioStatistics"];
 export type PortfolioTrade = Schemas["PortfolioTrade"];
 export type PortfolioWallets = Schemas["PortfolioWallets"];
+export type Provenance = Schemas["Provenance"];
+export type PulseBucket = Schemas["PulseBucket"];
 export type Reaction = Schemas["Reaction"];
 export type Reason = Schemas["Reason"];
 export type RegistrationRequest = Schemas["RegistrationRequest"];
@@ -141,7 +163,10 @@ export type SessionRequest = Schemas["SessionRequest"];
 export type SessionResponse = Schemas["SessionResponse"];
 export type SessionToken = Schemas["SessionToken"];
 export type ShutOut = Schemas["ShutOut"];
+export type SourceKind = Schemas["SourceKind"];
+export type SourceLicence = Schemas["SourceLicence"];
 export type Staff = Schemas["Staff"];
+export type StoredField = Schemas["StoredField"];
 export type SuspensionDays = Schemas["SuspensionDays"];
 export type Ticker = Schemas["Ticker"];
 export type TimeOutMinutes = Schemas["TimeOutMinutes"];
@@ -149,6 +174,7 @@ export type Timestamp = Schemas["Timestamp"];
 export type ToolCall = Schemas["ToolCall"];
 export type ToolName = Schemas["ToolName"];
 export type ToolStatus = Schemas["ToolStatus"];
+export type TopicPulse = Schemas["TopicPulse"];
 export type Username = Schemas["Username"];
 export type UsernameChange = Schemas["UsernameChange"];
 export type Wallet = Schemas["Wallet"];
@@ -297,6 +323,7 @@ export const API_ENUMS = {
     "wallet_limit_reached",
     "unknown_wallet",
     "venue_unavailable",
+    "unknown_article",
     "unavailable"
   ],
   "EvidenceKind": [
@@ -304,9 +331,34 @@ export const API_ENUMS = {
     "news",
     "account"
   ],
+  "EvidencePlace": [
+    "headline",
+    "body"
+  ],
   "HealthStatus": [
     "ok",
     "unavailable"
+  ],
+  "ImpactChannel": [
+    "mention",
+    "monetary_policy",
+    "risk_sentiment"
+  ],
+  "ImpactDirection": [
+    "up",
+    "down",
+    "mixed",
+    "unclear"
+  ],
+  "ImpactHorizon": [
+    "intraday",
+    "days",
+    "weeks"
+  ],
+  "ImpactStrength": [
+    "low",
+    "medium",
+    "high"
   ],
   "InstrumentKind": [
     "spot",
@@ -319,6 +371,34 @@ export const API_ENUMS = {
     "1h",
     "4h",
     "1d"
+  ],
+  "NewsCategory": [
+    "central_banks",
+    "macro",
+    "crypto",
+    "regulation",
+    "commodities",
+    "equities",
+    "forex",
+    "geopolitics",
+    "technical"
+  ],
+  "NewsSourceId": [
+    "investinglive",
+    "simulated"
+  ],
+  "NewsSourceStatus": [
+    "waiting",
+    "fresh",
+    "unchanged",
+    "unreachable",
+    "rejected",
+    "malformed",
+    "oversized"
+  ],
+  "NewsWindow": [
+    "day",
+    "week"
   ],
   "NotificationKind": [
     "alert",
@@ -424,6 +504,16 @@ export const API_ENUMS = {
     "removed",
     "banned"
   ],
+  "SourceKind": [
+    "rss"
+  ],
+  "StoredField": [
+    "headline",
+    "link",
+    "published_at",
+    "byline",
+    "section"
+  ],
   "ToolName": [
     "market_candles",
     "market_ticker",
@@ -435,7 +525,7 @@ export const API_ENUMS = {
     "failed"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "HealthStatus" | "InstrumentKind" | "Interval" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "EvidencePlace" | "HealthStatus" | "ImpactChannel" | "ImpactDirection" | "ImpactHorizon" | "ImpactStrength" | "InstrumentKind" | "Interval" | "NewsCategory" | "NewsSourceId" | "NewsSourceStatus" | "NewsWindow" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "SourceKind" | "StoredField" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */
@@ -458,6 +548,24 @@ export const API_LIMITS = {
   "body_bytes": 4096,
   "candles": 1000,
   "default_candles": 300,
+  "news_default_page": 30,
+  "news_markets": [
+    "BTC-PERP",
+    "ETH-PERP",
+    "SOL-PERP",
+    "XRP-PERP",
+    "BNB-PERP",
+    "DOGE-PERP",
+    "HYPE-PERP",
+    "LINK-PERP",
+    "AVAX-PERP",
+    "SUI-PERP",
+    "ARB-PERP",
+    "PAXG-PERP"
+  ],
+  "news_max_confidence": 70,
+  "news_page": 50,
+  "news_retention_days": 90,
   "password_max_chars": 128,
   "password_min_chars": 8,
   "portfolio_search_chars": 100,
@@ -904,6 +1012,13 @@ export const API_ERRORS = {
     },
     "status": 503
   },
+  "news_unavailable": {
+    "error": {
+      "code": "unavailable",
+      "message": "News is unavailable right now. Try again later."
+    },
+    "status": 503
+  },
   "notifications_unavailable": {
     "error": {
       "code": "unavailable",
@@ -936,6 +1051,13 @@ export const API_ERRORS = {
     "error": {
       "code": "unknown_alert",
       "message": "That alert doesn't exist or was deleted."
+    },
+    "status": 404
+  },
+  "unknown_article": {
+    "error": {
+      "code": "unknown_article",
+      "message": "That story isn't here any more."
     },
     "status": 404
   },

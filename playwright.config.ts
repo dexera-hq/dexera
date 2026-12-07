@@ -49,8 +49,9 @@ export default defineConfig({
       DEXERA_ARTIFACT_DIR: directory,
       DEXERA_API_PORT: String(ports.api),
       DEXERA_WEB_PORT: String(ports.web),
-      // Browser tests run against the deterministic market mock, offline.
+      // Browser tests run against the deterministic market and news mocks, offline.
       DEXERA_MARKET_DATA: "mock",
+      DEXERA_NEWS: "mock",
     },
   },
 });

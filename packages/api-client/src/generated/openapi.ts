@@ -672,6 +672,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/intelligence/articles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists stored articles, newest first. */
+        get: operations["list_articles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intelligence/articles/{article}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One stored article. */
+        get: operations["get_article"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intelligence/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every tracked market and category over a window, bucketed: how much news touched each and
+         *     which way it leaned. Read at most once a minute per isolate.
+         */
+        get: operations["overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intelligence/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sources this deployment reads, their licences and how their latest runs went. */
+        get: operations["list_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/market/candles": {
         parameters: {
             query?: never;
@@ -1192,6 +1263,8 @@ export interface components {
         AlertStatus: "active" | "triggered" | "expired";
         /** @enum {string} */
         ApiService: "dexera-api";
+        /** @example 3f2a9c4e1b7d8a6f0e5c2b1a9d8c7e6f */
+        ArticleId: string;
         /**
          * @description Account data the person attaches to a question. The client names the kind only: the API
          *     reads it for the signed-in account, so a request can never attach another account's data.
@@ -1322,6 +1395,8 @@ export interface components {
             interval: components["schemas"]["Interval"];
             source: components["schemas"]["DataSource"];
         };
+        /** @description Category names, comma separated; an article in any of them matches */
+        CategorySet: string;
         ChainId: number;
         ChallengeId: string;
         ChatAuthor: {
@@ -1418,19 +1493,46 @@ export interface components {
             retry_after_seconds?: number | null;
         };
         /** @enum {string} */
-        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unavailable";
+        ErrorCode: "watchlist_conflict" | "unknown_watchlist" | "invalid_request" | "invalid_email" | "invalid_code" | "invalid_username" | "invalid_password" | "username_taken" | "account_exists" | "no_account" | "invalid_credentials" | "passwords_off" | "too_many_attempts" | "rate_limited" | "repeated_message" | "email_unavailable" | "unauthenticated" | "unknown_instrument" | "unknown_logo" | "invalid_room_name" | "invalid_room_password" | "room_name_taken" | "room_limit_reached" | "unknown_room" | "room_not_owned" | "unknown_message" | "message_not_owned" | "room_join_refused" | "unknown_person" | "unknown_page" | "unknown_report" | "block_limit_reached" | "not_allowed" | "already_so" | "last_admin" | "owner_cannot_leave" | "timed_out" | "chat_suspended" | "their_room_limit" | "invalid_avatar" | "unknown_avatar" | "invalid_alert_level" | "invalid_alert_expiry" | "invalid_alert_message" | "alert_limit_reached" | "unknown_alert" | "alert_expired" | "unknown_notification" | "invalid_signature" | "wallet_mismatch" | "contract_wallet" | "wallet_challenge_expired" | "wallet_limit_reached" | "unknown_wallet" | "venue_unavailable" | "unknown_article" | "unavailable";
         /** @description Stable error shape for every non-2xx API response. */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
         };
         /** @enum {string} */
         EvidenceKind: "market_data" | "news" | "account";
+        /**
+         * @description Where an evidence term was found.
+         * @enum {string}
+         */
+        EvidencePlace: "headline" | "body";
         HealthResponse: {
             service: components["schemas"]["ApiService"];
             status: components["schemas"]["HealthStatus"];
         };
         /** @enum {string} */
         HealthStatus: "ok" | "unavailable";
+        /**
+         * @description Why a market was linked to an item.
+         * @enum {string}
+         */
+        ImpactChannel: "mention" | "monetary_policy" | "risk_sentiment";
+        /**
+         * @description Which way an item's wording leans for a market.
+         * @enum {string}
+         */
+        ImpactDirection: "up" | "down" | "mixed" | "unclear";
+        /** @description A term that tied an item to a market, from Dexera's dictionary, and where it was found. */
+        ImpactEvidence: {
+            place: components["schemas"]["EvidencePlace"];
+            term: string;
+        };
+        /**
+         * @description How long such a story usually takes to play out.
+         * @enum {string}
+         */
+        ImpactHorizon: "intraday" | "days" | "weeks";
+        /** @enum {string} */
+        ImpactStrength: "low" | "medium" | "high";
         Instrument: {
             /** @description Asset being priced, such as `BTC`. */
             base: string;
@@ -1481,6 +1583,39 @@ export interface components {
             /** @enum {string} */
             type: "error";
         };
+        /** @description How an item may influence one market. Context, not a signal. */
+        MarketImpact: {
+            channel: components["schemas"]["ImpactChannel"];
+            /**
+             * Format: int32
+             * @description 0 to 100. A keyword model never says more than 70.
+             */
+            confidence: number;
+            direction: components["schemas"]["ImpactDirection"];
+            evidence: components["schemas"]["ImpactEvidence"][];
+            horizon: components["schemas"]["ImpactHorizon"];
+            instrument: components["schemas"]["InstrumentId"];
+            strength: components["schemas"]["ImpactStrength"];
+        };
+        /** @description How news touched one market over the window. */
+        MarketPulse: {
+            /** Format: int32 */
+            articles: number;
+            /** @description Oldest first, one per `bucket_ms`. */
+            buckets: components["schemas"]["PulseBucket"][];
+            /** Format: int32 */
+            down: number;
+            instrument: components["schemas"]["InstrumentId"];
+            /** Format: int32 */
+            mixed: number;
+            /**
+             * Format: int32
+             * @description Strength-weighted up minus down over the window.
+             */
+            net: number;
+            /** Format: int32 */
+            up: number;
+        };
         /**
          * @description A live update: the forming candle, the candle that just closed (once per interval), and
          *     the ticker.
@@ -1525,6 +1660,96 @@ export interface components {
         MessageRemoval: {
             reason?: components["schemas"]["Reason"] | null;
         };
+        /** @description A story, as Dexera keeps it. */
+        NewsArticle: {
+            author?: string | null;
+            /** @description The first is the main one. */
+            categories: components["schemas"]["NewsCategory"][];
+            /** @description The source's headline, tidied by the rewriter. */
+            headline: string;
+            id: components["schemas"]["ArticleId"];
+            impacts: components["schemas"]["MarketImpact"][];
+            ingested_at_ms: components["schemas"]["Timestamp"];
+            provenance: components["schemas"]["Provenance"];
+            published_at_ms: components["schemas"]["Timestamp"];
+            /** @description The source's own section, as it names it. */
+            section?: string | null;
+            source: components["schemas"]["NewsSourceId"];
+            /** @description Written by Dexera from its own classification and impact, never from the story's text. */
+            summary: string;
+            /** @description The dictionary terms that decided the categories. */
+            terms: string[];
+            /** @description The story's page at its source, always `https` on the source's own host. */
+            url: string;
+        };
+        /**
+         * @description What a story is about. Dexera's own taxonomy, the same for every source.
+         * @enum {string}
+         */
+        NewsCategory: "central_banks" | "macro" | "crypto" | "regulation" | "commodities" | "equities" | "forex" | "geopolitics" | "technical";
+        /** @description Where the next page starts; pass it back as `before` */
+        NewsCursor: string;
+        /** @description News over a window: every tracked market and every category, in their declared orders. */
+        NewsOverview: {
+            /** Format: int64 */
+            bucket_ms: number;
+            end_ms: components["schemas"]["Timestamp"];
+            markets: components["schemas"]["MarketPulse"][];
+            /** @description When the overview was read; it may be up to a minute old. */
+            read_at_ms: components["schemas"]["Timestamp"];
+            start_ms: components["schemas"]["Timestamp"];
+            topics: components["schemas"]["TopicPulse"][];
+            window: components["schemas"]["NewsWindow"];
+        };
+        /** @description A page of articles, newest first. */
+        NewsPage: {
+            articles: components["schemas"]["NewsArticle"][];
+            next?: components["schemas"]["NewsCursor"] | null;
+        };
+        /**
+         * @description A source of news Dexera ingests.
+         * @enum {string}
+         */
+        NewsSourceId: "investinglive" | "simulated";
+        /**
+         * @description How the latest run of a source went.
+         * @enum {string}
+         */
+        NewsSourceStatus: "waiting" | "fresh" | "unchanged" | "unreachable" | "rejected" | "malformed" | "oversized";
+        /** @description A source and how its latest run went. */
+        NewsSourceView: {
+            /**
+             * Format: int32
+             * @description Its stories published in the last 24 hours.
+             */
+            articles_day: number;
+            /**
+             * Format: int64
+             * @description How often it is read.
+             */
+            cadence_seconds: number;
+            changed_at_ms?: components["schemas"]["Timestamp"] | null;
+            checked_at_ms?: components["schemas"]["Timestamp"] | null;
+            /**
+             * Format: int32
+             * @description Runs that failed in a row.
+             */
+            failures: number;
+            home_url: string;
+            id: components["schemas"]["NewsSourceId"];
+            kind: components["schemas"]["SourceKind"];
+            licence: components["schemas"]["SourceLicence"];
+            name: string;
+            status: components["schemas"]["NewsSourceStatus"];
+        };
+        NewsSources: {
+            sources: components["schemas"]["NewsSourceView"][];
+        };
+        /**
+         * @description The span an overview covers, and its buckets.
+         * @enum {string}
+         */
+        NewsWindow: "day" | "week";
         /**
          * @description A notification, as the notification center lists it and the alert stream sends it. `kind`
          *     tells which.
@@ -1809,6 +2034,24 @@ export interface components {
              */
             unread: number;
             vaults?: components["schemas"]["PortfolioAmount"] | null;
+        };
+        /** @description What made an article: the source's licence and the versions of Dexera's stages. */
+        Provenance: {
+            classifier: string;
+            impact_model: string;
+            rewriter: string;
+            /** @description What the source's licence lets Dexera keep; nothing else of the source is stored. */
+            stored: components["schemas"]["StoredField"][];
+        };
+        /** @description One bucket of a market's or category's timeline. */
+        PulseBucket: {
+            /** Format: int32 */
+            articles: number;
+            /**
+             * Format: int32
+             * @description Strength-weighted up minus down (1 to 3 each); mixed and unclear count as articles only.
+             */
+            net: number;
         };
         /**
          * @description A reaction someone adds under a message, shown as 👍 ❤️ 😂 😮 😢 🔥 🚀 👀.
@@ -2103,9 +2346,27 @@ export interface components {
          * @enum {string}
          */
         ShutOut: "removed" | "banned";
+        /**
+         * @description How a source delivers. More kinds come with their first adapter (ADR 0019).
+         * @enum {string}
+         */
+        SourceKind: "rss";
+        /** @description What a source's licence lets Dexera do. */
+        SourceLicence: {
+            note: string;
+            /** @description Whether a model may rewrite its text. False until the publisher agrees in writing. */
+            rewriting: boolean;
+            stored: components["schemas"]["StoredField"][];
+            terms_url: string;
+        };
         Staff: {
             people: components["schemas"]["PlatformPerson"][];
         };
+        /**
+         * @description What Dexera keeps and shows of a source's items.
+         * @enum {string}
+         */
+        StoredField: "headline" | "link" | "published_at" | "byline" | "section";
         /** @description How long, in days. */
         SuspensionDays: number;
         /** @description Rolling 24 hour statistics at `time_ms`. */
@@ -2150,6 +2411,14 @@ export interface components {
         ToolName: "market_candles" | "market_ticker" | "news_search" | "account_data";
         /** @enum {string} */
         ToolStatus: "completed" | "failed";
+        /** @description How many stories a category had over the window. */
+        TopicPulse: {
+            /** Format: int32 */
+            articles: number;
+            /** @description Oldest first, one per `bucket_ms`. */
+            buckets: number[];
+            category: components["schemas"]["NewsCategory"];
+        };
         /**
          * @description Letters, digits and underscores. Unique across accounts, ignoring case.
          * @example maya_chen
@@ -5194,6 +5463,237 @@ export interface operations {
                 };
             };
             /** @description Chat is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_articles: {
+        parameters: {
+            query?: {
+                /** @description Only articles in any of these categories. */
+                categories?: components["schemas"]["CategorySet"];
+                /** @description Only articles that may influence this market. */
+                market?: components["schemas"]["InstrumentId"];
+                source?: components["schemas"]["NewsSourceId"];
+                /** @description Only articles published at or after this time. */
+                since_ms?: components["schemas"]["Timestamp"];
+                /** @description The `next` of the previous page. */
+                before?: components["schemas"]["NewsCursor"];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of articles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsPage"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description News is not configured or cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_article: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The article's id */
+                article: components["schemas"]["ArticleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The article */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsArticle"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such article, or it expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description News is not configured or cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    overview: {
+        parameters: {
+            query?: {
+                window?: components["schemas"]["NewsWindow"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The overview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsOverview"];
+                };
+            };
+            /** @description Malformed query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description News is not configured or cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsSources"];
+                };
+            };
+            /** @description Missing, unknown or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests; retry after `retry_after_seconds` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description News is not configured or cannot be read */
             503: {
                 headers: {
                     [name: string]: unknown;

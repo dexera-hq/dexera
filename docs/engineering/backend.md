@@ -38,6 +38,10 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/market/logos/{instrument}`                                         | The venue's logo, rebuilt from an SVG allowlist, cached for a day; session |
 | `GET /v1/market/stream`                                                     | SSE: forming candle, closed candle and ticker each second; session         |
 | `GET /v1/portfolio`                                                         | Calculated snapshot for the session owner, with period and history filters |
+| `GET /v1/intelligence/articles`                                             | Stored stories, newest first; category, market, source and time filters    |
+| `GET /v1/intelligence/articles/{article}`                                   | One story with its categories, impact and provenance; 404 once expired     |
+| `GET /v1/intelligence/overview`                                             | Stories per tracked market and category, by hour (`day`) or 6 h (`week`)   |
+| `GET /v1/intelligence/sources`                                              | Each news source, its licence and how its latest run went                  |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning and tool calls, citations, text deltas, done; session       |
 | `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                     |
 | `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture       |
@@ -138,6 +142,7 @@ reads the provider no sooner ([plan](../plans/active/watchlist-stream.md)).
 | `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset has no demo wallet |
 | `ASSISTANT`          | Var    | `mock` (local only, needs `MARKET_DATA`) or unset                           |
 | `CHAT_SIMULATION`    | Var    | `mock` (local only) or unset; simulated people chat in public rooms         |
+| `NEWS`               | Var    | `investinglive`, `mock` (local only) or unset; unset answers 503            |
 
 Missing or invalid configuration does not crash the Worker: liveness still answers, while auth
 routes and readiness return 503 and the log names the missing setting, never its value.
@@ -183,6 +188,16 @@ Local dev runs no cron; trigger one ingester run with
 `curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"`. The
 listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliquid-market-data.md).
 
+`intelligence` ingests news ([ADR 0019](../decisions/0019-news-ingestion.md)). A source is a
+`SourceDescriptor` (feed, cadence, hosts, licence) and `ingest::run` reads it on the `*/5` cron:
+one conditional GET through `FeedTransport` (`worker_entry::feed`), a strict RSS reader, dedup by
+id, then the `Classifier`, `ImpactModel` and `Rewriter` stages on at most 10 new stories, saved
+with the source's state in one batch (`NewsStore`, D1 adapter in `worker_entry::d1::news`). It
+keeps the headline, link, time, byline and section, never the story's text. The daily cron deletes
+stories older than 90 days. Trigger a run locally with
+`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"`;
+`DEXERA_NEWS=mock pnpm dev` reads the simulated wire instead.
+
 `src/mock` holds the local adapters. They are deterministic functions of a seed and the time:
 
 - `mock::market`: fourteen spot and perpetual instruments on a venue named `Simulated`. Log price is ten octaves of value noise
@@ -205,6 +220,9 @@ listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliq
   simulation. Live quotes of ten perpetuals come from `MarketData::last_prices` at most every five
   seconds (Hyperliquid's override reuses its cached catalog and mid prices). A failed read keeps the
   last good values and reports their time. No provider read per message, no D1 write.
+- `mock::news`: a simulated wire, a made-up story every 20 minutes picked from 24 that exercise
+  every category and impact channel, the latest 25 as RSS with an ETag, so a run within the same
+  20 minutes gets 304.
 - `mock::venue`: the simulated Hyperliquid wallets are read from offline. With `PORTFOLIO_DATA=mock`,
   `LocalVenue` reads the demo wallet's four addresses from it whatever `MARKET_DATA` is: deposits and
   a withdrawal, a larger account, one without history, and one that cannot be read.

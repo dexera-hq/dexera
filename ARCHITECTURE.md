@@ -9,11 +9,12 @@ flowchart LR
   Browser --> Web["dexera-web Worker (Next.js via OpenNext)"]
   Web -->|"API service binding"| API["dexera-api Worker (Rust/axum, wasm)"]
   API --> D1[(D1: accounts, codes, sessions, watchlists, chat rooms, alerts, notifications)]
-  API --> MarketD1[(D1: market catalog and candle history)]
+  API --> MarketD1[(D1: market catalog, candle history and news)]
   API --> R2[(R2: profile pictures)]
   API -->|HTTPS| Resend[Resend email]
   API -->|"HTTPS, WebSocket"| Hyperliquid[Hyperliquid public market data]
-  API -.->|"local only"| Mocks["Mock providers: market data, portfolio, assistant, chat simulation"]
+  API -->|"HTTPS, every 5 minutes"| News[investingLive RSS feed]
+  API -.->|"local only"| Mocks["Mock providers: market data, portfolio, assistant, news, chat simulation"]
   Rust[Rust models, routes and constants] --> OpenAPI[Generated OpenAPI]
   OpenAPI --> Client[TS types, constants and standalone validators]
   Client --> Web
@@ -30,7 +31,9 @@ and chat mentions, which that stream delivers.
 Portfolio records, market data and the assistant come from provider adapters. Market data comes
 from Hyperliquid's public API in every environment, and a per-minute ingester copies the
 catalog and closed candles into a separate D1 database so history outlasts Hyperliquid's window
-([ADR 0011](docs/decisions/0011-hyperliquid-market-data.md)). The other adapters are local
+([ADR 0011](docs/decisions/0011-hyperliquid-market-data.md)). A news ingester reads investingLive's
+feed every five minutes, classifies each story and stores its headline, link and Dexera's reading
+in the same database ([ADR 0019](docs/decisions/0019-news-ingestion.md)). The other adapters are local
 mocks, enabled per provider and refused outside local development, as is the chat simulation
 that fills public rooms with simulated people
 ([ADR 0006](docs/decisions/0006-mock-providers.md)). Live updates, assistant replies and new chat
@@ -119,8 +122,9 @@ Identity has its first slice (accounts with a username confirmed by email,
 code sign in, passwords that are off for now, sessions and profile pictures), and people can chat in
 public and private rooms ([plan](docs/plans/active/chat-rooms.md)) and set alerts on market
 values ([plan](docs/plans/completed/alerts.md)). Market data (instruments,
-candles, live updates with provenance) is served by Hyperliquid, and Intelligence (cited
-answers that refuse signals) has its first routes, served by a mock provider. Portfolio has read-only
+candles, live updates with provenance) is served by Hyperliquid, and Intelligence has stored news
+with categories and market impact ([ADR 0019](docs/decisions/0019-news-ingestion.md)) and cited
+answers that refuse signals, served by a mock provider. Portfolio has read-only
 Hyperliquid wallets ([ADR 0018](docs/decisions/0018-read-only-wallets.md)). The rest of the map guides later
 implementation; it does not create empty services or frozen domain APIs. Untrusted
 strategy execution will require a separately reviewed isolation boundary.
@@ -145,5 +149,6 @@ strategy execution will require a separately reviewed isolation boundary.
 - [ADR 0016](docs/decisions/0016-rate-limits.md): rate limits on every route by default.
 - [ADR 0017](docs/decisions/0017-chat-moderation.md): roles and moderation in chat.
 - [ADR 0018](docs/decisions/0018-read-only-wallets.md): read-only wallets and real portfolio data.
+- [ADR 0019](docs/decisions/0019-news-ingestion.md): news ingestion, its licence and later sources.
 - [Open decisions](docs/decisions/open.md): automation runtime, providers and execution design.
 - [Security](docs/engineering/security.md): implemented controls and product constraints.
