@@ -726,7 +726,7 @@ test("terminal routes validate input, require a session and refuse cross-site re
 });
 
 test(
-  "a perpetual's header shows its mark, funding clock and open interest, and spot shows the day",
+  "a perpetual's header shows its contract statistics and a funding clock, and spot shows the day",
   PHONE,
   async ({ page, baseURL, isMobile }) => {
     await signUp(page.request, baseURL, "perpmetrics");
@@ -736,30 +736,38 @@ test(
       header.locator("dl > div", { has: page.locator("dt", { hasText: label }) });
     const value = (label: string) => stat(label).locator("dd");
 
-    await expect(value("Mark")).toHaveText(/^\d{2},\d{3}\.\d$/);
     // A rate to four decimals, then the time to the payment, ticking each second.
     await expect(value("Funding")).toHaveText(/^[+-]?\d\.\d{4}%Next payment in \d{2}:\d{2}$/);
     const before = await value("Funding").textContent();
     await expect(value("Funding")).not.toHaveText(before ?? "", { timeout: 3_000 });
     await expect(value("Open interest")).toHaveText(/^\$[\d.]+[KMBT]?$/);
-    await expect(value("24h range")).toHaveText(/^\d{2},\d{3}\.\d\d{2},\d{3}\.\d$/);
     await expect(value("24h volume")).toHaveText(/BTC$/);
-    // A phone keeps the statistics that matter most in a grid; the oracle moves into the mark's
-    // explanation, and leverage is left out.
-    for (const label of ["Oracle", "Max leverage"]) {
+    // A phone keeps one row of what matters most, so the tool panel stays in view; a wider
+    // column shows every statistic.
+    const price = /^[\d,]+\.\d$/;
+    for (const label of ["Mark", "Oracle", "Max leverage", "24h range"]) {
       if (isMobile) await expect(stat(label)).toBeHidden();
       else await expect(stat(label)).toBeVisible();
     }
-    if (!isMobile) await expect(value("Max leverage")).toHaveText("40x");
+    if (!isMobile) {
+      await expect(value("Mark")).toHaveText(price);
+      await expect(value("Oracle")).toHaveText(price);
+      await expect(value("Max leverage")).toHaveText("40x");
+      await expect(value("24h range")).toHaveText(/^[\d,]+\.\d[\d,]+\.\d$/);
+    }
     expect(await fitsViewport(page)).toBe(true);
+    await expect(page.getByRole("tabpanel").first()).toBeInViewport({ ratio: 0.05 });
 
     // A label explains its statistic; a tap opens it too.
     await stat("Funding").getByRole("button", { name: "Funding" }).click();
     await expect(page.getByRole("tooltip")).toContainText(/pay .* every hour: [+-]?[\d.]+% a year/);
     await page.keyboard.press("Escape");
-    await stat("Mark").getByRole("button", { name: "Mark" }).click();
-    await expect(page.getByRole("tooltip")).toContainText(/(above|below) the oracle at/);
-    await page.keyboard.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    if (!isMobile) {
+      await stat("Mark").getByRole("button", { name: "Mark" }).click();
+      await expect(page.getByRole("tooltip")).toContainText(/(above|below) the oracle at/);
+      await page.keyboard.press("Escape");
+    }
 
     // A spot market has no contract statistics: its header shows the day alone.
     await page.getByRole("button", { name: /^Market: BTC perpetual/ }).click();
@@ -768,7 +776,7 @@ test(
     await search.getByRole("option", { name: /BTC-USDC/ }).click();
     await expect(page).toHaveURL(/instrument=BTC-USDC/);
     await expect(header.locator("dt")).toHaveText(["24h range", "24h volume"]);
-    await expect(value("24h range")).toHaveText(/^\d{2},\d{3}\.\d{2}\d{2},\d{3}\.\d{2}$/);
+    await expect(value("24h range")).toHaveText(/^[\d,]+\.\d{2}[\d,]+\.\d{2}$/);
     expect(await fitsViewport(page)).toBe(true);
   },
 );

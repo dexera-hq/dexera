@@ -380,23 +380,14 @@
   align-items: start;
 }
 
-/* The market's value now and Use current under the level, at its edge; keeps its line while
-   empty, so the form does not jump when the ticker arrives. */
+/* Holds Use current under the level, at its edge; keeps its line while empty. */
 .levelActions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
   justify-content: flex-end;
-  gap: var(--space-1) var(--space-3);
   min-height: 1lh;
   margin-top: calc(var(--space-2) * -1);
   font-size: var(--text-xs);
   line-height: var(--leading-body);
-}
-
-.levelNow {
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
 }
 
 .inlineAction {

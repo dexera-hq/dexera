@@ -44,7 +44,6 @@ import {
   expiryAt,
   expiryBounds,
   FREQUENCY_OPTIONS,
-  formatValue,
   isLapsed,
   levelField,
   levelLabel,
@@ -341,13 +340,8 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
           autoFocus={form.kind === "create"}
         />
       </div>
-      {/* The market's value now, which the level is compared with, and a way to start from it. */}
+      {/* The placeholder shows the market's value; this starts the level from it. */}
       <div className={styles.levelActions}>
-        {current !== null && (
-          <span className={styles.levelNow}>
-            Now {formatValue(draft.metric, current, instrument)}
-          </span>
-        )}
         {currentLevel !== undefined && (
           <button
             type="button"

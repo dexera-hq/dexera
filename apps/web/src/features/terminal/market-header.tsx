@@ -184,9 +184,10 @@ const STAT_HELP = {
 /**
  * The market's statistics under the header bar, grouped by what a trader reads them for: the
  * prices a perpetual settles on, what holding it costs and how crowded it is, then the day.
- * Spot markets show the day alone. A narrow column keeps the ones that matter most in a grid
- * rather than a row that scrolls out of sight: the oracle and leverage move into the mark's
- * explanation and the instrument's limits.
+ * Spot markets show the day alone. Narrower columns trade the row for a grid of four, and a
+ * phone keeps one row of what matters most there (funding, open interest and volume, or a spot
+ * market's range and volume) rather than a strip that scrolls out of sight or pushes the tool
+ * panel below the fold.
  */
 function MarketStats({
   feed,
@@ -217,7 +218,7 @@ function MarketStats({
           >
             {perpetual ? price(perpetual.mark) : missing("7ch")}
           </Stat>
-          <Stat label="Oracle" help={STAT_HELP.oracle} optional>
+          <Stat label="Oracle" help={STAT_HELP.oracle}>
             {perpetual ? price(perpetual.oracle) : missing("7ch")}
           </Stat>
           <Stat
@@ -228,6 +229,7 @@ function MarketStats({
                 : STAT_HELP.funding
             }
             group
+            essential
           >
             {perpetual ? (
               <span className={styles.funding}>
@@ -238,17 +240,21 @@ function MarketStats({
               missing("12ch")
             )}
           </Stat>
-          <Stat label="Open interest" help={STAT_HELP.openInterest}>
+          <Stat label="Open interest" help={STAT_HELP.openInterest} essential>
             {perpetual ? formatUsdCompact(perpetual.open_interest) : missing("6ch")}
           </Stat>
-          {perpetual?.max_leverage !== undefined && (
-            <Stat label="Max leverage" help={STAT_HELP.leverage} optional>
-              {perpetual.max_leverage}x
-            </Stat>
-          )}
+          <Stat label="Max leverage" help={STAT_HELP.leverage}>
+            {perpetual?.max_leverage === undefined ? missing("3ch") : `${perpetual.max_leverage}x`}
+          </Stat>
         </>
       )}
-      <Stat label="24h range" help={STAT_HELP.range} group wide>
+      <Stat
+        label="24h range"
+        help={STAT_HELP.range}
+        group
+        wide
+        essential={instrument.kind === "spot"}
+      >
         {ticker ? (
           <span className={styles.range}>
             <span>{price(ticker.low_24h)}</span>
@@ -263,7 +269,7 @@ function MarketStats({
           missing("18ch")
         )}
       </Stat>
-      <Stat label="24h volume">
+      <Stat label="24h volume" essential>
         {ticker ? `${formatVolume(ticker.volume_24h)} ${instrument.base}` : missing("9ch")}
       </Stat>
     </dl>
@@ -272,21 +278,21 @@ function MarketStats({
 
 /**
  * One statistic. A label with `help` explains it in a tooltip that a tap opens too. `group`
- * starts a group, `wide` takes two columns of the narrow grid, and `optional` leaves it out there.
+ * starts a group, `wide` takes two columns of the grid, and only `essential` ones show on a phone.
  */
 function Stat({
   label,
   help,
   group,
   wide,
-  optional,
+  essential,
   children,
 }: {
   label: string;
   help?: string;
   group?: boolean;
   wide?: boolean;
-  optional?: boolean;
+  essential?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -294,7 +300,7 @@ function Stat({
       className={styles.stat}
       data-group={group || undefined}
       data-wide={wide || undefined}
-      data-optional={optional || undefined}
+      data-essential={essential || undefined}
     >
       <dt>
         {help ? (

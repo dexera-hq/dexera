@@ -568,12 +568,11 @@ test(
     await page.getByRole("option", { name: "Funding rate", exact: true }).click();
     const funding = form.getByRole("textbox", { name: "Funding (% per hour)" });
     await expect(funding).toHaveAttribute("placeholder", /^-?\d[\d.]*$/);
-    await expect(form.getByText(/^Now [+-]?\d\.\d{4}%$/)).toBeVisible();
     await form.getByRole("button", { name: "Use current rate" }).click();
     await expect(funding).toHaveValue(/^-?\d[\d.]*$/);
     // What a typed rate means a year, so 0.01 an hour is not mistaken for a small cost.
     await funding.fill("0.01");
-    await expect(form.getByText("+87.60% a year", { exact: true })).toBeVisible();
+    await expect(funding).toHaveAccessibleDescription("+87.60% a year");
 
     // Switching to a spot market resets a perpetual-only metric to Price and hides perp options.
     await form.getByRole("button", { name: "Market" }).click();

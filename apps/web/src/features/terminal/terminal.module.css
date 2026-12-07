@@ -129,6 +129,8 @@
 
 .stat dd {
   margin: 0;
+  /* As tall as the loading skeleton it replaces, so the chart below does not move. */
+  line-height: 1.5;
   color: var(--foreground);
 }
 
@@ -313,12 +315,12 @@
   composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
 }
 
-/* A narrow column keeps the statistics that matter most in a grid of three, rather than in a
-   row that wraps unevenly or scrolls out of sight. */
-@container chart (max-width: 40rem) {
+/* Narrower than the row: a grid of four, two rows on a perpetual, never one that wraps unevenly
+   or changes height as values arrive. */
+@container chart (max-width: 64rem) {
   .stats {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-2) var(--space-3);
   }
 
@@ -330,8 +332,18 @@
   .stat[data-wide] {
     grid-column: span 2;
   }
+}
 
-  .stat[data-optional] {
+/* A phone: one row of what matters most, so the tool panel stays in view below the chart. */
+@container chart (max-width: 32rem) {
+  .stats {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: var(--space-1);
+  }
+
+  .stat:not([data-essential]) {
     display: none;
   }
 }
