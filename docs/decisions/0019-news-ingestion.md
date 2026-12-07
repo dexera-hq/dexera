@@ -51,7 +51,9 @@ moves: pipelines, flights, seasonality, COT reports. Everything runs on Cloudfla
 **A source is an adapter.** `intelligence::source::SourceDescriptor` holds a source's id, name,
 kind (`rss`), home and feed URLs, cadence, the hosts its links may point to, the largest document
 read, and its `Licence` (the fields stored, whether rewriting is allowed, the terms and a note
-people read). Its `parse` turns one fetched document into checked `SourceItem`s. Everything
+people read). Every source today stores `source::IDENTIFYING` (headline, link, time, byline and
+section) and is read at `source::CADENCE`, the news cron's interval, which
+`tests/write_budget.rs` holds to it. Its `parse` turns one fetched document into checked `SourceItem`s. Everything
 after (dedup, the stages, storage, routes, the page) is shared.
 
 - `INVESTINGLIVE` reads `/feed/` and skips the Education section (lessons, not news).
@@ -71,8 +73,10 @@ for logos): the root must be `rss`, tags must match, a document type declaration
 feed, so no entity of the feed's own is ever expanded, only XML's five entities and character
 references are read, every field is capped as it is read (title 1 KiB, links 2 KiB, description
 12 KiB, short fields 200 bytes) and reading stops after 60 items. An item needs a title, a date in
-the last 30 days (and at most 10 minutes ahead), and an `https` link on the source's own host; the
-rest are counted and skipped. Text is never rendered as HTML: the API returns plain strings, the
+the last 30 days (and at most 10 minutes ahead), and an `https` link of at most 2 KiB on the
+source's own host; a longer link is refused, never cut. The rest are counted and skipped. The
+RFC 822 dates of feeds are read and written in one place (`rss::parse_date`, `rss::format_date`,
+over `clock::CivilDate`), so the simulated wire writes what the reader reads. Text is never rendered as HTML: the API returns plain strings, the
 page renders them as text, and the only link is the checked `url`.
 
 **Dedup.** An article's id is the first 16 bytes of SHA-256 over the source and its guid (or link),

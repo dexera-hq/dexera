@@ -4,16 +4,25 @@
 //! items keep the version they were made with (`provenance`).
 
 use super::NewsCategory;
+use crate::market::InstrumentId;
 
 /// A market news can name, the Hyperliquid perpetual it trades as, and the words that name it.
 #[derive(Debug, Clone, Copy)]
 pub struct TrackedMarket {
-    /// An `InstrumentId` (a test holds every one to the pattern).
+    /// An `InstrumentId` (`id`).
     pub instrument: &'static str,
     pub terms: &'static [&'static str],
     /// Rates and risk appetite move it even when it is not named: Bitcoin and Ether as the
     /// market's risk assets, gold (PAXG) as its haven.
     pub macro_role: MacroRole,
+}
+
+impl TrackedMarket {
+    /// Its instrument id; `impact`'s tests hold every one to the pattern.
+    pub fn id(&self) -> InstrumentId {
+        InstrumentId::parse(self.instrument)
+            .unwrap_or_else(|| unreachable!("tracked markets are valid ids"))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

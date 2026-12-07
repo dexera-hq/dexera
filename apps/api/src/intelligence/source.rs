@@ -20,8 +20,25 @@ pub const MAX_AGE: Duration = days(30);
 const FUTURE_TOLERANCE: Duration = Duration::from_secs(10 * 60);
 /// Characters of a byline kept.
 const AUTHOR_CHARS: usize = 80;
+/// Characters of a section kept.
+const SECTION_CHARS: usize = 60;
 /// Bytes of a link kept; longer ones refuse the item.
 pub const MAX_URL_BYTES: usize = 2_048;
+/// How often every source is read: `worker_entry`'s news cron, which `tests/write_budget.rs`
+/// holds to it.
+pub const CADENCE: Duration = Duration::from_secs(5 * 60);
+/// Largest feed document read.
+const MAX_FEED_BYTES: usize = 1024 * 1024;
+
+/// What a source's terms let Dexera keep: what identifies a story and sends people to it, never
+/// its text.
+pub const IDENTIFYING: &[StoredField] = &[
+    StoredField::Headline,
+    StoredField::Link,
+    StoredField::PublishedAt,
+    StoredField::Byline,
+    StoredField::Section,
+];
 
 /// What Dexera may keep and show of a source, and why.
 #[derive(Debug, Clone, Copy)]
@@ -66,17 +83,11 @@ pub const INVESTINGLIVE: SourceDescriptor = SourceDescriptor {
     kind: SourceKind::Rss,
     home_url: "https://investinglive.com/",
     feed_url: "https://investinglive.com/feed/",
-    cadence: Duration::from_secs(5 * 60),
+    cadence: CADENCE,
     hosts: &["investinglive.com"],
-    max_bytes: 1024 * 1024,
+    max_bytes: MAX_FEED_BYTES,
     licence: Licence {
-        stores: &[
-            StoredField::Headline,
-            StoredField::Link,
-            StoredField::PublishedAt,
-            StoredField::Byline,
-            StoredField::Section,
-        ],
+        stores: IDENTIFYING,
         rewriting: false,
         terms_url: "https://investinglive.com/terms-of-use/",
         note: "investingLive reserves its content and asks for written consent to copy or republish it. Dexera keeps the headline, link, time, byline and section, links every story to its page, and writes its own summary and impact from them. The story's text is read once to classify it and is never stored or shown.",
@@ -91,49 +102,16 @@ pub const SIMULATED: SourceDescriptor = SourceDescriptor {
     kind: SourceKind::Rss,
     home_url: "https://news.example.com/",
     feed_url: "https://news.example.com/feed/",
-    cadence: Duration::from_secs(5 * 60),
+    cadence: CADENCE,
     hosts: &["news.example.com"],
-    max_bytes: 1024 * 1024,
+    max_bytes: MAX_FEED_BYTES,
     licence: Licence {
-        stores: &[
-            StoredField::Headline,
-            StoredField::Link,
-            StoredField::PublishedAt,
-            StoredField::Byline,
-            StoredField::Section,
-        ],
+        stores: IDENTIFYING,
         rewriting: false,
         terms_url: "https://news.example.com/terms/",
         note: "Made-up stories for local development and tests. They follow the same rules as a real source.",
     },
 };
-
-impl SourceDescriptor {
-    pub const fn of(id: NewsSourceId) -> &'static Self {
-        match id {
-            NewsSourceId::Investinglive => &INVESTINGLIVE,
-            NewsSourceId::Simulated => &SIMULATED,
-        }
-    }
-
-    /// Whether `url` is an https link to one of the source's hosts, bounded and plain.
-    fn allows(&self, url: &str) -> bool {
-        let Some(rest) = url.strip_prefix("https://") else {
-            return false;
-        };
-        let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-        url.len() <= MAX_URL_BYTES
-            && !url
-                .chars()
-                .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '"' | '<' | '>' | '\\'))
-            && self.hosts.iter().any(|allowed| {
-                host == *allowed
-                    || host
-                        .strip_suffix(allowed)
-                        .is_some_and(|sub| sub.ends_with('.') && sub.len() > 1)
-            })
-    }
-}
 
 /// One item that passed the source's checks, before anything Dexera derives.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,62 +159,29 @@ fn section(name: &str) -> Option<NewsCategory> {
 /// is stored once.
 pub fn article_id(source: NewsSourceId, key: &str) -> ArticleId {
     let canonical = key.trim().trim_end_matches('/');
-    let digest = Sha256::digest(format!("{}\n{canonical}", source.label()).as_bytes());
+    let digest = Sha256::digest(format!("{}\n{canonical}", source.as_str()).as_bytes());
     ArticleId::from_digest(&digest[..16])
 }
 
-/// Day names and months of an RFC 822 date, as feeds write them.
-const MONTHS: [&str; 12] = [
-    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-];
-
-/// Reads an RFC 822 date such as `Mon, 07 Dec 2026 03:37:31 GMT` or `... +0100`.
-pub fn rfc822(value: &str) -> Option<Timestamp> {
-    let value = value.trim();
-    let value = value.split_once(',').map_or(value, |(_, rest)| rest).trim();
-    let mut parts = value.split_whitespace();
-    let day: i64 = parts.next()?.parse().ok()?;
-    let month = parts.next()?.to_ascii_lowercase();
-    let month = i64::try_from(MONTHS.iter().position(|name| month.starts_with(name))?).ok()? + 1;
-    let year: i64 = parts.next()?.parse().ok()?;
-    let mut clock = parts.next()?.split(':');
-    let hour: i64 = clock.next()?.parse().ok()?;
-    let minute: i64 = clock.next()?.parse().ok()?;
-    let second: i64 = clock.next().map_or(Some(0), |s| s.parse().ok())?;
-    let offset_minutes = match parts.next().unwrap_or("GMT") {
-        "GMT" | "UT" | "UTC" | "Z" => 0,
-        zone if zone.len() == 5 && (zone.starts_with('+') || zone.starts_with('-')) => {
-            let hours: i64 = zone[1..3].parse().ok()?;
-            let minutes: i64 = zone[3..5].parse().ok()?;
-            let sign = if zone.starts_with('-') { -1 } else { 1 };
-            sign * (hours * 60 + minutes)
-        }
-        _ => return None,
-    };
-    if !(1..=31).contains(&day)
-        || !(1970..=9999).contains(&year)
-        || hour > 23
-        || minute > 59
-        || second > 60
-    {
-        return None;
-    }
-    // Days from 1970-01-01 to the civil date (Howard Hinnant's algorithm).
-    let (y, m) = if month <= 2 {
-        (year - 1, month + 9)
-    } else {
-        (year, month - 3)
-    };
-    let era = y.div_euclid(400);
-    let year_of_era = y - era * 400;
-    let day_of_year = (153 * m + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    let days = era * 146_097 + day_of_era - 719_468;
-    let seconds = days * 86_400 + hour * 3_600 + minute * 60 + second - offset_minutes * 60;
-    Some(Timestamp::from_unix_ms(seconds * 1_000))
-}
-
 impl SourceDescriptor {
+    /// Whether `url` is an https link to one of the source's hosts, bounded and plain.
+    fn allows(&self, url: &str) -> bool {
+        let Some(rest) = url.strip_prefix("https://") else {
+            return false;
+        };
+        let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        url.len() <= MAX_URL_BYTES
+            && !url
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '"' | '<' | '>' | '\\'))
+            && self.hosts.iter().any(|allowed| {
+                host == *allowed
+                    || host
+                        .strip_suffix(allowed)
+                        .is_some_and(|sub| sub.ends_with('.') && sub.len() > 1)
+            })
+    }
+
     /// Checks one raw item against the source's rules.
     pub fn check(&self, raw: RawItem, now: Timestamp) -> Result<SourceItem, Skip> {
         if SKIPPED_SECTIONS.contains(&raw.section.trim().to_ascii_lowercase().as_str()) {
@@ -250,7 +195,7 @@ impl SourceDescriptor {
         if title.is_empty() {
             return Err(Skip::Invalid);
         }
-        let published = rfc822(&raw.pub_date).ok_or(Skip::Invalid)?;
+        let published = rss::parse_date(&raw.pub_date).ok_or(Skip::Invalid)?;
         if published < now - MAX_AGE {
             return Err(Skip::Stale);
         }
@@ -271,7 +216,7 @@ impl SourceDescriptor {
             author: (!author.is_empty() && author.chars().all(|c| !c.is_control()))
                 .then(|| author.chars().take(AUTHOR_CHARS).collect()),
             section: section(&raw.section),
-            section_text: raw.section.trim().chars().take(60).collect(),
+            section_text: raw.section.trim().chars().take(SECTION_CHARS).collect(),
             published_at: published,
             body: raw.description,
         })
@@ -307,6 +252,7 @@ pub struct Parsed {
     pub skipped: usize,
     pub duplicates: usize,
     pub truncated: usize,
+    /// The document held more items than `rss::MAX_ITEMS`; the rest were not read.
     pub more: bool,
 }
 
@@ -322,31 +268,6 @@ mod tests {
             link: link.into(),
             pub_date: date.into(),
             ..RawItem::default()
-        }
-    }
-
-    #[test]
-    fn reads_feed_dates() {
-        assert_eq!(
-            rfc822("Mon, 07 Dec 2026 03:37:31 GMT").unwrap().unix_ms(),
-            1_796_614_651_000
-        );
-        assert_eq!(
-            rfc822("Mon, 07 Dec 2026 04:37:31 +0100"),
-            rfc822("Mon, 07 Dec 2026 03:37:31 GMT")
-        );
-        assert_eq!(
-            rfc822("7 Dec 2026 03:37 GMT").unwrap().unix_ms() % 60_000,
-            0
-        );
-        for bad in [
-            "",
-            "yesterday",
-            "Mon, 32 Dec 2026 03:37:31 GMT",
-            "Mon, 07 Foo 2026 03:37:31 GMT",
-            "Mon, 07 Dec 2026 03:37:31 PST",
-        ] {
-            assert_eq!(rfc822(bad), None, "{bad}");
         }
     }
 
@@ -377,6 +298,17 @@ mod tests {
                 "{link}"
             );
         }
+    }
+
+    #[test]
+    fn a_link_too_long_is_refused_not_cut() {
+        let link = format!("https://investinglive.com/{}", "a".repeat(MAX_URL_BYTES));
+        let document = format!(
+            "<rss><channel><item><title>A headline</title><link>{link}</link>\
+             <pubDate>Mon, 07 Dec 2026 03:37:31 GMT</pubDate></item></channel></rss>"
+        );
+        let parsed = INVESTINGLIVE.parse(&document, NOW).unwrap();
+        assert_eq!((parsed.items.len(), parsed.invalid), (0, 1));
     }
 
     #[test]

@@ -9,8 +9,8 @@ use super::{D1Store, number, optional_text, optional_time, stored, text, time};
 use crate::{
     clock::Timestamp,
     intelligence::{
-        ArticleId, MarketImpact, NewsArticle, NewsCategory, NewsSourceId, NewsSourceStatus,
-        Provenance,
+        ArticleId, ImpactDirection, ImpactStrength, MarketImpact, NewsArticle, NewsCategory,
+        NewsSourceId, NewsSourceStatus, Provenance,
         sql::{self, NO_CURSOR_ID},
         store::{
             ArticleFilter, ImpactPoint, MAX_OVERVIEW_ROWS, NewsStore, SourceState, TopicPoint,
@@ -142,7 +142,7 @@ fn payload(articles: &[NewsArticle]) -> StoreResult<String> {
                 "section": article.section,
                 "published_at": article.published_at_ms.unix_ms(),
                 "ingested_at": article.ingested_at_ms.unix_ms(),
-                "categories": article.categories.iter().fold(0, |bits, category| bits | category.bit()),
+                "categories": NewsCategory::bits(&article.categories),
                 "detail": detail,
                 "topics": article.categories.iter().map(|category| category.as_str()).collect::<Vec<_>>(),
                 "impacts": article
@@ -267,8 +267,8 @@ impl NewsStore for D1Store {
                 Ok(ImpactPoint {
                     instrument: stored(&row.instrument, InstrumentId::parse)?,
                     published_at: Timestamp::from_unix_ms(row.published_at),
-                    direction: stored(&row.direction, crate::intelligence::ImpactDirection::parse)?,
-                    strength: stored(&row.strength, crate::intelligence::ImpactStrength::parse)?,
+                    direction: stored(&row.direction, ImpactDirection::parse)?,
+                    strength: stored(&row.strength, ImpactStrength::parse)?,
                 })
             })
             .collect()

@@ -6,7 +6,9 @@ use std::{error::Error, fmt};
 use serde_json::{Value, json};
 use strum::VariantArray;
 
-use crate::{market::history::HistoryMode, wallets::ownership::SiteOrigin};
+use crate::{
+    intelligence::NewsSourceId, market::history::HistoryMode, wallets::ownership::SiteOrigin,
+};
 
 /// Every setting the API reads. Variables live in `wrangler.jsonc`; secrets are synced by the
 /// deploy script and, locally, written by the dev runner. The scripts read these names from
@@ -225,7 +227,7 @@ pub enum NewsProvider {
 }
 
 impl NewsProvider {
-    pub const INVESTINGLIVE: &str = "investinglive";
+    pub const INVESTINGLIVE: &str = NewsSourceId::Investinglive.as_str();
 
     /// Reads `NEWS`. Unset means no news: the routes answer 503 and the cron reads nothing.
     pub fn from_settings(

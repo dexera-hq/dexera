@@ -18,7 +18,8 @@ output), with the digests that represent them at rest. `store` holds record ids 
 and `NotificationId` from 1, `Revision` from 0; named in the contract and refused below their
 minimum in bodies, queries and paths), `Login` (a username or an address) and records;
 `chat::AuthorName` is how a person appears as an author, in messages, typing lists and mentions;
-`clock::Timestamp` is Unix milliseconds with `Duration` arithmetic; auth limits are `Duration`
+`clock::Timestamp` is Unix milliseconds with `Duration` arithmetic, and `clock::CivilDate` is the
+one calendar conversion every written or read date goes through; auth limits are `Duration`
 constants in `auth`. `config::Config` and `config::Providers` read every `Setting` through one
 function, so the Worker entry only supplies the lookup and the parsing is tested natively.
 Refusals are typed (`ConfigError`) and name the setting and what it accepts, never the value.

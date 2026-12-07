@@ -16,8 +16,9 @@
 
 use dexera_api::limits::Exact;
 use dexera_api::{
+    clock::DAY,
     config::{self, NewsProvider, Setting},
-    intelligence::ingest,
+    intelligence::{ingest, source},
     market::history::HistoryMode,
 };
 use serde_json::Value;
@@ -64,15 +65,16 @@ fn runs_per_day(cron: &str) -> usize {
     let [minute, hour, "*", "*", "*"] = fields[..] else {
         panic!("count the runs of cron `{cron}` in this test");
     };
+    let step = |field: &str, range: usize| {
+        field
+            .strip_prefix("*/")?
+            .parse::<usize>()
+            .ok()
+            .filter(|step| *step > 0 && range.is_multiple_of(*step))
+    };
     let count = |field: &str, range: usize| match field {
         "*" => range,
-        step if step
-            .strip_prefix("*/")
-            .and_then(|step| step.parse::<usize>().ok())
-            .is_some_and(|step| step > 0 && range.is_multiple_of(step)) =>
-        {
-            range / step[2..].parse::<usize>().unwrap_or(1)
-        }
+        every if step(every, range).is_some() => range / step(every, range).unwrap_or(1),
         number if number.parse::<usize>().is_ok_and(|value| value < range) => 1,
         _ => panic!("count the runs of cron `{cron}` in this test"),
     };
@@ -102,7 +104,11 @@ fn the_ingesters_write_well_under_the_free_plan_limit() {
     let ingester_runs = ingester_runs_per_day();
     assert_eq!(ingester_runs, 24 * 60, "the ingester runs once a minute");
     let news_runs = news_runs_per_day();
-    assert_eq!(news_runs, 24 * 12, "news is read every five minutes");
+    assert_eq!(
+        news_runs as u64,
+        DAY.as_secs() / source::CADENCE.as_secs(),
+        "news is read at its sources' cadence"
+    );
 
     // One news source is configured (`NEWS`); each more adds its own daily cap.
     let news = ingest::rows_per_day(news_runs);

@@ -92,6 +92,8 @@ pub struct IngestReport {
     pub truncated: usize,
     /// New items left for the next run.
     pub deferred: usize,
+    /// The document held more items than are read.
+    pub more: bool,
 }
 
 /// One run for `source`.
@@ -149,9 +151,10 @@ pub async fn run(
         }
     };
     state.status = status;
-    state.failures = match status {
-        NewsSourceStatus::Fresh | NewsSourceStatus::Unchanged | NewsSourceStatus::Waiting => 0,
-        _ => state.failures.saturating_add(1),
+    state.failures = if status.is_healthy() {
+        0
+    } else {
+        state.failures.saturating_add(1)
     };
     if !articles.is_empty() {
         state.changed_at = Some(now);
@@ -168,10 +171,7 @@ pub async fn run(
         }
     }
     let event_status = status.as_str();
-    if matches!(
-        status,
-        NewsSourceStatus::Fresh | NewsSourceStatus::Unchanged
-    ) {
+    if status.is_healthy() {
         tracing::info!(
             source = source.id.as_str(),
             status = event_status,
@@ -182,6 +182,7 @@ pub async fn run(
             duplicates = report.duplicates,
             truncated = report.truncated,
             deferred = report.deferred,
+            more = report.more,
             "news_ingested"
         );
     } else {
@@ -218,6 +219,7 @@ async fn read(
     report.skipped = parsed.skipped;
     report.duplicates = parsed.duplicates;
     report.truncated = parsed.truncated;
+    report.more = parsed.more;
     let ids: Vec<_> = parsed.items.iter().map(|item| item.id.clone()).collect();
     let Ok(known) = store.known(&ids).await else {
         tracing::error!(source = source.id.as_str(), "news_known_unreadable");
@@ -265,7 +267,7 @@ async fn read(
             terms: classification
                 .terms
                 .iter()
-                .map(|term| term.trim_end_matches('*').to_owned())
+                .map(|term| (*term).to_owned())
                 .collect(),
             provenance: Provenance {
                 classifier: pipeline.classifier.version().to_owned(),

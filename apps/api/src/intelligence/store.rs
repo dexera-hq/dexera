@@ -152,8 +152,8 @@ pub async fn overview(
         futures_util::future::try_join(store.impacts(start), store.topics(start)).await?;
     let markets = TRACKED
         .iter()
-        .filter_map(|market| InstrumentId::parse(market.instrument))
-        .map(|instrument| {
+        .map(|market| {
+            let instrument = market.id();
             let mut pulse = MarketPulse {
                 instrument: instrument.clone(),
                 articles: 0,

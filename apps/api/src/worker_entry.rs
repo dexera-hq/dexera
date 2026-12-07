@@ -77,8 +77,8 @@ async fn fetch(
 /// The ingester's schedule in `wrangler.jsonc`; the other schedules are news and the daily
 /// cleanup.
 const MARKET_SYNC_CRON: &str = "* * * * *";
-/// The news ingester's schedule: its own invocation, so its CPU time is its own. Every source's
-/// `cadence` is this.
+/// The news ingester's schedule: its own invocation, so its CPU time is its own. It reads every
+/// source at `source::CADENCE`.
 const NEWS_SYNC_CRON: &str = "*/5 * * * *";
 
 #[event(scheduled)]

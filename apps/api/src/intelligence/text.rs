@@ -69,6 +69,13 @@ pub struct Hit<T> {
     pub count: u32,
 }
 
+impl<T> Hit<T> {
+    /// The term as people read it, without the `*` that marks a prefix.
+    pub fn word(&self) -> &'static str {
+        self.term.trim_end_matches('*')
+    }
+}
+
 /// Finds terms by their first word, so a scan costs one lookup per word.
 pub struct Matcher<T> {
     entries: Vec<Entry<T>>,

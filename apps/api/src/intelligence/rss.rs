@@ -9,11 +9,15 @@
 
 use quick_xml::{events::Event, reader::Reader};
 
+use super::source::MAX_URL_BYTES;
+use crate::clock::{CivilDate, MONTHS, Timestamp, WEEKDAYS};
+
 /// Items read from one feed. investingLive's feeds hold 25.
 pub const MAX_ITEMS: usize = 60;
 /// Bytes kept of each field; the rest is dropped while it is read.
 const TITLE_BYTES: usize = 1_024;
-const LINK_BYTES: usize = 2_048;
+/// One byte past the longest link a source keeps, so a longer one is refused rather than cut.
+const LINK_BYTES: usize = MAX_URL_BYTES + 1;
 const SHORT_BYTES: usize = 200;
 /// Bytes of the description kept for classification: the opening of the story says what it is
 /// about, and words past it cost CPU without changing the outcome much.
@@ -311,6 +315,68 @@ pub fn plain_text(html: &str, max_bytes: usize) -> String {
     out
 }
 
+/// Reads an RFC 822 date as feeds write it, such as `Mon, 07 Dec 2026 03:37:31 GMT` or
+/// `... +0100`. The day name is ignored and the seconds are optional.
+pub fn parse_date(value: &str) -> Option<Timestamp> {
+    let value = value.trim();
+    let value = value.split_once(',').map_or(value, |(_, rest)| rest).trim();
+    let mut parts = value.split_whitespace();
+    let day: i64 = parts.next()?.parse().ok()?;
+    let month = parts.next()?;
+    let month = MONTHS.iter().position(|name| {
+        month
+            .get(..3)
+            .is_some_and(|start| start.eq_ignore_ascii_case(name))
+    })?;
+    let year: i64 = parts.next()?.parse().ok()?;
+    let mut clock = parts.next()?.split(':');
+    let hour: i64 = clock.next()?.parse().ok()?;
+    let minute: i64 = clock.next()?.parse().ok()?;
+    let second: i64 = clock.next().map_or(Some(0), |s| s.parse().ok())?;
+    let offset_minutes = match parts.next().unwrap_or("GMT") {
+        "GMT" | "UT" | "UTC" | "Z" => 0,
+        zone if zone.len() == 5 && (zone.starts_with('+') || zone.starts_with('-')) => {
+            let hours: i64 = zone[1..3].parse().ok()?;
+            let minutes: i64 = zone[3..5].parse().ok()?;
+            let sign = if zone.starts_with('-') { -1 } else { 1 };
+            sign * (hours * 60 + minutes)
+        }
+        _ => return None,
+    };
+    if !(1..=31).contains(&day)
+        || !(1970..=9999).contains(&year)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
+        return None;
+    }
+    let days = CivilDate {
+        year,
+        month: i64::try_from(month).ok()? + 1,
+        day,
+    }
+    .days();
+    let seconds = days * 86_400 + hour * 3_600 + minute * 60 + second - offset_minutes * 60;
+    Some(Timestamp::from_unix_ms(seconds * 1_000))
+}
+
+/// `at` as an RFC 822 date in GMT, as feeds write it: what `parse_date` reads back.
+pub fn format_date(at: Timestamp) -> String {
+    let date = CivilDate::from_days(at.day());
+    let seconds = at.time_of_day() / 1_000;
+    format!(
+        "{}, {:02} {} {} {:02}:{:02}:{:02} GMT",
+        WEEKDAYS[date.weekday()],
+        date.day,
+        MONTHS[usize::try_from(date.month - 1).unwrap_or(0)],
+        date.year,
+        seconds / 3_600,
+        seconds % 3_600 / 60,
+        seconds % 60
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,5 +461,49 @@ mod tests {
             "Bitcoin rallies alert(1) Fed's cut"
         );
         assert!(plain_text(&"word ".repeat(10_000), 64).len() <= 70);
+    }
+
+    #[test]
+    fn reads_and_writes_feed_dates() {
+        assert_eq!(
+            parse_date("Mon, 07 Dec 2026 03:37:31 GMT")
+                .unwrap()
+                .unix_ms(),
+            1_796_614_651_000
+        );
+        assert_eq!(
+            parse_date("Mon, 07 Dec 2026 04:37:31 +0100"),
+            parse_date("Mon, 07 Dec 2026 03:37:31 GMT")
+        );
+        assert_eq!(
+            parse_date("7 Dec 2026 03:37 GMT").unwrap().unix_ms() % 60_000,
+            0
+        );
+        assert_eq!(
+            parse_date("Mon, 07 DECEMBER 2026 03:37:31 GMT"),
+            parse_date("Mon, 07 Dec 2026 03:37:31 GMT")
+        );
+        for bad in [
+            "",
+            "yesterday",
+            "Mon, 32 Dec 2026 03:37:31 GMT",
+            "Mon, 07 Foo 2026 03:37:31 GMT",
+            "Mon, 07 Dec 2026 03:37:31 PST",
+        ] {
+            assert_eq!(parse_date(bad), None, "{bad}");
+        }
+        assert_eq!(
+            format_date(Timestamp::from_unix_ms(1_796_614_651_000)),
+            "Mon, 07 Dec 2026 03:37:31 GMT"
+        );
+        for ms in [0, 1_796_614_651_000, 951_782_400_000, 4_102_444_800_000] {
+            let at = Timestamp::from_unix_ms(ms);
+            assert_eq!(
+                parse_date(&format_date(at)),
+                Some(at),
+                "{}",
+                format_date(at)
+            );
+        }
     }
 }

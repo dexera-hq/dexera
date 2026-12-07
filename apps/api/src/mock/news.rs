@@ -12,7 +12,11 @@ use async_trait::async_trait;
 use super::{hash, seed};
 use crate::{
     clock::{Clock, Timestamp},
-    intelligence::ingest::{FeedTransport, Fetched, Validators},
+    intelligence::{
+        ingest::{FeedTransport, Fetched, Validators},
+        rss,
+        source::SIMULATED,
+    },
 };
 
 /// A new story this often.
@@ -159,41 +163,6 @@ const STORIES: [Story; 24] = [
     ),
 ];
 
-const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-/// `at` as an RFC 822 date in GMT, as feeds write it.
-pub fn rfc822(at: Timestamp) -> String {
-    let seconds = at.unix_ms().div_euclid(1_000);
-    let days = seconds.div_euclid(86_400);
-    let rest = seconds.rem_euclid(86_400);
-    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let day_of_era = z - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * shifted + 2) / 5 + 1;
-    let month = if shifted < 10 {
-        shifted + 3
-    } else {
-        shifted - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!(
-        "{}, {day:02} {} {year} {:02}:{:02}:{:02} GMT",
-        DAYS[usize::try_from(days.rem_euclid(7)).unwrap_or(0)],
-        MONTHS[usize::try_from(month - 1).unwrap_or(0)],
-        rest / 3_600,
-        rest % 3_600 / 60,
-        rest % 60
-    )
-}
-
 fn slug(text: &str) -> String {
     text.to_ascii_lowercase()
         .split(|c: char| !c.is_ascii_alphanumeric())
@@ -210,40 +179,67 @@ fn escape(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// The simulated wire's document at `now`, and its ETag.
-pub fn document(now: Timestamp) -> (String, String) {
-    let every = i64::try_from(EVERY.as_millis()).unwrap_or(i64::MAX);
-    let newest = now.unix_ms().div_euclid(every);
-    let wire = seed("dexera-news");
-    let items: String = (0..SHOWN)
-        .map(|back| {
-            let slot = newest - back;
-            let index = usize::try_from(hash(wire, slot) % STORIES.len() as u64).unwrap_or(0);
-            let story = &STORIES[index];
-            // Each story lands a few minutes into its slot.
-            let minutes = i64::try_from(hash(wire ^ 1, slot) % 15).unwrap_or(0);
-            let published = Timestamp::from_unix_ms(slot * every + minutes * 60_000).min(now);
-            let link = format!(
-                "https://news.example.com/story/{slot}-{}",
-                slug(story.headline)
-            );
+/// The page of a simulated story, on the simulated source's host.
+pub fn story_link(slug: &str) -> String {
+    format!("{}story/{slug}", SIMULATED.home_url)
+}
+
+/// One item of a simulated feed.
+#[derive(Debug, Clone)]
+pub struct FeedItem<'a> {
+    pub link: String,
+    pub title: &'a str,
+    pub section: &'a str,
+    /// The words the story opens with, as its description's paragraph.
+    pub body: &'a str,
+    pub published: Timestamp,
+}
+
+/// An RSS document of `items`, as the simulated wire writes it.
+pub fn feed<'a>(items: impl IntoIterator<Item = FeedItem<'a>>) -> String {
+    let items: String = items
+        .into_iter()
+        .map(|item| {
             format!(
                 "<item><title><![CDATA[{}]]></title><pubDate>{}</pubDate>\
                  <dc:creator>Simulated desk</dc:creator><category><![CDATA[{}]]></category>\
                  <guid isPermaLink=\"true\">{link}</guid><link>{link}</link>\
                  <description><![CDATA[<p>{}</p>]]></description></item>",
-                story.headline,
-                rfc822(published),
-                story.section,
-                escape(story.body),
+                item.title,
+                rss::format_date(item.published),
+                item.section,
+                escape(item.body),
+                link = item.link,
             )
         })
         .collect();
-    let document = format!(
+    format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
          <rss version=\"2.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><channel>\
-         <title>Simulated wire</title><link>https://news.example.com/</link>{items}</channel></rss>"
-    );
+         <title>{}</title><link>{}</link>{items}</channel></rss>",
+        SIMULATED.name, SIMULATED.home_url
+    )
+}
+
+/// The simulated wire's document at `now`, and its ETag.
+pub fn document(now: Timestamp) -> (String, String) {
+    let every = i64::try_from(EVERY.as_millis()).unwrap_or(i64::MAX);
+    let newest = now.unix_ms().div_euclid(every);
+    let wire = seed("dexera-news");
+    let document = feed((0..SHOWN).map(|back| {
+        let slot = newest - back;
+        let index = usize::try_from(hash(wire, slot) % STORIES.len() as u64).unwrap_or(0);
+        let story = &STORIES[index];
+        // Each story lands a few minutes into its slot.
+        let minutes = i64::try_from(hash(wire ^ 1, slot) % 15).unwrap_or(0);
+        FeedItem {
+            link: story_link(&format!("{slot}-{}", slug(story.headline))),
+            title: story.headline,
+            section: story.section,
+            body: story.body,
+            published: Timestamp::from_unix_ms(slot * every + minutes * 60_000).min(now),
+        }
+    }));
     (document, format!("W/\"{newest}\""))
 }
 
@@ -281,19 +277,6 @@ impl FeedTransport for MockFeed {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::intelligence::source::{self, SIMULATED};
-
-    #[test]
-    fn dates_read_back() {
-        for ms in [0, 1_796_614_651_000, 951_782_400_000, 4_102_444_800_000] {
-            let at = Timestamp::from_unix_ms(ms);
-            assert_eq!(source::rfc822(&rfc822(at)), Some(at), "{}", rfc822(at));
-        }
-        assert_eq!(
-            rfc822(Timestamp::from_unix_ms(1_796_614_651_000)),
-            "Mon, 07 Dec 2026 03:37:31 GMT"
-        );
-    }
 
     #[test]
     fn the_wire_is_a_feed_the_simulated_source_reads() {

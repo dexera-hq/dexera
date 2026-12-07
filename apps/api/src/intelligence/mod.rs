@@ -84,10 +84,16 @@ wire_enum! {
 }
 
 impl NewsCategory {
-    /// One bit per category, for storing and filtering a set.
-    pub fn bit(self) -> u32 {
-        let index = Self::ALL.iter().position(|item| *item == self).unwrap_or(0);
-        1 << index
+    /// One bit per category, by declaration order, for storing and filtering a set.
+    pub const fn bit(self) -> u32 {
+        1 << self as u32
+    }
+
+    /// `categories` as bits; 0 when empty. What `news_articles.categories` stores.
+    pub fn bits(categories: &[Self]) -> u32 {
+        categories
+            .iter()
+            .fold(0, |bits, category| bits | category.bit())
     }
 }
 
@@ -97,12 +103,6 @@ wire_enum! {
         Investinglive = "investinglive",
         /// Made-up stories for local development and tests.
         Simulated = "simulated",
-    }
-}
-
-impl NewsSourceId {
-    pub const fn label(self) -> &'static str {
-        self.as_str()
     }
 }
 
@@ -141,6 +141,13 @@ wire_enum! {
         Malformed = "malformed",
         /// Its document was larger than Dexera reads.
         Oversized = "oversized",
+    }
+}
+
+impl NewsSourceStatus {
+    /// Whether the run read the source, or would have: what resets its failures.
+    pub const fn is_healthy(self) -> bool {
+        matches!(self, Self::Waiting | Self::Fresh | Self::Unchanged)
     }
 }
 
@@ -255,6 +262,11 @@ impl ArticleId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// The pattern of its digits, without anchors, for the contract.
+    fn pattern() -> String {
+        format!("[0-9a-f]{{{}}}", Self::LEN)
+    }
 }
 
 impl fmt::Display for ArticleId {
@@ -273,7 +285,7 @@ impl<'de> Deserialize<'de> for ArticleId {
 named_schema!(
     ArticleId,
     string()
-        .pattern(Some("^[0-9a-f]{32}$"))
+        .pattern(Some(format!("^{}$", ArticleId::pattern())))
         .examples(["3f2a9c4e1b7d8a6f0e5c2b1a9d8c7e6f"])
 );
 
@@ -311,7 +323,7 @@ impl<'de> Deserialize<'de> for NewsCursor {
 named_schema!(
     NewsCursor,
     string()
-        .pattern(Some("^[0-9]{1,16}\\.[0-9a-f]{32}$"))
+        .pattern(Some(format!("^[0-9]{{1,16}}\\.{}$", ArticleId::pattern())))
         .description(Some("Where the next page starts; pass it back as `before`"))
 );
 
@@ -336,11 +348,9 @@ impl CategorySet {
         &self.0
     }
 
-    /// The set as bits (`NewsCategory::bit`); 0 when empty.
+    /// The set as bits (`NewsCategory::bits`); 0 when empty.
     pub fn bits(&self) -> u32 {
-        self.0
-            .iter()
-            .fold(0, |bits, category| bits | category.bit())
+        NewsCategory::bits(&self.0)
     }
 }
 
@@ -351,14 +361,18 @@ impl<'de> Deserialize<'de> for CategorySet {
     }
 }
 
-named_schema!(
-    CategorySet,
+named_schema!(CategorySet, {
+    let names = NewsCategory::ALL
+        .iter()
+        .map(|category| category.as_str())
+        .collect::<Vec<_>>()
+        .join("|");
     string()
-        .pattern(Some(
-            "^(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical)(,(central_banks|macro|crypto|regulation|commodities|equities|forex|geopolitics|technical))*$"
+        .pattern(Some(format!("^({names})(,({names}))*$")))
+        .description(Some(
+            "Category names, comma separated; an article in any of them matches",
         ))
-        .description(Some("Category names, comma separated; an article in any of them matches"))
-);
+});
 
 /// A term that tied an item to a market, from Dexera's dictionary, and where it was found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -802,5 +816,20 @@ mod tests {
         }
         assert_eq!(NewsWindow::Day.buckets(), 24);
         assert_eq!(NewsWindow::Week.buckets(), 28);
+    }
+
+    /// Utoipa needs literal limits, so the contract is checked against the constants here.
+    #[test]
+    fn the_contract_states_the_page_limits() {
+        let document = serde_json::to_value(crate::openapi()).unwrap();
+        let limit = document["paths"]["/v1/intelligence/articles"]["get"]["parameters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|parameter| parameter["name"] == "limit")
+            .unwrap();
+        assert_eq!(limit["schema"]["minimum"], 1);
+        assert_eq!(limit["schema"]["maximum"], MAX_PAGE);
+        assert_eq!(limit["schema"]["default"], DEFAULT_PAGE);
     }
 }

@@ -18,7 +18,6 @@ use super::{
     lexicon::{MacroRole, TONE_TERMS, TRACKED, Tone},
     text::{Hit, Matcher, Place, Words},
 };
-use crate::market::InstrumentId;
 
 /// Markets one item may influence, at most.
 pub const MAX_IMPACTS: usize = 6;
@@ -75,11 +74,11 @@ const fn place(place: Place) -> EvidencePlace {
 fn evidence<T>(hits: &[&Hit<T>]) -> Vec<ImpactEvidence> {
     let mut found: Vec<ImpactEvidence> = Vec::new();
     for hit in hits {
-        if found.iter().any(|known| known.term == hit.term) {
+        if found.iter().any(|known| known.term == hit.word()) {
             continue;
         }
         found.push(ImpactEvidence {
-            term: hit.term.trim_end_matches('*').to_owned(),
+            term: hit.word().to_owned(),
             place: place(hit.place),
         });
         if found.len() == MAX_EVIDENCE {
@@ -181,7 +180,7 @@ impl ImpactModel for LexiconImpact {
                 proof.truncate(MAX_EVIDENCE);
             }
             impacts.push(MarketImpact {
-                instrument: instrument(market.instrument),
+                instrument: market.id(),
                 channel: ImpactChannel::Mention,
                 direction,
                 strength,
@@ -240,7 +239,7 @@ impl ImpactModel for LexiconImpact {
                     continue;
                 }
                 impacts.push(MarketImpact {
-                    instrument: instrument(market.instrument),
+                    instrument: market.id(),
                     channel,
                     direction,
                     strength: ImpactStrength::Low,
@@ -255,15 +254,13 @@ impl ImpactModel for LexiconImpact {
     }
 }
 
-/// A tracked market's id; the table is covered by a test.
-fn instrument(id: &str) -> InstrumentId {
-    InstrumentId::parse(id).unwrap_or_else(|| unreachable!("tracked markets are valid ids"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::intelligence::classify::{Classifier, KeywordClassifier};
+    use crate::{
+        intelligence::classify::{Classifier, KeywordClassifier},
+        market::InstrumentId,
+    };
 
     fn assess(headline: &str, body: &str) -> Vec<MarketImpact> {
         let words = Words::new(headline, "", body);
@@ -297,6 +294,18 @@ mod tests {
         assert_eq!(btc.strength, ImpactStrength::Medium);
         assert!(btc.confidence <= MAX_CONFIDENCE);
         assert!(btc.evidence.iter().any(|item| item.term == "bitcoin"));
+    }
+
+    #[test]
+    fn evidence_names_each_term_once() {
+        let impacts = assess("Bitcoin rallies", "Bitcoin rallied again.");
+        let terms: Vec<_> = find(&impacts, "BTC-PERP")
+            .unwrap()
+            .evidence
+            .iter()
+            .map(|item| item.term.as_str())
+            .collect();
+        assert_eq!(terms, ["bitcoin", "rall"]);
     }
 
     #[test]

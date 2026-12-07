@@ -12,12 +12,14 @@ use super::{
 
 /// Categories an item may carry besides its first.
 pub const MAX_CATEGORIES: usize = 3;
+/// Terms kept as evidence of the categories.
+const MAX_TERMS: usize = 8;
 
 /// What a classifier decided, best first. Never empty.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Classification {
     pub categories: Vec<NewsCategory>,
-    /// The dictionary terms that decided it, for evidence.
+    /// The dictionary terms that decided it, for evidence, each once and as people read it.
     pub terms: Vec<&'static str>,
 }
 
@@ -103,13 +105,17 @@ impl Classifier for KeywordClassifier {
         if categories.is_empty() {
             categories.push(section_hint.unwrap_or(NewsCategory::Macro));
         }
-        let mut terms: Vec<&'static str> = hits
-            .iter()
-            .filter(|hit| categories.contains(&hit.meaning) && hit.place != Place::Section)
-            .map(|hit| hit.term)
-            .collect();
-        terms.dedup();
-        terms.truncate(8);
+        // Each once, though it may be found in the headline and the body.
+        let mut terms: Vec<&'static str> = Vec::new();
+        for hit in &hits {
+            if categories.contains(&hit.meaning)
+                && hit.place != Place::Section
+                && !terms.contains(&hit.word())
+            {
+                terms.push(hit.word());
+            }
+        }
+        terms.truncate(MAX_TERMS);
         Classification { categories, terms }
     }
 }
@@ -145,6 +151,16 @@ mod tests {
         let outcome = classify("A quiet day", None, "");
         assert_eq!(outcome.categories, [NewsCategory::Macro]);
         assert!(outcome.terms.is_empty());
+    }
+
+    #[test]
+    fn each_term_is_kept_once_as_people_read_it() {
+        let outcome = classify(
+            "Stablecoins and bitcoin",
+            None,
+            "Bitcoin and stablecoin issuers.",
+        );
+        assert_eq!(outcome.terms, ["bitcoin", "stablecoin"]);
     }
 
     #[test]

@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use axum::{body::Body, http::Request};
 use dexera_api::{
     clock::{Clock, DAY, Timestamp},
+    intelligence::rss::format_date,
     intelligence::{
         NewsSourceStatus, Pipeline,
         ingest::{
@@ -18,7 +19,7 @@ use dexera_api::{
         source::{INVESTINGLIVE, SIMULATED, SourceDescriptor},
         store::{MemoryNewsStore, NewsStore},
     },
-    mock::news::{MockFeed, rfc822},
+    mock::news::{self, FeedItem, MockFeed, story_link},
 };
 use serde_json::Value;
 use support::TestApp;
@@ -51,33 +52,25 @@ impl FeedTransport for ScriptedFeed {
     }
 }
 
-/// A made-up story of the simulated wire.
-struct Story<'a> {
-    slug: &'a str,
+/// A made-up story of the simulated wire, at its `slug`.
+fn story<'a>(
+    slug: &str,
     title: &'a str,
     section: &'a str,
     body: &'a str,
     at: Timestamp,
+) -> FeedItem<'a> {
+    FeedItem {
+        link: story_link(slug),
+        title,
+        section,
+        body,
+        published: at,
+    }
 }
 
-fn feed(stories: &[Story<'_>]) -> Vec<u8> {
-    let items: String = stories
-        .iter()
-        .map(|story| {
-            let link = format!("https://news.example.com/story/{}", story.slug);
-            format!(
-                "<item><title><![CDATA[{}]]></title><pubDate>{}</pubDate><category>{}</category>\
-                 <guid>{link}</guid><link>{link}</link>\
-                 <description><![CDATA[<p>{}</p>]]></description></item>",
-                story.title,
-                rfc822(story.at),
-                story.section,
-                story.body
-            )
-        })
-        .collect();
-    format!("<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>t</title>{items}</channel></rss>")
-        .into_bytes()
+fn feed<'a>(stories: impl IntoIterator<Item = FeedItem<'a>>) -> Vec<u8> {
+    news::feed(stories).into_bytes()
 }
 
 fn document(body: Vec<u8>, etag: &str) -> Fetched {
@@ -101,29 +94,29 @@ async fn run(app: &TestApp, transport: &dyn FeedTransport) -> IngestReport {
     .await
 }
 
-fn stories(now: Timestamp) -> Vec<Story<'static>> {
+fn stories(now: Timestamp) -> Vec<FeedItem<'static>> {
     vec![
-        Story {
-            slug: "btc",
-            title: "Bitcoin surges to a record high as ETF inflows jump",
-            section: "Cryptocurrency",
-            body: "Bitcoin rallied through the session. SECRETBODYWORD",
-            at: now - Duration::from_secs(30 * 60),
-        },
-        Story {
-            slug: "fed",
-            title: "Fed signals a rate cut as inflation cools",
-            section: "Central Banks",
-            body: "Powell said easing is near.",
-            at: now - Duration::from_secs(2 * 60 * 60),
-        },
-        Story {
-            slug: "oil",
-            title: "Missile attack near the strait lifts oil",
-            section: "Commodities",
-            body: "Crude jumped as the attack escalated the war.",
-            at: now - Duration::from_secs(5 * 60 * 60),
-        },
+        story(
+            "btc",
+            "Bitcoin surges to a record high as ETF inflows jump",
+            "Cryptocurrency",
+            "Bitcoin rallied through the session. SECRETBODYWORD",
+            now - Duration::from_secs(30 * 60),
+        ),
+        story(
+            "fed",
+            "Fed signals a rate cut as inflation cools",
+            "Central Banks",
+            "Powell said easing is near.",
+            now - Duration::from_secs(2 * 60 * 60),
+        ),
+        story(
+            "oil",
+            "Missile attack near the strait lifts oil",
+            "Commodities",
+            "Crude jumped as the attack escalated the war.",
+            now - Duration::from_secs(5 * 60 * 60),
+        ),
     ]
 }
 
@@ -142,7 +135,7 @@ async fn get(app: &TestApp, path: &str) -> (u16, Value) {
 async fn a_run_stores_new_stories_once_and_never_their_text() {
     let app = TestApp::new();
     let now = app.clock.now();
-    let body = feed(&stories(now));
+    let body = feed(stories(now));
     let transport = ScriptedFeed::with([document(body.clone(), "\"1\""), document(body, "\"1\"")]);
 
     let first = run(&app, &transport).await;
@@ -171,7 +164,7 @@ async fn a_run_stores_new_stories_once_and_never_their_text() {
         articles[0]["url"]
             .as_str()
             .unwrap()
-            .starts_with("https://news.example.com/")
+            .starts_with(SIMULATED.home_url)
     );
     assert_eq!(articles[0]["categories"][0], "crypto");
     assert_eq!(articles[0]["impacts"][0]["instrument"], "BTC-PERP");
@@ -205,7 +198,7 @@ async fn failures_are_recorded_and_the_next_run_recovers() {
         Fetched::Oversized,
         document(b"<rss><channel><item><title>broken".to_vec(), "\"x\""),
         document(vec![0xff, 0xfe, 0x00], "\"y\""),
-        document(feed(&stories(now)), "\"2\""),
+        document(feed(stories(now)), "\"2\""),
     ]);
     for expected in [
         NewsSourceStatus::Unreachable,
@@ -244,36 +237,19 @@ async fn bad_items_are_skipped_and_the_rest_kept() {
     let now = app.clock.now();
     let long = "Bitcoin ".repeat(400);
     let mut items = stories(now);
-    items.push(Story {
-        slug: "old",
-        title: "Old news",
-        section: "News",
-        body: "",
-        at: now - DAY * 60,
-    });
-    items.push(Story {
-        slug: "learn",
-        title: "How to read a chart",
-        section: "Education",
-        body: "",
-        at: now,
-    });
-    items.push(Story {
-        slug: "long",
-        title: &long,
-        section: "News",
-        body: "",
-        at: now,
-    });
-    let mut body = String::from_utf8(feed(&items)).unwrap();
+    items.push(story("old", "Old news", "News", "", now - DAY * 60));
+    items.push(story("learn", "How to read a chart", "Education", "", now));
+    items.push(story("long", &long, "News", "", now));
+    let mut body = news::feed(items);
     // A link elsewhere, and the same story twice.
-    let date = rfc822(now);
+    let date = format_date(now);
     body = body.replace(
         "</channel>",
         &format!(
             "<item><title>Elsewhere</title><link>https://evil.example/a</link><pubDate>{date}</pubDate></item>\
-             <item><title>Again</title><guid>https://news.example.com/story/btc</guid>\
-             <link>https://news.example.com/story/btc</link><pubDate>{date}</pubDate></item></channel>"
+             <item><title>Again</title><guid>{btc}</guid>\
+             <link>{btc}</link><pubDate>{date}</pubDate></item></channel>",
+            btc = story_link("btc"),
         ),
     );
     let transport = ScriptedFeed::with([document(body.into_bytes(), "\"3\"")]);
@@ -302,16 +278,15 @@ async fn a_run_takes_the_newest_few_and_the_next_runs_the_rest() {
         .map(|index| format!("Bitcoin story number {index}"))
         .collect();
     let slugs: Vec<String> = (0..25).map(|index| format!("s{index}")).collect();
-    let items: Vec<Story<'_>> = (0..25)
-        .map(|index| Story {
-            slug: &slugs[index],
-            title: &titles[index],
-            section: "Cryptocurrency",
-            body: "",
-            at: now - Duration::from_secs(60 * index as u64),
-        })
-        .collect();
-    let body = feed(&items);
+    let body = feed((0..25).map(|index| {
+        story(
+            &slugs[index],
+            &titles[index],
+            "Cryptocurrency",
+            "",
+            now - Duration::from_secs(60 * index as u64),
+        )
+    }));
     let transport = ScriptedFeed::with((0..3).map(|_| document(body.clone(), "\"4\"")));
     let first = run(&app, &transport).await;
     assert_eq!(
@@ -339,17 +314,10 @@ async fn a_day_stores_at_most_its_cap() {
         let slugs: Vec<String> = (0..MAX_NEW_PER_RUN)
             .map(|index| format!("r{run_index}-{index}"))
             .collect();
-        let items: Vec<Story<'_>> = slugs
+        let items = slugs
             .iter()
-            .map(|slug| Story {
-                slug,
-                title: "Bitcoin moves again",
-                section: "Cryptocurrency",
-                body: "",
-                at: clock,
-            })
-            .collect();
-        let transport = ScriptedFeed::with([document(feed(&items), "\"5\"")]);
+            .map(|slug| story(slug, "Bitcoin moves again", "Cryptocurrency", "", clock));
+        let transport = ScriptedFeed::with([document(feed(items), "\"5\"")]);
         let report = ingest::run(
             &SIMULATED,
             &transport,
@@ -363,13 +331,13 @@ async fn a_day_stores_at_most_its_cap() {
     assert_eq!(stored, MAX_ARTICLES_PER_DAY as usize);
     // The next UTC day starts a new count.
     let transport = ScriptedFeed::with([document(
-        feed(&[Story {
-            slug: "next-day",
-            title: "Bitcoin moves again",
-            section: "Cryptocurrency",
-            body: "",
-            at: clock + DAY,
-        }]),
+        feed([story(
+            "next-day",
+            "Bitcoin moves again",
+            "Cryptocurrency",
+            "",
+            clock + DAY,
+        )]),
         "\"6\"",
     )]);
     let report = ingest::run(
@@ -387,7 +355,7 @@ async fn a_day_stores_at_most_its_cap() {
 async fn a_store_outage_ends_the_run_and_the_routes_say_so() {
     let app = TestApp::new();
     app.news.fail(true);
-    let transport = ScriptedFeed::with([document(feed(&stories(app.clock.now())), "\"7\"")]);
+    let transport = ScriptedFeed::with([document(feed(stories(app.clock.now())), "\"7\"")]);
     let report = run(&app, &transport).await;
     assert_eq!(report.status, None);
     // The feed was not even fetched: the state could not be read.
@@ -410,7 +378,7 @@ async fn filters_pages_and_one_article() {
     let now = app.clock.now();
     run(
         &app,
-        &ScriptedFeed::with([document(feed(&stories(now)), "\"8\"")]),
+        &ScriptedFeed::with([document(feed(stories(now)), "\"8\"")]),
     )
     .await;
 
@@ -484,7 +452,7 @@ async fn the_overview_buckets_markets_and_topics() {
     let now = app.clock.now();
     run(
         &app,
-        &ScriptedFeed::with([document(feed(&stories(now)), "\"9\"")]),
+        &ScriptedFeed::with([document(feed(stories(now)), "\"9\"")]),
     )
     .await;
     let (status, overview) = get(&app, "/v1/intelligence/overview").await;
