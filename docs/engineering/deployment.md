@@ -90,8 +90,8 @@ and `503 email_unavailable` means D1 worked but Resend refused the message.
   copies forward only, within a row budget a run set by `MARKET_HISTORY` (`lean` for D1's free
   plan, `full` for Workers Paid; see ADR 0011). Production keeps `lean`.
 - **News ingester:** a cron every five minutes reads investingLive's feed into `dexera-market`
-  (`news_ingested` with counts; `news_source_failed`, `news_feed_*`). At most 10 stories a run
-  and 300 a day, 21 rows each at most (6,588 a day worst case, about 2,000 typical;
+  (`news_ingested` with counts, then `news_source_failed` and `news_feed_*`). At most 10 stories a run
+  and 300 a day, 21 rows each at most (6,588 a day worst case, about 2,000 typical, see
   [ADR 0019](../decisions/0019-news-ingestion.md)). Unset `NEWS` to stop it.
 - **Free plan:** the account stays on Cloudflare's free plan (decided 2026-11-28). D1's
   100,000 rows written a day are shared by `dexera` and `dexera-market`; past them, every

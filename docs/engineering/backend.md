@@ -19,7 +19,7 @@ and `NotificationId` from 1, `Revision` from 0; named in the contract and refuse
 minimum in bodies, queries and paths), `Login` (a username or an address) and records;
 `chat::AuthorName` is how a person appears as an author, in messages, typing lists and mentions;
 `clock::Timestamp` is Unix milliseconds with `Duration` arithmetic, and `clock::CivilDate` is the
-one calendar conversion every written or read date goes through; auth limits are `Duration`
+one calendar conversion every written or read date goes through. Auth limits are `Duration`
 constants in `auth`. `config::Config` and `config::Providers` read every `Setting` through one
 function, so the Worker entry only supplies the lookup and the parsing is tested natively.
 Refusals are typed (`ConfigError`) and name the setting and what it accepts, never the value.
@@ -39,8 +39,8 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | `GET /v1/market/logos/{instrument}`                                         | The venue's logo, rebuilt from an SVG allowlist, cached for a day; session |
 | `GET /v1/market/stream`                                                     | SSE: forming candle, closed candle and ticker each second; session         |
 | `GET /v1/portfolio`                                                         | Calculated snapshot for the session owner, with period and history filters |
-| `GET /v1/intelligence/articles`                                             | Stored stories, newest first; category, market, source and time filters    |
-| `GET /v1/intelligence/articles/{article}`                                   | One story with its categories, impact and provenance; 404 once expired     |
+| `GET /v1/intelligence/articles`                                             | Stored stories, newest first. Category, market, source and time filters    |
+| `GET /v1/intelligence/articles/{article}`                                   | One story with its categories, impact and provenance. 404 once expired     |
 | `GET /v1/intelligence/overview`                                             | Stories per tracked market and category, by hour (`day`) or 6 h (`week`)   |
 | `GET /v1/intelligence/sources`                                              | Each news source, its licence and how its latest run went                  |
 | `POST /v1/assistant/replies`                                                | SSE: reasoning and tool calls, citations, text deltas, done; session       |
@@ -143,7 +143,7 @@ reads the provider no sooner ([plan](../plans/active/watchlist-stream.md)).
 | `PORTFOLIO_DATA`     | Var    | `mock` (local only, needs `MARKET_DATA`) or unset; unset has no demo wallet |
 | `ASSISTANT`          | Var    | `mock` (local only, needs `MARKET_DATA`) or unset                           |
 | `CHAT_SIMULATION`    | Var    | `mock` (local only) or unset; simulated people chat in public rooms         |
-| `NEWS`               | Var    | `investinglive`, `mock` (local only) or unset; unset answers 503            |
+| `NEWS`               | Var    | `investinglive`, `mock` (local only) or unset. Unset answers 503            |
 
 Missing or invalid configuration does not crash the Worker: liveness still answers, while auth
 routes and readiness return 503 and the log names the missing setting, never its value.
@@ -196,7 +196,7 @@ id, then the `Classifier`, `ImpactModel` and `Rewriter` stages on at most 10 new
 with the source's state in one batch (`NewsStore`, D1 adapter in `worker_entry::d1::news`). It
 keeps the headline, link, time, byline and section, never the story's text. The daily cron deletes
 stories older than 90 days. Trigger a run locally with
-`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"`;
+`curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"`.
 `DEXERA_NEWS=mock pnpm dev` reads the simulated wire instead.
 
 `src/mock` holds the local adapters. They are deterministic functions of a seed and the time:

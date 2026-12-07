@@ -27,9 +27,9 @@ moves: pipelines, flights, seasonality, COT reports. Everything runs on Cloudfla
   `/feed/education/`, plus a Spanish set. Each is RSS 2.0 with the latest 25 items. Every item of
   a section feed that was recent enough also appeared in `/feed/`, so `/feed/` alone sees every
   story. Items carry a title, link, guid (the link), date, byline, section and the **whole
-  article** as HTML in `description`. Documents are 130 to 280 KB; the CDN caches them for five
+  article** as HTML in `description`. Documents are 130 to 280 KB. The CDN caches them for five
   minutes (`s-maxage=300`), sends a weak ETag and answers `If-None-Match` with 304. On a Sunday
-  `/feed/` held 6.5 hours of stories; on a weekday its 25 items cover a few hours.
+  `/feed/` held 6.5 hours of stories. On a weekday its 25 items cover a few hours.
 - **Terms.** Each feed says `Copyright 2026 Investinglive.com`. The
   [terms of use](https://investinglive.com/terms-of-use/) say the content "must not be copied,
   transmitted and/or published in any form whatsoever and/or make any commercial and/or
@@ -44,7 +44,7 @@ moves: pipelines, flights, seasonality, COT reports. Everything runs on Cloudfla
   once, in memory, to classify the story, and is never stored, logged or shown. Rewriting their
   text with a model is out: it needs investingLive's written consent, and their `robots.txt` makes
   their position on AI plain. Showing more (an excerpt) needs the same consent. Even headlines
-  are their work; if investingLive objects, `NEWS` is unset and the stored rows deleted.
+  are their work. If investingLive objects, `NEWS` is unset and the stored rows deleted.
 
 ## Decision
 
@@ -60,8 +60,8 @@ after (dedup, the stages, storage, routes, the page) is shared.
 - `SIMULATED` (`mock::news`) is a made-up wire for offline development and the browser tests: a
   new story every 20 minutes, the latest 25, links to `news.example.com`, an ETag that changes with
   the newest story. `NEWS=mock` selects it, locally only ([ADR 0006](0006-mock-providers.md)).
-- `NEWS` (`investinglive`, `mock` or unset) chooses the source; unset leaves the routes at 503 and
-  the cron idle. One source is configured at a time today; `IntelligenceServices.sources` is a list
+- `NEWS` (`investinglive`, `mock` or unset) chooses the source. Unset leaves the routes at 503 and
+  the cron idle. One source is configured at a time today, and `IntelligenceServices.sources` is a list
   so several can be.
 
 **Fetching.** One `FeedTransport::get` per run: a conditional GET with the last document's ETag and
@@ -74,14 +74,14 @@ feed, so no entity of the feed's own is ever expanded, only XML's five entities 
 references are read, every field is capped as it is read (title 1 KiB, links 2 KiB, description
 12 KiB, short fields 200 bytes) and reading stops after 60 items. An item needs a title, a date in
 the last 30 days (and at most 10 minutes ahead), and an `https` link of at most 2 KiB on the
-source's own host; a longer link is refused, never cut. The rest are counted and skipped. The
+source's own host. A longer link is refused, never cut. The rest are counted and skipped. The
 RFC 822 dates of feeds are read and written in one place (`rss::parse_date`, `rss::format_date`,
 over `clock::CivilDate`), so the simulated wire writes what the reader reads. Text is never rendered as HTML: the API returns plain strings, the
 page renders them as text, and the only link is the checked `url`.
 
 **Dedup.** An article's id is the first 16 bytes of SHA-256 over the source and its guid (or link),
 trailing slash removed. A run asks which of the document's ids are stored (one query) and runs the
-stages on new ones only; the writes use `ON CONFLICT DO NOTHING`, so overlapping or repeated runs
+stages on new ones only. The writes use `ON CONFLICT DO NOTHING`, so overlapping or repeated runs
 store each story once.
 
 **Three seams, each with a deterministic first implementation and a version stored with every
@@ -108,12 +108,12 @@ own reading as JSON in `detail`, the category set as bits), `news_topics` and `n
 row per category or market, clustered by it and indexed by time, so a filtered page and the
 overview read by index), and `news_sources` (one row per source: status, validators, failures and
 the day's count). Statements are in `intelligence::sql` and run over the real migrations in
-`tests/harness/news.test.mjs`. Articles are kept 90 days; the daily cron deletes older ones.
+`tests/harness/news.test.mjs`. Articles are kept 90 days, and the daily cron deletes older ones.
 
 **Routes** (session required, `read` limit each): `GET /v1/intelligence/articles` (filters:
-categories, market, source, since; a cursor; at most 50), `GET /v1/intelligence/articles/{article}`,
+categories, market, source and since, with a cursor and at most 50), `GET /v1/intelligence/articles/{article}`,
 `GET /v1/intelligence/overview?window=day|week` (every tracked market and category bucketed by hour
-or six hours; the same for everyone, so each isolate keeps it a minute) and
+or six hours, the same for everyone, so each isolate keeps it a minute) and
 `GET /v1/intelligence/sources` (licence and how the latest run went).
 
 **Bounds of a run** (`*/5 * * * *`, an invocation of its own so the per-minute market ingester's
@@ -125,20 +125,20 @@ CPU is not shared): one fetch, at most three D1 statements (state, known ids, on
 | Measure              | Typical                                                                                                         | Worst case                                       |
 | -------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | Rows written a day   | ~150 stories × ~10 rows + 288 state rows ≈ 1,800, plus as many deleted by expiry                                | 300 × 21 + 288 = 6,588 (`tests/write_budget.rs`) |
-| Rows read a day      | ingester ≈ 5,000; a page view ≈ 750 (a page of 31, the overview ≈ 520 once a minute per isolate, sources ≈ 150) | overview read capped at 6,000 rows per table     |
-| CPU a run            | 304: a fetch and two statements; new stories: parse (~0.2 ms natively for 150 KB) and ~0.15 ms an item          | 10 items and a 1 MiB document                    |
+| Rows read a day      | ingester ≈ 5,000, a page view ≈ 750 (a page of 31, the overview ≈ 520 once a minute per isolate, sources ≈ 150) | overview read capped at 6,000 rows per table     |
+| CPU a run            | 304: a fetch and two statements. New stories: parse (~0.2 ms natively for 150 KB) and ~0.15 ms an item          | 10 items and a 1 MiB document                    |
 | Subrequests, queries | 1 fetch, 2 to 3 statements                                                                                      | the same                                         |
 
 21 rows is measured: a local D1 counts exactly that for an article with three categories and six
 impacts. With the market ingester's 43,200, the scheduled jobs' worst case is 49,788 of the 50,000
-`write_budget.rs` allows them. The CPU figures are native; the Worker's are unmeasured until
+`write_budget.rs` allows them. The CPU figures are native. The Worker's are unmeasured until
 production logs `news_ingested`.
 
 ## How a later source plugs in
 
 Pipelines, flight trackers, seasonality and COT reports are not articles. Each new kind adds:
 
-1. A `SourceKind` value and a `SourceDescriptor` with its licence; the API fails to compile until
+1. A `SourceKind` value and a `SourceDescriptor` with its licence. The API fails to compile until
    every match names it.
 2. An adapter that parses its document into checked items of its kind (a series of observations
    rather than a headline), behind the same `FeedTransport` (or a JSON variant of it).
@@ -146,7 +146,7 @@ Pipelines, flight trackers, seasonality and COT reports are not articles. Each n
    against a seasonal norm, say), each versioned in `Provenance`.
 4. A table per kind in the market database, keyed by source and time like `news_impacts`, with its
    rows per item measured in the harness and its daily cap added to `write_budget.rs`.
-5. A cron entry only if its cadence differs; otherwise the news run reads it.
+5. A cron entry only if its cadence differs. Otherwise the news run reads it.
 
 The page's Sources tab lists sources from `GET /v1/intelligence/sources` and shows the kinds still
 planned, so a new adapter appears there without a UI change beyond its kind's label.
@@ -155,9 +155,9 @@ planned, so a new adapter appears there without a UI change beyond its kind's la
 
 - **Store and show the article text, or an excerpt.** Clearer, but the terms forbid it without
   written consent.
-- **Rewrite with a model.** Out without consent and paid models; it stays behind `Rewriter`.
+- **Rewrite with a model.** Out without consent and paid models. It stays behind `Rewriter`.
 - **Every section feed.** Six fetches a run for items `/feed/` already holds.
-- **A queue or Durable Object.** Not needed for one fetch every five minutes; each needs a decision
+- **A queue or Durable Object.** Not needed for one fetch every five minutes, and each needs a decision
   of its own.
 - **Polling every minute.** The CDN holds the document for five minutes, so faster polling reads
   nothing new.
@@ -166,8 +166,8 @@ planned, so a new adapter appears there without a UI change beyond its kind's la
 
 - Intelligence has real, cited news in production and an offline mock locally, and the assistant can
   later cite it instead of simulated headlines.
-- What people see of a story is its headline and Dexera's reading; to read it they follow the link.
-- Keyword classification and impact are rough; they are labelled with their model's version and
+- What people see of a story is its headline and Dexera's reading. To read it they follow the link.
+- Keyword classification and impact are rough. They are labelled with their model's version and
   capped confidence, and JEV or a model replaces them without a schema change.
 - Open for the owner: JEV, AI rewriting (consent and a paid model), more sources, and asking
   investingLive for written permission to show excerpts.

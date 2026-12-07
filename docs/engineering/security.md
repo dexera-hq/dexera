@@ -63,7 +63,7 @@ The email-code state still uses the existing API. See the
 - News feeds are untrusted XML: a strict reader refuses document type declarations and any entity
   but XML's own, caps every field and the document (1 MiB), keeps only `https` links on the source's
   host, and the page renders headlines as text. The story's text is read once to classify it and
-  never stored or logged; logs carry counts only. Market impact is Dexera's untrusted reading and
+  never stored or logged. Logs carry counts only. Market impact is Dexera's untrusted reading and
   reaches no execution path ([ADR 0019](../decisions/0019-news-ingestion.md)).
 - Mock providers are refused unless `DEXERA_ENVIRONMENT=local`; production market routes serve
   Hyperliquid's public data (no key, validated, `source: "hyperliquid"`) or answer 503 rather

@@ -16,15 +16,15 @@ the assistant citing stored news, and any use of impact in trading.
 ## Acceptance criteria
 
 - The licence conclusion is recorded and the pipeline stores only what it allows (headline, link,
-  time, byline, section and Dexera's own reading); no article text in storage, logs or fixtures.
-- The `*/5` cron ingests the real feed and the simulated wire locally; a repeated run stores
+  time, byline, section and Dexera's own reading). No article text is in storage, logs or fixtures.
+- The `*/5` cron ingests the real feed and the simulated wire locally. A repeated run stores
   nothing twice and a 304 parses nothing. Unreachable, refused, oversized, malformed and
   non-UTF-8 feeds, bad items and a store outage each leave a recorded status and recover.
 - Each run makes one fetch and at most three D1 statements, stores at most 10 articles, and a
-  source at most 300 a day; `tests/write_budget.rs` holds the scheduled jobs under 50,000 rows.
+  source at most 300 a day. `tests/write_budget.rs` holds the scheduled jobs under 50,000 rows.
 - `/dashboard/intelligence` works with real data on desktop and phone, light and dark: Feed,
-  Markets, Topics and Sources tabs; category, market, source and time filters; an article view
-  with provenance and links into the terminal; Skullet loading, empty and error states. The tab,
+  Markets, Topics and Sources tabs, category, market, source and time filters, an article view
+  with provenance and links into the terminal, and Skullet loading, empty and error states. The tab,
   the filters and the layout persist in a cookie and are read on the server.
 - Impact is labelled as Dexera's reading with its model version and capped confidence, never as
   a signal.
@@ -37,7 +37,7 @@ the assistant citing stored news, and any use of impact in trading.
 2. API: `intelligence` domain (`rss`, `source`, `text`, `lexicon`, `classify`, `impact`,
    `rewrite`, `store`, `ingest`, `sql`), `market-migrations/0003_news.sql`, the D1 store, the
    Worker's feed transport, the `*/5` cron and the expiry in the daily cron, `NEWS` setting,
-   simulated wire (`mock::news`), four read routes. Done; evidence below.
+   simulated wire (`mock::news`), four read routes. Done, with evidence below.
 3. Web: route handlers, the page, its tabs and filters, the preference cookie, nav entry.
 4. Browser tests on desktop and phone against the simulated wire.
 5. Docs: architecture, backend and frontend guides, README, UI sources.
@@ -48,7 +48,7 @@ the assistant citing stored news, and any use of impact in trading.
 - `/feed/` alone: each section feed is a subset of it.
 - Every five minutes, in its own invocation: the CDN caches the feed five minutes, and the market
   ingester's per-minute run keeps its CPU.
-- At most 10 new stories a run, newest first, the rest deferred to the next run; the document's ETag
+- At most 10 new stories a run, newest first, the rest deferred to the next run. The document's ETag
   is dropped while any are deferred so the next run reads it whole.
 - Market database: the stored stories are market data, and the account database's backups stay
   small.
@@ -58,14 +58,14 @@ the assistant citing stored news, and any use of impact in trading.
 
 - `cargo test --workspace` (13 tests in `apps/api/tests/intelligence.rs`, unit tests in each
   module) and both clippy targets: pass.
-- `node --test tests/harness/news.test.mjs`: 5 pass; an article with three categories and six
+- `node --test tests/harness/news.test.mjs`: 5 pass, and an article with three categories and six
   impacts writes exactly 21 rows.
 - `pnpm dev` with `NEWS=investinglive`, cron triggered by hand on 2026-12-07: the first run read 25
-  items, stored 10, skipped 2 (Education) and deferred 13; the next two stored 10 and 3; the
+  items, stored 10, skipped 2 (Education) and deferred 13. The next two stored 10 and 3, and the
   following runs answered `unchanged` (304).
 
 ## Risks
 
-- The Worker's CPU for a run is measured natively only; watch `news_ingested` in production.
-- investingLive may change its feed or object to headline use; `NEWS` unset stops it.
-- Keyword classification misreads some stories; the page labels it as a first reading.
+- The Worker's CPU for a run is measured natively only. Watch `news_ingested` in production.
+- investingLive may change its feed or object to headline use. Unsetting `NEWS` stops it.
+- Keyword classification misreads some stories. The page labels it as a first reading.
