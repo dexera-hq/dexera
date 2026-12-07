@@ -15,7 +15,6 @@ import {
 } from "@dexera/api-client";
 import {
   change24h,
-  FUNDING_EVERY,
   formatAnnualFunding,
   formatChange,
   formatFundingRate,
@@ -254,8 +253,8 @@ export function levelProblem(metric: AlertMetric, level: number | null): string 
 }
 
 /**
- * What a typed level means, when its digits alone could mislead: a funding rate per hour and
- * per year, or an amount with its `k`, `m` or `b` multiplied out. Null otherwise.
+ * What a typed level means, when its digits alone could mislead: an hourly funding rate over a
+ * year, or an amount with its `k`, `m` or `b` multiplied out. Null otherwise.
  */
 export function levelReading(
   metric: AlertMetric,
@@ -265,7 +264,7 @@ export function levelReading(
   if (level === null || levelProblem(metric, level)) return null;
   switch (metric) {
     case "funding_rate":
-      return `${formatFundingRate(level / 100)} ${FUNDING_EVERY}, ${formatAnnualFunding(level / 100)} a year`;
+      return `${formatAnnualFunding(level / 100)} a year`;
     case "open_interest":
     case "volume_24h":
       return level >= 1_000 ? formatValue(metric, level, instrument) : null;

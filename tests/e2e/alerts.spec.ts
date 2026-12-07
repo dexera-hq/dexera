@@ -573,7 +573,7 @@ test(
     await expect(funding).toHaveValue(/^-?\d[\d.]*$/);
     // What a typed rate means a year, so 0.01 an hour is not mistaken for a small cost.
     await funding.fill("0.01");
-    await expect(form.getByText("+0.0100% every hour, +87.60% a year")).toBeVisible();
+    await expect(form.getByText("+87.60% a year", { exact: true })).toBeVisible();
 
     // Switching to a spot market resets a perpetual-only metric to Price and hides perp options.
     await form.getByRole("button", { name: "Market" }).click();

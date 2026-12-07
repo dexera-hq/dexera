@@ -133,7 +133,7 @@ test("levels are held to the bounds the API exports for their metric", () => {
 });
 
 test("a typed level reads back where its digits alone could mislead", () => {
-  assert.equal(levelReading("funding_rate", 0.01, btc), "+0.0100% every hour, +87.60% a year");
+  assert.equal(levelReading("funding_rate", 0.01, btc), "+87.60% a year");
   assert.equal(levelReading("open_interest", parseLevel("$2.5b"), btc), "$2.5B");
   assert.equal(levelReading("volume_24h", parseLevel("12k"), btc), "12K BTC");
   // Nothing to add to a price or a change, nor to a level the form refuses.
