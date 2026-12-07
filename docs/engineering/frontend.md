@@ -392,6 +392,13 @@ while it loads, the topic map has a row per topic, and market cards keep their l
 day with nothing in it says so in the middle of the feed's card, or of a surface filling the room
 under the Markets and Topics tools. `tests/e2e/loading.spec.ts` covers slow, fast and failing news.
 
+Each concern has one home in `features/intelligence`. `day.ts` owns the day's span, its names and
+the hour buckets (their times, which are still ahead, and which one a pointer is over), and the
+grids take as many columns as the day has buckets, 23 to 25 when the clocks change. `labels.ts`
+owns the words, story counts and the up or down lean of a strength-weighted balance, which both
+colors and names a market. `rank.ts` orders markets and topics, `empty.tsx` holds every empty
+state and its copy, and `hour-axis.tsx` the axis under each chart and its skeleton words.
+
 ## Trading terminal
 
 `features/terminal` composes the page: the chart column, with a header (market button,

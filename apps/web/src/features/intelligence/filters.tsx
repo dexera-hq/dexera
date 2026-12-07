@@ -20,7 +20,7 @@ import { Icon } from "@/components/icon/icon";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { NEWS_MARKETS, type RowStyle } from "@/lib/intelligence-view";
 import styles from "./intelligence.module.css";
-import { CATEGORY_LABELS, symbolOf } from "./labels";
+import { CATEGORY_LABELS, leanOf, type NetLean, storyCount, symbolOf } from "./labels";
 
 type Option<Value extends string> = {
   value: Value;
@@ -28,7 +28,7 @@ type Option<Value extends string> = {
   icon?: ReactNode;
   /** Stories that day; unknown while the day's counts load. */
   count?: number;
-  lean?: "up" | "down";
+  lean?: NetLean;
 };
 
 /** Labels shown on the button before the rest are counted. */
@@ -140,7 +140,7 @@ function FilterMenu<Value extends string>({
                   aria-label={
                     option.count === undefined
                       ? option.label
-                      : `${option.label}, ${option.count} ${option.count === 1 ? "story" : "stories"}`
+                      : `${option.label}, ${storyCount(option.count)}`
                   }
                   onClick={() => toggle(option.value)}
                 >
@@ -252,7 +252,7 @@ export function MarketFilter({
           label: symbolOf(market),
           icon: <MarketLogo key={market} market={market} size={20} />,
           count: overview ? (pulse?.articles ?? 0) : undefined,
-          lean: pulse && pulse.net > 0 ? "up" : pulse && pulse.net < 0 ? "down" : undefined,
+          lean: pulse ? leanOf(pulse.net) : undefined,
         } satisfies Option<InstrumentId>;
       })}
     />

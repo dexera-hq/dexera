@@ -1,56 +1,54 @@
 "use client";
 
 import type { InstrumentId, MarketPulse, NewsOverview, PulseBucket } from "@dexera/api-client";
-import { ArrowRight01Icon, NewsIcon } from "@hugeicons/core-free-icons";
-import {
-  type ComponentProps,
-  type CSSProperties,
-  type PointerEvent,
-  type ReactNode,
-  useState,
-} from "react";
-import { Button } from "@/components/arc/button/button";
-import { EmptyState } from "@/components/arc/empty-state/empty-state";
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { type CSSProperties, useState } from "react";
 import { Icon } from "@/components/icon/icon";
 import { SampleCircle } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
-import { formatTime, HOUR_MS } from "@/lib/time";
+import { bucketAt, hourRange, isAhead } from "./day";
+import { NewsEmpty, noStories } from "./empty";
+import { HourAxis } from "./hour-axis";
 import styles from "./intelligence.module.css";
-import { symbolOf } from "./labels";
+import { DIRECTION_LABELS, leanOf, storyCount, symbolOf } from "./labels";
+import { byStories } from "./rank";
 import { VirtualGrid } from "./virtual-grid";
 
 const toneOf = (cell: PulseBucket) =>
-  cell.articles === 0 ? "empty" : cell.net > 0 ? "up" : cell.net < 0 ? "down" : "even";
+  cell.articles === 0 ? "empty" : (leanOf(cell.net) ?? "even");
 
 /** A column per hour, as tall as its share of the busiest hour; hours still to come are hollow.
  *  `active` lifts one column and dims the rest. */
 function Hours({
   buckets,
   busiest,
-  overview,
+  start,
   now,
   active = null,
   onActive,
 }: {
   buckets: PulseBucket[];
   busiest: number;
-  overview: NewsOverview;
+  /** When the day begins. */
+  start: number;
   now: number;
   active?: number | null;
   /** The column under the pointer, or null once it leaves. */
   onActive?: (hour: number | null) => void;
 }) {
-  const at = (event: PointerEvent<HTMLSpanElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const share = (event.clientX - box.left) / Math.max(1, box.width);
-    return Math.min(buckets.length - 1, Math.max(0, Math.floor(share * buckets.length)));
-  };
   return (
     <span
       className={styles.hours}
       aria-hidden="true"
       data-scrubbing={active === null ? undefined : ""}
-      onPointerMove={onActive ? (event) => onActive(at(event)) : undefined}
+      onPointerMove={
+        onActive
+          ? (event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              onActive(bucketAt(event.clientX, box.left, box.width, buckets.length));
+            }
+          : undefined
+      }
       onPointerLeave={onActive ? () => onActive(null) : undefined}
     >
       {buckets.map((cell, index) => (
@@ -58,43 +56,12 @@ function Hours({
           key={index}
           className={styles.hour}
           data-tone={toneOf(cell)}
-          data-future={overview.start_ms + index * HOUR_MS > now || undefined}
+          data-future={isAhead(start, index, now) || undefined}
           data-active={index === active || undefined}
           style={{ "--height": cell.articles / busiest } as CSSProperties}
         />
       ))}
     </span>
-  );
-}
-
-/** Midnight, 6, noon and 18 under the columns. */
-function Axis({ overview }: { overview: NewsOverview }) {
-  return (
-    <span className={styles.axis} aria-hidden="true">
-      {[0, 6, 12, 18].map((hour) => (
-        <span key={hour}>{formatTime(overview.start_ms + hour * HOUR_MS)}</span>
-      ))}
-    </span>
-  );
-}
-
-/** A tab with nothing to show: the message in the middle of the room below its tools. */
-export function PanelEmpty(props: ComponentProps<typeof EmptyState>) {
-  return (
-    <div className={styles.panelEmpty}>
-      <EmptyState {...props} />
-    </div>
-  );
-}
-
-/** A day without a story, on the Markets and Topics tabs. */
-export function NoNews() {
-  return (
-    <PanelEmpty
-      icon={<Icon icon={NewsIcon} size={24} />}
-      title="No stories on this day"
-      description="Pick another day to see what the news said."
-    />
   );
 }
 
@@ -118,28 +85,22 @@ function LeanBar({ market }: { market: MarketPulse }) {
   );
 }
 
-const leanSummary = (market: MarketPulse) =>
-  market.articles === 0
-    ? "Quiet"
-    : market.up > market.down
-      ? "Leans up"
-      : market.down > market.up
-        ? "Leans down"
-        : market.up > 0
-          ? "Split"
-          : "No clear lean";
-
-const stories = (count: number) => `${count} ${count === 1 ? "story" : "stories"}`;
+/** The card's verdict, from the same strength-weighted balance that colors it. */
+function leanSummary(market: MarketPulse) {
+  if (market.articles === 0) return "Quiet";
+  const lean = leanOf(market.net);
+  if (lean) return DIRECTION_LABELS[lean];
+  return market.up > 0 ? "Split" : "No clear lean";
+}
 
 /** What one hour held, for the line under a card's columns. */
 function hourLine(overview: NewsOverview, market: MarketPulse, hour: number, now: number) {
-  const start = overview.start_ms + hour * HOUR_MS;
-  const time = `${formatTime(start)} to ${formatTime(start + HOUR_MS)}`;
-  if (start > now) return { time, text: "Still to come" };
+  const time = hourRange(overview.start_ms, hour);
+  if (isAhead(overview.start_ms, hour, now)) return { time, text: "Still to come" };
   const cell = market.buckets[hour];
   if (!cell || cell.articles === 0) return { time, text: "No stories" };
-  const lean = cell.net > 0 ? "up" : cell.net < 0 ? "down" : undefined;
-  return { time, text: `${stories(cell.articles)}${lean ? `, leaning ${lean}` : ""}`, lean };
+  const lean = leanOf(cell.net);
+  return { time, text: `${storyCount(cell.articles)}${lean ? `, leaning ${lean}` : ""}`, lean };
 }
 
 /** One market's day. A market with stories is a button that shows them; one without looks the
@@ -166,14 +127,14 @@ function MarketCard({
       <span className={styles.cardHead}>
         <MarketLogo market={market.instrument} size={24} />
         <span className={styles.cardSymbol}>{symbol}</span>
-        <span className={styles.cardCount}>{quiet ? "No stories" : stories(market.articles)}</span>
+        <span className={styles.cardCount}>
+          {quiet ? "No stories" : storyCount(market.articles)}
+        </span>
         {quiet ? null : <Icon icon={ArrowRight01Icon} size={16} className={styles.cardGo} />}
       </span>
       <LeanBar market={market} />
       <span className={styles.cardLean}>
-        <span data-direction={market.net > 0 ? "up" : market.net < 0 ? "down" : undefined}>
-          {leanSummary(market)}
-        </span>
+        <span data-direction={leanOf(market.net)}>{leanSummary(market)}</span>
         <span className={styles.cardSplit}>
           <span data-direction={market.up ? "up" : undefined}>{market.up} up</span>
           <span data-direction={market.down ? "down" : undefined}>{market.down} down</span>
@@ -182,7 +143,7 @@ function MarketCard({
       <Hours
         buckets={market.buckets}
         busiest={busiest}
-        overview={overview}
+        start={overview.start_ms}
         now={now}
         active={hour}
         onActive={quiet ? undefined : setHour}
@@ -193,7 +154,7 @@ function MarketCard({
           <span data-direction={line.lean}>{line.text}</span>
         </span>
       ) : (
-        <Axis overview={overview} />
+        <HourAxis start={overview.start_ms} />
       )}
     </>
   );
@@ -207,7 +168,7 @@ function MarketCard({
     <button
       type="button"
       className={styles.marketCard}
-      aria-label={`${symbol}: ${stories(market.articles)}, ${market.up} lean up, ${market.down} lean down. Show these stories.`}
+      aria-label={`${symbol}: ${storyCount(market.articles)}, ${market.up} lean up, ${market.down} lean down. Show these stories.`}
       onClick={() => onPick(market.instrument)}
     >
       {body}
@@ -223,11 +184,13 @@ export function MarketPulses({
   now,
   shown,
   hideQuiet,
+  isToday,
   onPick,
   onShowAll,
 }: {
   overview: NewsOverview;
   now: number;
+  isToday: boolean;
   /** Markets to show; none is every one. */
   shown: InstrumentId[];
   hideQuiet: boolean;
@@ -237,23 +200,18 @@ export function MarketPulses({
   const picked = overview.markets.filter(
     (market) => shown.length === 0 || shown.includes(market.instrument),
   );
-  const busy = picked
-    .filter((market) => market.articles > 0)
-    .sort((a, b) => b.articles - a.articles);
-  const quiet = hideQuiet ? [] : picked.filter((market) => market.articles === 0);
+  const ranked = byStories(picked);
+  const busy = ranked.busy;
+  const quiet = hideQuiet ? [] : ranked.quiet;
   const all = overview.markets.some((market) => market.articles > 0);
-  if (!all) return <NoNews />;
+  if (!all) return <NewsEmpty place="panel" {...noStories(isToday)} />;
   if (busy.length + quiet.length === 0)
     return (
-      <PanelEmpty
-        icon={<Icon icon={NewsIcon} size={24} />}
+      <NewsEmpty
+        place="panel"
         title="No news for these markets"
         description="None of the markets shown had a story on this day."
-        action={
-          <Button type="button" variant="secondary" size="sm" onClick={onShowAll}>
-            Show every market
-          </Button>
-        }
+        action={{ label: "Show every market", onClick: onShowAll }}
       />
     );
   const busiest = Math.max(
@@ -300,11 +258,7 @@ export function MarketSample() {
             </span>
           </span>
           <span className={styles.hours} skullet-block="" />
-          <span className={styles.axis}>
-            {["Night", "Morning", "Noon", "Evening"].map((word) => (
-              <span key={word}>{word}</span>
-            ))}
-          </span>
+          <HourAxis sample />
         </li>
       ))}
     </ul>

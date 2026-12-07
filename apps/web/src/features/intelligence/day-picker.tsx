@@ -11,29 +11,9 @@ import { Calendar } from "@/components/arc/calendar/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/arc/popover/popover";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
-import { sameDay } from "@/lib/time";
-import { addDays } from "./day";
+import { addDays, sameDay } from "@/lib/time";
+import { longDayName, shortDayName, TODAY } from "./day";
 import styles from "./intelligence.module.css";
-
-const short = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-});
-const full = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
-const withYear = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
-/** "Today", "Yesterday", or the date, with the year once it is not this one. */
-export function dayName(day: Date, today: Date) {
-  if (sameDay(day, today)) return "Today";
-  if (sameDay(day, addDays(today, -1))) return "Yesterday";
-  return (day.getFullYear() === today.getFullYear() ? short : withYear).format(day);
-}
 
 /**
  * The day shown: arrows step a day either way, the day's name opens a calendar with the usual
@@ -56,7 +36,7 @@ export function DayPicker({
   const earlier = addDays(day, -1);
   const later = addDays(day, 1);
   const jumps = [
-    { label: "Today", day: today },
+    { label: TODAY, day: today },
     { label: "Yesterday", day: addDays(today, -1) },
     { label: "A week ago", day: addDays(today, -7) },
   ].filter((jump) => jump.day >= first);
@@ -89,10 +69,10 @@ export function DayPicker({
             <button
               type="button"
               className={styles.dayButton}
-              aria-label={`${isToday ? "Today, " : ""}${full.format(day)}. Choose a day`}
+              aria-label={`${isToday ? `${TODAY}, ` : ""}${longDayName(day)}. Choose a day`}
             >
               <Icon icon={Calendar03Icon} size={16} className={styles.dayIcon} />
-              <span className={styles.dayLabel}>{dayName(day, today)}</span>
+              <span className={styles.dayLabel}>{shortDayName(day, today)}</span>
               <Icon icon={ArrowDown01Icon} size={14} className={styles.filterCaret} />
             </button>
           </PopoverTrigger>

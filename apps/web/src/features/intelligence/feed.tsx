@@ -1,19 +1,17 @@
 "use client";
 
 import type { NewsArticle } from "@dexera/api-client";
-import { NewsIcon } from "@hugeicons/core-free-icons";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Drawer, DrawerContent } from "@/components/arc/drawer/drawer";
-import { EmptyState } from "@/components/arc/empty-state/empty-state";
-import { Icon } from "@/components/icon/icon";
 import { Loading } from "@/components/loading/loading";
 import type { RowStyle } from "@/lib/intelligence-view";
 import { formatTime } from "@/lib/time";
 import { useMedia } from "@/lib/use-media";
 import { ArticleDetail, ArticleSample } from "./article-detail";
 import { Lean } from "./direction";
+import { NewsEmpty, noStories } from "./empty";
 import { RowStyleToggle } from "./filters";
 import styles from "./intelligence.module.css";
 import { CATEGORY_LABELS, symbolOf } from "./labels";
@@ -45,6 +43,57 @@ function FeedSample() {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** One story in the list: its time, headline, topics and the first markets it may move. */
+function StoryRow({
+  article,
+  rows,
+  current,
+  onOpen,
+  onFocus,
+}: {
+  article: NewsArticle;
+  rows: RowStyle;
+  /** Shown beside the list. */
+  current: boolean;
+  onOpen: () => void;
+  onFocus: () => void;
+}) {
+  const extra = article.impacts.length - ROW_LEANS;
+  return (
+    <button
+      type="button"
+      className={styles.row}
+      data-rows={rows}
+      data-article={article.id}
+      aria-current={current ? "true" : undefined}
+      onClick={onOpen}
+      onFocus={onFocus}
+    >
+      <time className={styles.rowTime} dateTime={new Date(article.published_at_ms).toISOString()}>
+        {formatTime(article.published_at_ms)}
+      </time>
+      <span className={styles.rowBody}>
+        <span className={styles.rowHeadline}>{article.headline}</span>
+        <span className={styles.rowMeta}>
+          {article.categories.map((category) => CATEGORY_LABELS[category]).join(" · ")}
+        </span>
+      </span>
+      {article.impacts.length > 0 ? (
+        <span className={styles.rowLeans}>
+          {article.impacts.slice(0, ROW_LEANS).map((impact) => (
+            <Lean
+              key={impact.instrument}
+              symbol={symbolOf(impact.instrument)}
+              direction={impact.direction}
+            />
+          ))}
+          {extra > 0 ? <span className={styles.leanMore}>+{extra}</span> : null}
+        </span>
+      ) : null}
+    </button>
   );
 }
 
@@ -142,82 +191,28 @@ export function Feed({
                 );
               if (articles.length === 0)
                 return (
-                  <div className={`${styles.feedState} ${styles.feedEmpty}`}>
-                    <EmptyState
-                      icon={<Icon icon={NewsIcon} size={24} />}
-                      title={
-                        filtered
-                          ? "No stories match"
-                          : isToday
-                            ? "No stories yet today"
-                            : "No stories on this day"
-                      }
-                      description={
-                        filtered
-                          ? "Nothing on this day matches these filters."
-                          : isToday
-                            ? "New stories show up here within minutes."
-                            : "Pick another day to see what the news said."
-                      }
-                      action={
-                        filtered ? (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={onClearFilters}
-                          >
-                            Clear filters
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                  </div>
+                  <NewsEmpty
+                    place="feed"
+                    {...(filtered
+                      ? {
+                          title: "No stories match",
+                          description: "Nothing on this day matches these filters.",
+                          action: { label: "Clear filters", onClick: onClearFilters },
+                        }
+                      : noStories(isToday))}
+                  />
                 );
               return (
                 <ul className={styles.rows} ref={list} onKeyDown={onKeyDown}>
                   {articles.map((article) => (
                     <li key={article.id}>
-                      <button
-                        type="button"
-                        className={styles.row}
-                        data-rows={rows}
-                        data-article={article.id}
-                        aria-current={split && chosen?.id === article.id ? "true" : undefined}
-                        onClick={() => choose(article, true)}
+                      <StoryRow
+                        article={article}
+                        rows={rows}
+                        current={split && chosen?.id === article.id}
+                        onOpen={() => choose(article, true)}
                         onFocus={() => setSelected(article.id)}
-                      >
-                        <time
-                          className={styles.rowTime}
-                          dateTime={new Date(article.published_at_ms).toISOString()}
-                        >
-                          {formatTime(article.published_at_ms)}
-                        </time>
-                        <span className={styles.rowBody}>
-                          <span className={styles.rowHeadline}>{article.headline}</span>
-                          <span className={styles.rowMeta}>
-                            {article.categories
-                              .map((category) => CATEGORY_LABELS[category])
-                              .join(" · ")}
-                          </span>
-                        </span>
-                        {article.impacts.length > 0 ? (
-                          <span className={styles.rowLeans}>
-                            {article.impacts.slice(0, ROW_LEANS).map((impact) => (
-                              <Lean
-                                key={impact.instrument}
-                                symbol={symbolOf(impact.instrument)}
-                                direction={impact.direction}
-                              />
-                            ))}
-                            {article.impacts.length > ROW_LEANS ? (
-                              <span className={styles.leanMore}>
-                                +{article.impacts.length - ROW_LEANS}
-                              </span>
-                            ) : null}
-                          </span>
-                        ) : null}
-                      </button>
+                      />
                     </li>
                   ))}
                 </ul>

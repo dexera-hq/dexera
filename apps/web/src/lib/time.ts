@@ -116,6 +116,11 @@ export function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
+/** The day `amount` days after `date` (before, when negative), at midnight. */
+export function addDays(date: Date, amount: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + amount);
+}
+
 /** The first day of the month `date` falls in. */
 export function monthStart(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), 1);

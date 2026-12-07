@@ -15,7 +15,7 @@ import {
 import { sameDay } from "@/lib/time";
 import { type Fetched, useFetched } from "@/lib/use-fetched";
 import { fetchOverview } from "./api";
-import { firstDay, spanOf } from "./day";
+import { dayHeading, firstDay, spanOf, TODAY } from "./day";
 import { DayPicker } from "./day-picker";
 import { Feed } from "./feed";
 import { MarketFilter, TopicFilter } from "./filters";
@@ -32,12 +32,6 @@ const TABS: Record<IntelligenceTab, string> = {
 
 /** How often today's stories and counts are read again. */
 const REFRESH_MS = 5 * 60_000;
-
-const longDay = new Intl.DateTimeFormat(undefined, {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-});
 
 /** Intelligence: the day's market news, by story, market and topic. */
 export function IntelligencePage({ initialView }: { initialView: IntelligenceView }) {
@@ -126,7 +120,7 @@ function DayView({
         overview: overview.state,
         now,
         isToday,
-        heading: isToday ? "Today" : longDay.format(day),
+        heading: dayHeading(day, today),
         onLoadMore: news.loadMore,
         onRetryNews: news.reload,
         onRetryOverview: overview.reload,
@@ -156,7 +150,7 @@ const WAITING: PanelData = {
   overview: { kind: "loading" },
   now: 0,
   isToday: true,
-  heading: "Today",
+  heading: TODAY,
   onLoadMore: nothing,
   onRetryNews: nothing,
   onRetryOverview: nothing,
@@ -247,10 +241,11 @@ function Panels({
           sample={<MarketSample />}
           onRetry={data.onRetryOverview}
         >
-          {(data) => (
+          {(day) => (
             <MarketPulses
-              overview={data}
+              overview={day}
               now={now}
+              isToday={isToday}
               shown={view.cards}
               hideQuiet={view.hideQuiet}
               onShowAll={() => change({ cards: [], hideQuiet: false })}
@@ -268,10 +263,11 @@ function Panels({
           sample={<TopicMapSample />}
           onRetry={data.onRetryOverview}
         >
-          {(data) => (
+          {(day) => (
             <TopicMap
-              overview={data}
+              overview={day}
               now={now}
+              isToday={isToday}
               onPick={(category) => change({ tab: "feed", categories: [category], markets: [] })}
             />
           )}

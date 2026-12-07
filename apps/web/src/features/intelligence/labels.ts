@@ -49,3 +49,13 @@ export const CHANNEL_LABELS: Record<ImpactChannel, string> = {
 
 /** "BTC" for "BTC-PERP"; Intelligence tracks perpetuals only. */
 export const symbolOf = (instrument: InstrumentId) => instrument.replace(/-PERP$/, "");
+
+/** "1 story", "3 stories". */
+export const storyCount = (count: number) => `${count} ${count === 1 ? "story" : "stories"}`;
+
+/** Which way a count of stories leans on balance: more up than down, or the reverse. */
+export type NetLean = "up" | "down";
+
+/** The lean of `net`, up stories less down ones; none when they balance. */
+export const leanOf = (net: number): NetLean | undefined =>
+  net > 0 ? "up" : net < 0 ? "down" : undefined;

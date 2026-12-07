@@ -539,14 +539,6 @@
   text-align: end;
 }
 
-.filterCount[data-direction="up"] {
-  color: color-mix(in oklab, var(--lean-up) 85%, var(--foreground));
-}
-
-.filterCount[data-direction="down"] {
-  color: color-mix(in oklab, var(--lean-down) 85%, var(--foreground));
-}
-
 .rows {
   margin: 0;
   padding: 0;
@@ -666,6 +658,19 @@
 .lean[data-direction="down"],
 .direction[data-direction="down"] {
   --lean: var(--lean-down);
+}
+
+/* Words and counts that lean take its color, a touch toward the text so they stay readable. */
+.filterCount[data-direction="up"],
+.readout [data-direction="up"],
+.cardLean [data-direction="up"] {
+  color: color-mix(in oklab, var(--lean-up) 85%, var(--foreground));
+}
+
+.filterCount[data-direction="down"],
+.readout [data-direction="down"],
+.cardLean [data-direction="down"] {
+  color: color-mix(in oklab, var(--lean-down) 85%, var(--foreground));
 }
 
 .leanMore {
@@ -888,7 +893,9 @@
 
 .hours {
   display: grid;
-  grid-template-columns: repeat(24, minmax(0, 1fr));
+  /* A column per bucket the day has, 23 to 25 when the clocks change. */
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   align-items: end;
   gap: 2px;
   height: 2.5rem;
@@ -898,6 +905,7 @@
   height: calc(3px + var(--height, 0) * (100% - 3px));
   border-radius: 2px;
   background: var(--border);
+  transition: opacity var(--duration-fast) var(--ease-standard);
   --tone: var(--lean-even);
 }
 
@@ -911,10 +919,6 @@
 
 .hour[data-tone]:not([data-tone="empty"]) {
   background: color-mix(in oklab, var(--tone) 75%, transparent);
-}
-
-.hour {
-  transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
 .hours[data-scrubbing] .hour:not([data-active]) {
@@ -1018,14 +1022,6 @@ button.marketCard:focus-visible .cardGo {
   font-variant-numeric: tabular-nums;
 }
 
-.readout [data-direction="up"] {
-  color: color-mix(in oklab, var(--lean-up) 85%, var(--foreground));
-}
-
-.readout [data-direction="down"] {
-  color: color-mix(in oklab, var(--lean-down) 85%, var(--foreground));
-}
-
 @media (prefers-reduced-motion: reduce) {
   .marketCard,
   .cardGo,
@@ -1099,14 +1095,6 @@ button.marketCard:focus-visible .cardGo {
   justify-content: space-between;
   gap: var(--space-3);
   font-size: var(--text-sm);
-}
-
-.cardLean [data-direction="up"] {
-  color: color-mix(in oklab, var(--lean-up) 85%, var(--foreground));
-}
-
-.cardLean [data-direction="down"] {
-  color: color-mix(in oklab, var(--lean-down) 85%, var(--foreground));
 }
 
 .cardSplit {
@@ -1272,7 +1260,9 @@ button.marketCard:focus-visible .cardGo {
 .mapTotals {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(24, minmax(0, 1fr));
+  /* A column per bucket the day has, 23 to 25 when the clocks change. */
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: 2px;
 }
 
@@ -1367,11 +1357,8 @@ button.marketCard:focus-visible .cardGo {
   background: var(--foreground);
 }
 
-.mapAxis {
-  display: grid;
+.mapFoot > .axis {
   grid-area: axis;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  font-variant-numeric: tabular-nums;
 }
 
 .mapNow {
