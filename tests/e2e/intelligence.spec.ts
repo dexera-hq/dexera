@@ -1,19 +1,6 @@
-import { resolve } from "node:path";
-import { portsFor } from "../../scripts/runtime.mjs";
-import { expect, fitsViewport, hydrated, PHONE, signUp, test } from "./fixtures";
+import { expect, fitsViewport, hydrated, ingestNews, PHONE, signUp, test } from "./fixtures";
 
-/** Runs the news cron until the simulated wire's latest stories are all stored: a run keeps ten. */
-async function ingest() {
-  const { api } = portsFor(resolve(import.meta.dirname, "../.."));
-  for (let run = 0; run < 3; run += 1) {
-    const response = await fetch(
-      `http://127.0.0.1:${api}/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*`,
-    );
-    expect(response.ok).toBe(true);
-  }
-}
-
-test.beforeAll(ingest);
+test.beforeAll(ingestNews);
 
 test("Intelligence shows the stories, filters them and keeps the view", async ({
   page,

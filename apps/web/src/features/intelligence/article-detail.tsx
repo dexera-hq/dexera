@@ -4,6 +4,7 @@ import type { MarketImpact, NewsArticle } from "@dexera/api-client";
 import { ArrowUpRight01Icon, ChartCandlestickIcon } from "@hugeicons/core-free-icons";
 import Link from "next/link";
 import { Icon } from "@/components/icon/icon";
+import { SampleCircle } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { ROUTES } from "@/lib/routes";
 import { formatMoment } from "@/lib/time";
@@ -88,5 +89,51 @@ export function ArticleDetail({ article }: { article: NewsArticle }) {
         )}
       </section>
     </article>
+  );
+}
+
+/** Fixed filler with a story's layout, with two markets as most stories name. */
+export function ArticleSample() {
+  return (
+    <div className={styles.detail}>
+      <div className={styles.detailHead}>
+        <p className={styles.detailMeta}>
+          <span>The time it was published</span>
+          <span>Section</span>
+        </p>
+        <p className={styles.detailTitle}>A headline of about this length, over two lines here</p>
+      </div>
+      <div className={styles.detailSection}>
+        <p className={styles.detailLabel}>Label</p>
+        <p className={styles.summary}>
+          A few lines that read the story, about what it is about and which way it has tended to
+          move the markets it names.
+        </p>
+      </div>
+      <div className={styles.detailSection}>
+        <p className={styles.detailLabel}>Label</p>
+        <ul className={styles.impacts}>
+          {Array.from({ length: 2 }, (_, index) => (
+            <li key={index} className={styles.impact}>
+              <span className={styles.impactMarket}>
+                <SampleCircle size={20} />
+                <span className={styles.impactSymbol}>Market</span>
+              </span>
+              <span>Leans</span>
+              <span className={styles.impactFacts}>
+                <span>Strength</span>
+                <span>Horizon</span>
+                <span>Channel</span>
+              </span>
+              <span className={styles.confidence}>
+                <span className={styles.confidenceTrack} />
+                <span className={styles.confidenceValue}>Share</span>
+              </span>
+              <span className={styles.terminalLink}>Chart</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }

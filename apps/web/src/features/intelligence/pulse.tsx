@@ -2,10 +2,17 @@
 
 import type { InstrumentId, MarketPulse, NewsOverview, PulseBucket } from "@dexera/api-client";
 import { ArrowRight01Icon, NewsIcon } from "@hugeicons/core-free-icons";
-import { type CSSProperties, type PointerEvent, type ReactNode, useState } from "react";
+import {
+  type ComponentProps,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+  useState,
+} from "react";
 import { Button } from "@/components/arc/button/button";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Icon } from "@/components/icon/icon";
+import { SampleCircle } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { formatTime, HOUR_MS } from "@/lib/time";
 import styles from "./intelligence.module.css";
@@ -71,9 +78,19 @@ function Axis({ overview }: { overview: NewsOverview }) {
   );
 }
 
-function NoNews() {
+/** A tab with nothing to show: the message in the middle of the room below its tools. */
+export function PanelEmpty(props: ComponentProps<typeof EmptyState>) {
   return (
-    <EmptyState
+    <div className={styles.panelEmpty}>
+      <EmptyState {...props} />
+    </div>
+  );
+}
+
+/** A day without a story, on the Markets and Topics tabs. */
+export function NoNews() {
+  return (
+    <PanelEmpty
       icon={<Icon icon={NewsIcon} size={24} />}
       title="No stories on this day"
       description="Pick another day to see what the news said."
@@ -228,7 +245,7 @@ export function MarketPulses({
   if (!all) return <NoNews />;
   if (busy.length + quiet.length === 0)
     return (
-      <EmptyState
+      <PanelEmpty
         icon={<Icon icon={NewsIcon} size={24} />}
         title="No news for these markets"
         description="None of the markets shown had a story on this day."
@@ -263,8 +280,6 @@ export function MarketPulses({
   );
 }
 
-const SAMPLE_HOURS = Array.from({ length: 24 }, (_, hour) => hour);
-
 /** Fixed filler with the cards' layout. */
 export function MarketSample() {
   return (
@@ -272,14 +287,22 @@ export function MarketSample() {
       {Array.from({ length: 6 }, (_, card) => (
         <li key={card} className={styles.marketCard}>
           <span className={styles.cardHead}>
+            <SampleCircle size={24} />
             <span className={styles.cardSymbol}>Market</span>
-            <span className={styles.cardCount}>00 stories</span>
+            <span className={styles.cardCount}>Some stories</span>
           </span>
           <span className={styles.leanBar} />
-          <span className={styles.cardLean}>Leans</span>
-          <span className={styles.hours}>
-            {SAMPLE_HOURS.map((hour) => (
-              <span key={hour} className={styles.hour} />
+          <span className={styles.cardLean}>
+            <span>Leans</span>
+            <span className={styles.cardSplit}>
+              <span>Some up</span>
+              <span>Some down</span>
+            </span>
+          </span>
+          <span className={styles.hours} skullet-block="" />
+          <span className={styles.axis}>
+            {["Night", "Morning", "Noon", "Evening"].map((word) => (
+              <span key={word}>{word}</span>
             ))}
           </span>
         </li>

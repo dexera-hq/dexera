@@ -1,6 +1,15 @@
 import type { Page, Route } from "@playwright/test";
 import { HOLD_MS } from "../../apps/web/src/components/loading/policy";
-import { expect, hydrated, PHONE, shiftSeen, signUp, test, watchShift } from "./fixtures";
+import {
+  expect,
+  hydrated,
+  ingestNews,
+  PHONE,
+  shiftSeen,
+  signUp,
+  test,
+  watchShift,
+} from "./fixtures";
 import { fixture, fulfillPortfolio, source } from "./portfolio-fixture";
 
 const ALERTS = /\/api\/(alerts|notifications)(\?|$)/;
@@ -796,4 +805,93 @@ test("a room's lists that fail show their error and no skeleton", async ({ page,
     await expect(dialog.locator("[skullet-loading]")).toHaveCount(0);
     await expect(dialog).not.toContainText("Filler");
   }
+});
+
+const NEWS = /\/api\/intelligence\/(articles|overview)(\?|$)/;
+
+/** Where the feed's columns and the topic map's rows sit, in the skeleton or the page. */
+const intelligenceEdges = (page: Page, scope: string) =>
+  page.evaluate((selector) => {
+    const box = (query: string) => document.querySelector(query)?.getBoundingClientRect();
+    const list = box(`${selector} ul[class*="rows"]`);
+    const story = box('aside[aria-label="Story"]');
+    return list && story ? [list.left, list.top, list.width, story.left, story.width] : [];
+  }, scope);
+
+test.describe("Intelligence", () => {
+  test.beforeAll(ingestNews);
+
+  test("slow news shows each view's skeleton, then swaps in place", async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "loadnews");
+    await watch(page);
+    const held = gate();
+    await page.route(NEWS, async (route) => {
+      await held.opened;
+      await route.continue();
+    });
+    await page.goto("/dashboard/intelligence");
+    await expect.poll(async () => (await seen(page)).opacity).toBeGreaterThan(0.9);
+    const main = page.getByRole("main");
+    // The tabs and the feed's tools are there at once; only stories wait.
+    await expect(main.getByRole("tab", { name: "Topics" })).toBeVisible();
+    await expect(main.getByRole("heading", { name: "Today" })).toBeVisible();
+    for (const skeleton of await skeletons(page).all()) {
+      expect(await skeleton.evaluate((node) => node.textContent)).not.toMatch(/\d/);
+    }
+    // The story's column is held for the stories, so the list does not narrow when they come.
+    const before = await intelligenceEdges(page, "main [skullet-loading]");
+    expect(before).toHaveLength(5);
+
+    // The topic map's skeleton has a row for every topic, so the map ends where it will.
+    await main.getByRole("tab", { name: "Topics" }).click();
+    const mapEdges = (scope: string) =>
+      page.evaluate((selector) => {
+        const map = document.querySelector(`${selector} ul[class*="mapRows"]`);
+        const box = map?.getBoundingClientRect();
+        return box ? [map?.children.length, box.top, box.bottom] : [];
+      }, scope);
+    const mapBefore = await mapEdges("[role=tabpanel]:not([hidden]) [skullet-loading]");
+    expect(mapBefore).toHaveLength(3);
+
+    held.release();
+    await expect(main.getByRole("button", { name: /Show these stories/ }).first()).toBeVisible();
+    await page.waitForTimeout(500);
+    const mapAfter = await mapEdges("[role=tabpanel]:not([hidden])");
+    expect(mapAfter[0]).toBe(mapBefore[0]);
+    for (const edge of [1, 2]) {
+      expect(Math.abs(mapAfter[edge]! - mapBefore[edge]!), `map edge ${edge}`).toBeLessThanOrEqual(
+        2,
+      );
+    }
+
+    await main.getByRole("tab", { name: "Feed" }).click();
+    await expect(page.locator("[data-article]").first()).toBeVisible();
+    await page.waitForTimeout(500);
+    const after = await intelligenceEdges(page, "main");
+    for (const [edge, value] of after.entries()) {
+      expect(Math.abs(value - before[edge]!), `edge ${edge}`).toBeLessThanOrEqual(2);
+    }
+    await expect(skeletons(page)).toHaveCount(0);
+  });
+
+  test("fast news never shows a skeleton", async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "loadnewsfast");
+    await nothingIsLate(page);
+    await watch(page);
+    await page.goto("/dashboard/intelligence");
+    await expect(page.locator("[data-article]").first()).toBeVisible();
+    await page.waitForTimeout(400);
+    expect((await seen(page)).opacity).toBeLessThan(0.2);
+  });
+
+  test("failed news shows its error and no skeleton", async ({ page, baseURL }) => {
+    await signUp(page.request, baseURL, "loadnewsfail");
+    await page.route(NEWS, (route) => route.fulfill({ status: 503, body: "Unavailable" }));
+    await page.goto("/dashboard/intelligence");
+    const main = page.getByRole("main");
+    await expect(main.getByRole("alert").first()).toBeVisible();
+    await main.getByRole("tab", { name: "Topics" }).click();
+    await expect(main.getByRole("button", { name: "Try again" }).last()).toBeVisible();
+    await expect(main.locator("[skullet-loading]")).toHaveCount(0);
+  });
 });

@@ -386,6 +386,12 @@ link out is the story's checked URL, on its headline. Impact is labelled as Dexe
 each market links into the terminal. The `/api/intelligence/*` handlers check the query's shape and pass
 the API's answers through; a 503 reads `news_unavailable`.
 
+The tabs, their tools and the feed's heading render at once, before the reader's day is known.
+Only the stories wait, behind samples with each view's layout: the feed keeps the story's column
+while it loads, the topic map has a row per topic, and market cards keep their logo and axis. A
+day with nothing in it says so in the middle of the feed's card, or of a surface filling the room
+under the Markets and Topics tools. `tests/e2e/loading.spec.ts` covers slow, fast and failing news.
+
 ## Trading terminal
 
 `features/terminal` composes the page: the chart column, with a header (market button,

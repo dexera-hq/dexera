@@ -12,7 +12,7 @@ import { Loading } from "@/components/loading/loading";
 import type { RowStyle } from "@/lib/intelligence-view";
 import { formatTime } from "@/lib/time";
 import { useMedia } from "@/lib/use-media";
-import { ArticleDetail } from "./article-detail";
+import { ArticleDetail, ArticleSample } from "./article-detail";
 import { Lean } from "./direction";
 import { RowStyleToggle } from "./filters";
 import styles from "./intelligence.module.css";
@@ -24,17 +24,24 @@ const SPLIT = "(min-width: 960px)";
 /** Leans shown in a row; the story shows every one. */
 const ROW_LEANS = 4;
 
-/** Fixed filler for the skeleton: no real stories. */
+/** Fixed filler for the skeleton: no real stories. Most rows name a market or two, as most
+ *  stories do. */
 function FeedSample() {
   return (
     <ul className={styles.rows}>
       {Array.from({ length: 8 }, (_, index) => (
         <li key={index} className={styles.row} data-rows="read">
-          <span className={styles.rowTime}>00:00</span>
+          <span className={styles.rowTime}>Time</span>
           <span className={styles.rowBody}>
             <span className={styles.rowHeadline}>A headline of about this length here</span>
             <span className={styles.rowMeta}>Section · Topic</span>
           </span>
+          {index % 3 === 2 ? null : (
+            <span className={styles.rowLeans}>
+              <span className={styles.lean}>Market</span>
+              <span className={styles.lean}>Market</span>
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -104,8 +111,12 @@ export function Feed({
     }
   };
 
+  const loading = state.kind === "loading";
+  // While stories load the story's column is held for them, as most days have some.
+  const splitView = split && (loading || articles.length > 0);
+
   return (
-    <div className={styles.feed} data-split={split && articles.length > 0 ? "" : undefined}>
+    <div className={styles.feed} data-split={splitView ? "" : undefined}>
       <div className={styles.feedColumn}>
         <section className={styles.feedList} aria-labelledby="intelligence-day">
           <div className={styles.feedHead}>
@@ -117,7 +128,7 @@ export function Feed({
               <RowStyleToggle value={rows} onChange={onRowsChange} />
             </div>
           </div>
-          <Loading loading={state.kind === "loading"} label="Loading news" sample={<FeedSample />}>
+          <Loading loading={loading} label="Loading news" sample={<FeedSample />}>
             {() => {
               if (state.kind === "error")
                 return (
@@ -131,7 +142,7 @@ export function Feed({
                 );
               if (articles.length === 0)
                 return (
-                  <div className={styles.feedState}>
+                  <div className={`${styles.feedState} ${styles.feedEmpty}`}>
                     <EmptyState
                       icon={<Icon icon={NewsIcon} size={24} />}
                       title={
@@ -233,7 +244,13 @@ export function Feed({
           </div>
         ) : null}
       </div>
-      {split && chosen ? (
+      {split && loading ? (
+        <aside className={styles.detailPane} aria-label="Story">
+          <Loading loading label="Loading the story" sample={<ArticleSample />}>
+            {() => null}
+          </Loading>
+        </aside>
+      ) : split && chosen ? (
         <aside className={styles.detailPane} aria-label="Story">
           <ArticleDetail key={chosen.id} article={chosen} />
         </aside>

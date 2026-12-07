@@ -266,6 +266,23 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+/* A view with nothing in it says so in the middle of the room below its tools, both ways, as the
+   Portfolio page does. The feed's card and the other tabs' surface end at the same height. */
+.feedEmpty,
+.panelEmpty {
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  min-height: max(16rem, calc(100dvh - 24rem));
+}
+
+.panelEmpty {
+  min-height: max(20rem, calc(100dvh - 22rem));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
 /* Rows: with their topics and markets, or a headline a line. */
 .rowToggle {
   display: inline-flex;
@@ -1397,6 +1414,15 @@ button.marketCard:focus-visible .cardGo {
 }
 
 @container (max-width: 640px) {
+  /* The day control and the tab's tools stack above, leaving less room. */
+  .feedEmpty {
+    min-height: max(14rem, calc(100dvh - 30rem));
+  }
+
+  .panelEmpty {
+    min-height: max(16rem, calc(100dvh - 24rem));
+  }
+
   .page {
     gap: var(--space-5);
     padding: var(--space-6) var(--space-4) var(--space-12);

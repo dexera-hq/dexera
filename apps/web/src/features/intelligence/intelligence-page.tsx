@@ -1,12 +1,11 @@
 "use client";
 
-import { isOneOf } from "@dexera/api-client";
+import { isOneOf, type NewsOverview } from "@dexera/api-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToday } from "@/components/arc/calendar/calendar";
 import { Switch } from "@/components/arc/switch/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/arc/tabs/tabs";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
-import { Loading } from "@/components/loading/loading";
 import {
   INTELLIGENCE_TABS,
   type IntelligenceTab,
@@ -14,7 +13,7 @@ import {
   saveIntelligenceView,
 } from "@/lib/intelligence-view";
 import { sameDay } from "@/lib/time";
-import { useFetched } from "@/lib/use-fetched";
+import { type Fetched, useFetched } from "@/lib/use-fetched";
 import { fetchOverview } from "./api";
 import { firstDay, spanOf } from "./day";
 import { DayPicker } from "./day-picker";
@@ -23,7 +22,7 @@ import { MarketFilter, TopicFilter } from "./filters";
 import styles from "./intelligence.module.css";
 import { MarketPulses, MarketSample } from "./pulse";
 import { TopicMap, TopicMapSample } from "./topics";
-import { useNews } from "./use-news";
+import { type NewsState, useNews } from "./use-news";
 
 const TABS: Record<IntelligenceTab, string> = {
   feed: "Feed",
@@ -76,9 +75,8 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
           // A new day starts every view over.
           <DayView key={day.getTime()} day={day} today={today} view={view} change={change} />
         ) : (
-          <Loading loading label="Loading news" sample={<MarketSample />}>
-            {() => null}
-          </Loading>
+          // The tabs and their tools are there at once; only what they show waits for the day.
+          <Panels view={view} change={change} data={WAITING} />
         )}
       </div>
     </main>
@@ -119,10 +117,65 @@ function DayView({
     return () => window.clearInterval(timer);
   }, [isToday, reloadOverview, reloadNews]);
 
+  return (
+    <Panels
+      view={view}
+      change={change}
+      data={{
+        news: news.state,
+        overview: overview.state,
+        now,
+        isToday,
+        heading: isToday ? "Today" : longDay.format(day),
+        onLoadMore: news.loadMore,
+        onRetryNews: news.reload,
+        onRetryOverview: overview.reload,
+      }}
+    />
+  );
+}
+
+/** What the tabs show, loaded or still on its way. */
+type PanelData = {
+  news: NewsState;
+  overview: Fetched<NewsOverview>;
+  now: number;
+  isToday: boolean;
+  /** The day shown, as the feed's heading says it. */
+  heading: string;
+  onLoadMore: () => void;
+  onRetryNews: () => void;
+  onRetryOverview: () => void;
+};
+
+const nothing = () => {};
+
+/** Before the reader's day is known, which is today: everything loading. */
+const WAITING: PanelData = {
+  news: { kind: "loading" },
+  overview: { kind: "loading" },
+  now: 0,
+  isToday: true,
+  heading: "Today",
+  onLoadMore: nothing,
+  onRetryNews: nothing,
+  onRetryOverview: nothing,
+};
+
+/** The three views of a day, with their tools. */
+function Panels({
+  view,
+  change,
+  data,
+}: {
+  view: IntelligenceView;
+  change: (patch: Partial<IntelligenceView>) => void;
+  data: PanelData;
+}) {
+  const { news, overview, now, isToday, heading } = data;
   const filtered = view.categories.length > 0 || view.markets.length > 0;
   const clearFilters = () => change({ categories: [], markets: [] });
-  const counts = overview.state.kind === "ready" ? overview.state.data : null;
-  const heading = isToday ? "Today" : longDay.format(day);
+  const counts = overview.kind === "ready" ? overview.data : null;
 
   return (
     <Tabs
@@ -142,7 +195,7 @@ function DayView({
 
       <TabsContent value="feed" className={styles.panel}>
         <Feed
-          state={news.state}
+          state={news}
           heading={heading}
           isToday={isToday}
           rows={view.rows}
@@ -162,8 +215,8 @@ function DayView({
               />
             </>
           }
-          onLoadMore={news.loadMore}
-          onRetry={news.reload}
+          onLoadMore={data.onLoadMore}
+          onRetry={data.onRetryNews}
           onClearFilters={clearFilters}
         />
       </TabsContent>
@@ -189,10 +242,10 @@ function DayView({
           </div>
         </div>
         <FetchedView
-          state={overview.state}
+          state={overview}
           label="Loading markets"
           sample={<MarketSample />}
-          onRetry={overview.reload}
+          onRetry={data.onRetryOverview}
         >
           {(data) => (
             <MarketPulses
@@ -210,10 +263,10 @@ function DayView({
       <TabsContent value="topics" className={styles.panel}>
         <p className={styles.panelLede}>What the news was about, and when.</p>
         <FetchedView
-          state={overview.state}
+          state={overview}
           label="Loading topics"
           sample={<TopicMapSample />}
-          onRetry={overview.reload}
+          onRetry={data.onRetryOverview}
         >
           {(data) => (
             <TopicMap

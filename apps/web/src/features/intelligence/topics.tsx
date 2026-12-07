@@ -1,13 +1,11 @@
 "use client";
 
 import type { NewsCategory, NewsOverview, TopicPulse } from "@dexera/api-client";
-import { NewsIcon } from "@hugeicons/core-free-icons";
 import { type CSSProperties, type PointerEvent, useState } from "react";
-import { EmptyState } from "@/components/arc/empty-state/empty-state";
-import { Icon } from "@/components/icon/icon";
 import { formatTime, HOUR_MS } from "@/lib/time";
 import styles from "./intelligence.module.css";
 import { CATEGORY_LABELS } from "./labels";
+import { NoNews } from "./pulse";
 
 /** Shades of the one hue, from a quiet hour to the busiest. */
 const LEVELS = 4;
@@ -117,14 +115,7 @@ export function TopicMap({
     .filter((topic) => topic.articles > 0)
     .sort((a, b) => b.articles - a.articles);
   const quiet = overview.topics.filter((topic) => topic.articles === 0);
-  if (busy.length === 0)
-    return (
-      <EmptyState
-        icon={<Icon icon={NewsIcon} size={24} />}
-        title="No stories on this day"
-        description="Pick another day to see what the news said."
-      />
-    );
+  if (busy.length === 0) return <NoNews />;
   const hours = overview.topics[0]?.buckets.length ?? 0;
   const busiest = Math.max(1, ...busy.flatMap((topic) => topic.buckets));
   const most = busy[0]?.articles ?? 1;
@@ -268,8 +259,9 @@ export function TopicMap({
 }
 
 const SAMPLE_HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+const SAMPLE_TOPICS = Object.keys(CATEGORY_LABELS);
 
-/** Fixed filler with the map's layout. */
+/** Fixed filler with the map's layout: a row for every topic, as the map has. */
 export function TopicMapSample() {
   return (
     <div className={styles.pulse}>
@@ -283,19 +275,37 @@ export function TopicMapSample() {
         ))}
       </ul>
       <div className={styles.map}>
+        <div className={styles.mapHead}>
+          <span className={styles.mapHint}>A short hint about the squares</span>
+          <span className={styles.mapLegend}>Fewer and more</span>
+        </div>
         <ul className={styles.mapRows}>
-          {Array.from({ length: 6 }, (_, row) => (
-            <li key={row} className={styles.mapRow}>
-              <span className={styles.mapName}>Topic name</span>
-              <span className={styles.mapCells}>
-                {SAMPLE_HOURS.map((hour) => (
-                  <span key={hour} className={styles.mapCell} />
-                ))}
+          {SAMPLE_TOPICS.map((topic) => (
+            <li key={topic}>
+              <span className={styles.mapRow}>
+                <span className={styles.mapName}>
+                  <span>Topic name</span>
+                  <span className={styles.mapCount}>Some</span>
+                </span>
+                <span className={styles.mapCells}>
+                  {SAMPLE_HOURS.map((hour) => (
+                    <span key={hour} className={styles.mapCell} />
+                  ))}
+                </span>
+                <span className={styles.mapShare} />
               </span>
-              <span className={styles.mapShare} />
             </li>
           ))}
         </ul>
+        <div className={styles.mapFoot}>
+          <span className={styles.mapFootLabel}>All topics</span>
+          <span className={styles.mapTotals} skullet-block="" />
+          <span className={styles.mapAxis}>
+            {["Night", "Morning", "Noon", "Evening"].map((word) => (
+              <span key={word}>{word}</span>
+            ))}
+          </span>
+        </div>
       </div>
     </div>
   );
