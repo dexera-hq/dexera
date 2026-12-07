@@ -9536,7 +9536,7 @@ return errors === 0;
 }
 
 export const validateNewsOverview = validate135;
-const schema230 = {"type":"object","description":"News over a span of at most a day: every tracked market and every category, in their declared\norders, an hour a bucket.","required":["start_ms","end_ms","bucket_ms","markets","topics","read_at_ms"],"properties":{"bucket_ms":{"type":"integer","format":"int64","minimum":1},"end_ms":{"$ref":"#/$defs/Timestamp"},"markets":{"type":"array","items":{"$ref":"#/$defs/MarketPulse"}},"read_at_ms":{"$ref":"#/$defs/Timestamp","description":"When the overview was read; it may be up to a minute old."},"start_ms":{"$ref":"#/$defs/Timestamp"},"topics":{"type":"array","items":{"$ref":"#/$defs/TopicPulse"}}}};
+const schema230 = {"type":"object","description":"News over a span of at most a day: every tracked market and every category, in their declared\norders, an hour a bucket.","required":["start_ms","end_ms","bucket_ms","markets","topics","stories","read_at_ms"],"properties":{"bucket_ms":{"type":"integer","format":"int64","minimum":1},"end_ms":{"$ref":"#/$defs/Timestamp"},"markets":{"type":"array","items":{"$ref":"#/$defs/MarketPulse"}},"read_at_ms":{"$ref":"#/$defs/Timestamp","description":"When the overview was read; it may be up to a minute old."},"start_ms":{"$ref":"#/$defs/Timestamp"},"stories":{"type":"array","items":{"type":"integer","format":"int32","minimum":0},"description":"Stories in any topic, each once however many it is in, oldest first, one per `bucket_ms`."},"topics":{"type":"array","items":{"$ref":"#/$defs/TopicPulse"}}}};
 const schema234 = {"type":"object","description":"How many stories a category had over the window.","required":["category","articles","buckets"],"properties":{"articles":{"type":"integer","format":"int32","minimum":0},"buckets":{"type":"array","items":{"type":"integer","format":"int32","minimum":0},"description":"Oldest first, one per `bucket_ms`."},"category":{"$ref":"#/$defs/NewsCategory"}}};
 
 function validate137(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
@@ -9646,7 +9646,7 @@ let errors = 0;
 if(errors === 0){
 if(data && typeof data == "object" && !Array.isArray(data)){
 let missing0;
-if(((((((data.start_ms === undefined) && (missing0 = "start_ms")) || ((data.end_ms === undefined) && (missing0 = "end_ms"))) || ((data.bucket_ms === undefined) && (missing0 = "bucket_ms"))) || ((data.markets === undefined) && (missing0 = "markets"))) || ((data.topics === undefined) && (missing0 = "topics"))) || ((data.read_at_ms === undefined) && (missing0 = "read_at_ms"))){
+if((((((((data.start_ms === undefined) && (missing0 = "start_ms")) || ((data.end_ms === undefined) && (missing0 = "end_ms"))) || ((data.bucket_ms === undefined) && (missing0 = "bucket_ms"))) || ((data.markets === undefined) && (missing0 = "markets"))) || ((data.topics === undefined) && (missing0 = "topics"))) || ((data.stories === undefined) && (missing0 = "stories"))) || ((data.read_at_ms === undefined) && (missing0 = "read_at_ms"))){
 validate135.errors = [{instancePath,schemaPath:"#/required",keyword:"required",params:{missingProperty: missing0},message:"must have required property '"+missing0+"'"}];
 return false;
 }
@@ -9741,21 +9741,60 @@ else {
 var valid0 = true;
 }
 if(valid0){
-if(data.topics !== undefined){
-let data6 = data.topics;
+if(data.stories !== undefined){
+let data6 = data.stories;
 const _errs15 = errors;
 if(errors === _errs15){
 if(Array.isArray(data6)){
 var valid5 = true;
 const len1 = data6.length;
 for(let i1=0; i1<len1; i1++){
+let data7 = data6[i1];
 const _errs17 = errors;
-if(!(validate137(data6[i1], {instancePath:instancePath+"/topics/" + i1,parentData:data6,parentDataProperty:i1,rootData}))){
-vErrors = vErrors === null ? validate137.errors : vErrors.concat(validate137.errors);
-errors = vErrors.length;
+if(!(((typeof data7 == "number") && (!(data7 % 1) && !isNaN(data7))) && (isFinite(data7)))){
+validate135.errors = [{instancePath:instancePath+"/stories/" + i1,schemaPath:"#/properties/stories/items/type",keyword:"type",params:{type: "integer"},message:"must be integer"}];
+return false;
+}
+if(errors === _errs17){
+if((typeof data7 == "number") && (isFinite(data7))){
+if(data7 < 0 || isNaN(data7)){
+validate135.errors = [{instancePath:instancePath+"/stories/" + i1,schemaPath:"#/properties/stories/items/minimum",keyword:"minimum",params:{comparison: ">=", limit: 0},message:"must be >= 0"}];
+return false;
+}
+}
 }
 var valid5 = _errs17 === errors;
 if(!valid5){
+break;
+}
+}
+}
+else {
+validate135.errors = [{instancePath:instancePath+"/stories",schemaPath:"#/properties/stories/type",keyword:"type",params:{type: "array"},message:"must be array"}];
+return false;
+}
+}
+var valid0 = _errs15 === errors;
+}
+else {
+var valid0 = true;
+}
+if(valid0){
+if(data.topics !== undefined){
+let data8 = data.topics;
+const _errs19 = errors;
+if(errors === _errs19){
+if(Array.isArray(data8)){
+var valid6 = true;
+const len2 = data8.length;
+for(let i2=0; i2<len2; i2++){
+const _errs21 = errors;
+if(!(validate137(data8[i2], {instancePath:instancePath+"/topics/" + i2,parentData:data8,parentDataProperty:i2,rootData}))){
+vErrors = vErrors === null ? validate137.errors : vErrors.concat(validate137.errors);
+errors = vErrors.length;
+}
+var valid6 = _errs21 === errors;
+if(!valid6){
 break;
 }
 }
@@ -9765,10 +9804,11 @@ validate135.errors = [{instancePath:instancePath+"/topics",schemaPath:"#/propert
 return false;
 }
 }
-var valid0 = _errs15 === errors;
+var valid0 = _errs19 === errors;
 }
 else {
 var valid0 = true;
+}
 }
 }
 }

@@ -9,7 +9,7 @@ use crate::{
     clock::Timestamp,
     intelligence::{
         ArticleId, ImpactDirection, ImpactStrength, MarketImpact, NewsArticle, NewsCategory,
-        NewsSourceId, NewsSourceStatus, OverviewSpan, Provenance, sql,
+        NewsSourceId, NewsSourceStatus, NewsSpan, Provenance, sql,
         store::{
             ArticleFilter, ImpactPoint, MAX_OVERVIEW_ROWS, NewsStore, SourceState, TopicPoint,
         },
@@ -114,6 +114,7 @@ struct ImpactRow {
 struct TopicRow {
     category: String,
     published_at: i64,
+    article: String,
 }
 
 /// The JSON array the save statements read.
@@ -180,8 +181,8 @@ impl NewsStore for D1Store {
 
     async fn save(&self, state: &SourceState, articles: &[NewsArticle]) -> StoreResult<usize> {
         let mut statements = Vec::new();
+        let rows = payload(articles)?;
         if !articles.is_empty() {
-            let rows = payload(articles)?;
             statements.push((sql::SAVE_ARTICLES, vec![text(&rows)]));
             statements.push((sql::SAVE_TOPICS, vec![text(&rows)]));
             statements.push((sql::SAVE_IMPACTS, vec![text(&rows)]));
@@ -198,6 +199,7 @@ impl NewsStore for D1Store {
                 number(state.failures),
                 number(state.day),
                 number(state.day_articles),
+                text(&rows),
             ],
         ));
         let results = self.batch("news_save", statements).await?;
@@ -210,7 +212,7 @@ impl NewsStore for D1Store {
     async fn articles(&self, filter: &ArticleFilter, limit: u32) -> StoreResult<Vec<NewsArticle>> {
         let (end_at, end_id) = filter.page_end();
         let mut values = vec![
-            time(filter.since),
+            time(filter.span.start),
             time(end_at),
             text(end_id),
             number(filter.categories.bits()),
@@ -248,7 +250,7 @@ impl NewsStore for D1Store {
             .transpose()
     }
 
-    async fn impacts(&self, span: OverviewSpan) -> StoreResult<Vec<ImpactPoint>> {
+    async fn impacts(&self, span: NewsSpan) -> StoreResult<Vec<ImpactPoint>> {
         let rows = self
             .all::<ImpactRow>(
                 "news_impacts_in",
@@ -268,7 +270,7 @@ impl NewsStore for D1Store {
             .collect()
     }
 
-    async fn topics(&self, span: OverviewSpan) -> StoreResult<Vec<TopicPoint>> {
+    async fn topics(&self, span: NewsSpan) -> StoreResult<Vec<TopicPoint>> {
         let rows = self
             .all::<TopicRow>(
                 "news_topics_in",
@@ -281,6 +283,7 @@ impl NewsStore for D1Store {
                 Ok(TopicPoint {
                     category: stored(&row.category, NewsCategory::parse)?,
                     published_at: Timestamp::from_unix_ms(row.published_at),
+                    article: stored(&row.article, ArticleId::parse)?,
                 })
             })
             .collect()

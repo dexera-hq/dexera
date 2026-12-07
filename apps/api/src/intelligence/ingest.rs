@@ -158,9 +158,6 @@ pub async fn run(
     };
     if !articles.is_empty() {
         state.changed_at = Some(now);
-        state.day_articles = state
-            .day_articles
-            .saturating_add(u32::try_from(articles.len()).unwrap_or(u32::MAX));
     }
     report.status = Some(status);
     match store.save(&state, &articles).await {
@@ -233,10 +230,15 @@ async fn read(
         .collect();
     // Newest first, so a run that cannot take them all keeps the freshest.
     new.sort_by_key(|item| std::cmp::Reverse(item.published_at));
-    report.deferred = new.len().saturating_sub(room);
-    new.truncate(room);
-    let mut articles = Vec::with_capacity(new.len());
-    for item in new {
+    let new_count = new.len();
+    let mut articles = Vec::with_capacity(new.len().min(room));
+    for (index, item) in new.into_iter().enumerate() {
+        // Room goes to items the rewriter can present: one it cannot is never stored, so it would
+        // otherwise come back as new and take a place every run.
+        if articles.len() == room {
+            report.deferred = new_count - index;
+            break;
+        }
         let words = Words::new(
             &item.title,
             &item.section_text,

@@ -69,8 +69,11 @@ pub const OVERVIEW_TTL: Duration = Duration::from_secs(60);
 /// An overview's buckets are this wide.
 pub const OVERVIEW_BUCKET: Duration = Duration::from_secs(60 * 60);
 const OVERVIEW_BUCKET_MS: i64 = OVERVIEW_BUCKET.as_millis() as i64;
-/// An overview covers at most this long: a day, or a day with a daylight saving shift.
-pub const MAX_OVERVIEW_SPAN: Duration = Duration::from_secs(25 * 60 * 60);
+/// A page or an overview covers at most this long: a day, or a day with a daylight saving shift.
+/// With `ingest::MAX_ARTICLES_PER_DAY`, it bounds the rows any read touches.
+pub const MAX_SPAN: Duration = Duration::from_secs(25 * 60 * 60);
+/// How far ahead of the API's clock a reader's may run: an overview starting this soon is read.
+pub const CLOCK_SKEW: Duration = Duration::from_secs(5 * 60);
 /// Overviews an isolate keeps at once: a few days people look at.
 const CACHED_OVERVIEWS: usize = 8;
 
@@ -499,7 +502,7 @@ pub struct MarketPulse {
 
 impl MarketPulse {
     /// No news yet over `span`.
-    pub fn empty(instrument: InstrumentId, span: OverviewSpan) -> Self {
+    pub fn empty(instrument: InstrumentId, span: NewsSpan) -> Self {
         Self {
             instrument,
             articles: 0,
@@ -547,6 +550,8 @@ pub struct NewsOverview {
     pub bucket_ms: u64,
     pub markets: Vec<MarketPulse>,
     pub topics: Vec<TopicPulse>,
+    /// Stories in any topic, each once however many it is in, oldest first, one per `bucket_ms`.
+    pub stories: Vec<u32>,
     /// When the overview was read; it may be up to a minute old.
     pub read_at_ms: Timestamp,
 }
@@ -590,15 +595,15 @@ impl IntelligenceServices {
 /// The latest overviews an isolate read, by span, each for `OVERVIEW_TTL`, at most
 /// `CACHED_OVERVIEWS` of them.
 #[derive(Default)]
-struct OverviewCache(Mutex<Vec<(OverviewSpan, Timestamp, NewsOverview)>>);
+struct OverviewCache(Mutex<Vec<(NewsSpan, Timestamp, NewsOverview)>>);
 
 impl OverviewCache {
-    fn entries(&self) -> MutexGuard<'_, Vec<(OverviewSpan, Timestamp, NewsOverview)>> {
+    fn entries(&self) -> MutexGuard<'_, Vec<(NewsSpan, Timestamp, NewsOverview)>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The overview of `span`, if one was read less than `OVERVIEW_TTL` before `now`.
-    fn fresh(&self, span: OverviewSpan, now: Timestamp) -> Option<NewsOverview> {
+    fn fresh(&self, span: NewsSpan, now: Timestamp) -> Option<NewsOverview> {
         self.entries()
             .iter()
             .find(|(cached, at, _)| *cached == span && now < *at + OVERVIEW_TTL)
@@ -606,7 +611,7 @@ impl OverviewCache {
     }
 
     /// Keeps `overview` of `span`, read at `now`, in place of stale ones and the oldest.
-    fn keep(&self, span: OverviewSpan, now: Timestamp, overview: NewsOverview) {
+    fn keep(&self, span: NewsSpan, now: Timestamp, overview: NewsOverview) {
         let mut entries = self.entries();
         entries.retain(|(cached, at, _)| *cached != span && now < *at + OVERVIEW_TTL);
         if entries.len() >= CACHED_OVERVIEWS {
@@ -628,9 +633,9 @@ pub struct NewsQuery {
     markets: Option<MarketSet>,
     source: Option<NewsSourceId>,
     /// Only articles published at or after this time.
-    since_ms: Option<Timestamp>,
-    /// Only articles published before this time.
-    until_ms: Option<Timestamp>,
+    since_ms: Timestamp,
+    /// Only articles published before this time, after `since_ms` and at most 25 hours later.
+    until_ms: Timestamp,
     /// The `next` of the previous page.
     #[param(value_type = Option<NewsCursor>)]
     before: Option<NewsCursor>,
@@ -649,18 +654,18 @@ pub struct OverviewQuery {
     end_ms: Timestamp,
 }
 
-/// The span an overview covers.
+/// The span a page or an overview covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OverviewSpan {
+pub struct NewsSpan {
     pub start: Timestamp,
     pub end: Timestamp,
 }
 
-impl OverviewSpan {
-    /// A span that ends after it starts and lasts at most `MAX_OVERVIEW_SPAN`.
+impl NewsSpan {
+    /// A span that ends after it starts and lasts at most `MAX_SPAN`.
     pub fn new(start: Timestamp, end: Timestamp) -> Option<Self> {
         let span = end.unix_ms().checked_sub(start.unix_ms())?;
-        let max = i64::try_from(MAX_OVERVIEW_SPAN.as_millis()).ok()?;
+        let max = i64::try_from(MAX_SPAN.as_millis()).ok()?;
         (span > 0 && span <= max).then_some(Self { start, end })
     }
 
@@ -703,13 +708,14 @@ pub async fn list_articles(
     if !(1..=MAX_PAGE).contains(&limit) {
         return Err(ApiError::InvalidRequest);
     }
+    // A bounded span keeps every page's reads bounded, whichever index serves it.
+    let span = NewsSpan::new(query.since_ms, query.until_ms).ok_or(ApiError::InvalidRequest)?;
     let services = state.intelligence()?;
     let filter = ArticleFilter {
         categories: query.categories.unwrap_or_default(),
         markets: query.markets.unwrap_or_default(),
         source: query.source,
-        since: query.since_ms.unwrap_or(Timestamp::from_unix_ms(0)),
-        until: query.until_ms,
+        span,
         before: query.before,
     };
     // One more than the page says whether another follows.
@@ -781,10 +787,10 @@ pub async fn overview(
 ) -> Result<Json<NewsOverview>, ApiError> {
     auth::authenticate(&state, &headers).await?;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
-    let window = OverviewSpan::new(query.start_ms, query.end_ms).ok_or(ApiError::InvalidRequest)?;
+    let window = NewsSpan::new(query.start_ms, query.end_ms).ok_or(ApiError::InvalidRequest)?;
     let services = state.intelligence()?;
     let now = services.clock.now();
-    if window.start > now {
+    if window.start > now + CLOCK_SKEW {
         return Err(ApiError::InvalidRequest);
     }
     if let Some(overview) = services.overviews.fresh(window, now) {
@@ -832,13 +838,13 @@ mod tests {
     #[test]
     fn spans_last_at_most_a_day_in_hours() {
         let at = |hours: f64| Timestamp::from_unix_ms((hours * 3_600_000.0) as i64);
-        assert_eq!(OverviewSpan::new(at(0.0), at(24.0)).unwrap().buckets(), 24);
+        assert_eq!(NewsSpan::new(at(0.0), at(24.0)).unwrap().buckets(), 24);
         // A day that gains or loses an hour.
-        assert_eq!(OverviewSpan::new(at(0.0), at(25.0)).unwrap().buckets(), 25);
-        assert_eq!(OverviewSpan::new(at(0.0), at(23.0)).unwrap().buckets(), 23);
-        assert_eq!(OverviewSpan::new(at(0.0), at(0.5)).unwrap().buckets(), 1);
+        assert_eq!(NewsSpan::new(at(0.0), at(25.0)).unwrap().buckets(), 25);
+        assert_eq!(NewsSpan::new(at(0.0), at(23.0)).unwrap().buckets(), 23);
+        assert_eq!(NewsSpan::new(at(0.0), at(0.5)).unwrap().buckets(), 1);
         for (start, end) in [(0.0, 0.0), (1.0, 0.0), (0.0, 25.5)] {
-            assert!(OverviewSpan::new(at(start), at(end)).is_none());
+            assert!(NewsSpan::new(at(start), at(end)).is_none());
         }
     }
 

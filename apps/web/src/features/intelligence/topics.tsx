@@ -29,12 +29,6 @@ function peakOf(topic: TopicPulse): number | null {
 
 type Cell = { topic: NewsCategory; hour: number } | null;
 
-/** Stories in each hour across `topics`. */
-const totalsOf = (topics: TopicPulse[], hours: number) =>
-  Array.from({ length: hours }, (_, hour) =>
-    topics.reduce((sum, topic) => sum + (topic.buckets[hour] ?? 0), 0),
-  );
-
 /** Four numbers that say what the day was about. */
 function Headlines({
   overview,
@@ -44,7 +38,7 @@ function Headlines({
 }: {
   overview: NewsOverview;
   busy: TopicPulse[];
-  /** Stories in each hour across topics. */
+  /** Stories in each hour, each once however many topics it is in. */
   totals: number[];
   now: number;
 }) {
@@ -126,7 +120,7 @@ export function TopicMap({
   const hours = overview.topics[0]?.buckets.length ?? 0;
   const busiest = Math.max(1, ...busy.flatMap((topic) => topic.buckets));
   const most = busy[0]?.articles ?? 1;
-  const totals = totalsOf(busy, hours);
+  const totals = overview.stories;
   const loudest = Math.max(1, ...totals);
   const future = (hour: number) => isAhead(start, hour, now);
   const nowHour = (now - start) / HOUR_MS;

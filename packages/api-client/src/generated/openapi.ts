@@ -1686,6 +1686,8 @@ export interface components {
             /** @description When the overview was read; it may be up to a minute old. */
             read_at_ms: components["schemas"]["Timestamp"];
             start_ms: components["schemas"]["Timestamp"];
+            /** @description Stories in any topic, each once however many it is in, oldest first, one per `bucket_ms`. */
+            stories: number[];
             topics: components["schemas"]["TopicPulse"][];
         };
         /** @description A page of articles, newest first. */
@@ -5410,16 +5412,16 @@ export interface operations {
     };
     list_articles: {
         parameters: {
-            query?: {
+            query: {
                 /** @description Only articles in any of these categories. */
                 categories?: components["schemas"]["CategorySet"];
                 /** @description Only articles that may influence any of these markets. */
                 markets?: components["schemas"]["MarketSet"];
                 source?: components["schemas"]["NewsSourceId"];
                 /** @description Only articles published at or after this time. */
-                since_ms?: components["schemas"]["Timestamp"];
-                /** @description Only articles published before this time. */
-                until_ms?: components["schemas"]["Timestamp"];
+                since_ms: components["schemas"]["Timestamp"];
+                /** @description Only articles published before this time, after `since_ms` and at most 25 hours later. */
+                until_ms: components["schemas"]["Timestamp"];
                 /** @description The `next` of the previous page. */
                 before?: components["schemas"]["NewsCursor"];
                 limit?: number;

@@ -120,6 +120,17 @@ fn stories(now: Timestamp) -> Vec<FeedItem<'static>> {
     ]
 }
 
+/// Articles of the day around `now`, with `filters` such as `&limit=1`.
+fn day_articles(now: Timestamp, filters: &str) -> String {
+    let end = now.unix_ms() + HOUR_MS;
+    format!(
+        "/v1/intelligence/articles?since_ms={}&until_ms={end}{filters}",
+        end - 25 * HOUR_MS
+    )
+}
+
+const HOUR_MS: i64 = 60 * 60 * 1000;
+
 /// The overview of the day up to `now`.
 fn day_overview(now: Timestamp) -> String {
     let end = now.unix_ms();
@@ -160,7 +171,7 @@ async fn a_run_stores_new_stories_once_and_never_their_text() {
         Some("\"1\"")
     );
 
-    let (status, page) = get(&app, "/v1/intelligence/articles").await;
+    let (status, page) = get(&app, &day_articles(now, "")).await;
     assert_eq!(status, 200);
     let articles = page["articles"].as_array().unwrap();
     assert_eq!(articles.len(), 3);
@@ -265,7 +276,7 @@ async fn bad_items_are_skipped_and_the_rest_kept() {
     assert_eq!(report.skipped, 2);
     assert_eq!(report.duplicates, 1);
     assert_eq!(report.truncated, 1);
-    let (_, page) = get(&app, "/v1/intelligence/articles").await;
+    let (_, page) = get(&app, &day_articles(now, "")).await;
     let longest = page["articles"]
         .as_array()
         .unwrap()
@@ -302,12 +313,41 @@ async fn a_run_takes_the_newest_few_and_the_next_runs_the_rest() {
     // Partly stored, so the validator is not kept and the next run reads it whole.
     let state = app.news.source_state(SIMULATED.id).await.unwrap().unwrap();
     assert_eq!(state.etag, None);
-    let (_, page) = get(&app, "/v1/intelligence/articles?limit=1").await;
+    let (_, page) = get(&app, &day_articles(now, "&limit=1")).await;
     assert_eq!(page["articles"][0]["headline"], "Bitcoin story number 0");
     run(&app, &transport).await;
     let third = run(&app, &transport).await;
     assert_eq!(third.deferred, 0);
     assert_eq!(app.news.len(), 25);
+}
+
+#[tokio::test]
+async fn stories_the_rewriter_rejects_take_no_room() {
+    let app = TestApp::new();
+    let now = app.clock.now();
+    let slugs: Vec<String> = (0..15).map(|index| format!("r{index}")).collect();
+    // The three newest have headlines with nothing left to show.
+    let body = feed((0..15).map(|index| {
+        story(
+            &slugs[index],
+            if index < 3 {
+                "!!!"
+            } else {
+                "Bitcoin moves again"
+            },
+            "Cryptocurrency",
+            "",
+            now - Duration::from_secs(60 * index as u64),
+        )
+    }));
+    let report = run(&app, &ScriptedFeed::with([document(body, "\"9\"")])).await;
+    assert_eq!(report.invalid, 3);
+    assert_eq!(
+        (report.stored, report.deferred),
+        (MAX_NEW_PER_RUN, 12 - MAX_NEW_PER_RUN)
+    );
+    let state = app.news.source_state(SIMULATED.id).await.unwrap().unwrap();
+    assert_eq!(state.day_articles, MAX_NEW_PER_RUN as u32);
 }
 
 #[tokio::test]
@@ -367,7 +407,7 @@ async fn a_store_outage_ends_the_run_and_the_routes_say_so() {
     // The feed was not even fetched: the state could not be read.
     assert!(transport.sent.lock().unwrap().is_empty());
     for path in [
-        "/v1/intelligence/articles".to_owned(),
+        day_articles(app.clock.now(), ""),
         day_overview(app.clock.now()),
         "/v1/intelligence/articles/0123456789abcdef0123456789abcdef".to_owned(),
     ] {
@@ -387,29 +427,37 @@ async fn filters_pages_and_one_article() {
     )
     .await;
 
-    let (_, crypto) = get(&app, "/v1/intelligence/articles?categories=crypto").await;
+    let (_, crypto) = get(&app, &day_articles(now, "&categories=crypto")).await;
     assert_eq!(crypto["articles"].as_array().unwrap().len(), 1);
-    let (_, both) = get(
-        &app,
-        "/v1/intelligence/articles?categories=crypto,central_banks",
-    )
-    .await;
+    let (_, both) = get(&app, &day_articles(now, "&categories=crypto,central_banks")).await;
     assert_eq!(both["articles"].as_array().unwrap().len(), 2);
-    let (_, gold) = get(&app, "/v1/intelligence/articles?markets=PAXG-PERP").await;
+    let (_, gold) = get(&app, &day_articles(now, "&markets=PAXG-PERP")).await;
     // Easier policy and conflict both reach gold.
     assert_eq!(gold["articles"].as_array().unwrap().len(), 2);
     // A story that moves both markets is listed once.
-    let (_, either) = get(&app, "/v1/intelligence/articles?markets=PAXG-PERP,BTC-PERP").await;
+    let (_, either) = get(&app, &day_articles(now, "&markets=PAXG-PERP,BTC-PERP")).await;
     let either = either["articles"].as_array().unwrap();
     let mut ids: Vec<_> = either.iter().map(|article| article["id"].clone()).collect();
     ids.dedup();
     assert_eq!(ids.len(), either.len());
     assert!(either.len() >= 2);
     let since = now.unix_ms() - 60 * 60 * 1000;
-    let (_, recent) = get(&app, &format!("/v1/intelligence/articles?since_ms={since}")).await;
+    let end = now.unix_ms() + HOUR_MS;
+    let (_, recent) = get(
+        &app,
+        &format!("/v1/intelligence/articles?since_ms={since}&until_ms={end}"),
+    )
+    .await;
     assert_eq!(recent["articles"].as_array().unwrap().len(), 1);
     // Before the first story, and a span holding only the second.
-    let (_, earlier) = get(&app, &format!("/v1/intelligence/articles?until_ms={since}")).await;
+    let (_, earlier) = get(
+        &app,
+        &format!(
+            "/v1/intelligence/articles?since_ms={}&until_ms={since}",
+            since - 24 * HOUR_MS
+        ),
+    )
+    .await;
     assert_eq!(earlier["articles"].as_array().unwrap().len(), 2);
     let until = now.unix_ms() - 3 * 60 * 60 * 1000;
     let (_, between) = get(
@@ -419,17 +467,13 @@ async fn filters_pages_and_one_article() {
     .await;
     assert_eq!(between["articles"].as_array().unwrap().len(), 1);
     assert!(between.get("next").is_none());
-    let (_, none) = get(&app, "/v1/intelligence/articles?source=investinglive").await;
+    let (_, none) = get(&app, &day_articles(now, "&source=investinglive")).await;
     assert!(none["articles"].as_array().unwrap().is_empty());
 
-    let (_, first) = get(&app, "/v1/intelligence/articles?limit=2").await;
+    let (_, first) = get(&app, &day_articles(now, "&limit=2")).await;
     assert_eq!(first["articles"].as_array().unwrap().len(), 2);
     let next = first["next"].as_str().unwrap();
-    let (_, second) = get(
-        &app,
-        &format!("/v1/intelligence/articles?limit=2&before={next}"),
-    )
-    .await;
+    let (_, second) = get(&app, &day_articles(now, &format!("&limit=2&before={next}"))).await;
     let rest = second["articles"].as_array().unwrap();
     assert_eq!(rest.len(), 1);
     assert_eq!(
@@ -455,18 +499,30 @@ async fn filters_pages_and_one_article() {
     assert_eq!(status, 404);
 
     for bad in [
-        "?limit=0",
-        "?limit=51",
-        "?categories=news",
-        "?categories=crypto,crypto",
-        "?markets=btc",
-        "?markets=BTC-PERP,BTC-PERP",
-        "?markets=NOTREAL-PERP",
-        "?market=BTC-PERP",
-        "?source=rss",
-        "?before=1.zz",
-        "?until_ms=soon",
-        "?unknown=1",
+        "&limit=0",
+        "&limit=51",
+        "&categories=news",
+        "&categories=crypto,crypto",
+        "&markets=btc",
+        "&markets=BTC-PERP,BTC-PERP",
+        "&markets=NOTREAL-PERP",
+        "&market=BTC-PERP",
+        "&source=rss",
+        "&before=1.zz",
+        "&unknown=1",
+    ] {
+        let (status, _) = get(&app, &day_articles(now, bad)).await;
+        assert_eq!(status, 400, "{bad}");
+    }
+    // A page needs a span of at most 25 hours, which bounds what it reads.
+    let end = now.unix_ms();
+    for bad in [
+        String::new(),
+        format!("?since_ms={end}"),
+        format!("?until_ms={end}"),
+        format!("?since_ms={end}&until_ms=soon"),
+        format!("?since_ms={end}&until_ms={end}"),
+        format!("?since_ms={}&until_ms={end}", end - 26 * HOUR_MS),
     ] {
         let (status, _) = get(&app, &format!("/v1/intelligence/articles{bad}")).await;
         assert_eq!(status, 400, "{bad}");
@@ -504,6 +560,20 @@ async fn the_overview_buckets_markets_and_topics() {
         .find(|topic| topic["category"] == "crypto")
         .unwrap();
     assert_eq!(crypto["articles"], 1);
+    // Each story counts once in its hour, however many topics it is in.
+    let mentions: u64 = topics
+        .iter()
+        .map(|topic| topic["articles"].as_u64().unwrap())
+        .sum();
+    let stories: Vec<u64> = overview["stories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|count| count.as_u64().unwrap())
+        .collect();
+    assert_eq!(stories.len(), 24);
+    assert_eq!(stories.iter().sum::<u64>(), 3);
+    assert!(mentions > 3, "a story here is in more than one topic");
 
     // The three hours holding the first two stories only.
     let end = now.unix_ms();
@@ -515,6 +585,18 @@ async fn the_overview_buckets_markets_and_topics() {
     .await;
     assert_eq!(short["markets"][0]["buckets"].as_array().unwrap().len(), 3);
     assert_eq!(short["markets"][0]["articles"], 2);
+
+    // A reader whose clock runs a little ahead still gets its new day.
+    let ahead = end + 60 * 1000;
+    let (status, _) = get(
+        &app,
+        &format!(
+            "/v1/intelligence/overview?start_ms={ahead}&end_ms={}",
+            ahead + HOUR_MS
+        ),
+    )
+    .await;
+    assert_eq!(status, 200);
 
     let day = 24 * 60 * 60 * 1000;
     let later = end + day;
@@ -535,7 +617,7 @@ async fn the_overview_buckets_markets_and_topics() {
 async fn the_routes_need_a_session() {
     let app = TestApp::new();
     for path in [
-        "/v1/intelligence/articles".to_owned(),
+        day_articles(app.clock.now(), ""),
         day_overview(app.clock.now()),
     ] {
         let (status, _) = app

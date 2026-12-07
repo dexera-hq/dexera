@@ -102,11 +102,14 @@ pub const SAVE_IMPACTS: &str = "INSERT INTO news_impacts (instrument, published_
      FROM json_each(?1) AS article, json_each(article.value, '$.impacts') AS impact WHERE true \
      ON CONFLICT DO NOTHING";
 
-/// Records how source `?1`'s run went.
+/// Records how source `?1`'s run went, checked at `?5`. The day's count `?9` grows by the articles
+/// of `?10`, a JSON array like `SAVE_ARTICLES` takes, that this run inserted: the ones ingested at
+/// `?5`, so those another run stored first are not counted twice.
 pub const SAVE_SOURCE: &str = concat!(
     "INSERT INTO news_sources (",
     source_columns!(),
-    ") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
+    ") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 + (SELECT count(*) FROM news_articles \
+       WHERE ingested_at = ?5 AND id IN (SELECT json_extract(value, '$.id') FROM json_each(?10)))) \
      ON CONFLICT (source) DO UPDATE SET status = excluded.status, etag = excluded.etag, \
        last_modified = excluded.last_modified, checked_at = excluded.checked_at, \
        changed_at = excluded.changed_at, failures = excluded.failures, day = excluded.day, \
@@ -156,7 +159,7 @@ pub const IMPACTS_IN: &str = "SELECT instrument, published_at, direction, streng
      WHERE published_at >= ?1 AND published_at < ?2 ORDER BY published_at LIMIT ?3";
 
 /// Categories of articles published from `?1` and before `?2`, at most `?3`.
-pub const TOPICS_IN: &str = "SELECT category, published_at FROM news_topics \
+pub const TOPICS_IN: &str = "SELECT category, published_at, article FROM news_topics \
      WHERE published_at >= ?1 AND published_at < ?2 ORDER BY published_at LIMIT ?3";
 
 /// Deletes what was published before `?1`, in one batch.

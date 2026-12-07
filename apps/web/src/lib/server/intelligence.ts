@@ -35,8 +35,8 @@ const timeParam = (value: string | null) => integerParam(value, 0, Number.MAX_SA
 
 const isNewsSource = (value: unknown) => isOneOf(API_ENUMS.NewsSourceId, value);
 
-/** Shape checks only, against the contract's own patterns; Rust owns the filters and their
- *  meaning. */
+/** Shape checks only, against the contract's own patterns: both ends of the span, then the
+ *  filters. Rust owns their meaning and checks the span lasts at most a day. */
 export function newsQuery(url: URL): NewsQuery | undefined {
   if (!onlyOnce(url, NEWS_PARAMS)) return undefined;
   const get = (name: string) => url.searchParams.get(name);
@@ -51,8 +51,8 @@ export function newsQuery(url: URL): NewsQuery | undefined {
     categories === null ||
     markets === null ||
     source === null ||
-    since === null ||
-    until === null ||
+    typeof since !== "number" ||
+    typeof until !== "number" ||
     before === null ||
     limit === null
   )

@@ -193,6 +193,7 @@ test("the overview reads one span and expiry removes everything older", async ()
   );
   const topics = await bind("news_topics_in", ...span, news.overview_rows).all();
   assert.equal(topics.results.length, 1);
+  assert.equal(topics.results[0].article, article(1).id);
   await db.batch([
     bind("news_expire_impacts", NOW - 24 * HOUR),
     bind("news_expire_topics", NOW - 24 * HOUR),
@@ -204,22 +205,37 @@ test("the overview reads one span and expiry removes everything older", async ()
   }
 });
 
+/** Saves `articles` and the source's state checked at `at`, as one run does. */
+async function run(articles, { at = NOW, dayArticles = 0, status = "fresh" } = {}) {
+  const rows = JSON.stringify(articles);
+  const source = [status, 'W/"1"', null, at, NOW, 0, 20833, dayArticles, rows];
+  return db.batch([
+    ...(articles.length
+      ? [
+          bind("news_save_articles", rows),
+          bind("news_save_topics", rows),
+          bind("news_save_impacts", rows),
+        ]
+      : []),
+    bind("news_save_source", "simulated", ...source),
+  ]);
+}
+
 test("a source's state is kept", async () => {
-  await save([article(1), article(2, { at: NOW - 30 * HOUR })]);
-  await bind("news_save_source", "simulated", "fresh", 'W/"1"', null, NOW, NOW, 0, 20833, 2).run();
-  await bind(
-    "news_save_source",
-    "simulated",
-    "unchanged",
-    'W/"1"',
-    null,
-    NOW + 1,
-    NOW,
-    0,
-    20833,
-    2,
-  ).run();
+  await run([article(1), article(2, { at: NOW - 30 * HOUR })]);
+  await run([], { at: NOW + 1, dayArticles: 2, status: "unchanged" });
   const state = await bind("news_source_state", "simulated").first();
   assert.equal(state.status, "unchanged");
   assert.equal(state.etag, 'W/"1"');
+  assert.equal(state.day_articles, 2);
+});
+
+test("a run counts only the articles it stored", async () => {
+  await run([article(1), article(2)]);
+  // A run that overlapped the first prepares one of its articles again and one of its own.
+  const again = { ...article(2), ingested_at: NOW + 1 };
+  const own = { ...article(3), ingested_at: NOW + 1 };
+  await run([again, own], { at: NOW + 1, dayArticles: 2 });
+  const state = await bind("news_source_state", "simulated").first();
+  assert.equal(state.day_articles, 3);
 });

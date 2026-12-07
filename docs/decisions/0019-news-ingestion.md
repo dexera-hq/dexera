@@ -113,16 +113,22 @@ the day's count). Statements are in `intelligence::sql` and run over the real mi
 `ArticleFilter::page_end`, the earlier of its cursor and the end of its span, which the memory
 and D1 stores both read. Articles are kept 90 days, and the daily cron deletes older ones.
 
-**Routes** (session required, `read` limit each): `GET /v1/intelligence/articles` (filters:
-categories, markets (any of several), source, since and until, with a cursor and at most 50),
+**Routes** (session required, `read` limit each): `GET /v1/intelligence/articles` (a required
+span, `since_ms` to `until_ms`, of at most 25 hours, then filters: categories, markets (any of
+several) and source, with a cursor and at most 50),
 `GET /v1/intelligence/articles/{article}` and `GET /v1/intelligence/overview?start_ms&end_ms`
 (every tracked market and category bucketed by hour over a span of at most 25 hours, the reader's
-day. It is the same for everyone, so each isolate keeps the last eight spans a minute). Sources and their
+day, and the stories of each hour counted once however many topics they are in. It is the same for everyone, so each isolate keeps the last eight spans a minute. A span may
+start up to five minutes after the API's clock, so a reader whose clock runs ahead still gets its
+new day). The span bounds what a page reads whichever index serves it: with at most 300 articles a
+source a day, a page with several markets or categories touches at most a day of rows. Sources and their
 run status are not served: the page does not name them, and `news_ingested` logs each run.
 
 **Bounds of a run** (`*/5 * * * *`, an invocation of its own so the per-minute market ingester's
 CPU is not shared): one fetch, at most three D1 statements (state, known ids, one batch), at most
-10 new articles (about 0.15 ms each natively), at most 300 articles a source a day.
+10 new articles (about 0.15 ms each natively), at most 300 articles a source a day. Room goes to
+items the rewriter can present, and the day's count grows by the rows the run actually inserted,
+so an overlapping run does not count the same article twice.
 
 ## Budget on the free plan
 

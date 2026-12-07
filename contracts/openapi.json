@@ -3823,7 +3823,7 @@
             "name": "since_ms",
             "in": "query",
             "description": "Only articles published at or after this time.",
-            "required": false,
+            "required": true,
             "schema": {
               "$ref": "#/components/schemas/Timestamp"
             }
@@ -3831,8 +3831,8 @@
           {
             "name": "until_ms",
             "in": "query",
-            "description": "Only articles published before this time.",
-            "required": false,
+            "description": "Only articles published before this time, after `since_ms` and at most 25 hours later.",
+            "required": true,
             "schema": {
               "$ref": "#/components/schemas/Timestamp"
             }
@@ -8168,6 +8168,7 @@
           "bucket_ms",
           "markets",
           "topics",
+          "stories",
           "read_at_ms"
         ],
         "properties": {
@@ -8191,6 +8192,15 @@
           },
           "start_ms": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "stories": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Stories in any topic, each once however many it is in, oldest first, one per `bucket_ms`."
           },
           "topics": {
             "type": "array",
