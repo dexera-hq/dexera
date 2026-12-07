@@ -1,26 +1,16 @@
 "use client";
 
-import type {
-  InstrumentId,
-  NewsArticle,
-  NewsCategory,
-  NewsCursor,
-  NewsSourceId,
-  NewsWindow,
-} from "@dexera/api-client";
+import type { InstrumentId, NewsArticle, NewsCategory, NewsCursor } from "@dexera/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { leaveIfSignedOut } from "@/lib/login";
-import { DAY_MS } from "@/lib/time";
 import { failureMessage } from "@/lib/web-client";
 import { fetchNews } from "./api";
-
-export const WINDOW_MS: Record<NewsWindow, number> = { day: DAY_MS, week: 7 * DAY_MS };
+import type { DaySpan } from "./day";
 
 export type NewsFilter = {
-  window: NewsWindow;
+  span: DaySpan;
   category: NewsCategory | null;
   market: InstrumentId | null;
-  source: NewsSourceId | null;
 };
 
 export type NewsState =
@@ -40,24 +30,27 @@ const FALLBACK = "We couldn't load the news. Try again.";
 export function useNews(filter: NewsFilter) {
   const [state, setState] = useState<NewsState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const since = useRef(0);
-  const { window, category, market, source } = filter;
+  const { span, category, market } = filter;
+  const { start, end } = span;
   const query = useCallback(
     (before?: NewsCursor) => ({
       categories: category ?? undefined,
       market: market ?? undefined,
-      source: source ?? undefined,
-      since_ms: since.current,
+      since_ms: start,
+      until_ms: end,
       before,
     }),
-    [category, market, source],
+    [category, market, start, end],
   );
 
-  // `attempt` asks for the page again.
+  // `attempt` asks for the page again. A new filter keeps the stories shown until the next ones
+  // arrive; a new day shows the skeleton.
+  const shownDay = useRef(start);
   useEffect(() => {
     const controller = new AbortController();
-    since.current = Math.max(0, Date.now() - WINDOW_MS[window]);
-    setState((current) => (current.kind === "ready" ? current : { kind: "loading" }));
+    const sameDay = shownDay.current === start;
+    shownDay.current = start;
+    setState((current) => (sameDay && current.kind === "ready" ? current : { kind: "loading" }));
     fetchNews(query(), controller.signal)
       .then((page) =>
         setState({
@@ -72,7 +65,7 @@ export function useNews(filter: NewsFilter) {
         setState({ kind: "error", message: failureMessage(error, FALLBACK) });
       });
     return () => controller.abort();
-  }, [window, query, attempt]);
+  }, [query, attempt]);
 
   const more = useRef<AbortController | null>(null);
   useEffect(() => () => more.current?.abort(), []);

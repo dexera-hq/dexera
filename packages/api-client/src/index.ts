@@ -38,7 +38,6 @@ import type {
   NewsCursor,
   NewsOverview,
   NewsPage,
-  NewsSources,
   Notification,
   NotificationId,
   NotificationKinds,
@@ -124,7 +123,6 @@ import {
   validateNewsCursor,
   validateNewsOverview,
   validateNewsPage,
-  validateNewsSources,
   validateNotification,
   validateNotificationKinds,
   validateNotificationKindsUpdate,
@@ -231,7 +229,6 @@ export const ALERT_FREQUENCIES = API_ENUMS.AlertFrequency;
 
 /** Dexera's news categories, in the contract's order. */
 export const NEWS_CATEGORIES = API_ENUMS.NewsCategory;
-export const NEWS_WINDOWS = API_ENUMS.NewsWindow;
 
 /** The API reads the visitor's IP address from this header on every request, for rate limits. */
 const CLIENT_HEADER = "x-dexera-client" satisfies keyof NonNullable<
@@ -295,7 +292,6 @@ export const isNewsArticle: Guard<NewsArticle> = validateNewsArticle;
 export const isNewsCursor: Guard<NewsCursor> = validateNewsCursor;
 export const isNewsOverview: Guard<NewsOverview> = validateNewsOverview;
 export const isNewsPage: Guard<NewsPage> = validateNewsPage;
-export const isNewsSources: Guard<NewsSources> = validateNewsSources;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
 export const isAssistantEvent: Guard<AssistantEvent> = validateAssistantEvent;
 export const isInstrumentList: Guard<InstrumentList> = validateInstrumentList;
@@ -1675,7 +1671,7 @@ export async function getNewsArticle(
   return result(response, 200 satisfies Status<"get_article">, validateNewsArticle, "article");
 }
 
-/** Stories per tracked market and category over a window. */
+/** Stories per tracked market and category over a span of at most a day, an hour a bucket. */
 export const getNewsOverview = (
   transport: ApiTransport,
   token: SessionToken,
@@ -1688,20 +1684,6 @@ export const getNewsOverview = (
     ["GET", "/v1/intelligence/overview", 200 satisfies Status<"overview">],
     isNewsOverview,
     { ...options, query },
-  );
-
-/** The news sources, their licences and how their latest runs went. */
-export const getNewsSources = (
-  transport: ApiTransport,
-  token: SessionToken,
-  options: RequestOptions = {},
-) =>
-  call(
-    transport,
-    token,
-    ["GET", "/v1/intelligence/sources", 200 satisfies Status<"list_sources">],
-    isNewsSources,
-    options,
   );
 
 /** The wallets linked to the person's account. */

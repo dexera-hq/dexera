@@ -84,10 +84,6 @@ export declare const validateNewsCursor: ValidateFunction<components["schemas"][
 export declare const validateNewsOverview: ValidateFunction<components["schemas"]["NewsOverview"]>;
 export declare const validateNewsPage: ValidateFunction<components["schemas"]["NewsPage"]>;
 export declare const validateNewsSourceId: ValidateFunction<components["schemas"]["NewsSourceId"]>;
-export declare const validateNewsSourceStatus: ValidateFunction<components["schemas"]["NewsSourceStatus"]>;
-export declare const validateNewsSourceView: ValidateFunction<components["schemas"]["NewsSourceView"]>;
-export declare const validateNewsSources: ValidateFunction<components["schemas"]["NewsSources"]>;
-export declare const validateNewsWindow: ValidateFunction<components["schemas"]["NewsWindow"]>;
 export declare const validateNotification: ValidateFunction<components["schemas"]["Notification"]>;
 export declare const validateNotificationCounts: ValidateFunction<components["schemas"]["NotificationCounts"]>;
 export declare const validateNotificationId: ValidateFunction<components["schemas"]["NotificationId"]>;
@@ -162,8 +158,6 @@ export declare const validateSessionRequest: ValidateFunction<components["schema
 export declare const validateSessionResponse: ValidateFunction<components["schemas"]["SessionResponse"]>;
 export declare const validateSessionToken: ValidateFunction<components["schemas"]["SessionToken"]>;
 export declare const validateShutOut: ValidateFunction<components["schemas"]["ShutOut"]>;
-export declare const validateSourceKind: ValidateFunction<components["schemas"]["SourceKind"]>;
-export declare const validateSourceLicence: ValidateFunction<components["schemas"]["SourceLicence"]>;
 export declare const validateStaff: ValidateFunction<components["schemas"]["Staff"]>;
 export declare const validateStoredField: ValidateFunction<components["schemas"]["StoredField"]>;
 export declare const validateSuspensionDays: ValidateFunction<components["schemas"]["SuspensionDays"]>;

@@ -10,7 +10,7 @@ use crate::{
     clock::Timestamp,
     intelligence::{
         ArticleId, ImpactDirection, ImpactStrength, MarketImpact, NewsArticle, NewsCategory,
-        NewsSourceId, NewsSourceStatus, Provenance,
+        NewsSourceId, NewsSourceStatus, OverviewSpan, Provenance,
         sql::{self, NO_CURSOR_ID},
         store::{
             ArticleFilter, ImpactPoint, MAX_OVERVIEW_ROWS, NewsStore, SourceState, TopicPoint,
@@ -81,8 +81,6 @@ struct SourceRow {
     failures: i64,
     day: i64,
     day_articles: i64,
-    #[serde(default)]
-    articles_day: i64,
 }
 
 impl SourceRow {
@@ -97,7 +95,6 @@ impl SourceRow {
             failures: u32::try_from(self.failures).unwrap_or(u32::MAX),
             day: self.day,
             day_articles: u32::try_from(self.day_articles).unwrap_or(u32::MAX),
-            articles_day: u32::try_from(self.articles_day).unwrap_or(u32::MAX),
         })
     }
 }
@@ -213,13 +210,15 @@ impl NewsStore for D1Store {
     }
 
     async fn articles(&self, filter: &ArticleFilter, limit: u32) -> StoreResult<Vec<NewsArticle>> {
-        let (before_at, before_id) = filter.before.as_ref().map_or(
-            (
+        // Without a cursor, the end of the span: every id sorts above "" and below the sentinel.
+        let (before_at, before_id) = match (&filter.before, filter.until) {
+            (Some(cursor), _) => (time(cursor.published_at), text(cursor.id.as_str())),
+            (None, Some(until)) => (time(until), text("")),
+            (None, None) => (
                 JsValue::from_f64(9_007_199_254_740_991.0),
                 text(NO_CURSOR_ID),
             ),
-            |cursor| (time(cursor.published_at), text(cursor.id.as_str())),
-        );
+        };
         let mut values = vec![
             time(filter.since),
             before_at,
@@ -254,12 +253,12 @@ impl NewsStore for D1Store {
             .transpose()
     }
 
-    async fn impacts(&self, since: Timestamp) -> StoreResult<Vec<ImpactPoint>> {
+    async fn impacts(&self, span: OverviewSpan) -> StoreResult<Vec<ImpactPoint>> {
         let rows = self
             .all::<ImpactRow>(
-                "news_impacts_since",
-                sql::IMPACTS_SINCE,
-                vec![time(since), number(MAX_OVERVIEW_ROWS)],
+                "news_impacts_in",
+                sql::IMPACTS_IN,
+                vec![time(span.start), time(span.end), number(MAX_OVERVIEW_ROWS)],
             )
             .await?;
         rows.into_iter()
@@ -274,12 +273,12 @@ impl NewsStore for D1Store {
             .collect()
     }
 
-    async fn topics(&self, since: Timestamp) -> StoreResult<Vec<TopicPoint>> {
+    async fn topics(&self, span: OverviewSpan) -> StoreResult<Vec<TopicPoint>> {
         let rows = self
             .all::<TopicRow>(
-                "news_topics_since",
-                sql::TOPICS_SINCE,
-                vec![time(since), number(MAX_OVERVIEW_ROWS)],
+                "news_topics_in",
+                sql::TOPICS_IN,
+                vec![time(span.start), time(span.end), number(MAX_OVERVIEW_ROWS)],
             )
             .await?;
         rows.into_iter()
@@ -289,14 +288,6 @@ impl NewsStore for D1Store {
                     published_at: Timestamp::from_unix_ms(row.published_at),
                 })
             })
-            .collect()
-    }
-
-    async fn sources(&self, day_since: Timestamp) -> StoreResult<Vec<SourceState>> {
-        self.all::<SourceRow>("news_sources", sql::SOURCES, vec![time(day_since)])
-            .await?
-            .into_iter()
-            .map(SourceRow::into_state)
             .collect()
     }
 

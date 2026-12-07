@@ -60,9 +60,8 @@ after (dedup, the stages, storage, routes, the page) is shared.
 - `SIMULATED` (`mock::news`) is a made-up wire for offline development and the browser tests: a
   new story every 20 minutes, the latest 25, links to `news.example.com`, an ETag that changes with
   the newest story. `NEWS=mock` selects it, locally only ([ADR 0006](0006-mock-providers.md)).
-- `NEWS` (`investinglive`, `mock` or unset) chooses the source. Unset leaves the routes at 503 and
-  the cron idle. One source is configured at a time today, and `IntelligenceServices.sources` is a list
-  so several can be.
+- `NEWS` (`investinglive`, `mock` or unset) chooses the source; unset leaves the routes at 503 and
+  the cron idle. One source is configured at a time today.
 
 **Fetching.** One `FeedTransport::get` per run: a conditional GET with the last document's ETag and
 `Last-Modified`, an 8 second timeout, redirects refused, and the body read in chunks up to the
@@ -111,10 +110,11 @@ the day's count). Statements are in `intelligence::sql` and run over the real mi
 `tests/harness/news.test.mjs`. Articles are kept 90 days, and the daily cron deletes older ones.
 
 **Routes** (session required, `read` limit each): `GET /v1/intelligence/articles` (filters:
-categories, market, source and since, with a cursor and at most 50), `GET /v1/intelligence/articles/{article}`,
-`GET /v1/intelligence/overview?window=day|week` (every tracked market and category bucketed by hour
-or six hours, the same for everyone, so each isolate keeps it a minute) and
-`GET /v1/intelligence/sources` (licence and how the latest run went).
+categories, market, source, since and until; a cursor; at most 50),
+`GET /v1/intelligence/articles/{article}` and `GET /v1/intelligence/overview?start_ms&end_ms`
+(every tracked market and category bucketed by hour over a span of at most 25 hours, the reader's
+day; the same for everyone, so each isolate keeps the last eight spans a minute). Sources and their
+run status are not served: the page does not name them, and `news_ingested` logs each run.
 
 **Bounds of a run** (`*/5 * * * *`, an invocation of its own so the per-minute market ingester's
 CPU is not shared): one fetch, at most three D1 statements (state, known ids, one batch), at most
@@ -122,12 +122,12 @@ CPU is not shared): one fetch, at most three D1 statements (state, known ids, on
 
 ## Budget on the free plan
 
-| Measure              | Typical                                                                                                         | Worst case                                       |
-| -------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Rows written a day   | ~150 stories × ~10 rows + 288 state rows ≈ 1,800, plus as many deleted by expiry                                | 300 × 21 + 288 = 6,588 (`tests/write_budget.rs`) |
-| Rows read a day      | ingester ≈ 5,000, a page view ≈ 750 (a page of 31, the overview ≈ 520 once a minute per isolate, sources ≈ 150) | overview read capped at 6,000 rows per table     |
-| CPU a run            | 304: a fetch and two statements. New stories: parse (~0.2 ms natively for 150 KB) and ~0.15 ms an item          | 10 items and a 1 MiB document                    |
-| Subrequests, queries | 1 fetch, 2 to 3 statements                                                                                      | the same                                         |
+| Measure              | Typical                                                                                                | Worst case                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| Rows written a day   | ~150 stories × ~10 rows + 288 state rows ≈ 1,800, plus as many deleted by expiry                       | 300 × 21 + 288 = 6,588 (`tests/write_budget.rs`) |
+| Rows read a day      | ingester ≈ 5,000; a page view ≈ 600 (a page of 31, the day's overview ≈ 520 once a minute per isolate) | overview read capped at 6,000 rows per table     |
+| CPU a run            | 304: a fetch and two statements; new stories: parse (~0.2 ms natively for 150 KB) and ~0.15 ms an item | 10 items and a 1 MiB document                    |
+| Subrequests, queries | 1 fetch, 2 to 3 statements                                                                             | the same                                         |
 
 21 rows is measured: a local D1 counts exactly that for an article with three categories and six
 impacts. With the market ingester's 43,200, the scheduled jobs' worst case is 49,788 of the 50,000
@@ -148,8 +148,8 @@ Pipelines, flight trackers, seasonality and COT reports are not articles. Each n
    rows per item measured in the harness and its daily cap added to `write_budget.rs`.
 5. A cron entry only if its cadence differs. Otherwise the news run reads it.
 
-The page's Sources tab lists sources from `GET /v1/intelligence/sources` and shows the kinds still
-planned, so a new adapter appears there without a UI change beyond its kind's label.
+The page shows what was read, not where from: a new adapter's stories appear in the feed, the
+markets and the topics without a UI change.
 
 ## Alternatives
 

@@ -376,7 +376,6 @@ api!(
     intelligence::list_articles[READ],
     intelligence::get_article[READ],
     intelligence::overview[READ],
-    intelligence::list_sources[READ],
 );
 
 pub fn router(state: AppState) -> Router {

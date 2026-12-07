@@ -45,10 +45,8 @@ export const WEB_API = {
   newsArticles: "/api/intelligence/articles",
   /** GET: `NewsArticle`. */
   newsArticle: (article: ArticleId) => `/api/intelligence/articles/${article}` as const,
-  /** GET `?window`: `NewsOverview`. */
+  /** GET `NewsOverviewQuery`: `NewsOverview`. */
   newsOverview: "/api/intelligence/overview",
-  /** GET: `NewsSources`. */
-  newsSources: "/api/intelligence/sources",
   /** GET: `InstrumentList`. */
   marketInstruments: "/api/market/instruments",
   /** GET: the market's logo (SVG), for markets `MarketLogo` carries none for. Cached for a day. */

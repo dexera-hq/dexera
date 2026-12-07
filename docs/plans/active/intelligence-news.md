@@ -6,7 +6,7 @@ Owner: Dexera maintainers | Reviewed: 2026-12-07
 
 Give `/dashboard/intelligence` its first real data: stories from investingLive's RSS feed,
 ingested every five minutes, classified into Dexera's categories, tied to the Hyperliquid markets
-they may move, and shown on a page with tabs for the feed, market impact, topics and sources. The
+they may move, and shown a day at a time on a page with tabs for the feed, markets and topics. The
 pipeline is the base later sources (pipelines, flights, seasonality, COT) plug into
 ([ADR 0019](../../decisions/0019-news-ingestion.md)).
 
@@ -23,9 +23,10 @@ the assistant citing stored news, and any use of impact in trading.
 - Each run makes one fetch and at most three D1 statements, stores at most 10 articles, and a
   source at most 300 a day. `tests/write_budget.rs` holds the scheduled jobs under 50,000 rows.
 - `/dashboard/intelligence` works with real data on desktop and phone, light and dark: Feed,
-  Markets, Topics and Sources tabs, category, market, source and time filters, an article view
-  with provenance and links into the terminal, and Skullet loading, empty and error states. The tab,
-  the filters and the layout persist in a cookie and are read on the server.
+  Markets and Topics tabs; a day picker, topic and market filters; an article view with
+  provenance and links into the terminal; Skullet loading, empty and error states. The page does
+  not name its sources. The tab, the filters and the row style persist in a cookie and are read on
+  the server.
 - Impact is labelled as Dexera's reading with its model version and capped confidence, never as
   a signal.
 - `pnpm check`, `pnpm build` and `pnpm smoke` pass, with unit, harness and browser tests for the
@@ -43,7 +44,10 @@ the assistant citing stored news, and any use of impact in trading.
 4. Browser tests on desktop and phone against the simulated wire (`tests/e2e/intelligence.spec.ts`).
    Done.
 5. Docs: architecture, backend and frontend guides, README, UI sources. Done.
-6. Open: confirm the Worker's CPU per run from production logs, then move this plan to `completed/`.
+6. Review: a day picker replaces the 24 hour and 7 day windows (`until_ms` on articles, any span
+   up to 25 hours on the overview), chips replace the topic and market selects, the Sources tab
+   and `GET /v1/intelligence/sources` are gone, and Markets and Topics are redrawn. Done.
+7. Open: confirm the Worker's CPU per run from production logs, then move this plan to `completed/`.
 
 ## Decisions
 

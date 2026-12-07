@@ -51,23 +51,39 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   const symbol = ((await busiest.getAttribute("aria-label")) ?? "").split(":")[0] ?? "";
   await busiest.click();
   await expect(page.getByRole("tab", { name: "Feed" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("combobox", { name: "Market" })).toContainText(symbol);
+  const marketChip = page
+    .getByRole("list", { name: "Market" })
+    .getByRole("button", { name: new RegExp(`^${symbol}, \\d+$`) });
+  await expect(marketChip).toHaveAttribute("aria-pressed", "true");
   await expect(story.locator("li").filter({ hasText: symbol }).first()).toBeVisible();
 
-  // The tab and the filter survive a reload, read from the cookie on the server.
-  await page.getByRole("tab", { name: "Sources" }).click();
-  await expect(page.getByRole("heading", { name: "Simulated wire" })).toBeVisible();
-  await expect(page.getByText("Its text is never stored or rewritten.")).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole("tab", { name: "Sources" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("tab", { name: "Feed" }).click();
-  await expect(page.getByRole("combobox", { name: "Market" })).toContainText(symbol);
-  await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByRole("combobox", { name: "Market" })).toContainText("Every market");
+  // Headlines only, a line each.
+  await page.getByRole("button", { name: "Headlines only" }).click();
+  await expect(rows.first()).toHaveAttribute("data-rows", "scan");
 
-  // Topics shows every category.
+  // The tab, the filter and the rows survive a reload, read from the cookie on the server.
   await page.getByRole("tab", { name: "Topics" }).click();
   await expect(page.getByRole("button", { name: /^Central banks: \d+ stories/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Topics" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Feed" }).click();
+  await expect(marketChip).toHaveAttribute("aria-pressed", "true");
+  await expect(rows.first()).toHaveAttribute("data-rows", "scan");
+  await page.getByRole("button", { name: "All markets" }).click();
+  await expect(page.getByRole("button", { name: "All markets" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // An earlier day shows its own stories, or says it has none.
+  const days = page.getByRole("list", { name: "Day" }).getByRole("button");
+  await days.nth(5).click();
+  await expect(days.nth(5)).toHaveAttribute("aria-pressed", "true");
+  const heading = page.getByRole("heading", { level: 2 }).first();
+  await expect(heading).not.toHaveText(/^Today/);
+  await expect(rows.first().or(page.getByText("No stories on this day"))).toBeVisible();
+  await days.nth(6).click();
+  await expect(heading).toHaveText(/^Today/);
 });
 
 test("A news outage says so and recovers on retry", async ({ page, baseURL }) => {
@@ -109,7 +125,7 @@ test(
       : page.getByRole("complementary", { name: "Story" });
     await expect(story.getByRole("heading", { name: "Markets it may move" })).toBeVisible();
     if (isMobile) await page.keyboard.press("Escape");
-    for (const tab of ["Markets", "Topics", "Sources"]) {
+    for (const tab of ["Markets", "Topics"]) {
       await page.getByRole("tab", { name: tab }).click();
       expect(await fitsViewport(page)).toBe(true);
     }

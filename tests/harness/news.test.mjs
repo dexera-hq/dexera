@@ -148,6 +148,9 @@ test("pages run newest first through each index, and the cursor continues", asyn
     macro.results.map((row) => row.headline),
     ["Story 2", "Story 3"],
   );
+  // The end of a span: no cursor, before a time.
+  const until = await bind("news_articles", 0, NOW, "", 0, null, 10).all();
+  assert.ok(until.results.every((row) => row.published_at < NOW));
   // The source filter, and a window that starts after everything.
   const other = await bind("news_articles", 0, ...NO_CURSOR, 0, "investinglive", 10).all();
   assert.equal(other.results.length, 0);
@@ -157,17 +160,19 @@ test("pages run newest first through each index, and the cursor continues", asyn
   assert.ok(market.meta.rows_read <= 8, `${market.meta.rows_read}`);
 });
 
-test("the overview reads one window and expiry removes everything older", async () => {
+test("the overview reads one span and expiry removes everything older", async () => {
   await save([
     article(1, { impacts: [["BTC-PERP", "up", "high"]] }),
     article(2, { at: NOW - 40 * HOUR, impacts: [["BTC-PERP", "down", "low"]] }),
+    article(3, { at: NOW + 2 * HOUR, impacts: [["BTC-PERP", "down", "high"]] }),
   ]);
-  const impacts = await bind("news_impacts_since", NOW - 24 * HOUR, news.overview_rows).all();
+  const span = [NOW - 24 * HOUR, NOW + HOUR];
+  const impacts = await bind("news_impacts_in", ...span, news.overview_rows).all();
   assert.deepEqual(
     impacts.results.map((row) => row.direction),
     ["up"],
   );
-  const topics = await bind("news_topics_since", NOW - 24 * HOUR, news.overview_rows).all();
+  const topics = await bind("news_topics_in", ...span, news.overview_rows).all();
   assert.equal(topics.results.length, 1);
   await db.batch([
     bind("news_expire_impacts", NOW - 24 * HOUR),
@@ -176,11 +181,11 @@ test("the overview reads one window and expiry removes everything older", async 
   ]);
   for (const table of ["news_articles", "news_topics", "news_impacts"]) {
     const { results } = await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).all();
-    assert.equal(results[0].n, 1, table);
+    assert.equal(results[0].n, 2, table);
   }
 });
 
-test("a source's state is kept, with its day's stories", async () => {
+test("a source's state is kept", async () => {
   await save([article(1), article(2, { at: NOW - 30 * HOUR })]);
   await bind("news_save_source", "simulated", "fresh", 'W/"1"', null, NOW, NOW, 0, 20833, 2).run();
   await bind(
@@ -198,6 +203,4 @@ test("a source's state is kept, with its day's stories", async () => {
   const state = await bind("news_source_state", "simulated").first();
   assert.equal(state.status, "unchanged");
   assert.equal(state.etag, 'W/"1"');
-  const sources = await bind("news_sources", NOW - 24 * HOUR).all();
-  assert.equal(sources.results[0].articles_day, 1);
 });

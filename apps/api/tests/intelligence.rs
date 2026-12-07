@@ -120,6 +120,15 @@ fn stories(now: Timestamp) -> Vec<FeedItem<'static>> {
     ]
 }
 
+/// The overview of the day up to `now`.
+fn day_overview(now: Timestamp) -> String {
+    let end = now.unix_ms();
+    format!(
+        "/v1/intelligence/overview?start_ms={}&end_ms={end}",
+        end - 24 * 60 * 60 * 1000
+    )
+}
+
 async fn get(app: &TestApp, path: &str) -> (u16, Value) {
     let token = app.session_token().await;
     app.request_json(
@@ -216,10 +225,7 @@ async fn failures_are_recorded_and_the_next_run_recovers() {
     // A malformed document is not remembered, so the next run reads the feed whole.
     assert_eq!(state.etag, None);
 
-    let (status, sources) = get(&app, "/v1/intelligence/sources").await;
-    assert_eq!(status, 200);
-    assert_eq!(sources["sources"][0]["status"], "malformed");
-    assert_eq!(sources["sources"][0]["failures"], 5);
+    assert_eq!(state.status, NewsSourceStatus::Malformed);
 
     let report = run(&app, &transport).await;
     assert_eq!(
@@ -361,12 +367,11 @@ async fn a_store_outage_ends_the_run_and_the_routes_say_so() {
     // The feed was not even fetched: the state could not be read.
     assert!(transport.sent.lock().unwrap().is_empty());
     for path in [
-        "/v1/intelligence/articles",
-        "/v1/intelligence/overview",
-        "/v1/intelligence/sources",
-        "/v1/intelligence/articles/0123456789abcdef0123456789abcdef",
+        "/v1/intelligence/articles".to_owned(),
+        day_overview(app.clock.now()),
+        "/v1/intelligence/articles/0123456789abcdef0123456789abcdef".to_owned(),
     ] {
-        let (status, body) = get(&app, path).await;
+        let (status, body) = get(&app, &path).await;
         assert_eq!(status, 503, "{path}");
         assert_eq!(body["error"]["code"], "unavailable");
     }
@@ -396,6 +401,17 @@ async fn filters_pages_and_one_article() {
     let since = now.unix_ms() - 60 * 60 * 1000;
     let (_, recent) = get(&app, &format!("/v1/intelligence/articles?since_ms={since}")).await;
     assert_eq!(recent["articles"].as_array().unwrap().len(), 1);
+    // Before the first story, and a span holding only the second.
+    let (_, earlier) = get(&app, &format!("/v1/intelligence/articles?until_ms={since}")).await;
+    assert_eq!(earlier["articles"].as_array().unwrap().len(), 2);
+    let until = now.unix_ms() - 3 * 60 * 60 * 1000;
+    let (_, between) = get(
+        &app,
+        &format!("/v1/intelligence/articles?since_ms={until}&until_ms={since}&limit=1"),
+    )
+    .await;
+    assert_eq!(between["articles"].as_array().unwrap().len(), 1);
+    assert!(between.get("next").is_none());
     let (_, none) = get(&app, "/v1/intelligence/articles?source=investinglive").await;
     assert!(none["articles"].as_array().unwrap().is_empty());
 
@@ -439,6 +455,7 @@ async fn filters_pages_and_one_article() {
         "?market=btc",
         "?source=rss",
         "?before=1.zz",
+        "?until_ms=soon",
         "?unknown=1",
     ] {
         let (status, _) = get(&app, &format!("/v1/intelligence/articles{bad}")).await;
@@ -455,9 +472,8 @@ async fn the_overview_buckets_markets_and_topics() {
         &ScriptedFeed::with([document(feed(stories(now)), "\"9\"")]),
     )
     .await;
-    let (status, overview) = get(&app, "/v1/intelligence/overview").await;
+    let (status, overview) = get(&app, &day_overview(now)).await;
     assert_eq!(status, 200);
-    assert_eq!(overview["window"], "day");
     assert_eq!(overview["bucket_ms"], 3_600_000);
     let markets = overview["markets"].as_array().unwrap();
     assert_eq!(markets[0]["instrument"], "BTC-PERP");
@@ -479,44 +495,44 @@ async fn the_overview_buckets_markets_and_topics() {
         .unwrap();
     assert_eq!(crypto["articles"], 1);
 
-    let (_, week) = get(&app, "/v1/intelligence/overview?window=week").await;
-    assert_eq!(week["markets"][0]["buckets"].as_array().unwrap().len(), 28);
-    let (status, _) = get(&app, "/v1/intelligence/overview?window=month").await;
-    assert_eq!(status, 400);
+    // The three hours holding the first two stories only.
+    let end = now.unix_ms();
+    let start = end - 3 * 60 * 60 * 1000;
+    let (_, short) = get(
+        &app,
+        &format!("/v1/intelligence/overview?start_ms={start}&end_ms={end}"),
+    )
+    .await;
+    assert_eq!(short["markets"][0]["buckets"].as_array().unwrap().len(), 3);
+    assert_eq!(short["markets"][0]["articles"], 2);
+
+    let day = 24 * 60 * 60 * 1000;
+    let later = end + day;
+    for bad in [
+        String::new(),
+        "?window=day".to_owned(),
+        format!("?start_ms={start}"),
+        format!("?start_ms={end}&end_ms={start}"),
+        format!("?start_ms={start}&end_ms={}", start + 26 * 60 * 60 * 1000),
+        format!("?start_ms={later}&end_ms={}", later + day),
+    ] {
+        let (status, _) = get(&app, &format!("/v1/intelligence/overview{bad}")).await;
+        assert_eq!(status, 400, "{bad}");
+    }
 }
 
 #[tokio::test]
 async fn the_routes_need_a_session() {
     let app = TestApp::new();
     for path in [
-        "/v1/intelligence/articles",
-        "/v1/intelligence/overview",
-        "/v1/intelligence/sources",
+        "/v1/intelligence/articles".to_owned(),
+        day_overview(app.clock.now()),
     ] {
         let (status, _) = app
-            .request_json(Request::get(path).body(Body::empty()).unwrap())
+            .request_json(Request::get(path.as_str()).body(Body::empty()).unwrap())
             .await;
         assert_eq!(status, 401, "{path}");
     }
-}
-
-#[tokio::test]
-async fn sources_show_their_licence() {
-    let app = TestApp::new();
-    let (status, body) = get(&app, "/v1/intelligence/sources").await;
-    assert_eq!(status, 200);
-    let source = &body["sources"][0];
-    assert_eq!(source["id"], "simulated");
-    assert_eq!(source["status"], "waiting");
-    assert_eq!(source["licence"]["rewriting"], false);
-    assert_eq!(source["cadence_seconds"], 300);
-    assert!(
-        !source["licence"]["stored"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|field| field == "text")
-    );
 }
 
 #[tokio::test]

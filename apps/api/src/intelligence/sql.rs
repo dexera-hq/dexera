@@ -39,13 +39,6 @@ macro_rules! article_columns {
 pub const SOURCE_STATE: &str = "SELECT source, status, etag, last_modified, checked_at, changed_at, failures, \
        day, day_articles FROM news_sources WHERE source = ?1";
 
-/// Every source's state, with its articles published since `?1`.
-pub const SOURCES: &str = "SELECT source, status, etag, last_modified, checked_at, changed_at, failures, \
-       day, day_articles, \
-       (SELECT COUNT(*) FROM news_articles WHERE news_articles.source = news_sources.source \
-          AND news_articles.published_at >= ?1) AS articles_day \
-     FROM news_sources";
-
 /// Which of the ids in `?1`, a JSON array, are stored.
 pub const KNOWN: &str =
     "SELECT id FROM news_articles WHERE id IN (SELECT value FROM json_each(?1))";
@@ -85,7 +78,8 @@ pub const SAVE_SOURCE: &str = "INSERT INTO news_sources \
        day_articles = excluded.day_articles";
 
 /// Articles published from `?1` and before the cursor (`?2`, `?3`), in any of the categories of
-/// bits `?4` (0 for any), from source `?5` (null for any), newest first, at most `?6`.
+/// bits `?4` (0 for any), from source `?5` (null for any), newest first, at most `?6`. Without a
+/// cursor, `(until, "")` ends the span, since every id sorts above "".
 pub const ARTICLES: &str = concat!(
     "SELECT ",
     article_columns!("news_articles"),
@@ -126,13 +120,13 @@ pub const ARTICLE: &str = concat!(
     " FROM news_articles WHERE id = ?1"
 );
 
-/// Impacts of articles published from `?1`, at most `?2`.
-pub const IMPACTS_SINCE: &str = "SELECT instrument, published_at, direction, strength FROM news_impacts \
-     WHERE published_at >= ?1 ORDER BY published_at LIMIT ?2";
+/// Impacts of articles published from `?1` and before `?2`, at most `?3`.
+pub const IMPACTS_IN: &str = "SELECT instrument, published_at, direction, strength FROM news_impacts \
+     WHERE published_at >= ?1 AND published_at < ?2 ORDER BY published_at LIMIT ?3";
 
-/// Categories of articles published from `?1`, at most `?2`.
-pub const TOPICS_SINCE: &str = "SELECT category, published_at FROM news_topics \
-     WHERE published_at >= ?1 ORDER BY published_at LIMIT ?2";
+/// Categories of articles published from `?1` and before `?2`, at most `?3`.
+pub const TOPICS_IN: &str = "SELECT category, published_at FROM news_topics \
+     WHERE published_at >= ?1 AND published_at < ?2 ORDER BY published_at LIMIT ?3";
 
 /// Deletes what was published before `?1`, in one batch.
 pub const EXPIRE_IMPACTS: &str = "DELETE FROM news_impacts WHERE published_at < ?1";
@@ -143,9 +137,8 @@ pub const EXPIRE_ARTICLES: &str = "DELETE FROM news_articles WHERE published_at 
 pub const NO_CURSOR_ID: &str = "g";
 
 /// The statements by name, for the harness.
-pub const EXPORTED: [(&str, &str); 16] = [
+pub const EXPORTED: [(&str, &str); 15] = [
     ("news_source_state", SOURCE_STATE),
-    ("news_sources", SOURCES),
     ("news_known", KNOWN),
     ("news_save_articles", SAVE_ARTICLES),
     ("news_save_topics", SAVE_TOPICS),
@@ -155,8 +148,8 @@ pub const EXPORTED: [(&str, &str); 16] = [
     ("news_articles_by_market", ARTICLES_BY_MARKET),
     ("news_articles_by_category", ARTICLES_BY_CATEGORY),
     ("news_article", ARTICLE),
-    ("news_impacts_since", IMPACTS_SINCE),
-    ("news_topics_since", TOPICS_SINCE),
+    ("news_impacts_in", IMPACTS_IN),
+    ("news_topics_in", TOPICS_IN),
     ("news_expire_impacts", EXPIRE_IMPACTS),
     ("news_expire_topics", EXPIRE_TOPICS),
     ("news_expire_articles", EXPIRE_ARTICLES),

@@ -8,14 +8,12 @@ import {
 } from "../src/lib/intelligence-view";
 import { newsQuery, overviewQuery } from "../src/lib/server/intelligence";
 
-test("the Intelligence view's cookie keeps the tab, filters and layout", () => {
+test("the Intelligence view's cookie keeps the tab, filters and rows", () => {
   const view: IntelligenceView = {
     tab: "markets",
-    window: "week",
     category: "central_banks",
     market: "PAXG-PERP",
-    source: "investinglive",
-    density: "compact",
+    rows: "scan",
   };
   assert.deepEqual(parseIntelligenceView(serializeIntelligenceView(view)), view);
   assert.deepEqual(
@@ -25,13 +23,12 @@ test("the Intelligence view's cookie keeps the tab, filters and layout", () => {
 });
 
 test("a malformed Intelligence cookie falls back field by field", () => {
-  for (const value of [undefined, "", "2~feed", "garbage"])
+  // An older version starts over.
+  for (const value of [undefined, "", "1~feed~day~_~_~_~compact", "garbage"])
     assert.deepEqual(parseIntelligenceView(value), DEFAULT_INTELLIGENCE_VIEW);
-  assert.deepEqual(parseIntelligenceView("1~nope~month~gossip~DOGE~elsewhere~tiny"), {
-    ...DEFAULT_INTELLIGENCE_VIEW,
-  });
+  assert.deepEqual(parseIntelligenceView("2~sources~gossip~DOGE~tiny"), DEFAULT_INTELLIGENCE_VIEW);
   // A market the API does not read news for is no filter.
-  assert.equal(parseIntelligenceView("1~feed~day~_~PURR/USDC~_~compact").market, null);
+  assert.equal(parseIntelligenceView("2~feed~_~PURR/USDC~scan").market, null);
 });
 
 test("news queries are checked for shape before they reach the API", () => {
@@ -41,6 +38,7 @@ test("news queries are checked for shape before they reach the API", () => {
     market: "BTC-PERP",
     source: undefined,
     since_ms: undefined,
+    until_ms: undefined,
     before: undefined,
     limit: 20,
   });
@@ -50,6 +48,7 @@ test("news queries are checked for shape before they reach the API", () => {
     "limit=51",
     "since_ms=-1",
     "since_ms=1e3",
+    "until_ms=soon",
     "before=nope",
     "source=elsewhere",
     "other=1",
@@ -58,7 +57,13 @@ test("news queries are checked for shape before they reach the API", () => {
     assert.equal(newsQuery(url(bad)), undefined, bad);
   const overview = (query: string) =>
     overviewQuery(new URL(`http://dexera.test/api/intelligence/overview?${query}`));
-  assert.deepEqual(overview(""), { window: "day" });
-  assert.deepEqual(overview("window=week"), { window: "week" });
-  assert.equal(overview("window=month"), undefined);
+  assert.deepEqual(overview("start_ms=1000&end_ms=2000"), { start_ms: 1000, end_ms: 2000 });
+  for (const bad of [
+    "",
+    "window=day",
+    "start_ms=1000",
+    "start_ms=-1&end_ms=2",
+    "start_ms=1&end_ms=2&x=3",
+  ])
+    assert.equal(overview(bad), undefined, bad);
 });

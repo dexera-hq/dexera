@@ -85,10 +85,6 @@ export type NewsCursor = Schemas["NewsCursor"];
 export type NewsOverview = Schemas["NewsOverview"];
 export type NewsPage = Schemas["NewsPage"];
 export type NewsSourceId = Schemas["NewsSourceId"];
-export type NewsSourceStatus = Schemas["NewsSourceStatus"];
-export type NewsSourceView = Schemas["NewsSourceView"];
-export type NewsSources = Schemas["NewsSources"];
-export type NewsWindow = Schemas["NewsWindow"];
 export type Notification = Schemas["Notification"];
 export type NotificationCounts = Schemas["NotificationCounts"];
 export type NotificationId = Schemas["NotificationId"];
@@ -163,8 +159,6 @@ export type SessionRequest = Schemas["SessionRequest"];
 export type SessionResponse = Schemas["SessionResponse"];
 export type SessionToken = Schemas["SessionToken"];
 export type ShutOut = Schemas["ShutOut"];
-export type SourceKind = Schemas["SourceKind"];
-export type SourceLicence = Schemas["SourceLicence"];
 export type Staff = Schemas["Staff"];
 export type StoredField = Schemas["StoredField"];
 export type SuspensionDays = Schemas["SuspensionDays"];
@@ -387,19 +381,6 @@ export const API_ENUMS = {
     "investinglive",
     "simulated"
   ],
-  "NewsSourceStatus": [
-    "waiting",
-    "fresh",
-    "unchanged",
-    "unreachable",
-    "rejected",
-    "malformed",
-    "oversized"
-  ],
-  "NewsWindow": [
-    "day",
-    "week"
-  ],
   "NotificationKind": [
     "alert",
     "mention",
@@ -504,9 +485,6 @@ export const API_ENUMS = {
     "removed",
     "banned"
   ],
-  "SourceKind": [
-    "rss"
-  ],
   "StoredField": [
     "headline",
     "link",
@@ -525,7 +503,7 @@ export const API_ENUMS = {
     "failed"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "EvidencePlace" | "HealthStatus" | "ImpactChannel" | "ImpactDirection" | "ImpactHorizon" | "ImpactStrength" | "InstrumentKind" | "Interval" | "NewsCategory" | "NewsSourceId" | "NewsSourceStatus" | "NewsWindow" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "SourceKind" | "StoredField" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "DataSource" | "ErrorCode" | "EvidenceKind" | "EvidencePlace" | "HealthStatus" | "ImpactChannel" | "ImpactDirection" | "ImpactHorizon" | "ImpactStrength" | "InstrumentKind" | "Interval" | "NewsCategory" | "NewsSourceId" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "StoredField" | "ToolName" | "ToolStatus"]: readonly Schemas[Name][];
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */

@@ -3829,6 +3829,15 @@
             }
           },
           {
+            "name": "until_ms",
+            "in": "query",
+            "description": "Only articles published before this time.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Timestamp"
+            }
+          },
+          {
             "name": "before",
             "in": "query",
             "description": "The `next` of the previous page.",
@@ -3993,15 +4002,25 @@
         "tags": [
           "intelligence"
         ],
-        "summary": "Every tracked market and category over a window, bucketed: how much news touched each and\nwhich way it leaned. Read at most once a minute per isolate.",
+        "summary": "Every tracked market and category over a span of at most a day, an hour a bucket: how much news\ntouched each and which way it leaned. Read at most once a minute per isolate and span.",
         "operationId": "overview",
         "parameters": [
           {
-            "name": "window",
+            "name": "start_ms",
             "in": "query",
-            "required": false,
+            "description": "The start of the span, such as midnight where the reader is.",
+            "required": true,
             "schema": {
-              "$ref": "#/components/schemas/NewsWindow"
+              "$ref": "#/components/schemas/Timestamp"
+            }
+          },
+          {
+            "name": "end_ms",
+            "in": "query",
+            "description": "Its end, after the start and at most 25 hours later.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Timestamp"
             }
           }
         ],
@@ -4022,63 +4041,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, unknown or expired session",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests; retry after `retry_after_seconds`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "News is not configured or cannot be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "x-dexera-limit": "read"
-      }
-    },
-    "/v1/intelligence/sources": {
-      "get": {
-        "tags": [
-          "intelligence"
-        ],
-        "summary": "The sources this deployment reads, their licences and how their latest runs went.",
-        "operationId": "list_sources",
-        "responses": {
-          "200": {
-            "description": "The sources",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NewsSources"
                 }
               }
             }
@@ -8194,9 +8156,8 @@
       },
       "NewsOverview": {
         "type": "object",
-        "description": "News over a window: every tracked market and every category, in their declared orders.",
+        "description": "News over a span of at most a day: every tracked market and every category, in their declared\norders, an hour a bucket.",
         "required": [
-          "window",
           "start_ms",
           "end_ms",
           "bucket_ms",
@@ -8231,9 +8192,6 @@
             "items": {
               "$ref": "#/components/schemas/TopicPulse"
             }
-          },
-          "window": {
-            "$ref": "#/components/schemas/NewsWindow"
           }
         }
       },
@@ -8269,115 +8227,6 @@
         "enum": [
           "investinglive",
           "simulated"
-        ]
-      },
-      "NewsSourceStatus": {
-        "type": "string",
-        "description": "How the latest run of a source went.",
-        "enum": [
-          "waiting",
-          "fresh",
-          "unchanged",
-          "unreachable",
-          "rejected",
-          "malformed",
-          "oversized"
-        ]
-      },
-      "NewsSourceView": {
-        "type": "object",
-        "description": "A source and how its latest run went.",
-        "required": [
-          "id",
-          "name",
-          "kind",
-          "home_url",
-          "cadence_seconds",
-          "licence",
-          "status",
-          "failures",
-          "articles_day"
-        ],
-        "properties": {
-          "articles_day": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Its stories published in the last 24 hours.",
-            "minimum": 0
-          },
-          "cadence_seconds": {
-            "type": "integer",
-            "format": "int64",
-            "description": "How often it is read.",
-            "minimum": 0
-          },
-          "changed_at_ms": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Timestamp",
-                "description": "The last run that read new stories."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "checked_at_ms": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Timestamp"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "failures": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Runs that failed in a row.",
-            "minimum": 0
-          },
-          "home_url": {
-            "type": "string"
-          },
-          "id": {
-            "$ref": "#/components/schemas/NewsSourceId"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/SourceKind"
-          },
-          "licence": {
-            "$ref": "#/components/schemas/SourceLicence"
-          },
-          "name": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/NewsSourceStatus"
-          }
-        }
-      },
-      "NewsSources": {
-        "type": "object",
-        "required": [
-          "sources"
-        ],
-        "properties": {
-          "sources": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NewsSourceView"
-            }
-          }
-        }
-      },
-      "NewsWindow": {
-        "type": "string",
-        "description": "The span an overview covers, and its buckets.",
-        "enum": [
-          "day",
-          "week"
         ]
       },
       "Notification": {
@@ -10660,41 +10509,6 @@
           "removed",
           "banned"
         ]
-      },
-      "SourceKind": {
-        "type": "string",
-        "description": "How a source delivers. More kinds come with their first adapter (ADR 0019).",
-        "enum": [
-          "rss"
-        ]
-      },
-      "SourceLicence": {
-        "type": "object",
-        "description": "What a source's licence lets Dexera do.",
-        "required": [
-          "stored",
-          "rewriting",
-          "terms_url",
-          "note"
-        ],
-        "properties": {
-          "note": {
-            "type": "string"
-          },
-          "rewriting": {
-            "type": "boolean",
-            "description": "Whether a model may rewrite its text. False until the publisher agrees in writing."
-          },
-          "stored": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StoredField"
-            }
-          },
-          "terms_url": {
-            "type": "string"
-          }
-        }
       },
       "Staff": {
         "type": "object",

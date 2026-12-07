@@ -714,27 +714,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every tracked market and category over a window, bucketed: how much news touched each and
-         *     which way it leaned. Read at most once a minute per isolate.
+         * Every tracked market and category over a span of at most a day, an hour a bucket: how much news
+         *     touched each and which way it leaned. Read at most once a minute per isolate and span.
          */
         get: operations["overview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/intelligence/sources": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The sources this deployment reads, their licences and how their latest runs went. */
-        get: operations["list_sources"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1689,7 +1672,10 @@ export interface components {
         NewsCategory: "central_banks" | "macro" | "crypto" | "regulation" | "commodities" | "equities" | "forex" | "geopolitics" | "technical";
         /** @description Where the next page starts; pass it back as `before` */
         NewsCursor: string;
-        /** @description News over a window: every tracked market and every category, in their declared orders. */
+        /**
+         * @description News over a span of at most a day: every tracked market and every category, in their declared
+         *     orders, an hour a bucket.
+         */
         NewsOverview: {
             /** Format: int64 */
             bucket_ms: number;
@@ -1699,7 +1685,6 @@ export interface components {
             read_at_ms: components["schemas"]["Timestamp"];
             start_ms: components["schemas"]["Timestamp"];
             topics: components["schemas"]["TopicPulse"][];
-            window: components["schemas"]["NewsWindow"];
         };
         /** @description A page of articles, newest first. */
         NewsPage: {
@@ -1711,45 +1696,6 @@ export interface components {
          * @enum {string}
          */
         NewsSourceId: "investinglive" | "simulated";
-        /**
-         * @description How the latest run of a source went.
-         * @enum {string}
-         */
-        NewsSourceStatus: "waiting" | "fresh" | "unchanged" | "unreachable" | "rejected" | "malformed" | "oversized";
-        /** @description A source and how its latest run went. */
-        NewsSourceView: {
-            /**
-             * Format: int32
-             * @description Its stories published in the last 24 hours.
-             */
-            articles_day: number;
-            /**
-             * Format: int64
-             * @description How often it is read.
-             */
-            cadence_seconds: number;
-            changed_at_ms?: components["schemas"]["Timestamp"] | null;
-            checked_at_ms?: components["schemas"]["Timestamp"] | null;
-            /**
-             * Format: int32
-             * @description Runs that failed in a row.
-             */
-            failures: number;
-            home_url: string;
-            id: components["schemas"]["NewsSourceId"];
-            kind: components["schemas"]["SourceKind"];
-            licence: components["schemas"]["SourceLicence"];
-            name: string;
-            status: components["schemas"]["NewsSourceStatus"];
-        };
-        NewsSources: {
-            sources: components["schemas"]["NewsSourceView"][];
-        };
-        /**
-         * @description The span an overview covers, and its buckets.
-         * @enum {string}
-         */
-        NewsWindow: "day" | "week";
         /**
          * @description A notification, as the notification center lists it and the alert stream sends it. `kind`
          *     tells which.
@@ -2346,19 +2292,6 @@ export interface components {
          * @enum {string}
          */
         ShutOut: "removed" | "banned";
-        /**
-         * @description How a source delivers. More kinds come with their first adapter (ADR 0019).
-         * @enum {string}
-         */
-        SourceKind: "rss";
-        /** @description What a source's licence lets Dexera do. */
-        SourceLicence: {
-            note: string;
-            /** @description Whether a model may rewrite its text. False until the publisher agrees in writing. */
-            rewriting: boolean;
-            stored: components["schemas"]["StoredField"][];
-            terms_url: string;
-        };
         Staff: {
             people: components["schemas"]["PlatformPerson"][];
         };
@@ -5483,6 +5416,8 @@ export interface operations {
                 source?: components["schemas"]["NewsSourceId"];
                 /** @description Only articles published at or after this time. */
                 since_ms?: components["schemas"]["Timestamp"];
+                /** @description Only articles published before this time. */
+                until_ms?: components["schemas"]["Timestamp"];
                 /** @description The `next` of the previous page. */
                 before?: components["schemas"]["NewsCursor"];
                 limit?: number;
@@ -5601,8 +5536,11 @@ export interface operations {
     };
     overview: {
         parameters: {
-            query?: {
-                window?: components["schemas"]["NewsWindow"];
+            query: {
+                /** @description The start of the span, such as midnight where the reader is. */
+                start_ms: components["schemas"]["Timestamp"];
+                /** @description Its end, after the start and at most 25 hours later. */
+                end_ms: components["schemas"]["Timestamp"];
             };
             header?: never;
             path?: never;
@@ -5626,53 +5564,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing, unknown or expired session */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Too many requests; retry after `retry_after_seconds` */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description News is not configured or cannot be read */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    list_sources: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The sources */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NewsSources"];
                 };
             };
             /** @description Missing, unknown or expired session */

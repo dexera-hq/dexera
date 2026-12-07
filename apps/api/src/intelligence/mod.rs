@@ -47,12 +47,11 @@ use self::{
     classify::Classifier,
     impact::ImpactModel,
     rewrite::Rewriter,
-    source::SourceDescriptor,
     store::{ArticleFilter, NewsStore},
 };
 use crate::{
     AppState, auth,
-    clock::{Clock, DAY, Timestamp},
+    clock::{Clock, Timestamp},
     error::{ApiError, ErrorResponse},
     market::InstrumentId,
     schema::{named_schema, string, wire_enum},
@@ -67,6 +66,12 @@ pub const RETENTION: Duration = crate::clock::days(90);
 /// How long an isolate keeps an overview before reading it again. Every account sees the same
 /// one, so the reads it costs do not grow with the people looking.
 pub const OVERVIEW_TTL: Duration = Duration::from_secs(60);
+/// An overview's buckets are this wide.
+pub const OVERVIEW_BUCKET: Duration = Duration::from_secs(60 * 60);
+/// An overview covers at most this long: a day, or a day with a daylight saving shift.
+pub const MAX_OVERVIEW_SPAN: Duration = Duration::from_secs(25 * 60 * 60);
+/// Overviews an isolate keeps at once: a few days people look at.
+const CACHED_OVERVIEWS: usize = 8;
 
 wire_enum! {
     /// What a story is about. Dexera's own taxonomy, the same for every source.
@@ -206,36 +211,6 @@ wire_enum! {
     EvidencePlace {
         Headline = "headline",
         Body = "body",
-    }
-}
-
-wire_enum! {
-    /// The span an overview covers, and its buckets.
-    NewsWindow {
-        /// The last 24 hours, in hours.
-        Day = "day",
-        /// The last 7 days, in six-hour buckets.
-        Week = "week",
-    }
-}
-
-impl NewsWindow {
-    pub const fn span(self) -> Duration {
-        match self {
-            Self::Day => DAY,
-            Self::Week => crate::clock::days(7),
-        }
-    }
-
-    pub const fn bucket(self) -> Duration {
-        match self {
-            Self::Day => Duration::from_secs(60 * 60),
-            Self::Week => Duration::from_secs(6 * 60 * 60),
-        }
-    }
-
-    pub const fn buckets(self) -> usize {
-        (self.span().as_secs() / self.bucket().as_secs()) as usize
     }
 }
 
@@ -471,10 +446,10 @@ pub struct TopicPulse {
     pub buckets: Vec<u32>,
 }
 
-/// News over a window: every tracked market and every category, in their declared orders.
+/// News over a span of at most a day: every tracked market and every category, in their declared
+/// orders, an hour a bucket.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct NewsOverview {
-    pub window: NewsWindow,
     pub start_ms: Timestamp,
     pub end_ms: Timestamp,
     #[schema(minimum = 1)]
@@ -483,43 +458,6 @@ pub struct NewsOverview {
     pub topics: Vec<TopicPulse>,
     /// When the overview was read; it may be up to a minute old.
     pub read_at_ms: Timestamp,
-}
-
-/// What a source's licence lets Dexera do.
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct SourceLicence {
-    pub stored: Vec<StoredField>,
-    /// Whether a model may rewrite its text. False until the publisher agrees in writing.
-    pub rewriting: bool,
-    pub terms_url: String,
-    pub note: String,
-}
-
-/// A source and how its latest run went.
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct NewsSourceView {
-    pub id: NewsSourceId,
-    pub name: String,
-    pub kind: SourceKind,
-    pub home_url: String,
-    /// How often it is read.
-    pub cadence_seconds: u64,
-    pub licence: SourceLicence,
-    pub status: NewsSourceStatus,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub checked_at_ms: Option<Timestamp>,
-    /// The last run that read new stories.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub changed_at_ms: Option<Timestamp>,
-    /// Runs that failed in a row.
-    pub failures: u32,
-    /// Its stories published in the last 24 hours.
-    pub articles_day: u32,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct NewsSources {
-    pub sources: Vec<NewsSourceView>,
 }
 
 /// The three stages every new item goes through.
@@ -541,24 +479,18 @@ impl Pipeline {
     }
 }
 
-/// What the routes serve from: the store, the sources this deployment reads and the clock.
+/// What the routes serve from: the store and the clock.
 pub struct IntelligenceServices {
     pub store: Arc<dyn NewsStore>,
-    pub sources: Vec<&'static SourceDescriptor>,
     pub clock: Arc<dyn Clock>,
-    /// The latest overview of each window, while it is fresh.
-    overviews: Mutex<Vec<(NewsWindow, Timestamp, NewsOverview)>>,
+    /// The latest overviews, by span, while they are fresh.
+    overviews: Mutex<Vec<(OverviewSpan, Timestamp, NewsOverview)>>,
 }
 
 impl IntelligenceServices {
-    pub fn new(
-        store: Arc<dyn NewsStore>,
-        sources: Vec<&'static SourceDescriptor>,
-        clock: Arc<dyn Clock>,
-    ) -> Self {
+    pub fn new(store: Arc<dyn NewsStore>, clock: Arc<dyn Clock>) -> Self {
         Self {
             store,
-            sources,
             clock,
             overviews: Mutex::new(Vec::new()),
         }
@@ -577,6 +509,8 @@ pub struct NewsQuery {
     source: Option<NewsSourceId>,
     /// Only articles published at or after this time.
     since_ms: Option<Timestamp>,
+    /// Only articles published before this time.
+    until_ms: Option<Timestamp>,
     /// The `next` of the previous page.
     #[param(value_type = Option<NewsCursor>)]
     before: Option<NewsCursor>,
@@ -589,7 +523,33 @@ pub struct NewsQuery {
 #[serde(deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
 pub struct OverviewQuery {
-    window: Option<NewsWindow>,
+    /// The start of the span, such as midnight where the reader is.
+    start_ms: Timestamp,
+    /// Its end, after the start and at most 25 hours later.
+    end_ms: Timestamp,
+}
+
+/// The span an overview covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OverviewSpan {
+    pub start: Timestamp,
+    pub end: Timestamp,
+}
+
+impl OverviewSpan {
+    /// A span that ends after it starts and lasts at most `MAX_OVERVIEW_SPAN`.
+    pub fn new(start: Timestamp, end: Timestamp) -> Option<Self> {
+        let span = end.unix_ms().checked_sub(start.unix_ms())?;
+        let max = i64::try_from(MAX_OVERVIEW_SPAN.as_millis()).ok()?;
+        (span > 0 && span <= max).then_some(Self { start, end })
+    }
+
+    /// Hours it covers, the last one possibly partial.
+    pub fn buckets(self) -> usize {
+        let width = OVERVIEW_BUCKET.as_millis() as i64;
+        usize::try_from((self.end.unix_ms() - self.start.unix_ms() + width - 1) / width)
+            .unwrap_or(0)
+    }
 }
 
 /// Lists stored articles, newest first.
@@ -623,6 +583,7 @@ pub async fn list_articles(
         market: query.market,
         source: query.source,
         since: query.since_ms.unwrap_or(Timestamp::from_unix_ms(0)),
+        until: query.until_ms,
         before: query.before,
     };
     // One more than the page says whether another follows.
@@ -676,8 +637,8 @@ pub async fn get_article(
         .ok_or(ApiError::UnknownArticle)
 }
 
-/// Every tracked market and category over a window, bucketed: how much news touched each and
-/// which way it leaned. Read at most once a minute per isolate.
+/// Every tracked market and category over a span of at most a day, an hour a bucket: how much news
+/// touched each and which way it leaned. Read at most once a minute per isolate and span.
 #[utoipa::path(
     get,
     path = "/v1/intelligence/overview",
@@ -698,9 +659,12 @@ pub async fn overview(
 ) -> Result<Json<NewsOverview>, ApiError> {
     auth::authenticate(&state, &headers).await?;
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
-    let window = query.window.unwrap_or(NewsWindow::Day);
+    let window = OverviewSpan::new(query.start_ms, query.end_ms).ok_or(ApiError::InvalidRequest)?;
     let services = state.intelligence()?;
     let now = services.clock.now();
+    if window.start > now {
+        return Err(ApiError::InvalidRequest);
+    }
     {
         let cached = services
             .overviews
@@ -720,61 +684,12 @@ pub async fn overview(
         .overviews
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    cached.retain(|(cached, ..)| *cached != window);
+    cached.retain(|(cached, at, _)| *cached != window && now < *at + OVERVIEW_TTL);
+    if cached.len() >= CACHED_OVERVIEWS {
+        cached.remove(0);
+    }
     cached.push((window, now, overview.clone()));
     Ok(Json(overview))
-}
-
-/// The sources this deployment reads, their licences and how their latest runs went.
-#[utoipa::path(
-    get,
-    path = "/v1/intelligence/sources",
-    tag = "intelligence",
-    security(("session" = [])),
-    responses(
-        (status = 200, description = "The sources", body = NewsSources),
-        (status = 401, description = "Missing, unknown or expired session", body = ErrorResponse),
-        (status = 503, description = "News is not configured or cannot be read", body = ErrorResponse)
-    )
-)]
-pub async fn list_sources(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<NewsSources>, ApiError> {
-    auth::authenticate(&state, &headers).await?;
-    let services = state.intelligence()?;
-    let now = services.clock.now();
-    let states = services
-        .store
-        .sources(now - DAY)
-        .await
-        .map_err(|_| ApiError::NewsUnavailable)?;
-    let sources = services
-        .sources
-        .iter()
-        .map(|descriptor| {
-            let state = states.iter().find(|state| state.source == descriptor.id);
-            NewsSourceView {
-                id: descriptor.id,
-                name: descriptor.name.to_owned(),
-                kind: descriptor.kind,
-                home_url: descriptor.home_url.to_owned(),
-                cadence_seconds: descriptor.cadence.as_secs(),
-                licence: SourceLicence {
-                    stored: descriptor.licence.stores.to_vec(),
-                    rewriting: descriptor.licence.rewriting,
-                    terms_url: descriptor.licence.terms_url.to_owned(),
-                    note: descriptor.licence.note.to_owned(),
-                },
-                status: state.map_or(NewsSourceStatus::Waiting, |state| state.status),
-                checked_at_ms: state.and_then(|state| state.checked_at),
-                changed_at_ms: state.and_then(|state| state.changed_at),
-                failures: state.map_or(0, |state| state.failures),
-                articles_day: state.map_or(0, |state| state.articles_day),
-            }
-        })
-        .collect();
-    Ok(Json(NewsSources { sources }))
 }
 
 #[cfg(test)]
@@ -810,12 +725,16 @@ mod tests {
     }
 
     #[test]
-    fn windows_divide_into_whole_buckets() {
-        for window in NewsWindow::ALL {
-            assert_eq!(window.span().as_secs() % window.bucket().as_secs(), 0);
+    fn spans_last_at_most_a_day_in_hours() {
+        let at = |hours: f64| Timestamp::from_unix_ms((hours * 3_600_000.0) as i64);
+        assert_eq!(OverviewSpan::new(at(0.0), at(24.0)).unwrap().buckets(), 24);
+        // A day that gains or loses an hour.
+        assert_eq!(OverviewSpan::new(at(0.0), at(25.0)).unwrap().buckets(), 25);
+        assert_eq!(OverviewSpan::new(at(0.0), at(23.0)).unwrap().buckets(), 23);
+        assert_eq!(OverviewSpan::new(at(0.0), at(0.5)).unwrap().buckets(), 1);
+        for (start, end) in [(0.0, 0.0), (1.0, 0.0), (0.0, 25.5)] {
+            assert!(OverviewSpan::new(at(start), at(end)).is_none());
         }
-        assert_eq!(NewsWindow::Day.buckets(), 24);
-        assert_eq!(NewsWindow::Week.buckets(), 28);
     }
 
     /// Utoipa needs literal limits, so the contract is checked against the constants here.

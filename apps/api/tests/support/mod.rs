@@ -23,7 +23,7 @@ use dexera_api::{
     chat::{ChatServices, store::MemoryChatStore},
     clock::{Clock, Timer, Timestamp},
     config::AuthSecret,
-    intelligence::{IntelligenceServices, source::SIMULATED, store::MemoryNewsStore},
+    intelligence::{IntelligenceServices, store::MemoryNewsStore},
     mail::{Email, MailError, Mailer},
     market::{
         Candle, DataSource, Instrument, InstrumentId, InstrumentKind, Interval, MarketData,
@@ -367,11 +367,7 @@ impl TestApp {
             timer: timer.clone(),
         })
         .with_wallets(services.clone())
-        .with_intelligence(IntelligenceServices::new(
-            news.clone(),
-            vec![&SIMULATED],
-            clock.clone(),
-        ));
+        .with_intelligence(IntelligenceServices::new(news.clone(), clock.clone()));
         if let Some(market) = market {
             state = state.with_market(market.clone()).with_assistant(Arc::new(
                 MockAssistant::new(market, clock.clone(), timer).with_portfolio(Some(Arc::new(

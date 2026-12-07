@@ -10,8 +10,8 @@ use async_trait::async_trait;
 
 use super::{
     ArticleId, CategorySet, ImpactDirection, ImpactStrength, MarketPulse, NewsArticle,
-    NewsCategory, NewsCursor, NewsOverview, NewsSourceId, NewsSourceStatus, NewsWindow,
-    PulseBucket, TopicPulse, lexicon::TRACKED,
+    NewsCategory, NewsCursor, NewsOverview, NewsSourceId, NewsSourceStatus, OVERVIEW_BUCKET,
+    OverviewSpan, PulseBucket, TopicPulse, lexicon::TRACKED,
 };
 use crate::{
     clock::Timestamp,
@@ -19,7 +19,7 @@ use crate::{
     store::{StoreError, StoreResult},
 };
 
-/// Impact or topic rows one overview reads, at most: a busy week of news.
+/// Impact or topic rows one overview reads, at most: far more than a busy day of news.
 pub const MAX_OVERVIEW_ROWS: u32 = 6_000;
 
 /// What the ingester keeps about a source between runs.
@@ -38,8 +38,6 @@ pub struct SourceState {
     pub day: i64,
     /// Articles stored on `day`, which `ingest::MAX_ARTICLES_PER_DAY` caps.
     pub day_articles: u32,
-    /// Its stories published in the day before the read; only `sources` fills it.
-    pub articles_day: u32,
 }
 
 impl SourceState {
@@ -54,7 +52,6 @@ impl SourceState {
             failures: 0,
             day: 0,
             day_articles: 0,
-            articles_day: 0,
         }
     }
 }
@@ -66,6 +63,8 @@ pub struct ArticleFilter {
     pub market: Option<InstrumentId>,
     pub source: Option<NewsSourceId>,
     pub since: Timestamp,
+    /// Only articles published before this time.
+    pub until: Option<Timestamp>,
     pub before: Option<NewsCursor>,
 }
 
@@ -85,6 +84,9 @@ impl ArticleFilter {
             })
             && self.source.is_none_or(|source| article.source == source)
             && article.published_at_ms >= self.since
+            && self
+                .until
+                .is_none_or(|until| article.published_at_ms < until)
             && self.before.as_ref().is_none_or(|cursor| {
                 (article.published_at_ms, article.id.as_str())
                     < (cursor.published_at, cursor.id.as_str())
@@ -120,36 +122,30 @@ pub trait NewsStore: Send + Sync {
     /// Newest first: published time, then id, both descending.
     async fn articles(&self, filter: &ArticleFilter, limit: u32) -> StoreResult<Vec<NewsArticle>>;
     async fn article(&self, id: &ArticleId) -> StoreResult<Option<NewsArticle>>;
-    /// Impacts of articles published from `since`, at most `MAX_OVERVIEW_ROWS`.
-    async fn impacts(&self, since: Timestamp) -> StoreResult<Vec<ImpactPoint>>;
-    /// Categories of articles published from `since`, at most `MAX_OVERVIEW_ROWS`.
-    async fn topics(&self, since: Timestamp) -> StoreResult<Vec<TopicPoint>>;
-    /// Every source that ran, each with the stories stored since `day_since`.
-    async fn sources(&self, day_since: Timestamp) -> StoreResult<Vec<SourceState>>;
+    /// Impacts of articles published in `span`, at most `MAX_OVERVIEW_ROWS`.
+    async fn impacts(&self, span: OverviewSpan) -> StoreResult<Vec<ImpactPoint>>;
+    /// Categories of articles published in `span`, at most `MAX_OVERVIEW_ROWS`.
+    async fn topics(&self, span: OverviewSpan) -> StoreResult<Vec<TopicPoint>>;
     /// Deletes articles published before `before`.
     async fn expire(&self, before: Timestamp) -> StoreResult<()>;
 }
 
-/// The bucket `at` falls in, if it is inside the window starting at `start`.
-fn bucket(window: NewsWindow, start: Timestamp, at: Timestamp) -> Option<usize> {
-    let offset = at.unix_ms() - start.unix_ms();
-    let width = i64::try_from(window.bucket().as_millis()).ok()?;
+/// The hour of `span` that `at` falls in, if any.
+fn bucket(span: OverviewSpan, at: Timestamp) -> Option<usize> {
+    let offset = at.unix_ms() - span.start.unix_ms();
+    let width = i64::try_from(OVERVIEW_BUCKET.as_millis()).ok()?;
     let index = usize::try_from(offset.checked_div(width)?).ok()?;
-    (offset >= 0 && index < window.buckets()).then_some(index)
+    (offset >= 0 && at < span.end && index < span.buckets()).then_some(index)
 }
 
-/// The overview of `window` ending at `now`, from two bounded reads.
+/// The overview of `span`, from two bounded reads.
 pub async fn overview(
     store: &dyn NewsStore,
-    window: NewsWindow,
+    span: OverviewSpan,
     now: Timestamp,
 ) -> StoreResult<NewsOverview> {
-    let width = i64::try_from(window.bucket().as_millis()).map_err(|_| StoreError)?;
-    // Buckets end on whole hours (or six hours), so a minute later the same buckets are read.
-    let end = Timestamp::from_unix_ms((now.unix_ms().div_euclid(width) + 1) * width);
-    let start = end - window.span();
     let (impacts, topics) =
-        futures_util::future::try_join(store.impacts(start), store.topics(start)).await?;
+        futures_util::future::try_join(store.impacts(span), store.topics(span)).await?;
     let markets = TRACKED
         .iter()
         .map(|market| {
@@ -161,13 +157,13 @@ pub async fn overview(
                 down: 0,
                 mixed: 0,
                 net: 0,
-                buckets: vec![PulseBucket::default(); window.buckets()],
+                buckets: vec![PulseBucket::default(); span.buckets()],
             };
             for point in impacts
                 .iter()
                 .filter(|point| point.instrument == instrument)
             {
-                let Some(index) = bucket(window, start, point.published_at) else {
+                let Some(index) = bucket(span, point.published_at) else {
                     continue;
                 };
                 let signed = match point.direction {
@@ -195,9 +191,9 @@ pub async fn overview(
     let topics = NewsCategory::ALL
         .iter()
         .map(|category| {
-            let mut buckets = vec![0; window.buckets()];
+            let mut buckets = vec![0; span.buckets()];
             for point in topics.iter().filter(|point| point.category == *category) {
-                if let Some(index) = bucket(window, start, point.published_at) {
+                if let Some(index) = bucket(span, point.published_at) {
                     buckets[index] += 1;
                 }
             }
@@ -209,10 +205,9 @@ pub async fn overview(
         })
         .collect();
     Ok(NewsOverview {
-        window,
-        start_ms: start,
-        end_ms: end,
-        bucket_ms: u64::try_from(width).map_err(|_| StoreError)?,
+        start_ms: span.start,
+        end_ms: span.end,
+        bucket_ms: u64::try_from(OVERVIEW_BUCKET.as_millis()).map_err(|_| StoreError)?,
         markets,
         topics,
         read_at_ms: now,
@@ -315,12 +310,12 @@ impl NewsStore for MemoryNewsStore {
             .cloned())
     }
 
-    async fn impacts(&self, since: Timestamp) -> StoreResult<Vec<ImpactPoint>> {
+    async fn impacts(&self, span: OverviewSpan) -> StoreResult<Vec<ImpactPoint>> {
         let memory = self.lock()?;
         Ok(memory
             .articles
             .iter()
-            .filter(|article| article.published_at_ms >= since)
+            .filter(|article| (span.start..span.end).contains(&article.published_at_ms))
             .flat_map(|article| {
                 article.impacts.iter().map(|impact| ImpactPoint {
                     instrument: impact.instrument.clone(),
@@ -333,12 +328,12 @@ impl NewsStore for MemoryNewsStore {
             .collect())
     }
 
-    async fn topics(&self, since: Timestamp) -> StoreResult<Vec<TopicPoint>> {
+    async fn topics(&self, span: OverviewSpan) -> StoreResult<Vec<TopicPoint>> {
         let memory = self.lock()?;
         Ok(memory
             .articles
             .iter()
-            .filter(|article| article.published_at_ms >= since)
+            .filter(|article| (span.start..span.end).contains(&article.published_at_ms))
             .flat_map(|article| {
                 article.categories.iter().map(|category| TopicPoint {
                     category: *category,
@@ -346,27 +341,6 @@ impl NewsStore for MemoryNewsStore {
                 })
             })
             .take(MAX_OVERVIEW_ROWS as usize)
-            .collect())
-    }
-
-    async fn sources(&self, day_since: Timestamp) -> StoreResult<Vec<SourceState>> {
-        let memory = self.lock()?;
-        Ok(memory
-            .states
-            .values()
-            .map(|state| SourceState {
-                articles_day: u32::try_from(
-                    memory
-                        .articles
-                        .iter()
-                        .filter(|article| {
-                            article.source == state.source && article.published_at_ms >= day_since
-                        })
-                        .count(),
-                )
-                .unwrap_or(u32::MAX),
-                ..state.clone()
-            })
             .collect())
     }
 

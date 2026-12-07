@@ -816,9 +816,13 @@ delete button. The form dialog moved from `features/terminal` to `components/for
 
 ## Intelligence (2026-12-07)
 
-Nothing was installed. The page reuses Arc's `tabs`, `segmented-control`, `select`, `button`,
-`badge`, `alert`, `empty-state` and `drawer`, with `components/loading`, `fetched-view`,
-`market-logo` and `icon`. Free Hugeicons: `News01Icon` (navigation), `NewsIcon`, arrows,
-`HelpCircleIcon` and `ChartCandlestickIcon`. The feed rows, the impact cards and the heat grid
-(`features/intelligence/pulse.tsx`) are Dexera's own CSS modules on Arc's tokens; leaning up and
-down use `--success` and `--danger` as gains and losses do (ADR 0004).
+Nothing was installed. The page reuses Arc's `tabs`, `calendar`, `popover`, `tooltip`, `button`,
+`alert`, `empty-state` and `drawer`, with `components/loading`, `fetched-view`, `market-logo` and
+`icon`. Free Hugeicons: `News01Icon` (navigation), `NewsIcon`, `ArrowLeft01Icon`,
+`ArrowRight01Icon`, `Calendar03Icon`, `TextAlignJustifyLeftIcon`, `Menu01Icon`, arrows,
+`HelpCircleIcon` and `ChartCandlestickIcon`. Dexera's own pieces, on Arc's tokens in CSS modules:
+the day strip (`day-picker.tsx`, its highlight glides like Arc's segmented control, with
+`motionTokens.spring.morph` and none under reduced motion), the topic and market chips and the
+two-icon row toggle (`filters.tsx`; Arc's segmented control takes text labels only), the feed rows,
+the impact cards, and the market cards and topic rows with their hourly columns (`pulse.tsx`).
+Leaning up and down use `--success` and `--danger` as gains and losses do (ADR 0004).

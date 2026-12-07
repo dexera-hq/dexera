@@ -37,7 +37,7 @@ formatting and arithmetic live once in `lib/` (`time.ts`, `text.ts`, `scale.ts`,
 | `/dashboard`                                                                 | Redirects to the first dashboard section, the terminal                                             |
 | `/dashboard/terminal`                                                        | Trading terminal: chart and tool panel (`?instrument&interval`)                                    |
 | `/dashboard/portfolio`                                                       | The connected wallets' equity, performance, positions and trades; locally a labelled demo          |
-| `/dashboard/intelligence`                                                    | News by story, market, topic and source; its tab, filters and layout kept in `dexera_intelligence` |
+| `/dashboard/intelligence`                                                    | One day's news by story, market and topic; its tab, filters and row style in `dexera_intelligence` |
 | `/dashboard/moderation`                                                      | Reports, people, staff and the log of chat; 404 for members                                        |
 | `/dashboard/settings`                                                        | The person's name and picture, the control center's preferences and the people they blocked        |
 | `GET /api/market/instruments`                                                | Instrument catalog (all market routes need the session cookie)                                     |
@@ -369,13 +369,16 @@ reuse Arc; browser tests cover both reference API responses and the local Rust W
 ## Intelligence
 
 `/dashboard/intelligence` composes `features/intelligence` ([ADR 0019](../decisions/0019-news-ingestion.md)).
-Four Arc tabs share one time window (24 hours or 7 days): Feed (stories by day, the chosen one
-beside them or, below 960px, in a bottom sheet; `j`, `k` and the arrows move, `o` opens the story at
-its source), Markets and Topics (a row per tracked market or category, a cell per hour or six,
-shaded by how many stories and, for markets, colored by which way they lean; a row filters the
-feed) and Sources (status, licence and the kinds of evidence planned). Topic, market, source,
-density and the tab live in the `dexera_intelligence` cookie (`lib/intelligence-view.ts`), read on
-the server so the first render matches. Headlines and Dexera's reading render as text; the only
+The page shows one day in the reader's time zone, picked from a strip of seven days (arrows move
+it a week, a calendar reaches any day of the 90 kept); it opens on today and refreshes today every
+five minutes. Three Arc tabs: Feed (one card with the day's heading, topic and market chips with the
+day's counts, and the stories; the chosen one beside them or, below 960px, in a bottom sheet; `j`,
+`k` and the arrows move, `o` opens the story at its source; rows show their topics and markets or a
+headline a line), Markets (a card per market the day's news touched, with how its stories lean and
+a column per hour; the rest listed as quiet) and Topics (a row per topic with its share and its
+hours on one scale). A card or row filters the feed. The tab, topic, market and row style live in
+the `dexera_intelligence` cookie (`lib/intelligence-view.ts`), read on the server so the first
+render matches; the day is not kept. Sources are not named on the page. Headlines and Dexera's reading render as text; the only
 link out is the story's checked URL. Impact is labelled as a reading, never a signal, and each
 market links into the terminal. The `/api/intelligence/*` handlers check the query's shape and pass
 the API's answers through; a 503 reads `news_unavailable`.

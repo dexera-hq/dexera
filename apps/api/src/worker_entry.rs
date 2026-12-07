@@ -431,11 +431,7 @@ fn state_from(env: &Env) -> AppState {
         (Ok(_), _) => {}
     }
     if let Some(news) = news_source(env) {
-        state = state.with_intelligence(IntelligenceServices::new(
-            news.store,
-            vec![news.descriptor],
-            clock,
-        ));
+        state = state.with_intelligence(IntelligenceServices::new(news.store, clock));
     }
     if let Some(market) = market {
         state = state.with_market(market);
