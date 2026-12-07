@@ -375,8 +375,10 @@ five minutes. Three Arc tabs: Feed (one card with the day's heading, topic and m
 picking any number, with the day's counts and shares, and the stories; the chosen one beside them or, below 960px, in a bottom sheet; `j`,
 `k` and the arrows move, `o` opens the story; rows show their topics and markets or a
 headline a line), Markets (a card per tracked market, busiest first, with how its stories lean and
-a column per hour that reads out under the pointer; quiet markets in the same shape, inert) and Topics (a row per topic with its share and its
-hours on one scale). A card or row filters the feed. The tab, topics, markets and row style live in
+a column per hour that reads out under the pointer; quiet markets in the same shape, inert; a Cards
+menu narrows them and a switch hides quiet ones; only the rows near the view are drawn) and Topics
+(four stat tiles, then a topic by hour heatmap in one hue with the hour totals under it and a line
+at now; the cell under the pointer reads out). A card or row filters the feed. The tab, topics, markets, row style, cards and quiet switch live in
 the `dexera_intelligence` cookie (`lib/intelligence-view.ts`), read on the server so the first
 render matches; the day is not kept. Sources are not named on the page. Headlines and Dexera's reading render as text; the only
 link out is the story's checked URL, on its headline. Impact is labelled as Dexera's reading, and

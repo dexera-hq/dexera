@@ -50,7 +50,9 @@ the assistant citing stored news, and any use of impact in trading.
    source (`normalize-2`), and Markets and Topics are redrawn. Then: the menus pick several topics
    and markets (`markets=` on articles), the story drops its topic tags, every tracked market has a
    card on Markets (quiet ones in the same shape), cards lift on hover and read out the hour under
-   the pointer, and the dictionary tracks 73 Hyperliquid perpetuals (`lexicon-2`). Done.
+   the pointer, and the dictionary tracks 73 Hyperliquid perpetuals (`lexicon-2`). Then: Markets
+   has its own Cards menu and a switch for quiet markets and draws only the cards near the view,
+   and Topics becomes stat tiles and a topic by hour heatmap. Done.
 7. Open: confirm the Worker's CPU per run from production logs, then move this plan to `completed/`.
 
 ## Decisions

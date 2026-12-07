@@ -214,25 +214,34 @@ export function TopicFilter({
   );
 }
 
-/** Markets the day's stories may move, busiest first, with the way most of them lean. */
+/** Markets the day's stories may move, busiest first, with the way most of them lean. With
+ *  `everyMarket`, the quiet ones follow. */
 export function MarketFilter({
   overview,
   value,
   onChange,
+  name = "Market",
+  everyMarket = false,
 }: {
   overview: NewsOverview | null;
   value: InstrumentId[];
   onChange: (value: InstrumentId[]) => void;
+  name?: string;
+  everyMarket?: boolean;
 }) {
   const pulses = new Map(overview?.markets.map((market) => [market.instrument, market]));
   const shown = [...NEWS_MARKETS]
     .filter(
-      (market) => !overview || (pulses.get(market)?.articles ?? 0) > 0 || value.includes(market),
+      (market) =>
+        everyMarket ||
+        !overview ||
+        (pulses.get(market)?.articles ?? 0) > 0 ||
+        value.includes(market),
     )
     .sort((a, b) => (pulses.get(b)?.articles ?? 0) - (pulses.get(a)?.articles ?? 0));
   return (
     <FilterMenu
-      name="Market"
+      name={name}
       every="All markets"
       value={value}
       onChange={onChange}

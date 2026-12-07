@@ -545,6 +545,10 @@ Motion was additionally checked on the local implementation through frame sample
   of a toggle's `aria-pressed`, which also keeps its tooltip away while the panel is open, with
   the pressed tint meanwhile. A tip's shortcut hint reads `--text-muted`: upstream mixed it for Arc's
   inverted bubble, which on the app's dark tooltip left it about 2.4:1.
+- `tabs`: the panel's height morph animates a plain number and writes the height itself. Upstream
+  animated the panel node, which left `height` among its `motion.div`'s values, so any later
+  render of a panel whose content changed height (the Intelligence Markets cards, after a filter)
+  wrote the stale height back and clipped the panel.
 - `tabs`, `alert`, `empty-state`, `chat-thread`, `user-menu`, `drawer`, `command-palette`, `dialog`, `dropdown-menu`, `mention-input`, `inline-edit`, `toast-stack`, `notification-center`, `select`, `date-picker`, `calendar`, `time-picker`, `color-picker`: their `lucide-react` import now reads
   from `lib/icons.tsx`, which maps the same names to free Hugeicons (`Bell` is Hugeicons' `BellIcon`; `CheckCheck`,
   `CircleCheck`, `CircleDot` and `MessageCircle` were added for the notification center, `CalendarDays` for the date picker, `Clock3` for the time picker, `Pipette` for the color picker). `lucide-react` is not a
@@ -830,5 +834,10 @@ may be picked; "All" clears), a share bar, a count and, for markets, a logo and 
 options only) cannot show; Arc's segmented control takes text labels only, hence the toggle; the feed rows,
 the impact cards, and the market cards and topic rows with their hourly columns (`pulse.tsx`; a
 market card lifts on hover with `--shadow-raised`, shows an arrow, and reads out the hour under the
-pointer, none of it moving under reduced motion).
+pointer, none of it moving under reduced motion). The cards render through `virtual-grid.tsx`, which
+draws only the rows near the viewport (73 cards, about 20 drawn); the Markets tab's own Cards menu
+narrows them and an Arc `switch` hides quiet markets. Topics (`topics.tsx`) is four stat tiles and
+a topic by hour heatmap in one hue (`--series-1`, four steps, with a legend), the hour totals under
+it and a line at now; nine topics are too many for categorical hues, so color carries magnitude
+only and the names label the rows.
 Leaning up and down use `--success` and `--danger` as gains and losses do (ADR 0004).

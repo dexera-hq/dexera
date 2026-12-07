@@ -14,6 +14,8 @@ test("the Intelligence view's cookie keeps the tab, filters and rows", () => {
     categories: ["central_banks", "macro"],
     markets: ["PAXG-PERP", "BTC-PERP"],
     rows: "scan",
+    cards: ["SOL-PERP"],
+    hideQuiet: true,
   };
   assert.deepEqual(parseIntelligenceView(serializeIntelligenceView(view)), view);
   assert.deepEqual(
@@ -24,15 +26,20 @@ test("the Intelligence view's cookie keeps the tab, filters and rows", () => {
 
 test("a malformed Intelligence cookie falls back field by field", () => {
   // An older version starts over.
-  for (const value of [undefined, "", "2~feed~macro~BTC-PERP~read", "garbage"])
+  for (const value of [undefined, "", "3~feed~macro~BTC-PERP~read", "garbage"])
     assert.deepEqual(parseIntelligenceView(value), DEFAULT_INTELLIGENCE_VIEW);
-  assert.deepEqual(parseIntelligenceView("3~sources~gossip~DOGE~tiny"), DEFAULT_INTELLIGENCE_VIEW);
+  assert.deepEqual(
+    parseIntelligenceView("4~sources~gossip~DOGE~tiny~_~show"),
+    DEFAULT_INTELLIGENCE_VIEW,
+  );
   // Markets the API does not read news for, and repeats, are dropped one by one.
   assert.deepEqual(
-    parseIntelligenceView("3~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan").markets,
+    parseIntelligenceView("4~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
     ["ETH-PERP"],
   );
-  assert.deepEqual(parseIntelligenceView("3~feed~macro,gossip,macro~_~scan").categories, ["macro"]);
+  assert.deepEqual(parseIntelligenceView("4~feed~macro,gossip,macro~_~scan~_~show").categories, [
+    "macro",
+  ]);
 });
 
 test("news queries are checked for shape before they reach the API", () => {

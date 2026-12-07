@@ -26,6 +26,10 @@ export type IntelligenceView = {
   /** Stories that may move any of these markets; none is every market. */
   markets: InstrumentId[];
   rows: RowStyle;
+  /** The Markets tab's cards: these markets only; none is every one. */
+  cards: InstrumentId[];
+  /** The Markets tab hides markets without stories. */
+  hideQuiet: boolean;
 };
 
 export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
@@ -33,9 +37,11 @@ export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
   categories: [],
   markets: [],
   rows: "read",
+  cards: [],
+  hideQuiet: false,
 };
 
-const VERSION = "3";
+const VERSION = "4";
 const NONE = "_";
 
 /** The known values of a comma separated list, each once. */
@@ -48,7 +54,7 @@ const listed = (values: readonly string[]) => (values.length ? values.join(",") 
 
 /** The view from the cookie's value; anything missing or malformed takes its default. */
 export function parseIntelligenceView(value: string | undefined): IntelligenceView {
-  const [version, tab, categories, markets, rows] = (value ?? "").split("~");
+  const [version, tab, categories, markets, rows, cards, quiet] = (value ?? "").split("~");
   if (version !== VERSION) return DEFAULT_INTELLIGENCE_VIEW;
   const fallback = DEFAULT_INTELLIGENCE_VIEW;
   return {
@@ -56,12 +62,22 @@ export function parseIntelligenceView(value: string | undefined): IntelligenceVi
     categories: listOf(API_ENUMS.NewsCategory, categories),
     markets: listOf(NEWS_MARKETS, markets),
     rows: isOneOf(ROW_STYLES, rows) ? rows : fallback.rows,
+    cards: listOf(NEWS_MARKETS, cards),
+    hideQuiet: quiet === "hide",
   };
 }
 
 /** The cookie's value for `view`; `parseIntelligenceView` reads it back. */
 export function serializeIntelligenceView(view: IntelligenceView): string {
-  return [VERSION, view.tab, listed(view.categories), listed(view.markets), view.rows].join("~");
+  return [
+    VERSION,
+    view.tab,
+    listed(view.categories),
+    listed(view.markets),
+    view.rows,
+    listed(view.cards),
+    view.hideQuiet ? "hide" : "show",
+  ].join("~");
 }
 
 export function saveIntelligenceView(view: IntelligenceView) {

@@ -860,10 +860,6 @@
   --tone: var(--lean-down);
 }
 
-.hour[data-tone="volume"] {
-  --tone: var(--foreground);
-}
-
 .hour[data-tone]:not([data-tone="empty"]) {
   background: color-mix(in oklab, var(--tone) 75%, transparent);
 }
@@ -1072,49 +1068,118 @@ button.marketCard:focus-visible .cardGo {
   font-variant-numeric: tabular-nums;
 }
 
-.quietRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.quietMarkets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  color: var(--text-secondary);
-}
-
-.topics {
+/* Topics: four numbers, then the day as a topic by hour grid on one scale. */
+.statTiles {
   display: grid;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--surface);
-}
-
-.topicRows {
-  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.topicRow,
-.topicAxis {
+.statTile {
   display: grid;
-  grid-template-columns: 11rem 7rem minmax(0, 1fr);
-  align-items: end;
-  gap: var(--space-4);
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
 }
 
-.topicRow {
+.statLabel,
+.statContext {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.statContext {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.statValue {
+  font-size: var(--text-xl);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.map {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.mapHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-height: 1.5rem;
+  padding-block-end: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.mapHint {
+  color: var(--text-muted);
+}
+
+.mapReadout {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mapReadoutTopic {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.mapLegend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mapLegend > .mapCell {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.mapLegend > .mapCell:first-of-type {
+  margin-inline-start: var(--space-1);
+}
+
+.mapLegend > .mapCell:last-of-type {
+  margin-inline-end: var(--space-1);
+}
+
+.mapRows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mapRow,
+.mapFoot {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr) 4rem;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.mapRow {
   width: 100%;
-  padding: var(--space-3);
+  padding: var(--space-1) var(--space-2);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -1122,15 +1187,24 @@ button.marketCard:focus-visible .cardGo {
   font: inherit;
   text-align: start;
   cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.mapRow[data-quiet] {
+  cursor: default;
+}
+
+.mapRow[data-quiet] > * {
+  opacity: 0.6;
 }
 
 @media (hover: hover) {
-  button.topicRow:hover {
+  button.mapRow:hover {
     background: var(--surface-muted);
   }
 }
 
-.topicName {
+.mapName {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -1139,32 +1213,149 @@ button.marketCard:focus-visible .cardGo {
   font-size: var(--text-sm);
 }
 
-.topicCount {
+.mapCount {
   color: var(--text-secondary);
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
 
-.topicShare {
-  align-self: center;
+.mapCells,
+.mapTotals {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.mapCell {
+  height: 1.5rem;
+  border-radius: 3px;
+  background: var(--surface-muted);
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+/* One hue, light to dark: how many stories the hour held. */
+.mapCell[data-level="1"] {
+  background: color-mix(in oklab, var(--series-1) 28%, var(--surface-muted));
+}
+
+.mapCell[data-level="2"] {
+  background: color-mix(in oklab, var(--series-1) 52%, var(--surface-muted));
+}
+
+.mapCell[data-level="3"] {
+  background: color-mix(in oklab, var(--series-1) 76%, var(--surface-muted));
+}
+
+.mapCell[data-level="4"] {
+  background: var(--series-1);
+}
+
+.mapCell[data-future] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.map[data-scrubbing] .mapRow:not([data-lit]) .mapCell:not([data-column]) {
+  opacity: 0.45;
+}
+
+.mapCell[data-column] {
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.mapCell[data-active] {
+  box-shadow: 0 0 0 2px var(--foreground);
+}
+
+.mapShare {
   height: 6px;
   overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--surface-muted);
 }
 
-.topicShare > span {
+.mapShare > span {
   display: block;
   height: 100%;
   border-radius: inherit;
+  background: var(--text-secondary);
+}
+
+.mapFoot {
+  grid-template-areas: "label totals ." ". axis now";
+  row-gap: var(--space-1);
+  padding: var(--space-2) var(--space-2) 0;
+  border-block-start: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.mapFootLabel {
+  grid-area: label;
+  align-self: end;
+}
+
+.mapTotals {
+  grid-area: totals;
+  align-items: end;
+  height: 2rem;
+}
+
+.mapTotals > span {
+  height: calc(2px + var(--height, 0) * (100% - 2px));
+  border-radius: 2px;
+  background: var(--text-muted);
+}
+
+.mapTotals > [data-future] {
+  background: var(--border-subtle);
+}
+
+.mapTotals > [data-column] {
   background: var(--foreground);
 }
 
-.topicAxis {
-  padding-inline: calc(var(--space-2) + var(--space-3));
+.mapAxis {
+  display: grid;
+  grid-area: axis;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  font-variant-numeric: tabular-nums;
 }
 
-.topicAxis > .axis {
-  grid-column: 3;
+.mapNow {
+  grid-area: now;
+  color: var(--series-1);
+}
+
+/* Where the day is now, across the grid and the totals. */
+.map[data-now] .mapCells::after,
+.map[data-now] .mapTotals::after {
+  position: absolute;
+  inset-block: -1px;
+  inset-inline-start: calc(var(--now) * 100%);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--series-1);
+  content: "";
+  pointer-events: none;
+}
+
+.panelBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mapRow,
+  .mapCell {
+    transition: none;
+  }
 }
 
 @container (max-width: 959px) {
@@ -1226,22 +1417,32 @@ button.marketCard:focus-visible .cardGo {
     display: none;
   }
 
-  .keys {
-    display: none;
-  }
-
-  .topicRow,
-  .topicAxis {
-    grid-template-columns: minmax(0, 1fr) 5rem;
+  .mapRow,
+  .mapFoot {
+    grid-template-columns: minmax(0, 1fr) 4rem;
     row-gap: var(--space-2);
   }
 
-  .topicRow .hours {
+  .mapCells {
     grid-column: 1 / -1;
+    grid-row: 2;
   }
 
-  .topicAxis > .axis {
-    grid-column: 1 / -1;
+  .mapCell {
+    height: 1.125rem;
+  }
+
+  .mapFoot {
+    grid-template-areas: "label label" "totals totals" "axis axis";
+  }
+
+  .mapNow {
+    display: none;
+  }
+
+  .mapCells,
+  .mapTotals {
+    gap: 1px;
   }
 
   .hours {

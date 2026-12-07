@@ -3,6 +3,7 @@
 import { isOneOf } from "@dexera/api-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToday } from "@/components/arc/calendar/calendar";
+import { Switch } from "@/components/arc/switch/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/arc/tabs/tabs";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { Loading } from "@/components/loading/loading";
@@ -20,7 +21,8 @@ import { DayPicker } from "./day-picker";
 import { Feed } from "./feed";
 import { MarketFilter, TopicFilter } from "./filters";
 import styles from "./intelligence.module.css";
-import { MarketPulses, MarketSample, TopicPulses, TopicSample } from "./pulse";
+import { MarketPulses, MarketSample } from "./pulse";
+import { TopicMap, TopicMapSample } from "./topics";
 import { useNews } from "./use-news";
 
 const TABS: Record<IntelligenceTab, string> = {
@@ -167,9 +169,25 @@ function DayView({
       </TabsContent>
 
       <TabsContent value="markets" className={styles.panel}>
-        <p className={styles.panelLede}>
-          Markets the day's stories may move, and which way they lean.
-        </p>
+        <div className={styles.panelBar}>
+          <p className={styles.panelLede}>
+            Markets the day's stories may move, and which way they lean.
+          </p>
+          <div className={styles.feedTools}>
+            <MarketFilter
+              name="Cards"
+              everyMarket
+              overview={counts}
+              value={view.cards}
+              onChange={(cards) => change({ cards })}
+            />
+            <Switch
+              label="Hide quiet markets"
+              checked={view.hideQuiet}
+              onCheckedChange={(hideQuiet) => change({ hideQuiet })}
+            />
+          </div>
+        </div>
         <FetchedView
           state={overview.state}
           label="Loading markets"
@@ -180,6 +198,9 @@ function DayView({
             <MarketPulses
               overview={data}
               now={now}
+              shown={view.cards}
+              hideQuiet={view.hideQuiet}
+              onShowAll={() => change({ cards: [], hideQuiet: false })}
               onPick={(market) => change({ tab: "feed", markets: [market], categories: [] })}
             />
           )}
@@ -187,15 +208,15 @@ function DayView({
       </TabsContent>
 
       <TabsContent value="topics" className={styles.panel}>
-        <p className={styles.panelLede}>What the news was about, hour by hour.</p>
+        <p className={styles.panelLede}>What the news was about, and when.</p>
         <FetchedView
           state={overview.state}
           label="Loading topics"
-          sample={<TopicSample />}
+          sample={<TopicMapSample />}
           onRetry={overview.reload}
         >
           {(data) => (
-            <TopicPulses
+            <TopicMap
               overview={data}
               now={now}
               onPick={(category) => change({ tab: "feed", categories: [category], markets: [] })}

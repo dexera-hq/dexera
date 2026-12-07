@@ -48,6 +48,20 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   // feed by it.
   await page.getByRole("tab", { name: "Markets" }).click();
   await expect(page.getByText("No stories", { exact: true }).first()).toBeVisible();
+  // Hiding quiet markets leaves only cards with stories.
+  await page.getByRole("switch", { name: "Hide quiet markets" }).click();
+  await expect(page.getByText("No stories", { exact: true })).toHaveCount(0);
+  await page.getByRole("switch", { name: "Hide quiet markets" }).click();
+  // The cards menu narrows the tab to the markets picked.
+  await page.getByRole("button", { name: "Cards: all markets" }).click();
+  const pick = page.getByRole("dialog", { name: "Cards" }).getByRole("button").nth(1);
+  const picked = ((await pick.getAttribute("aria-label")) ?? "").split(",")[0] ?? "";
+  await pick.click();
+  await page.keyboard.press("Escape");
+  const cards = page.getByRole("button", { name: /Show these stories/ });
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toHaveAttribute("aria-label", new RegExp(`^${picked}:`));
+  await page.getByRole("button", { name: "Show all markets" }).click();
   const busiest = page.getByRole("button", { name: /stories.*Show these stories/ }).first();
   const symbol = ((await busiest.getAttribute("aria-label")) ?? "").split(":")[0] ?? "";
   await busiest.click();
