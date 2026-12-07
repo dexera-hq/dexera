@@ -14,7 +14,7 @@ use std::{
 
 use serde::Deserialize;
 
-use super::{AssetContext, QUOTE, Statistics, VENUE};
+use super::{AssetContext, Contract, QUOTE, Statistics, VENUE};
 use crate::{
     clock::{Timestamp, days},
     market::ProviderError,
@@ -47,6 +47,8 @@ pub(super) struct PerpetualMeta {
 struct PerpetualAsset {
     name: String,
     sz_decimals: u8,
+    #[serde(default)]
+    max_leverage: Option<u32>,
     #[serde(default)]
     is_delisted: bool,
 }
@@ -117,7 +119,9 @@ impl Snapshot {
                     &asset.name,
                     &asset.name,
                     name_of(&asset.name, None),
-                    InstrumentKind::Perpetual,
+                    Contract::Perpetual {
+                        max_leverage: asset.max_leverage,
+                    },
                     PERPETUAL_DECIMALS - i32::from(asset.sz_decimals),
                     context,
                 )?;
@@ -149,7 +153,7 @@ impl Snapshot {
                     &base.name,
                     &pair.name,
                     name_of(&base.name, base.full_name.as_deref()),
-                    InstrumentKind::Spot,
+                    Contract::Spot,
                     SPOT_DECIMALS - i32::from(base.sz_decimals),
                     context,
                 )
@@ -197,11 +201,15 @@ fn candidate(
     symbol: &str,
     coin: &str,
     name: String,
-    kind: InstrumentKind,
+    contract: Contract,
     max_decimals: i32,
     context: &AssetContext,
 ) -> Option<Candidate> {
-    let statistics = Statistics::from_context(context)?;
+    let statistics = Statistics::from_context(context, contract)?;
+    let kind = match contract {
+        Contract::Spot => InstrumentKind::Spot,
+        Contract::Perpetual { .. } => InstrumentKind::Perpetual,
+    };
     let id = InstrumentId::of(&symbol.to_ascii_uppercase(), QUOTE, kind)?;
     Some(Candidate {
         instrument: Instrument {

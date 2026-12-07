@@ -6228,7 +6228,9 @@
         "enum": [
           "price",
           "change_24h",
-          "volume_24h"
+          "volume_24h",
+          "funding_rate",
+          "open_interest"
         ]
       },
       "AlertNotification": {
@@ -7243,6 +7245,7 @@
           "invalid_avatar",
           "unknown_avatar",
           "invalid_alert_level",
+          "unsupported_alert_metric",
           "invalid_alert_expiry",
           "invalid_alert_message",
           "alert_limit_reached",
@@ -7745,6 +7748,55 @@
           }
         },
         "additionalProperties": false
+      },
+      "PerpetualTicker": {
+        "type": "object",
+        "description": "A perpetual's contract statistics at the ticker's `time_ms`.",
+        "required": [
+          "mark",
+          "oracle",
+          "funding_rate",
+          "next_funding_ms",
+          "open_interest"
+        ],
+        "properties": {
+          "funding_rate": {
+            "type": "number",
+            "format": "double",
+            "description": "Funding rate for one funding interval (`funding_interval_seconds` in the limits), as a\nratio: `0.0001` is 0.01%. Positive means longs pay shorts; negative, shorts pay longs."
+          },
+          "mark": {
+            "type": "number",
+            "format": "double",
+            "description": "Mark price, which margin and liquidations use.",
+            "exclusiveMinimum": 0
+          },
+          "max_leverage": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The most leverage the venue allows, such as `40` for 40x; absent when it does not say.",
+            "minimum": 1
+          },
+          "next_funding_ms": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the next funding settles."
+          },
+          "open_interest": {
+            "type": "number",
+            "format": "double",
+            "description": "Open interest in USD, valued at the mark price.",
+            "minimum": 0
+          },
+          "oracle": {
+            "type": "number",
+            "format": "double",
+            "description": "The venue's index price, from spot markets.",
+            "exclusiveMinimum": 0
+          }
+        }
       },
       "PlatformActionRequest": {
         "oneOf": [
@@ -9873,6 +9925,17 @@
             "format": "double",
             "description": "Price 24 hours before `time_ms`."
           },
+          "perpetual": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PerpetualTicker",
+                "description": "A perpetual's contract statistics. Absent on spot markets, and on a perpetual while the\nvenue does not report them."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "time_ms": {
             "$ref": "#/components/schemas/Timestamp"
           },
@@ -10356,6 +10419,51 @@
     }
   ],
   "x-dexera": {
+    "alert_metrics": {
+      "change_24h": {
+        "exclusive_min": false,
+        "markets": [
+          "spot",
+          "perpetual"
+        ],
+        "max": 10000,
+        "min": -100
+      },
+      "funding_rate": {
+        "exclusive_min": false,
+        "markets": [
+          "perpetual"
+        ],
+        "max": 10,
+        "min": -10
+      },
+      "open_interest": {
+        "exclusive_min": true,
+        "markets": [
+          "perpetual"
+        ],
+        "max": 1000000000000,
+        "min": 0
+      },
+      "price": {
+        "exclusive_min": true,
+        "markets": [
+          "spot",
+          "perpetual"
+        ],
+        "max": 1000000000000,
+        "min": 0
+      },
+      "volume_24h": {
+        "exclusive_min": true,
+        "markets": [
+          "spot",
+          "perpetual"
+        ],
+        "max": 1000000000000,
+        "min": 0
+      }
+    },
     "errors": {
       "account_unavailable": {
         "error": {
@@ -10527,10 +10635,7 @@
       }
     },
     "limits": {
-      "alert_change_max": 10000,
-      "alert_change_min": -100,
       "alert_expiry_days": 365,
-      "alert_level_max": 1000000000000,
       "alert_message_chars": 200,
       "alert_refire_seconds": 60,
       "alerts": 100,
@@ -10542,6 +10647,7 @@
       "body_bytes": 4096,
       "candles": 1000,
       "default_candles": 300,
+      "funding_interval_seconds": 3600,
       "password_max_chars": 128,
       "password_min_chars": 8,
       "portfolio_search_chars": 100,

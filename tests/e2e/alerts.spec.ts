@@ -551,3 +551,73 @@ test("streams that end by themselves reopen without a timer, and nothing is miss
   const list = await (await page.request.get("/api/notifications")).json();
   expect(list.notifications).toHaveLength(1);
 });
+
+test(
+  "funding rate and open interest alerts fire on perpetuals and stay unavailable on spot",
+  PHONE,
+  async ({ page, baseURL }) => {
+    test.setTimeout(90_000);
+    await signUp(page.request, baseURL, "perpalerts");
+    const panel = await openAlerts(page);
+
+    await panel.getByRole("button", { name: "New alert" }).first().click();
+    const form = page.getByRole("dialog", { name: "New alert" });
+
+    // On a perpetual market, Funding rate and Open interest are offered with the market's value.
+    await form.getByRole("combobox", { name: "Watch" }).click();
+    await page.getByRole("option", { name: "Funding rate", exact: true }).click();
+    const funding = form.getByRole("textbox", { name: "Funding (% per hour)" });
+    await expect(funding).toHaveAttribute("placeholder", /^-?\d[\d.]*$/);
+    await form.getByRole("button", { name: "Use current rate" }).click();
+    await expect(funding).toHaveValue(/^-?\d[\d.]*$/);
+    // What a typed rate means a year, so 0.01 an hour is not mistaken for a small cost.
+    await funding.fill("0.01");
+    await expect(funding).toHaveAccessibleDescription("+87.60% a year");
+
+    // Switching to a spot market resets a perpetual-only metric to Price and hides perp options.
+    await form.getByRole("button", { name: "Market" }).click();
+    const search = page.getByRole("dialog", { name: "Market search" });
+    await search.getByRole("radio", { name: "Spot", exact: true }).click();
+    await search.getByRole("option", { name: /BTC-USDC/ }).click();
+    await expect(form.getByRole("textbox", { name: "Price" })).toBeVisible();
+    await form.getByRole("combobox", { name: "Watch" }).click();
+    await expect(page.getByRole("option", { name: "Funding rate", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Open interest", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // Switch back to BTC-PERP and create an Open interest alert that fires on the next tick.
+    await form.getByRole("button", { name: "Market" }).click();
+    const perpSearch = page.getByRole("dialog", { name: "Market search" });
+    await perpSearch.getByRole("radio", { name: "All", exact: true }).click();
+    await perpSearch.getByRole("combobox", { name: "Search markets" }).fill("BTC-PERP");
+    await perpSearch.getByRole("option", { name: /^BTC-PERP/ }).click();
+    await form.getByRole("combobox", { name: "Watch" }).click();
+    await page.getByRole("option", { name: "Open interest", exact: true }).click();
+    await form.getByRole("combobox", { name: "Condition" }).click();
+    await page.getByRole("option", { name: "Greater than", exact: true }).click();
+    await form.getByRole("textbox", { name: "Open interest ($)" }).fill("1");
+    await form.getByRole("textbox", { name: "Message" }).fill("OI alert fired");
+    await form.getByRole("button", { name: "Create alert" }).click();
+    await expect(form).toBeHidden();
+
+    const toasts = page.getByRole("region", { name: /^Notifications/ });
+    await expect(toasts.getByText("BTC-PERP open interest went above $1")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(toasts.getByText("OI alert fired")).toBeVisible();
+
+    // The API also refuses perpetual-only alerts on spot instruments directly.
+    const refused = await page.request.post("/api/alerts", {
+      headers: { origin: baseURL ?? "" },
+      data: {
+        instrument: "BTC-USDC",
+        metric: "funding_rate",
+        condition: "above",
+        level: 0.01,
+        frequency: "once",
+      },
+    });
+    expect(refused.status()).toBe(400);
+    expect((await refused.json()).error.code).toBe("unsupported_alert_metric");
+  },
+);

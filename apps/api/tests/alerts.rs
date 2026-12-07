@@ -1533,3 +1533,81 @@ async fn a_stream_that_cannot_read_prices_ends_so_the_next_starts_afresh() {
     other.stream(0).await;
     assert!(app.clock.now() > opened + at(30));
 }
+
+#[tokio::test]
+async fn funding_rate_and_open_interest_alerts_fire_on_perpetuals_and_refuse_spot() {
+    let (app, market) = TestApp::scripted(100.0);
+    let person = Person::new(&app, "ada@example.com").await;
+
+    // Spot instruments refuse funding_rate and open_interest alerts.
+    for (metric, level) in [("funding_rate", 0.01), ("open_interest", 500_000_000.0)] {
+        let (status, body) = person
+            .create(json!({
+                "instrument": ScriptedMarket::SPOT,
+                "metric": metric,
+                "condition": "above",
+                "level": level,
+                "frequency": "once",
+            }))
+            .await;
+        assert_eq!(status, 400, "{metric}");
+        assert_eq!(
+            body["error"]["code"], "unsupported_alert_metric",
+            "{metric}"
+        );
+    }
+
+    // Funding rate outside [-10%, 10%] is rejected as an invalid level.
+    let (status, body) = person
+        .create(json!({
+            "instrument": ScriptedMarket::INSTRUMENT,
+            "metric": "funding_rate",
+            "condition": "above",
+            "level": 12.0,
+            "frequency": "once",
+        }))
+        .await;
+    assert_eq!(status, 400);
+    assert_eq!(body["error"]["code"], "invalid_alert_level");
+
+    // Funding starts at 0.0001 (0.01%/hr); alert on crossing below 0% (negative flip).
+    let funding_id = person
+        .created(json!({
+            "instrument": ScriptedMarket::INSTRUMENT,
+            "metric": "funding_rate",
+            "condition": "crossing_down",
+            "level": 0.0,
+            "frequency": "once",
+            "message": "Funding flipped negative",
+        }))
+        .await;
+    // Open interest starts at $1B; alert on crossing above $1.5B.
+    let oi_id = person
+        .created(json!({
+            "instrument": ScriptedMarket::INSTRUMENT,
+            "metric": "open_interest",
+            "condition": "crossing_up",
+            "level": 1_500_000_000.0,
+            "frequency": "once",
+            "message": "OI breakout",
+        }))
+        .await;
+
+    market.set_funding(at(4), -0.0002); // -0.02%/hr
+    market.set_open_interest(at(6), 1_750_000_000.0);
+
+    let events = person.stream(0).await;
+    let notifications = of_type(&events, "notification");
+    assert_eq!(notifications.len(), 2, "{events:?}");
+    let funding_notice = &notifications[0]["notification"];
+    assert_eq!(funding_notice["alert"], funding_id.as_str());
+    assert_eq!(funding_notice["metric"], "funding_rate");
+    assert!((funding_notice["value"].as_f64().unwrap() - -0.02).abs() < 1e-9);
+    assert_eq!(funding_notice["message"], "Funding flipped negative");
+
+    let oi_notice = &notifications[1]["notification"];
+    assert_eq!(oi_notice["alert"], oi_id.as_str());
+    assert_eq!(oi_notice["metric"], "open_interest");
+    assert_eq!(oi_notice["value"], 1_750_000_000.0);
+    assert_eq!(oi_notice["message"], "OI breakout");
+}

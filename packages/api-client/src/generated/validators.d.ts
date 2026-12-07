@@ -77,6 +77,7 @@ export declare const validateNotificationKindsUpdate: ValidateFunction<component
 export declare const validateNotificationList: ValidateFunction<components["schemas"]["NotificationList"]>;
 export declare const validateNotificationUpdate: ValidateFunction<components["schemas"]["NotificationUpdate"]>;
 export declare const validatePasswordSessionRequest: ValidateFunction<components["schemas"]["PasswordSessionRequest"]>;
+export declare const validatePerpetualTicker: ValidateFunction<components["schemas"]["PerpetualTicker"]>;
 export declare const validatePlatformActionRequest: ValidateFunction<components["schemas"]["PlatformActionRequest"]>;
 export declare const validatePlatformPerson: ValidateFunction<components["schemas"]["PlatformPerson"]>;
 export declare const validatePlatformRole: ValidateFunction<components["schemas"]["PlatformRole"]>;

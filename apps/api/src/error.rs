@@ -76,6 +76,7 @@ enum ErrorCode {
     InvalidAvatar,
     UnknownAvatar,
     InvalidAlertLevel,
+    UnsupportedAlertMetric,
     InvalidAlertExpiry,
     InvalidAlertMessage,
     AlertLimitReached,
@@ -156,6 +157,7 @@ pub enum ApiError {
     PicturesUnavailable,
     ChatUnavailable,
     InvalidAlertLevel,
+    UnsupportedAlertMetric,
     InvalidAlertExpiry,
     InvalidAlertMessage,
     AlertLimitReached,
@@ -430,7 +432,12 @@ impl ApiError {
             Self::InvalidAlertLevel => (
                 StatusCode::BAD_REQUEST,
                 ErrorCode::InvalidAlertLevel,
-                "Enter a level above zero, or a 24h change from -100% to 10,000%.",
+                "Enter a level above zero, a 24h change from -100% to 10,000%, or a funding rate from -10% to 10%.",
+            ),
+            Self::UnsupportedAlertMetric => (
+                StatusCode::BAD_REQUEST,
+                ErrorCode::UnsupportedAlertMetric,
+                "Funding rate and open interest alerts are available on perpetual markets only.",
             ),
             Self::InvalidAlertExpiry => (
                 StatusCode::BAD_REQUEST,

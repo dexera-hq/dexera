@@ -45,7 +45,7 @@ import { failureMessage } from "@/lib/web-client";
 import { AlertDialog, type AlertForm } from "./alert-dialog";
 import styles from "./alerts.module.css";
 import { useAlerts } from "./alerts-provider";
-import { conditionText, FREQUENCY_LABELS, formatValue, isLapsed, METRIC_LABELS } from "./format";
+import { conditionText, FREQUENCY_LABELS, formatValue, isLapsed, metricLabel } from "./format";
 
 const VIEWS = ["running", "triggered"] as const;
 type View = (typeof VIEWS)[number];
@@ -621,7 +621,7 @@ function AlertRow({
             <div className={styles.rowTitle}>
               <span className={styles.market}>{title}</span>
               {alert.metric !== "price" && (
-                <span className={styles.metric}>{METRIC_LABELS[alert.metric]}</span>
+                <span className={styles.metric}>{metricLabel(alert.metric)}</span>
               )}
             </div>
             <div className={styles.condition}>{conditionText(alert, market)}</div>
