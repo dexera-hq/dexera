@@ -184,10 +184,10 @@ const STAT_HELP = {
 /**
  * The market's statistics under the header bar, grouped by what a trader reads them for: the
  * prices a perpetual settles on, what holding it costs and how crowded it is, then the day.
- * Spot markets show the day alone. Narrower columns trade the row for a grid of four, and a
- * phone keeps one row of what matters most there (funding, open interest and volume, or a spot
- * market's range and volume) rather than a strip that scrolls out of sight or pushes the tool
- * panel below the fold.
+ * Spot markets show the day alone. It stays one row at every width: as the column narrows it
+ * drops the statistics a trader reads least (oracle and max leverage, then mark, then a
+ * perpetual's range) rather than wrapping into a grid, scrolling out of sight or pushing the
+ * tool panel below the fold. The mark's tooltip still gives the oracle.
  */
 function MarketStats({
   feed,
@@ -210,6 +210,7 @@ function MarketStats({
         <>
           <Stat
             label="Mark"
+            hide="medium"
             help={
               perpetual
                 ? `${STAT_HELP.mark} ${formatChange(Math.abs(premium(perpetual)))} ${premium(perpetual) >= 0 ? "above" : "below"} the oracle at ${price(perpetual.oracle)}.`
@@ -218,7 +219,7 @@ function MarketStats({
           >
             {perpetual ? price(perpetual.mark) : missing("7ch")}
           </Stat>
-          <Stat label="Oracle" help={STAT_HELP.oracle}>
+          <Stat label="Oracle" help={STAT_HELP.oracle} hide="narrow">
             {perpetual ? price(perpetual.oracle) : missing("7ch")}
           </Stat>
           <Stat
@@ -229,7 +230,6 @@ function MarketStats({
                 : STAT_HELP.funding
             }
             group
-            essential
           >
             {perpetual ? (
               <span className={styles.funding}>
@@ -240,10 +240,10 @@ function MarketStats({
               missing("12ch")
             )}
           </Stat>
-          <Stat label="Open interest" help={STAT_HELP.openInterest} essential>
+          <Stat label="Open interest" help={STAT_HELP.openInterest}>
             {perpetual ? formatUsdCompact(perpetual.open_interest) : missing("6ch")}
           </Stat>
-          <Stat label="Max leverage" help={STAT_HELP.leverage}>
+          <Stat label="Max leverage" help={STAT_HELP.leverage} hide="narrow">
             {perpetual?.max_leverage === undefined ? missing("3ch") : `${perpetual.max_leverage}x`}
           </Stat>
         </>
@@ -252,8 +252,7 @@ function MarketStats({
         label="24h range"
         help={STAT_HELP.range}
         group
-        wide
-        essential={instrument.kind === "spot"}
+        hide={instrument.kind === "perpetual" ? "phone" : undefined}
       >
         {ticker ? (
           <span className={styles.range}>
@@ -269,7 +268,7 @@ function MarketStats({
           missing("18ch")
         )}
       </Stat>
-      <Stat label="24h volume" essential>
+      <Stat label="24h volume">
         {ticker ? `${formatVolume(ticker.volume_24h)} ${instrument.base}` : missing("9ch")}
       </Stat>
     </dl>
@@ -278,30 +277,23 @@ function MarketStats({
 
 /**
  * One statistic. A label with `help` explains it in a tooltip that a tap opens too. `group`
- * starts a group, `wide` takes two columns of the grid, and only `essential` ones show on a phone.
+ * starts a group, and `hide` names the column width it drops out at (see `terminal.module.css`).
  */
 function Stat({
   label,
   help,
   group,
-  wide,
-  essential,
+  hide,
   children,
 }: {
   label: string;
   help?: string;
   group?: boolean;
-  wide?: boolean;
-  essential?: boolean;
+  hide?: "narrow" | "medium" | "phone";
   children: ReactNode;
 }) {
   return (
-    <div
-      className={styles.stat}
-      data-group={group || undefined}
-      data-wide={wide || undefined}
-      data-essential={essential || undefined}
-    >
+    <div className={styles.stat} data-group={group || undefined} data-hide={hide}>
       <dt>
         {help ? (
           <Tooltip content={help} side="bottom" openOnPress>

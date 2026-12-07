@@ -742,14 +742,26 @@ test(
     await expect(value("Funding")).not.toHaveText(before ?? "", { timeout: 3_000 });
     await expect(value("Open interest")).toHaveText(/^\$[\d.]+[KMBT]?$/);
     await expect(value("24h volume")).toHaveText(/BTC$/);
-    // A phone keeps one row of what matters most, so the tool panel stays in view; a wider
-    // column shows every statistic.
+    // The statistics stay one row, dropping those read least as the column narrows: a phone
+    // keeps funding, open interest and volume, so the tool panel stays in view, and a column
+    // under 48rem (a 1280px screen beside the tools) drops the oracle and maximum leverage.
     const price = /^[\d,]+\.\d$/;
-    for (const label of ["Mark", "Oracle", "Max leverage", "24h range"]) {
-      if (isMobile) await expect(stat(label)).toBeHidden();
-      else await expect(stat(label)).toBeVisible();
-    }
-    if (!isMobile) {
+    if (isMobile) {
+      for (const label of ["Mark", "Oracle", "Max leverage", "24h range"]) {
+        await expect(stat(label)).toBeHidden();
+      }
+    } else {
+      for (const label of ["Oracle", "Max leverage"]) await expect(stat(label)).toBeHidden();
+      await expect(stat("24h range")).toBeVisible();
+      // One row: the bar is less than two statistics tall.
+      const row = await header.locator("dl").boundingBox();
+      const cell = await stat("Funding").boundingBox();
+      expect(row?.height ?? 0).toBeLessThan((cell?.height ?? 0) * 2);
+      // A wide column shows every statistic.
+      await page.setViewportSize({ width: 1680, height: 900 });
+      for (const label of ["Mark", "Oracle", "Max leverage", "24h range"]) {
+        await expect(stat(label)).toBeVisible();
+      }
       await expect(value("Mark")).toHaveText(price);
       await expect(value("Oracle")).toHaveText(price);
       await expect(value("Max leverage")).toHaveText("40x");

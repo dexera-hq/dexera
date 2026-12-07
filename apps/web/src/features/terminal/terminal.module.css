@@ -315,13 +315,17 @@
   composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
 }
 
-/* Narrower than the row: a grid of four, two rows on a perpetual, never one that wraps unevenly
-   or changes height as values arrive. */
+/* Narrower columns keep one row and drop the statistics read least, widest first, so the bar
+   never wraps, scrolls or changes height. Groups lose their hairlines once the row is spread. */
 @container chart (max-width: 48rem) {
   .stats {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-2) var(--space-3);
+    flex-wrap: nowrap;
+    gap: var(--space-3);
+  }
+
+  /* A perpetual's row spreads across the column; a spot market's two stay together. */
+  .stats:has(> .stat:nth-child(3)) {
+    justify-content: space-between;
   }
 
   .stat[data-group]:not(:first-child) {
@@ -329,21 +333,24 @@
     border-left: 0;
   }
 
-  .stat[data-wide] {
-    grid-column: span 2;
+  .stat[data-hide="narrow"] {
+    display: none;
   }
 }
 
-/* A phone: one row of what matters most, so the tool panel stays in view below the chart. */
+@container chart (max-width: 40rem) {
+  .stat[data-hide="medium"] {
+    display: none;
+  }
+}
+
+/* A phone: what matters most, so the tool panel stays in view below the chart. */
 @container chart (max-width: 32rem) {
   .stats {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-3);
     padding-block: var(--space-1);
   }
 
-  .stat:not([data-essential]) {
+  .stat[data-hide="phone"] {
     display: none;
   }
 }

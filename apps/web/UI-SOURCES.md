@@ -823,4 +823,6 @@ payment and left out: it is a launch timer with rolling digits, too large for a 
 its rate, and digits rolling every second would pull the eye. The clock is a 12px ring drawn in
 SVG that empties over the hour, with a linear one second step only without reduced motion. The 24
 hour range is a 3.5rem track with a mark at the price's place, in the foreground color: position,
-not a gain or loss.
+not a gain or loss. Narrow columns keep the statistics on one row and hide the least read ones by
+priority (`data-hide` on each, at 48rem, 40rem and 32rem container widths) instead of a grid,
+which split related statistics across rows.

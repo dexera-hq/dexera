@@ -376,11 +376,12 @@ one hour and a clock ring that empties until the payment, ticking each second on
 interest and maximum leverage; on every market, the 24 hour range (low, a track with the price's
 place, high) and volume. Each label is a button whose tooltip, opened by a tap too, says what it
 means: who pays funding and what it comes to a year, or how far the mark sits from the oracle.
-Funding and the range stay neutral: who pays is said in words, not by a gain or loss color. A
-column narrower than 48rem lays them in a grid of four, whose height never changes as values
-arrive; on a phone (under 32rem) one row keeps what matters most there (funding with its clock,
-open interest and volume, or a spot market's range and volume), so the tool panel under the chart
-stays in view, where the watchlist only reads prices while it is on screen. Each tab
+Funding and the range stay neutral: who pays is said in words, not by a gain or loss color. The
+row never wraps: a column narrower than 48rem drops oracle and maximum leverage (the mark's
+tooltip still gives the oracle), under 40rem the mark, and on a phone (under 32rem) a perpetual's
+range, leaving funding with its clock, open interest and volume, or a spot market's range and
+volume. Its height never changes as values arrive, and the tool panel under the chart stays in
+view, where the watchlist only reads prices while it is on screen. Each tab
 is one component; panels stay mounted so switching keeps their state. The first tab is the
 assistant chat; the second, Chat, is chat between people; the third, Alerts, comes from
 `features/alerts` through the terminal's `tools` prop
