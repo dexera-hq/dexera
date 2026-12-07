@@ -3,15 +3,13 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use worker::wasm_bindgen::JsValue;
 
 use super::{D1Store, number, optional_text, optional_time, stored, text, time};
 use crate::{
     clock::Timestamp,
     intelligence::{
         ArticleId, ImpactDirection, ImpactStrength, MarketImpact, NewsArticle, NewsCategory,
-        NewsSourceId, NewsSourceStatus, OverviewSpan, Provenance,
-        sql::{self, NO_CURSOR_ID},
+        NewsSourceId, NewsSourceStatus, OverviewSpan, Provenance, sql,
         store::{
             ArticleFilter, ImpactPoint, MAX_OVERVIEW_ROWS, NewsStore, SourceState, TopicPoint,
         },
@@ -210,25 +208,17 @@ impl NewsStore for D1Store {
     }
 
     async fn articles(&self, filter: &ArticleFilter, limit: u32) -> StoreResult<Vec<NewsArticle>> {
-        // Without a cursor, the end of the span: every id sorts above "" and below the sentinel.
-        let (before_at, before_id) = match (&filter.before, filter.until) {
-            (Some(cursor), _) => (time(cursor.published_at), text(cursor.id.as_str())),
-            (None, Some(until)) => (time(until), text("")),
-            (None, None) => (
-                JsValue::from_f64(9_007_199_254_740_991.0),
-                text(NO_CURSOR_ID),
-            ),
-        };
+        let (end_at, end_id) = filter.page_end();
         let mut values = vec![
             time(filter.since),
-            before_at,
-            before_id,
+            time(end_at),
+            text(end_id),
             number(filter.categories.bits()),
             optional_text(filter.source.map(NewsSourceId::as_str)),
             number(limit),
         ];
         // The most selective index: the market's, then a single category's, then time's.
-        let statement = match (filter.markets.markets(), filter.categories.categories()) {
+        let statement = match (filter.markets.items(), filter.categories.items()) {
             ([market], _) => {
                 values.push(text(market.as_str()));
                 sql::ARTICLES_BY_MARKET

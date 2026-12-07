@@ -8,7 +8,7 @@ import { withSession } from "@/lib/server/session";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** Stories per tracked market and category over a day or a week. */
+/** Stories per tracked market and category over a span of at most a day, an hour a bucket. */
 export const GET = apiRoute({ event: "news_unavailable", domain: "news" }, async (request) => {
   const query = overviewQuery(new URL(request.url));
   if (!query) return invalidRequest();

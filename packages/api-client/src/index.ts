@@ -18,6 +18,7 @@ import type {
   AvatarUpload,
   BlockList,
   CandleSeries,
+  CategorySet,
   ChatRoom,
   CreateRoomRequest,
   DelistingNotification,
@@ -31,6 +32,7 @@ import type {
   Interval,
   JoinRoomRequest,
   MarketEvent,
+  MarketSet,
   MentionNotification,
   MessageId,
   MessageRemoval,
@@ -106,6 +108,7 @@ import {
   validateAvatarUpload,
   validateBlockList,
   validateCandleSeries,
+  validateCategorySet,
   validateChatRoom,
   validateCreateRoomRequest,
   validateDelistingNotification,
@@ -117,6 +120,7 @@ import {
   validateInstrumentList,
   validateJoinRoomRequest,
   validateMarketEvent,
+  validateMarketSet,
   validateMentionNotification,
   validateMessageRemoval,
   validateNewsArticle,
@@ -292,6 +296,8 @@ export const isNewsArticle: Guard<NewsArticle> = validateNewsArticle;
 export const isNewsCursor: Guard<NewsCursor> = validateNewsCursor;
 export const isNewsOverview: Guard<NewsOverview> = validateNewsOverview;
 export const isNewsPage: Guard<NewsPage> = validateNewsPage;
+export const isCategorySet: Guard<CategorySet> = validateCategorySet;
+export const isMarketSet: Guard<MarketSet> = validateMarketSet;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
 export const isAssistantEvent: Guard<AssistantEvent> = validateAssistantEvent;
 export const isInstrumentList: Guard<InstrumentList> = validateInstrumentList;
@@ -1657,19 +1663,19 @@ export const getNewsArticles = (
   );
 
 /** One stored story with Dexera's reading of it. */
-export async function getNewsArticle(
+export const getNewsArticle = (
   transport: ApiTransport,
   token: SessionToken,
   article: ArticleId,
   options: RequestOptions = {},
-): Promise<ApiResult<NewsArticle>> {
-  const response = await send(transport, "GET", "/v1/intelligence/articles/{article}", {
-    ...options,
-    headers: bearer(token),
-    params: { article },
-  });
-  return result(response, 200 satisfies Status<"get_article">, validateNewsArticle, "article");
-}
+) =>
+  call(
+    transport,
+    token,
+    ["GET", "/v1/intelligence/articles/{article}", 200 satisfies Status<"get_article">],
+    isNewsArticle,
+    { ...options, params: { article } },
+  );
 
 /** Stories per tracked market and category over a span of at most a day, an hour a bucket. */
 export const getNewsOverview = (

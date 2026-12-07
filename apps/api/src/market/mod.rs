@@ -92,11 +92,22 @@ impl InstrumentId {
         }
     }
 
+    /// The characters of one part, without anchors.
+    fn part_pattern(length: RangeInclusive<usize>) -> String {
+        format!("[A-Z0-9]{{{},{}}}", length.start(), length.end())
+    }
+
     fn pattern() -> String {
-        let part = |length: RangeInclusive<usize>| {
-            format!("[A-Z0-9]{{{},{}}}", length.start(), length.end())
-        };
-        format!("^{}-{}$", part(Self::BASE_LEN), part(Self::QUOTE_LEN))
+        format!(
+            "^{}-{}$",
+            Self::part_pattern(Self::BASE_LEN),
+            Self::part_pattern(Self::QUOTE_LEN)
+        )
+    }
+
+    /// The pattern of a perpetual's id, without anchors, for patterns that list several.
+    pub fn perpetual_pattern() -> String {
+        format!("{}-{}", Self::part_pattern(Self::BASE_LEN), Self::PERPETUAL)
     }
 
     pub fn as_str(&self) -> &str {

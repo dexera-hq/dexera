@@ -275,11 +275,19 @@ mod tests {
     }
 
     #[test]
-    fn every_tracked_market_is_a_valid_instrument() {
-        for market in TRACKED {
+    fn every_tracked_market_is_a_valid_perpetual_once() {
+        for (index, market) in TRACKED.iter().enumerate() {
+            let id = InstrumentId::parse(market.instrument);
             assert!(
-                InstrumentId::parse(market.instrument).is_some(),
+                id.as_ref().is_some_and(|id| id.as_str().ends_with("-PERP")),
                 "{}",
+                market.instrument
+            );
+            assert!(
+                TRACKED[..index]
+                    .iter()
+                    .all(|earlier| earlier.instrument != market.instrument),
+                "{} twice",
                 market.instrument
             );
         }

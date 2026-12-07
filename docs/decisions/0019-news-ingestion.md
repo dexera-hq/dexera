@@ -109,7 +109,9 @@ own reading as JSON in `detail`, the category set as bits), `news_topics` and `n
 row per category or market, clustered by it and indexed by time, so a filtered page and the
 overview read by index), and `news_sources` (one row per source: status, validators, failures and
 the day's count). Statements are in `intelligence::sql` and run over the real migrations in
-`tests/harness/news.test.mjs`. Articles are kept 90 days, and the daily cron deletes older ones.
+`tests/harness/news.test.mjs`. Every page shares one set of filters, and a page ends at
+`ArticleFilter::page_end`, the earlier of its cursor and the end of its span, which the memory
+and D1 stores both read. Articles are kept 90 days; the daily cron deletes older ones.
 
 **Routes** (session required, `read` limit each): `GET /v1/intelligence/articles` (filters:
 categories, markets (any of several), source, since and until; a cursor; at most 50),

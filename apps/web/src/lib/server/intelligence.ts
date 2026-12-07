@@ -1,68 +1,71 @@
 import {
   API_ENUMS,
   API_LIMITS,
-  isInstrumentId,
+  isCategorySet,
+  isMarketSet,
   isNewsCursor,
   isOneOf,
   type NewsOverviewQuery,
   type NewsQuery,
 } from "@dexera/api-client";
-import { onlyParams } from "./request";
+import { integerParam, onlyParams } from "./request";
 
-const single = (url: URL) =>
-  [...url.searchParams.keys()].every((key) => url.searchParams.getAll(key).length === 1);
+const NEWS_PARAMS = ["categories", "markets", "source", "since_ms", "until_ms", "before", "limit"];
+const OVERVIEW_PARAMS = ["start_ms", "end_ms"];
 
-/** A whole number in `[min, max]`, or undefined. */
-function whole(value: string | null, min: number, max: number): number | undefined {
-  if (value === null || !/^\d{1,16}$/.test(value)) return undefined;
-  const number = Number(value);
-  return number >= min && number <= max ? number : undefined;
+/** True when the query holds only `names`, each at most once. */
+function onlyOnce(url: URL, names: readonly string[]): boolean {
+  return (
+    onlyParams(url, names) &&
+    [...url.searchParams.keys()].every((name) => url.searchParams.getAll(name).length === 1)
+  );
 }
 
-/** Shape checks only; Rust owns the filters and their meaning. */
+/** A parameter `guard` accepts: undefined when absent, null when malformed. */
+function guarded<T extends string>(
+  value: string | null,
+  guard: (value: unknown) => value is T,
+): T | null | undefined {
+  if (value === null) return undefined;
+  return guard(value) ? value : null;
+}
+
+/** A time in Unix milliseconds: undefined when absent, null when malformed. */
+const timeParam = (value: string | null) => integerParam(value, 0, Number.MAX_SAFE_INTEGER);
+
+const isNewsSource = (value: unknown) => isOneOf(API_ENUMS.NewsSourceId, value);
+
+/** Shape checks only, against the contract's own patterns; Rust owns the filters and their
+ *  meaning. */
 export function newsQuery(url: URL): NewsQuery | undefined {
-  if (
-    !onlyParams(url, ["categories", "markets", "source", "since_ms", "until_ms", "before", "limit"])
-  )
-    return undefined;
-  if (!single(url)) return undefined;
+  if (!onlyOnce(url, NEWS_PARAMS)) return undefined;
   const get = (name: string) => url.searchParams.get(name);
-  const categories = get("categories");
-  const markets = get("markets");
-  const source = get("source");
-  const since = get("since_ms");
-  const until = get("until_ms");
-  const before = get("before");
-  const limit = get("limit");
-  const sinceMs = since === null ? undefined : whole(since, 0, Number.MAX_SAFE_INTEGER);
-  const untilMs = until === null ? undefined : whole(until, 0, Number.MAX_SAFE_INTEGER);
-  const pageSize = limit === null ? undefined : whole(limit, 1, API_LIMITS.news_page);
+  const categories = guarded(get("categories"), isCategorySet);
+  const markets = guarded(get("markets"), isMarketSet);
+  const source = guarded(get("source"), isNewsSource);
+  const since = timeParam(get("since_ms"));
+  const until = timeParam(get("until_ms"));
+  const before = guarded(get("before"), isNewsCursor);
+  const limit = integerParam(get("limit"), 1, API_LIMITS.news_page);
   if (
-    (categories !== null &&
-      !categories.split(",").every((category) => isOneOf(API_ENUMS.NewsCategory, category))) ||
-    (markets !== null && !markets.split(",").every(isInstrumentId)) ||
-    (source !== null && !isOneOf(API_ENUMS.NewsSourceId, source)) ||
-    (since !== null && sinceMs === undefined) ||
-    (until !== null && untilMs === undefined) ||
-    (before !== null && !isNewsCursor(before)) ||
-    (limit !== null && pageSize === undefined)
+    categories === null ||
+    markets === null ||
+    source === null ||
+    since === null ||
+    until === null ||
+    before === null ||
+    limit === null
   )
     return undefined;
-  return {
-    categories: categories ?? undefined,
-    markets: markets ?? undefined,
-    source: source ?? undefined,
-    since_ms: sinceMs,
-    until_ms: untilMs,
-    before: before ?? undefined,
-    limit: pageSize,
-  };
+  return { categories, markets, source, since_ms: since, until_ms: until, before, limit };
 }
 
 /** Both ends of the span; Rust checks it lasts at most a day. */
 export function overviewQuery(url: URL): NewsOverviewQuery | undefined {
-  if (!onlyParams(url, ["start_ms", "end_ms"]) || !single(url)) return undefined;
-  const start = whole(url.searchParams.get("start_ms"), 0, Number.MAX_SAFE_INTEGER);
-  const end = whole(url.searchParams.get("end_ms"), 0, Number.MAX_SAFE_INTEGER);
-  return start === undefined || end === undefined ? undefined : { start_ms: start, end_ms: end };
+  if (!onlyOnce(url, OVERVIEW_PARAMS)) return undefined;
+  const start = timeParam(url.searchParams.get("start_ms"));
+  const end = timeParam(url.searchParams.get("end_ms"));
+  return typeof start === "number" && typeof end === "number"
+    ? { start_ms: start, end_ms: end }
+    : undefined;
 }

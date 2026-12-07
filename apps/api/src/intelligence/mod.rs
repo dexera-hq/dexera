@@ -28,7 +28,7 @@ pub mod text;
 
 use std::{
     fmt,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
@@ -68,6 +68,7 @@ pub const RETENTION: Duration = crate::clock::days(90);
 pub const OVERVIEW_TTL: Duration = Duration::from_secs(60);
 /// An overview's buckets are this wide.
 pub const OVERVIEW_BUCKET: Duration = Duration::from_secs(60 * 60);
+const OVERVIEW_BUCKET_MS: i64 = OVERVIEW_BUCKET.as_millis() as i64;
 /// An overview covers at most this long: a day, or a day with a daylight saving shift.
 pub const MAX_OVERVIEW_SPAN: Duration = Duration::from_secs(25 * 60 * 60);
 /// Overviews an isolate keeps at once: a few days people look at.
@@ -89,9 +90,14 @@ wire_enum! {
 }
 
 impl NewsCategory {
+    /// Its place in `ALL`.
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
     /// One bit per category, by declaration order, for storing and filtering a set.
     pub const fn bit(self) -> u32 {
-        1 << self as u32
+        1 << self.index()
     }
 
     /// `categories` as bits; 0 when empty. What `news_articles.categories` stores.
@@ -183,6 +189,15 @@ impl ImpactStrength {
             Self::High => 3,
         }
     }
+
+    /// `weight`, signed by `direction`: up adds, down takes away, mixed and unclear count 0.
+    pub const fn signed(self, direction: ImpactDirection) -> i32 {
+        match direction {
+            ImpactDirection::Up => self.weight(),
+            ImpactDirection::Down => -self.weight(),
+            ImpactDirection::Mixed | ImpactDirection::Unclear => 0,
+        }
+    }
 }
 
 wire_enum! {
@@ -272,6 +287,14 @@ pub struct NewsCursor {
 }
 
 impl NewsCursor {
+    /// Where the page after `last` starts.
+    pub fn after(last: &NewsArticle) -> Self {
+        Self {
+            published_at: last.published_at_ms,
+            id: last.id.clone(),
+        }
+    }
+
     pub fn parse(value: &str) -> Option<Self> {
         let (time, id) = value.split_once('.')?;
         let time: i64 = time.parse().ok().filter(|time: &i64| *time >= 0)?;
@@ -302,37 +325,58 @@ named_schema!(
         .description(Some("Where the next page starts; pass it back as `before`"))
 );
 
-/// A set of categories in a query: their wire names, comma separated, each once.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CategorySet(Vec<NewsCategory>);
+/// A set of `$item`s in a query, each written by `$parse`'s inverse, comma separated, each once.
+macro_rules! comma_set {
+    ($(#[$meta:meta])* $name:ident, $item:ty, $parse:expr) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Default, PartialEq, Eq)]
+        pub struct $name(Vec<$item>);
+
+        impl $name {
+            pub fn parse(value: &str) -> Option<Self> {
+                let mut items: Vec<$item> = Vec::new();
+                for part in value.split(',') {
+                    let item = $parse(part)?;
+                    if items.contains(&item) {
+                        return None;
+                    }
+                    items.push(item);
+                }
+                Some(Self(items))
+            }
+
+            /// In the order the query named them; empty for none.
+            pub fn items(&self) -> &[$item] {
+                &self.0
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let value = String::deserialize(deserializer)?;
+                Self::parse(&value)
+                    .ok_or_else(|| de::Error::custom(concat!("invalid ", stringify!($name))))
+            }
+        }
+    };
+}
+
+/// `^item(,item)*$` for the contract.
+fn comma_pattern(item: &str) -> String {
+    format!("^{item}(,{item})*$")
+}
+
+comma_set!(
+    /// Categories in a query, by wire name.
+    CategorySet,
+    NewsCategory,
+    NewsCategory::parse
+);
 
 impl CategorySet {
-    pub fn parse(value: &str) -> Option<Self> {
-        let mut categories = Vec::new();
-        for name in value.split(',') {
-            let category = NewsCategory::parse(name)?;
-            if categories.contains(&category) {
-                return None;
-            }
-            categories.push(category);
-        }
-        Some(Self(categories))
-    }
-
-    pub fn categories(&self) -> &[NewsCategory] {
-        &self.0
-    }
-
     /// The set as bits (`NewsCategory::bits`); 0 when empty.
     pub fn bits(&self) -> u32 {
         NewsCategory::bits(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for CategorySet {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Self::parse(&value).ok_or_else(|| de::Error::custom("invalid categories"))
     }
 }
 
@@ -343,47 +387,23 @@ named_schema!(CategorySet, {
         .collect::<Vec<_>>()
         .join("|");
     string()
-        .pattern(Some(format!("^({names})(,({names}))*$")))
+        .pattern(Some(comma_pattern(&format!("({names})"))))
         .description(Some(
             "Category names, comma separated; an article in any of them matches",
         ))
 });
 
-/// A set of markets in a query: tracked instrument ids, comma separated, each once.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct MarketSet(Vec<InstrumentId>);
-
-impl MarketSet {
-    pub fn parse(value: &str) -> Option<Self> {
-        let tracked = lexicon::tracked_instruments();
-        let mut markets = Vec::new();
-        for id in value.split(',') {
-            let market =
-                InstrumentId::parse(id).filter(|market| tracked.contains(&market.as_str()))?;
-            if markets.contains(&market) {
-                return None;
-            }
-            markets.push(market);
-        }
-        Some(Self(markets))
-    }
-
-    pub fn markets(&self) -> &[InstrumentId] {
-        &self.0
-    }
-}
-
-impl<'de> Deserialize<'de> for MarketSet {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Self::parse(&value).ok_or_else(|| de::Error::custom("invalid markets"))
-    }
-}
+comma_set!(
+    /// Tracked markets in a query (`lexicon::TRACKED`), by instrument id.
+    MarketSet,
+    InstrumentId,
+    |id: &str| InstrumentId::parse(id).filter(lexicon::is_tracked)
+);
 
 named_schema!(
     MarketSet,
     string()
-        .pattern(Some("^[A-Z0-9]{1,10}-PERP(,[A-Z0-9]{1,10}-PERP)*$"))
+        .pattern(Some(comma_pattern(&InstrumentId::perpetual_pattern())))
         .description(Some(
             "Tracked markets (`news_markets`), comma separated; an article that may influence any of them matches"
         ))
@@ -477,6 +497,37 @@ pub struct MarketPulse {
     pub buckets: Vec<PulseBucket>,
 }
 
+impl MarketPulse {
+    /// No news yet over `span`.
+    pub fn empty(instrument: InstrumentId, span: OverviewSpan) -> Self {
+        Self {
+            instrument,
+            articles: 0,
+            up: 0,
+            down: 0,
+            mixed: 0,
+            net: 0,
+            buckets: vec![PulseBucket::default(); span.buckets()],
+        }
+    }
+
+    /// Counts one impact in bucket `index`.
+    pub fn count(&mut self, index: usize, direction: ImpactDirection, strength: ImpactStrength) {
+        match direction {
+            ImpactDirection::Up => self.up += 1,
+            ImpactDirection::Down => self.down += 1,
+            ImpactDirection::Mixed | ImpactDirection::Unclear => self.mixed += 1,
+        }
+        let signed = strength.signed(direction);
+        self.articles += 1;
+        self.net += signed;
+        if let Some(bucket) = self.buckets.get_mut(index) {
+            bucket.articles += 1;
+            bucket.net += signed;
+        }
+    }
+}
+
 /// How many stories a category had over the window.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct TopicPulse {
@@ -523,8 +574,7 @@ impl Pipeline {
 pub struct IntelligenceServices {
     pub store: Arc<dyn NewsStore>,
     pub clock: Arc<dyn Clock>,
-    /// The latest overviews, by span, while they are fresh.
-    overviews: Mutex<Vec<(OverviewSpan, Timestamp, NewsOverview)>>,
+    overviews: OverviewCache,
 }
 
 impl IntelligenceServices {
@@ -532,8 +582,37 @@ impl IntelligenceServices {
         Self {
             store,
             clock,
-            overviews: Mutex::new(Vec::new()),
+            overviews: OverviewCache::default(),
         }
+    }
+}
+
+/// The latest overviews an isolate read, by span, each for `OVERVIEW_TTL`, at most
+/// `CACHED_OVERVIEWS` of them.
+#[derive(Default)]
+struct OverviewCache(Mutex<Vec<(OverviewSpan, Timestamp, NewsOverview)>>);
+
+impl OverviewCache {
+    fn entries(&self) -> MutexGuard<'_, Vec<(OverviewSpan, Timestamp, NewsOverview)>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The overview of `span`, if one was read less than `OVERVIEW_TTL` before `now`.
+    fn fresh(&self, span: OverviewSpan, now: Timestamp) -> Option<NewsOverview> {
+        self.entries()
+            .iter()
+            .find(|(cached, at, _)| *cached == span && now < *at + OVERVIEW_TTL)
+            .map(|(.., overview)| overview.clone())
+    }
+
+    /// Keeps `overview` of `span`, read at `now`, in place of stale ones and the oldest.
+    fn keep(&self, span: OverviewSpan, now: Timestamp, overview: NewsOverview) {
+        let mut entries = self.entries();
+        entries.retain(|(cached, at, _)| *cached != span && now < *at + OVERVIEW_TTL);
+        if entries.len() >= CACHED_OVERVIEWS {
+            entries.remove(0);
+        }
+        entries.push((span, now, overview));
     }
 }
 
@@ -587,9 +666,15 @@ impl OverviewSpan {
 
     /// Hours it covers, the last one possibly partial.
     pub fn buckets(self) -> usize {
-        let width = OVERVIEW_BUCKET.as_millis() as i64;
-        usize::try_from((self.end.unix_ms() - self.start.unix_ms() + width - 1) / width)
-            .unwrap_or(0)
+        let length = self.end.unix_ms() - self.start.unix_ms();
+        usize::try_from((length + OVERVIEW_BUCKET_MS - 1) / OVERVIEW_BUCKET_MS).unwrap_or(0)
+    }
+
+    /// The hour `at` falls in, if it is inside the span.
+    pub fn bucket_of(self, at: Timestamp) -> Option<usize> {
+        (self.start..self.end).contains(&at).then(|| {
+            usize::try_from((at.unix_ms() - self.start.unix_ms()) / OVERVIEW_BUCKET_MS).unwrap_or(0)
+        })
     }
 }
 
@@ -633,17 +718,13 @@ pub async fn list_articles(
         .articles(&filter, limit + 1)
         .await
         .map_err(|_| ApiError::NewsUnavailable)?;
-    let next = (articles.len() > limit as usize).then(|| {
+    let next = if articles.len() > limit as usize {
         articles.truncate(limit as usize);
-        articles.last().map(|last| NewsCursor {
-            published_at: last.published_at_ms,
-            id: last.id.clone(),
-        })
-    });
-    Ok(Json(NewsPage {
-        articles,
-        next: next.flatten(),
-    }))
+        articles.last().map(NewsCursor::after)
+    } else {
+        None
+    };
+    Ok(Json(NewsPage { articles, next }))
 }
 
 /// One stored article.
@@ -706,30 +787,13 @@ pub async fn overview(
     if window.start > now {
         return Err(ApiError::InvalidRequest);
     }
-    {
-        let cached = services
-            .overviews
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some((_, _, overview)) = cached
-            .iter()
-            .find(|(cached, at, _)| *cached == window && now < *at + OVERVIEW_TTL)
-        {
-            return Ok(Json(overview.clone()));
-        }
+    if let Some(overview) = services.overviews.fresh(window, now) {
+        return Ok(Json(overview));
     }
     let overview = store::overview(&*services.store, window, now)
         .await
         .map_err(|_| ApiError::NewsUnavailable)?;
-    let mut cached = services
-        .overviews
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    cached.retain(|(cached, at, _)| *cached != window && now < *at + OVERVIEW_TTL);
-    if cached.len() >= CACHED_OVERVIEWS {
-        cached.remove(0);
-    }
-    cached.push((window, now, overview.clone()));
+    services.overviews.keep(window, now, overview.clone());
     Ok(Json(overview))
 }
 

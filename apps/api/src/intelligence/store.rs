@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use super::{
     ArticleId, CategorySet, ImpactDirection, ImpactStrength, MarketPulse, MarketSet, NewsArticle,
     NewsCategory, NewsCursor, NewsOverview, NewsSourceId, NewsSourceStatus, OVERVIEW_BUCKET,
-    OverviewSpan, PulseBucket, TopicPulse, lexicon::TRACKED,
+    OverviewSpan, TopicPulse, lexicon::TRACKED,
 };
 use crate::{
     clock::Timestamp,
@@ -68,28 +68,43 @@ pub struct ArticleFilter {
     pub before: Option<NewsCursor>,
 }
 
+/// Past every stored article: a time later than any, as JavaScript counts exactly.
+const NO_END_TIME: Timestamp = Timestamp::from_unix_ms(9_007_199_254_740_991);
+/// Above every article id, which is lowercase hex.
+const NO_END_ID: &str = "g";
+
 impl ArticleFilter {
+    /// The first `(published_at, id)` the page does not list: the cursor or the end of the span,
+    /// whichever comes first. An end time pairs with "", below every id.
+    pub fn page_end(&self) -> (Timestamp, &str) {
+        let cursor = self
+            .before
+            .as_ref()
+            .map(|cursor| (cursor.published_at, cursor.id.as_str()));
+        let until = self.until.map(|until| (until, ""));
+        cursor
+            .into_iter()
+            .chain(until)
+            .min()
+            .unwrap_or((NO_END_TIME, NO_END_ID))
+    }
+
     fn matches(&self, article: &NewsArticle) -> bool {
-        let categories = self.categories.categories();
+        let categories = self.categories.items();
+        let markets = self.markets.items();
         (categories.is_empty()
             || article
                 .categories
                 .iter()
                 .any(|category| categories.contains(category)))
-            && (self.markets.markets().is_empty()
+            && (markets.is_empty()
                 || article
                     .impacts
                     .iter()
-                    .any(|impact| self.markets.markets().contains(&impact.instrument)))
+                    .any(|impact| markets.contains(&impact.instrument)))
             && self.source.is_none_or(|source| article.source == source)
             && article.published_at_ms >= self.since
-            && self
-                .until
-                .is_none_or(|until| article.published_at_ms < until)
-            && self.before.as_ref().is_none_or(|cursor| {
-                (article.published_at_ms, article.id.as_str())
-                    < (cursor.published_at, cursor.id.as_str())
-            })
+            && (article.published_at_ms, article.id.as_str()) < self.page_end()
     }
 }
 
@@ -129,14 +144,6 @@ pub trait NewsStore: Send + Sync {
     async fn expire(&self, before: Timestamp) -> StoreResult<()>;
 }
 
-/// The hour of `span` that `at` falls in, if any.
-fn bucket(span: OverviewSpan, at: Timestamp) -> Option<usize> {
-    let offset = at.unix_ms() - span.start.unix_ms();
-    let width = i64::try_from(OVERVIEW_BUCKET.as_millis()).ok()?;
-    let index = usize::try_from(offset.checked_div(width)?).ok()?;
-    (offset >= 0 && at < span.end && index < span.buckets()).then_some(index)
-}
-
 /// The overview of `span`, from two bounded reads.
 pub async fn overview(
     store: &dyn NewsStore,
@@ -145,68 +152,37 @@ pub async fn overview(
 ) -> StoreResult<NewsOverview> {
     let (impacts, topics) =
         futures_util::future::try_join(store.impacts(span), store.topics(span)).await?;
-    let markets = TRACKED
+    let mut markets: Vec<MarketPulse> = TRACKED
         .iter()
-        .map(|market| {
-            let instrument = market.id();
-            let mut pulse = MarketPulse {
-                instrument: instrument.clone(),
-                articles: 0,
-                up: 0,
-                down: 0,
-                mixed: 0,
-                net: 0,
-                buckets: vec![PulseBucket::default(); span.buckets()],
-            };
-            for point in impacts
-                .iter()
-                .filter(|point| point.instrument == instrument)
-            {
-                let Some(index) = bucket(span, point.published_at) else {
-                    continue;
-                };
-                let signed = match point.direction {
-                    ImpactDirection::Up => {
-                        pulse.up += 1;
-                        point.strength.weight()
-                    }
-                    ImpactDirection::Down => {
-                        pulse.down += 1;
-                        -point.strength.weight()
-                    }
-                    ImpactDirection::Mixed | ImpactDirection::Unclear => {
-                        pulse.mixed += 1;
-                        0
-                    }
-                };
-                pulse.articles += 1;
-                pulse.net += signed;
-                pulse.buckets[index].articles += 1;
-                pulse.buckets[index].net += signed;
-            }
-            pulse
-        })
+        .map(|market| MarketPulse::empty(market.id(), span))
         .collect();
+    for point in &impacts {
+        let pulse = markets
+            .iter_mut()
+            .find(|pulse| pulse.instrument == point.instrument);
+        if let (Some(pulse), Some(index)) = (pulse, span.bucket_of(point.published_at)) {
+            pulse.count(index, point.direction, point.strength);
+        }
+    }
+    let mut topic_buckets = vec![vec![0; span.buckets()]; NewsCategory::ALL.len()];
+    for point in &topics {
+        if let Some(index) = span.bucket_of(point.published_at) {
+            topic_buckets[point.category.index()][index] += 1;
+        }
+    }
     let topics = NewsCategory::ALL
         .iter()
-        .map(|category| {
-            let mut buckets = vec![0; span.buckets()];
-            for point in topics.iter().filter(|point| point.category == *category) {
-                if let Some(index) = bucket(span, point.published_at) {
-                    buckets[index] += 1;
-                }
-            }
-            TopicPulse {
-                category: *category,
-                articles: buckets.iter().sum(),
-                buckets,
-            }
+        .zip(topic_buckets)
+        .map(|(category, buckets)| TopicPulse {
+            category: *category,
+            articles: buckets.iter().sum(),
+            buckets,
         })
         .collect();
     Ok(NewsOverview {
         start_ms: span.start,
         end_ms: span.end,
-        bucket_ms: u64::try_from(OVERVIEW_BUCKET.as_millis()).map_err(|_| StoreError)?,
+        bucket_ms: OVERVIEW_BUCKET.as_millis() as u64,
         markets,
         topics,
         read_at_ms: now,
@@ -348,5 +324,38 @@ impl NewsStore for MemoryNewsStore {
             .articles
             .retain(|article| article.published_at_ms >= before);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn filter(before: Option<(i64, &str)>, until: Option<i64>) -> ArticleFilter {
+        ArticleFilter {
+            categories: CategorySet::default(),
+            markets: MarketSet::default(),
+            source: None,
+            since: Timestamp::from_unix_ms(0),
+            until: until.map(Timestamp::from_unix_ms),
+            before: before.map(|(at, id)| NewsCursor {
+                published_at: Timestamp::from_unix_ms(at),
+                id: ArticleId::parse(id).unwrap(),
+            }),
+        }
+    }
+
+    #[test]
+    fn a_page_ends_at_its_cursor_or_its_span_whichever_is_first() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let at = |ms| Timestamp::from_unix_ms(ms);
+        assert_eq!(filter(None, None).page_end(), (NO_END_TIME, NO_END_ID));
+        assert_eq!(filter(None, Some(10)).page_end(), (at(10), ""));
+        assert_eq!(filter(Some((5, id)), Some(10)).page_end(), (at(5), id));
+        assert_eq!(filter(Some((10, id)), Some(10)).page_end(), (at(10), ""));
+        assert_eq!(filter(Some((20, id)), Some(10)).page_end(), (at(10), ""));
+        // Every id sorts between the two ends.
+        assert!(("", id) < (NO_END_ID, ""));
+        assert!(id < NO_END_ID);
     }
 }

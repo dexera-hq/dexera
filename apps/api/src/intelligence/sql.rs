@@ -9,35 +9,69 @@
 
 /// Columns of an article as the D1 adapter reads them.
 macro_rules! article_columns {
-    ($table:literal) => {
+    () => {
+        "news_articles.id, news_articles.source, news_articles.url, news_articles.headline, \
+         news_articles.summary, news_articles.author, news_articles.section, \
+         news_articles.published_at, news_articles.ingested_at, news_articles.detail"
+    };
+}
+
+/// Columns of a source's state, as it is written and read.
+macro_rules! source_columns {
+    () => {
+        "source, status, etag, last_modified, checked_at, changed_at, failures, day, day_articles"
+    };
+}
+
+/// The filters every page shares: any of the categories of bits `?4` (0 for any), and source `?5`
+/// (null for any).
+macro_rules! page_filters {
+    () => {
+        "(?4 = 0 OR (news_articles.categories & ?4) <> 0) \
+         AND (?5 IS NULL OR news_articles.source = ?5)"
+    };
+}
+
+/// A page read through `$index`, an index table keyed by `$key = ?7` and ordered by time and
+/// article, so it reads about as many rows as it returns.
+macro_rules! page_through {
+    ($index:literal, $key:literal) => {
         concat!(
-            $table,
-            ".id, ",
-            $table,
-            ".source, ",
-            $table,
-            ".url, ",
-            $table,
-            ".headline, ",
-            $table,
-            ".summary, ",
-            $table,
-            ".author, ",
-            $table,
-            ".section, ",
-            $table,
+            "SELECT ",
+            article_columns!(),
+            " FROM ",
+            $index,
+            " JOIN news_articles ON news_articles.id = ",
+            $index,
+            ".article \
+             WHERE ",
+            $index,
+            ".",
+            $key,
+            " = ?7 AND ",
+            $index,
+            ".published_at >= ?1 \
+               AND (",
+            $index,
             ".published_at, ",
-            $table,
-            ".ingested_at, ",
-            $table,
-            ".detail"
+            $index,
+            ".article) < (?2, ?3) AND ",
+            page_filters!(),
+            " ORDER BY ",
+            $index,
+            ".published_at DESC, ",
+            $index,
+            ".article DESC LIMIT ?6"
         )
     };
 }
 
 /// Source `?1`'s state.
-pub const SOURCE_STATE: &str = "SELECT source, status, etag, last_modified, checked_at, changed_at, failures, \
-       day, day_articles FROM news_sources WHERE source = ?1";
+pub const SOURCE_STATE: &str = concat!(
+    "SELECT ",
+    source_columns!(),
+    " FROM news_sources WHERE source = ?1"
+);
 
 /// Which of the ids in `?1`, a JSON array, are stored.
 pub const KNOWN: &str =
@@ -69,68 +103,51 @@ pub const SAVE_IMPACTS: &str = "INSERT INTO news_impacts (instrument, published_
      ON CONFLICT DO NOTHING";
 
 /// Records how source `?1`'s run went.
-pub const SAVE_SOURCE: &str = "INSERT INTO news_sources \
-       (source, status, etag, last_modified, checked_at, changed_at, failures, day, day_articles) \
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
+pub const SAVE_SOURCE: &str = concat!(
+    "INSERT INTO news_sources (",
+    source_columns!(),
+    ") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
      ON CONFLICT (source) DO UPDATE SET status = excluded.status, etag = excluded.etag, \
        last_modified = excluded.last_modified, checked_at = excluded.checked_at, \
        changed_at = excluded.changed_at, failures = excluded.failures, day = excluded.day, \
-       day_articles = excluded.day_articles";
+       day_articles = excluded.day_articles"
+);
 
-/// Articles published from `?1` and before the cursor (`?2`, `?3`), in any of the categories of
-/// bits `?4` (0 for any), from source `?5` (null for any), newest first, at most `?6`. Without a
-/// cursor, `(until, "")` ends the span, since every id sorts above "".
+/// Articles published from `?1` and before `(?2, ?3)` (`ArticleFilter::page_end`), with the
+/// page filters, newest first, at most `?6`.
 pub const ARTICLES: &str = concat!(
     "SELECT ",
-    article_columns!("news_articles"),
+    article_columns!(),
     " FROM news_articles \
-     WHERE published_at >= ?1 AND (published_at, id) < (?2, ?3) \
-       AND (?4 = 0 OR (categories & ?4) <> 0) AND (?5 IS NULL OR source = ?5) \
-     ORDER BY published_at DESC, id DESC LIMIT ?6"
+     WHERE published_at >= ?1 AND (published_at, id) < (?2, ?3) AND ",
+    page_filters!(),
+    " ORDER BY published_at DESC, id DESC LIMIT ?6"
 );
 
 /// As `ARTICLES`, for articles that may influence market `?7`, through its index.
-pub const ARTICLES_BY_MARKET: &str = concat!(
-    "SELECT ",
-    article_columns!("news_articles"),
-    " FROM news_impacts JOIN news_articles ON news_articles.id = news_impacts.article \
-     WHERE news_impacts.instrument = ?7 AND news_impacts.published_at >= ?1 \
-       AND (news_impacts.published_at, news_impacts.article) < (?2, ?3) \
-       AND (?4 = 0 OR (news_articles.categories & ?4) <> 0) \
-       AND (?5 IS NULL OR news_articles.source = ?5) \
-     ORDER BY news_impacts.published_at DESC, news_impacts.article DESC LIMIT ?6"
-);
+pub const ARTICLES_BY_MARKET: &str = page_through!("news_impacts", "instrument");
 
 /// As `ARTICLES`, for articles that may influence any market of the JSON array `?7`. Each market's
 /// rows in the span are read through its index, so an article that names several is listed once.
 pub const ARTICLES_BY_MARKETS: &str = concat!(
     "SELECT ",
-    article_columns!("news_articles"),
+    article_columns!(),
     " FROM news_articles \
      WHERE id IN (SELECT news_impacts.article FROM json_each(?7) AS wanted \
          JOIN news_impacts ON news_impacts.instrument = wanted.value \
          WHERE news_impacts.published_at >= ?1 \
-           AND (news_impacts.published_at, news_impacts.article) < (?2, ?3)) \
-       AND (?4 = 0 OR (categories & ?4) <> 0) AND (?5 IS NULL OR source = ?5) \
-     ORDER BY published_at DESC, id DESC LIMIT ?6"
+           AND (news_impacts.published_at, news_impacts.article) < (?2, ?3)) AND ",
+    page_filters!(),
+    " ORDER BY published_at DESC, id DESC LIMIT ?6"
 );
 
 /// As `ARTICLES`, for articles in category `?7`, through its index.
-pub const ARTICLES_BY_CATEGORY: &str = concat!(
-    "SELECT ",
-    article_columns!("news_articles"),
-    " FROM news_topics JOIN news_articles ON news_articles.id = news_topics.article \
-     WHERE news_topics.category = ?7 AND news_topics.published_at >= ?1 \
-       AND (news_topics.published_at, news_topics.article) < (?2, ?3) \
-       AND (?4 = 0 OR (news_articles.categories & ?4) <> 0) \
-       AND (?5 IS NULL OR news_articles.source = ?5) \
-     ORDER BY news_topics.published_at DESC, news_topics.article DESC LIMIT ?6"
-);
+pub const ARTICLES_BY_CATEGORY: &str = page_through!("news_topics", "category");
 
 /// Article `?1`.
 pub const ARTICLE: &str = concat!(
     "SELECT ",
-    article_columns!("news_articles"),
+    article_columns!(),
     " FROM news_articles WHERE id = ?1"
 );
 
@@ -146,9 +163,6 @@ pub const TOPICS_IN: &str = "SELECT category, published_at FROM news_topics \
 pub const EXPIRE_IMPACTS: &str = "DELETE FROM news_impacts WHERE published_at < ?1";
 pub const EXPIRE_TOPICS: &str = "DELETE FROM news_topics WHERE published_at < ?1";
 pub const EXPIRE_ARTICLES: &str = "DELETE FROM news_articles WHERE published_at < ?1";
-
-/// A cursor past every stored article: later than any time, and above every hex id.
-pub const NO_CURSOR_ID: &str = "g";
 
 /// The statements by name, for the harness.
 pub const EXPORTED: [(&str, &str); 16] = [
