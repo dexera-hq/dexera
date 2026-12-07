@@ -831,9 +831,9 @@ button naming the day, which opens Arc's `calendar` in a `popover` with three ju
 and a Back to today button off today), the topic and market menus and the
 two-icon row toggle (`filters.tsx`): each menu is a pill naming the choice with a cross to clear
 it, opening an Arc `popover` that lists the day's values busiest first with a checkbox (any number
-may be picked; "All" clears), a share bar, a count and, for markets, a logo and the lean's color, which Arc's `select` and `dropdown-menu` (text
-options only) cannot show; Arc's segmented control takes text labels only, hence the toggle; the feed rows,
-the impact cards, and the market cards and topic rows with their hourly columns (`pulse.tsx`; a
+may be picked, and "All" clears), a share bar, a count and, for markets, a logo and the lean's color, which Arc's `select` and `dropdown-menu` (text
+options only) cannot show. Arc's segmented control takes text labels only, hence the toggle. The others are the feed rows,
+the impact cards, and the market cards and topic rows with their hourly columns (`pulse.tsx`, where a
 market card lifts on hover with `--shadow-raised`, shows an arrow, and reads out the hour under the
 pointer, none of it moving under reduced motion). The cards render through `virtual-grid.tsx`, which
 draws only the rows near the viewport (73 cards, about 20 drawn). A Markets menu of its own

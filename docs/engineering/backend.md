@@ -28,42 +28,42 @@ Refusals are typed (`ConfigError`) and name the setting and what it accepts, nev
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | `GET /healthz`                                                              | Liveness only                                                                |
 | `GET /readyz`                                                               | Configuration is valid and D1 answers a query (503 if not)                   |
-| `POST /v1/auth/email-codes`                                                 | Emails a six digit code (202), rate limited; checks a new `username`         |
-| `POST /v1/auth/accounts`                                                    | Signs up: code and username (passwords are off); returns a session (201)     |
+| `POST /v1/auth/email-codes`                                                 | Emails a six digit code (202), rate limited. Checks a new `username`         |
+| `POST /v1/auth/accounts`                                                    | Signs up: code and username (passwords are off). Returns a session (201)     |
 | `POST /v1/auth/session`                                                     | Signs in to an existing account with a code (201)                            |
 | `POST /v1/auth/password-session`                                            | Off: answers 403 `passwords_off` (ADR 0012)                                  |
 | `GET /v1/auth/session`                                                      | Returns the account for a bearer token                                       |
 | `DELETE /v1/auth/session`                                                   | Revokes a session (204)                                                      |
-| `GET /v1/market/instruments`                                                | The instrument catalog and its data source; requires a session               |
-| `GET /v1/market/candles`                                                    | Candle history, oldest first; `before_ms` pages back; session                |
-| `GET /v1/market/logos/{instrument}`                                         | The venue's logo, rebuilt from an SVG allowlist, cached for a day; session   |
-| `GET /v1/market/stream`                                                     | SSE: forming candle, closed candle and ticker each second; session           |
+| `GET /v1/market/instruments`                                                | The instrument catalog and its data source. Requires a session               |
+| `GET /v1/market/candles`                                                    | Candle history, oldest first. `before_ms` pages back. Session                |
+| `GET /v1/market/logos/{instrument}`                                         | The venue's logo, rebuilt from an SVG allowlist, cached for a day. Session   |
+| `GET /v1/market/stream`                                                     | SSE: forming candle, closed candle and ticker each second. Session           |
 | `GET /v1/portfolio`                                                         | Calculated snapshot for the session owner, with period and history filters   |
-| `GET /v1/intelligence/articles`                                             | Stored stories, newest first; category, market, source and time-span filters |
-| `GET /v1/intelligence/articles/{article}`                                   | One story with its categories, impact and provenance; 404 once expired       |
+| `GET /v1/intelligence/articles`                                             | Stored stories, newest first. Category, market, source and time-span filters |
+| `GET /v1/intelligence/articles/{article}`                                   | One story with its categories, impact and provenance. 404 once expired       |
 | `GET /v1/intelligence/overview`                                             | Stories per tracked market and category, by hour, over a span of up to 25 h  |
-| `POST /v1/assistant/replies`                                                | SSE: reasoning and tool calls, citations, text deltas, done; session         |
+| `POST /v1/assistant/replies`                                                | SSE: reasoning and tool calls, citations, text deltas, done. Session         |
 | `PUT /v1/account/username`                                                  | Changes the session's own username, limited (ADR 0014)                       |
 | `PUT, DELETE /v1/account/avatar`                                            | Sets (PNG, JPEG or WebP up to 64 KiB, base64) or removes the picture         |
-| `GET /v1/avatars/{avatar}`                                                  | A picture's image from R2, cached for good; `nosniff`, sandboxed             |
+| `GET /v1/avatars/{avatar}`                                                  | A picture's image from R2, cached for good. `nosniff`, sandboxed             |
 | `GET /v1/chat/rooms`                                                        | Public rooms and the person's private rooms                                  |
-| `POST /v1/chat/rooms`                                                       | Creates a room (201); a password makes it private                            |
+| `POST /v1/chat/rooms`                                                       | Creates a room (201). A password makes it private                            |
 | `DELETE /v1/chat/rooms/{room}`                                              | Deletes a room its creator owns (204), with members and messages             |
-| `POST /v1/chat/memberships`                                                 | Joins a room by name and password; one refusal for any mismatch              |
-| `GET /v1/chat/rooms/{room}/messages`                                        | A page of 50 messages, oldest first; `before` pages back                     |
-| `POST /v1/chat/rooms/{room}/messages`                                       | Posts a plain-text message (201), 30 a minute; `reply_to` answers one        |
+| `POST /v1/chat/memberships`                                                 | Joins a room by name and password. One refusal for any mismatch              |
+| `GET /v1/chat/rooms/{room}/messages`                                        | A page of 50 messages, oldest first. `before` pages back                     |
+| `POST /v1/chat/rooms/{room}/messages`                                       | Posts a plain-text message (201), 30 a minute. `reply_to` answers one        |
 | `PATCH /v1/chat/rooms/{room}/messages/{message}`                            | Edits the person's own message                                               |
 | `DELETE /v1/chat/rooms/{room}/messages/{message}`                           | Deletes the person's own message (204)                                       |
 | `PUT, DELETE /v1/chat/rooms/{room}/messages/{message}/reactions/{reaction}` | Adds or removes the person's reaction                                        |
 | `PUT, DELETE /v1/chat/rooms/{room}/typing`                                  | Shows the person typing for 6 seconds, or stops (204)                        |
-| `GET /v1/chat/rooms/{room}/stream`                                          | SSE: changes after revision `after`, who is typing, heartbeats; a minute     |
-| `GET, POST /v1/alerts`                                                      | The person's alerts, newest first; or create one (201), armed                |
-| `PUT, DELETE /v1/alerts/{alert}`                                            | Replace an alert's definition and restart it; or delete it (204)             |
-| `POST /v1/alerts/{alert}/restart`                                           | Restart a triggered or expired alert; 409 once its expiration passed         |
-| `POST /v1/alerts/restart`                                                   | Restart the listed stopped alerts in one write; every listed alert           |
+| `GET /v1/chat/rooms/{room}/stream`                                          | SSE: changes after revision `after`, who is typing, heartbeats. A minute     |
+| `GET, POST /v1/alerts`                                                      | The person's alerts, newest first. Or create one (201), armed                |
+| `PUT, DELETE /v1/alerts/{alert}`                                            | Replace an alert's definition and restart it. Or delete it (204)             |
+| `POST /v1/alerts/{alert}/restart`                                           | Restart a triggered or expired alert. 409 once its expiration passed         |
+| `POST /v1/alerts/restart`                                                   | Restart the listed stopped alerts in one write. Every listed alert           |
 | `POST /v1/alerts/delete`                                                    | Delete the listed alerts in one statement (204)                              |
-| `GET /v1/alerts/stream`                                                     | SSE: evaluates alerts each second; alerts, notifications after `after`       |
-| `GET, PATCH /v1/notifications`                                              | The newest 50, unread per kind; mark every one of the listed kinds (204)     |
+| `GET /v1/alerts/stream`                                                     | SSE: evaluates alerts each second. Alerts, notifications after `after`       |
+| `GET, PATCH /v1/notifications`                                              | The newest 50, unread per kind. Mark every one of the listed kinds (204)     |
 | `POST /v1/notifications/clear`                                              | Delete the read notifications of the listed kinds (204)                      |
 | `PATCH, DELETE /v1/notifications/{notification}`                            | Mark one read or unread, or delete it (204)                                  |
 

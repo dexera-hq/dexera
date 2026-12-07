@@ -60,7 +60,7 @@ after (dedup, the stages, storage, routes, the page) is shared.
 - `SIMULATED` (`mock::news`) is a made-up wire for offline development and the browser tests: a
   new story every 20 minutes, the latest 25, links to `news.example.com`, an ETag that changes with
   the newest story. `NEWS=mock` selects it, locally only ([ADR 0006](0006-mock-providers.md)).
-- `NEWS` (`investinglive`, `mock` or unset) chooses the source; unset leaves the routes at 503 and
+- `NEWS` (`investinglive`, `mock` or unset) chooses the source. Unset leaves the routes at 503 and
   the cron idle. One source is configured at a time today.
 
 **Fetching.** One `FeedTransport::get` per run: a conditional GET with the last document's ETag and
@@ -91,7 +91,7 @@ article (`Provenance`).**
   section as a hint, one to three categories. JEV replaces it behind the same trait.
 - `ImpactModel` (`LexiconImpact`, `lexicon-2`): for each tracked market (`lexicon::TRACKED`: 73
   Hyperliquid perpetuals news can name without doubt, by full name where the symbol is a common
-  word, gold as `PAXG-PERP`; where two terms start at the same word the longer counts, so "bitcoin
+  word, gold as `PAXG-PERP`, and where two terms start at the same word the longer counts, so "bitcoin
   cash" is not Bitcoin) a `MarketImpact` of direction (up, down, mixed,
   unclear), strength, horizon, confidence and the dictionary terms behind it. Named markets take the
   tone of the headline, then the body. Unnamed markets move only through two explained channels:
@@ -111,13 +111,13 @@ overview read by index), and `news_sources` (one row per source: status, validat
 the day's count). Statements are in `intelligence::sql` and run over the real migrations in
 `tests/harness/news.test.mjs`. Every page shares one set of filters, and a page ends at
 `ArticleFilter::page_end`, the earlier of its cursor and the end of its span, which the memory
-and D1 stores both read. Articles are kept 90 days; the daily cron deletes older ones.
+and D1 stores both read. Articles are kept 90 days, and the daily cron deletes older ones.
 
 **Routes** (session required, `read` limit each): `GET /v1/intelligence/articles` (filters:
-categories, markets (any of several), source, since and until; a cursor; at most 50),
+categories, markets (any of several), source, since and until, with a cursor and at most 50),
 `GET /v1/intelligence/articles/{article}` and `GET /v1/intelligence/overview?start_ms&end_ms`
 (every tracked market and category bucketed by hour over a span of at most 25 hours, the reader's
-day; the same for everyone, so each isolate keeps the last eight spans a minute). Sources and their
+day. It is the same for everyone, so each isolate keeps the last eight spans a minute). Sources and their
 run status are not served: the page does not name them, and `news_ingested` logs each run.
 
 **Bounds of a run** (`*/5 * * * *`, an invocation of its own so the per-minute market ingester's
@@ -129,8 +129,8 @@ CPU is not shared): one fetch, at most three D1 statements (state, known ids, on
 | Measure              | Typical                                                                                                | Worst case                                       |
 | -------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
 | Rows written a day   | ~150 stories × ~10 rows + 288 state rows ≈ 1,800, plus as many deleted by expiry                       | 300 × 21 + 288 = 6,588 (`tests/write_budget.rs`) |
-| Rows read a day      | ingester ≈ 5,000; a page view ≈ 600 (a page of 31, the day's overview ≈ 520 once a minute per isolate) | overview read capped at 6,000 rows per table     |
-| CPU a run            | 304: a fetch and two statements; new stories: parse (~0.2 ms natively for 150 KB) and ~0.15 ms an item | 10 items and a 1 MiB document                    |
+| Rows read a day      | ingester ≈ 5,000, a page view ≈ 600 (a page of 31, the day's overview ≈ 520 once a minute per isolate) | overview read capped at 6,000 rows per table     |
+| CPU a run            | 304: a fetch and two statements. New stories: parse (~0.2 ms natively for 150 KB) and ~0.15 ms an item | 10 items and a 1 MiB document                    |
 | Subrequests, queries | 1 fetch, 2 to 3 statements                                                                             | the same                                         |
 
 21 rows is measured: a local D1 counts exactly that for an article with three categories and six
