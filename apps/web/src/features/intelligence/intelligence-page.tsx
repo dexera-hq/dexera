@@ -99,17 +99,17 @@ function DayView({
     "We couldn't load the day's markets. Try again.",
   );
   const { reload: reloadOverview } = overview;
-  const { reload: reloadNews } = news;
+  const { refresh: refreshNews } = news;
   // Today keeps filling in.
   useEffect(() => {
     if (!isToday) return;
     const timer = window.setInterval(() => {
       setNow(Date.now());
       reloadOverview();
-      reloadNews();
+      refreshNews();
     }, REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [isToday, reloadOverview, reloadNews]);
+  }, [isToday, reloadOverview, refreshNews]);
 
   return (
     <Panels

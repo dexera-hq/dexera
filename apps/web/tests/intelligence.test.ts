@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { NewsArticle, NewsCursor } from "@dexera/api-client";
 import {
   bucketAt,
   dayHeading,
@@ -10,6 +11,7 @@ import {
   TODAY,
 } from "../src/features/intelligence/day";
 import { leanOf, storyCount } from "../src/features/intelligence/labels";
+import { withNewest } from "../src/features/intelligence/news-list";
 import { byStories, matching } from "../src/features/intelligence/rank";
 import {
   DEFAULT_INTELLIGENCE_VIEW,
@@ -56,28 +58,35 @@ test("a malformed Intelligence cookie falls back field by field", () => {
 
 test("news queries are checked for shape before they reach the API", () => {
   const url = (query: string) => new URL(`http://dexera.test/api/intelligence/articles?${query}`);
-  assert.deepEqual(newsQuery(url("categories=crypto,macro&markets=BTC-PERP,ETH-PERP&limit=20")), {
-    categories: "crypto,macro",
-    markets: "BTC-PERP,ETH-PERP",
-    source: undefined,
-    since_ms: undefined,
-    until_ms: undefined,
-    before: undefined,
-    limit: 20,
-  });
+  const day = "since_ms=1000&until_ms=2000";
+  assert.deepEqual(
+    newsQuery(url(`${day}&categories=crypto,macro&markets=BTC-PERP,ETH-PERP&limit=20`)),
+    {
+      categories: "crypto,macro",
+      markets: "BTC-PERP,ETH-PERP",
+      source: undefined,
+      since_ms: 1000,
+      until_ms: 2000,
+      before: undefined,
+      limit: 20,
+    },
+  );
   for (const bad of [
-    "categories=crypto,gossip",
-    "limit=0",
-    "limit=51",
-    "since_ms=-1",
-    "since_ms=1e3",
-    "until_ms=soon",
-    "before=nope",
-    "source=elsewhere",
-    "markets=BTC-PERP,btc",
-    "market=BTC-PERP",
-    "other=1",
-    "limit=1&limit=2",
+    "",
+    "since_ms=1000",
+    "until_ms=2000",
+    "since_ms=-1&until_ms=2000",
+    "since_ms=1e3&until_ms=2000",
+    "since_ms=1000&until_ms=soon",
+    `${day}&categories=crypto,gossip`,
+    `${day}&limit=0`,
+    `${day}&limit=51`,
+    `${day}&before=nope`,
+    `${day}&source=elsewhere`,
+    `${day}&markets=BTC-PERP,btc`,
+    `${day}&market=BTC-PERP`,
+    `${day}&other=1`,
+    `${day}&limit=1&limit=2`,
   ])
     assert.equal(newsQuery(url(bad)), undefined, bad);
   const overview = (query: string) =>
@@ -148,4 +157,32 @@ test("a search keeps the labels holding it, those starting with it first", () =>
   assert.deepEqual(matching(labels, same, " eth "), ["ETHFI", "ETH", "WETH"]);
   assert.deepEqual(matching(labels, same, ""), labels);
   assert.deepEqual(matching(labels, same, "xyz"), []);
+});
+
+/** A made-up story published at minute `at`, known by it. */
+const story = (at: number) =>
+  ({ id: at.toString(16).padStart(32, "0"), published_at_ms: at * 60_000 }) as NewsArticle;
+const ids = (articles: NewsArticle[]) =>
+  articles.map((article) => article.published_at_ms / 60_000);
+const OLDER = "older" as NewsCursor;
+const NEWER = "newer" as NewsCursor;
+
+test("a refresh adds the newest stories and keeps the older pages loaded", () => {
+  // Two pages were loaded: minutes 9 to 6, then 5 to 2.
+  const shown = { articles: [9, 8, 7, 6, 5, 4, 3, 2].map(story), next: OLDER };
+  const merged = withNewest(shown, { articles: [11, 10, 9, 8].map(story), next: NEWER });
+  assert.deepEqual(ids(merged.articles), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
+  assert.equal(merged.next, OLDER);
+  // Nothing new keeps the very same list.
+  assert.equal(withNewest(shown, { articles: [9, 8, 7, 6].map(story), next: NEWER }), shown);
+  // So much arrived that the newest page does not reach the list: it replaces it.
+  const ahead = withNewest(shown, { articles: [20, 19, 18, 17].map(story), next: NEWER });
+  assert.deepEqual(ids(ahead.articles), [20, 19, 18, 17]);
+  assert.equal(ahead.next, NEWER);
+  // A whole day on one page always reaches it.
+  const whole = withNewest(shown, { articles: [12].map(story) });
+  assert.deepEqual(ids(whole.articles).slice(0, 2), [12, 9]);
+  // An empty day takes the first page as it is.
+  const empty = withNewest({ articles: [], next: null }, { articles: [1].map(story), next: NEWER });
+  assert.deepEqual([ids(empty.articles), empty.next], [[1], NEWER]);
 });

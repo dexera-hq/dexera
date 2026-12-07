@@ -2,6 +2,17 @@ import { expect, fitsViewport, hydrated, ingestNews, PHONE, signUp, test } from 
 
 test.beforeAll(ingestNews);
 
+/**
+ * A zone where it is mid-afternoon now. The simulated wire holds the last eight hours or so, so
+ * "today" holds them all whatever the hour the tests run at. Etc zones count their sign backwards.
+ */
+function afternoonZone() {
+  const offset = ((15 - new Date().getUTCHours() + 36) % 24) - 12;
+  return offset === 0 ? "Etc/UTC" : `Etc/GMT${offset > 0 ? "-" : "+"}${Math.abs(offset)}`;
+}
+
+test.use({ timezoneId: afternoonZone() });
+
 test("Intelligence shows the stories, filters them and keeps the view", async ({
   page,
   baseURL,
@@ -160,6 +171,28 @@ test("A news outage says so and recovers on retry", async ({ page, baseURL }) =>
   fail = false;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator("[data-article]").first()).toBeVisible();
+});
+
+test("Today's refresh keeps the older stories loaded", async ({ page, baseURL }) => {
+  await signUp(page.request, baseURL, "intelrefresh");
+  // Small pages, so a few stories already need "Show older stories".
+  await page.route("**/api/intelligence/articles?**", (route) =>
+    route.continue({ url: `${route.request().url()}&limit=4` }),
+  );
+  await page.clock.install();
+  await page.goto("/dashboard/intelligence");
+  await hydrated(page);
+  const rows = page.locator("[data-article]");
+  await expect(rows).toHaveCount(4);
+  await page.getByRole("button", { name: "Show older stories" }).click();
+  await expect(rows).toHaveCount(8);
+
+  // Five minutes on, today's stories are read again quietly: nothing new, so the list stays whole.
+  const refreshed = page.waitForResponse("**/api/intelligence/articles?**");
+  await page.clock.runFor(5 * 60_000);
+  await refreshed;
+  await expect(rows).toHaveCount(8);
+  await expect(page.getByRole("button", { name: "Show older stories" })).toBeVisible();
 });
 
 test(
