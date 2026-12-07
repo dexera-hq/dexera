@@ -369,16 +369,17 @@ reuse Arc; browser tests cover both reference API responses and the local Rust W
 ## Intelligence
 
 `/dashboard/intelligence` composes `features/intelligence` ([ADR 0019](../decisions/0019-news-ingestion.md)).
-The page shows one day in the reader's time zone, picked from a strip of seven days (arrows move
-it a week, a calendar reaches any day of the 90 kept); it opens on today and refreshes today every
+The page shows one day in the reader's time zone, picked with one control (arrows step a day,
+the day's name opens a calendar of the 90 days kept with Today, Yesterday and A week ago above it,
+and Back to today appears on any other day). It opens on today and refreshes today every
 five minutes. Three Arc tabs: Feed (one card with the day's heading, topic and market menus, each
 picking any number, with the day's counts and shares, and the stories; the chosen one beside them or, below 960px, in a bottom sheet; `j`,
 `k` and the arrows move, `o` opens the story; rows show their topics and markets or a
 headline a line), Markets (a card per tracked market, busiest first, with how its stories lean and
-a column per hour that reads out under the pointer; quiet markets in the same shape, inert; a Cards
-menu narrows them and a switch hides quiet ones; only the rows near the view are drawn) and Topics
-(four stat tiles, then a topic by hour heatmap in one hue with the hour totals under it and a line
-at now; the cell under the pointer reads out). A card or row filters the feed. The tab, topics, markets, row style, cards and quiet switch live in
+a column per hour that reads out under the pointer. Quiet markets get the same card, inert. A
+Markets menu narrows the cards, a switch hides quiet ones, and only the rows near the view are
+drawn) and Topics (four stat tiles, then a topic by hour heatmap in one hue with the hour totals
+under it and a line at now. The cell under the pointer reads out). A card or row filters the feed. The tab, topics, markets, row style, cards and quiet switch live in
 the `dexera_intelligence` cookie (`lib/intelligence-view.ts`), read on the server so the first
 render matches; the day is not kept. Sources are not named on the page. Headlines and Dexera's reading render as text; the only
 link out is the story's checked URL, on its headline. Impact is labelled as Dexera's reading, and

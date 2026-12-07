@@ -228,9 +228,7 @@ export function TopicMap({
               <span>{readout.text}</span>
             </span>
           ) : (
-            <span className={styles.mapHint}>
-              Each square is an hour; darker means more stories.
-            </span>
+            <span className={styles.mapHint}>Darker squares mean more stories.</span>
           )}
           <span className={styles.mapLegend}>
             Fewer

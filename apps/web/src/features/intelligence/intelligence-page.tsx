@@ -175,7 +175,7 @@ function DayView({
           </p>
           <div className={styles.feedTools}>
             <MarketFilter
-              name="Cards"
+              name="Markets"
               everyMarket
               overview={counts}
               value={view.cards}

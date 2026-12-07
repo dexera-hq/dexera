@@ -52,9 +52,9 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   await page.getByRole("switch", { name: "Hide quiet markets" }).click();
   await expect(page.getByText("No stories", { exact: true })).toHaveCount(0);
   await page.getByRole("switch", { name: "Hide quiet markets" }).click();
-  // The cards menu narrows the tab to the markets picked.
-  await page.getByRole("button", { name: "Cards: all markets" }).click();
-  const pick = page.getByRole("dialog", { name: "Cards" }).getByRole("button").nth(1);
+  // The Markets menu narrows the tab to the markets picked.
+  await page.getByRole("button", { name: "Markets: all markets" }).click();
+  const pick = page.getByRole("dialog", { name: "Markets" }).getByRole("button").nth(1);
   const picked = ((await pick.getAttribute("aria-label")) ?? "").split(",")[0] ?? "";
   await pick.click();
   await page.keyboard.press("Escape");
@@ -108,14 +108,26 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   await expect(rows.first()).toContainText(new RegExp(`${firstName}|${secondName}`));
   await page.getByRole("button", { name: "Show all topics" }).click();
 
-  // An earlier day shows its own stories, or says it has none.
-  const days = page.getByRole("list", { name: "Day" }).getByRole("button");
-  await days.nth(5).click();
-  await expect(days.nth(5)).toHaveAttribute("aria-pressed", "true");
+  // An earlier day shows its own stories, or says it has none. Back to today returns.
+  const day = page.getByRole("group", { name: "Day" });
+  await expect(day.getByRole("button", { name: "Next day" })).toBeDisabled();
+  await day.getByRole("button", { name: "Previous day" }).click();
+  await expect(day.getByRole("button", { name: /^(?!Today).*Choose a day$/ })).toContainText(
+    "Yesterday",
+  );
   const heading = page.getByRole("heading", { level: 2 }).first();
   await expect(heading).not.toHaveText(/^Today/);
   await expect(rows.first().or(page.getByText("No stories on this day"))).toBeVisible();
-  await days.nth(6).click();
+  await page.getByRole("button", { name: "Back to today" }).click();
+  await expect(heading).toHaveText(/^Today/);
+  // The calendar's jumps reach a week back.
+  await day.getByRole("button", { name: /Choose a day$/ }).click();
+  await page
+    .getByRole("dialog", { name: "Choose a day" })
+    .getByRole("button", { name: "A week ago" })
+    .click();
+  await expect(heading).not.toHaveText(/^Today/);
+  await page.getByRole("button", { name: "Back to today" }).click();
   await expect(heading).toHaveText(/^Today/);
 });
 

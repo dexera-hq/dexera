@@ -50,117 +50,147 @@
   font-size: var(--text-sm);
 }
 
-/* The day: a week to tap, arrows for earlier weeks, a calendar for any day. */
+/* The day: a step either way, its name opening a calendar, and a way back to today. */
 .dayPicker {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1);
+  justify-content: end;
+  gap: var(--space-2);
+}
+
+.dayControl {
+  display: inline-flex;
+  align-items: stretch;
+  height: 2.5rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-control);
   background: var(--surface);
-}
-
-.days {
-  display: flex;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.day {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 1px;
-  min-width: 3rem;
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: var(--radius-small);
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  cursor: pointer;
-}
-
-.day:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-@media (hover: hover) {
-  .day:not(:disabled):not([aria-pressed="true"]):hover {
-    background: var(--surface-muted);
-    color: var(--foreground);
-  }
-}
-
-.daySelection {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--accent);
-}
-
-.dayName,
-.dayNumber {
-  position: relative;
-  font-variant-numeric: tabular-nums;
-}
-
-.dayName {
-  font-size: var(--text-xs);
-}
-
-.dayNumber {
-  color: var(--foreground);
-  font-size: var(--text-base);
-  font-weight: 500;
-  line-height: 1.2;
-}
-
-.day[aria-pressed="true"] .dayName {
-  color: color-mix(in oklab, var(--accent-foreground) 70%, transparent);
-}
-
-.day[aria-pressed="true"] .dayNumber {
-  color: var(--accent-foreground);
 }
 
 .dayStep {
   display: grid;
   place-items: center;
-  flex: none;
-  width: 2rem;
-  height: 2.75rem;
+  width: 2.5rem;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-small);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
 }
 
+.dayStep:first-child {
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+}
+
 .dayStep:last-child {
-  margin-inline-start: var(--space-1);
-  box-shadow: -1px 0 0 var(--border-subtle);
-  border-radius: 0 var(--radius-small) var(--radius-small) 0;
+  border-start-end-radius: inherit;
+  border-end-end-radius: inherit;
 }
 
 .dayStep:disabled {
-  opacity: 0.35;
+  color: var(--text-muted);
+  opacity: 0.4;
   cursor: default;
 }
 
+.dayButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 11rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-inline: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.dayIcon {
+  color: var(--text-secondary);
+}
+
+.dayLabel {
+  flex: 1;
+  font-weight: 500;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.dayButton[data-state="open"] .filterCaret {
+  rotate: 180deg;
+}
+
 @media (hover: hover) {
-  .dayStep:not(:disabled):hover {
+  .dayStep:not(:disabled):hover,
+  .dayButton:hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+}
+
+.dayToday {
+  height: 2.5rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .dayToday:hover {
     background: var(--surface-muted);
     color: var(--foreground);
   }
 }
 
 .calendar {
+  display: grid;
+  gap: var(--space-2);
   padding: var(--space-2);
+}
+
+.dayJumps {
+  display: flex;
+  gap: var(--space-1);
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.dayJump {
+  flex: 1;
+  height: 2rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dayJump[aria-pressed="true"] {
+  border-color: color-mix(in oklab, var(--accent) 50%, var(--border));
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  color: var(--foreground);
+}
+
+@media (hover: hover) {
+  .dayJump:not([aria-pressed="true"]):hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
 }
 
 .tabs {
@@ -1372,30 +1402,20 @@ button.marketCard:focus-visible .cardGo {
 
   .dayPicker {
     width: 100%;
+    justify-content: space-between;
   }
 
-  .days {
+  .dayControl {
+    flex: 1;
+  }
+
+  .dayButton {
     flex: 1;
     min-width: 0;
   }
 
-  .days > li {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .day {
-    width: 100%;
-    min-width: 0;
-    padding-inline: 0;
-  }
-
-  .dayName {
-    font-size: 0.6875rem;
-  }
-
-  .dayStep {
-    width: 1.75rem;
+  .dayToday {
+    order: 1;
   }
 
   .feedHead {
