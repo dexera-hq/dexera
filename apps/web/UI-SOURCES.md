@@ -1,6 +1,6 @@
 # UI sources
 
-Owner: Dexera maintainers | Reviewed: 2026-11-29
+Owner: Dexera maintainers | Reviewed: 2026-12-07
 
 Dexera builds its interface from [Arc](https://uiarc.dev/) first. Another library is used only
 when it has a specific pre-made component that Arc lacks. Icons come from the free
@@ -813,3 +813,12 @@ colored by how serious the stop is), the commit panel (what a change means, then
 for what shuts someone out or cannot be undone) and the log. Reuses `dialog`, `segmented-control`,
 `switch`, `input`, `badge`, `avatar`, `alert`, `button`, `dropdown-menu`, `toast-stack` and Rare UI's
 delete button. The form dialog moved from `features/terminal` to `components/form-dialog`.
+
+## Intelligence (2026-12-07)
+
+Nothing was installed. The page reuses Arc's `tabs`, `segmented-control`, `select`, `button`,
+`badge`, `alert`, `empty-state` and `drawer`, with `components/loading`, `fetched-view`,
+`market-logo` and `icon`. Free Hugeicons: `News01Icon` (navigation), `NewsIcon`, arrows,
+`HelpCircleIcon` and `ChartCandlestickIcon`. The feed rows, the impact cards and the heat grid
+(`features/intelligence/pulse.tsx`) are Dexera's own CSS modules on Arc's tokens; leaning up and
+down use `--success` and `--danger` as gains and losses do (ADR 0004).

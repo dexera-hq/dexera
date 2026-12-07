@@ -1,5 +1,10 @@
 import type { PlatformRole } from "@dexera/api-client";
-import { ChartCandlestickIcon, PieChartIcon, UserShield01Icon } from "@hugeicons/core-free-icons";
+import {
+  ChartCandlestickIcon,
+  News01Icon,
+  PieChartIcon,
+  UserShield01Icon,
+} from "@hugeicons/core-free-icons";
 import type { Route } from "next";
 import { ROUTES } from "@/lib/routes";
 
@@ -13,6 +18,7 @@ export type NavItem = {
 export const NAV_ITEMS = [
   { href: ROUTES.terminal, label: "Terminal", icon: ChartCandlestickIcon },
   { href: ROUTES.portfolio, label: "Portfolio", icon: PieChartIcon },
+  { href: ROUTES.intelligence, label: "Intelligence", icon: News01Icon },
 ] as const satisfies readonly [NavItem, ...NavItem[]];
 
 const MODERATION: NavItem = {

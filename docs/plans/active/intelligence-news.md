@@ -38,9 +38,12 @@ the assistant citing stored news, and any use of impact in trading.
    `rewrite`, `store`, `ingest`, `sql`), `market-migrations/0003_news.sql`, the D1 store, the
    Worker's feed transport, the `*/5` cron and the expiry in the daily cron, `NEWS` setting,
    simulated wire (`mock::news`), four read routes. Done, with evidence below.
-3. Web: route handlers, the page, its tabs and filters, the preference cookie, nav entry.
-4. Browser tests on desktop and phone against the simulated wire.
-5. Docs: architecture, backend and frontend guides, README, UI sources.
+3. Web: route handlers, the page, its tabs and filters, the preference cookie, nav entry. Done
+   (stacked pull request).
+4. Browser tests on desktop and phone against the simulated wire (`tests/e2e/intelligence.spec.ts`).
+   Done.
+5. Docs: architecture, backend and frontend guides, README, UI sources. Done.
+6. Open: confirm the Worker's CPU per run from production logs, then move this plan to `completed/`.
 
 ## Decisions
 

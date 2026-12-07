@@ -50,7 +50,8 @@ export type Domain =
   | "alerts"
   | "notifications"
   | "wallets"
-  | "pictures";
+  | "pictures"
+  | "news";
 
 const OUTAGES = {
   watchlists: API_ERRORS.watchlists_unavailable,
@@ -64,6 +65,7 @@ const OUTAGES = {
   notifications: API_ERRORS.notifications_unavailable,
   wallets: API_ERRORS.wallets_unavailable,
   pictures: API_ERRORS.pictures_unavailable,
+  news: API_ERRORS.news_unavailable,
 } satisfies Record<Domain, { status: number; error: ErrorBody }>;
 
 /** The domain's outage response, logged as `event` when one is given. */
