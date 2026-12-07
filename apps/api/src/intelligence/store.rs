@@ -9,7 +9,7 @@ use std::{
 use async_trait::async_trait;
 
 use super::{
-    ArticleId, CategorySet, ImpactDirection, ImpactStrength, MarketPulse, NewsArticle,
+    ArticleId, CategorySet, ImpactDirection, ImpactStrength, MarketPulse, MarketSet, NewsArticle,
     NewsCategory, NewsCursor, NewsOverview, NewsSourceId, NewsSourceStatus, OVERVIEW_BUCKET,
     OverviewSpan, PulseBucket, TopicPulse, lexicon::TRACKED,
 };
@@ -60,7 +60,7 @@ impl SourceState {
 #[derive(Debug, Clone)]
 pub struct ArticleFilter {
     pub categories: CategorySet,
-    pub market: Option<InstrumentId>,
+    pub markets: MarketSet,
     pub source: Option<NewsSourceId>,
     pub since: Timestamp,
     /// Only articles published before this time.
@@ -76,12 +76,11 @@ impl ArticleFilter {
                 .categories
                 .iter()
                 .any(|category| categories.contains(category)))
-            && self.market.as_ref().is_none_or(|market| {
-                article
+            && (self.markets.markets().is_empty()
+                || article
                     .impacts
                     .iter()
-                    .any(|impact| &impact.instrument == market)
-            })
+                    .any(|impact| self.markets.markets().contains(&impact.instrument)))
             && self.source.is_none_or(|source| article.source == source)
             && article.published_at_ms >= self.since
             && self

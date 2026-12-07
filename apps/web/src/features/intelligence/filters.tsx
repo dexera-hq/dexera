@@ -31,8 +31,14 @@ type Option<Value extends string> = {
   lean?: "up" | "down";
 };
 
-/** A filter that picks one value or none: a button naming the choice, a list of the day's values
- *  busiest first with their share, and a cross that clears it. */
+/** Labels shown on the button before the rest are counted. */
+const NAMED = 1;
+/** Icons stacked on the button. */
+const STACKED = 3;
+
+/** A filter that picks any number of values, none meaning all: a button naming the choice, a list
+ *  of the day's values busiest first with their share, and a cross that clears it. Picking a value
+ *  keeps the list open for the next; "All" clears and closes it. */
 function FilterMenu<Value extends string>({
   name,
   every,
@@ -45,18 +51,18 @@ function FilterMenu<Value extends string>({
   /** "All topics": the choice that clears the filter. */
   every: string;
   options: Option<Value>[];
-  value: Value | null;
-  onChange: (value: Value | null) => void;
+  value: Value[];
+  onChange: (value: Value[]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLUListElement>(null);
-  const chosen = options.find((option) => option.value === value) ?? null;
+  const chosen = options.filter((option) => value.includes(option.value));
   const most = Math.max(1, ...options.map((option) => option.count ?? 0));
+  const labels = chosen.map((option) => option.label);
+  const icons = chosen.flatMap((option) => (option.icon ? [option.icon] : [])).slice(0, STACKED);
 
-  const pick = (next: Value | null) => {
-    onChange(next);
-    setOpen(false);
-  };
+  const toggle = (next: Value) =>
+    onChange(value.includes(next) ? value.filter((item) => item !== next) : [...value, next]);
 
   /** Up and down move through the list, Home and End jump to its ends. */
   const onKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
@@ -78,16 +84,25 @@ function FilterMenu<Value extends string>({
   };
 
   return (
-    <div className={styles.filter} data-active={chosen ? "" : undefined}>
+    <div className={styles.filter} data-active={chosen.length ? "" : undefined}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
             className={styles.filterButton}
-            aria-label={chosen ? `${name}: ${chosen.label}` : `${name}: ${every.toLowerCase()}`}
+            aria-label={`${name}: ${chosen.length ? labels.join(", ") : every.toLowerCase()}`}
           >
-            {chosen?.icon}
-            <span>{chosen ? chosen.label : name}</span>
+            {icons.length ? (
+              <span className={styles.filterIcons} aria-hidden="true">
+                {icons}
+              </span>
+            ) : null}
+            <span>{chosen.length ? labels.slice(0, NAMED).join(", ") : name}</span>
+            {chosen.length > NAMED ? (
+              <span className={styles.filterMore} aria-hidden="true">
+                +{chosen.length - NAMED}
+              </span>
+            ) : null}
             <Icon icon={ArrowDown01Icon} size={14} className={styles.filterCaret} />
           </button>
         </PopoverTrigger>
@@ -105,11 +120,15 @@ function FilterMenu<Value extends string>({
               <button
                 type="button"
                 className={styles.filterOption}
-                aria-pressed={value === null}
-                onClick={() => pick(null)}
+                data-every=""
+                aria-pressed={value.length === 0}
+                onClick={() => {
+                  onChange([]);
+                  setOpen(false);
+                }}
               >
-                <span className={styles.filterOptionLabel}>{every}</span>
                 <Icon icon={Tick02Icon} size={16} className={styles.filterTick} />
+                <span className={styles.filterOptionLabel}>{every}</span>
               </button>
             </li>
             {options.map((option) => (
@@ -117,14 +136,17 @@ function FilterMenu<Value extends string>({
                 <button
                   type="button"
                   className={styles.filterOption}
-                  aria-pressed={option.value === value}
+                  aria-pressed={value.includes(option.value)}
                   aria-label={
                     option.count === undefined
                       ? option.label
                       : `${option.label}, ${option.count} ${option.count === 1 ? "story" : "stories"}`
                   }
-                  onClick={() => pick(option.value)}
+                  onClick={() => toggle(option.value)}
                 >
+                  <span className={styles.filterCheck} aria-hidden="true">
+                    <Icon icon={Tick02Icon} size={12} />
+                  </span>
                   <span className={styles.filterOptionLabel} aria-hidden="true">
                     {option.icon}
                     {option.label}
@@ -143,19 +165,18 @@ function FilterMenu<Value extends string>({
                       </span>
                     </>
                   ) : null}
-                  <Icon icon={Tick02Icon} size={16} className={styles.filterTick} />
                 </button>
               </li>
             ))}
           </ul>
         </PopoverContent>
       </Popover>
-      {chosen ? (
+      {chosen.length ? (
         <button
           type="button"
           className={styles.filterClear}
           aria-label={`Show ${every.toLowerCase()}`}
-          onClick={() => onChange(null)}
+          onClick={() => onChange([])}
         >
           <Icon icon={Cancel01Icon} size={14} />
         </button>
@@ -164,19 +185,19 @@ function FilterMenu<Value extends string>({
   );
 }
 
-/** Topics with stories that day, busiest first; the chosen one stays even with none. */
+/** Topics with stories that day, busiest first; chosen ones stay even with none. */
 export function TopicFilter({
   overview,
   value,
   onChange,
 }: {
   overview: NewsOverview | null;
-  value: NewsCategory | null;
-  onChange: (value: NewsCategory | null) => void;
+  value: NewsCategory[];
+  onChange: (value: NewsCategory[]) => void;
 }) {
   const counts = new Map(overview?.topics.map((topic) => [topic.category, topic.articles]));
   const shown = [...NEWS_CATEGORIES]
-    .filter((category) => !overview || (counts.get(category) ?? 0) > 0 || category === value)
+    .filter((category) => !overview || (counts.get(category) ?? 0) > 0 || value.includes(category))
     .sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0));
   return (
     <FilterMenu
@@ -200,12 +221,14 @@ export function MarketFilter({
   onChange,
 }: {
   overview: NewsOverview | null;
-  value: InstrumentId | null;
-  onChange: (value: InstrumentId | null) => void;
+  value: InstrumentId[];
+  onChange: (value: InstrumentId[]) => void;
 }) {
   const pulses = new Map(overview?.markets.map((market) => [market.instrument, market]));
   const shown = [...NEWS_MARKETS]
-    .filter((market) => !overview || (pulses.get(market)?.articles ?? 0) > 0 || market === value)
+    .filter(
+      (market) => !overview || (pulses.get(market)?.articles ?? 0) > 0 || value.includes(market),
+    )
     .sort((a, b) => (pulses.get(b)?.articles ?? 0) - (pulses.get(a)?.articles ?? 0));
   return (
     <FilterMenu
@@ -218,7 +241,7 @@ export function MarketFilter({
         return {
           value: market,
           label: symbolOf(market),
-          icon: <MarketLogo market={market} size={20} />,
+          icon: <MarketLogo key={market} market={market} size={20} />,
           count: overview ? (pulse?.articles ?? 0) : undefined,
           lean: pulse && pulse.net > 0 ? "up" : pulse && pulse.net < 0 ? "down" : undefined,
         } satisfies Option<InstrumentId>;

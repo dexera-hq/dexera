@@ -73,6 +73,7 @@ export declare const validateJoinRoomRequest: ValidateFunction<components["schem
 export declare const validateMarketEvent: ValidateFunction<components["schemas"]["MarketEvent"]>;
 export declare const validateMarketImpact: ValidateFunction<components["schemas"]["MarketImpact"]>;
 export declare const validateMarketPulse: ValidateFunction<components["schemas"]["MarketPulse"]>;
+export declare const validateMarketSet: ValidateFunction<components["schemas"]["MarketSet"]>;
 export declare const validateMarketUpdate: ValidateFunction<components["schemas"]["MarketUpdate"]>;
 export declare const validateMentionAuthor: ValidateFunction<components["schemas"]["MentionAuthor"]>;
 export declare const validateMentionNotification: ValidateFunction<components["schemas"]["MentionNotification"]>;

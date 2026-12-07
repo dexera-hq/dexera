@@ -32,8 +32,10 @@ pub enum MacroRole {
     Haven,
 }
 
-/// Every market news is matched against, most traded first. Symbols that are also common words
-/// (SOL, LINK, SUI, ARB, HYPE) are matched by their full names only.
+/// Every Hyperliquid perpetual news can name without doubt, the largest first and gold last.
+/// Symbols that are also common words (SOL, LINK, SUI, ARB, HYPE, NEAR, OP, DOT) and names that
+/// are (Stellar, Cosmos, Optimism, Trump) are matched by a fuller name only; markets news rarely
+/// names unambiguously are left out.
 pub const TRACKED: &[TrackedMarket] = &[
     TrackedMarket {
         instrument: "BTC-PERP",
@@ -88,6 +90,311 @@ pub const TRACKED: &[TrackedMarket] = &[
     TrackedMarket {
         instrument: "ARB-PERP",
         terms: &["arbitrum"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "ADA-PERP",
+        terms: &["cardano"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "TRX-PERP",
+        terms: &["tron", "trx"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "LTC-PERP",
+        terms: &["litecoin", "ltc"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "BCH-PERP",
+        terms: &["bitcoin cash", "bch"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "DOT-PERP",
+        terms: &["polkadot"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "XLM-PERP",
+        terms: &["stellar lumens", "xlm"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "HBAR-PERP",
+        terms: &["hedera", "hbar"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "ETC-PERP",
+        terms: &["ethereum classic"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "XMR-PERP",
+        terms: &["monero", "xmr"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "ZEC-PERP",
+        terms: &["zcash", "zec"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "NEAR-PERP",
+        terms: &["near protocol"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "APT-PERP",
+        terms: &["aptos"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "ICP-PERP",
+        terms: &["internet computer"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "FIL-PERP",
+        terms: &["filecoin"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "ATOM-PERP",
+        terms: &["cosmos hub", "cosmos network"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "ALGO-PERP",
+        terms: &["algorand"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "POL-PERP",
+        terms: &["polygon"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "OP-PERP",
+        terms: &["op mainnet", "optimism network"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "UNI-PERP",
+        terms: &["uniswap"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "AAVE-PERP",
+        terms: &["aave"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "ENA-PERP",
+        terms: &["ethena"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "ONDO-PERP",
+        terms: &["ondo finance", "ondo"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "TAO-PERP",
+        terms: &["bittensor"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "WLD-PERP",
+        terms: &["worldcoin"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "TIA-PERP",
+        terms: &["celestia"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "INJ-PERP",
+        terms: &["injective"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "SEI-PERP",
+        terms: &["sei network"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "RENDER-PERP",
+        terms: &["render network"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "LDO-PERP",
+        terms: &["lido", "lido dao"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "CRV-PERP",
+        terms: &["curve finance"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "PENDLE-PERP",
+        terms: &["pendle"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "MORPHO-PERP",
+        terms: &["morpho"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "ENS-PERP",
+        terms: &["ethereum name service"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "EIGEN-PERP",
+        terms: &["eigenlayer"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "ZRO-PERP",
+        terms: &["layerzero"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "JUP-PERP",
+        terms: &["jupiter exchange"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "PYTH-PERP",
+        terms: &["pyth network"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "JTO-PERP",
+        terms: &["jito"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "STRK-PERP",
+        terms: &["starknet"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "ZK-PERP",
+        terms: &["zksync"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "MON-PERP",
+        terms: &["monad"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "LINEA-PERP",
+        terms: &["linea"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "MEGA-PERP",
+        terms: &["megaeth"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "BERA-PERP",
+        terms: &["berachain"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "KAS-PERP",
+        terms: &["kaspa"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "RUNE-PERP",
+        terms: &["thorchain"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "DYDX-PERP",
+        terms: &["dydx"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "GMX-PERP",
+        terms: &["gmx"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "SNX-PERP",
+        terms: &["synthetix"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "AERO-PERP",
+        terms: &["aerodrome"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "WLFI-PERP",
+        terms: &["world liberty financial", "wlfi"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "TRUMP-PERP",
+        terms: &["trump memecoin", "trump meme coin", "official trump"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "KPEPE-PERP",
+        terms: &["pepe"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "KSHIB-PERP",
+        terms: &["shiba inu", "shib"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "KBONK-PERP",
+        terms: &["bonk"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "WIF-PERP",
+        terms: &["dogwifhat"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "PENGU-PERP",
+        terms: &["pudgy penguins"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "FARTCOIN-PERP",
+        terms: &["fartcoin"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "VIRTUAL-PERP",
+        terms: &["virtuals protocol"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "PUMP-PERP",
+        terms: &["pump fun"],
+        macro_role: MacroRole::None,
+    },
+    TrackedMarket {
+        instrument: "APE-PERP",
+        terms: &["apecoin"],
         macro_role: MacroRole::None,
     },
     TrackedMarket {

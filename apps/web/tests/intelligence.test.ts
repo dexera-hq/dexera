@@ -11,8 +11,8 @@ import { newsQuery, overviewQuery } from "../src/lib/server/intelligence";
 test("the Intelligence view's cookie keeps the tab, filters and rows", () => {
   const view: IntelligenceView = {
     tab: "markets",
-    category: "central_banks",
-    market: "PAXG-PERP",
+    categories: ["central_banks", "macro"],
+    markets: ["PAXG-PERP", "BTC-PERP"],
     rows: "scan",
   };
   assert.deepEqual(parseIntelligenceView(serializeIntelligenceView(view)), view);
@@ -24,18 +24,22 @@ test("the Intelligence view's cookie keeps the tab, filters and rows", () => {
 
 test("a malformed Intelligence cookie falls back field by field", () => {
   // An older version starts over.
-  for (const value of [undefined, "", "1~feed~day~_~_~_~compact", "garbage"])
+  for (const value of [undefined, "", "2~feed~macro~BTC-PERP~read", "garbage"])
     assert.deepEqual(parseIntelligenceView(value), DEFAULT_INTELLIGENCE_VIEW);
-  assert.deepEqual(parseIntelligenceView("2~sources~gossip~DOGE~tiny"), DEFAULT_INTELLIGENCE_VIEW);
-  // A market the API does not read news for is no filter.
-  assert.equal(parseIntelligenceView("2~feed~_~PURR/USDC~scan").market, null);
+  assert.deepEqual(parseIntelligenceView("3~sources~gossip~DOGE~tiny"), DEFAULT_INTELLIGENCE_VIEW);
+  // Markets the API does not read news for, and repeats, are dropped one by one.
+  assert.deepEqual(
+    parseIntelligenceView("3~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan").markets,
+    ["ETH-PERP"],
+  );
+  assert.deepEqual(parseIntelligenceView("3~feed~macro,gossip,macro~_~scan").categories, ["macro"]);
 });
 
 test("news queries are checked for shape before they reach the API", () => {
   const url = (query: string) => new URL(`http://dexera.test/api/intelligence/articles?${query}`);
-  assert.deepEqual(newsQuery(url("categories=crypto,macro&market=BTC-PERP&limit=20")), {
+  assert.deepEqual(newsQuery(url("categories=crypto,macro&markets=BTC-PERP,ETH-PERP&limit=20")), {
     categories: "crypto,macro",
-    market: "BTC-PERP",
+    markets: "BTC-PERP,ETH-PERP",
     source: undefined,
     since_ms: undefined,
     until_ms: undefined,
@@ -51,6 +55,8 @@ test("news queries are checked for shape before they reach the API", () => {
     "until_ms=soon",
     "before=nope",
     "source=elsewhere",
+    "markets=BTC-PERP,btc",
+    "market=BTC-PERP",
     "other=1",
     "limit=1&limit=2",
   ])

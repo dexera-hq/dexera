@@ -22,13 +22,13 @@ function whole(value: string | null, min: number, max: number): number | undefin
 /** Shape checks only; Rust owns the filters and their meaning. */
 export function newsQuery(url: URL): NewsQuery | undefined {
   if (
-    !onlyParams(url, ["categories", "market", "source", "since_ms", "until_ms", "before", "limit"])
+    !onlyParams(url, ["categories", "markets", "source", "since_ms", "until_ms", "before", "limit"])
   )
     return undefined;
   if (!single(url)) return undefined;
   const get = (name: string) => url.searchParams.get(name);
   const categories = get("categories");
-  const market = get("market");
+  const markets = get("markets");
   const source = get("source");
   const since = get("since_ms");
   const until = get("until_ms");
@@ -40,7 +40,7 @@ export function newsQuery(url: URL): NewsQuery | undefined {
   if (
     (categories !== null &&
       !categories.split(",").every((category) => isOneOf(API_ENUMS.NewsCategory, category))) ||
-    (market !== null && !isInstrumentId(market)) ||
+    (markets !== null && !markets.split(",").every(isInstrumentId)) ||
     (source !== null && !isOneOf(API_ENUMS.NewsSourceId, source)) ||
     (since !== null && sinceMs === undefined) ||
     (until !== null && untilMs === undefined) ||
@@ -50,7 +50,7 @@ export function newsQuery(url: URL): NewsQuery | undefined {
     return undefined;
   return {
     categories: categories ?? undefined,
-    market: market ?? undefined,
+    markets: markets ?? undefined,
     source: source ?? undefined,
     since_ms: sinceMs,
     until_ms: untilMs,

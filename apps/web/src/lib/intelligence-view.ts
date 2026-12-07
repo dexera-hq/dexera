@@ -21,37 +21,47 @@ export const NEWS_MARKETS: readonly InstrumentId[] = API_LIMITS.news_markets;
 
 export type IntelligenceView = {
   tab: IntelligenceTab;
-  category: NewsCategory | null;
-  market: InstrumentId | null;
+  /** Stories in any of these topics; none is every topic. */
+  categories: NewsCategory[];
+  /** Stories that may move any of these markets; none is every market. */
+  markets: InstrumentId[];
   rows: RowStyle;
 };
 
 export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
   tab: "feed",
-  category: null,
-  market: null,
+  categories: [],
+  markets: [],
   rows: "read",
 };
 
-const VERSION = "2";
+const VERSION = "3";
 const NONE = "_";
+
+/** The known values of a comma separated list, each once. */
+function listOf<Value extends string>(known: readonly Value[], value: string | undefined): Value[] {
+  if (!value || value === NONE) return [];
+  return [...new Set(value.split(","))].filter((item): item is Value => isOneOf(known, item));
+}
+
+const listed = (values: readonly string[]) => (values.length ? values.join(",") : NONE);
 
 /** The view from the cookie's value; anything missing or malformed takes its default. */
 export function parseIntelligenceView(value: string | undefined): IntelligenceView {
-  const [version, tab, category, market, rows] = (value ?? "").split("~");
+  const [version, tab, categories, markets, rows] = (value ?? "").split("~");
   if (version !== VERSION) return DEFAULT_INTELLIGENCE_VIEW;
   const fallback = DEFAULT_INTELLIGENCE_VIEW;
   return {
     tab: isOneOf(INTELLIGENCE_TABS, tab) ? tab : fallback.tab,
-    category: isOneOf(API_ENUMS.NewsCategory, category) ? category : null,
-    market: isOneOf(NEWS_MARKETS, market) ? market : null,
+    categories: listOf(API_ENUMS.NewsCategory, categories),
+    markets: listOf(NEWS_MARKETS, markets),
     rows: isOneOf(ROW_STYLES, rows) ? rows : fallback.rows,
   };
 }
 
 /** The cookie's value for `view`; `parseIntelligenceView` reads it back. */
 export function serializeIntelligenceView(view: IntelligenceView): string {
-  return [VERSION, view.tab, view.category ?? NONE, view.market ?? NONE, view.rows].join("~");
+  return [VERSION, view.tab, listed(view.categories), listed(view.markets), view.rows].join("~");
 }
 
 export function saveIntelligenceView(view: IntelligenceView) {

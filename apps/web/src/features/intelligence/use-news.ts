@@ -9,8 +9,8 @@ import type { DaySpan } from "./day";
 
 export type NewsFilter = {
   span: DaySpan;
-  category: NewsCategory | null;
-  market: InstrumentId | null;
+  categories: NewsCategory[];
+  markets: InstrumentId[];
 };
 
 export type NewsState =
@@ -30,17 +30,20 @@ const FALLBACK = "We couldn't load the news. Try again.";
 export function useNews(filter: NewsFilter) {
   const [state, setState] = useState<NewsState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const { span, category, market } = filter;
+  const { span } = filter;
+  // Lists compare by value, so a new array with the same items is the same filter.
+  const categories = filter.categories.join(",");
+  const markets = filter.markets.join(",");
   const { start, end } = span;
   const query = useCallback(
     (before?: NewsCursor) => ({
-      categories: category ?? undefined,
-      market: market ?? undefined,
+      categories: categories || undefined,
+      markets: markets || undefined,
       since_ms: start,
       until_ms: end,
       before,
     }),
-    [category, market, start, end],
+    [categories, markets, start, end],
   );
 
   // `attempt` asks for the page again. A new filter keeps the stories shown until the next ones

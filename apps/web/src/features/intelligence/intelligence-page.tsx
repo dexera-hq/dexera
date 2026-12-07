@@ -99,7 +99,7 @@ function DayView({
   const span = useMemo(() => spanOf(day), [day]);
   const [now, setNow] = useState(() => Date.now());
 
-  const news = useNews({ span, category: view.category, market: view.market });
+  const news = useNews({ span, categories: view.categories, markets: view.markets });
   const overview = useFetched(
     (signal) => fetchOverview({ start_ms: span.start, end_ms: span.end }, signal),
     "We couldn't load the day's markets. Try again.",
@@ -117,8 +117,8 @@ function DayView({
     return () => window.clearInterval(timer);
   }, [isToday, reloadOverview, reloadNews]);
 
-  const filtered = view.category !== null || view.market !== null;
-  const clearFilters = () => change({ category: null, market: null });
+  const filtered = view.categories.length > 0 || view.markets.length > 0;
+  const clearFilters = () => change({ categories: [], markets: [] });
   const counts = overview.state.kind === "ready" ? overview.state.data : null;
   const heading = isToday ? "Today" : longDay.format(day);
 
@@ -150,13 +150,13 @@ function DayView({
             <>
               <TopicFilter
                 overview={counts}
-                value={view.category}
-                onChange={(category) => change({ category })}
+                value={view.categories}
+                onChange={(categories) => change({ categories })}
               />
               <MarketFilter
                 overview={counts}
-                value={view.market}
-                onChange={(market) => change({ market })}
+                value={view.markets}
+                onChange={(markets) => change({ markets })}
               />
             </>
           }
@@ -180,7 +180,7 @@ function DayView({
             <MarketPulses
               overview={data}
               now={now}
-              onPick={(market) => change({ tab: "feed", market, category: null })}
+              onPick={(market) => change({ tab: "feed", markets: [market], categories: [] })}
             />
           )}
         </FetchedView>
@@ -198,7 +198,7 @@ function DayView({
             <TopicPulses
               overview={data}
               now={now}
-              onPick={(category) => change({ tab: "feed", category, market: null })}
+              onPick={(category) => change({ tab: "feed", categories: [category], markets: [] })}
             />
           )}
         </FetchedView>

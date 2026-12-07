@@ -825,8 +825,10 @@ Nothing was installed. The page reuses Arc's `tabs`, `calendar`, `popover`, `too
 the day strip (`day-picker.tsx`, its highlight glides like Arc's segmented control, with
 `motionTokens.spring.morph` and none under reduced motion), the topic and market menus and the
 two-icon row toggle (`filters.tsx`): each menu is a pill naming the choice with a cross to clear
-it, opening an Arc `popover` that lists the day's values busiest first with a share bar, a count
-and, for markets, a logo and the lean's color, which Arc's `select` and `dropdown-menu` (text
+it, opening an Arc `popover` that lists the day's values busiest first with a checkbox (any number
+may be picked; "All" clears), a share bar, a count and, for markets, a logo and the lean's color, which Arc's `select` and `dropdown-menu` (text
 options only) cannot show; Arc's segmented control takes text labels only, hence the toggle; the feed rows,
-the impact cards, and the market cards and topic rows with their hourly columns (`pulse.tsx`).
+the impact cards, and the market cards and topic rows with their hourly columns (`pulse.tsx`; a
+market card lifts on hover with `--shadow-raised`, shows an arrow, and reads out the hour under the
+pointer, none of it moving under reduced motion).
 Leaning up and down use `--success` and `--danger` as gains and losses do (ADR 0004).

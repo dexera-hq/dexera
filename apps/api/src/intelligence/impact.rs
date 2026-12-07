@@ -38,7 +38,7 @@ pub trait ImpactModel: Send + Sync {
 pub struct LexiconImpact;
 
 impl LexiconImpact {
-    pub const VERSION: &str = "lexicon-1";
+    pub const VERSION: &str = "lexicon-2";
 }
 
 fn markets() -> &'static Matcher<usize> {

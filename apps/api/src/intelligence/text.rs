@@ -1,7 +1,7 @@
 //! The words of an item as the deterministic stages read them, and the dictionary matcher they
 //! share. Terms are lower case words separated by spaces; a final `*` matches any ending of the
 //! last word (`rall*` matches "rally", "rallies" and "rallied"). Matching is whole words only, so
-//! `eth` never matches "method".
+//! `eth` never matches "method", and where terms start at the same word the longest one counts.
 
 use std::collections::HashMap;
 
@@ -143,8 +143,19 @@ impl<T: Copy> Matcher<T> {
         let mut counts = vec![0_u32; self.entries.len()];
         for start in 0..text.len() {
             if let Some(indices) = self.by_first.get(&text[start]) {
-                for &index in indices {
-                    if Self::matches_at(&self.entries[index], text, start) {
+                // The longest term here wins, so "bitcoin cash" is not also "bitcoin".
+                let found: Vec<usize> = indices
+                    .iter()
+                    .copied()
+                    .filter(|&index| Self::matches_at(&self.entries[index], text, start))
+                    .collect();
+                let longest = found
+                    .iter()
+                    .map(|&index| self.entries[index].words.len())
+                    .max()
+                    .unwrap_or(0);
+                for index in found {
+                    if self.entries[index].words.len() == longest {
                         counts[index] += 1;
                     }
                 }
@@ -210,6 +221,18 @@ mod tests {
         let terms: Vec<_> = body.iter().map(|hit| (hit.term, hit.count)).collect();
         // "Rate, cut" is still the two words in a row once punctuation goes.
         assert_eq!(terms, [("rate cut", 1), ("rall*", 2)]);
+    }
+
+    #[test]
+    fn the_longest_term_at_a_word_wins() {
+        let matcher = Matcher::new([("bitcoin", 1), ("bitcoin cash", 2)]);
+        let text = Words::new("Bitcoin cash slips while bitcoin holds", "", "");
+        let terms: Vec<_> = matcher
+            .scan(&text, Place::Headline)
+            .iter()
+            .map(|hit| (hit.term, hit.count))
+            .collect();
+        assert_eq!(terms, [("bitcoin", 1), ("bitcoin cash", 1)]);
     }
 
     #[test]

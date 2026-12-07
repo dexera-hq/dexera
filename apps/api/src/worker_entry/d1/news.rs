@@ -228,16 +228,21 @@ impl NewsStore for D1Store {
             number(limit),
         ];
         // The most selective index: the market's, then a single category's, then time's.
-        let statement = match (&filter.market, filter.categories.categories()) {
-            (Some(market), _) => {
+        let statement = match (filter.markets.markets(), filter.categories.categories()) {
+            ([market], _) => {
                 values.push(text(market.as_str()));
                 sql::ARTICLES_BY_MARKET
             }
-            (None, [category]) => {
+            ([], [category]) => {
                 values.push(text(category.as_str()));
                 sql::ARTICLES_BY_CATEGORY
             }
-            (None, _) => sql::ARTICLES,
+            ([], _) => sql::ARTICLES,
+            (markets, _) => {
+                let ids: Vec<&str> = markets.iter().map(InstrumentId::as_str).collect();
+                values.push(text(&json!(ids).to_string()));
+                sql::ARTICLES_BY_MARKETS
+            }
         };
         self.all::<ArticleRow>("news_articles", statement, values)
             .await?

@@ -395,9 +395,16 @@ async fn filters_pages_and_one_article() {
     )
     .await;
     assert_eq!(both["articles"].as_array().unwrap().len(), 2);
-    let (_, gold) = get(&app, "/v1/intelligence/articles?market=PAXG-PERP").await;
+    let (_, gold) = get(&app, "/v1/intelligence/articles?markets=PAXG-PERP").await;
     // Easier policy and conflict both reach gold.
     assert_eq!(gold["articles"].as_array().unwrap().len(), 2);
+    // A story that moves both markets is listed once.
+    let (_, either) = get(&app, "/v1/intelligence/articles?markets=PAXG-PERP,BTC-PERP").await;
+    let either = either["articles"].as_array().unwrap();
+    let mut ids: Vec<_> = either.iter().map(|article| article["id"].clone()).collect();
+    ids.dedup();
+    assert_eq!(ids.len(), either.len());
+    assert!(either.len() >= 2);
     let since = now.unix_ms() - 60 * 60 * 1000;
     let (_, recent) = get(&app, &format!("/v1/intelligence/articles?since_ms={since}")).await;
     assert_eq!(recent["articles"].as_array().unwrap().len(), 1);
@@ -452,7 +459,10 @@ async fn filters_pages_and_one_article() {
         "?limit=51",
         "?categories=news",
         "?categories=crypto,crypto",
-        "?market=btc",
+        "?markets=btc",
+        "?markets=BTC-PERP,BTC-PERP",
+        "?markets=NOTREAL-PERP",
+        "?market=BTC-PERP",
         "?source=rss",
         "?before=1.zz",
         "?until_ms=soon",

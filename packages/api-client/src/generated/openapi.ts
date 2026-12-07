@@ -1599,6 +1599,8 @@ export interface components {
             /** Format: int32 */
             up: number;
         };
+        /** @description Tracked markets (`news_markets`), comma separated; an article that may influence any of them matches */
+        MarketSet: string;
         /**
          * @description A live update: the forming candle, the candle that just closed (once per interval), and
          *     the ticker.
@@ -5411,8 +5413,8 @@ export interface operations {
             query?: {
                 /** @description Only articles in any of these categories. */
                 categories?: components["schemas"]["CategorySet"];
-                /** @description Only articles that may influence this market. */
-                market?: components["schemas"]["InstrumentId"];
+                /** @description Only articles that may influence any of these markets. */
+                markets?: components["schemas"]["MarketSet"];
                 source?: components["schemas"]["NewsSourceId"];
                 /** @description Only articles published at or after this time. */
                 since_ms?: components["schemas"]["Timestamp"];

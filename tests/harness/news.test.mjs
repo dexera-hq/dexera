@@ -106,7 +106,12 @@ test("saving twice stores once", async () => {
 
 test("pages run newest first through each index, and the cursor continues", async () => {
   await save([
-    article(1, { impacts: [["BTC-PERP", "up", "high"]] }),
+    article(1, {
+      impacts: [
+        ["BTC-PERP", "up", "high"],
+        ["ETH-PERP", "up", "low"],
+      ],
+    }),
     article(2, { topics: ["macro"], impacts: [["BTC-PERP", "down", "low"]] }),
     article(3, { topics: ["crypto", "macro"] }),
     article(4, { at: NOW - 3 * HOUR }),
@@ -133,6 +138,20 @@ test("pages run newest first through each index, and the cursor continues", asyn
   ).all();
   assert.deepEqual(
     market.results.map((row) => row.headline),
+    ["Story 1", "Story 2"],
+  );
+  // Several markets: a story that moves both is listed once, newest first.
+  const markets = await bind(
+    "news_articles_by_markets",
+    0,
+    ...NO_CURSOR,
+    0,
+    null,
+    10,
+    JSON.stringify(["BTC-PERP", "ETH-PERP"]),
+  ).all();
+  assert.deepEqual(
+    markets.results.map((row) => row.headline),
     ["Story 1", "Story 2"],
   );
   const macro = await bind(

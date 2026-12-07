@@ -89,8 +89,10 @@ article (`Provenance`).**
 - `Classifier` (`KeywordClassifier`, `keywords-1`): Dexera's nine `NewsCategory` values from one
   dictionary (`lexicon::CATEGORY_TERMS`), headline words three times a body word, the source's
   section as a hint, one to three categories. JEV replaces it behind the same trait.
-- `ImpactModel` (`LexiconImpact`, `lexicon-1`): for each tracked market (`lexicon::TRACKED`: twelve
-  Hyperliquid perpetuals, gold as `PAXG-PERP`) a `MarketImpact` of direction (up, down, mixed,
+- `ImpactModel` (`LexiconImpact`, `lexicon-2`): for each tracked market (`lexicon::TRACKED`: 73
+  Hyperliquid perpetuals news can name without doubt, by full name where the symbol is a common
+  word, gold as `PAXG-PERP`; where two terms start at the same word the longer counts, so "bitcoin
+  cash" is not Bitcoin) a `MarketImpact` of direction (up, down, mixed,
   unclear), strength, horizon, confidence and the dictionary terms behind it. Named markets take the
   tone of the headline, then the body. Unnamed markets move only through two explained channels:
   rate language moves Bitcoin, Ether and gold, and conflict language moves Bitcoin and Ether one way
@@ -110,7 +112,7 @@ the day's count). Statements are in `intelligence::sql` and run over the real mi
 `tests/harness/news.test.mjs`. Articles are kept 90 days, and the daily cron deletes older ones.
 
 **Routes** (session required, `read` limit each): `GET /v1/intelligence/articles` (filters:
-categories, market, source, since and until; a cursor; at most 50),
+categories, markets (any of several), source, since and until; a cursor; at most 50),
 `GET /v1/intelligence/articles/{article}` and `GET /v1/intelligence/overview?start_ms&end_ms`
 (every tracked market and category bucketed by hour over a span of at most 25 hours, the reader's
 day; the same for everyone, so each isolate keeps the last eight spans a minute). Sources and their

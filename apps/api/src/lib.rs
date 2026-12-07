@@ -395,7 +395,8 @@ pub fn router(state: AppState) -> Router {
     components(schemas(
         portfolio::PortfolioOutcome,
         avatar::AvatarType,
-        intelligence::CategorySet
+        intelligence::CategorySet,
+        intelligence::MarketSet
     )),
     modifiers(&SessionSecurity),
     tags(

@@ -9,13 +9,7 @@ import { ROUTES } from "@/lib/routes";
 import { formatMoment } from "@/lib/time";
 import { Direction } from "./direction";
 import styles from "./intelligence.module.css";
-import {
-  CATEGORY_LABELS,
-  CHANNEL_LABELS,
-  HORIZON_LABELS,
-  STRENGTH_LABELS,
-  symbolOf,
-} from "./labels";
+import { CHANNEL_LABELS, HORIZON_LABELS, STRENGTH_LABELS, symbolOf } from "./labels";
 
 const terminalHref = (impact: MarketImpact) =>
   `${ROUTES.terminal}?instrument=${encodeURIComponent(impact.instrument)}` as const;
@@ -42,13 +36,6 @@ export function ArticleDetail({ article }: { article: NewsArticle }) {
             />
           </a>
         </h2>
-        <ul className={styles.chips} aria-label="Topics">
-          {article.categories.map((category) => (
-            <li key={category} className={styles.chip}>
-              {CATEGORY_LABELS[category]}
-            </li>
-          ))}
-        </ul>
       </header>
 
       <section className={styles.detailSection} aria-labelledby={`reading-${article.id}`}>

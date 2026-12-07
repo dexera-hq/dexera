@@ -47,7 +47,10 @@ the assistant citing stored news, and any use of impact in trading.
    up to 25 hours on the overview), topic and market menus with the day's counts replace the
    selects, the Sources tab and `GET /v1/intelligence/sources` are gone, the story drops its
    byline, source link and provenance (its headline links out) and the summary no longer names the
-   source (`normalize-2`), and Markets and Topics are redrawn. Done.
+   source (`normalize-2`), and Markets and Topics are redrawn. Then: the menus pick several topics
+   and markets (`markets=` on articles), the story drops its topic tags, every tracked market has a
+   card on Markets (quiet ones in the same shape), cards lift on hover and read out the hour under
+   the pointer, and the dictionary tracks 73 Hyperliquid perpetuals (`lexicon-2`). Done.
 7. Open: confirm the Worker's CPU per run from production logs, then move this plan to `completed/`.
 
 ## Decisions

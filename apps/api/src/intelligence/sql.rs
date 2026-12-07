@@ -101,6 +101,20 @@ pub const ARTICLES_BY_MARKET: &str = concat!(
      ORDER BY news_impacts.published_at DESC, news_impacts.article DESC LIMIT ?6"
 );
 
+/// As `ARTICLES`, for articles that may influence any market of the JSON array `?7`. Each market's
+/// rows in the span are read through its index, so an article that names several is listed once.
+pub const ARTICLES_BY_MARKETS: &str = concat!(
+    "SELECT ",
+    article_columns!("news_articles"),
+    " FROM news_articles \
+     WHERE id IN (SELECT news_impacts.article FROM json_each(?7) AS wanted \
+         JOIN news_impacts ON news_impacts.instrument = wanted.value \
+         WHERE news_impacts.published_at >= ?1 \
+           AND (news_impacts.published_at, news_impacts.article) < (?2, ?3)) \
+       AND (?4 = 0 OR (categories & ?4) <> 0) AND (?5 IS NULL OR source = ?5) \
+     ORDER BY published_at DESC, id DESC LIMIT ?6"
+);
+
 /// As `ARTICLES`, for articles in category `?7`, through its index.
 pub const ARTICLES_BY_CATEGORY: &str = concat!(
     "SELECT ",
@@ -137,7 +151,7 @@ pub const EXPIRE_ARTICLES: &str = "DELETE FROM news_articles WHERE published_at 
 pub const NO_CURSOR_ID: &str = "g";
 
 /// The statements by name, for the harness.
-pub const EXPORTED: [(&str, &str); 15] = [
+pub const EXPORTED: [(&str, &str); 16] = [
     ("news_source_state", SOURCE_STATE),
     ("news_known", KNOWN),
     ("news_save_articles", SAVE_ARTICLES),
@@ -146,6 +160,7 @@ pub const EXPORTED: [(&str, &str); 15] = [
     ("news_save_source", SAVE_SOURCE),
     ("news_articles", ARTICLES),
     ("news_articles_by_market", ARTICLES_BY_MARKET),
+    ("news_articles_by_markets", ARTICLES_BY_MARKETS),
     ("news_articles_by_category", ARTICLES_BY_CATEGORY),
     ("news_article", ARTICLE),
     ("news_impacts_in", IMPACTS_IN),

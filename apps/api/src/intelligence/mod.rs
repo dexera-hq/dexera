@@ -349,6 +349,46 @@ named_schema!(CategorySet, {
         ))
 });
 
+/// A set of markets in a query: tracked instrument ids, comma separated, each once.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MarketSet(Vec<InstrumentId>);
+
+impl MarketSet {
+    pub fn parse(value: &str) -> Option<Self> {
+        let tracked = lexicon::tracked_instruments();
+        let mut markets = Vec::new();
+        for id in value.split(',') {
+            let market =
+                InstrumentId::parse(id).filter(|market| tracked.contains(&market.as_str()))?;
+            if markets.contains(&market) {
+                return None;
+            }
+            markets.push(market);
+        }
+        Some(Self(markets))
+    }
+
+    pub fn markets(&self) -> &[InstrumentId] {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for MarketSet {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Self::parse(&value).ok_or_else(|| de::Error::custom("invalid markets"))
+    }
+}
+
+named_schema!(
+    MarketSet,
+    string()
+        .pattern(Some("^[A-Z0-9]{1,10}-PERP(,[A-Z0-9]{1,10}-PERP)*$"))
+        .description(Some(
+            "Tracked markets (`news_markets`), comma separated; an article that may influence any of them matches"
+        ))
+);
+
 /// A term that tied an item to a market, from Dexera's dictionary, and where it was found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ImpactEvidence {
@@ -504,8 +544,9 @@ pub struct NewsQuery {
     /// Only articles in any of these categories.
     #[param(value_type = Option<CategorySet>)]
     categories: Option<CategorySet>,
-    /// Only articles that may influence this market.
-    market: Option<InstrumentId>,
+    /// Only articles that may influence any of these markets.
+    #[param(value_type = Option<MarketSet>)]
+    markets: Option<MarketSet>,
     source: Option<NewsSourceId>,
     /// Only articles published at or after this time.
     since_ms: Option<Timestamp>,
@@ -580,7 +621,7 @@ pub async fn list_articles(
     let services = state.intelligence()?;
     let filter = ArticleFilter {
         categories: query.categories.unwrap_or_default(),
-        market: query.market,
+        markets: query.markets.unwrap_or_default(),
         source: query.source,
         since: query.since_ms.unwrap_or(Timestamp::from_unix_ms(0)),
         until: query.until_ms,
