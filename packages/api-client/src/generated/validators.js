@@ -7485,8 +7485,8 @@ return errors === 0;
 export const validateMarketEvent = validate100;
 const schema184 = {"oneOf":[{"allOf":[{"$ref":"#/$defs/MarketUpdate"},{"type":"object","required":["type"],"properties":{"type":{"type":"string","enum":["update"]}}}]},{"type":"object","description":"The provider failed; the stream ends after this event.","required":["error","type"],"properties":{"error":{"$ref":"#/$defs/ErrorBody"},"type":{"type":"string","enum":["error"]}}}],"description":"One server-sent event of `GET /v1/market/stream`."};
 const schema185 = {"type":"object","description":"A live update: the forming candle, the candle that just closed (once per interval), and\nthe ticker.","required":["candle","ticker"],"properties":{"candle":{"$ref":"#/$defs/Candle","description":"The forming candle. Replaces any candle with the same `time_ms`."},"closed":{"oneOf":[{"$ref":"#/$defs/Candle","description":"The previous candle's final values, sent once when a new candle opens."},{"type":"null"}]},"ticker":{"$ref":"#/$defs/Ticker"}}};
-const schema186 = {"type":"object","description":"Rolling 24 hour statistics at `time_ms`.","required":["time_ms","last","open_24h","high_24h","low_24h","volume_24h"],"properties":{"high_24h":{"type":"number","format":"double"},"last":{"type":"number","format":"double"},"low_24h":{"type":"number","format":"double"},"open_24h":{"type":"number","format":"double","description":"Price 24 hours before `time_ms`."},"perpetual":{"oneOf":[{"$ref":"#/$defs/PerpetualTicker","description":"Perpetual contract statistics; absent on spot markets."},{"type":"null"}]},"time_ms":{"$ref":"#/$defs/Timestamp"},"volume_24h":{"type":"number","format":"double","minimum":0}}};
-const schema187 = {"type":"object","description":"Live perpetual contract statistics, present on perpetual markets and absent on spot.","required":["mark","oracle","funding_rate","next_funding_ms","open_interest"],"properties":{"funding_rate":{"type":"number","format":"double","description":"Hourly funding rate as a ratio (`0.0001` is `0.01%` per hour).\nPositive means longs pay shorts; negative means shorts pay longs."},"mark":{"type":"number","format":"double","description":"Mark price, used for margin and liquidations."},"max_leverage":{"type":["integer","null"],"format":"int32","description":"Maximum leverage allowed by the venue for this perpetual (e.g. `40` for `40x`).","minimum":1},"next_funding_ms":{"$ref":"#/$defs/Timestamp","description":"When the next funding settlement occurs (Unix ms)."},"open_interest":{"type":"number","format":"double","description":"Open interest in USD notional.","minimum":0},"oracle":{"type":"number","format":"double","description":"Spot index (oracle) price reported by the venue."}}};
+const schema186 = {"type":"object","description":"Rolling 24 hour statistics at `time_ms`.","required":["time_ms","last","open_24h","high_24h","low_24h","volume_24h"],"properties":{"high_24h":{"type":"number","format":"double"},"last":{"type":"number","format":"double"},"low_24h":{"type":"number","format":"double"},"open_24h":{"type":"number","format":"double","description":"Price 24 hours before `time_ms`."},"perpetual":{"oneOf":[{"$ref":"#/$defs/PerpetualTicker","description":"A perpetual's contract statistics. Absent on spot markets, and on a perpetual while the\nvenue does not report them."},{"type":"null"}]},"time_ms":{"$ref":"#/$defs/Timestamp"},"volume_24h":{"type":"number","format":"double","minimum":0}}};
+const schema187 = {"type":"object","description":"A perpetual's contract statistics at the ticker's `time_ms`.","required":["mark","oracle","funding_rate","next_funding_ms","open_interest"],"properties":{"funding_rate":{"type":"number","format":"double","description":"Funding rate for one funding interval (`funding_interval_seconds` in the limits), as a\nratio: `0.0001` is 0.01%. Positive means longs pay shorts; negative, shorts pay longs."},"mark":{"type":"number","format":"double","description":"Mark price, which margin and liquidations use.","exclusiveMinimum":0},"max_leverage":{"type":["integer","null"],"format":"int32","description":"The most leverage the venue allows, such as `40` for 40x; absent when it does not say.","minimum":1},"next_funding_ms":{"$ref":"#/$defs/Timestamp","description":"When the next funding settles."},"open_interest":{"type":"number","format":"double","description":"Open interest in USD, valued at the mark price.","minimum":0},"oracle":{"type":"number","format":"double","description":"The venue's index price, from spot markets.","exclusiveMinimum":0}}};
 
 function validate105(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -7518,7 +7518,13 @@ if(data.mark !== undefined){
 let data1 = data.mark;
 const _errs3 = errors;
 if(errors === _errs3){
-if(!((typeof data1 == "number") && (isFinite(data1)))){
+if((typeof data1 == "number") && (isFinite(data1))){
+if(data1 <= 0 || isNaN(data1)){
+validate105.errors = [{instancePath:instancePath+"/mark",schemaPath:"#/properties/mark/exclusiveMinimum",keyword:"exclusiveMinimum",params:{comparison: ">", limit: 0},message:"must be > 0"}];
+return false;
+}
+}
+else {
 validate105.errors = [{instancePath:instancePath+"/mark",schemaPath:"#/properties/mark/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
@@ -7588,7 +7594,13 @@ if(data.oracle !== undefined){
 let data5 = data.oracle;
 const _errs12 = errors;
 if(errors === _errs12){
-if(!((typeof data5 == "number") && (isFinite(data5)))){
+if((typeof data5 == "number") && (isFinite(data5))){
+if(data5 <= 0 || isNaN(data5)){
+validate105.errors = [{instancePath:instancePath+"/oracle",schemaPath:"#/properties/oracle/exclusiveMinimum",keyword:"exclusiveMinimum",params:{comparison: ">", limit: 0},message:"must be > 0"}];
+return false;
+}
+}
+else {
 validate105.errors = [{instancePath:instancePath+"/oracle",schemaPath:"#/properties/oracle/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
@@ -9362,7 +9374,13 @@ if(data.mark !== undefined){
 let data1 = data.mark;
 const _errs3 = errors;
 if(errors === _errs3){
-if(!((typeof data1 == "number") && (isFinite(data1)))){
+if((typeof data1 == "number") && (isFinite(data1))){
+if(data1 <= 0 || isNaN(data1)){
+validate132.errors = [{instancePath:instancePath+"/mark",schemaPath:"#/properties/mark/exclusiveMinimum",keyword:"exclusiveMinimum",params:{comparison: ">", limit: 0},message:"must be > 0"}];
+return false;
+}
+}
+else {
 validate132.errors = [{instancePath:instancePath+"/mark",schemaPath:"#/properties/mark/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }
@@ -9432,7 +9450,13 @@ if(data.oracle !== undefined){
 let data5 = data.oracle;
 const _errs12 = errors;
 if(errors === _errs12){
-if(!((typeof data5 == "number") && (isFinite(data5)))){
+if((typeof data5 == "number") && (isFinite(data5))){
+if(data5 <= 0 || isNaN(data5)){
+validate132.errors = [{instancePath:instancePath+"/oracle",schemaPath:"#/properties/oracle/exclusiveMinimum",keyword:"exclusiveMinimum",params:{comparison: ">", limit: 0},message:"must be > 0"}];
+return false;
+}
+}
+else {
 validate132.errors = [{instancePath:instancePath+"/oracle",schemaPath:"#/properties/oracle/type",keyword:"type",params:{type: "number"},message:"must be number"}];
 return false;
 }

@@ -16,8 +16,8 @@ use super::{seed, signed, unit, value_noise};
 use crate::{
     clock::{Clock, Timer, Timestamp},
     market::{
-        Candle, DataSource, Instrument, InstrumentId, InstrumentKind, Interval, MarketData,
-        MarketUpdate, PerpetualTicker, ProviderError, Ticker,
+        Candle, DataSource, FUNDING_INTERVAL, Instrument, InstrumentId, InstrumentKind, Interval,
+        MarketData, MarketUpdate, PerpetualTicker, ProviderError, Ticker, next_funding,
     },
 };
 
@@ -362,14 +362,13 @@ impl Series {
         let perpetual = (self.profile.kind == InstrumentKind::Perpetual).then(|| {
             let mark = self.round(last * (1.0 + 0.00015 * signed(self.seed ^ 0x1111, now / 10)));
             let oracle = self.round(last * (1.0 - 0.0001 * signed(self.seed ^ 0x2222, now / 10)));
-            let funding_rate = ((0.000125
-                + 0.0003 * value_noise(self.seed ^ 0x3333, now as f64 / 3600.0))
-                * 1_000_000.0)
+            // Drifts over a funding interval, about Hyperliquid's 0.00125% an hour baseline.
+            let interval = FUNDING_INTERVAL.as_secs_f64();
+            let funding_rate = ((0.000_012_5
+                + 0.000_03 * value_noise(self.seed ^ 0x3333, now as f64 / interval))
+                * 1e7)
                 .round()
-                / 1_000_000.0;
-            let next_funding_ms = Timestamp::from_unix_ms(
-                Interval::OneHour.open_of(time_ms.unix_ms()) + Interval::OneHour.millis(),
-            );
+                / 1e7;
             let open_interest = round_volume(
                 volume_24h * last * (0.45 + 0.35 * unit(self.seed ^ 0x4444, now / 60)),
             );
@@ -377,7 +376,7 @@ impl Series {
                 mark,
                 oracle,
                 funding_rate,
-                next_funding_ms,
+                next_funding_ms: next_funding(time_ms),
                 open_interest,
                 max_leverage: self.profile.max_leverage,
             }

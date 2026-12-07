@@ -44,15 +44,18 @@ import {
   expiryAt,
   expiryBounds,
   FREQUENCY_OPTIONS,
+  formatValue,
   isLapsed,
-  isPerpetualMetric,
-  LEVEL_LABELS,
   levelField,
+  levelLabel,
   levelProblem,
+  levelReading,
   levelText,
   metricOptionsFor,
   metricValue,
   parseLevel,
+  useCurrentLabel,
+  watches,
 } from "./format";
 
 /** What the form opens with: a new alert, an alert to edit, or one to copy. */
@@ -259,24 +262,8 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
   };
 
   const currentLevel = current === null ? undefined : levelText(draft.metric, current, decimals);
-  const currentButtonLabel =
-    draft.metric === "price"
-      ? "Use current price"
-      : draft.metric === "funding_rate"
-        ? "Use current funding"
-        : draft.metric === "open_interest"
-          ? "Use current OI"
-          : null;
-  const useCurrent =
-    currentButtonLabel !== null && currentLevel !== undefined ? (
-      <button
-        type="button"
-        className={styles.inlineAction}
-        onClick={() => change({ level: currentLevel })}
-      >
-        {currentButtonLabel}
-      </button>
-    ) : null;
+  const typed = parseLevel(draft.level);
+  const reading = errors.level ? null : levelReading(draft.metric, typed, instrument);
   const stopped = form.kind === "edit" && form.alert.status !== "active";
 
   return (
@@ -306,12 +293,13 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
               setSearching(false);
               if (id === draft.instrument) return;
               const picked = instruments.find((item) => item.id === id);
-              const unsupported = picked?.kind === "spot" && isPerpetualMetric(draft.metric);
-              // A price, volume, funding or OI level belongs to the market it was set on.
+              // A spot market has no funding or open interest: watch its price instead.
+              const metric = watches(draft.metric, picked) ? draft.metric : "price";
+              // A level other than a change belongs to the market it was set on.
               change({
                 instrument: id,
-                ...(unsupported ? { metric: "price", level: "" } : {}),
-                ...(draft.metric === "change_24h" ? {} : { level: "" }),
+                metric,
+                level: metric === "change_24h" ? draft.level : "",
               });
             }}
           />
@@ -342,17 +330,34 @@ function AlertFormBody({ form, instruments, onClose, onSubmit }: FormProps & { f
           options={CONDITION_OPTIONS}
         />
         <Input
-          label={LEVEL_LABELS[draft.metric]}
+          label={levelLabel(draft.metric)}
           value={draft.level}
           onChange={(event) => change({ level: event.target.value })}
           inputMode="decimal"
           autoComplete="off"
           placeholder={currentLevel}
           error={errors.level}
+          {...(reading ? { description: reading } : {})}
           autoFocus={form.kind === "create"}
         />
       </div>
-      <div className={styles.levelActions}>{useCurrent}</div>
+      {/* The market's value now, which the level is compared with, and a way to start from it. */}
+      <div className={styles.levelActions}>
+        {current !== null && (
+          <span className={styles.levelNow}>
+            Now {formatValue(draft.metric, current, instrument)}
+          </span>
+        )}
+        {currentLevel !== undefined && (
+          <button
+            type="button"
+            className={styles.inlineAction}
+            onClick={() => change({ level: currentLevel })}
+          >
+            {useCurrentLabel(draft.metric)}
+          </button>
+        )}
+      </div>
       <div className={styles.field}>
         <span className={styles.fieldLabel}>Trigger</span>
         <SegmentedControl

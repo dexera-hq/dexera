@@ -1,6 +1,14 @@
 // How markets and prices read across the dashboard.
-import type { Instrument, InstrumentId, InstrumentList, Ticker } from "@dexera/api-client";
-import { pad } from "./time";
+import {
+  API_LIMITS,
+  type Instrument,
+  type InstrumentId,
+  type InstrumentList,
+  type PerpetualTicker,
+  type Ticker,
+} from "@dexera/api-client";
+import { clamp } from "./scale";
+import { DAY_MS, pad, SECOND_MS } from "./time";
 
 /** The market catalog: the listed markets, and the delisted ones kept for their history. */
 export type MarketCatalog = Pick<InstrumentList, "instruments" | "delisted">;
@@ -84,16 +92,33 @@ const fundingFormat = new Intl.NumberFormat("en-US", {
   signDisplay: "exceptZero",
 });
 
-/** Hourly funding rate as a signed 4-decimal percentage, e.g. `+0.0013%`. */
+/** A funding rate for one interval as a signed percentage to four decimals: `+0.0013%`. */
 export function formatFundingRate(ratio: number): string {
   return fundingFormat.format(ratio);
 }
 
-const HOURS_PER_YEAR = 24 * 365;
+/** Funding settlements in a 365 day year, at the interval the contract states. */
+const FUNDINGS_PER_YEAR = (365 * DAY_MS) / (API_LIMITS.funding_interval_seconds * SECOND_MS);
 
-/** Annualized funding rate from an hourly ratio, e.g. `+10.95%`. */
-export function formatAnnualizedFunding(hourlyRatio: number): string {
-  return formatChange(hourlyRatio * HOURS_PER_YEAR);
+/** A funding rate for one interval, paid every interval for a year: `+10.95%`. */
+export function formatAnnualFunding(ratio: number): string {
+  return formatChange(ratio * FUNDINGS_PER_YEAR);
+}
+
+/** How often funding settles, in words: "every hour". */
+export const FUNDING_EVERY = formatEvery(API_LIMITS.funding_interval_seconds);
+
+function formatEvery(seconds: number): string {
+  if (seconds % 3600 === 0)
+    return seconds === 3600 ? "every hour" : `every ${seconds / 3600} hours`;
+  return `every ${Math.round(seconds / 60)} minutes`;
+}
+
+/** Who pays whom at this funding rate. */
+export function fundingPayer(ratio: number): string {
+  if (ratio > 0) return "Longs pay shorts";
+  if (ratio < 0) return "Shorts pay longs";
+  return "Nobody pays";
 }
 
 const usdCompactFormat = new Intl.NumberFormat("en-US", {
@@ -103,18 +128,27 @@ const usdCompactFormat = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 });
 
-/** Compact USD notional value, e.g. `$2.14B` or `$450.2M`. */
+/** A dollar amount in short: `$2.14B`, `$450.2M`. */
 export function formatUsdCompact(value: number): string {
   return usdCompactFormat.format(value);
 }
 
-/** Remaining time until the next funding settlement as `MM:SS` (or `HH:MM:SS` at >= 1 hour). */
+/** Time left as `mm:ss`, or `h:mm:ss` from an hour; never below zero. */
 export function formatCountdown(remainingMs: number): string {
-  const totalSeconds = Math.max(0, Math.floor(remainingMs / 1000));
+  const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
-  return hours > 0
-    ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
-    : `${pad(minutes)}:${pad(seconds)}`;
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+}
+
+/** Where the last price sits in the day's range, from 0 at the low to 1 at the high. */
+export function rangePosition(ticker: Pick<Ticker, "last" | "low_24h" | "high_24h">): number {
+  const span = ticker.high_24h - ticker.low_24h;
+  return span > 0 ? clamp((ticker.last - ticker.low_24h) / span, 0, 1) : 0.5;
+}
+
+/** The mark's premium over the oracle as a ratio: +0.0003 when it is 0.03% above. */
+export function premium(perpetual: Pick<PerpetualTicker, "mark" | "oracle">): number {
+  return perpetual.mark / perpetual.oracle - 1;
 }

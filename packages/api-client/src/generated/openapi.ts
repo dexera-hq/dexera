@@ -1576,34 +1576,34 @@ export interface components {
             login: string;
             password: components["schemas"]["AccountPassword"];
         };
-        /** @description Live perpetual contract statistics, present on perpetual markets and absent on spot. */
+        /** @description A perpetual's contract statistics at the ticker's `time_ms`. */
         PerpetualTicker: {
             /**
              * Format: double
-             * @description Hourly funding rate as a ratio (`0.0001` is `0.01%` per hour).
-             *     Positive means longs pay shorts; negative means shorts pay longs.
+             * @description Funding rate for one funding interval (`funding_interval_seconds` in the limits), as a
+             *     ratio: `0.0001` is 0.01%. Positive means longs pay shorts; negative, shorts pay longs.
              */
             funding_rate: number;
             /**
              * Format: double
-             * @description Mark price, used for margin and liquidations.
+             * @description Mark price, which margin and liquidations use.
              */
             mark: number;
             /**
              * Format: int32
-             * @description Maximum leverage allowed by the venue for this perpetual (e.g. `40` for `40x`).
+             * @description The most leverage the venue allows, such as `40` for 40x; absent when it does not say.
              */
             max_leverage?: number | null;
-            /** @description When the next funding settlement occurs (Unix ms). */
+            /** @description When the next funding settles. */
             next_funding_ms: components["schemas"]["Timestamp"];
             /**
              * Format: double
-             * @description Open interest in USD notional.
+             * @description Open interest in USD, valued at the mark price.
              */
             open_interest: number;
             /**
              * Format: double
-             * @description Spot index (oracle) price reported by the venue.
+             * @description The venue's index price, from spot markets.
              */
             oracle: number;
         };

@@ -563,13 +563,17 @@ test(
     await panel.getByRole("button", { name: "New alert" }).first().click();
     const form = page.getByRole("dialog", { name: "New alert" });
 
-    // On a perpetual market, Funding rate and Open interest are offered with live placeholders.
+    // On a perpetual market, Funding rate and Open interest are offered with the market's value.
     await form.getByRole("combobox", { name: "Watch" }).click();
     await page.getByRole("option", { name: "Funding rate", exact: true }).click();
-    await expect(form.getByRole("textbox", { name: "Funding (%/hr)" })).toHaveAttribute(
-      "placeholder",
-      /^-?\d[\d.]*$/,
-    );
+    const funding = form.getByRole("textbox", { name: "Funding (% per hour)" });
+    await expect(funding).toHaveAttribute("placeholder", /^-?\d[\d.]*$/);
+    await expect(form.getByText(/^Now [+-]?\d\.\d{4}%$/)).toBeVisible();
+    await form.getByRole("button", { name: "Use current rate" }).click();
+    await expect(funding).toHaveValue(/^-?\d[\d.]*$/);
+    // What a typed rate means a year, so 0.01 an hour is not mistaken for a small cost.
+    await funding.fill("0.01");
+    await expect(form.getByText("+0.0100% every hour, +87.60% a year")).toBeVisible();
 
     // Switching to a spot market resets a perpetual-only metric to Price and hides perp options.
     await form.getByRole("button", { name: "Market" }).click();

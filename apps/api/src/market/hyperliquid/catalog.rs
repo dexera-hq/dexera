@@ -14,7 +14,7 @@ use std::{
 
 use serde::Deserialize;
 
-use super::{AssetContext, QUOTE, Statistics, VENUE};
+use super::{AssetContext, Contract, QUOTE, Statistics, VENUE};
 use crate::{
     clock::{Timestamp, days},
     market::ProviderError,
@@ -119,10 +119,11 @@ impl Snapshot {
                     &asset.name,
                     &asset.name,
                     name_of(&asset.name, None),
-                    InstrumentKind::Perpetual,
+                    Contract::Perpetual {
+                        max_leverage: asset.max_leverage,
+                    },
                     PERPETUAL_DECIMALS - i32::from(asset.sz_decimals),
                     context,
-                    asset.max_leverage,
                 )?;
                 found.delisted = asset.is_delisted;
                 Some(found)
@@ -152,10 +153,9 @@ impl Snapshot {
                     &base.name,
                     &pair.name,
                     name_of(&base.name, base.full_name.as_deref()),
-                    InstrumentKind::Spot,
+                    Contract::Spot,
                     SPOT_DECIMALS - i32::from(base.sz_decimals),
                     context,
-                    None,
                 )
             })
             .collect();
@@ -201,12 +201,15 @@ fn candidate(
     symbol: &str,
     coin: &str,
     name: String,
-    kind: InstrumentKind,
+    contract: Contract,
     max_decimals: i32,
     context: &AssetContext,
-    max_leverage: Option<u32>,
 ) -> Option<Candidate> {
-    let statistics = Statistics::from_context(context, max_leverage)?;
+    let statistics = Statistics::from_context(context, contract)?;
+    let kind = match contract {
+        Contract::Spot => InstrumentKind::Spot,
+        Contract::Perpetual { .. } => InstrumentKind::Perpetual,
+    };
     let id = InstrumentId::of(&symbol.to_ascii_uppercase(), QUOTE, kind)?;
     Some(Candidate {
         instrument: Instrument {

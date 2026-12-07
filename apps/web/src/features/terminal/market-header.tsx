@@ -1,8 +1,8 @@
 "use client";
 
-import type { Instrument, InstrumentId, Ticker } from "@dexera/api-client";
+import { API_LIMITS, type Instrument, type InstrumentId, type Ticker } from "@dexera/api-client";
 import { ArrowDownRight01Icon, ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
@@ -11,14 +11,22 @@ import { LoadingValue } from "@/components/loading/loading";
 import { AnimatedCounter } from "@/components/rare/animated-counter/animated-counter";
 import {
   change24h,
-  formatAnnualizedFunding,
+  FUNDING_EVERY,
+  formatAnnualFunding,
+  formatChange,
   formatCountdown,
   formatFundingRate,
   formatPrice,
   formatUsdCompact,
   formatVolume,
+  fundingPayer,
   type MarketCatalog,
+  premium,
+  rangePosition,
 } from "@/lib/market-format";
+import { clamp } from "@/lib/scale";
+import { SECOND_MS, timeOf } from "@/lib/time";
+import { useNow } from "@/lib/use-now";
 import { useStoreValue, type ValueStore } from "@/lib/value-store";
 import {
   isTerminalInterval,
@@ -49,7 +57,8 @@ type Props = {
   onInstrumentChange: (id: InstrumentId) => void;
   interval: TerminalInterval;
   onIntervalChange: (interval: TerminalInterval) => void;
-  /** Read inside `Quote` only, so a tick re-renders the price and nothing else. */
+  /** Read inside `PrimaryQuote` and `MarketStats` only, so a tick re-renders them and nothing
+   *  else. */
   ticker: ValueStore<Ticker>;
   connection: MarketConnection;
   /** Beside the market button, such as the Favorites star. */
@@ -111,7 +120,7 @@ export function MarketHeader({
         </div>
         <PrimaryQuote feed={ticker} instrument={instrument} waiting={waiting} />
       </div>
-      <MetricsStrip feed={ticker} instrument={instrument} waiting={waiting} />
+      <MarketStats feed={ticker} instrument={instrument} waiting={waiting} />
     </header>
   );
 }
@@ -162,8 +171,24 @@ function PrimaryQuote({
   );
 }
 
-/** Market statistics strip below the primary header bar: perpetual microstructure + 24h range. */
-function MetricsStrip({
+/** What each statistic means, behind its label. */
+const STAT_HELP = {
+  mark: "The price margin and liquidations use.",
+  oracle: "The venue’s index, from spot prices on other exchanges.",
+  funding: `Paid between longs and shorts ${FUNDING_EVERY}, so the perpetual follows the oracle.`,
+  openInterest: "Open positions on one side, valued at the mark price.",
+  range: "Lowest and highest price over the last 24 hours, and where the price is now.",
+  leverage: "The most leverage the venue allows on this market.",
+} as const;
+
+/**
+ * The market's statistics under the header bar, grouped by what a trader reads them for: the
+ * prices a perpetual settles on, what holding it costs and how crowded it is, then the day.
+ * Spot markets show the day alone. A narrow column keeps the ones that matter most in a grid
+ * rather than a row that scrolls out of sight: the oracle and leverage move into the mark's
+ * explanation and the instrument's limits.
+ */
+function MarketStats({
   feed,
   instrument,
   waiting,
@@ -173,72 +198,137 @@ function MetricsStrip({
   waiting: boolean;
 }) {
   const ticker = useStoreValue(feed);
-  const perp = ticker?.perpetual ?? null;
-  const isPerpetual = instrument.kind === "perpetual";
+  const perpetual = ticker?.perpetual;
   const decimals = instrument.price_decimals;
+  // Unknown until the first tick; a perpetual whose venue stops reporting these reads "–".
   const missing = (width: string) => (waiting ? <LoadingValue width={width} /> : "–");
-  const fundingDirection =
-    perp && perp.funding_rate > 0 ? "up" : perp && perp.funding_rate < 0 ? "down" : undefined;
+  const price = (value: number) => formatPrice(value, decimals);
   return (
-    <div className={styles.metricsBar} aria-live="off">
-      <dl className={styles.stats}>
-        {isPerpetual && (
-          <>
-            <div>
-              <dt>Mark</dt>
-              <dd>{perp ? formatPrice(perp.mark, decimals) : missing("8ch")}</dd>
-            </div>
-            <div>
-              <dt>Oracle</dt>
-              <dd>{perp ? formatPrice(perp.oracle, decimals) : missing("8ch")}</dd>
-            </div>
-            <div>
-              <dt>Funding / Countdown</dt>
-              <dd>
-                {perp && ticker ? (
-                  <Tooltip
-                    content={`${formatAnnualizedFunding(perp.funding_rate)} APR · Paid hourly`}
-                    side="bottom"
-                  >
-                    <span className={styles.fundingTrigger} tabIndex={0}>
-                      <span className={styles.fundingRate} data-direction={fundingDirection}>
-                        {formatFundingRate(perp.funding_rate)}
-                      </span>
-                      <span className={styles.countdown}>
-                        {formatCountdown(perp.next_funding_ms - ticker.time_ms)}
-                      </span>
-                    </span>
-                  </Tooltip>
-                ) : (
-                  missing("13ch")
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>Open interest</dt>
-              <dd>{perp ? formatUsdCompact(perp.open_interest) : missing("7ch")}</dd>
-            </div>
-            <div>
-              <dt>Max leverage</dt>
-              <dd>{perp?.max_leverage ? `${perp.max_leverage}x` : missing("3ch")}</dd>
-            </div>
-          </>
+    <dl className={styles.stats} aria-live="off">
+      {instrument.kind === "perpetual" && (
+        <>
+          <Stat
+            label="Mark"
+            help={
+              perpetual
+                ? `${STAT_HELP.mark} ${formatChange(Math.abs(premium(perpetual)))} ${premium(perpetual) >= 0 ? "above" : "below"} the oracle at ${price(perpetual.oracle)}.`
+                : STAT_HELP.mark
+            }
+          >
+            {perpetual ? price(perpetual.mark) : missing("7ch")}
+          </Stat>
+          <Stat label="Oracle" help={STAT_HELP.oracle} optional>
+            {perpetual ? price(perpetual.oracle) : missing("7ch")}
+          </Stat>
+          <Stat
+            label="Funding"
+            help={
+              perpetual
+                ? `${fundingPayer(perpetual.funding_rate)} ${FUNDING_EVERY}: ${formatAnnualFunding(perpetual.funding_rate)} a year at this rate. Next payment at ${timeOf(perpetual.next_funding_ms)}.`
+                : STAT_HELP.funding
+            }
+            group
+          >
+            {perpetual ? (
+              <span className={styles.funding}>
+                <span>{formatFundingRate(perpetual.funding_rate)}</span>
+                <FundingClock next={perpetual.next_funding_ms} />
+              </span>
+            ) : (
+              missing("12ch")
+            )}
+          </Stat>
+          <Stat label="Open interest" help={STAT_HELP.openInterest}>
+            {perpetual ? formatUsdCompact(perpetual.open_interest) : missing("6ch")}
+          </Stat>
+          {perpetual?.max_leverage !== undefined && (
+            <Stat label="Max leverage" help={STAT_HELP.leverage} optional>
+              {perpetual.max_leverage}x
+            </Stat>
+          )}
+        </>
+      )}
+      <Stat label="24h range" help={STAT_HELP.range} group wide>
+        {ticker ? (
+          <span className={styles.range}>
+            <span>{price(ticker.low_24h)}</span>
+            <span
+              className={styles.rangeTrack}
+              style={{ "--position": rangePosition(ticker) } as CSSProperties}
+              aria-hidden="true"
+            />
+            <span>{price(ticker.high_24h)}</span>
+          </span>
+        ) : (
+          missing("18ch")
         )}
-        <div>
-          <dt>24h high</dt>
-          <dd>{ticker ? formatPrice(ticker.high_24h, decimals) : missing("8ch")}</dd>
-        </div>
-        <div>
-          <dt>24h low</dt>
-          <dd>{ticker ? formatPrice(ticker.low_24h, decimals) : missing("8ch")}</dd>
-        </div>
-        <div>
-          <dt>24h volume</dt>
-          <dd>
-            {ticker ? `${formatVolume(ticker.volume_24h)} ${instrument.base}` : missing("9ch")}
-          </dd>
-        </div>
-      </dl>
+      </Stat>
+      <Stat label="24h volume">
+        {ticker ? `${formatVolume(ticker.volume_24h)} ${instrument.base}` : missing("9ch")}
+      </Stat>
+    </dl>
+  );
+}
+
+/**
+ * One statistic. A label with `help` explains it in a tooltip that a tap opens too. `group`
+ * starts a group, `wide` takes two columns of the narrow grid, and `optional` leaves it out there.
+ */
+function Stat({
+  label,
+  help,
+  group,
+  wide,
+  optional,
+  children,
+}: {
+  label: string;
+  help?: string;
+  group?: boolean;
+  wide?: boolean;
+  optional?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={styles.stat}
+      data-group={group || undefined}
+      data-wide={wide || undefined}
+      data-optional={optional || undefined}
+    >
+      <dt>
+        {help ? (
+          <Tooltip content={help} side="bottom" openOnPress>
+            <button type="button" className={styles.statLabel}>
+              {label}
+            </button>
+          </Tooltip>
+        ) : (
+          label
+        )}
+      </dt>
+      <dd>{children}</dd>
     </div>
+  );
+}
+
+/**
+ * Time to the next funding payment, ticking each second on its own so the rest of the header
+ * renders only on ticks. The ring empties as the payment nears.
+ */
+function FundingClock({ next }: { next: number }) {
+  const now = useNow(SECOND_MS);
+  const left = next - now;
+  const remaining = clamp(left / (API_LIMITS.funding_interval_seconds * SECOND_MS), 0, 1);
+  return (
+    <span className={styles.clock}>
+      <svg className={styles.clockRing} viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" pathLength={1} />
+        <circle cx="8" cy="8" r="6" pathLength={1} strokeDashoffset={1 - remaining} />
+      </svg>
+      <span className={styles.srOnly}>Next payment in </span>
+      {/* Until the next tick brings the next payment's time. */}
+      {left > 0 ? formatCountdown(left) : "Paying"}
+    </span>
   );
 }

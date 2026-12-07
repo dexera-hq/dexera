@@ -411,7 +411,8 @@ impl Modify for SessionSecurity {
 }
 
 /// Values clients need beyond the schemas, under the document's `x-dexera` extension:
-/// `passwords_enabled`, `limits` they enforce before sending, and the `errors` the web application answers with
+/// `passwords_enabled`, `limits` they enforce before sending, each alert metric's markets and
+/// levels (`alert_metrics`), and the `errors` the web application answers with
 /// itself, in the API's wording.
 fn client_constants() -> Value {
     json!({
@@ -444,12 +445,7 @@ fn client_constants() -> Value {
             "alert_message_chars": alerts::MAX_MESSAGE_CHARS,
             "alert_expiry_days": alerts::MAX_EXPIRY.as_secs() / clock::DAY.as_secs(),
             "alert_refire_seconds": alerts::REFIRE_INTERVAL.as_secs(),
-            // Whole numbers, exported as integers so the document reads back the same.
-            "alert_level_max": alerts::MAX_LEVEL as u64,
-            "alert_change_min": *alerts::CHANGE_LEVELS.start() as i64,
-            "alert_change_max": *alerts::CHANGE_LEVELS.end() as i64,
-            "alert_funding_min": *alerts::FUNDING_LEVELS.start() as i64,
-            "alert_funding_max": *alerts::FUNDING_LEVELS.end() as i64,
+            "funding_interval_seconds": market::FUNDING_INTERVAL.as_secs(),
             "avatar_bytes": avatar::MAX_AVATAR_BYTES,
             "avatar_body_bytes": avatar::AVATAR_BODY_LIMIT_BYTES,
             "password_min_chars": auth::password::AccountPassword::MIN_CHARS,
@@ -459,6 +455,8 @@ fn client_constants() -> Value {
             "room_password_min_chars": auth::credentials::RoomPassword::MIN_CHARS,
             "room_password_max_chars": auth::credentials::RoomPassword::MAX_CHARS,
         },
+        // Where each alert metric can be watched and the levels it takes.
+        "alert_metrics": alerts::AlertMetric::client_rules(),
         // Every rate limit by name: its words, and allowances of so many in so many seconds.
         "rate_limits": limits::client_table(),
         "errors": error::ApiError::shared(),

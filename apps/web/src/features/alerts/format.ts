@@ -7,7 +7,7 @@ import {
   type AlertFrequency,
   type AlertMetric,
   type AlertNotification,
-  API_LIMITS,
+  API_ALERT_METRICS,
   type DelistingNotification,
   type Instrument,
   type MentionNotification,
@@ -15,6 +15,8 @@ import {
 } from "@dexera/api-client";
 import {
   change24h,
+  FUNDING_EVERY,
+  formatAnnualFunding,
   formatChange,
   formatFundingRate,
   formatPrice,
@@ -25,13 +27,44 @@ import {
 import { clamp } from "@/lib/scale";
 import { atTime, DAY_MS, MINUTE_MS } from "@/lib/time";
 
-export const METRIC_LABELS = {
-  price: "Price",
-  change_24h: "24h change",
-  volume_24h: "24h volume",
-  funding_rate: "Funding rate",
-  open_interest: "Open interest",
-} as const satisfies Record<AlertMetric, string>;
+/**
+ * How each metric reads: its name, the form's level field, the button that fills the field with
+ * the market's value, and what its level is called when out of range. Where it can be watched
+ * and which levels it takes come from the contract (`API_ALERT_METRICS`).
+ */
+const METRIC_COPY = {
+  price: { label: "Price", field: "Price", current: "Use current price", range: "a price" },
+  change_24h: {
+    label: "24h change",
+    field: "Change (%)",
+    current: "Use current change",
+    range: "a change",
+  },
+  volume_24h: {
+    label: "24h volume",
+    field: "Volume",
+    current: "Use current volume",
+    range: "a volume",
+  },
+  funding_rate: {
+    label: "Funding rate",
+    field: "Funding (% per hour)",
+    current: "Use current rate",
+    range: "a funding rate",
+  },
+  open_interest: {
+    label: "Open interest",
+    field: "Open interest ($)",
+    current: "Use current open interest",
+    range: "an open interest",
+  },
+} as const satisfies Record<
+  AlertMetric,
+  { label: string; field: string; current: string; range: string }
+>;
+
+/** What `metric` is called: "Funding rate". */
+export const metricLabel = (metric: AlertMetric) => METRIC_COPY[metric].label;
 
 export const CONDITION_LABELS = {
   crossing: "Crossing",
@@ -64,33 +97,29 @@ export const FREQUENCY_LABELS = {
   every_time: "Every time",
 } as const satisfies Record<AlertFrequency, string>;
 
-/** What the form's level field is called for each metric. */
-export const LEVEL_LABELS = {
-  price: "Price",
-  change_24h: "Change (%)",
-  volume_24h: "Volume",
-  funding_rate: "Funding (%/hr)",
-  open_interest: "Open interest ($)",
-} as const satisfies Record<AlertMetric, string>;
+/** What the form's level field is called for `metric`. */
+export const levelLabel = (metric: AlertMetric) => METRIC_COPY[metric].field;
 
-/** Whether a metric is only available on perpetual instruments. */
-export function isPerpetualMetric(metric: AlertMetric): boolean {
-  return metric === "funding_rate" || metric === "open_interest";
+/** What the button that fills the level with the market's value says for `metric`. */
+export const useCurrentLabel = (metric: AlertMetric) => METRIC_COPY[metric].current;
+
+/** Whether `metric` can be watched on `instrument`'s kind of market; any, while it is unknown. */
+export function watches(metric: AlertMetric, instrument: Pick<Instrument, "kind"> | undefined) {
+  const markets: readonly Instrument["kind"][] = API_ALERT_METRICS[metric].markets;
+  return instrument === undefined || markets.includes(instrument.kind);
 }
 
 /** A select's options: each of an enum's values, in the contract's order, with its label. */
 const optionsOf = <Value extends string>(values: readonly Value[], labels: Record<Value, string>) =>
   values.map((value) => ({ value, label: labels[value] }));
 
-export const METRIC_OPTIONS = optionsOf(ALERT_METRICS, METRIC_LABELS);
+export const METRIC_OPTIONS = ALERT_METRICS.map((value) => ({ value, label: metricLabel(value) }));
 export const CONDITION_OPTIONS = optionsOf(ALERT_CONDITIONS, CONDITION_LABELS);
 export const FREQUENCY_OPTIONS = optionsOf(ALERT_FREQUENCIES, FREQUENCY_LABELS);
 
-/** Metrics offered for `instrument`; spot markets leave out perpetual-only metrics. */
+/** The metrics `instrument` can be watched on: a spot market has no funding or open interest. */
 export function metricOptionsFor(instrument: Instrument | undefined) {
-  return instrument?.kind === "spot"
-    ? METRIC_OPTIONS.filter((option) => !isPerpetualMetric(option.value))
-    : METRIC_OPTIONS;
+  return METRIC_OPTIONS.filter((option) => watches(option.value, instrument));
 }
 
 /** What an alert watches and its level, as an alert or a notification carries them. */
@@ -129,7 +158,7 @@ export function conditionText(alert: Watched, instrument: Instrument | undefined
 function subject(alert: Watched): string {
   return alert.metric === "price"
     ? alert.instrument
-    : `${alert.instrument} ${METRIC_LABELS[alert.metric].toLowerCase()}`;
+    : `${alert.instrument} ${metricLabel(alert.metric).toLowerCase()}`;
 }
 
 /** "BTC-PERP crosses above 50,010.0" */
@@ -157,7 +186,7 @@ export function notificationDetail(
 ): string {
   return (
     notification.message ??
-    `${METRIC_LABELS[notification.metric]} at ${formatValue(notification.metric, notification.value, instrument)}`
+    `${metricLabel(notification.metric)} at ${formatValue(notification.metric, notification.value, instrument)}`
   );
 }
 
@@ -206,24 +235,48 @@ export function levelField(level: number): string {
   return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
 }
 
-/** Why `level` cannot be an alert's level for `metric`, as the API checks it; null when it can. */
+/**
+ * Why `level` cannot be an alert's level for `metric`, from the bounds the API checks
+ * (`API_ALERT_METRICS`); null when it can. An amount must be above zero; a percentage stays in
+ * its range, which the message states.
+ */
 export function levelProblem(metric: AlertMetric, level: number | null): string | null {
   if (level === null) return "Enter a number, like 50010 or 50.01k.";
-  if (metric === "change_24h") {
-    return level < API_LIMITS.alert_change_min || level > API_LIMITS.alert_change_max
-      ? `Enter a change from ${API_LIMITS.alert_change_min}% to ${API_LIMITS.alert_change_max.toLocaleString("en-US")}%.`
-      : null;
+  const { min, exclusive_min, max } = API_ALERT_METRICS[metric];
+  if (exclusive_min) {
+    if (level <= min)
+      return `Enter ${METRIC_COPY[metric].range} above ${min === 0 ? "zero" : min}.`;
+    return level > max ? "That level is too large." : null;
   }
-  if (metric === "funding_rate") {
-    return level < API_LIMITS.alert_funding_min || level > API_LIMITS.alert_funding_max
-      ? `Enter a funding rate from ${API_LIMITS.alert_funding_min}% to ${API_LIMITS.alert_funding_max}%.`
-      : null;
-  }
-  if (level <= 0) return "Enter a level above zero.";
-  return level > API_LIMITS.alert_level_max ? "That level is too large." : null;
+  return level < min || level > max
+    ? `Enter ${METRIC_COPY[metric].range} from ${min.toLocaleString("en-US")}% to ${max.toLocaleString("en-US")}%.`
+    : null;
 }
 
-/** The value of `metric` in `ticker`, as the API checks alerts against it; null when absent. */
+/**
+ * What a typed level means, when its digits alone could mislead: a funding rate per hour and
+ * per year, or an amount with its `k`, `m` or `b` multiplied out. Null otherwise.
+ */
+export function levelReading(
+  metric: AlertMetric,
+  level: number | null,
+  instrument: Instrument | undefined,
+): string | null {
+  if (level === null || levelProblem(metric, level)) return null;
+  switch (metric) {
+    case "funding_rate":
+      return `${formatFundingRate(level / 100)} ${FUNDING_EVERY}, ${formatAnnualFunding(level / 100)} a year`;
+    case "open_interest":
+    case "volume_24h":
+      return level >= 1_000 ? formatValue(metric, level, instrument) : null;
+    case "price":
+    case "change_24h":
+      return null;
+  }
+}
+
+/** The value of `metric` in `ticker`, as the API checks alerts against it; null when the
+ *  market does not report it, such as funding on a spot market. */
 export function metricValue(metric: AlertMetric, ticker: Ticker): number | null {
   switch (metric) {
     case "price":
@@ -270,8 +323,16 @@ export function isLapsed(alert: Pick<Alert, "expires_at">, now: number): boolean
 
 /** The number to start the form's level from: the value rounded to something easy to read. */
 export function levelText(metric: AlertMetric, value: number, decimals: number): string {
-  if (metric === "change_24h") return String(Math.round(value * 100) / 100);
-  if (metric === "funding_rate") return levelField(Math.round(value * 10_000) / 10_000);
-  if (metric === "volume_24h" || metric === "open_interest") return String(Math.round(value));
-  return value.toFixed(decimals);
+  switch (metric) {
+    case "price":
+      return value.toFixed(decimals);
+    case "change_24h":
+      return String(Math.round(value * 100) / 100);
+    case "funding_rate":
+      // Four decimals of a percent, as the rate shows; never exponent notation.
+      return levelField(Math.round(value * 10_000) / 10_000);
+    case "volume_24h":
+    case "open_interest":
+      return String(Math.round(value));
+  }
 }

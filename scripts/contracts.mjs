@@ -12,8 +12,8 @@ export function schemaNames(document) {
 
 /**
  * A named type for every component schema, and the runtime values types cannot carry: every
- * value of each enum schema, and the `passwords_enabled` flag, `limits` and shared `errors` the API exports under its
- * `x-dexera` extension.
+ * value of each enum schema, and the `passwords_enabled` flag, `limits`, `alert_metrics` and
+ * shared `errors` the API exports under its `x-dexera` extension.
  */
 export function contractSource(document) {
   const names = schemaNames(document);
@@ -22,7 +22,7 @@ export function contractSource(document) {
       .filter(([, schema]) => Array.isArray(schema.enum))
       .map(([name, schema]) => [name, schema.enum]),
   );
-  const { limits, rate_limits, errors, passwords_enabled } = document["x-dexera"];
+  const { limits, alert_metrics, rate_limits, errors, passwords_enabled } = document["x-dexera"];
   const json = (value) => JSON.stringify(value, null, 2);
   const keys = (object) =>
     Object.keys(object)
@@ -45,6 +45,13 @@ export function contractSource(document) {
     "",
     "/** Limits the API enforces, for clients to respect before sending. */",
     `export const API_LIMITS = ${json(limits)} as const;`,
+    "",
+    "/** Where each alert metric can be watched, and the levels it takes: at least `min` (above it",
+    " *  when `exclusive_min`) and at most `max`. */",
+    `export const API_ALERT_METRICS = ${json(alert_metrics)} as const satisfies Record<`,
+    '  Schemas["AlertMetric"],',
+    '  { markets: readonly Schemas["InstrumentKind"][]; min: number; exclusive_min: boolean; max: number }',
+    ">;",
     "",
     "/** Every rate limit by name: what its refusal says and the allowances that all need room. */",
     `export const API_RATE_LIMITS = ${json(rate_limits)} as const satisfies Record<`,

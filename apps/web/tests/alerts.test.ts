@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { API_LIMITS, type Instrument } from "@dexera/api-client";
+import { API_ALERT_METRICS, type Instrument } from "@dexera/api-client";
 import {
   conditionText,
   delistingDetail,
@@ -12,6 +12,8 @@ import {
   isLapsed,
   levelField,
   levelProblem,
+  levelReading,
+  levelText,
   mentionTitle,
   metricOptionsFor,
   metricValue,
@@ -28,14 +30,7 @@ import {
   serializeControls,
   VOLUME,
 } from "../src/lib/controls";
-import {
-  change24h,
-  formatAnnualizedFunding,
-  formatCountdown,
-  formatFundingRate,
-  formatUsdCompact,
-  marketTitle,
-} from "../src/lib/market-format";
+import { change24h, marketTitle } from "../src/lib/market-format";
 import { keysOf, recordOf } from "../src/lib/records";
 import { snap } from "../src/lib/scale";
 import { sleep } from "../src/lib/sleep";
@@ -112,22 +107,44 @@ test("sleep leaves no listener on the signal it watches", async () => {
   await sleep(60_000, signal);
 });
 
-test("levels are held to the API's limits for their value", () => {
+test("levels are held to the bounds the API exports for their metric", () => {
+  const { price, change_24h, funding_rate, open_interest } = API_ALERT_METRICS;
   assert.equal(levelProblem("price", 50_010), null);
-  assert.match(levelProblem("price", 0) ?? "", /above zero/);
+  assert.equal(levelProblem("price", 0), "Enter a price above zero.");
   assert.match(levelProblem("price", null) ?? "", /Enter a number/);
-  assert.match(levelProblem("volume_24h", API_LIMITS.alert_level_max + 1) ?? "", /too large/);
+  assert.match(levelProblem("volume_24h", price.max + 1) ?? "", /too large/);
   assert.equal(levelProblem("change_24h", -5), null);
-  assert.equal(levelProblem("change_24h", API_LIMITS.alert_change_min), null);
-  assert.ok(levelProblem("change_24h", API_LIMITS.alert_change_min - 1));
+  assert.equal(levelProblem("change_24h", change_24h.min), null);
+  assert.equal(
+    levelProblem("change_24h", change_24h.min - 1),
+    "Enter a change from -100% to 10,000%.",
+  );
   assert.equal(levelProblem("funding_rate", 0), null);
   assert.equal(levelProblem("funding_rate", -0.01), null);
-  assert.equal(levelProblem("funding_rate", API_LIMITS.alert_funding_max), null);
-  assert.ok(levelProblem("funding_rate", API_LIMITS.alert_funding_max + 0.1));
-  assert.ok(levelProblem("funding_rate", API_LIMITS.alert_funding_min - 0.1));
+  assert.equal(levelProblem("funding_rate", funding_rate.max), null);
+  assert.equal(
+    levelProblem("funding_rate", funding_rate.max + 0.1),
+    "Enter a funding rate from -10% to 10%.",
+  );
+  assert.ok(levelProblem("funding_rate", funding_rate.min - 0.1));
   assert.equal(levelProblem("open_interest", 2_500_000_000), null);
-  assert.match(levelProblem("open_interest", 0) ?? "", /above zero/);
-  assert.match(levelProblem("open_interest", API_LIMITS.alert_level_max + 1) ?? "", /too large/);
+  assert.equal(levelProblem("open_interest", 0), "Enter an open interest above zero.");
+  assert.match(levelProblem("open_interest", open_interest.max + 1) ?? "", /too large/);
+});
+
+test("a typed level reads back where its digits alone could mislead", () => {
+  assert.equal(levelReading("funding_rate", 0.01, btc), "+0.0100% every hour, +87.60% a year");
+  assert.equal(levelReading("open_interest", parseLevel("$2.5b"), btc), "$2.5B");
+  assert.equal(levelReading("volume_24h", parseLevel("12k"), btc), "12K BTC");
+  // Nothing to add to a price or a change, nor to a level the form refuses.
+  assert.equal(levelReading("price", 50_010, btc), null);
+  assert.equal(levelReading("change_24h", 5, btc), null);
+  assert.equal(levelReading("funding_rate", 12, btc), null);
+  assert.equal(levelReading("open_interest", null, btc), null);
+  // The current value starts the field at the precision it shows, never in exponent notation.
+  assert.equal(levelText("funding_rate", 0.00125, 1), "0.0013");
+  assert.equal(levelText("funding_rate", -0.00004, 1), "0");
+  assert.equal(levelText("open_interest", 2_140_000_000.4, 1), "2140000000");
 });
 
 test("alerts and notifications read as sentences", () => {
@@ -243,7 +260,7 @@ test("the form reads each metric from the ticker as the API does", () => {
   assert.equal(metricValue("volume_24h", ticker), 1_234);
   assert.ok(Math.abs((metricValue("funding_rate", ticker) ?? 0) - 0.0125) < 1e-9);
   assert.equal(metricValue("open_interest", ticker), 2_140_000_000);
-  const spotTicker = { ...ticker, perpetual: null };
+  const { perpetual: _, ...spotTicker } = ticker;
   assert.equal(metricValue("funding_rate", spotTicker), null);
   assert.equal(metricValue("open_interest", spotTicker), null);
   assert.ok(Math.abs(change24h(ticker) - 0.05) < 1e-9);
@@ -258,16 +275,6 @@ test("the form reads each metric from the ticker as the API does", () => {
     metricOptionsFor(btc).map((option) => option.value),
     ["price", "change_24h", "volume_24h", "funding_rate", "open_interest"],
   );
-
-  // Perpetual header formatting helpers.
-  assert.equal(formatFundingRate(0.000125), "+0.0125%");
-  assert.equal(formatFundingRate(-0.00005), "-0.0050%");
-  assert.equal(formatFundingRate(0), "0.0000%");
-  assert.equal(formatAnnualizedFunding(0.0000125), "+10.95%");
-  assert.equal(formatUsdCompact(2_140_000_000), "$2.14B");
-  assert.equal(formatCountdown(42 * 60_000 + 5_000), "42:05");
-  assert.equal(formatCountdown(3_665_000), "01:01:05");
-  assert.equal(formatCountdown(-500), "00:00");
 });
 
 test("markets read from the catalog, or from their id until it loads", () => {

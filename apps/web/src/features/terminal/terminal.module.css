@@ -60,21 +60,6 @@
   padding: var(--space-3) var(--space-4);
 }
 
-.metricsBar {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  padding: var(--space-2) var(--space-4);
-  border-top: 1px solid var(--border);
-  overflow-x: auto;
-  scrollbar-width: none;
-  font-variant-numeric: tabular-nums;
-}
-
-.metricsBar::-webkit-scrollbar {
-  display: none;
-}
-
 .market {
   display: flex;
   align-items: center;
@@ -111,47 +96,126 @@
   color: var(--text-secondary);
 }
 
+/* The statistics under the header bar: label over value, in groups a hairline apart. */
 .stats {
+  --stat-gap: var(--space-5);
   display: flex;
-  flex-wrap: nowrap;
-  gap: var(--space-5);
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--stat-gap);
   margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border);
   font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.stats div {
+.stat {
   display: grid;
-  flex: none;
   gap: 1px;
+  min-width: 0;
 }
 
-.stats dt {
+.stat[data-group] {
+  padding-left: var(--stat-gap);
+  border-left: 1px solid var(--border);
+}
+
+.stat dt {
   color: var(--text-muted);
 }
 
-.stats dd {
+.stat dd {
   margin: 0;
+  color: var(--foreground);
+}
+
+/* A label that explains itself: dotted, as a term with a definition. */
+.statLabel {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.statLabel:hover {
   color: var(--text-secondary);
 }
 
-.fundingTrigger {
+.funding {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  border-radius: var(--radius-xs);
 }
 
-.fundingRate[data-direction="up"] {
-  color: var(--success);
+.clock {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-secondary);
 }
 
-.fundingRate[data-direction="down"] {
-  color: var(--danger);
+/* The time left in the funding interval, as a ring that empties. */
+.clockRing {
+  width: 0.75rem;
+  height: 0.75rem;
+  transform: rotate(-90deg);
 }
 
-.countdown {
-  color: var(--text-muted);
+.clockRing circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.clockRing circle:first-child {
+  stroke: var(--border);
+}
+
+.clockRing circle:last-child {
+  stroke: currentColor;
+  stroke-dasharray: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .clockRing circle:last-child {
+    transition: stroke-dashoffset 1s linear;
+  }
+}
+
+/* Low, a track with the price's place in the day, high. */
+.range {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rangeTrack {
+  position: relative;
+  flex: none;
+  width: 3.5rem;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+
+.rangeTrack::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(var(--position) * 100%);
+  width: 2px;
+  height: 0.625rem;
+  border-radius: var(--radius-pill);
+  background: var(--foreground);
+  transform: translate(-50%, -50%);
 }
 
 .tools {
@@ -249,6 +313,29 @@
   composes: hidden from "../../components/visually-hidden/visually-hidden.module.css";
 }
 
+/* A narrow column keeps the statistics that matter most in a grid of three, rather than in a
+   row that wraps unevenly or scrolls out of sight. */
+@container chart (max-width: 40rem) {
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .stat[data-group] {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .stat[data-wide] {
+    grid-column: span 2;
+  }
+
+  .stat[data-optional] {
+    display: none;
+  }
+}
+
 @media (max-width: 900px) {
   .workspace {
     --terminal-bar: auto;
@@ -261,10 +348,6 @@
 
   .headerMain {
     gap: var(--space-3);
-  }
-
-  .metricsBar {
-    padding: var(--space-1) var(--space-4);
   }
 
   .market {

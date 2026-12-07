@@ -35,10 +35,15 @@ environment, including local development by default.
 - **Ticker.** The last price is the mid (`allMids`). The 24 hour open (the previous day's
   price) and the base volume come from the catalog's asset contexts. The 24 hour high and low
   come from the hourly candles that overlap the last day, combined with the last price. On
-  perpetual markets, `Ticker::perpetual` also carries Mark price, Oracle price, hourly funding
-  rate, next UTC hour settlement timestamp, USD open interest (`openInterest * markPx`) and max
-  leverage—all parsed from the existing `metaAndAssetCtxs` and `activeAssetCtx` replies with no
-  extra API weight or D1 writes. Spot markets omit `perpetual`.
+  perpetual markets, `Ticker::perpetual` also carries the mark and oracle prices, the funding
+  rate for one hour (`market::FUNDING_INTERVAL`, exported as `funding_interval_seconds`), the
+  next settlement at the top of the hour, open interest in USD (`openInterest * markPx`) and the
+  maximum leverage from the catalog's metadata. All come from the `metaAndAssetCtxs` and
+  `activeAssetCtx` replies already read, so they add no request weight and no D1 write. A
+  context is read as its market's kind (`Contract`), so a spot market never carries them. A
+  perpetual whose context lacks them or carries unusable ones (a negative open interest, a zero
+  oracle) keeps its price and listing and leaves `perpetual` out: refusing the whole context
+  would drop the market from the snapshot, and the catalog would delist it.
 - **Live updates.** One upstream WebSocket per market stream subscribes to `candle` and
   `activeAssetCtx` and sends one update each second with the latest state. A stream ends with an
   error event when the socket fails, refuses the subscription, sends inconsistent data or stays

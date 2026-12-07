@@ -35,7 +35,7 @@ use serde_json::{Value, json};
 
 use super::{
     Candle, DataSource, Instrument, InstrumentId, Interval, LastPrice, MarketData, MarketUpdate,
-    PerpetualTicker, ProviderError, Ticker, history::MarketStore, logo::LogoImage,
+    PerpetualTicker, ProviderError, Ticker, history::MarketStore, logo::LogoImage, next_funding,
 };
 use crate::clock::{Clock, Timer, Timestamp};
 use catalog::{Entry, Listing, Snapshot};
@@ -170,7 +170,18 @@ impl WireCandle {
     }
 }
 
-/// Perpetual contract statistics from a Hyperliquid asset context.
+/// What a market is beyond the 24 hour statistics every market has, from the catalog's metadata.
+/// A context is read as its market's kind, so a spot market never shows funding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Contract {
+    Spot,
+    /// A perpetual, and the most leverage Hyperliquid allows on it.
+    Perpetual {
+        max_leverage: Option<u32>,
+    },
+}
+
+/// A perpetual's contract statistics from a Hyperliquid asset context.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PerpetualStatistics {
     oracle: f64,
@@ -178,6 +189,22 @@ pub(super) struct PerpetualStatistics {
     /// Open interest in USD notional (`openInterest * markPx`).
     open_interest: f64,
     max_leverage: Option<u32>,
+}
+
+impl PerpetualStatistics {
+    /// The statistics, when the context carries all of them and they are usable.
+    fn from_context(context: &AssetContext, mark: f64, max_leverage: Option<u32>) -> Option<Self> {
+        let oracle = context.oracle_px?.0;
+        let funding_rate = context.funding?.0;
+        let contracts = context.open_interest?.0;
+        let open_interest = contracts * mark;
+        (oracle > 0.0 && contracts >= 0.0 && open_interest.is_finite()).then_some(Self {
+            oracle,
+            funding_rate,
+            open_interest,
+            max_leverage: max_leverage.filter(|&leverage| leverage > 0),
+        })
+    }
 }
 
 /// A market's 24 hour statistics as of the last catalog read.
@@ -189,11 +216,16 @@ pub(super) struct Statistics {
     base_volume: f64,
     /// 24 hour volume in the quote asset.
     notional_volume: f64,
+    contract: Contract,
+    /// A perpetual's contract statistics. None on spot, and on a perpetual whose context lacks
+    /// them or carries unusable ones: the market and its price stay, only these read unknown.
+    /// Refusing the whole context instead would drop the market from the snapshot, and the
+    /// catalog would delist it.
     perpetual: Option<PerpetualStatistics>,
 }
 
 impl Statistics {
-    pub(super) fn from_context(context: &AssetContext, max_leverage: Option<u32>) -> Option<Self> {
+    pub(super) fn from_context(context: &AssetContext, contract: Contract) -> Option<Self> {
         let mark = context.mark_px.0;
         let base_volume = match context.day_base_vlm {
             Some(volume) => volume.0,
@@ -202,29 +234,15 @@ impl Statistics {
         if !(mark > 0.0 && base_volume >= 0.0) {
             return None;
         }
-        let perpetual = match (context.oracle_px, context.funding, context.open_interest) {
-            (Some(oracle), Some(funding), Some(open_interest)) => {
-                let oracle = oracle.0;
-                let funding_rate = funding.0;
-                let open_interest_usd = open_interest.0 * mark;
-                if !(oracle > 0.0
-                    && funding_rate.is_finite()
-                    && open_interest.0 >= 0.0
-                    && open_interest_usd.is_finite()
-                    && open_interest_usd >= 0.0)
-                {
-                    return None;
+        let perpetual = match contract {
+            Contract::Spot => None,
+            Contract::Perpetual { max_leverage } => {
+                let perpetual = PerpetualStatistics::from_context(context, mark, max_leverage);
+                if perpetual.is_none() {
+                    tracing::warn!("hyperliquid_perpetual_context_incomplete");
                 }
-                Some(PerpetualStatistics {
-                    oracle,
-                    funding_rate,
-                    open_interest: open_interest_usd,
-                    max_leverage: max_leverage.filter(|&leverage| leverage > 0),
-                })
+                perpetual
             }
-            (None, None, None) => None,
-            // Partial perpetual fields indicate a malformed upstream context.
-            _ => return None,
         };
         Some(Self {
             mark,
@@ -232,6 +250,7 @@ impl Statistics {
             previous_day: context.prev_day_px.0,
             base_volume,
             notional_volume: context.day_ntl_vlm.0,
+            contract,
             perpetual,
         })
     }
@@ -239,12 +258,6 @@ impl Statistics {
     fn last(&self) -> f64 {
         self.mid.unwrap_or(self.mark)
     }
-}
-
-/// The top of the next UTC hour after `now`, when Hyperliquid settles funding.
-fn next_funding_ms(now: Timestamp) -> Timestamp {
-    let hour = Interval::OneHour.millis();
-    Timestamp::from_unix_ms(Interval::OneHour.open_of(now.unix_ms()) + hour)
 }
 
 /// Highest and lowest trade over roughly the last day, from hourly candles.
@@ -274,7 +287,7 @@ fn ticker(statistics: &Statistics, last: f64, range: Option<Range>, now: Timesta
             mark: statistics.mark,
             oracle: perp.oracle,
             funding_rate: perp.funding_rate,
-            next_funding_ms: next_funding_ms(now),
+            next_funding_ms: next_funding(now),
             open_interest: perp.open_interest,
             max_leverage: perp.max_leverage,
         }),
@@ -618,6 +631,7 @@ impl Inner {
             let listing = self.listing().await?;
             let coin = listing.listed(&id).ok_or(ProviderError)?.coin.clone();
             let (snapshot, mids) = future::try_join(self.snapshot(), self.mids()).await?;
+            let contract = snapshot.statistics(&coin).ok_or(ProviderError)?.contract;
             let ticker = self
                 .ticker_of(&coin, &snapshot, &mids)
                 .await?
@@ -627,9 +641,9 @@ impl Inner {
                 .candles(&coin, interval, interval.open_of(end), end)
                 .await?
                 .pop();
-            Ok::<_, ProviderError>((coin, ticker, candle))
+            Ok::<_, ProviderError>((coin, ticker, contract, candle))
         };
-        let (coin, ticker, candle) = match start.await {
+        let (coin, ticker, contract, candle) = match start.await {
             Ok(start) => start,
             Err(error) => return stream::once(async move { Err(error) }).boxed(),
         };
@@ -645,6 +659,7 @@ impl Inner {
             candle,
             closed: None,
             ticker,
+            contract,
             heard: now,
             next: now,
             ended: false,
@@ -682,6 +697,8 @@ struct Live {
     /// The candle that closed since the last update.
     closed: Option<Candle>,
     ticker: Ticker,
+    /// What the market is, so its contexts are read as that kind.
+    contract: Contract,
     /// When Hyperliquid last sent anything.
     heard: Timestamp,
     /// When the next update is due.
@@ -714,7 +731,7 @@ impl Live {
                     ticker: Ticker {
                         time_ms: now,
                         perpetual: self.ticker.perpetual.map(|perp| PerpetualTicker {
-                            next_funding_ms: next_funding_ms(now),
+                            next_funding_ms: next_funding(now),
                             ..perp
                         }),
                         ..self.ticker
@@ -780,9 +797,8 @@ impl Live {
             "activeAssetCtx" | "activeSpotAssetCtx" => {
                 let context: ContextMessage =
                     serde_json::from_value(message.data).map_err(unexpected)?;
-                let max_leverage = self.ticker.perpetual.and_then(|perp| perp.max_leverage);
                 if context.coin == self.coin
-                    && let Some(statistics) = Statistics::from_context(&context.ctx, max_leverage)
+                    && let Some(statistics) = Statistics::from_context(&context.ctx, self.contract)
                 {
                     let last = statistics.last();
                     let range = Range {

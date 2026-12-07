@@ -1202,10 +1202,29 @@ async fn perpetual_tickers_carry_funding_oi_mark_oracle_and_leverage_while_spot_
     assert!((updated.funding_rate - -0.000_25).abs() < 1e-12);
     assert!((updated.open_interest - 40_000.0 * 60_120.0).abs() < 1e-3);
     assert_eq!(updated.max_leverage, Some(40));
+}
 
-    // Malformed perpetual fields (negative OI or partial perp fields) are rejected.
-    let mut bad = perpetuals();
-    bad[1][0]["openInterest"] = json!("-5");
-    let snapshot = snapshot_from(bad, spot());
-    assert!(snapshot.statistics("BTC").is_none());
+#[test]
+fn a_perpetual_with_unusable_funding_or_open_interest_stays_listed_without_them() {
+    for (field, value) in [
+        ("openInterest", json!("-5")),
+        ("oraclePx", json!("0")),
+        ("funding", Value::Null),
+    ] {
+        let mut bad = perpetuals();
+        bad[1][0][field] = value;
+        let snapshot = snapshot_from(bad, spot());
+        let statistics = snapshot
+            .statistics("BTC")
+            .expect("BTC keeps its statistics");
+        assert!(statistics.perpetual.is_none(), "{field}");
+        // Still listed: dropping it from the snapshot would delist it.
+        let listed = reconcile(&[], &snapshot, Timestamp::from_unix_ms(NOW));
+        assert!(
+            listed
+                .iter()
+                .any(|record| record.instrument.id == id("BTC-PERP") && record.listed),
+            "{field}"
+        );
+    }
 }
