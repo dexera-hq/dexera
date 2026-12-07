@@ -39,7 +39,7 @@ moves: pipelines, flights, seasonality, COT reports. Everything runs on Cloudfla
 - **Conclusion.** Dexera may read the public feed and link to stories, the use feeds are published
   for, but may not store, republish or rewrite the article text. Dexera stores and shows the
   **headline, link, publication time, byline and section**, which identify a story and send people
-  to it, always with the source named and linked, and everything else it shows is its own:
+  to it, always linked (the headline is the link), and everything else it shows is its own:
   categories, the impact assessment and a summary written from them. The `description` is read
   once, in memory, to classify the story, and is never stored, logged or shown. Rewriting their
   text with a model is out: it needs investingLive's written consent, and their `robots.txt` makes
@@ -95,10 +95,10 @@ article (`Provenance`).**
   tone of the headline, then the body. Unnamed markets move only through two explained channels:
   rate language moves Bitcoin, Ether and gold, and conflict language moves Bitcoin and Ether one way
   and gold the other. Confidence is at most 70, and 40 for the channels. It is **never a trading
-  signal**: nothing reads it to place, size or allow an order, and the page says so.
-- `Rewriter` (`NormalizingRewriter`, `normalize-1`): tidies the source's headline (whitespace,
+  signal**: nothing reads it to place, size or allow an order.
+- `Rewriter` (`NormalizingRewriter`, `normalize-2`): tidies the source's headline (whitespace,
   shouting, wire prefixes, 200 characters) and writes the summary from Dexera's classification
-  and impact only. A model plugs in here once a source's licence allows rewriting
+  and impact only, without naming the source (`normalize-1` ended by naming it). A model plugs in here once a source's licence allows rewriting
   (`Licence::rewriting`).
 
 **Storage** is in the market database (`MARKET_DB`, `market-migrations/0003_news.sql`), with the

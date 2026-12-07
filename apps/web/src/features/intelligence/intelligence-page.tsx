@@ -18,7 +18,7 @@ import { fetchOverview } from "./api";
 import { firstDay, spanOf } from "./day";
 import { DayPicker } from "./day-picker";
 import { Feed } from "./feed";
-import { MarketChips, TopicChips } from "./filters";
+import { MarketFilter, TopicFilter } from "./filters";
 import styles from "./intelligence.module.css";
 import { MarketPulses, MarketSample, TopicPulses, TopicSample } from "./pulse";
 import { useNews } from "./use-news";
@@ -147,18 +147,18 @@ function DayView({
           onRowsChange={(rows) => change({ rows })}
           filtered={filtered}
           filters={
-            <div className={styles.filters}>
-              <TopicChips
+            <>
+              <TopicFilter
                 overview={counts}
                 value={view.category}
                 onChange={(category) => change({ category })}
               />
-              <MarketChips
+              <MarketFilter
                 overview={counts}
                 value={view.market}
                 onChange={(market) => change({ market })}
               />
-            </div>
+            </>
           }
           onLoadMore={news.loadMore}
           onRetry={news.reload}

@@ -819,10 +819,14 @@ delete button. The form dialog moved from `features/terminal` to `components/for
 Nothing was installed. The page reuses Arc's `tabs`, `calendar`, `popover`, `tooltip`, `button`,
 `alert`, `empty-state` and `drawer`, with `components/loading`, `fetched-view`, `market-logo` and
 `icon`. Free Hugeicons: `News01Icon` (navigation), `NewsIcon`, `ArrowLeft01Icon`,
-`ArrowRight01Icon`, `Calendar03Icon`, `TextAlignJustifyLeftIcon`, `Menu01Icon`, arrows,
+`ArrowRight01Icon`, `ArrowDown01Icon`, `Calendar03Icon`, `Cancel01Icon`, `Tick02Icon`,
+`TextAlignJustifyLeftIcon`, `Menu01Icon`, arrows,
 `HelpCircleIcon` and `ChartCandlestickIcon`. Dexera's own pieces, on Arc's tokens in CSS modules:
 the day strip (`day-picker.tsx`, its highlight glides like Arc's segmented control, with
-`motionTokens.spring.morph` and none under reduced motion), the topic and market chips and the
-two-icon row toggle (`filters.tsx`; Arc's segmented control takes text labels only), the feed rows,
+`motionTokens.spring.morph` and none under reduced motion), the topic and market menus and the
+two-icon row toggle (`filters.tsx`): each menu is a pill naming the choice with a cross to clear
+it, opening an Arc `popover` that lists the day's values busiest first with a share bar, a count
+and, for markets, a logo and the lean's color, which Arc's `select` and `dropdown-menu` (text
+options only) cannot show; Arc's segmented control takes text labels only, hence the toggle; the feed rows,
 the impact cards, and the market cards and topic rows with their hourly columns (`pulse.tsx`).
 Leaning up and down use `--success` and `--danger` as gains and losses do (ADR 0004).

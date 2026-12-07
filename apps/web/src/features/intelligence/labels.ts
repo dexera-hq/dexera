@@ -6,7 +6,6 @@ import type {
   ImpactStrength,
   InstrumentId,
   NewsCategory,
-  StoredField,
 } from "@dexera/api-client";
 
 export const CATEGORY_LABELS: Record<NewsCategory, string> = {
@@ -46,14 +45,6 @@ export const CHANNEL_LABELS: Record<ImpactChannel, string> = {
   mention: "Named in the story",
   monetary_policy: "Through rate expectations",
   risk_sentiment: "Through risk appetite",
-};
-
-export const STORED_LABELS: Record<StoredField, string> = {
-  headline: "Headline",
-  link: "Link",
-  published_at: "Time",
-  byline: "Byline",
-  section: "Section",
 };
 
 /** "BTC" for "BTC-PERP"; Intelligence tracks perpetuals only. */

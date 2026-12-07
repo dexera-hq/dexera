@@ -371,16 +371,16 @@ reuse Arc; browser tests cover both reference API responses and the local Rust W
 `/dashboard/intelligence` composes `features/intelligence` ([ADR 0019](../decisions/0019-news-ingestion.md)).
 The page shows one day in the reader's time zone, picked from a strip of seven days (arrows move
 it a week, a calendar reaches any day of the 90 kept); it opens on today and refreshes today every
-five minutes. Three Arc tabs: Feed (one card with the day's heading, topic and market chips with the
-day's counts, and the stories; the chosen one beside them or, below 960px, in a bottom sheet; `j`,
-`k` and the arrows move, `o` opens the story at its source; rows show their topics and markets or a
+five minutes. Three Arc tabs: Feed (one card with the day's heading, topic and market menus with the
+day's counts and shares, and the stories; the chosen one beside them or, below 960px, in a bottom sheet; `j`,
+`k` and the arrows move, `o` opens the story; rows show their topics and markets or a
 headline a line), Markets (a card per market the day's news touched, with how its stories lean and
 a column per hour; the rest listed as quiet) and Topics (a row per topic with its share and its
 hours on one scale). A card or row filters the feed. The tab, topic, market and row style live in
 the `dexera_intelligence` cookie (`lib/intelligence-view.ts`), read on the server so the first
 render matches; the day is not kept. Sources are not named on the page. Headlines and Dexera's reading render as text; the only
-link out is the story's checked URL. Impact is labelled as a reading, never a signal, and each
-market links into the terminal. The `/api/intelligence/*` handlers check the query's shape and pass
+link out is the story's checked URL, on its headline. Impact is labelled as Dexera's reading, and
+each market links into the terminal. The `/api/intelligence/*` handlers check the query's shape and pass
 the API's answers through; a 503 reads `news_unavailable`.
 
 ## Trading terminal

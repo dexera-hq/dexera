@@ -6,10 +6,15 @@ import {
   type NewsCategory,
   type NewsOverview,
 } from "@dexera/api-client";
-import { Menu01Icon, TextAlignJustifyLeftIcon } from "@hugeicons/core-free-icons";
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
-import type { ReactNode } from "react";
-import { motionTokens } from "@/components/arc/lib/motion-tokens";
+import {
+  ArrowDown01Icon,
+  Cancel01Icon,
+  Menu01Icon,
+  TextAlignJustifyLeftIcon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/arc/popover/popover";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
 import { MarketLogo } from "@/components/market-logo/market-logo";
@@ -17,71 +22,150 @@ import { NEWS_MARKETS, type RowStyle } from "@/lib/intelligence-view";
 import styles from "./intelligence.module.css";
 import { CATEGORY_LABELS, symbolOf } from "./labels";
 
-type Chip<Value extends string> = {
-  value: Value | null;
-  label: ReactNode;
-  /** What a screen reader hears. */
-  name: string;
+type Option<Value extends string> = {
+  value: Value;
+  label: string;
+  icon?: ReactNode;
+  /** Stories that day; unknown while the day's counts load. */
   count?: number;
   lean?: "up" | "down";
 };
 
-/** One row of chips to tap; tapping the chosen one again clears it. */
-function ChipRow<Value extends string>({
-  id,
-  label,
-  chips,
+/** A filter that picks one value or none: a button naming the choice, a list of the day's values
+ *  busiest first with their share, and a cross that clears it. */
+function FilterMenu<Value extends string>({
+  name,
+  every,
+  options,
   value,
   onChange,
 }: {
-  id: string;
-  label: string;
-  chips: Chip<Value>[];
+  /** "Topic" or "Market". */
+  name: string;
+  /** "All topics": the choice that clears the filter. */
+  every: string;
+  options: Option<Value>[];
   value: Value | null;
   onChange: (value: Value | null) => void;
 }) {
-  const reduced = useReducedMotion();
+  const [open, setOpen] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const chosen = options.find((option) => option.value === value) ?? null;
+  const most = Math.max(1, ...options.map((option) => option.count ?? 0));
+
+  const pick = (next: Value | null) => {
+    onChange(next);
+    setOpen(false);
+  };
+
+  /** Up and down move through the list, Home and End jump to its ends. */
+  const onKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
+    const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      event.key === "ArrowDown"
+        ? Math.min(buttons.length - 1, at + 1)
+        : event.key === "ArrowUp"
+          ? Math.max(0, at - 1)
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? buttons.length - 1
+              : null;
+    if (next === null) return;
+    event.preventDefault();
+    buttons[next]?.focus();
+  };
+
   return (
-    <LayoutGroup id={id}>
-      <ul className={styles.chipRow} aria-label={label}>
-        {chips.map((chip) => {
-          const chosen = chip.value === value;
-          return (
-            <li key={chip.value ?? "all"}>
+    <div className={styles.filter} data-active={chosen ? "" : undefined}>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className={styles.filterButton}
+            aria-label={chosen ? `${name}: ${chosen.label}` : `${name}: ${every.toLowerCase()}`}
+          >
+            {chosen?.icon}
+            <span>{chosen ? chosen.label : name}</span>
+            <Icon icon={ArrowDown01Icon} size={14} className={styles.filterCaret} />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          className={styles.filterMenu}
+          aria-label={name}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+          }}
+        >
+          <ul ref={list} className={styles.filterOptions} onKeyDown={onKeyDown}>
+            <li>
               <button
                 type="button"
-                className={styles.filterChip}
-                aria-pressed={chosen}
-                aria-label={chip.count === undefined ? chip.name : `${chip.name}, ${chip.count}`}
-                onClick={() => onChange(chosen ? null : chip.value)}
+                className={styles.filterOption}
+                aria-pressed={value === null}
+                onClick={() => pick(null)}
               >
-                {chosen ? (
-                  <motion.span
-                    className={styles.chipSelection}
-                    layoutId="chip"
-                    transition={reduced ? { duration: 0 } : motionTokens.spring.morph}
-                    aria-hidden="true"
-                  />
-                ) : null}
-                <span className={styles.chipLabel} aria-hidden="true">
-                  {chip.label}
-                </span>
-                {chip.count !== undefined ? (
-                  <span className={styles.chipCount} data-direction={chip.lean} aria-hidden="true">
-                    {chip.count}
-                  </span>
-                ) : null}
+                <span className={styles.filterOptionLabel}>{every}</span>
+                <Icon icon={Tick02Icon} size={16} className={styles.filterTick} />
               </button>
             </li>
-          );
-        })}
-      </ul>
-    </LayoutGroup>
+            {options.map((option) => (
+              <li key={option.value}>
+                <button
+                  type="button"
+                  className={styles.filterOption}
+                  aria-pressed={option.value === value}
+                  aria-label={
+                    option.count === undefined
+                      ? option.label
+                      : `${option.label}, ${option.count} ${option.count === 1 ? "story" : "stories"}`
+                  }
+                  onClick={() => pick(option.value)}
+                >
+                  <span className={styles.filterOptionLabel} aria-hidden="true">
+                    {option.icon}
+                    {option.label}
+                  </span>
+                  {option.count !== undefined ? (
+                    <>
+                      <span className={styles.filterShare} aria-hidden="true">
+                        <span style={{ inlineSize: `${(option.count / most) * 100}%` }} />
+                      </span>
+                      <span
+                        className={styles.filterCount}
+                        data-direction={option.lean}
+                        aria-hidden="true"
+                      >
+                        {option.count}
+                      </span>
+                    </>
+                  ) : null}
+                  <Icon icon={Tick02Icon} size={16} className={styles.filterTick} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </PopoverContent>
+      </Popover>
+      {chosen ? (
+        <button
+          type="button"
+          className={styles.filterClear}
+          aria-label={`Show ${every.toLowerCase()}`}
+          onClick={() => onChange(null)}
+        >
+          <Icon icon={Cancel01Icon} size={14} />
+        </button>
+      ) : null}
+    </div>
   );
 }
 
 /** Topics with stories that day, busiest first; the chosen one stays even with none. */
-export function TopicChips({
+export function TopicFilter({
   overview,
   value,
   onChange,
@@ -95,26 +179,22 @@ export function TopicChips({
     .filter((category) => !overview || (counts.get(category) ?? 0) > 0 || category === value)
     .sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0));
   return (
-    <ChipRow
-      id="intelligence-topic"
-      label="Topic"
+    <FilterMenu
+      name="Topic"
+      every="All topics"
       value={value}
       onChange={onChange}
-      chips={[
-        { value: null, label: "All topics", name: "All topics" },
-        ...shown.map((category) => ({
-          value: category,
-          label: CATEGORY_LABELS[category],
-          name: CATEGORY_LABELS[category],
-          count: overview ? (counts.get(category) ?? 0) : undefined,
-        })),
-      ]}
+      options={shown.map((category) => ({
+        value: category,
+        label: CATEGORY_LABELS[category],
+        count: overview ? (counts.get(category) ?? 0) : undefined,
+      }))}
     />
   );
 }
 
 /** Markets the day's stories may move, busiest first, with the way most of them lean. */
-export function MarketChips({
+export function MarketFilter({
   overview,
   value,
   onChange,
@@ -128,35 +208,35 @@ export function MarketChips({
     .filter((market) => !overview || (pulses.get(market)?.articles ?? 0) > 0 || market === value)
     .sort((a, b) => (pulses.get(b)?.articles ?? 0) - (pulses.get(a)?.articles ?? 0));
   return (
-    <ChipRow
-      id="intelligence-market"
-      label="Market"
+    <FilterMenu
+      name="Market"
+      every="All markets"
       value={value}
       onChange={onChange}
-      chips={[
-        { value: null, label: "All markets", name: "All markets" },
-        ...shown.map((market) => {
-          const pulse = pulses.get(market);
-          return {
-            value: market,
-            label: (
-              <>
-                <MarketLogo market={market} size={20} />
-                {symbolOf(market)}
-              </>
-            ),
-            name: symbolOf(market),
-            count: pulse?.articles,
-            lean: pulse && pulse.net > 0 ? "up" : pulse && pulse.net < 0 ? "down" : undefined,
-          } satisfies Chip<InstrumentId>;
-        }),
-      ]}
+      options={shown.map((market) => {
+        const pulse = pulses.get(market);
+        return {
+          value: market,
+          label: symbolOf(market),
+          icon: <MarketLogo market={market} size={20} />,
+          count: overview ? (pulse?.articles ?? 0) : undefined,
+          lean: pulse && pulse.net > 0 ? "up" : pulse && pulse.net < 0 ? "down" : undefined,
+        } satisfies Option<InstrumentId>;
+      })}
     />
   );
 }
 
-const ROW_OPTIONS: { value: RowStyle; label: string; icon: typeof Menu01Icon }[] = [
-  { value: "read", label: "Show topics and markets", icon: TextAlignJustifyLeftIcon },
+const ROW_OPTIONS: {
+  value: RowStyle;
+  label: string;
+  icon: typeof Menu01Icon;
+}[] = [
+  {
+    value: "read",
+    label: "Show topics and markets",
+    icon: TextAlignJustifyLeftIcon,
+  },
   { value: "scan", label: "Headlines only", icon: Menu01Icon },
 ];
 

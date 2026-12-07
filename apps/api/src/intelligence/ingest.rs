@@ -244,10 +244,9 @@ async fn read(
         );
         let classification = pipeline.classifier.classify(&words, item.section);
         let impacts = pipeline.impact.assess(&words, &classification);
-        let Some(brief) =
-            pipeline
-                .rewriter
-                .rewrite(&item.title, source.name, &classification, &impacts)
+        let Some(brief) = pipeline
+            .rewriter
+            .rewrite(&item.title, &classification, &impacts)
         else {
             report.invalid += 1;
             continue;

@@ -25,17 +25,16 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   await expect(page.getByRole("heading", { name: "Intelligence", level: 1 })).toBeVisible();
   await hydrated(page);
 
-  // Feed: the newest story is open beside the list, with Dexera's reading and its provenance.
+  // Feed: the newest story is open beside the list, with Dexera's reading; its headline links out.
   const rows = page.locator("[data-article]");
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeGreaterThan(5);
   const story = page.getByRole("complementary", { name: "Story" });
   await expect(story.getByRole("heading", { name: "Dexera's reading" })).toBeVisible();
-  await expect(
-    story.getByRole("link", { name: "Read the story on news.example.com" }),
-  ).toHaveAttribute("href", /^https:\/\/news\.example\.com\/story\//);
-  await expect(story.getByText("keywords-1")).toBeVisible();
-  await expect(story.getByText(/not a trading signal/)).toBeVisible();
+  await expect(story.getByRole("heading", { level: 2 }).getByRole("link")).toHaveAttribute(
+    "href",
+    /^https:\/\/news\.example\.com\/story\//,
+  );
 
   // j moves to the next story.
   await rows.first().focus();
@@ -51,10 +50,8 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   const symbol = ((await busiest.getAttribute("aria-label")) ?? "").split(":")[0] ?? "";
   await busiest.click();
   await expect(page.getByRole("tab", { name: "Feed" })).toHaveAttribute("aria-selected", "true");
-  const marketChip = page
-    .getByRole("list", { name: "Market" })
-    .getByRole("button", { name: new RegExp(`^${symbol}, \\d+$`) });
-  await expect(marketChip).toHaveAttribute("aria-pressed", "true");
+  const marketFilter = page.getByRole("button", { name: `Market: ${symbol}` });
+  await expect(marketFilter).toBeVisible();
   await expect(story.locator("li").filter({ hasText: symbol }).first()).toBeVisible();
 
   // Headlines only, a line each.
@@ -67,13 +64,19 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   await page.reload();
   await expect(page.getByRole("tab", { name: "Topics" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "Feed" }).click();
-  await expect(marketChip).toHaveAttribute("aria-pressed", "true");
+  await expect(marketFilter).toBeVisible();
   await expect(rows.first()).toHaveAttribute("data-rows", "scan");
-  await page.getByRole("button", { name: "All markets" }).click();
-  await expect(page.getByRole("button", { name: "All markets" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await page.getByRole("button", { name: "Show all markets" }).click();
+  await expect(page.getByRole("button", { name: "Market: all markets" })).toBeVisible();
+
+  // The topic menu lists the day's topics with their counts; picking one filters the feed.
+  await page.getByRole("button", { name: "Topic: all topics" }).click();
+  const topic = page.getByRole("dialog", { name: "Topic" }).getByRole("button").nth(1);
+  const name = ((await topic.getAttribute("aria-label")) ?? "").split(",")[0] ?? "";
+  await topic.click();
+  await expect(page.getByRole("button", { name: `Topic: ${name}` })).toBeVisible();
+  await expect(rows.first()).toContainText(name);
+  await page.getByRole("button", { name: "Show all topics" }).click();
 
   // An earlier day shows its own stories, or says it has none.
   const days = page.getByRole("list", { name: "Day" }).getByRole("button");

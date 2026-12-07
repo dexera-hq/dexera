@@ -25,7 +25,6 @@ pub trait Rewriter: Send + Sync {
     fn rewrite(
         &self,
         headline: &str,
-        source_name: &str,
         classification: &Classification,
         impacts: &[MarketImpact],
     ) -> Option<Brief>;
@@ -34,7 +33,7 @@ pub trait Rewriter: Send + Sync {
 pub struct NormalizingRewriter;
 
 impl NormalizingRewriter {
-    pub const VERSION: &str = "normalize-1";
+    pub const VERSION: &str = "normalize-2";
 }
 
 /// Wire prefixes that say nothing the page does not already show.
@@ -116,11 +115,7 @@ const fn way(direction: ImpactDirection) -> &'static str {
 }
 
 /// The summary, from Dexera's own reading only.
-fn summarize(
-    source_name: &str,
-    classification: &Classification,
-    impacts: &[MarketImpact],
-) -> String {
+fn summarize(classification: &Classification, impacts: &[MarketImpact]) -> String {
     let topics: Vec<String> = classification
         .categories
         .iter()
@@ -186,7 +181,6 @@ fn summarize(
         }
         sentences.push(format!("{reason} {}.", list(&moves)));
     }
-    sentences.push(format!("Read the full story at {source_name}."));
     let summary = sentences.join(" ");
     if summary.chars().count() <= MAX_SUMMARY_CHARS {
         summary
@@ -204,7 +198,6 @@ impl Rewriter for NormalizingRewriter {
     fn rewrite(
         &self,
         headline: &str,
-        source_name: &str,
         classification: &Classification,
         impacts: &[MarketImpact],
     ) -> Option<Brief> {
@@ -214,7 +207,7 @@ impl Rewriter for NormalizingRewriter {
         }
         Some(Brief {
             headline,
-            summary: summarize(source_name, classification, impacts),
+            summary: summarize(classification, impacts),
         })
     }
 }
@@ -254,16 +247,12 @@ mod tests {
         let classification = KeywordClassifier.classify(&words, None);
         let impacts = LexiconImpact.assess(&words, &classification);
         let brief = NormalizingRewriter
-            .rewrite(headline, "investingLive", &classification, &impacts)
+            .rewrite(headline, &classification, &impacts)
             .unwrap();
         assert_eq!(brief.headline, headline);
         assert!(brief.summary.starts_with("A story about central banks"));
         assert!(brief.summary.contains("It names BTC"));
-        assert!(
-            brief
-                .summary
-                .ends_with("Read the full story at investingLive.")
-        );
+        assert!(!brief.summary.contains("investingLive"));
         assert!(!brief.summary.contains("jumps"));
         assert!(brief.summary.chars().count() <= MAX_SUMMARY_CHARS);
     }
@@ -276,7 +265,7 @@ mod tests {
         };
         assert!(
             NormalizingRewriter
-                .rewrite(" .. ", "x", &classification, &[])
+                .rewrite(" .. ", &classification, &[])
                 .is_none()
         );
     }

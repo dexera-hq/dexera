@@ -49,7 +49,7 @@ type Props = {
   rows: RowStyle;
   onRowsChange: (rows: RowStyle) => void;
   filtered: boolean;
-  /** The topic and market chips. */
+  /** The topic and market filters. */
   filters: ReactNode;
   onLoadMore: () => void;
   onRetry: () => void;
@@ -104,11 +104,6 @@ export function Feed({
     }
   };
 
-  const count =
-    state.kind === "ready"
-      ? `${articles.length}${state.next ? "+" : ""} ${articles.length === 1 ? "story" : "stories"}`
-      : null;
-
   return (
     <div className={styles.feed} data-split={split && articles.length > 0 ? "" : undefined}>
       <div className={styles.feedColumn}>
@@ -116,11 +111,12 @@ export function Feed({
           <div className={styles.feedHead}>
             <h2 id="intelligence-day" className={styles.feedHeading}>
               {heading}
-              {count ? <span className={styles.feedCount}>{count}</span> : null}
             </h2>
-            <RowStyleToggle value={rows} onChange={onRowsChange} />
+            <div className={styles.feedTools}>
+              {filters}
+              <RowStyleToggle value={rows} onChange={onRowsChange} />
+            </div>
           </div>
-          {filters}
           <Loading loading={state.kind === "loading"} label="Loading news" sample={<FeedSample />}>
             {() => {
               if (state.kind === "error")
@@ -218,29 +214,22 @@ export function Feed({
             }}
           </Loading>
         </section>
-        {state.kind === "ready" && articles.length > 0 ? (
+        {state.kind === "ready" && state.next ? (
           <div className={styles.more}>
-            {state.next ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={onLoadMore}
-                disabled={state.more === "loading"}
-              >
-                {state.more === "loading" ? "Loading" : "Show older stories"}
-              </Button>
-            ) : (
-              <p className={styles.quiet}>That's every story on this day.</p>
-            )}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={onLoadMore}
+              disabled={state.more === "loading"}
+            >
+              {state.more === "loading" ? "Loading" : "Show older stories"}
+            </Button>
             {typeof state.more === "object" ? (
               <p className={styles.problem} role="alert">
                 {state.more.failed}
               </p>
             ) : null}
-            <p className={styles.keys}>
-              <kbd>j</kbd> <kbd>k</kbd> move · <kbd>o</kbd> opens the story
-            </p>
           </div>
         ) : null}
       </div>
