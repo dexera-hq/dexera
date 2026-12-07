@@ -10,7 +10,7 @@ import {
   TODAY,
 } from "../src/features/intelligence/day";
 import { leanOf, storyCount } from "../src/features/intelligence/labels";
-import { byStories } from "../src/features/intelligence/rank";
+import { byStories, matching } from "../src/features/intelligence/rank";
 import {
   DEFAULT_INTELLIGENCE_VIEW,
   type IntelligenceView,
@@ -140,4 +140,12 @@ test("counts read as stories, lean by their balance and rank busiest first", () 
     quiet.map((item) => item.id),
     ["a", "d"],
   );
+});
+
+test("a search keeps the labels holding it, those starting with it first", () => {
+  const labels = ["WETH", "BTC", "ETHFI", "SOL", "ETH"];
+  const same = (label: string) => label;
+  assert.deepEqual(matching(labels, same, " eth "), ["ETHFI", "ETH", "WETH"]);
+  assert.deepEqual(matching(labels, same, ""), labels);
+  assert.deepEqual(matching(labels, same, "xyz"), []);
 });

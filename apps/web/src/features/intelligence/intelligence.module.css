@@ -426,6 +426,20 @@
   padding: var(--space-1);
 }
 
+/* The search a long list opens on, above a rule. */
+.filterSearch {
+  margin-block-end: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-2);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.filterNone {
+  padding: var(--space-3) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
 .filterOptions {
   display: grid;
   max-height: min(24rem, 60dvh);

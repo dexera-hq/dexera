@@ -39,6 +39,27 @@ test("Intelligence shows the stories, filters them and keeps the view", async ({
   await page.getByRole("switch", { name: "Hide quiet markets" }).click();
   await expect(page.getByText("No stories", { exact: true })).toHaveCount(0);
   await page.getByRole("switch", { name: "Hide quiet markets" }).click();
+  // The Markets menu opens on a search, which narrows the list as the person types. Enter picks
+  // the first match, and a search with none says so.
+  await page.getByRole("button", { name: "Markets: all markets" }).click();
+  const markets = page.getByRole("dialog", { name: "Markets" });
+  const find = markets.getByRole("searchbox", { name: "Find a market" });
+  await expect(find).toBeFocused();
+  await find.fill("zzz");
+  await expect(markets.getByRole("status")).toHaveText("No match for “zzz”");
+  await find.fill("sol");
+  const matches = markets.getByRole("button", { name: /^SOL/ });
+  await expect(matches.first()).toBeVisible();
+  await expect(markets.getByRole("button")).toHaveCount((await matches.count()) + 1);
+  await find.press("Enter");
+  await expect(find).toHaveValue("");
+  await expect(markets.getByRole("button", { name: /^SOL\b/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Markets: SOL" })).toBeVisible();
+  await page.getByRole("button", { name: "Show all markets" }).click();
   // The Markets menu narrows the tab to the markets picked.
   await page.getByRole("button", { name: "Markets: all markets" }).click();
   const pick = page.getByRole("dialog", { name: "Markets" }).getByRole("button").nth(1);

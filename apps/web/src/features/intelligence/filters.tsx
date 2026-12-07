@@ -14,6 +14,7 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { Input } from "@/components/arc/input/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/arc/popover/popover";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
@@ -21,6 +22,7 @@ import { MarketLogo } from "@/components/market-logo/market-logo";
 import { NEWS_MARKETS, type RowStyle } from "@/lib/intelligence-view";
 import styles from "./intelligence.module.css";
 import { CATEGORY_LABELS, leanOf, type NetLean, storyCount, symbolOf } from "./labels";
+import { matching } from "./rank";
 
 type Option<Value extends string> = {
   value: Value;
@@ -38,10 +40,12 @@ const STACKED = 3;
 
 /** A filter that picks any number of values, none meaning all: a button naming the choice, a list
  *  of the day's values busiest first with their share, and a cross that clears it. Picking a value
- *  keeps the list open for the next; "All" clears and closes it. */
+ *  keeps the list open for the next; "All" clears and closes it. With `search`, a field above the
+ *  list narrows it as the person types, and Enter picks the first match. */
 function FilterMenu<Value extends string>({
   name,
   every,
+  search,
   options,
   value,
   onChange,
@@ -50,12 +54,17 @@ function FilterMenu<Value extends string>({
   name: string;
   /** "All topics": the choice that clears the filter. */
   every: string;
+  /** "Find a market": the search field's label, for a list too long to scan. */
+  search?: string;
   options: Option<Value>[];
   value: Value[];
   onChange: (value: Value[]) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const list = useRef<HTMLUListElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const shown = matching(options, (option) => option.label, query);
   const chosen = options.filter((option) => value.includes(option.value));
   const most = Math.max(1, ...options.map((option) => option.count ?? 0));
   const labels = chosen.map((option) => option.label);
@@ -68,6 +77,12 @@ function FilterMenu<Value extends string>({
   const onKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
     const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
     const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    // Up from the top of the list goes back to the search.
+    if (search && event.key === "ArrowUp" && at === 0) {
+      event.preventDefault();
+      field.current?.focus();
+      return;
+    }
     const next =
       event.key === "ArrowDown"
         ? Math.min(buttons.length - 1, at + 1)
@@ -83,9 +98,28 @@ function FilterMenu<Value extends string>({
     buttons[next]?.focus();
   };
 
+  /** Down moves into the list at its first match, Enter picks that match. */
+  const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const first = shown[0];
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      list.current?.querySelector<HTMLButtonElement>(first ? "li + li button" : "button")?.focus();
+    } else if (event.key === "Enter" && query.trim() && first) {
+      event.preventDefault();
+      toggle(first.value);
+      setQuery("");
+    }
+  };
+
   return (
     <div className={styles.filter} data-active={chosen.length ? "" : undefined}>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setQuery("");
+        }}
+      >
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -112,9 +146,27 @@ function FilterMenu<Value extends string>({
           aria-label={name}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+            if (search) field.current?.focus();
+            else list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
           }}
         >
+          {search ? (
+            <div className={styles.filterSearch}>
+              <Input
+                ref={field}
+                label={search}
+                hideLabel
+                type="search"
+                placeholder={search}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={onSearchKeyDown}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </div>
+          ) : null}
           <ul ref={list} className={styles.filterOptions} onKeyDown={onKeyDown}>
             <li>
               <button
@@ -131,7 +183,7 @@ function FilterMenu<Value extends string>({
                 <span className={styles.filterOptionLabel}>{every}</span>
               </button>
             </li>
-            {options.map((option) => (
+            {shown.map((option) => (
               <li key={option.value}>
                 <button
                   type="button"
@@ -168,6 +220,11 @@ function FilterMenu<Value extends string>({
                 </button>
               </li>
             ))}
+            {shown.length ? null : (
+              <li className={styles.filterNone} role="status">
+                No match for “{query.trim()}”
+              </li>
+            )}
           </ul>
         </PopoverContent>
       </Popover>
@@ -243,6 +300,7 @@ export function MarketFilter({
     <FilterMenu
       name={name}
       every="All markets"
+      search="Find a market"
       value={value}
       onChange={onChange}
       options={shown.map((market) => {
