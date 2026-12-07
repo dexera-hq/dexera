@@ -98,7 +98,7 @@
 
 /* The statistics under the header bar: label over value, in groups a hairline apart. */
 .stats {
-  --stat-gap: var(--space-5);
+  --stat-gap: var(--space-4);
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -317,7 +317,7 @@
 
 /* Narrower than the row: a grid of four, two rows on a perpetual, never one that wraps unevenly
    or changes height as values arrive. */
-@container chart (max-width: 64rem) {
+@container chart (max-width: 48rem) {
   .stats {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

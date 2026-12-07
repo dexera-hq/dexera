@@ -377,7 +377,7 @@ interest and maximum leverage; on every market, the 24 hour range (low, a track 
 place, high) and volume. Each label is a button whose tooltip, opened by a tap too, says what it
 means: who pays funding and what it comes to a year, or how far the mark sits from the oracle.
 Funding and the range stay neutral: who pays is said in words, not by a gain or loss color. A
-column narrower than 64rem lays them in a grid of four, whose height never changes as values
+column narrower than 48rem lays them in a grid of four, whose height never changes as values
 arrive; on a phone (under 32rem) one row keeps what matters most there (funding with its clock,
 open interest and volume, or a spot market's range and volume), so the tool panel under the chart
 stays in view, where the watchlist only reads prices while it is on screen. Each tab
