@@ -601,15 +601,14 @@ keeps the copyright header, and a visible link to rareui.com must stay where peo
 
 | Item               | SHA-256 (first 16) | Used for                                                |
 | ------------------ | ------------------ | ------------------------------------------------------- |
-| `hook-sidebar`     | `8082e8ebdbd2a34f` | Dashboard sidebar sections (expanded)                   |
+| `bounce-sidebar`   | `400b6a99bd14ace0` | Dashboard sidebar sections, expanded and collapsed      |
 | `animated-counter` | `bb51e7568bd1254f` | Terminal price, change and 24h range                    |
 | `gooey-nav`        | `4594f1d5cc88121a` | Tool panel tabs, market type filter, Intelligence views |
 | `delete-button`    | `04fb156b78724760` | Deleting a chat room or message                         |
 | `toast`            | `722a38460cf914b0` | Every toast, through `components/toast`                 |
 
 Changes: Tailwind classes became CSS modules on Arc tokens and colors come from tokens.
-`hook-sidebar` takes links with icons and a controlled `activeIndex`, has no uppercase label,
-and gives rows 44px touch targets. `gooey-nav` has tab semantics (`role="tablist"`, roving focus,
+`gooey-nav` has tab semantics (`role="tablist"`, roving focus,
 arrow keys, `gooeyTabId` and `gooeyPanelId` for panels) and no links; `semantics="radios"`
 makes it a single-choice radio group that controls no panel, for the market search's type
 filter; the `md` and `lg` sizes keep `sm`'s 10px radius. `delete-button` (from the
@@ -622,7 +621,8 @@ leaves a clicked button unfocused), and while open, Escape with focus inside clo
 confirmation: it is caught on the window in the capture phase, ahead of a Radix dialog's or
 popover's document listener. The root takes its own ref, so `ref` is not a prop, and the check
 mark's path is one constant. `fluid-orb` (`5baa8dd4831cb552`) was the assistant's first avatar and was removed when
-bloub replaced it.
+bloub replaced it. `hook-sidebar` (`8082e8ebdbd2a34f`) drew the sidebar's sections from
+2026-10-09 until `bounce-sidebar` replaced it on 2026-12-08 (ADR 0021).
 
 `toast` (2026-12-08) replaced Arc's `toast-stack`. It runs on Sonner 2.0.8 and figma-squircle
 1.1.0, pinned, its only new dependencies; `scripts/check-architecture.mjs` lets only
@@ -640,6 +640,18 @@ screens. Focus rings come from Arc's shared `:focus-visible` rule. `showToast` k
 updated. Sonner pauses timers on hover and while the tab is hidden, fans the stack out on hover
 or focus, dismisses on a swipe, focuses the stack on Alt+T and drops its transitions under
 reduced motion. Upstream's `toast.promise` is not ported, as nothing waits on one.
+
+`bounce-sidebar` (2026-12-08) is the dashboard's sections, in the sidebar, the collapsed rail and
+the phone drawer. Changes: items are Next links with an icon, the current one set by the caller's
+`activeIndex` (-1 hides the dot) and marked `aria-current="page"`; `onNavigate` runs after a click
+(the drawer closes), `iconOnly` keeps only the icons and leaves the labels to assistive
+technology for the collapsed rail, and `wrapLink` lets the shell put a tooltip on each. Upstream's
+headings and its buttons without links are not ported, as nothing uses them. The dot is
+`--foreground` instead of orange and sits beside the list in its own box, not inside the `ul`. It
+snaps without a hop to the current row when the rows' layout changes (a font loading, the rail
+collapsing, the sidebar resizing), and under reduced motion it moves without the arc. Rows are
+36px, 44px on touch screens and in the rail, and labels are weight 500 in `--text-secondary`,
+`--foreground` when current or hovered.
 
 ### bloub (assistant avatar)
 

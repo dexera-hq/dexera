@@ -129,7 +129,7 @@ what the person typed when refused, says when it works again and re-enables by i
 Every dashboard section renders inside `features/dashboard`'s shell, mounted by
 `app/dashboard/layout.tsx`. Wide screens get a sidebar (wordmark, section links, account) that
 resizes and collapses to an icon rail with tooltips (see [Panes](#panes)). Phones get a top bar with the account and a navigation
-drawer. The account uses Arc's `user-menu`; signing out returns to `/login`. Its menu opens
+drawer. The sections are Rare UI's `bounce-sidebar` in all three: a dot hops to the current one. The account uses Arc's `user-menu`; signing out returns to `/login`. Its menu opens
 the notifications (with the unread count at the entry's end) and the control center ("Focus
 on" during a Focus session, "Paused" while notifications are paused), each a panel beside the
 account: to its right in the sidebar, below it in the phone top bar. The unread count also sits
