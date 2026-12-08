@@ -23,7 +23,9 @@ use crate::{
 };
 
 const HOUR_MS: i64 = 3_600_000;
-/// Hours between fills. Eight fills make a round: two that open, two that close, then a reversal.
+/// Hours between fills. A coin trades for eight steps: two that open, one that trims, a reversal
+/// through zero, one that trims again, then it is held until the next coin opens, when it closes.
+/// So the account always holds a position, whatever the hour it is read at.
 const STEP_HOURS: i64 = 3;
 /// An account begins a month before the month it is first asked about, so its past stays the same.
 const MONTH_MS: i64 = 30 * 24 * HOUR_MS;
@@ -222,6 +224,11 @@ impl Account {
             if since > 0 && since % STEP_HOURS == 0 {
                 let round = since / STEP_HOURS + story.ahead() * 8;
                 let index = (round / 8 % COINS.len() as i64) as usize;
+                if round % 8 == 0 {
+                    // The last coin closes as this one opens.
+                    let last = (index + COINS.len() - 1) % COINS.len();
+                    earned += account.close(last, hour, at + 500);
+                }
                 earned += account.trade(index, round, hour, at + 1_000);
             }
             let open: i64 = COINS
@@ -244,10 +251,9 @@ impl Account {
         self.events.push(Event { at, coin, kind });
     }
 
-    /// One fill of the round, and what it earned after its fee.
+    /// The coin's fill at `round`, if it has one, and what it earned after its fee.
     fn trade(&mut self, index: usize, round: i64, hour: i64, at: i64) -> i64 {
         let coin = &COINS[index];
-        let held = self.held[index];
         let direction = if round / 8 % 2 == 0 { 1 } else { -1 };
         let size = match round % 8 {
             0 | 1 => coin.size * direction,
@@ -255,10 +261,22 @@ impl Account {
             // Through zero to the other side.
             3 => -coin.size * 3 * direction,
             4 => coin.size * direction,
-            // Flat again, whatever is left.
-            5 => -held.size,
+            // Held until the next coin opens.
             _ => 0,
         };
+        self.fill(index, size, hour, at)
+    }
+
+    /// Closes whatever is held of the coin, and what it earned after its fee.
+    fn close(&mut self, index: usize, hour: i64, at: i64) -> i64 {
+        let size = -self.held[index].size;
+        self.fill(index, size, hour, at)
+    }
+
+    /// Fills `size` of the coin, and what it earned after its fee.
+    fn fill(&mut self, index: usize, size: i64, hour: i64, at: i64) -> i64 {
+        let coin = &COINS[index];
+        let held = self.held[index];
         if size == 0 {
             return 0;
         }
@@ -622,6 +640,22 @@ impl WalletVenue for LocalVenue {
 mod tests {
     use super::*;
     use crate::wallets::{ownership::testing::TestWallet, sync};
+
+    #[test]
+    fn an_account_holds_a_position_at_every_hour() {
+        let born = 1_790_000_000_000_i64.div_euclid(MONTH_MS) * MONTH_MS - MONTH_MS;
+        for story in [Story::DepositsAndWithdrawals, Story::Larger] {
+            // Two days a month in, past the first fill, read every quarter hour.
+            for quarter in 0..(2 * 24 * 4) {
+                let now = born + MONTH_MS + quarter * HOUR_MS / 4;
+                let account = Account::replay(story, born, now);
+                assert!(
+                    account.held.iter().any(|held| held.size != 0),
+                    "flat at quarter {quarter}"
+                );
+            }
+        }
+    }
 
     struct Still;
 
