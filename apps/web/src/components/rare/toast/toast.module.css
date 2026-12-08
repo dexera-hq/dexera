@@ -1,0 +1,195 @@
+/* Ported from Rare UI (https://rareui.com); see ../LICENSE. */
+.item {
+  width: 100%;
+}
+.root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-body);
+}
+/* The card is clipped to a squircle, which would cut a box-shadow off; this layer carries it. */
+.shadow {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-floating);
+  pointer-events: none;
+}
+.card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+  color: var(--foreground);
+}
+.hairline {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  stroke: var(--border);
+}
+.content {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  transition: opacity 300ms var(--ease-standard);
+}
+:global([data-sonner-toast][data-expanded="false"][data-front="false"]) .content {
+  opacity: 0;
+}
+.tile {
+  position: relative;
+  flex-shrink: 0;
+  transition: background-color 200ms var(--ease-standard);
+}
+.tile[data-tone="success"] {
+  background: var(--success);
+  color: var(--background);
+}
+.tile[data-tone="error"] {
+  background: var(--danger);
+  color: var(--background);
+}
+.tile[data-tone="warning"] {
+  background: var(--warning);
+  color: var(--background);
+}
+/* The neutral theme has no blue: information is the foreground ink. */
+.tile[data-tone="info"] {
+  background: var(--foreground);
+  color: var(--background);
+}
+.tile[data-tone="loading"] {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+}
+/* A market's logo sits on the muted plate, like the toasts' other neutral tiles. */
+.tile[data-tone="custom"] {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+.tileGlyph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.tileGlyph > :not(svg) {
+  display: inline-flex;
+}
+.glyph {
+  width: 16px;
+  height: 16px;
+}
+.spin {
+  animation: spin 900ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 32px;
+}
+.copy[data-plain] {
+  padding-left: var(--space-1);
+}
+.title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--foreground);
+}
+.description {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+.action {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ease-standard),
+    transform 150ms var(--ease-standard);
+}
+.action:hover {
+  background: var(--border);
+}
+.action:active {
+  transform: scale(0.95);
+}
+.close {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 150ms var(--ease-standard),
+    color 150ms var(--ease-standard);
+}
+.close svg {
+  width: 10px;
+  height: 10px;
+}
+.close:hover {
+  color: var(--foreground);
+}
+.close:focus-visible,
+:global([data-sonner-toast]:hover) .close {
+  opacity: 1;
+}
+/* Touch has no hover to reveal it: a swipe dismisses instead. */
+@media (hover: none) {
+  .close {
+    display: none;
+  }
+}
+/* Touch screens get 44 pixel targets for the action. */
+@media (pointer: coarse) {
+  .action {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+  .content,
+  .tile,
+  .action,
+  .close {
+    transition: none;
+  }
+}

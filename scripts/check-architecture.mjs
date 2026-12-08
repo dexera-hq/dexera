@@ -24,14 +24,25 @@ export function boundaryError(from, to) {
   if (source === "features" && target === "features" && feature !== targetFeature) {
     return "Feature siblings cannot import each other; compose them in app/ or extract a shared contract.";
   }
+  const toast = "components/rare/toast/";
+  const own = ["components/toast/", toast];
+  const path = from.slice(web.length);
+  if (to.slice(web.length).startsWith(toast) && !own.some((dir) => path.startsWith(dir))) {
+    return "Show toasts through components/toast (showToast) or useOutcome, not the Rare UI toast.";
+  }
   return null;
 }
 
 /**
  * Skullet stores what it shows unless told not to, so only the shared setup, which turns that
- * off, may import it (ADR 0013).
+ * off, may import it (ADR 0013). Sonner is the Rare UI toast's engine, and every toast goes
+ * through `components/toast`.
  */
 export function packageError(from, specifier) {
+  if (/^sonner(\/|$)/.test(specifier)) {
+    if (from.startsWith("apps/web/src/components/rare/toast/")) return null;
+    return "Only the Rare UI toast imports sonner; show toasts through components/toast.";
+  }
   if (!/^skullet(\/|$)/.test(specifier)) return null;
   if (from.startsWith("apps/web/src/components/loading/")) return null;
   return "Only components/loading imports skullet; use its Loading components.";

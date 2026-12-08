@@ -22,12 +22,8 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  ToastStack,
-  ToastStackProvider,
-  useToastStack,
-} from "@/components/arc/toast-stack/toast-stack";
 import { MarketLogo } from "@/components/market-logo/market-logo";
+import { showToast, Toaster } from "@/components/toast/toast";
 import {
   type Controls,
   delivery,
@@ -138,10 +134,10 @@ export function AlertsProvider({
   children: ReactNode;
 }) {
   return (
-    <ToastStackProvider duration={6000}>
+    <>
       <AlertsRuntime initialControls={initialControls}>{children}</AlertsRuntime>
-      <ToastStack label="Notifications" />
-    </ToastStackProvider>
+      <Toaster />
+    </>
   );
 }
 
@@ -152,7 +148,6 @@ function AlertsRuntime({
   initialControls: Controls;
   children: ReactNode;
 }) {
-  const { toast } = useToastStack();
   const [alerts, setAlerts] = useState<readonly Alert[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [connection, setConnection] = useState<StreamConnection>("connecting");
@@ -180,44 +175,41 @@ function AlertsRuntime({
     });
   }, []);
 
-  const announce = useCallback(
-    (notification: Notification) => {
-      const { controls, catalog } = latest.current;
-      const how = delivery(controls, notification.kind, Date.now());
-      if (how.chime) playChime(controls.volume);
-      if (!how.toast) return;
-      let title: string;
-      let description: string | undefined;
-      let icon: ReactNode;
-      if (notification.kind === "alert") {
-        const market = findMarket(catalog, notification.instrument);
-        icon = <MarketLogo market={notification.instrument} />;
-        title = notificationTitle(notification, market);
-        // The person's own message, if any; while streaming, nothing under the title.
-        description = controls.streaming ? undefined : (notification.message ?? undefined);
-      } else if (notification.kind === "delisting") {
-        const market = findMarket(catalog, notification.instrument);
-        icon = <MarketLogo market={notification.instrument} />;
-        title = delistingTitle(notification);
-        // Which alert it holds back: the alert's definition, which streaming keeps private.
-        description = controls.streaming ? undefined : delistingDetail(notification, market);
-      } else {
-        // While streaming, neither the room nor what was said.
-        title = controls.streaming
-          ? `${notification.author.name} mentioned you`
-          : mentionTitle(notification);
-        description = controls.streaming ? undefined : notification.excerpt;
-      }
-      toast({
-        id: `notification-${notification.id}`,
-        type: "info",
-        title,
-        ...(description ? { description } : {}),
-        ...(icon ? { icon } : {}),
-      });
-    },
-    [toast],
-  );
+  const announce = useCallback((notification: Notification) => {
+    const { controls, catalog } = latest.current;
+    const how = delivery(controls, notification.kind, Date.now());
+    if (how.chime) playChime(controls.volume);
+    if (!how.toast) return;
+    let title: string;
+    let description: string | undefined;
+    let icon: ReactNode;
+    if (notification.kind === "alert") {
+      const market = findMarket(catalog, notification.instrument);
+      icon = <MarketLogo market={notification.instrument} />;
+      title = notificationTitle(notification, market);
+      // The person's own message, if any; while streaming, nothing under the title.
+      description = controls.streaming ? undefined : (notification.message ?? undefined);
+    } else if (notification.kind === "delisting") {
+      const market = findMarket(catalog, notification.instrument);
+      icon = <MarketLogo market={notification.instrument} />;
+      title = delistingTitle(notification);
+      // Which alert it holds back: the alert's definition, which streaming keeps private.
+      description = controls.streaming ? undefined : delistingDetail(notification, market);
+    } else {
+      // While streaming, neither the room nor what was said.
+      title = controls.streaming
+        ? `${notification.author.name} mentioned you`
+        : mentionTitle(notification);
+      description = controls.streaming ? undefined : notification.excerpt;
+    }
+    showToast({
+      id: `notification-${notification.id}`,
+      type: "info",
+      title,
+      ...(description ? { description } : {}),
+      ...(icon ? { icon } : {}),
+    });
+  }, []);
 
   const showNotifications = useCallback((page: NotificationList) => {
     setNotifications(page.notifications);
@@ -345,7 +337,7 @@ function AlertsRuntime({
       } catch (error) {
         if (leaveIfSignedOut(error) || unsaved.current) return;
         unsaved.current = true;
-        toast({
+        showToast({
           id: "notifications-unsaved",
           type: "error",
           title: failureMessage(error, "Your notifications weren't updated."),
@@ -359,7 +351,7 @@ function AlertsRuntime({
         }
       }
     },
-    [toast, showNotifications],
+    [showNotifications],
   );
   const markRead = useCallback(
     (notification: NotificationId, read: boolean) => {
