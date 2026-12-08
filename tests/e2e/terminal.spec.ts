@@ -564,13 +564,14 @@ test(
     // and its avatar acts it out: thinking dots first.
     const avatar = page.getByRole("log").locator("li svg[data-state]").last();
     await expect(avatar).toHaveAttribute("data-state", "thinking");
-    await expect(page.getByText("Gathering evidence")).toBeVisible();
-    await expect(page.getByText("Reading the last 48 1h candles")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Gathering evidence" })).toBeVisible();
+    // The status line names what it is doing, then how long the answer took.
+    const status = page.getByRole("log").getByRole("status");
+    await expect(status).toHaveAttribute("data-state", "researching");
+    await expect(status.getByText("Reading the last 48 1h candles")).toBeVisible();
     // While a reply streams, the send button is the Stop button.
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
-    await expect(page.getByRole("status").getByText("Answer ready")).toBeAttached({
-      timeout: 15_000,
-    });
+    await expect(status.getByText(/^Answered in \d+s$/)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: /^Thought for/ })).toBeVisible();
     // Three market sources and the attached portfolio, cited after them.
     await expect(page.getByRole("button", { name: "Checked 4 sources" })).toBeVisible();
@@ -602,6 +603,9 @@ test(
     await expect(page.getByText("I can't tell you whether to buy or sell.")).toBeVisible({
       timeout: 15_000,
     });
+    // The refusal is a state of its own, and only the latest reply speaks to screen readers.
+    await expect(status).toHaveCount(1);
+    await expect(status.getByText("Declined to give a trade signal")).toBeVisible();
     // Stop shows only while a reply streams.
     await expect(page.getByRole("button", { name: "Stop" })).toBeHidden();
     expect(await fitsViewport(page)).toBe(true);

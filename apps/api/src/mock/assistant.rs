@@ -18,8 +18,8 @@ use super::{
 };
 use crate::{
     assistant::{
-        Assistant, AssistantEvent, Citation, Conversation, EvidenceKind, ToolCall, ToolName,
-        ToolStatus,
+        Assistant, AssistantEvent, Citation, Conversation, DeclineReason, EvidenceKind, ToolCall,
+        ToolName, ToolStatus,
     },
     clock::{Clock, Timer, Timestamp},
     error::ApiError,
@@ -740,6 +740,11 @@ async fn compose(
         ));
     }
     events.extend(reasoning(&evidence.analysis(topic), REASONING_PACE));
+    if topic == Topic::Signal {
+        events.push(Paced::now(AssistantEvent::Declined {
+            reason: DeclineReason::TradeSignal,
+        }));
+    }
     events.extend(
         evidence
             .citations(topic, market.source(), now)
@@ -891,6 +896,58 @@ mod tests {
             .collect();
         assert!(text.contains("couldn't read what you attached"), "{text}");
         assert!(matches!(events.last(), Some(AssistantEvent::Done {})));
+    }
+
+    #[tokio::test]
+    async fn a_trade_signal_is_declined_once_before_the_text() {
+        let market = Arc::new(MockMarket::new(Arc::new(Still), Arc::new(Still)));
+        let id = InstrumentId::parse("BTC-PERP").unwrap();
+        let instrument = market.instrument(&id).await.unwrap().unwrap();
+        let ask = |question: &str| Conversation {
+            messages: vec![ChatMessage {
+                role: ChatRole::User,
+                content: question.to_owned(),
+            }],
+            instrument: instrument.clone(),
+            interval: Interval::OneHour,
+            account: AccountId::new(),
+            attachments: Vec::new(),
+        };
+        let events: Vec<AssistantEvent> =
+            compose(market.clone(), None, NOW, ask("Should I buy now?"))
+                .await
+                .into_iter()
+                .map(|paced| paced.event)
+                .collect();
+        let declined = events
+            .iter()
+            .position(|event| {
+                matches!(
+                    event,
+                    AssistantEvent::Declined {
+                        reason: DeclineReason::TradeSignal
+                    }
+                )
+            })
+            .expect("declined");
+        let first_text = events
+            .iter()
+            .position(|event| matches!(event, AssistantEvent::Delta { .. }))
+            .expect("text");
+        assert!(declined < first_text);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| matches!(event, AssistantEvent::Declined { .. }))
+                .count(),
+            1
+        );
+        let summary = compose(market, None, NOW, ask("Summarize the market")).await;
+        assert!(
+            !summary
+                .iter()
+                .any(|paced| matches!(paced.event, AssistantEvent::Declined { .. }))
+        );
     }
 
     #[test]

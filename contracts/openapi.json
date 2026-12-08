@@ -7203,6 +7203,25 @@
           },
           {
             "type": "object",
+            "description": "The assistant declined part of the question and answers the rest with evidence. Sent\nbefore the reply text, at most once.",
+            "required": [
+              "reason",
+              "type"
+            ],
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/DeclineReason"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "declined"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "The next piece of reply text. Concatenate deltas in order.",
             "required": [
               "text",
@@ -7887,6 +7906,13 @@
         "enum": [
           "simulated",
           "hyperliquid"
+        ]
+      },
+      "DeclineReason": {
+        "type": "string",
+        "description": "Why the assistant declined part of a question.",
+        "enum": [
+          "trade_signal"
         ]
       },
       "DelistingNotification": {
