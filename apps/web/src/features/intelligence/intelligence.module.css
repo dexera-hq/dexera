@@ -992,7 +992,7 @@
   cursor: default;
 }
 
-.marketCard[data-quiet] > * {
+.marketCard[data-quiet] > :not([data-outlook]) {
   opacity: 0.7;
 }
 
@@ -1497,4 +1497,11 @@ button.marketCard:focus-visible .cardGo {
   .hours {
     gap: 1px;
   }
+}
+
+/* A line under a tab's tools when part of what it shows could not be read. */
+.panelNote {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
 }

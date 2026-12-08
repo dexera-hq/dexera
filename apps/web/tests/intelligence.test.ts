@@ -22,14 +22,17 @@ import {
 import { calendarQuery, newsQuery, overviewQuery } from "../src/lib/server/intelligence";
 import { HOUR_MS } from "../src/lib/time";
 
-test("the Intelligence view's cookie keeps the tab, filters and rows", () => {
+test("the Intelligence view's cookie keeps the tab, filters, rows and chosen markets", () => {
   const view: IntelligenceView = {
-    tab: "markets",
+    tab: "positioning",
     categories: ["central_banks", "macro"],
     markets: ["PAXG-PERP", "BTC-PERP"],
     rows: "scan",
     cards: ["SOL-PERP"],
     hideQuiet: true,
+    futures: "gold",
+    seasonal: "ETH-PERP",
+    ahead: "90",
   };
   assert.deepEqual(parseIntelligenceView(serializeIntelligenceView(view)), view);
   assert.deepEqual(
@@ -40,18 +43,18 @@ test("the Intelligence view's cookie keeps the tab, filters and rows", () => {
 
 test("a malformed Intelligence cookie falls back field by field", () => {
   // An older version starts over.
-  for (const value of [undefined, "", "3~feed~macro~BTC-PERP~read", "garbage"])
+  for (const value of [undefined, "", "4~feed~macro~BTC-PERP~read~_~show", "garbage"])
     assert.deepEqual(parseIntelligenceView(value), DEFAULT_INTELLIGENCE_VIEW);
   assert.deepEqual(
-    parseIntelligenceView("4~sources~gossip~DOGE~tiny~_~show"),
+    parseIntelligenceView("5~sources~gossip~DOGE~tiny~_~show~cocoa~PURR-PERP~365"),
     DEFAULT_INTELLIGENCE_VIEW,
   );
   // Markets the API does not read news for, and repeats, are dropped one by one.
   assert.deepEqual(
-    parseIntelligenceView("4~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
+    parseIntelligenceView("5~feed~macro,gossip,macro~PURR/USDC,ETH-PERP~scan~_~show").markets,
     ["ETH-PERP"],
   );
-  assert.deepEqual(parseIntelligenceView("4~feed~macro,gossip,macro~_~scan~_~show").categories, [
+  assert.deepEqual(parseIntelligenceView("5~feed~macro,gossip,macro~_~scan~_~show").categories, [
     "macro",
   ]);
 });

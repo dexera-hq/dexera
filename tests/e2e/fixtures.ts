@@ -216,3 +216,23 @@ export async function ingestNews() {
     expect(response.ok).toBe(true);
   }
 }
+
+/** Runs the per-minute cron at `minute` past the hour, which picks the job that minute is for. */
+async function runMinute(minute: number) {
+  const { api } = portsFor(resolve(import.meta.dirname, "../.."));
+  const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+  const response = await fetch(
+    `http://127.0.0.1:${api}/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=${hour + minute * 60_000}`,
+  );
+  expect(response.ok).toBe(true);
+}
+
+/**
+ * Fills positioning and statistics from the mocks: the financial and commodity reports (minutes
+ * 3 and 33, a page of a hundred rows a run, until each reaches this week), then Bitcoin's and
+ * Ether's statistics (minute 13, one market a run in tracked order).
+ */
+export async function ingestContext() {
+  const runs = [...Array(18).fill(3), ...Array(7).fill(33), 13, 13];
+  for (const minute of runs) await runMinute(minute);
+}

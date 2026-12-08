@@ -843,6 +843,25 @@ it and a line at now. Nine topics are too many for categorical hues, so color ca
 only and the names label the rows.
 Leaning up and down use `--success` and `--danger` as gains and losses do (ADR 0004).
 
+## Intelligence market context (2026-12-08)
+
+Nothing was installed. Positioning, Seasonality and Calendar and the outlook on Markets reuse Arc's
+`tabs`, `select` (the season's market), `segmented-control` (how far ahead the calendar looks),
+`badge` (crowding, volatility, stale data, event notes), `empty-state` (`context-empty.tsx`, with
+the free Hugeicon `ChartLineData02Icon`) and `line-chart` (net contracts by trader group, colored
+`--series-1` onward, the speculators first and the smaller groups hidden until picked in its
+legend), with `components/loading`, `fetched-view` and `market-logo`. Dexera's own pieces, on Arc's
+tokens in `context.module.css` (`context-charts.tsx`): a percentile track (a rail with the three
+year range and a dot at this week, crowded ends tinted), a small net line around zero, signed bars
+(by month, weekday and UTC hour, each a focusable item that reads out under the bars) and the
+year chart, an SVG of the typical year's path as a tinted area with this year's line over it, a
+dashed line at this week and a readout under the pointer. Arc's `line-chart` was tried for the year
+and dropped: it draws a missing value as zero, so this year's line fell to zero after this week.
+The calendar's importance is three bars, and an event lists up to four market logos, then a count.
+The outlook strip on each market card (`outlook.tsx`) is a direction, a confidence word and bar,
+three facts and up to three reasons as outlined chips. Up and down, long and short use `--success`
+and `--danger` as gains and losses do (ADR 0004). Neutral readings stay on the text tokens.
+
 ## Market statistics (2026-12-07)
 
 The terminal header's statistics (`features/terminal/market-header.tsx`) are Dexera's own CSS on

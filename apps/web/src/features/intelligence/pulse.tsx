@@ -1,6 +1,12 @@
 "use client";
 
-import type { InstrumentId, MarketPulse, NewsOverview, PulseBucket } from "@dexera/api-client";
+import type {
+  InstrumentId,
+  MarketOutlook,
+  MarketPulse,
+  NewsOverview,
+  PulseBucket,
+} from "@dexera/api-client";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { type CSSProperties, useState } from "react";
 import { Icon } from "@/components/icon/icon";
@@ -11,6 +17,7 @@ import { NewsEmpty, noStories } from "./empty";
 import { HourAxis } from "./hour-axis";
 import styles from "./intelligence.module.css";
 import { DIRECTION_LABELS, leanOf, storyCount, symbolOf } from "./labels";
+import { OutlookStrip } from "./outlook";
 import { byStories } from "./rank";
 import { VirtualGrid } from "./virtual-grid";
 
@@ -110,12 +117,16 @@ function MarketCard({
   overview,
   busiest,
   now,
+  outlook,
+  maxConfidence,
   onPick,
 }: {
   market: MarketPulse;
   overview: NewsOverview;
   busiest: number;
   now: number;
+  outlook: MarketOutlook | undefined;
+  maxConfidence: number;
   onPick: (market: InstrumentId) => void;
 }) {
   const [hour, setHour] = useState<number | null>(null);
@@ -156,6 +167,7 @@ function MarketCard({
       ) : (
         <HourAxis start={overview.start_ms} />
       )}
+      {outlook ? <OutlookStrip outlook={outlook} maxConfidence={maxConfidence} now={now} /> : null}
     </>
   );
   if (quiet)
@@ -185,12 +197,17 @@ export function MarketPulses({
   shown,
   hideQuiet,
   isToday,
+  outlooks,
+  maxConfidence,
   onPick,
   onShowAll,
 }: {
   overview: NewsOverview;
   now: number;
   isToday: boolean;
+  /** Today's outlook by market: none for another day, or while it is unavailable. */
+  outlooks: ReadonlyMap<InstrumentId, MarketOutlook>;
+  maxConfidence: number;
   /** Markets to show; none is every one. */
   shown: InstrumentId[];
   hideQuiet: boolean;
@@ -204,7 +221,8 @@ export function MarketPulses({
   const busy = ranked.busy;
   const quiet = hideQuiet ? [] : ranked.quiet;
   const all = overview.markets.some((market) => market.articles > 0);
-  if (!all) return <NewsEmpty place="panel" {...noStories(isToday)} />;
+  // Without stories the cards still carry today's outlook.
+  if (!all && outlooks.size === 0) return <NewsEmpty place="panel" {...noStories(isToday)} />;
   if (busy.length + quiet.length === 0)
     return (
       <NewsEmpty
@@ -224,13 +242,15 @@ export function MarketPulses({
       items={[...busy, ...quiet]}
       keyOf={(market) => market.instrument}
       min={280}
-      estimate={190}
+      estimate={outlooks.size ? 330 : 190}
       render={(market) => (
         <MarketCard
           market={market}
           overview={overview}
           busiest={busiest}
           now={now}
+          outlook={outlooks.get(market.instrument)}
+          maxConfidence={maxConfidence}
           onPick={onPick}
         />
       )}

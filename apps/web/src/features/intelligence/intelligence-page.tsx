@@ -1,6 +1,6 @@
 "use client";
 
-import { isOneOf, type NewsOverview } from "@dexera/api-client";
+import { API_LIMITS, isOneOf, type NewsOverview, type OutlookOverview } from "@dexera/api-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToday } from "@/components/arc/calendar/calendar";
 import { Switch } from "@/components/arc/switch/switch";
@@ -10,17 +10,22 @@ import {
   INTELLIGENCE_TABS,
   type IntelligenceTab,
   type IntelligenceView,
+  NEWS_TABS,
   saveIntelligenceView,
 } from "@/lib/intelligence-view";
 import { sameDay } from "@/lib/time";
 import { type Fetched, useFetched } from "@/lib/use-fetched";
-import { fetchOverview } from "./api";
+import { fetchOutlook, fetchOverview } from "./api";
+import { CalendarPanel } from "./calendar";
 import { dayHeading, firstDay, spanOf, TODAY } from "./day";
 import { DayPicker } from "./day-picker";
 import { Feed } from "./feed";
 import { MarketFilter, TopicFilter } from "./filters";
 import styles from "./intelligence.module.css";
+import { outlookByMarket } from "./outlook";
+import { PositioningPanel } from "./positioning";
 import { MarketPulses, MarketSample } from "./pulse";
+import { SeasonalityPanel } from "./seasonality";
 import { TopicMap, TopicMapSample } from "./topics";
 import { type NewsState, useNews } from "./use-news";
 
@@ -28,12 +33,16 @@ const TABS: Record<IntelligenceTab, string> = {
   feed: "Feed",
   markets: "Markets",
   topics: "Topics",
+  positioning: "Positioning",
+  seasonality: "Seasonality",
+  calendar: "Calendar",
 };
 
 /** How often today's stories and counts are read again. */
 const REFRESH_MS = 5 * 60_000;
 
-/** Intelligence: the day's market news, by story, market and topic. */
+/** Intelligence: the day's market news by story, market and topic, with where speculators stand,
+ *  how markets behave by season and what is scheduled. */
 export function IntelligencePage({ initialView }: { initialView: IntelligenceView }) {
   const [view, setView] = useState(initialView);
   const change = useCallback((patch: Partial<IntelligenceView>) => {
@@ -54,9 +63,11 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
         <header className={styles.header}>
           <div className={styles.heading}>
             <h1 className={styles.title}>Intelligence</h1>
-            <p className={styles.lede}>The news behind the markets you trade.</p>
+            <p className={styles.lede}>
+              The news, positioning and seasons behind the markets you trade.
+            </p>
           </div>
-          {today && day ? (
+          {today && day && NEWS_TABS.includes(view.tab) ? (
             <DayPicker
               day={day}
               today={today}
@@ -98,7 +109,13 @@ function DayView({
     (signal) => fetchOverview({ start_ms: span.start, end_ms: span.end }, signal),
     "We couldn't load the day's markets. Try again.",
   );
+  // The outlook is about now, so only today's cards carry it.
+  const outlook = useFetched(
+    (signal) => (isToday ? fetchOutlook(signal) : Promise.resolve(null)),
+    "Positioning and seasonality are unavailable right now.",
+  );
   const { reload: reloadOverview } = overview;
+  const { reload: reloadOutlook } = outlook;
   const { refresh: refreshNews } = news;
   // Today keeps filling in.
   useEffect(() => {
@@ -106,10 +123,11 @@ function DayView({
     const timer = window.setInterval(() => {
       setNow(Date.now());
       reloadOverview();
+      reloadOutlook();
       refreshNews();
     }, REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [isToday, reloadOverview, refreshNews]);
+  }, [isToday, reloadOverview, reloadOutlook, refreshNews]);
 
   return (
     <Panels
@@ -118,6 +136,7 @@ function DayView({
       data={{
         news: news.state,
         overview: overview.state,
+        outlook: outlook.state,
         now,
         isToday,
         heading: dayHeading(day, today),
@@ -133,6 +152,8 @@ function DayView({
 type PanelData = {
   news: NewsState;
   overview: Fetched<NewsOverview>;
+  /** Today's outlook; null on another day. */
+  outlook: Fetched<OutlookOverview | null>;
   now: number;
   isToday: boolean;
   /** The day shown, as the feed's heading says it. */
@@ -148,6 +169,7 @@ const nothing = () => {};
 const WAITING: PanelData = {
   news: { kind: "loading" },
   overview: { kind: "loading" },
+  outlook: { kind: "loading" },
   now: 0,
   isToday: true,
   heading: TODAY,
@@ -170,6 +192,7 @@ function Panels({
   const filtered = view.categories.length > 0 || view.markets.length > 0;
   const clearFilters = () => change({ categories: [], markets: [] });
   const counts = overview.kind === "ready" ? overview.data : null;
+  const outlook = data.outlook.kind === "ready" ? data.outlook.data : null;
 
   return (
     <Tabs
@@ -218,7 +241,9 @@ function Panels({
       <TabsContent value="markets" className={styles.panel}>
         <div className={styles.panelBar}>
           <p className={styles.panelLede}>
-            Markets the day's stories may move, and which way they lean.
+            {isToday
+              ? "Markets the day's stories may move, with where speculators stand, the season and volatility."
+              : "Markets the day's stories may move, and which way they lean."}
           </p>
           <div className={styles.feedTools}>
             <MarketFilter
@@ -235,6 +260,9 @@ function Panels({
             />
           </div>
         </div>
+        {isToday && data.outlook.kind === "error" ? (
+          <p className={styles.panelNote}>{data.outlook.message}</p>
+        ) : null}
         <FetchedView
           state={overview}
           label="Loading markets"
@@ -246,6 +274,8 @@ function Panels({
               overview={day}
               now={now}
               isToday={isToday}
+              outlooks={outlookByMarket(outlook)}
+              maxConfidence={outlook?.max_confidence ?? API_LIMITS.outlook_max_confidence}
               shown={view.cards}
               hideQuiet={view.hideQuiet}
               onShowAll={() => change({ cards: [], hideQuiet: false })}
@@ -272,6 +302,18 @@ function Panels({
             />
           )}
         </FetchedView>
+      </TabsContent>
+
+      <TabsContent value="positioning" className={styles.panel}>
+        <PositioningPanel market={view.futures} onMarket={(futures) => change({ futures })} />
+      </TabsContent>
+
+      <TabsContent value="seasonality" className={styles.panel}>
+        <SeasonalityPanel market={view.seasonal} onMarket={(seasonal) => change({ seasonal })} />
+      </TabsContent>
+
+      <TabsContent value="calendar" className={styles.panel}>
+        <CalendarPanel span={view.ahead} onSpan={(ahead) => change({ ahead })} />
       </TabsContent>
     </Tabs>
   );
