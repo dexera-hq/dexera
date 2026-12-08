@@ -3816,7 +3816,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/SourceId"
+              "$ref": "#/components/schemas/FeedId"
             }
           },
           {
@@ -4417,7 +4417,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MarketStats"
+                  "$ref": "#/components/schemas/MarketSeasonality"
                 }
               }
             }
@@ -8109,6 +8109,7 @@
       },
       "EventImportance": {
         "type": "string",
+        "description": "How much an event usually moves markets, least first.",
         "enum": [
           "low",
           "medium",
@@ -8180,6 +8181,14 @@
           "event_ahead"
         ]
       },
+      "FeedId": {
+        "type": "string",
+        "description": "A news feed an article comes from (ADR 0019).",
+        "enum": [
+          "investinglive",
+          "simulated"
+        ]
+      },
       "GroupPosition": {
         "type": "object",
         "description": "One group in one week.",
@@ -8244,6 +8253,7 @@
         "required": [
           "mean_pct",
           "hit_rate",
+          "ups",
           "mean_abs_pct",
           "samples"
         ],
@@ -8266,6 +8276,12 @@
           "samples": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          },
+          "ups": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The hours that closed higher, exactly.",
             "minimum": 0
           }
         }
@@ -8321,6 +8337,45 @@
           "medium",
           "high"
         ]
+      },
+      "ImpactTally": {
+        "type": "object",
+        "description": "What the news said about one market over a span: the stories and which way they lean.",
+        "required": [
+          "articles",
+          "up",
+          "down",
+          "mixed",
+          "net"
+        ],
+        "properties": {
+          "articles": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "down": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "mixed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Mixed or unclear.",
+            "minimum": 0
+          },
+          "net": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Strength-weighted up minus down (1 to 3 each)."
+          },
+          "up": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
       },
       "Instrument": {
         "type": "object",
@@ -8561,7 +8616,8 @@
             "description": "Which way the factors lean together; unclear when they do not."
           },
           "news": {
-            "$ref": "#/components/schemas/NewsSnapshot"
+            "$ref": "#/components/schemas/ImpactTally",
+            "description": "The last day's news about it."
           },
           "next_event": {
             "oneOf": [
@@ -8611,19 +8667,10 @@
         "description": "How news touched one market over the window.",
         "required": [
           "instrument",
-          "articles",
-          "up",
-          "down",
-          "mixed",
-          "net",
+          "tally",
           "buckets"
         ],
         "properties": {
-          "articles": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
           "buckets": {
             "type": "array",
             "items": {
@@ -8631,28 +8678,28 @@
             },
             "description": "Oldest first, one per `bucket_ms`."
           },
-          "down": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
           "instrument": {
             "$ref": "#/components/schemas/InstrumentId"
           },
-          "mixed": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
+          "tally": {
+            "$ref": "#/components/schemas/ImpactTally"
+          }
+        }
+      },
+      "MarketSeasonality": {
+        "type": "object",
+        "description": "One market's statistics as the page reads them.",
+        "required": [
+          "stats",
+          "stale"
+        ],
+        "properties": {
+          "stale": {
+            "type": "boolean",
+            "description": "Not computed for `STALE_AFTER`: the page marks it late."
           },
-          "net": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Strength-weighted up minus down over the window."
-          },
-          "up": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
+          "stats": {
+            "$ref": "#/components/schemas/MarketStats"
           }
         }
       },
@@ -8970,7 +9017,7 @@
             "description": "The source's own section, as it names it."
           },
           "source": {
-            "$ref": "#/components/schemas/SourceId"
+            "$ref": "#/components/schemas/FeedId"
           },
           "summary": {
             "type": "string",
@@ -9083,38 +9130,6 @@
                 "type": "null"
               }
             ]
-          }
-        }
-      },
-      "NewsSnapshot": {
-        "type": "object",
-        "description": "The last day's news about a market.",
-        "required": [
-          "articles",
-          "up",
-          "down",
-          "net"
-        ],
-        "properties": {
-          "articles": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "down": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "net": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Strength-weighted up minus down."
-          },
-          "up": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
           }
         }
       },
@@ -9270,7 +9285,8 @@
             "description": "Unclear for factors that say how much, not which way."
           },
           "kind": {
-            "$ref": "#/components/schemas/FactorKind"
+            "$ref": "#/components/schemas/FactorKind",
+            "description": "The reason's source (`FactorReason::kind`)."
           },
           "reason": {
             "$ref": "#/components/schemas/FactorReason"
@@ -9362,6 +9378,7 @@
           "mean_pct",
           "median_pct",
           "hit_rate",
+          "ups",
           "samples"
         ],
         "properties": {
@@ -9388,6 +9405,12 @@
           "samples": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          },
+          "ups": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The periods that closed higher, exactly.",
             "minimum": 0
           },
           "worst_pct": {
@@ -10564,7 +10587,7 @@
           },
           "released_at_ms": {
             "$ref": "#/components/schemas/Timestamp",
-            "description": "When the report came out, about: the Friday after, at 20:30 UTC."
+            "description": "When the report came out (`release_of`)."
           },
           "report_date_ms": {
             "$ref": "#/components/schemas/Timestamp"
@@ -11798,7 +11821,7 @@
           "month": {
             "type": "integer",
             "format": "int32",
-            "description": "1 to 12, the month it was computed in.",
+            "description": "1 to 12, the current month (UTC).",
             "minimum": 0
           },
           "month_hit_rate": {
@@ -11825,7 +11848,8 @@
               "number",
               "null"
             ],
-            "format": "double"
+            "format": "double",
+            "description": "Absent when the statistics were computed in an earlier month."
           },
           "stale": {
             "type": "boolean"
@@ -11844,6 +11868,7 @@
           "weeks",
           "mean_pct",
           "hit_rate",
+          "ups",
           "years"
         ],
         "properties": {
@@ -11856,6 +11881,12 @@
           "mean_pct": {
             "type": "number",
             "format": "double"
+          },
+          "ups": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The years the window closed higher, exactly.",
+            "minimum": 0
           },
           "weeks": {
             "type": "integer",
@@ -11937,18 +11968,6 @@
           "banned"
         ]
       },
-      "SourceId": {
-        "type": "string",
-        "description": "A source Dexera reads or computes Intelligence from (ADR 0019, ADR 0020). The page never\nnames one.",
-        "enum": [
-          "investinglive",
-          "simulated",
-          "cftc_financial",
-          "cftc_commodities",
-          "candles",
-          "calendar"
-        ]
-      },
       "Staff": {
         "type": "object",
         "required": [
@@ -11966,16 +11985,13 @@
       },
       "StoredField": {
         "type": "string",
-        "description": "What Dexera keeps and shows of a source.",
+        "description": "What Dexera keeps and shows of a feed's stories.",
         "enum": [
           "headline",
           "link",
           "published_at",
           "byline",
-          "section",
-          "figures",
-          "derived",
-          "dates"
+          "section"
         ]
       },
       "SuspensionDays": {

@@ -1,7 +1,8 @@
-//! The statistics run: one tracked market a run, the next in turn after the cursor, on the market
-//! cron's statistics slots (`worker_entry`). It reads the market's daily and hourly candles from
-//! the configured market data provider (two requests), computes (`compute`), and replaces the market's row with the source's state in one batch: two rows a
-//! run. A market the provider cannot read keeps its last statistics; the next run moves on.
+//! The statistics run: one tracked market a run, the next in turn after the cursor's, on the
+//! market cron's statistics slots (`worker_entry`). It reads the market's daily and hourly candles
+//! from the configured market data provider (two requests), computes (`compute`), and replaces
+//! the market's row with the source's state in one batch: two rows a run. A market the provider
+//! cannot read keeps its last statistics; the next run moves on.
 
 use super::{
     compute::{self, Inputs},
@@ -10,7 +11,7 @@ use super::{
 use crate::{
     clock::Timestamp,
     intelligence::{
-        SourceId, SourceKind, SourceStatus, StoredField,
+        SourceId, SourceStatus,
         lexicon::TRACKED,
         source::{Licence, SourceDescriptor, SourceState},
     },
@@ -27,12 +28,8 @@ pub const ROWS_PER_RUN: usize = 2;
 pub const CANDLES: SourceDescriptor = SourceDescriptor {
     id: SourceId::Candles,
     name: "Dexera's candles",
-    kind: SourceKind::Candles,
     home_url: "https://usedexera.com/",
-    cadence: crate::intelligence::positioning::CADENCE,
     licence: Licence {
-        stores: &[StoredField::Derived],
-        rewriting: false,
         terms_url: "https://usedexera.com/",
         note: "Computed by Dexera from the market candles it already serves. Only the statistics are stored.",
     },
@@ -51,12 +48,17 @@ pub struct StatsReport {
     pub stored: bool,
 }
 
-/// The market after the cursor's, in `TRACKED` order.
-fn next_market(cursor: Option<&str>) -> (usize, InstrumentId) {
-    let index = cursor
-        .and_then(|cursor| cursor.parse::<usize>().ok())
+/// The market after `last`, in `TRACKED` order; the first without one, or when `last` is no
+/// longer tracked.
+fn next_market(last: Option<&InstrumentId>) -> InstrumentId {
+    let index = last
+        .and_then(|last| {
+            TRACKED
+                .iter()
+                .position(|market| market.instrument == last.as_str())
+        })
         .map_or(0, |last| (last + 1) % TRACKED.len());
-    (index, TRACKED[index].id())
+    TRACKED[index].id()
 }
 
 /// One run: the next market's statistics.
@@ -71,9 +73,9 @@ pub async fn run(market: &dyn MarketData, store: &dyn StatsStore, now: Timestamp
         return report;
     };
     let mut state = SourceState::starting(previous, SourceId::Candles, now);
-    let (index, instrument) = next_market(state.cursor.as_deref());
+    let instrument = next_market(state.cursor::<InstrumentId>().as_ref());
     report.instrument = Some(instrument.clone());
-    state.cursor = Some(index.to_string());
+    state.set_cursor(&instrument);
     let daily = market
         .candles(&instrument, Interval::OneDay, None, DAILY_CANDLES)
         .await;
@@ -129,4 +131,20 @@ pub async fn run(market: &dyn MarketData, store: &dyn StatsStore, now: Timestamp
         );
     }
     report
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markets_are_computed_in_turn() {
+        let first = next_market(None);
+        assert_eq!(first, TRACKED[0].id());
+        assert_eq!(next_market(Some(&first)), TRACKED[1].id());
+        let last = TRACKED[TRACKED.len() - 1].id();
+        assert_eq!(next_market(Some(&last)), first);
+        let untracked = InstrumentId::parse("NOPE-PERP").unwrap();
+        assert_eq!(next_market(Some(&untracked)), first);
+    }
 }

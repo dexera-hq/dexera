@@ -7,17 +7,17 @@
 //! market Dexera did not ask for, a date that is not a report day, or a figure that is not a whole
 //! number in range is counted and left out, never stored.
 
-use super::{CotMarket, ReportFamily, ReportRow};
+use super::{CotMarket, GROUPS, Position, ReportFamily, ReportRow};
 use crate::{
-    clock::{CivilDate, DAY, Timestamp},
+    clock::CivilDate,
     intelligence::{
-        SourceId, SourceKind, StoredField,
+        SourceId,
         source::{Licence, SourceDescriptor},
     },
 };
 
-/// Report rows one run reads, at most. A first run starts `HISTORY_WEEKS` back and takes a few
-/// days of runs to fill; after that a week brings one row per market.
+/// Report rows one run reads, at most. A first run starts `KEPT_WEEKS` back and takes a few
+/// runs to fill; after that a week brings one row per market.
 pub const ROWS_PER_RUN: u32 = 100;
 /// Largest document read: 100 rows of a dozen short fields are about 40 KB.
 pub const MAX_BYTES: usize = 256 * 1024;
@@ -26,8 +26,6 @@ const MAX_FIGURE: i64 = 1_000_000_000;
 
 /// What CFTC data lets Dexera keep: the published figures, as its own Intelligence.
 const PUBLIC_FIGURES: Licence = Licence {
-    stores: &[StoredField::Figures, StoredField::PublishedAt],
-    rewriting: false,
     terms_url: "https://www.cftc.gov/WebPolicy/index.htm",
     note: "Commitments of Traders data is published by a US government agency and is in the public domain. Dexera keeps the weekly figures of the markets it shows and computes everything else from them.",
 };
@@ -45,9 +43,7 @@ pub const FINANCIAL: ReportSource = ReportSource {
     source: SourceDescriptor {
         id: SourceId::CftcFinancial,
         name: "CFTC Traders in Financial Futures",
-        kind: SourceKind::Reports,
         home_url: "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm",
-        cadence: super::CADENCE,
         licence: PUBLIC_FIGURES,
     },
     family: ReportFamily::Financial,
@@ -58,9 +54,7 @@ pub const COMMODITIES: ReportSource = ReportSource {
     source: SourceDescriptor {
         id: SourceId::CftcCommodities,
         name: "CFTC Disaggregated futures",
-        kind: SourceKind::Reports,
         home_url: "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm",
-        cadence: super::CADENCE,
         licence: PUBLIC_FIGURES,
     },
     family: ReportFamily::Commodities,
@@ -76,7 +70,7 @@ impl ReportSource {
     }
 
     /// The dataset's columns for each group's long and short positions, in the family's order.
-    pub const fn columns(self) -> &'static [(&'static str, &'static str)] {
+    pub const fn columns(self) -> &'static [(&'static str, &'static str); GROUPS] {
         match self.family {
             ReportFamily::Financial => &[
                 ("dealer_positions_long_all", "dealer_positions_short_all"),
@@ -95,9 +89,9 @@ impl ReportSource {
         }
     }
 
-    /// The query for the rows after `since`, oldest first, at most `limit`.
-    pub fn url(&self, since: CivilDate, limit: u32) -> String {
-        let mut columns = vec![DATE, CODE, "open_interest_all"];
+    /// The request for `query`'s rows, oldest first.
+    pub fn url(&self, query: ReportQuery) -> String {
+        let mut columns = vec![DATE, CODE, OPEN_INTEREST];
         for (long, short) in self.columns() {
             columns.push(long);
             columns.push(short);
@@ -105,19 +99,17 @@ impl ReportSource {
         let codes = CotMarket::ALL
             .iter()
             .filter(|market| market.family() == self.family)
-            .map(|market| format!("'{}'", market.code()))
+            .map(|market| format!("'{}'", code(*market)))
             .collect::<Vec<_>>()
             .join(",");
-        let filter = format!(
-            "{CODE} in({codes}) AND {DATE} > '{:04}-{:02}-{:02}'",
-            since.year, since.month, since.day
-        );
+        let filter = format!("{CODE} in({codes}) AND {DATE} > '{}'", query.since);
         format!(
-            "{}?$select={}&$where={}&$order={}&$limit={limit}",
+            "{}?$select={}&$where={}&$order={}&$limit={}",
             self.dataset_url,
             encode(&columns.join(",")),
             encode(&filter),
             encode(&format!("{DATE},{CODE}")),
+            query.limit,
         )
     }
 
@@ -144,7 +136,7 @@ impl ReportSource {
 
     fn check(&self, row: &serde_json::Map<String, serde_json::Value>) -> Option<ReportRow> {
         let text = |name: &str| row.get(name)?.as_str();
-        let market = CotMarket::from_code(text(CODE)?.trim())?;
+        let market = from_code(text(CODE)?.trim())?;
         if market.family() != self.family {
             return None;
         }
@@ -153,10 +145,13 @@ impl ReportSource {
             let value: i64 = text(name)?.trim().parse().ok()?;
             (0..=MAX_FIGURE).contains(&value).then_some(value)
         };
-        let open_interest = figure("open_interest_all")?;
-        let mut positions = Vec::with_capacity(5);
-        for (long, short) in self.columns() {
-            positions.push([figure(long)?, figure(short)?]);
+        let open_interest = figure(OPEN_INTEREST)?;
+        let mut positions = [Position::default(); GROUPS];
+        for (position, (long, short)) in positions.iter_mut().zip(self.columns()) {
+            *position = Position {
+                long: figure(long)?,
+                short: figure(short)?,
+            };
         }
         Some(ReportRow {
             market,
@@ -167,36 +162,47 @@ impl ReportSource {
     }
 }
 
-const DATE: &str = "report_date_as_yyyy_mm_dd";
-const CODE: &str = "cftc_contract_market_code";
+pub(crate) const DATE: &str = "report_date_as_yyyy_mm_dd";
+pub(crate) const CODE: &str = "cftc_contract_market_code";
+pub(crate) const OPEN_INTEREST: &str = "open_interest_all";
+/// What the dataset writes after a report's date.
+const MIDNIGHT: &str = "T00:00:00.000";
 
-/// A report day, `YYYY-MM-DDT00:00:00.000`, as the UTC midnight it names. Reports are as of a
-/// Tuesday, but a holiday moves some, so any weekday is read.
-pub fn report_date(value: &str) -> Option<Timestamp> {
-    let date = value.strip_suffix("T00:00:00.000")?;
-    let mut parts = date.split('-');
-    let mut part = |digits: usize| -> Option<i64> {
-        let part = parts.next()?;
-        (part.len() == digits && part.bytes().all(|byte| byte.is_ascii_digit()))
-            .then(|| part.parse().ok())
-            .flatten()
-    };
-    let (year, month, day) = (part(4)?, part(2)?, part(2)?);
-    if parts.next().is_some() || !(2000..=2100).contains(&year) || !(1..=12).contains(&month) {
-        return None;
+/// The dataset's code of a market's contract.
+pub(crate) const fn code(market: CotMarket) -> &'static str {
+    match market {
+        CotMarket::Bitcoin => "133741",
+        CotMarket::Ether => "146021",
+        CotMarket::Solana => "177741",
+        CotMarket::Xrp => "176740",
+        CotMarket::Gold => "088691",
+        CotMarket::Silver => "084691",
+        CotMarket::CrudeOil => "067651",
+        CotMarket::Sp500 => "13874+",
+        CotMarket::Nasdaq100 => "20974+",
+        CotMarket::DollarIndex => "098662",
+        CotMarket::Treasury10y => "043602",
+        CotMarket::Vix => "1170E1",
     }
-    let civil = CivilDate { year, month, day };
-    let days = civil.days();
-    // A day past the month's end would roll over; it is not a date.
-    if CivilDate::from_days(days) != civil || civil.weekday() > 4 {
-        return None;
-    }
-    Some(Timestamp::from_unix_ms(days * DAY.as_millis() as i64))
 }
 
-/// The date `since` is written back as, the day it names.
-pub fn civil(at: Timestamp) -> CivilDate {
-    CivilDate::from_days(at.day())
+fn from_code(code: &str) -> Option<CotMarket> {
+    CotMarket::ALL
+        .iter()
+        .copied()
+        .find(|market| self::code(*market) == code)
+}
+
+/// A report day as the dataset writes it, `YYYY-MM-DDT00:00:00.000`. Reports are as of a
+/// Tuesday, but a holiday moves some, so any weekday in range is read.
+pub fn report_date(value: &str) -> Option<CivilDate> {
+    let date = CivilDate::parse_iso(value.strip_suffix(MIDNIGHT)?)?;
+    ((2000..=2100).contains(&date.year) && !date.weekday().is_weekend()).then_some(date)
+}
+
+/// `date` as the dataset writes it: what `report_date` reads.
+pub(crate) fn write_report_date(date: CivilDate) -> String {
+    format!("{date}{MIDNIGHT}")
 }
 
 /// Percent-encodes a query value: letters, digits and `-_.` stay.
@@ -212,27 +218,28 @@ fn encode(value: &str) -> String {
     encoded
 }
 
-/// The date after which a request asks for rows, read back from its URL: what the simulated
-/// reports (`mock::positioning`) answer.
-pub fn since_of(url: &str) -> Option<CivilDate> {
-    let marker = "%3E%20%27";
-    let start = url.find(marker)? + marker.len();
-    let date = url.get(start..start + 10)?;
-    let at = report_date(&format!("{date}T00:00:00.000")).or_else(|| weekend_date(date))?;
-    Some(civil(at))
+/// What one request asks for: the rows after `since`, at most `limit`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReportQuery {
+    pub since: CivilDate,
+    pub limit: u32,
 }
 
-/// `since` may be any day; `report_date` only reads weekdays.
-fn weekend_date(date: &str) -> Option<Timestamp> {
-    let mut parts = date.split('-').map(|part| part.parse::<i64>().ok());
-    let civil = CivilDate {
-        year: parts.next()??,
-        month: parts.next()??,
-        day: parts.next()??,
-    };
-    Some(Timestamp::from_unix_ms(
-        civil.days() * DAY.as_millis() as i64,
-    ))
+impl ReportQuery {
+    /// Reads a request `url` wrote back, for the simulated reports (`mock::positioning`): the
+    /// family whose dataset it asks and its query.
+    pub fn read(url: &str) -> Option<(ReportFamily, Self)> {
+        let family = [FINANCIAL, COMMODITIES]
+            .into_iter()
+            .find(|source| url.starts_with(source.dataset_url))?
+            .family;
+        // `> '` encoded, then the date.
+        let marker = "%3E%20%27";
+        let start = url.find(marker)? + marker.len();
+        let since = CivilDate::parse_iso(url.get(start..start + 10)?)?;
+        let limit = url.rsplit("$limit=").next()?.parse().ok()?;
+        Some((family, Self { since, limit }))
+    }
 }
 
 /// A document's rows and what was left out.
@@ -247,10 +254,18 @@ pub struct Parsed {
 mod tests {
     use super::*;
 
+    /// A financial row whose speculators hold `figure` long.
     fn row(code: &str, date: &str, figure: &str) -> String {
-        format!(
-            r#"{{"report_date_as_yyyy_mm_dd":"{date}","cftc_contract_market_code":"{code}","open_interest_all":"16424","dealer_positions_long_all":"4762","dealer_positions_short_all":"3570","asset_mgr_positions_long":"3745","asset_mgr_positions_short":"2782","lev_money_positions_long":"{figure}","lev_money_positions_short":"6079","other_rept_positions_long":"14","other_rept_positions_short":"1100","nonrept_positions_long_all":"1007","nonrept_positions_short_all":"1208"}}"#
-        )
+        let mut row = serde_json::Map::new();
+        row.insert(DATE.into(), date.into());
+        row.insert(CODE.into(), code.into());
+        row.insert(OPEN_INTEREST.into(), "16424".into());
+        for (index, (long, short)) in FINANCIAL.columns().iter().enumerate() {
+            let long_figure = if index == 2 { figure } else { "4762" };
+            row.insert((*long).into(), long_figure.into());
+            row.insert((*short).into(), "3570".into());
+        }
+        serde_json::Value::Object(row).to_string()
     }
 
     #[test]
@@ -269,7 +284,13 @@ mod tests {
         assert_eq!((parsed.invalid, parsed.duplicates), (5, 1));
         let first = &parsed.rows[0];
         assert_eq!(first.market, CotMarket::Bitcoin);
-        assert_eq!(first.positions[2], [5211, 6079]);
+        assert_eq!(
+            first.positions[2],
+            Position {
+                long: 5211,
+                short: 3570
+            }
+        );
         assert_eq!(first.open_interest, 16_424);
         assert!(FINANCIAL.parse(b"{\"error\":true}").is_none());
         assert!(FINANCIAL.parse(b"<html>").is_none());
@@ -277,14 +298,11 @@ mod tests {
 
     #[test]
     fn the_query_names_the_family_and_reads_back() {
-        let url = FINANCIAL.url(
-            CivilDate {
-                year: 2026,
-                month: 11,
-                day: 24,
-            },
-            ROWS_PER_RUN,
-        );
+        let query = ReportQuery {
+            since: CivilDate::new(2026, 11, 24),
+            limit: ROWS_PER_RUN,
+        };
+        let url = FINANCIAL.url(query);
         assert!(
             url.starts_with("https://publicreporting.cftc.gov/resource/gpe5-46if.json?$select=")
         );
@@ -292,17 +310,23 @@ mod tests {
         assert!(!url.contains("088691"));
         assert!(url.ends_with("&$limit=100"));
         assert_eq!(
-            since_of(&url),
-            Some(CivilDate {
-                year: 2026,
-                month: 11,
-                day: 24
-            })
+            ReportQuery::read(&url),
+            Some((ReportFamily::Financial, query))
         );
-        assert!(
-            COMMODITIES
-                .url(civil(Timestamp::from_unix_ms(0)), 5)
-                .contains("088691")
+        // A first run may start on a weekend.
+        let weekend = ReportQuery {
+            since: CivilDate::new(2026, 11, 28),
+            limit: 5,
+        };
+        let commodities = COMMODITIES.url(weekend);
+        assert!(commodities.contains("088691"));
+        assert_eq!(
+            ReportQuery::read(&commodities),
+            Some((ReportFamily::Commodities, weekend))
+        );
+        assert_eq!(
+            report_date(&write_report_date(CivilDate::new(2026, 12, 1))),
+            Some(CivilDate::new(2026, 12, 1))
         );
     }
 }

@@ -3,23 +3,23 @@
 //!
 //! A run reads the family's state (one row). When the latest report that should be out is
 //! already stored, it stops there: no request and no write, which is every run but one or two a
-//! week. Otherwise it asks for the weeks after the latest stored (or `KEPT_WEEKS` back on a first
-//! run), at most `report::ROWS_PER_RUN` and the day's room under `MAX_ROWS_PER_DAY`, and writes
-//! them with the state in one batch. A full page may end mid-week, so its last week is read again
-//! next run. A run therefore makes at most one fetch and two statements.
-
-use std::time::Duration;
+//! week. A report later than `LATE_AFTER` is asked for every `LATE_RETRY` instead. Otherwise it
+//! asks for the weeks after the latest stored (or `KEPT` back on a first run), at most
+//! `report::ROWS_PER_RUN` and the day's room under `MAX_ROWS_PER_DAY`, and writes them with the
+//! state in one batch. A full page may end mid-week, so its last week is read again next run. A
+//! run therefore makes at most one fetch and two statements.
 
 use super::{
-    CotMarket, KEPT_WEEKS, MAX_ROWS_PER_DAY, expected_report,
-    report::{self, ROWS_PER_RUN, ReportSource},
+    CotMarket, KEPT, LATE_AFTER, LATE_RETRY, MAX_ROWS_PER_DAY, expected_report, release_of,
+    report::{self, ROWS_PER_RUN, ReportQuery, ReportSource},
     store::PositioningStore,
 };
 use crate::{
-    clock::Timestamp,
+    clock::{CivilDate, Timestamp},
     intelligence::{
         SourceStatus,
         fetch::{ACCEPT_JSON, FetchRequest, Fetched, SourceTransport, Validators},
+        numbers::count,
         source::SourceState,
     },
 };
@@ -53,14 +53,24 @@ pub async fn run(
         tracing::error!(source = id.as_str(), "positioning_state_unreadable");
         return report;
     };
-    let latest = previous
-        .as_ref()
-        .and_then(|state| state.cursor.as_deref())
-        .and_then(|cursor| report::report_date(&format!("{cursor}T00:00:00.000")));
+    // The latest report date stored.
+    let latest = previous.as_ref().and_then(SourceState::cursor::<CivilDate>);
     let complete = previous
         .as_ref()
         .is_some_and(|state| state.status.is_healthy());
-    if complete && latest.is_some_and(|latest| latest >= expected_report(now)) {
+    let expected = expected_report(now);
+    // A report dated anywhere in the expected week is current: a holiday can move it off Tuesday.
+    if complete && latest.is_some_and(|latest| latest >= expected.add_days(-1)) {
+        return report;
+    }
+    // Only the expected report is missing, well after it was due: it is late, so it is asked for
+    // every `LATE_RETRY` rather than every run until it comes.
+    let late_since = release_of(expected).at + LATE_AFTER;
+    let checked = previous.as_ref().and_then(|state| state.checked_at);
+    if complete
+        && latest.is_some_and(|latest| latest >= expected.add_days(-8))
+        && checked.is_some_and(|checked| checked >= late_since && now < checked + LATE_RETRY)
+    {
         return report;
     }
     let mut state = SourceState::starting(previous, id, now);
@@ -70,9 +80,10 @@ pub async fn run(
     if room as usize <= CotMarket::ALL.len() {
         return report;
     }
-    let since =
-        latest.unwrap_or_else(|| now - Duration::from_secs(KEPT_WEEKS as u64 * 7 * 24 * 60 * 60));
-    let url = source.url(report::civil(since), room);
+    let url = source.url(ReportQuery {
+        since: latest.unwrap_or_else(|| (now - KEPT).date()),
+        limit: room,
+    });
     let validators = Validators::default();
     report.fetched = true;
     let request = FetchRequest {
@@ -101,11 +112,7 @@ pub async fn run(
                     rows.retain(|row| row.report_date < last);
                 }
                 if let Some(newest) = rows.iter().map(|row| row.report_date).max() {
-                    let date = report::civil(newest);
-                    state.cursor = Some(format!(
-                        "{:04}-{:02}-{:02}",
-                        date.year, date.month, date.day
-                    ));
+                    state.set_cursor(&newest);
                     state.changed_at = Some(now);
                 }
                 if parsed.invalid > 0 {
@@ -116,9 +123,7 @@ pub async fn run(
             }
         },
     };
-    state.day_items = state
-        .day_items
-        .saturating_add(u32::try_from(rows.len()).unwrap_or(u32::MAX));
+    state.day_items = state.day_items.saturating_add(count(rows.len()));
     state.finish(status);
     report.status = Some(status);
     if store.save(&state, &rows).await.is_err() {

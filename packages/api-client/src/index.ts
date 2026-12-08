@@ -34,8 +34,8 @@ import type {
   Interval,
   JoinRoomRequest,
   MarketEvent,
+  MarketSeasonality,
   MarketSet,
-  MarketStats,
   MentionNotification,
   MessageId,
   MessageRemoval,
@@ -127,8 +127,8 @@ import {
   validateInstrumentList,
   validateJoinRoomRequest,
   validateMarketEvent,
+  validateMarketSeasonality,
   validateMarketSet,
-  validateMarketStats,
   validateMentionNotification,
   validateMessageRemoval,
   validateNewsArticle,
@@ -311,7 +311,7 @@ export const isCategorySet: Guard<CategorySet> = validateCategorySet;
 export const isMarketSet: Guard<MarketSet> = validateMarketSet;
 export const isPositioningOverview: Guard<PositioningOverview> = validatePositioningOverview;
 export const isPositioningHistory: Guard<PositioningHistory> = validatePositioningHistory;
-export const isMarketStats: Guard<MarketStats> = validateMarketStats;
+export const isMarketSeasonality: Guard<MarketSeasonality> = validateMarketSeasonality;
 export const isCalendarPage: Guard<CalendarPage> = validateCalendarPage;
 export const isOutlookOverview: Guard<OutlookOverview> = validateOutlookOverview;
 export const isMarketEvent: Guard<MarketEvent> = validateMarketEvent;
@@ -1754,7 +1754,7 @@ export const getSeasonality = (
     transport,
     token,
     ["GET", "/v1/intelligence/seasonality/{instrument}", 200 satisfies Status<"seasonality">],
-    isMarketStats,
+    isMarketSeasonality,
     { ...options, params: { instrument } },
   );
 

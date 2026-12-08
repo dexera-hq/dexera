@@ -29,18 +29,20 @@ outlook in trading.
 - `tests/write_budget.rs` holds every scheduled job under 50,000 rows a day.
 - Intelligence has Positioning, Seasonality and Calendar tabs and outlooks on Markets, with Skullet
   loading, empty, stale and error states, on desktop and phone, light and dark, naming no
-  provider. The chosen market, season market and calendar span persist in the cookie.
+  provider. The chosen market and season market persist in the cookie, and the day picker applies
+  to every tab.
 - `pnpm check`, `pnpm build` and `pnpm smoke` pass with unit, harness and browser tests, and CI is
   green on the pull requests.
 
 ## Steps
 
 1. Survey and decision (ADR 0020). Done.
-2. API: `SourceKind`, `StoredField` and `intel_sources` generalized, `fetch::SourceTransport`,
+2. API: `SourceDescriptor`, `source::SOURCES` and `intel_sources` generalized, `fetch::SourceTransport`,
    `positioning` (report adapter, ingester, D1 store, `POSITIONING`, `mock::positioning`),
    `stats` (compute, ingester, store), `calendar`, `outlook`, `slots`,
    `market-migrations/0004_market_context.sql`, five read routes. Done (first pull request).
-3. Web: route handlers, the three tabs, the outlook strip on Markets, the cookie's new fields,
+3. Web: route handlers, the three tabs, minimal Markets cards with a detail dialog and outlook, the
+   shared day picker, the cookie's new fields,
    browser tests (`tests/e2e/intelligence-context.spec.ts`). Done (stacked pull request).
 4. Docs: ADR 0020, open decisions, architecture, backend and frontend guides, README, UI sources.
    Done.

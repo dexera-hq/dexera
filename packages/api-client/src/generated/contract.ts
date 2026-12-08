@@ -68,6 +68,7 @@ export type EvidenceKind = Schemas["EvidenceKind"];
 export type EvidencePlace = Schemas["EvidencePlace"];
 export type FactorKind = Schemas["FactorKind"];
 export type FactorReason = Schemas["FactorReason"];
+export type FeedId = Schemas["FeedId"];
 export type GroupPosition = Schemas["GroupPosition"];
 export type HealthResponse = Schemas["HealthResponse"];
 export type HealthStatus = Schemas["HealthStatus"];
@@ -77,6 +78,7 @@ export type ImpactDirection = Schemas["ImpactDirection"];
 export type ImpactEvidence = Schemas["ImpactEvidence"];
 export type ImpactHorizon = Schemas["ImpactHorizon"];
 export type ImpactStrength = Schemas["ImpactStrength"];
+export type ImpactTally = Schemas["ImpactTally"];
 export type Instrument = Schemas["Instrument"];
 export type InstrumentId = Schemas["InstrumentId"];
 export type InstrumentKind = Schemas["InstrumentKind"];
@@ -87,6 +89,7 @@ export type MarketEvent = Schemas["MarketEvent"];
 export type MarketImpact = Schemas["MarketImpact"];
 export type MarketOutlook = Schemas["MarketOutlook"];
 export type MarketPulse = Schemas["MarketPulse"];
+export type MarketSeasonality = Schemas["MarketSeasonality"];
 export type MarketSet = Schemas["MarketSet"];
 export type MarketStats = Schemas["MarketStats"];
 export type MarketUpdate = Schemas["MarketUpdate"];
@@ -99,7 +102,6 @@ export type NewsCategory = Schemas["NewsCategory"];
 export type NewsCursor = Schemas["NewsCursor"];
 export type NewsOverview = Schemas["NewsOverview"];
 export type NewsPage = Schemas["NewsPage"];
-export type NewsSnapshot = Schemas["NewsSnapshot"];
 export type Notification = Schemas["Notification"];
 export type NotificationCounts = Schemas["NotificationCounts"];
 export type NotificationId = Schemas["NotificationId"];
@@ -188,7 +190,6 @@ export type SessionRequest = Schemas["SessionRequest"];
 export type SessionResponse = Schemas["SessionResponse"];
 export type SessionToken = Schemas["SessionToken"];
 export type ShutOut = Schemas["ShutOut"];
-export type SourceId = Schemas["SourceId"];
 export type Staff = Schemas["Staff"];
 export type StoredField = Schemas["StoredField"];
 export type SuspensionDays = Schemas["SuspensionDays"];
@@ -425,6 +426,10 @@ export const API_ENUMS = {
     "volatility_elevated",
     "event_ahead"
   ],
+  "FeedId": [
+    "investinglive",
+    "simulated"
+  ],
   "HealthStatus": [
     "ok",
     "unavailable"
@@ -581,23 +586,12 @@ export const API_ENUMS = {
     "removed",
     "banned"
   ],
-  "SourceId": [
-    "investinglive",
-    "simulated",
-    "cftc_financial",
-    "cftc_commodities",
-    "candles",
-    "calendar"
-  ],
   "StoredField": [
     "headline",
     "link",
     "published_at",
     "byline",
-    "section",
-    "figures",
-    "derived",
-    "dates"
+    "section"
   ],
   "ToolName": [
     "market_candles",
@@ -626,7 +620,7 @@ export const API_ENUMS = {
     "extreme"
   ]
 } as const satisfies {
-  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "CotMarket" | "Crowding" | "DataSource" | "ErrorCode" | "EventImportance" | "EventKind" | "EventNote" | "EvidenceKind" | "EvidencePlace" | "FactorKind" | "FactorReason" | "HealthStatus" | "ImpactChannel" | "ImpactDirection" | "ImpactHorizon" | "ImpactStrength" | "InstrumentKind" | "Interval" | "NewsCategory" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportFamily" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "SourceId" | "StoredField" | "ToolName" | "ToolStatus" | "TraderGroup" | "VolRegime"]: readonly Schemas[Name][];
+  [Name in "AlertCondition" | "AlertFrequency" | "AlertMetric" | "AlertSide" | "AlertStatus" | "ApiService" | "AssistantAttachment" | "AuditAction" | "Authority" | "AvatarType" | "ChatRole" | "CotMarket" | "Crowding" | "DataSource" | "ErrorCode" | "EventImportance" | "EventKind" | "EventNote" | "EvidenceKind" | "EvidencePlace" | "FactorKind" | "FactorReason" | "FeedId" | "HealthStatus" | "ImpactChannel" | "ImpactDirection" | "ImpactHorizon" | "ImpactStrength" | "InstrumentKind" | "Interval" | "NewsCategory" | "NotificationKind" | "PlatformRole" | "PortfolioContributionKind" | "PortfolioCurrency" | "PortfolioMovementKind" | "PortfolioOutcome" | "PortfolioPeriod" | "PortfolioSide" | "Reaction" | "ReportAction" | "ReportFamily" | "ReportKind" | "ReportReason" | "ReportStatus" | "RoomAction" | "RoomRole" | "RoomVisibility" | "ShutOut" | "StoredField" | "ToolName" | "ToolStatus" | "TraderGroup" | "VolRegime"]: readonly Schemas[Name][];
 };
 
 /** Whether the API accepts passwords. While false, sign up and sign in use email codes only. */

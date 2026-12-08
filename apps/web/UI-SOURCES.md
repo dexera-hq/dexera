@@ -600,12 +600,12 @@ in the product is allowed; selling or redistributing the components themselves i
 keeps the copyright header, and a visible link to rareui.com must stay where people can find it
 (the README credits it).
 
-| Item               | SHA-256 (first 16) | Used for                              |
-| ------------------ | ------------------ | ------------------------------------- |
-| `hook-sidebar`     | `8082e8ebdbd2a34f` | Dashboard sidebar sections (expanded) |
-| `animated-counter` | `bb51e7568bd1254f` | Terminal price, change and 24h range  |
-| `gooey-nav`        | `4594f1d5cc88121a` | Tool panel tabs, market type filter   |
-| `delete-button`    | `04fb156b78724760` | Deleting a chat room or message       |
+| Item               | SHA-256 (first 16) | Used for                                                |
+| ------------------ | ------------------ | ------------------------------------------------------- |
+| `hook-sidebar`     | `8082e8ebdbd2a34f` | Dashboard sidebar sections (expanded)                   |
+| `animated-counter` | `bb51e7568bd1254f` | Terminal price, change and 24h range                    |
+| `gooey-nav`        | `4594f1d5cc88121a` | Tool panel tabs, market type filter, Intelligence views |
+| `delete-button`    | `04fb156b78724760` | Deleting a chat room or message                         |
 
 Changes: Tailwind classes became CSS modules on Arc tokens and colors come from tokens.
 `hook-sidebar` takes links with icons and a controlled `activeIndex`, has no uppercase label,
@@ -842,6 +842,47 @@ a topic by hour heatmap in one hue (`--series-1`, four steps, with a legend), th
 it and a line at now. Nine topics are too many for categorical hues, so color carries magnitude
 only and the names label the rows.
 Leaning up and down use `--success` and `--danger` as gains and losses do (ADR 0004).
+
+The tab list is Rare UI's `gooey-nav` (2026-12-08), with Arc's `Tabs` and `TabsContent` still
+drawing the panels. Two small changes make them meet: Arc's `tabs` exposes `useTabsSelect()`, which
+selects a tab as a trigger would (so panels slide the right way and morph from the last height),
+and each `gooey-nav` tab carries `data-value`, from which Arc's `tabs` reads the tab order. The
+panels take `gooeyPanelId` and `gooeyTabId` as `id` and `aria-labelledby`. The list is `md`, `sm`
+below 900px, inside a sideways scroller with edge fades that keeps the chosen tab in view.
+
+## Intelligence market context (2026-12-08)
+
+Nothing was installed. Positioning, Seasonality and Calendar and the outlook on Markets reuse Arc's
+`tabs`, `dialog` (a market card's detail), `button`, `tooltip`, `badge` (crowding, volatility,
+stale data, event notes), `empty-state` (`context-empty.tsx`, with the free Hugeicon
+`ChartLineData02Icon`) and `line-chart` (net contracts by trader group, colored `--series-1`
+onward, the speculators first and the smaller groups hidden until picked in its legend), with
+`components/loading`, `fetched-view` and `market-logo`. The day control of the Feed serves every
+tab, and Seasonality picks its market with the Feed's market menu in single select, so no
+`select` or `segmented-control` is used. Dexera's own pieces, on Arc's tokens in
+`context.module.css` (`context-charts.tsx`): one track for a figure from 0 to 100 in three looks
+(a percentile rail with the three year range and a dot at this week, crowded ends tinted; a thin
+gauge filled up to its dot, from the middle when centered, in the color its signal pulls; the
+year's range from the low's color to the high's with a line at the price), a small net line around zero, signed bars (by month,
+weekday and UTC hour, each a focusable item that reads out under the bars) and the year chart, an
+SVG of the typical year's path as a tinted area with this year's line over it, a dashed line at
+the chosen week and a readout under the pointer. Arc's `line-chart` was tried for the year and
+dropped: it draws a missing value as zero, so this year's line fell to zero after this week. The
+calendar (`calendar.module.css`) is Dexera's own: countdown tiles for the next major events, a
+month board of buttons with roving focus, chips per event and dots on a phone, and a day rail
+where the mark's fill and halo carry importance. Each kind of event keeps one `--series-N` color
+on the tiles' dot, chips, dots, rail and the market detail's ticket, with no legend, and the
+expiries share `--series-neutral`, which also colors the positioning chart's fifth group on. Both
+are set once in `intelligence.module.css`. Arc's `calendar` stays in the day picker only, since its
+cells cannot carry events. Market cards are minimal (lean bar, hours, the outlook's direction) and
+open the detail in Arc's `dialog` (`market-detail.tsx`, `market-detail.module.css`): a verdict
+tinted by its lean with confidence as three pips, signal rows with a small picture each (the day's
+hours, or the shared track as a gauge marked at its middle) that lead to their tabs, and the next
+event as a ticket with a date stub. The dialog portals outside the page, so the page's lean, kind
+and neutral colors are declared for both in one rule. The figures heading Positioning, Seasonality
+and Topics are one `Stat` (`stat.tsx`, `stat.module.css`), as tiles on Seasonality and Topics. Up
+and down, long and short use `--success` and `--danger` as gains and losses do (ADR 0004).
+Neutral readings stay on the text tokens.
 
 ## Market statistics (2026-12-07)
 

@@ -1,15 +1,23 @@
-/** How the Intelligence page is set up: its tab, filters and rows, kept in a cookie. The day is
- *  not kept: the page opens on today. */
+/** How the Intelligence page is set up: its tab, filters, rows and chosen markets, kept in a
+ *  cookie. The day is not kept: the page opens on today. */
 import {
   API_ENUMS,
   API_LIMITS,
+  type CotMarket,
   type InstrumentId,
   isOneOf,
   type NewsCategory,
 } from "@dexera/api-client";
 import { writePreference } from "./preference-cookie";
 
-export const INTELLIGENCE_TABS = ["feed", "markets", "topics"] as const;
+export const INTELLIGENCE_TABS = [
+  "feed",
+  "markets",
+  "topics",
+  "positioning",
+  "seasonality",
+  "calendar",
+] as const;
 export type IntelligenceTab = (typeof INTELLIGENCE_TABS)[number];
 
 /** Headlines with their topics and markets, or one line each to scan. */
@@ -30,18 +38,24 @@ export type IntelligenceView = {
   cards: InstrumentId[];
   /** The Markets tab hides markets without stories. */
   hideQuiet: boolean;
+  /** The futures market the Positioning tab opens. */
+  futures: CotMarket;
+  /** The market the Seasonality tab opens. */
+  seasonal: InstrumentId;
 };
 
 export const DEFAULT_INTELLIGENCE_VIEW: IntelligenceView = {
   tab: "feed",
   categories: [],
   markets: [],
-  rows: "read",
+  rows: "scan",
   cards: [],
   hideQuiet: false,
+  futures: "bitcoin",
+  seasonal: NEWS_MARKETS[0]!,
 };
 
-const VERSION = "4";
+const VERSION = "7";
 const NONE = "_";
 
 /** The known values of a comma separated list, each once. */
@@ -54,7 +68,9 @@ const listed = (values: readonly string[]) => (values.length ? values.join(",") 
 
 /** The view from the cookie's value; anything missing or malformed takes its default. */
 export function parseIntelligenceView(value: string | undefined): IntelligenceView {
-  const [version, tab, categories, markets, rows, cards, quiet] = (value ?? "").split("~");
+  const [version, tab, categories, markets, rows, cards, quiet, futures, seasonal] = (
+    value ?? ""
+  ).split("~");
   if (version !== VERSION) return DEFAULT_INTELLIGENCE_VIEW;
   const fallback = DEFAULT_INTELLIGENCE_VIEW;
   return {
@@ -64,6 +80,8 @@ export function parseIntelligenceView(value: string | undefined): IntelligenceVi
     rows: isOneOf(ROW_STYLES, rows) ? rows : fallback.rows,
     cards: listOf(NEWS_MARKETS, cards),
     hideQuiet: quiet === "hide",
+    futures: isOneOf(API_ENUMS.CotMarket, futures) ? futures : fallback.futures,
+    seasonal: isOneOf(NEWS_MARKETS, seasonal) ? seasonal : fallback.seasonal,
   };
 }
 
@@ -77,6 +95,8 @@ export function serializeIntelligenceView(view: IntelligenceView): string {
     view.rows,
     listed(view.cards),
     view.hideQuiet ? "hide" : "show",
+    view.futures,
+    view.seasonal,
   ].join("~");
 }
 

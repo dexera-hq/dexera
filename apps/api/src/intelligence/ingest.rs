@@ -216,7 +216,7 @@ async fn read(
         };
         articles.push(NewsArticle {
             id: item.id,
-            source: source.id,
+            source: feed.feed,
             url: item.url,
             headline: brief.headline,
             summary: brief.summary,
@@ -235,7 +235,7 @@ async fn read(
                 classifier: pipeline.classifier.version().to_owned(),
                 rewriter: pipeline.rewriter.version().to_owned(),
                 impact_model: pipeline.impact.version().to_owned(),
-                stored: source.licence.stores.to_vec(),
+                stored: feed.stores.to_vec(),
             },
         });
     }

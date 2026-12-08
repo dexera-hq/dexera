@@ -6,14 +6,15 @@
 //! Published schedules (read 2026-12-08):
 //! - US rate decisions: the second day of each meeting, 14:00 New York time
 //!   (<https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm>, public domain). The page
-//!   calls each date tentative until the meeting before confirms it. No December 2027 meeting is
-//!   listed yet.
+//!   calls each date tentative until the meeting before it has taken place. No December 2027
+//!   meeting is listed yet.
 //! - US consumer prices and jobs: 08:30 New York time
 //!   (<https://www.bls.gov/schedule/news_release/cpi.htm>,
 //!   <https://www.bls.gov/schedule/news_release/empsit.htm>, public domain).
-//! - Weekly positioning: Fridays at 15:30 New York time, December 2026 as published
+//! - Weekly positioning: the release rule (`positioning::release_of`) matches every date the
+//!   agency published, through `POSITIONING_PUBLISHED_UNTIL`
 //!   (<https://www.cftc.gov/MarketReports/CommitmentsofTraders/ReleaseSchedule/index.htm>); later
-//!   Fridays are computed and marked tentative until the 2027 schedule is out.
+//!   releases are tentative until the 2027 schedule is out.
 //!
 //! Computed: monthly crypto options expiry (the month's last Friday, 08:00 UTC, quarterly in
 //! March, June, September and December) and monthly bitcoin futures expiry (the month's last
@@ -32,36 +33,32 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::{
-    SourceId, SourceKind, StoredField,
+    SourceId,
+    lexicon::{MacroRole, TRACKED},
+    positioning::{CotMarket, release_of},
     source::{Licence, SourceDescriptor},
 };
 use crate::{
     AppState, auth,
-    clock::{CivilDate, DAY, Timestamp},
+    clock::{CivilDate, Span, Timestamp, Weekday, Zone, days},
     error::{ApiError, ErrorResponse},
     market::InstrumentId,
     schema::wire_enum,
 };
 
 /// The longest span one read covers: a quarter.
-pub const MAX_SPAN: Duration = Duration::from_secs(92 * 24 * 60 * 60);
-/// The published schedules run to here: the Fed lists no meeting after November 2027 yet. Later
-/// events are computed only.
-pub const PUBLISHED_UNTIL: CivilDate = CivilDate {
-    year: 2027,
-    month: 12,
-    day: 1,
-};
+pub const MAX_SPAN: Duration = days(92);
+/// The published schedules run to here: the Fed lists no meeting after November 2027 yet, so the
+/// other lists stop here too. Later events are computed only.
+pub const PUBLISHED_UNTIL: CivilDate = CivilDate::new(2027, 12, 1);
+/// The last positioning release the agency has published; later ones are computed.
+pub const POSITIONING_PUBLISHED_UNTIL: CivilDate = CivilDate::new(2026, 12, 28);
 
 pub const CALENDAR: SourceDescriptor = SourceDescriptor {
     id: SourceId::Calendar,
     name: "Published schedules",
-    kind: SourceKind::Schedule,
     home_url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
-    cadence: Duration::from_secs(365 * 24 * 60 * 60),
     licence: Licence {
-        stores: &[StoredField::Dates],
-        rewriting: false,
         terms_url: "https://www.usa.gov/government-copyright",
         note: "Dates published in advance by US government agencies, in the public domain, and expiries computed from exchange rules. Facts only; nothing is copied.",
     },
@@ -86,10 +83,18 @@ wire_enum! {
 }
 
 wire_enum! {
+    /// How much an event usually moves markets, least first.
     EventImportance {
         Low = "low",
         Medium = "medium",
         High = "high",
+    }
+}
+
+impl EventImportance {
+    /// Its rank, least first: what a floor compares.
+    const fn rank(self) -> usize {
+        self as usize
     }
 }
 
@@ -131,226 +136,183 @@ pub struct CalendarPage {
     pub published_until_ms: Timestamp,
 }
 
-/// `(year, month, day)` of each US rate decision, and whether projections come with it.
-const RATE_DECISIONS: &[((i64, i64, i64), bool)] = &[
-    ((2026, 12, 9), true),
-    ((2027, 1, 27), false),
-    ((2027, 3, 17), false),
-    ((2027, 4, 28), false),
-    ((2027, 6, 9), false),
-    ((2027, 7, 28), false),
-    ((2027, 9, 15), false),
-    ((2027, 10, 27), false),
-    ((2027, 11, 17), false),
-];
-
-const INFLATION: &[(i64, i64, i64)] = &[
-    (2026, 12, 10),
-    (2027, 1, 13),
-    (2027, 2, 11),
-    (2027, 3, 10),
-    (2027, 4, 13),
-    (2027, 5, 12),
-    (2027, 6, 10),
-    (2027, 7, 14),
-    (2027, 8, 11),
-    (2027, 9, 14),
-    (2027, 10, 14),
-    (2027, 11, 10),
-    (2027, 12, 10),
-];
-
-const JOBS: &[(i64, i64, i64)] = &[
-    (2026, 12, 4),
-    (2027, 1, 8),
-    (2027, 2, 5),
-    (2027, 3, 5),
-    (2027, 4, 2),
-    (2027, 5, 7),
-    (2027, 6, 4),
-    (2027, 7, 2),
-    (2027, 8, 6),
-    (2027, 9, 3),
-    (2027, 10, 8),
-    (2027, 11, 5),
-    (2027, 12, 3),
-];
-
-/// Positioning releases as published, with whether a holiday delayed them. Later ones are every
-/// Friday, tentatively.
-const POSITIONING_RELEASES: &[((i64, i64, i64), bool)] = &[
-    ((2026, 12, 4), false),
-    ((2026, 12, 11), false),
-    ((2026, 12, 18), false),
-    ((2026, 12, 28), true),
-];
-
 const fn date(year: i64, month: i64, day: i64) -> CivilDate {
-    CivilDate { year, month, day }
+    CivilDate::new(year, month, day)
 }
 
-/// The `nth` (1-based) Sunday of a month, or the last when `nth` is 0.
-fn sunday(year: i64, month: i64, nth: i64) -> i64 {
-    if nth == 0 {
-        let next = if month == 12 {
-            date(year + 1, 1, 1)
-        } else {
-            date(year, month + 1, 1)
-        };
-        let last = next.days() - 1;
-        return last - (CivilDate::from_days(last).weekday() as i64 + 1) % 7;
+/// Each US rate decision, and whether projections come with it.
+const RATE_DECISIONS: &[(CivilDate, bool)] = &[
+    (date(2026, 12, 9), true),
+    (date(2027, 1, 27), false),
+    (date(2027, 3, 17), false),
+    (date(2027, 4, 28), false),
+    (date(2027, 6, 9), false),
+    (date(2027, 7, 28), false),
+    (date(2027, 9, 15), false),
+    (date(2027, 10, 27), false),
+    (date(2027, 11, 17), false),
+];
+
+const INFLATION: &[CivilDate] = &[
+    date(2026, 12, 10),
+    date(2027, 1, 13),
+    date(2027, 2, 11),
+    date(2027, 3, 10),
+    date(2027, 4, 13),
+    date(2027, 5, 12),
+    date(2027, 6, 10),
+    date(2027, 7, 14),
+    date(2027, 8, 11),
+    date(2027, 9, 14),
+    date(2027, 10, 14),
+    date(2027, 11, 10),
+];
+
+const JOBS: &[CivilDate] = &[
+    date(2026, 12, 4),
+    date(2027, 1, 8),
+    date(2027, 2, 5),
+    date(2027, 3, 5),
+    date(2027, 4, 2),
+    date(2027, 5, 7),
+    date(2027, 6, 4),
+    date(2027, 7, 2),
+    date(2027, 8, 6),
+    date(2027, 9, 3),
+    date(2027, 10, 8),
+    date(2027, 11, 5),
+];
+
+/// Who each kind of event moves most.
+#[derive(Debug, Clone, Copy)]
+enum Movers {
+    /// US data and rates: the markets the news rules move as risk assets or havens.
+    Macro,
+    /// Positioning: the markets whose futures it reports.
+    Positioned,
+    /// Expiries: bitcoin and ether, whose options and futures expire.
+    Expiring,
+}
+
+impl Movers {
+    fn markets(self) -> Vec<InstrumentId> {
+        match self {
+            Self::Macro => TRACKED
+                .iter()
+                .filter(|market| market.macro_role != MacroRole::None)
+                .map(|market| market.id())
+                .collect(),
+            Self::Positioned => CotMarket::ALL
+                .iter()
+                .filter_map(|market| market.instrument())
+                .collect(),
+            Self::Expiring => CotMarket::ALL
+                .iter()
+                .filter(|market| matches!(market, CotMarket::Bitcoin | CotMarket::Ether))
+                .filter_map(|market| market.instrument())
+                .collect(),
+        }
     }
-    let first = date(year, month, 1).days();
-    let offset = (6 - CivilDate::from_days(first).weekday() as i64).rem_euclid(7);
-    first + offset + (nth - 1) * 7
 }
 
-/// New York's offset from UTC in hours on a day: daylight time from the second Sunday of March
-/// to the first Sunday of November.
-fn new_york_offset(day: i64) -> i64 {
-    let year = CivilDate::from_days(day).year;
-    if day >= sunday(year, 3, 2) && day < sunday(year, 11, 1) {
-        -4
-    } else {
-        -5
-    }
-}
-
-/// London's: summer time from the last Sunday of March to the last Sunday of October.
-fn london_offset(day: i64) -> i64 {
-    let year = CivilDate::from_days(day).year;
-    i64::from(day >= sunday(year, 3, 0) && day < sunday(year, 10, 0))
-}
-
-fn at(day: i64, hour: i64, minute: i64, offset: i64) -> Timestamp {
-    Timestamp::from_unix_ms(
-        day * DAY.as_millis() as i64 + ((hour - offset) * 60 + minute) * 60 * 1000,
-    )
-}
-
-fn markets(ids: &[&str]) -> Vec<InstrumentId> {
-    ids.iter()
-        .filter_map(|id| InstrumentId::parse(id))
-        .collect()
-}
-
-const MACRO: &[&str] = &["BTC-PERP", "ETH-PERP", "SOL-PERP", "PAXG-PERP"];
-const POSITIONED: &[&str] = &["BTC-PERP", "ETH-PERP", "SOL-PERP", "XRP-PERP", "PAXG-PERP"];
-const EXPIRING: &[&str] = &["BTC-PERP", "ETH-PERP"];
-
-fn event(
+/// An event before it is served: who it moves is listed as it is served.
+struct Scheduled {
     kind: EventKind,
     importance: EventImportance,
-    at_ms: Timestamp,
-    ids: &[&str],
+    at: Timestamp,
+    movers: Movers,
     note: Option<EventNote>,
     tentative: bool,
-) -> CalendarEvent {
-    CalendarEvent {
-        id: format!("{}-{}", kind.as_str(), at_ms.unix_ms()),
-        kind,
-        importance,
-        at_ms,
-        markets: markets(ids),
-        note,
-        tentative,
+}
+
+impl From<Scheduled> for CalendarEvent {
+    fn from(event: Scheduled) -> Self {
+        Self {
+            id: format!("{}-{}", event.kind.as_str(), event.at.unix_ms()),
+            kind: event.kind,
+            importance: event.importance,
+            at_ms: event.at,
+            markets: event.movers.markets(),
+            note: event.note,
+            tentative: event.tentative,
+        }
     }
 }
 
-/// The last Friday of a month, as a day count.
-fn last_friday(year: i64, month: i64) -> i64 {
-    let next = if month == 12 {
-        date(year + 1, 1, 1)
-    } else {
-        date(year, month + 1, 1)
-    };
-    let last = next.days() - 1;
-    last - (CivilDate::from_days(last).weekday() as i64 - 4).rem_euclid(7)
-}
-
-/// Every event in `[start, end)`, in time order.
-pub fn events(start: Timestamp, end: Timestamp) -> Vec<CalendarEvent> {
-    let mut events = Vec::new();
-    let first_day = start.day() - 1;
-    let last_day = end.day() + 1;
-    for (index, ((year, month, day), projections)) in RATE_DECISIONS.iter().enumerate() {
-        let day = date(*year, *month, *day).days();
-        events.push(event(
-            EventKind::RateDecision,
-            EventImportance::High,
-            at(day, 14, 0, new_york_offset(day)),
-            MACRO,
-            projections.then_some(EventNote::Projections),
+/// Every event in `span`, in time order, as known at `now`.
+pub fn events(span: Span, now: Timestamp) -> Vec<CalendarEvent> {
+    let mut events: Vec<Scheduled> = Vec::new();
+    let mut previous: Option<Timestamp> = None;
+    for (day, projections) in RATE_DECISIONS {
+        let at = Zone::NewYork.at(*day, 14, 0);
+        events.push(Scheduled {
+            kind: EventKind::RateDecision,
+            importance: EventImportance::High,
+            at,
+            movers: Movers::Macro,
+            note: projections.then_some(EventNote::Projections),
             // Each date is confirmed at the meeting before it; the first listed already was.
-            index > 0,
-        ));
+            tentative: previous.is_some_and(|before| before > now),
+        });
+        previous = Some(at);
     }
     for (list, kind) in [(INFLATION, EventKind::Inflation), (JOBS, EventKind::Jobs)] {
-        for (year, month, day) in list {
-            let day = date(*year, *month, *day).days();
-            events.push(event(
+        for day in list {
+            events.push(Scheduled {
                 kind,
-                EventImportance::High,
-                at(day, 8, 30, new_york_offset(day)),
-                MACRO,
-                None,
-                false,
-            ));
+                importance: EventImportance::High,
+                at: Zone::NewYork.at(*day, 8, 30),
+                movers: Movers::Macro,
+                note: None,
+                tentative: false,
+            });
         }
     }
-    let mut last_published = 0;
-    for ((year, month, day), delayed) in POSITIONING_RELEASES {
-        let day = date(*year, *month, *day).days();
-        last_published = last_published.max(day);
-        events.push(event(
-            EventKind::PositioningRelease,
-            EventImportance::Low,
-            at(day, 15, 30, new_york_offset(day)),
-            POSITIONED,
-            delayed.then_some(EventNote::Delayed),
-            false,
-        ));
+    // From the Tuesday whose release a holiday may move into the span.
+    let first = span.start.date().add_days(-6);
+    let last = span.end.date();
+    let mut tuesday = first.next(Weekday::Tuesday);
+    while tuesday <= last {
+        let release = release_of(tuesday);
+        events.push(Scheduled {
+            kind: EventKind::PositioningRelease,
+            importance: EventImportance::Low,
+            at: release.at,
+            movers: Movers::Positioned,
+            note: release.delayed.then_some(EventNote::Delayed),
+            tentative: release.at.date() > POSITIONING_PUBLISHED_UNTIL,
+        });
+        tuesday = tuesday.add_days(7);
     }
-    for day in first_day..=last_day {
-        let civil = CivilDate::from_days(day);
-        // Fridays after the published releases' week, until the 2027 schedule is out.
-        if civil.weekday() == 4 && day > last_published + 3 {
-            events.push(event(
-                EventKind::PositioningRelease,
-                EventImportance::Low,
-                at(day, 15, 30, new_york_offset(day)),
-                POSITIONED,
-                None,
-                true,
-            ));
-        }
-        if day == last_friday(civil.year, civil.month) {
-            let quarterly = civil.month % 3 == 0;
-            events.push(event(
-                EventKind::OptionsExpiry,
-                if quarterly {
-                    EventImportance::High
-                } else {
-                    EventImportance::Medium
-                },
-                at(day, 8, 0, 0),
-                EXPIRING,
-                quarterly.then_some(EventNote::Quarterly),
-                false,
-            ));
-            events.push(event(
-                EventKind::FuturesExpiry,
-                EventImportance::Low,
-                at(day, 16, 0, london_offset(day)),
-                EXPIRING,
-                quarterly.then_some(EventNote::Quarterly),
-                false,
-            ));
-        }
+    let mut month = first.first_of_month();
+    while month <= last {
+        let friday = month.last_of_month().last(Weekday::Friday);
+        let quarterly = month.month % 3 == 0;
+        events.push(Scheduled {
+            kind: EventKind::OptionsExpiry,
+            importance: if quarterly {
+                EventImportance::High
+            } else {
+                EventImportance::Medium
+            },
+            at: Zone::Utc.at(friday, 8, 0),
+            movers: Movers::Expiring,
+            note: quarterly.then_some(EventNote::Quarterly),
+            tentative: false,
+        });
+        events.push(Scheduled {
+            kind: EventKind::FuturesExpiry,
+            importance: EventImportance::Low,
+            at: Zone::London.at(friday, 16, 0),
+            movers: Movers::Expiring,
+            note: quarterly.then_some(EventNote::Quarterly),
+            tentative: false,
+        });
+        month = month.next_month();
     }
-    events.retain(|event| (start..end).contains(&event.at_ms));
-    events.sort_by_key(|event| (event.at_ms, event.kind as usize));
-    events
+    events.retain(|event| span.contains(event.at));
+    events.sort_by_key(|event| (event.at, event.kind as usize));
+    events.into_iter().map(CalendarEvent::from).collect()
 }
 
 /// The first event at or after `now` that may move `instrument` and matters at least `floor`,
@@ -361,9 +323,10 @@ pub fn next_for(
     within: Duration,
     floor: EventImportance,
 ) -> Option<CalendarEvent> {
-    events(now, now + within).into_iter().find(|event| {
-        event.importance as usize >= floor as usize && event.markets.contains(instrument)
-    })
+    let span = Span::new(now, now + within)?;
+    events(span, now)
+        .into_iter()
+        .find(|event| event.importance.rank() >= floor.rank() && event.markets.contains(instrument))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -395,32 +358,36 @@ pub async fn calendar(
     query: Result<Query<CalendarQuery>, QueryRejection>,
 ) -> Result<Json<CalendarPage>, ApiError> {
     auth::authenticate(&state, &headers).await?;
+    let now = state.services()?.clock.now();
     let Query(query) = query.map_err(|_| ApiError::InvalidRequest)?;
-    let span = query.end_ms.unix_ms() - query.start_ms.unix_ms();
-    if span <= 0 || span > MAX_SPAN.as_millis() as i64 || query.start_ms.unix_ms() < 0 {
-        return Err(ApiError::InvalidRequest);
-    }
+    let span = Span::new(query.start_ms, query.end_ms)
+        .filter(|span| span.length() <= MAX_SPAN && span.start.unix_ms() >= 0)
+        .ok_or(ApiError::InvalidRequest)?;
     Ok(Json(CalendarPage {
-        start_ms: query.start_ms,
-        end_ms: query.end_ms,
-        events: events(query.start_ms, query.end_ms),
-        published_until_ms: Timestamp::from_unix_ms(
-            PUBLISHED_UNTIL.days() * DAY.as_millis() as i64,
-        ),
+        start_ms: span.start,
+        end_ms: span.end,
+        events: events(span, now),
+        published_until_ms: PUBLISHED_UNTIL.midnight(),
     }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clock::hours;
 
     fn utc(year: i64, month: i64, day: i64, hour: i64, minute: i64) -> Timestamp {
-        at(date(year, month, day).days(), hour, minute, 0)
+        Zone::Utc.at(date(year, month, day), hour, minute)
+    }
+
+    fn span(start: Timestamp, end: Timestamp) -> Span {
+        Span::new(start, end).unwrap()
     }
 
     #[test]
     fn times_follow_new_york_and_london_clocks() {
-        let events = events(utc(2026, 12, 1, 0, 0), utc(2027, 4, 1, 0, 0));
+        let now = utc(2026, 12, 8, 12, 0);
+        let events = events(span(utc(2026, 12, 1, 0, 0), utc(2027, 4, 1, 0, 0)), now);
         let find = |kind: EventKind, at: Timestamp| {
             events
                 .iter()
@@ -452,7 +419,7 @@ mod tests {
             .unwrap();
         assert_eq!(march.note, Some(EventNote::Quarterly));
         // London is on summer time from 2027-03-28; the April expiry is at 15:00 UTC.
-        let april = super::events(utc(2027, 4, 1, 0, 0), utc(2027, 5, 1, 0, 0));
+        let april = super::events(span(utc(2027, 4, 1, 0, 0), utc(2027, 5, 1, 0, 0)), now);
         assert!(
             april
                 .iter()
@@ -463,26 +430,83 @@ mod tests {
     }
 
     #[test]
+    fn published_releases_are_confirmed_and_later_ones_tentative() {
+        let now = utc(2026, 12, 8, 12, 0);
+        let releases: Vec<_> = events(span(utc(2026, 12, 1, 0, 0), utc(2027, 1, 12, 0, 0)), now)
+            .into_iter()
+            .filter(|event| event.kind == EventKind::PositioningRelease)
+            .collect();
+        let at = |day: CivilDate| {
+            releases
+                .iter()
+                .find(|event| event.at_ms.date() == day)
+                .unwrap()
+        };
+        assert!(!at(date(2026, 12, 4)).tentative);
+        let christmas = at(date(2026, 12, 28));
+        assert!(!christmas.tentative);
+        assert_eq!(christmas.note, Some(EventNote::Delayed));
+        // New Year's Day 2027 is a Friday: that week's release is on Monday the 4th.
+        assert!(
+            releases
+                .iter()
+                .all(|event| event.at_ms.date() != date(2027, 1, 1))
+        );
+        let monday = at(date(2027, 1, 4));
+        assert_eq!(monday.note, Some(EventNote::Delayed));
+        assert!(monday.tentative);
+        // A span starting on the weekend still holds the Monday release.
+        let weekend = events(span(utc(2027, 1, 2, 0, 0), utc(2027, 1, 5, 0, 0)), now);
+        assert!(
+            weekend
+                .iter()
+                .any(|event| event.kind == EventKind::PositioningRelease
+                    && event.at_ms == utc(2027, 1, 4, 20, 30))
+        );
+    }
+
+    #[test]
     fn the_next_event_for_a_market() {
         let now = utc(2026, 12, 8, 12, 0);
         let btc = InstrumentId::parse("BTC-PERP").unwrap();
-        let next = next_for(
-            &btc,
-            now,
-            Duration::from_secs(3 * 86_400),
-            EventImportance::High,
-        )
-        .unwrap();
+        let next = next_for(&btc, now, days(3), EventImportance::High).unwrap();
         assert_eq!(next.kind, EventKind::RateDecision);
         let doge = InstrumentId::parse("DOGE-PERP").unwrap();
-        assert!(
-            next_for(
-                &doge,
-                now,
-                Duration::from_secs(3 * 86_400),
-                EventImportance::Low
-            )
-            .is_none()
-        );
+        assert!(next_for(&doge, now, days(3), EventImportance::Low).is_none());
+    }
+
+    #[test]
+    fn every_event_moves_tracked_markets() {
+        for movers in [Movers::Macro, Movers::Positioned, Movers::Expiring] {
+            let markets = movers.markets();
+            assert!(!markets.is_empty(), "{movers:?}");
+            assert!(markets.iter().all(super::super::lexicon::is_tracked));
+        }
+    }
+
+    #[test]
+    fn a_rate_decision_is_confirmed_once_the_meeting_before_it_is_over() {
+        let tentative = |now: Timestamp| {
+            events(span(utc(2027, 1, 1, 0, 0), utc(2027, 2, 1, 0, 0)), now)
+                .into_iter()
+                .find(|event| event.kind == EventKind::RateDecision)
+                .unwrap()
+                .tentative
+        };
+        assert!(tentative(utc(2026, 12, 8, 12, 0)));
+        assert!(!tentative(utc(2026, 12, 9, 19, 0) + hours(1)));
+    }
+
+    #[test]
+    fn every_published_date_is_before_the_published_limit() {
+        let dates = RATE_DECISIONS
+            .iter()
+            .map(|(day, _)| *day)
+            .chain(INFLATION.iter().copied())
+            .chain(JOBS.iter().copied())
+            .chain([POSITIONING_PUBLISHED_UNTIL]);
+        for day in dates {
+            assert!(day < PUBLISHED_UNTIL, "{day}");
+        }
     }
 }

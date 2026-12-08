@@ -14,10 +14,7 @@ pub mod compute;
 pub mod ingest;
 pub mod store;
 
-use std::{
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
 use axum::{
     Json,
@@ -30,19 +27,21 @@ use utoipa::ToSchema;
 use self::store::StatsStore;
 use crate::{
     AppState, auth,
-    clock::Timestamp,
+    clock::{Timestamp, days},
     error::{ApiError, ErrorResponse},
-    intelligence::lexicon,
+    intelligence::{CONTEXT_TTL, cache::Kept, lexicon},
     market::InstrumentId,
     schema::wire_enum,
 };
 
 /// The version of the statistics, stored with each market's.
 pub const MODEL_VERSION: &str = "stats-1";
-/// How long an isolate keeps every market's statistics: they are computed about once a day.
-pub const CACHE_TTL: Duration = Duration::from_secs(10 * 60);
 /// After this long without being computed again, a market's statistics are stale.
-pub const STALE_AFTER: Duration = Duration::from_secs(3 * 24 * 60 * 60);
+pub const STALE_AFTER: Duration = days(3);
+/// Months of a year, weekdays of a week and hours of a day: the periods returns are read by.
+pub const MONTHS: usize = 12;
+pub const WEEKDAYS: usize = 7;
+pub const HOURS: usize = 24;
 
 wire_enum! {
     /// Where a market's 30 day realized volatility sits in its last year.
@@ -57,13 +56,20 @@ wire_enum! {
     }
 }
 
+/// Percentile of the year's volatility from which it is extreme.
+pub const EXTREME: u8 = 95;
+/// From which it is elevated.
+pub const ELEVATED: u8 = 80;
+/// Below which it is compressed.
+pub const COMPRESSED: u8 = 20;
+
 impl VolRegime {
     pub const fn of(percentile: u8) -> Self {
-        if percentile >= 95 {
+        if percentile >= EXTREME {
             Self::Extreme
-        } else if percentile >= 80 {
+        } else if percentile >= ELEVATED {
             Self::Elevated
-        } else if percentile < 20 {
+        } else if percentile < COMPRESSED {
             Self::Compressed
         } else {
             Self::Normal
@@ -79,6 +85,8 @@ pub struct PeriodStat {
     /// Share of the periods that closed higher, 0 to 100.
     #[schema(minimum = 0, maximum = 100)]
     pub hit_rate: u8,
+    /// The periods that closed higher, exactly.
+    pub ups: u32,
     pub samples: u32,
     /// Absent without samples (NaN is not JSON).
     #[serde(default)]
@@ -93,6 +101,8 @@ pub struct HourStat {
     pub mean_pct: f64,
     #[schema(minimum = 0, maximum = 100)]
     pub hit_rate: u8,
+    /// The hours that closed higher, exactly.
+    pub ups: u32,
     /// The average size of the hour's move, either way.
     pub mean_abs_pct: f64,
     pub samples: u32,
@@ -116,6 +126,8 @@ pub struct SeasonalWindow {
     pub mean_pct: f64,
     #[schema(minimum = 0, maximum = 100)]
     pub hit_rate: u8,
+    /// The years the window closed higher, exactly.
+    pub ups: u32,
     pub years: u32,
 }
 
@@ -152,11 +164,11 @@ pub struct MarketStats {
     /// Calendar years with candles.
     pub years: u32,
     /// January first.
-    pub months: Vec<PeriodStat>,
+    pub months: [PeriodStat; MONTHS],
     /// Monday first, UTC days.
-    pub weekdays: Vec<PeriodStat>,
+    pub weekdays: [PeriodStat; WEEKDAYS],
     /// 00:00 UTC first.
-    pub hours: Vec<HourStat>,
+    pub hours: [HourStat; HOURS],
     /// The average year, one point a week, from past years only.
     pub curve: Vec<CurvePoint>,
     /// This year so far, cumulative, one point a week.
@@ -176,12 +188,10 @@ pub struct MarketStats {
 }
 
 impl MarketStats {
-    /// Whether a stored record has the shape the page expects.
+    /// Whether a stored record has the shape the page expects; the periods' lengths are their
+    /// types'.
     pub fn is_whole(&self) -> bool {
-        self.months.len() == 12
-            && self.weekdays.len() == 7
-            && self.hours.len() == 24
-            && self.curve.len() == compute::WEEKS
+        self.curve.len() == compute::WEEKS
             && self.this_year.len() <= compute::WEEKS
             && self.last_close.is_finite()
             && self.last_close > 0.0
@@ -192,38 +202,39 @@ impl MarketStats {
     }
 }
 
+/// One market's statistics as the page reads them.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct MarketSeasonality {
+    pub stats: MarketStats,
+    /// Not computed for `STALE_AFTER`: the page marks it late.
+    pub stale: bool,
+}
+
 /// What the statistics routes read from, and what an isolate keeps of it.
 pub struct StatsServices {
     pub store: Arc<dyn StatsStore>,
-    cache: Mutex<Option<(Timestamp, Vec<MarketStats>)>>,
+    all: Kept<Arc<[MarketStats]>>,
 }
 
 impl StatsServices {
     pub fn new(store: Arc<dyn StatsStore>) -> Self {
         Self {
             store,
-            cache: Mutex::new(None),
+            all: Kept::default(),
         }
     }
 
-    fn cached(&self) -> MutexGuard<'_, Option<(Timestamp, Vec<MarketStats>)>> {
-        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Every market's statistics, read at most once per `CACHE_TTL`.
-    pub async fn all(&self, now: Timestamp) -> Result<Vec<MarketStats>, ApiError> {
-        if let Some((at, stats)) = self.cached().as_ref()
-            && now < *at + CACHE_TTL
-        {
-            return Ok(stats.clone());
-        }
-        let stats = self
-            .store
-            .all()
+    /// Every market's statistics, read at most once per `CONTEXT_TTL`.
+    pub async fn all(&self, now: Timestamp) -> Result<Arc<[MarketStats]>, ApiError> {
+        self.all
+            .get_or_load(now, CONTEXT_TTL, async {
+                self.store
+                    .all()
+                    .await
+                    .map(Arc::from)
+                    .map_err(|_| ApiError::ContextUnavailable)
+            })
             .await
-            .map_err(|_| ApiError::ContextUnavailable)?;
-        *self.cached() = Some((now, stats.clone()));
-        Ok(stats)
     }
 }
 
@@ -235,7 +246,7 @@ impl StatsServices {
     security(("session" = [])),
     params(("instrument" = InstrumentId, Path, description = "A tracked perpetual")),
     responses(
-        (status = 200, description = "The market's statistics", body = MarketStats),
+        (status = 200, description = "The market's statistics", body = MarketSeasonality),
         (status = 401, description = "Missing, unknown or expired session", body = ErrorResponse),
         (status = 404, description = "Not a tracked market, or not computed yet", body = ErrorResponse),
         (status = 503, description = "Statistics are not configured or cannot be read", body = ErrorResponse)
@@ -245,19 +256,24 @@ pub async fn seasonality(
     State(state): State<AppState>,
     headers: HeaderMap,
     instrument: Result<Path<String>, PathRejection>,
-) -> Result<Json<MarketStats>, ApiError> {
+) -> Result<Json<MarketSeasonality>, ApiError> {
     auth::authenticate(&state, &headers).await?;
     let Path(instrument) = instrument.map_err(|_| ApiError::UnknownInstrument)?;
     let instrument = InstrumentId::parse(&instrument)
         .filter(lexicon::is_tracked)
         .ok_or(ApiError::UnknownInstrument)?;
     let services = state.intelligence()?;
-    let stats = services.stats()?;
-    stats
-        .all(services.clock.now())
+    let now = services.clock.now();
+    let stats = services
+        .stats()?
+        .all(now)
         .await?
-        .into_iter()
+        .iter()
         .find(|stats| stats.instrument == instrument)
-        .map(Json)
-        .ok_or(ApiError::UnknownMarket)
+        .cloned()
+        .ok_or(ApiError::UnknownMarket)?;
+    Ok(Json(MarketSeasonality {
+        stale: stats.is_stale(now),
+        stats,
+    }))
 }

@@ -3,6 +3,7 @@
 pub mod person;
 
 use std::{
+    collections::VecDeque,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -24,8 +25,11 @@ use dexera_api::{
     clock::{Clock, Timer, Timestamp},
     config::AuthSecret,
     intelligence::{
-        IntelligenceServices, positioning::store::MemoryPositioningStore,
-        stats::store::MemoryStatsStore, store::MemoryNewsStore,
+        IntelligenceServices,
+        fetch::{FetchRequest, Fetched, SourceTransport, Validators},
+        positioning::store::MemoryPositioningStore,
+        stats::store::MemoryStatsStore,
+        store::MemoryNewsStore,
     },
     mail::{Email, MailError, Mailer},
     market::{
@@ -576,6 +580,12 @@ impl TestApp {
     }
 
     /// One signed-in session per app, for routes that only need any account.
+    /// A GET as the signed-in person.
+    pub async fn get_json(&self, path: &str) -> (u16, Value) {
+        let token = self.session_token().await;
+        self.authorized_json("GET", path, &token, None).await
+    }
+
     pub async fn session_token(&self) -> String {
         if let Some(token) = self.session.lock().unwrap().clone() {
             return token;
@@ -650,4 +660,33 @@ impl LiveStream {
 pub async fn body_json(response: Response<Body>) -> Value {
     let body = response.into_body().collect().await.unwrap().to_bytes();
     serde_json::from_slice(&body).unwrap()
+}
+
+/// Answers each fetch with the next scripted reply, then as unreachable, and remembers the
+/// validators it was sent.
+#[derive(Default)]
+pub struct ScriptedFeed {
+    replies: Mutex<VecDeque<Fetched>>,
+    pub sent: Mutex<Vec<Validators>>,
+}
+
+impl ScriptedFeed {
+    pub fn with(replies: impl IntoIterator<Item = Fetched>) -> Self {
+        Self {
+            replies: Mutex::new(replies.into_iter().collect()),
+            sent: Mutex::default(),
+        }
+    }
+}
+
+#[async_trait]
+impl SourceTransport for ScriptedFeed {
+    async fn get(&self, request: &FetchRequest<'_>) -> Fetched {
+        self.sent.lock().unwrap().push(request.validators.clone());
+        self.replies
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(Fetched::Unreachable)
+    }
 }

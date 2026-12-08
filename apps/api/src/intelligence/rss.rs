@@ -10,7 +10,7 @@
 use quick_xml::{events::Event, reader::Reader};
 
 use super::source::MAX_URL_BYTES;
-use crate::clock::{CivilDate, MONTHS, Timestamp, WEEKDAYS};
+use crate::clock::{CivilDate, MONTHS, Timestamp};
 
 /// Items read from one feed. investingLive's feeds hold 25.
 pub const MAX_ITEMS: usize = 60;
@@ -363,13 +363,13 @@ pub fn parse_date(value: &str) -> Option<Timestamp> {
 
 /// `at` as an RFC 822 date in GMT, as feeds write it: what `parse_date` reads back.
 pub fn format_date(at: Timestamp) -> String {
-    let date = CivilDate::from_days(at.day());
+    let date = at.date();
     let seconds = at.time_of_day() / 1_000;
     format!(
         "{}, {:02} {} {} {:02}:{:02}:{:02} GMT",
-        WEEKDAYS[date.weekday()],
+        date.weekday().abbreviation(),
         date.day,
-        MONTHS[usize::try_from(date.month - 1).unwrap_or(0)],
+        MONTHS[date.month_index()],
         date.year,
         seconds / 3_600,
         seconds % 3_600 / 60,

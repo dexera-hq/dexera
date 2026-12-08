@@ -19,12 +19,14 @@
 //! [ADR 0019]: ../../../../docs/decisions/0019-news-ingestion.md
 //! [ADR 0020]: ../../../../docs/decisions/0020-market-context-sources.md
 
+pub mod cache;
 pub mod calendar;
 pub mod classify;
 pub mod fetch;
 pub mod impact;
 pub mod ingest;
 pub mod lexicon;
+pub mod numbers;
 pub mod outlook;
 pub mod positioning;
 pub mod rewrite;
@@ -56,7 +58,7 @@ use utoipa::{IntoParams, ToSchema};
 use self::{
     classify::Classifier,
     impact::ImpactModel,
-    outlook::OutlookCache,
+    outlook::{ContextOutlook, OutlookCache, OutlookModel},
     positioning::PositioningServices,
     rewrite::Rewriter,
     stats::StatsServices,
@@ -64,7 +66,7 @@ use self::{
 };
 use crate::{
     AppState, auth,
-    clock::{Clock, Timestamp},
+    clock::{Clock, Span, Timestamp},
     error::{ApiError, ErrorResponse},
     market::InstrumentId,
     schema::{named_schema, string, wire_enum},
@@ -79,6 +81,9 @@ pub const RETENTION: Duration = crate::clock::days(90);
 /// How long an isolate keeps an overview before reading it again. Every account sees the same
 /// one, so the reads it costs do not grow with the people looking.
 pub const OVERVIEW_TTL: Duration = Duration::from_secs(60);
+/// How long an isolate keeps what a context source read: positioning changes once a week,
+/// statistics about once a day.
+pub const CONTEXT_TTL: Duration = Duration::from_secs(10 * 60);
 /// An overview's buckets are this wide.
 pub const OVERVIEW_BUCKET: Duration = Duration::from_secs(60 * 60);
 const OVERVIEW_BUCKET_MS: i64 = OVERVIEW_BUCKET.as_millis() as i64;
@@ -125,11 +130,19 @@ impl NewsCategory {
 }
 
 wire_enum! {
-    /// A source Dexera reads or computes Intelligence from (ADR 0019, ADR 0020). The page never
-    /// names one.
-    SourceId {
+    /// A news feed an article comes from (ADR 0019).
+    FeedId {
         Investinglive = "investinglive",
         /// Made-up stories for local development and tests.
+        Simulated = "simulated",
+    }
+}
+
+wire_enum! {
+    /// A source Dexera reads or computes Intelligence from, as its state is stored (ADR 0019,
+    /// ADR 0020). Every feed is one. The page never names one.
+    SourceId {
+        Investinglive = "investinglive",
         Simulated = "simulated",
         /// The weekly positioning of traders in financial futures (crypto, indices, rates, FX).
         CftcFinancial = "cftc_financial",
@@ -142,34 +155,23 @@ wire_enum! {
     }
 }
 
-wire_enum! {
-    /// How a source delivers. Each kind has its own adapter and stages (ADR 0020).
-    SourceKind {
-        /// A feed of stories.
-        Rss = "rss",
-        /// Rows of published figures, from a public reporting API.
-        Reports = "reports",
-        /// Statistics Dexera computes from market candles.
-        Candles = "candles",
-        /// Dates published in advance, kept in code.
-        Schedule = "schedule",
+impl From<FeedId> for SourceId {
+    fn from(feed: FeedId) -> Self {
+        match feed {
+            FeedId::Investinglive => Self::Investinglive,
+            FeedId::Simulated => Self::Simulated,
+        }
     }
 }
 
 wire_enum! {
-    /// What Dexera keeps and shows of a source.
+    /// What Dexera keeps and shows of a feed's stories.
     StoredField {
         Headline = "headline",
         Link = "link",
         PublishedAt = "published_at",
         Byline = "byline",
         Section = "section",
-        /// Published figures, such as positions by trader group.
-        Figures = "figures",
-        /// What Dexera computes, such as returns by calendar month.
-        Derived = "derived",
-        /// Dates of scheduled events.
-        Dates = "dates",
     }
 }
 
@@ -487,7 +489,7 @@ pub struct Provenance {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct NewsArticle {
     pub id: ArticleId,
-    pub source: SourceId,
+    pub source: FeedId,
     /// The story's page at its source, always `https` on the source's own host.
     pub url: String,
     /// The source's headline, tidied by the rewriter.
@@ -526,16 +528,36 @@ pub struct PulseBucket {
     pub net: i32,
 }
 
+/// What the news said about one market over a span: the stories and which way they lean.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ImpactTally {
+    pub articles: u32,
+    pub up: u32,
+    pub down: u32,
+    /// Mixed or unclear.
+    pub mixed: u32,
+    /// Strength-weighted up minus down (1 to 3 each).
+    pub net: i32,
+}
+
+impl ImpactTally {
+    /// Counts one story's impact.
+    pub fn count(&mut self, direction: ImpactDirection, strength: ImpactStrength) {
+        match direction {
+            ImpactDirection::Up => self.up += 1,
+            ImpactDirection::Down => self.down += 1,
+            ImpactDirection::Mixed | ImpactDirection::Unclear => self.mixed += 1,
+        }
+        self.articles += 1;
+        self.net += strength.signed(direction);
+    }
+}
+
 /// How news touched one market over the window.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct MarketPulse {
     pub instrument: InstrumentId,
-    pub articles: u32,
-    pub up: u32,
-    pub down: u32,
-    pub mixed: u32,
-    /// Strength-weighted up minus down over the window.
-    pub net: i32,
+    pub tally: ImpactTally,
     /// Oldest first, one per `bucket_ms`.
     pub buckets: Vec<PulseBucket>,
 }
@@ -545,28 +567,17 @@ impl MarketPulse {
     pub fn empty(instrument: InstrumentId, span: NewsSpan) -> Self {
         Self {
             instrument,
-            articles: 0,
-            up: 0,
-            down: 0,
-            mixed: 0,
-            net: 0,
+            tally: ImpactTally::default(),
             buckets: vec![PulseBucket::default(); span.buckets()],
         }
     }
 
     /// Counts one impact in bucket `index`.
     pub fn count(&mut self, index: usize, direction: ImpactDirection, strength: ImpactStrength) {
-        match direction {
-            ImpactDirection::Up => self.up += 1,
-            ImpactDirection::Down => self.down += 1,
-            ImpactDirection::Mixed | ImpactDirection::Unclear => self.mixed += 1,
-        }
-        let signed = strength.signed(direction);
-        self.articles += 1;
-        self.net += signed;
+        self.tally.count(direction, strength);
         if let Some(bucket) = self.buckets.get_mut(index) {
             bucket.articles += 1;
-            bucket.net += signed;
+            bucket.net += strength.signed(direction);
         }
     }
 }
@@ -622,6 +633,7 @@ pub struct IntelligenceServices {
     positioning: Option<PositioningServices>,
     stats: Option<StatsServices>,
     overviews: OverviewCache,
+    outlook_model: Arc<dyn OutlookModel>,
     outlook: OutlookCache,
 }
 
@@ -634,8 +646,16 @@ impl IntelligenceServices {
             positioning: None,
             stats: None,
             overviews: OverviewCache::default(),
+            outlook_model: Arc::new(ContextOutlook),
             outlook: OutlookCache::default(),
         }
+    }
+
+    /// Reads outlooks with `model` instead of `ContextOutlook`.
+    #[must_use]
+    pub fn with_outlook_model(mut self, model: Arc<dyn OutlookModel>) -> Self {
+        self.outlook_model = model;
+        self
     }
 
     #[must_use]
@@ -672,6 +692,10 @@ impl IntelligenceServices {
 
     pub fn stats(&self) -> Result<&StatsServices, ApiError> {
         self.stats.as_ref().ok_or(ApiError::ContextUnavailable)
+    }
+
+    pub fn outlook_model(&self) -> &dyn OutlookModel {
+        &*self.outlook_model
     }
 }
 
@@ -714,7 +738,7 @@ pub struct NewsQuery {
     /// Only articles that may influence any of these markets.
     #[param(value_type = Option<MarketSet>)]
     markets: Option<MarketSet>,
-    source: Option<SourceId>,
+    source: Option<FeedId>,
     /// Only articles published at or after this time.
     since_ms: Timestamp,
     /// Only articles published before this time, after `since_ms` and at most 25 hours later.
@@ -747,9 +771,11 @@ pub struct NewsSpan {
 impl NewsSpan {
     /// A span that ends after it starts and lasts at most `MAX_SPAN`.
     pub fn new(start: Timestamp, end: Timestamp) -> Option<Self> {
-        let span = end.unix_ms().checked_sub(start.unix_ms())?;
-        let max = i64::try_from(MAX_SPAN.as_millis()).ok()?;
-        (span > 0 && span <= max).then_some(Self { start, end })
+        let span = Span::new(start, end).filter(|span| span.length() <= MAX_SPAN)?;
+        Some(Self {
+            start: span.start,
+            end: span.end,
+        })
     }
 
     /// Hours it covers, the last one possibly partial.

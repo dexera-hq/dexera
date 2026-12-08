@@ -67,6 +67,7 @@ export declare const validateEvidenceKind: ValidateFunction<components["schemas"
 export declare const validateEvidencePlace: ValidateFunction<components["schemas"]["EvidencePlace"]>;
 export declare const validateFactorKind: ValidateFunction<components["schemas"]["FactorKind"]>;
 export declare const validateFactorReason: ValidateFunction<components["schemas"]["FactorReason"]>;
+export declare const validateFeedId: ValidateFunction<components["schemas"]["FeedId"]>;
 export declare const validateGroupPosition: ValidateFunction<components["schemas"]["GroupPosition"]>;
 export declare const validateHealthResponse: ValidateFunction<components["schemas"]["HealthResponse"]>;
 export declare const validateHealthStatus: ValidateFunction<components["schemas"]["HealthStatus"]>;
@@ -76,6 +77,7 @@ export declare const validateImpactDirection: ValidateFunction<components["schem
 export declare const validateImpactEvidence: ValidateFunction<components["schemas"]["ImpactEvidence"]>;
 export declare const validateImpactHorizon: ValidateFunction<components["schemas"]["ImpactHorizon"]>;
 export declare const validateImpactStrength: ValidateFunction<components["schemas"]["ImpactStrength"]>;
+export declare const validateImpactTally: ValidateFunction<components["schemas"]["ImpactTally"]>;
 export declare const validateInstrument: ValidateFunction<components["schemas"]["Instrument"]>;
 export declare const validateInstrumentId: ValidateFunction<components["schemas"]["InstrumentId"]>;
 export declare const validateInstrumentKind: ValidateFunction<components["schemas"]["InstrumentKind"]>;
@@ -86,6 +88,7 @@ export declare const validateMarketEvent: ValidateFunction<components["schemas"]
 export declare const validateMarketImpact: ValidateFunction<components["schemas"]["MarketImpact"]>;
 export declare const validateMarketOutlook: ValidateFunction<components["schemas"]["MarketOutlook"]>;
 export declare const validateMarketPulse: ValidateFunction<components["schemas"]["MarketPulse"]>;
+export declare const validateMarketSeasonality: ValidateFunction<components["schemas"]["MarketSeasonality"]>;
 export declare const validateMarketSet: ValidateFunction<components["schemas"]["MarketSet"]>;
 export declare const validateMarketStats: ValidateFunction<components["schemas"]["MarketStats"]>;
 export declare const validateMarketUpdate: ValidateFunction<components["schemas"]["MarketUpdate"]>;
@@ -98,7 +101,6 @@ export declare const validateNewsCategory: ValidateFunction<components["schemas"
 export declare const validateNewsCursor: ValidateFunction<components["schemas"]["NewsCursor"]>;
 export declare const validateNewsOverview: ValidateFunction<components["schemas"]["NewsOverview"]>;
 export declare const validateNewsPage: ValidateFunction<components["schemas"]["NewsPage"]>;
-export declare const validateNewsSnapshot: ValidateFunction<components["schemas"]["NewsSnapshot"]>;
 export declare const validateNotification: ValidateFunction<components["schemas"]["Notification"]>;
 export declare const validateNotificationCounts: ValidateFunction<components["schemas"]["NotificationCounts"]>;
 export declare const validateNotificationId: ValidateFunction<components["schemas"]["NotificationId"]>;
@@ -187,7 +189,6 @@ export declare const validateSessionRequest: ValidateFunction<components["schema
 export declare const validateSessionResponse: ValidateFunction<components["schemas"]["SessionResponse"]>;
 export declare const validateSessionToken: ValidateFunction<components["schemas"]["SessionToken"]>;
 export declare const validateShutOut: ValidateFunction<components["schemas"]["ShutOut"]>;
-export declare const validateSourceId: ValidateFunction<components["schemas"]["SourceId"]>;
 export declare const validateStaff: ValidateFunction<components["schemas"]["Staff"]>;
 export declare const validateStoredField: ValidateFunction<components["schemas"]["StoredField"]>;
 export declare const validateSuspensionDays: ValidateFunction<components["schemas"]["SuspensionDays"]>;

@@ -30,7 +30,7 @@ use crate::{
     auth::{self, password::PASSWORDS_ENABLED},
     avatar::store::PictureStore,
     chat::{self, ChatServices, ChatSimulation},
-    clock::{Clock, SystemClock, Timer},
+    clock::{Clock, SystemClock, Timer, Timestamp},
     config::PositioningProvider,
     config::{
         self, Config, ConfigError, DATABASE_BINDING, EmailDelivery, MARKET_DATABASE_BINDING,
@@ -104,7 +104,8 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
         return;
     }
     if event.cron() == MARKET_SYNC_CRON {
-        match slots::market_slot(slots::minute_of(event.schedule())) {
+        let scheduled = Timestamp::from_unix_ms(event.schedule() as i64);
+        match slots::market_slot(scheduled.minute()) {
             MarketSlot::Market => {}
             MarketSlot::Positioning(family) => {
                 if let Some(source) = positioning_source(&env) {
@@ -164,9 +165,10 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
         }
     }
     if let Some(store) = positioning_store(&env) {
-        let before = SystemClock.now()
-            - Duration::from_secs(positioning::KEPT_WEEKS as u64 * 7 * 24 * 60 * 60);
-        match store.expire(before).await {
+        match store
+            .expire((SystemClock.now() - positioning::KEPT).date())
+            .await
+        {
             Ok(()) => tracing::info!("expired_positioning_deleted"),
             Err(_) => tracing::error!("positioning_cleanup_failed"),
         }
@@ -215,22 +217,22 @@ fn market_store(env: &Env) -> Option<Arc<dyn MarketStore>> {
     }
 }
 
-/// Stored news, beside the stored market data.
+/// The market database, which stores news, positioning and statistics beside the market data.
+fn market_database(env: &Env) -> Option<Arc<D1Store>> {
+    let database = env.d1(MARKET_DATABASE_BINDING).ok()?;
+    Some(Arc::new(D1Store(SendWrapper(database))))
+}
+
 fn news_store(env: &Env) -> Option<Arc<dyn NewsStore>> {
-    let database = env.d1(MARKET_DATABASE_BINDING).ok()?;
-    Some(Arc::new(D1Store(SendWrapper(database))))
+    Some(market_database(env)?)
 }
 
-/// Stored positioning, beside the stored market data.
 fn positioning_store(env: &Env) -> Option<Arc<dyn PositioningStore>> {
-    let database = env.d1(MARKET_DATABASE_BINDING).ok()?;
-    Some(Arc::new(D1Store(SendWrapper(database))))
+    Some(market_database(env)?)
 }
 
-/// Stored statistics, beside the stored market data.
 fn stats_store(env: &Env) -> Option<Arc<dyn StatsStore>> {
-    let database = env.d1(MARKET_DATABASE_BINDING).ok()?;
-    Some(Arc::new(D1Store(SendWrapper(database))))
+    Some(market_database(env)?)
 }
 
 /// The configured positioning reports: how to fetch them and where they are stored.

@@ -18,8 +18,11 @@ output), with the digests that represent them at rest. `store` holds record ids 
 and `NotificationId` from 1, `Revision` from 0; named in the contract and refused below their
 minimum in bodies, queries and paths), `Login` (a username or an address) and records;
 `chat::AuthorName` is how a person appears as an author, in messages, typing lists and mentions;
-`clock::Timestamp` is Unix milliseconds with `Duration` arithmetic, and `clock::CivilDate` is the
-one calendar conversion every written or read date goes through. Auth limits are `Duration`
+`clock::Timestamp` is Unix milliseconds with `Duration` arithmetic (`HOUR`, `DAY`, `WEEK` and
+`hours`, `days`, `weeks` build them), `clock::Span` a stretch of time, and `clock::CivilDate` is
+the one calendar conversion every written or read date goes through: weekdays (`Weekday`), month
+and week steps, ISO `YYYY-MM-DD` both ways, and civil times in New York, London or UTC
+(`Zone`). Date arithmetic does not count milliseconds by hand. Auth limits are `Duration`
 constants in `auth`. `config::Config` and `config::Providers` read every `Setting` through one
 function, so the Worker entry only supplies the lookup and the parsing is tested natively.
 Refusals are typed (`ConfigError`) and name the setting and what it accepts, never the value.
@@ -193,8 +196,9 @@ Local dev runs no cron; trigger one ingester run with
 `curl "http://127.0.0.1:<api port>/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"`. The
 listing rules and the weight budget are in [ADR 0011](../decisions/0011-hyperliquid-market-data.md).
 
-`intelligence` ingests news ([ADR 0019](../decisions/0019-news-ingestion.md)). A source is a
-`SourceDescriptor` (feed, cadence, hosts, licence) and `ingest::run` reads it on the `*/5` cron:
+`intelligence` ingests news ([ADR 0019](../decisions/0019-news-ingestion.md)). A feed is a
+`FeedSource` (its descriptor and licence, what it keeps, feed URL, hosts) and `ingest::run` reads
+it on the `*/5` cron:
 one conditional GET through `SourceTransport` (`worker_entry::feed`), a strict RSS reader, dedup by
 id, then the `Classifier`, `ImpactModel` and `Rewriter` stages on at most 10 new stories, saved
 with the source's state in one batch (`NewsStore`, D1 adapter in `worker_entry::d1::news`). It

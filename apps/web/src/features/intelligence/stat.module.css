@@ -1,0 +1,59 @@
+/* Figures that head a view: a label, a value and a note each. Inside the Intelligence frame,
+   which sets the lean colors (ADR 0004). */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.stats[data-look="pairs"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: var(--space-4);
+}
+
+.stat {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stats[data-look="tiles"] .stat {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.stat dd {
+  margin: 0;
+}
+
+.statLabel {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.statValue {
+  color: var(--foreground);
+  font-size: var(--text-lg);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.statValue[data-direction="up"] {
+  color: var(--lean-up);
+}
+
+.statValue[data-direction="down"] {
+  color: var(--lean-down);
+}
+
+.statNote {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}

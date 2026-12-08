@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
-import { getPlatformProxy } from "wrangler";
-import { API_DIRECTORY, workerConfig } from "../../scripts/cloudflare.mjs";
-import { migrate } from "./d1.mjs";
+import { localD1 } from "./d1.mjs";
 
 /** The news statements the Worker runs, over the real market migrations in a local D1. Every
  *  story here is made up. */
@@ -13,8 +10,7 @@ const { statements, news } = JSON.parse(
   readFileSync(resolve(import.meta.dirname, "../../contracts/reads.json"), "utf8"),
 );
 
-let directory;
-let proxy;
+let local;
 let db;
 
 const bind = (name, ...values) => db.prepare(statements[name]).bind(...values);
@@ -53,21 +49,8 @@ async function save(articles) {
 }
 
 before(async () => {
-  directory = mkdtempSync(join(tmpdir(), "dexera-news-"));
-  const configPath = join(directory, "wrangler.json");
-  writeFileSync(
-    configPath,
-    JSON.stringify({
-      name: "news",
-      compatibility_date: workerConfig(API_DIRECTORY).compatibility_date,
-      d1_databases: [
-        { binding: "MARKET_DB", database_name: "MARKET_DB", database_id: "MARKET_DB" },
-      ],
-    }),
-  );
-  proxy = await getPlatformProxy({ configPath, persist: false });
-  db = proxy.env.MARKET_DB;
-  await migrate(db, "MARKET_DB");
+  local = await localD1("news", ["MARKET_DB"]);
+  db = local.env.MARKET_DB;
 });
 
 beforeEach(async () => {
@@ -76,8 +59,7 @@ beforeEach(async () => {
 });
 
 after(async () => {
-  await proxy?.dispose();
-  rmSync(directory, { recursive: true, force: true });
+  await local?.dispose();
 });
 
 test("an article writes no more rows than the budget counts", async () => {

@@ -238,6 +238,8 @@ export function GooeyNav({
                   })}
               tabIndex={i === focusable ? 0 : -1}
               data-slot="gooey-nav-item"
+              // Dexera: Arc's Tabs reads the order of its tabs from data-value.
+              data-value={item.id}
               data-active={isActive}
               className={styles.tab}
               onClick={() => {

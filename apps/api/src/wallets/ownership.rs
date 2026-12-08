@@ -10,7 +10,7 @@ use sha3::{Digest, Keccak256};
 use utoipa::openapi::{ObjectBuilder, Type};
 
 use crate::{
-    clock::{CivilDate, Timestamp},
+    clock::Timestamp,
     schema::{self, named_schema},
 };
 
@@ -192,9 +192,9 @@ impl OwnershipMessage<'_> {
 /// RFC 3339 in UTC.
 fn iso(at: Timestamp) -> String {
     let time = at.time_of_day();
-    let CivilDate { year, month, day } = CivilDate::from_days(at.day());
     format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        "{}T{:02}:{:02}:{:02}.{:03}Z",
+        at.date(),
         time / 3_600_000,
         time / 60_000 % 60,
         time / 1_000 % 60,
