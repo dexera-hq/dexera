@@ -4,17 +4,42 @@
   --radius-control: 10px;
   --radius-surface: 12px;
   --radius-small: 6px;
-  /* Meaningful colors (ADR 0004): which way a story leans. */
-  --lean-up: var(--success);
-  --lean-down: var(--danger);
-  --lean-even: var(--text-muted);
 }
 
-/* A market's dialog opens outside the frame, so it brings the frame's lean colors along. */
+.marketDialog.marketDialog {
+  width: min(calc(100vw - var(--space-8)), 34rem);
+}
+
+/* Meaningful colors (ADR 0004), set once for the page and for a market's dialog, which opens
+   outside it: which way a figure leans, the series after the fourth, and each kind of event's
+   series, the same wherever the event appears. */
+.frame,
 .marketDialog {
   --lean-up: var(--success);
   --lean-down: var(--danger);
   --lean-even: var(--text-muted);
+  --series-neutral: color-mix(in oklab, var(--foreground) 45%, var(--surface));
+}
+
+:is(.frame, .marketDialog) [data-kind="rate_decision"] {
+  --kind: var(--series-1);
+}
+
+:is(.frame, .marketDialog) [data-kind="inflation"] {
+  --kind: var(--series-2);
+}
+
+:is(.frame, .marketDialog) [data-kind="jobs"] {
+  --kind: var(--series-3);
+}
+
+:is(.frame, .marketDialog) [data-kind="positioning_release"] {
+  --kind: var(--series-4);
+}
+
+:is(.frame, .marketDialog) [data-kind="options_expiry"],
+:is(.frame, .marketDialog) [data-kind="futures_expiry"] {
+  --kind: var(--series-neutral);
 }
 
 .page {
@@ -1046,10 +1071,6 @@ div.marketCard[data-quiet] {
   font-size: var(--text-xs);
 }
 
-.marketDialog.marketDialog {
-  width: min(calc(100vw - var(--space-8)), 34rem);
-}
-
 @media (hover: hover) {
   button.marketCard:hover {
     border-color: var(--border-strong);
@@ -1156,41 +1177,6 @@ button.marketCard:focus-visible .cardGo {
 }
 
 /* Topics: four numbers, then the day as a topic by hour grid on one scale. */
-.statTiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.statTile {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--surface);
-}
-
-.statLabel,
-.statContext {
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-}
-
-.statContext {
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.statValue {
-  font-size: var(--text-xl);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
 .map {
   display: grid;
   gap: var(--space-2);

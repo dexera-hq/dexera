@@ -63,12 +63,12 @@ account menu's Notifications and Control center entries and wraps the account wi
 gives the terminal its Alerts tab the same way, so the features never import each other. Arc registry UI and shared pieces such as the
 wordmark, `icon` (every Hugeicons glyph at Arc's stroke), the `chart` (Dexera's canvas chart: its engine and a registry of view, indicator and drawing tool plugins), `market-logo`, `market-search` and `loading` (the only importer of Skullet) live in `components/`. `lib/` holds browser-safe
 modules: `routes.ts` (every page path), `web-api.ts` (the app's own API routes and their
-types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `market-format.ts` (market names, prices, the 24 hour change),
-`time.ts` (clock, relative and picked times, the millisecond units), `text.ts` (text as the API counts and stores it),
+types), `web-client.ts` (browser requests to them), `login.ts`, `site.ts`, `market-format.ts` (market names, prices, the 24 hour change, signed figures, counts, ordinals and where a value sits in a range),
+`time.ts` (clock, relative and picked times, week and month steps, the millisecond units), `text.ts` (text as the API counts and stores it),
 `scale.ts` (clamping and stepped values), `records.ts` (typed record keys and records built from a key list),
 `controls.ts` (the sidebar and control center cookies), `sleep.ts`, `live-stream.ts`; `lib/server/` holds
-the server-only helpers (API transport, session cookie, route wrappers, origin and body
-checks). Wire contracts generated from Rust live in `packages/api-client/`.
+the server-only helpers (API transport, session cookie, route wrappers such as
+`intelligence-route.ts` for every Intelligence route, origin and body checks). Wire contracts generated from Rust live in `packages/api-client/`.
 
 Portfolio uses authenticated Rust snapshots. `wallets::{venue, ledger, sync}` read a linked wallet's
 records in steps and fold them into one document each, and `portfolio::snapshot` turns those documents

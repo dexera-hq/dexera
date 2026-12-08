@@ -8,7 +8,7 @@ import { fetchNews } from "./api";
 import type { DaySpan } from "./day";
 import { withNewest } from "./news-list";
 
-export type NewsFilter = {
+type NewsFilter = {
   span: DaySpan;
   categories: NewsCategory[];
   markets: InstrumentId[];

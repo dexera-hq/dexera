@@ -1619,7 +1619,10 @@ export interface components {
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
         };
-        /** @enum {string} */
+        /**
+         * @description How much an event usually moves markets, least first.
+         * @enum {string}
+         */
         EventImportance: "low" | "medium" | "high";
         /**
          * @description What a scheduled event is.
@@ -1648,6 +1651,11 @@ export interface components {
          * @enum {string}
          */
         FactorReason: "news_leaning" | "news_split" | "crowded_long" | "crowded_short" | "speculators_buying" | "speculators_selling" | "seasonally_strong" | "seasonally_weak" | "volatility_compressed" | "volatility_elevated" | "event_ahead";
+        /**
+         * @description A news feed an article comes from (ADR 0019).
+         * @enum {string}
+         */
+        FeedId: "investinglive" | "simulated";
         /** @description One group in one week. */
         GroupPosition: {
             /**
@@ -1713,6 +1721,25 @@ export interface components {
         ImpactHorizon: "intraday" | "days" | "weeks";
         /** @enum {string} */
         ImpactStrength: "low" | "medium" | "high";
+        /** @description What the news said about one market over a span: the stories and which way they lean. */
+        ImpactTally: {
+            /** Format: int32 */
+            articles: number;
+            /** Format: int32 */
+            down: number;
+            /**
+             * Format: int32
+             * @description Mixed or unclear.
+             */
+            mixed: number;
+            /**
+             * Format: int32
+             * @description Strength-weighted up minus down (1 to 3 each).
+             */
+            net: number;
+            /** Format: int32 */
+            up: number;
+        };
         Instrument: {
             /** @description Asset being priced, such as `BTC`. */
             base: string;
@@ -1788,7 +1815,8 @@ export interface components {
             instrument: components["schemas"]["InstrumentId"];
             /** @description Which way the factors lean together; unclear when they do not. */
             lean: components["schemas"]["ImpactDirection"];
-            news: components["schemas"]["NewsSnapshot"];
+            /** @description The last day's news about it. */
+            news: components["schemas"]["ImpactTally"];
             next_event?: components["schemas"]["CalendarEvent"] | null;
             positioning?: components["schemas"]["PositioningBrief"] | null;
             seasonality?: components["schemas"]["SeasonalSnapshot"] | null;
@@ -1796,22 +1824,16 @@ export interface components {
         };
         /** @description How news touched one market over the window. */
         MarketPulse: {
-            /** Format: int32 */
-            articles: number;
             /** @description Oldest first, one per `bucket_ms`. */
             buckets: components["schemas"]["PulseBucket"][];
-            /** Format: int32 */
-            down: number;
             instrument: components["schemas"]["InstrumentId"];
-            /** Format: int32 */
-            mixed: number;
-            /**
-             * Format: int32
-             * @description Strength-weighted up minus down over the window.
-             */
-            net: number;
-            /** Format: int32 */
-            up: number;
+            tally: components["schemas"]["ImpactTally"];
+        };
+        /** @description One market's statistics as the page reads them. */
+        MarketSeasonality: {
+            /** @description Not computed for `STALE_AFTER`: the page marks it late. */
+            stale: boolean;
+            stats: components["schemas"]["MarketStats"];
         };
         /** @description Tracked markets (`news_markets`), comma separated; an article that may influence any of them matches */
         MarketSet: string;
@@ -1911,7 +1933,7 @@ export interface components {
             published_at_ms: components["schemas"]["Timestamp"];
             /** @description The source's own section, as it names it. */
             section?: string | null;
-            source: components["schemas"]["SourceId"];
+            source: components["schemas"]["FeedId"];
             /** @description Written by Dexera from its own classification and impact, never from the story's text. */
             summary: string;
             /** @description The dictionary terms that decided the categories. */
@@ -1946,20 +1968,6 @@ export interface components {
         NewsPage: {
             articles: components["schemas"]["NewsArticle"][];
             next?: components["schemas"]["NewsCursor"] | null;
-        };
-        /** @description The last day's news about a market. */
-        NewsSnapshot: {
-            /** Format: int32 */
-            articles: number;
-            /** Format: int32 */
-            down: number;
-            /**
-             * Format: int32
-             * @description Strength-weighted up minus down.
-             */
-            net: number;
-            /** Format: int32 */
-            up: number;
         };
         /**
          * @description A notification, as the notification center lists it and the alert stream sends it. `kind`
@@ -2011,6 +2019,7 @@ export interface components {
         OutlookFactor: {
             /** @description Unclear for factors that say how much, not which way. */
             direction: components["schemas"]["ImpactDirection"];
+            /** @description The reason's source (`FactorReason::kind`). */
             kind: components["schemas"]["FactorKind"];
             reason: components["schemas"]["FactorReason"];
             strength: components["schemas"]["ImpactStrength"];
@@ -2382,7 +2391,7 @@ export interface components {
             percentile: number;
             /** @description The speculators' net over the last 52 weeks, oldest first. */
             recent: number[];
-            /** @description When the report came out, about: the Friday after, at 20:30 UTC. */
+            /** @description When the report came out (`release_of`). */
             released_at_ms: components["schemas"]["Timestamp"];
             report_date_ms: components["schemas"]["Timestamp"];
             /** @description The group read: leveraged funds or managed money. */
@@ -2782,20 +2791,14 @@ export interface components {
          * @enum {string}
          */
         ShutOut: "removed" | "banned";
-        /**
-         * @description A source Dexera reads or computes Intelligence from (ADR 0019, ADR 0020). The page never
-         *     names one.
-         * @enum {string}
-         */
-        SourceId: "investinglive" | "simulated" | "cftc_financial" | "cftc_commodities" | "candles" | "calendar";
         Staff: {
             people: components["schemas"]["PlatformPerson"][];
         };
         /**
-         * @description What Dexera keeps and shows of a source.
+         * @description What Dexera keeps and shows of a feed's stories.
          * @enum {string}
          */
-        StoredField: "headline" | "link" | "published_at" | "byline" | "section" | "figures" | "derived" | "dates";
+        StoredField: "headline" | "link" | "published_at" | "byline" | "section";
         /** @description How long, in days. */
         SuspensionDays: number;
         /** @description Rolling 24 hour statistics at `time_ms`. */
@@ -5935,7 +5938,7 @@ export interface operations {
                 categories?: components["schemas"]["CategorySet"];
                 /** @description Only articles that may influence any of these markets. */
                 markets?: components["schemas"]["MarketSet"];
-                source?: components["schemas"]["SourceId"];
+                source?: components["schemas"]["FeedId"];
                 /** @description Only articles published at or after this time. */
                 since_ms: components["schemas"]["Timestamp"];
                 /** @description Only articles published before this time, after `since_ms` and at most 25 hours later. */
@@ -6364,7 +6367,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MarketStats"];
+                    "application/json": components["schemas"]["MarketSeasonality"];
                 };
             };
             /** @description Missing, unknown or expired session */

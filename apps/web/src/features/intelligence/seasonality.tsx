@@ -1,29 +1,29 @@
 "use client";
 
-import type { InstrumentId, MarketStats } from "@dexera/api-client";
+import type { InstrumentId, MarketSeasonality, MarketStats, PeriodStat } from "@dexera/api-client";
 import { useMemo } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
-import { Loading } from "@/components/loading/loading";
-import { DAY_MS } from "@/lib/time";
+import { formatSignedPercent, ordinal, rangeShare } from "@/lib/market-format";
+import { clockTime, DAY_MS } from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
 import { fetchSeasonality } from "./api";
 import styles from "./context.module.css";
-import { type Bar, PercentileTrack, SignedBars, YearPath } from "./context-charts";
-import { ContextEmpty } from "./context-empty";
 import {
-  MONTH_NAMES,
-  ordinal,
-  REGIME_LABELS,
-  signedPct,
-  signOf,
-  WEEKDAY_NAMES,
-} from "./context-labels";
-import { hourExtremes, STATS_STALE_MS, typicalAt, yearsUp } from "./context-model";
+  type Bar,
+  SignedBars,
+  Track,
+  type TrackLook,
+  TrackSample,
+  YearPath,
+} from "./context-charts";
+import { ContextEmpty } from "./context-empty";
+import { REGIME_LABELS, REGIME_TONE } from "./context-labels";
+import { crowdedSide, hourExtremes, typicalAt, yearsUp } from "./context-model";
+import { MONTH_NAMES, utcShortDate, WEEKDAY_NAMES, weekName } from "./day";
 import { MarketPicker } from "./filters";
-import { symbolOf } from "./labels";
-
-const dayAndMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+import { sideOf, symbolOf } from "./labels";
+import { Stat, Stats, StatsSample } from "./stat";
 
 /** The day shown, as the statistics count it: its month, weekday from Monday and week of the
  *  year. */
@@ -38,15 +38,19 @@ function seasonOf(day: Date) {
   };
 }
 
-/** The last day a past week's year figure runs through: the end of its week, of the year, or
- *  the day the statistics were computed, whichever comes first. */
+/** The last day a past week's year figure runs through, as a UTC date: the end of its week, of
+ *  the year, or the day the statistics were computed, whichever comes first. */
 function throughDay(season: ReturnType<typeof seasonOf>, computedAt: number) {
-  const weekEnd = new Date(season.year, 0, 1 + season.week * 7 + 6);
-  const yearEnd = new Date(season.year, 11, 31);
   const at = new Date(computedAt);
-  const computed = new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate());
-  return new Date(Math.min(weekEnd.getTime(), yearEnd.getTime(), computed.getTime()));
+  return Math.min(
+    Date.UTC(season.year, 0, 1 + season.week * 7 + 6),
+    Date.UTC(season.year, 11, 31),
+    Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()),
+  );
 }
+
+/** The skeleton of the tab and its label, also shown before the reader's day is known. */
+export const SEASONALITY_WAIT = { label: "Loading seasonality", sample: <SeasonsSample /> };
 
 /** Seasonality: how one market has done in the month, on the weekday and at the hours of the day
  *  shown, its typical year against this one, and its volatility and range now. */
@@ -71,19 +75,14 @@ export function SeasonalityPanel({
       <div className={styles.toolbar}>
         <MarketPicker value={market} onChange={onMarket} />
         {stats.state.kind === "ready" && stats.state.data ? (
-          <Badges stats={stats.state.data} />
+          <Badges read={stats.state.data} />
         ) : null}
       </div>
-      <FetchedView
-        state={stats.state}
-        label="Loading seasonality"
-        sample={<SeasonsSample />}
-        onRetry={stats.reload}
-      >
+      <FetchedView state={stats.state} {...SEASONALITY_WAIT} onRetry={stats.reload}>
         {(data) =>
           data ? (
             <div className={styles.pendable} data-pending={stats.pending || undefined}>
-              <Seasons stats={data} day={day} isToday={isToday} />
+              <Seasons stats={data.stats} day={day} isToday={isToday} />
             </div>
           ) : (
             <ContextEmpty
@@ -116,38 +115,44 @@ function Seasons({ stats, day, isToday }: { stats: MarketStats; day: Date; isTod
   const symbol = symbolOf(stats.instrument);
   return (
     <div className={styles.seasons}>
-      <dl className={styles.stats}>
-        <Figure
+      <Stats look="tiles">
+        <Stat
           label={`${monthName} on average`}
-          value={month.samples ? signedPct(month.mean_pct) : "Not enough years"}
+          value={month.samples ? formatSignedPercent(month.mean_pct) : "Not enough years"}
           note={month.samples ? yearsUp(month) : "Needs a full month"}
-          direction={month.samples ? signOf(month.mean_pct) : undefined}
+          side={month.samples ? sideOf(month.mean_pct) : undefined}
         />
         {isToday ? (
-          <Figure
+          <Stat
             label={`Next ${stats.ahead.weeks} weeks`}
-            value={stats.ahead.years ? signedPct(stats.ahead.mean_pct) : "Not enough years"}
+            value={
+              stats.ahead.years ? formatSignedPercent(stats.ahead.mean_pct) : "Not enough years"
+            }
             note={
               stats.ahead.years
                 ? yearsUp({ ups: stats.ahead.ups, samples: stats.ahead.years })
                 : "Needs a past year"
             }
-            direction={stats.ahead.years ? signOf(stats.ahead.mean_pct) : undefined}
+            side={stats.ahead.years ? sideOf(stats.ahead.mean_pct) : undefined}
           />
         ) : null}
-        <Figure
+        <Stat
           label={`${weekdayName} on average`}
-          value={weekday.samples ? signedPct(weekday.mean_pct, 2) : "Not enough days"}
+          value={weekday.samples ? formatSignedPercent(weekday.mean_pct, 2) : "Not enough days"}
           note={weekday.samples ? yearsUp(weekday, "days") : "Needs more days"}
-          direction={weekday.samples ? signOf(weekday.mean_pct) : undefined}
+          side={weekday.samples ? sideOf(weekday.mean_pct) : undefined}
         />
-        <Figure
-          label={isToday ? "This year" : `Year to ${dayAndMonth.format(through)}`}
-          value={yearSoFar == null ? "No price yet" : signedPct(yearSoFar)}
-          note={typical === undefined ? "No typical year yet" : `Typical ${signedPct(typical)}`}
-          direction={signOf(yearSoFar)}
+        <Stat
+          label={isToday ? "This year" : `Year to ${utcShortDate(through)}`}
+          value={yearSoFar == null ? "No price yet" : formatSignedPercent(yearSoFar)}
+          note={
+            typical === undefined
+              ? "No typical year yet"
+              : `Typical ${formatSignedPercent(typical)}`
+          }
+          side={sideOf(yearSoFar)}
         />
-      </dl>
+      </Stats>
 
       <YearChart stats={stats} week={sameYear ? season.week : stats.this_week} />
 
@@ -202,12 +207,11 @@ function Seasons({ stats, day, isToday }: { stats: MarketStats; day: Date; isTod
 }
 
 /** How restless the market is now, and whether its figures are behind. */
-function Badges({ stats }: { stats: MarketStats }) {
-  const stale = Date.now() - stats.computed_at_ms > STATS_STALE_MS;
+function Badges({ read: { stats, stale } }: { read: MarketSeasonality }) {
   return (
     <span className={styles.badges}>
       {stats.volatility ? (
-        <Badge tone={stats.volatility.regime === "normal" ? "neutral" : "warning"}>
+        <Badge tone={REGIME_TONE[stats.volatility.regime]}>
           {REGIME_LABELS[stats.volatility.regime]} volatility
         </Badge>
       ) : null}
@@ -216,33 +220,12 @@ function Badges({ stats }: { stats: MarketStats }) {
   );
 }
 
-function Figure({
-  label,
-  value,
-  note,
-  direction,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  direction?: "up" | "down" | undefined;
-}) {
-  return (
-    <div className={styles.stat}>
-      <dt className={styles.statLabel}>{label}</dt>
-      <dd className={styles.statValue} data-direction={direction}>
-        {value}
-      </dd>
-      <dd className={styles.statNote}>{note}</dd>
-    </div>
-  );
-}
-
-type Period = { mean_pct: number; median_pct: number; ups: number; samples: number };
+/** The figures of a month, weekday or hour that its bars and readouts say. */
+type Period = Pick<PeriodStat, "mean_pct" | "ups" | "samples">;
 
 function periodText(name: string, stat: Period, unit = "years", digits = 1) {
   if (!stat.samples) return `${name}: not enough history`;
-  return `${name}: ${signedPct(stat.mean_pct, digits)} on average, ${yearsUp(stat, unit).toLowerCase()}`;
+  return `${name}: ${formatSignedPercent(stat.mean_pct, digits)} on average, ${yearsUp(stat, unit).toLowerCase()}`;
 }
 
 function periodReadout(name: string, stat: Period, unit = "years", digits = 1) {
@@ -256,7 +239,9 @@ function periodReadout(name: string, stat: Period, unit = "years", digits = 1) {
   return (
     <>
       <span>{name}</span>
-      <span data-direction={signOf(stat.mean_pct)}>{signedPct(stat.mean_pct, digits)} average</span>
+      <span data-direction={sideOf(stat.mean_pct)}>
+        {formatSignedPercent(stat.mean_pct, digits)} average
+      </span>
       <span>{yearsUp(stat, unit)}</span>
     </>
   );
@@ -288,7 +273,7 @@ function YearChart({ stats, week }: { stats: MarketStats; week: number }) {
         week={week}
         label={`${symbolOf(stats.instrument)}: the typical year from ${stats.years} years against this year so far`}
         weekName={weekName}
-        format={(value) => signedPct(value)}
+        format={(value) => formatSignedPercent(value)}
       />
       <span className={styles.months} aria-hidden="true">
         {MONTH_NAMES.map((month) => (
@@ -299,16 +284,10 @@ function YearChart({ stats, week }: { stats: MarketStats; week: number }) {
   );
 }
 
-/** "Week 49, early Dec". */
-function weekName(week: number) {
-  const day = new Date(Date.UTC(2026, 0, 1 + week * 7));
-  return `Week ${week + 1}, ${MONTH_NAMES[day.getUTCMonth()]} ${day.getUTCDate()}`;
-}
-
 /** How big each UTC hour's move is on average, colored by which way it has leaned. */
 function HourBars({ stats }: { stats: MarketStats }) {
   const { busiest, calmest } = hourExtremes(stats);
-  const hour = (index: number) => `${String(index).padStart(2, "0")}:00`;
+  const hour = (index: number) => clockTime(index * 60);
   return (
     <SignedBars
       dense
@@ -323,10 +302,12 @@ function HourBars({ stats }: { stats: MarketStats }) {
             <>
               <span>{hour(index)} UTC</span>
               <span>{stat.mean_abs_pct.toFixed(2)}% average move</span>
-              <span data-direction={signOf(stat.mean_pct)}>{signedPct(stat.mean_pct, 3)} lean</span>
+              <span data-direction={sideOf(stat.mean_pct)}>
+                {formatSignedPercent(stat.mean_pct, 3)} lean
+              </span>
             </>
           ),
-          description: `${hour(index)} UTC: ${stat.mean_abs_pct.toFixed(2)}% average move, leaning ${signedPct(stat.mean_pct, 3)}`,
+          description: `${hour(index)} UTC: ${stat.mean_abs_pct.toFixed(2)}% average move, leaning ${formatSignedPercent(stat.mean_pct, 3)}`,
         }),
       )}
       idle={
@@ -350,9 +331,11 @@ function VolatilityCard({ stats }: { stats: MarketStats }) {
       {volatility ? (
         <>
           <p className={styles.cardValue}>{volatility.d30_pct.toFixed(0)}%</p>
-          <p className={styles.statNote}>{ordinal(volatility.percentile)} percentile of the year</p>
-          <PercentileTrack
-            value={volatility.percentile}
+          <p className={styles.cardNote}>{ordinal(volatility.percentile)} percentile of the year</p>
+          <Track
+            look="percentile"
+            at={volatility.percentile}
+            side={crowdedSide(volatility.percentile)}
             label={`${ordinal(volatility.percentile)} percentile of the year`}
           />
           <dl className={styles.pairs}>
@@ -367,7 +350,7 @@ function VolatilityCard({ stats }: { stats: MarketStats }) {
           </dl>
         </>
       ) : (
-        <p className={styles.statNote}>Needs more daily prices.</p>
+        <p className={styles.cardNote}>Needs more daily prices.</p>
       )}
     </section>
   );
@@ -376,31 +359,19 @@ function VolatilityCard({ stats }: { stats: MarketStats }) {
 function RangeCard({ stats }: { stats: MarketStats }) {
   const range = stats.range;
   const price = (value: number) => value.toLocaleString(undefined, { maximumSignificantDigits: 6 });
-  const at = range
-    ? Math.min(
-        100,
-        Math.max(
-          0,
-          ((stats.last_close - range.low_52w) / Math.max(1e-12, range.high_52w - range.low_52w)) *
-            100,
-        ),
-      )
-    : 0;
+  const at = range ? rangeShare(stats.last_close, range.low_52w, range.high_52w) * 100 : 0;
   return (
     <section className={styles.card} aria-label="Year's range">
       <h3 className={styles.chartTitle}>Year&apos;s range</h3>
       {range ? (
         <>
-          <p className={styles.cardValue}>{signedPct(range.from_high_pct)}</p>
-          <p className={styles.statNote}>From the high</p>
-          <span
-            className={styles.range}
-            role="img"
-            aria-label={`At ${at.toFixed(0)}% of the way from the year's low to its high`}
-            style={{ "--at": `${at}%` } as React.CSSProperties}
-          >
-            <span className={styles.rangeMark} />
-          </span>
+          <p className={styles.cardValue}>{formatSignedPercent(range.from_high_pct)}</p>
+          <p className={styles.cardNote}>From the high</p>
+          <Track
+            look="range"
+            at={at}
+            label={`At ${at.toFixed(0)}% of the way from the year's low to its high`}
+          />
           <dl className={styles.pairs}>
             <div>
               <dt>Low</dt>
@@ -413,7 +384,7 @@ function RangeCard({ stats }: { stats: MarketStats }) {
           </dl>
         </>
       ) : (
-        <p className={styles.statNote}>Needs a year of daily prices.</p>
+        <p className={styles.cardNote}>Needs a year of daily prices.</p>
       )}
     </section>
   );
@@ -424,15 +395,7 @@ function RangeCard({ stats }: { stats: MarketStats }) {
 function SeasonsSample() {
   return (
     <div className={styles.seasons}>
-      <div className={styles.stats}>
-        {Array.from({ length: 4 }, (_, index) => (
-          <div key={index} className={styles.stat}>
-            <span className={styles.statLabel}>Figure</span>
-            <span className={styles.statValue}>Value</span>
-            <span className={styles.statNote}>Up in some years</span>
-          </div>
-        ))}
-      </div>
+      <StatsSample look="tiles" />
       <div className={styles.card}>
         <div className={styles.cardHead}>
           <span className={styles.chartTitle}>Typical year against this one</span>
@@ -459,8 +422,8 @@ function SeasonsSample() {
       </div>
       <BarsSample title="By hour, UTC" dense />
       <div className={styles.grid2}>
-        <FigureCardSample title="30 day volatility" bar={styles.track} />
-        <FigureCardSample title="Year's range" bar={styles.range} />
+        <FigureCardSample title="30 day volatility" track="percentile" />
+        <FigureCardSample title="Year's range" track="range" />
       </div>
     </div>
   );
@@ -481,13 +444,13 @@ function BarsSample({ title, dense }: { title: string; dense?: boolean }) {
   );
 }
 
-function FigureCardSample({ title, bar }: { title: string; bar: string | undefined }) {
+function FigureCardSample({ title, track }: { title: string; track: TrackLook }) {
   return (
     <div className={styles.card}>
       <span className={styles.chartTitle}>{title}</span>
       <p className={styles.cardValue}>Value</p>
-      <p className={styles.statNote}>A short note</p>
-      <span className={bar} skullet-block="" />
+      <p className={styles.cardNote}>A short note</p>
+      <TrackSample look={track} />
       <dl className={styles.pairs}>
         <div>
           <dt>Label</dt>
@@ -499,14 +462,5 @@ function FigureCardSample({ title, bar }: { title: string; bar: string | undefin
         </div>
       </dl>
     </div>
-  );
-}
-
-/** The tab before the reader's day is known. */
-export function SeasonalityWaiting() {
-  return (
-    <Loading loading label="Loading seasonality" sample={<SeasonsSample />} fill={false}>
-      {() => null}
-    </Loading>
   );
 }

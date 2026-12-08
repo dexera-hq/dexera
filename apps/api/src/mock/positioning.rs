@@ -13,12 +13,12 @@ use serde_json::{Map, Value, json};
 
 use super::{seed, signed, value_noise};
 use crate::{
-    clock::{Clock, DAY, Timestamp},
+    clock::{CivilDate, Clock, Timestamp},
     intelligence::{
         fetch::{FetchRequest, Fetched, SourceTransport, Validators},
         positioning::{
-            CotMarket, ReportFamily, expected_report,
-            report::{self, COMMODITIES, FINANCIAL},
+            CotMarket, expected_report,
+            report::{self, ReportQuery, ReportSource},
         },
     },
 };
@@ -34,9 +34,8 @@ impl MockReports {
     }
 }
 
-const WEEK_MS: i64 = 7 * DAY.as_millis() as i64;
-
-/// The long and short of a group in a week: a slow cycle around a market's own level.
+/// The long and short of a group in week `week` since 1970: a slow cycle around a market's own
+/// level.
 fn figures(market: CotMarket, group: usize, week: i64) -> [i64; 2] {
     let seed = seed(&format!("{}-{group}", market.as_str()));
     let base = 2_000.0 + 8_000.0 * (signed(seed, 0) + 1.0);
@@ -48,19 +47,12 @@ fn figures(market: CotMarket, group: usize, week: i64) -> [i64; 2] {
     [long.round().max(0.0) as i64, short.round().max(0.0) as i64]
 }
 
-fn row(market: CotMarket, date: Timestamp) -> Value {
-    let source = report::ReportSource::of(market.family());
-    let week = date.unix_ms().div_euclid(WEEK_MS);
-    let civil = report::civil(date);
+fn row(market: CotMarket, date: CivilDate) -> Value {
+    let source = ReportSource::of(market.family());
+    let week = date.days().div_euclid(7);
     let mut row = Map::new();
-    row.insert(
-        "report_date_as_yyyy_mm_dd".into(),
-        json!(format!(
-            "{:04}-{:02}-{:02}T00:00:00.000",
-            civil.year, civil.month, civil.day
-        )),
-    );
-    row.insert("cftc_contract_market_code".into(), json!(market.code()));
+    row.insert(report::DATE.into(), json!(report::write_report_date(date)));
+    row.insert(report::CODE.into(), json!(report::code(market)));
     let mut open_interest = 0;
     for (group, (long, short)) in source.columns().iter().enumerate() {
         let [l, s] = figures(market, group, week);
@@ -68,39 +60,30 @@ fn row(market: CotMarket, date: Timestamp) -> Value {
         row.insert((*long).into(), json!(l.to_string()));
         row.insert((*short).into(), json!(s.to_string()));
     }
-    row.insert("open_interest_all".into(), json!(open_interest.to_string()));
+    row.insert(
+        report::OPEN_INTEREST.into(),
+        json!(open_interest.to_string()),
+    );
     Value::Object(row)
 }
 
-/// The rows a request asks for, as a document.
+/// The rows a request asks for, as a document: every Tuesday after its `since` up to the latest
+/// report out at `now`.
 pub fn document(url: &str, now: Timestamp) -> Option<String> {
-    let family = if url.starts_with(FINANCIAL.dataset_url) {
-        ReportFamily::Financial
-    } else if url.starts_with(COMMODITIES.dataset_url) {
-        ReportFamily::Commodities
-    } else {
-        return None;
-    };
-    let since = report::since_of(url)?;
-    let limit: usize = url.rsplit("$limit=").next()?.parse().ok()?;
+    let (family, query) = ReportQuery::read(url)?;
+    let limit = usize::try_from(query.limit).ok()?;
     let latest = expected_report(now);
-    let since_ms = since.days() * DAY.as_millis() as i64;
-    // The first Tuesday after `since`.
-    let mut date = latest.unix_ms() - (latest.unix_ms() - since_ms).div_euclid(WEEK_MS) * WEEK_MS;
-    if date <= since_ms {
-        date += WEEK_MS;
-    }
+    let mut date = query.since.add_days(1).next(crate::clock::Weekday::Tuesday);
     let mut rows = Vec::new();
-    while date <= latest.unix_ms() && rows.len() < limit {
+    while date <= latest && rows.len() < limit {
         for market in CotMarket::ALL
             .iter()
             .filter(|market| market.family() == family)
+            .take(limit - rows.len())
         {
-            if rows.len() < limit {
-                rows.push(row(*market, Timestamp::from_unix_ms(date)));
-            }
+            rows.push(row(*market, date));
         }
-        date += WEEK_MS;
+        date = date.add_days(7);
     }
     Some(Value::Array(rows).to_string())
 }
@@ -124,29 +107,23 @@ impl SourceTransport for MockReports {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clock::CivilDate;
+    use crate::intelligence::positioning::{
+        ReportFamily,
+        report::{COMMODITIES, FINANCIAL},
+    };
 
     #[test]
     fn the_simulated_reports_are_what_the_adapter_reads() {
         let now = Timestamp::from_unix_ms(1_796_700_000_000);
-        let since = CivilDate {
-            year: 2026,
-            month: 6,
-            day: 1,
-        };
-        let url = FINANCIAL.url(since, 40);
+        let since = CivilDate::new(2026, 6, 1);
+        let url = FINANCIAL.url(ReportQuery { since, limit: 40 });
         let parsed = FINANCIAL
             .parse(document(&url, now).unwrap().as_bytes())
             .unwrap();
         assert_eq!(parsed.invalid, 0);
         assert_eq!(parsed.rows.len(), 40);
-        assert!(
-            parsed
-                .rows
-                .iter()
-                .all(|row| row.report_date.day() > since.days())
-        );
-        let commodities = COMMODITIES.url(since, 100);
+        assert!(parsed.rows.iter().all(|row| row.report_date > since));
+        let commodities = COMMODITIES.url(ReportQuery { since, limit: 100 });
         let parsed = COMMODITIES
             .parse(document(&commodities, now).unwrap().as_bytes())
             .unwrap();

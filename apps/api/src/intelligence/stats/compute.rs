@@ -6,12 +6,12 @@
 use std::collections::BTreeMap;
 
 use super::{
-    CurvePoint, HourStat, MODEL_VERSION, MarketStats, PeriodStat, PriceRange, SeasonalWindow,
-    VolRegime, Volatility,
+    CurvePoint, HOURS, HourStat, MODEL_VERSION, MONTHS, MarketStats, PeriodStat, PriceRange,
+    SeasonalWindow, VolRegime, Volatility, WEEKDAYS,
 };
 use crate::{
-    clock::{CivilDate, DAY, Timestamp},
-    intelligence::positioning::round,
+    clock::{CivilDate, DAY, HOUR, Timestamp, days},
+    intelligence::numbers::{Spread, count, mean, median, percentile_rank, round2, std_dev},
     market::{Candle, InstrumentId},
 };
 
@@ -21,10 +21,10 @@ pub const MIN_DAYS: usize = 30;
 pub const WEEKS: usize = 53;
 /// The window the outlook reads ahead of today.
 pub const AHEAD_WEEKS: usize = 4;
-const DAY_MS: i64 = DAY.as_millis() as i64;
-const HOUR_MS: i64 = 60 * 60 * 1000;
-/// Days a year is annualized over: crypto trades every day.
-const YEAR_DAYS: f64 = 365.0;
+/// Days a year is annualized over, and the range looks back over: crypto trades every day.
+const YEAR_DAYS: u64 = 365;
+/// Daily returns realized volatility is measured over, and the window its percentile ranks.
+const VOLATILITY_DAYS: usize = 30;
 
 /// What `compute` reads: daily and hourly candles, oldest first.
 pub struct Inputs<'a> {
@@ -34,68 +34,19 @@ pub struct Inputs<'a> {
     pub now: Timestamp,
 }
 
-fn date(at: Timestamp) -> CivilDate {
-    CivilDate::from_days(at.day())
-}
-
-fn is_month_end(day: i64) -> bool {
-    date(Timestamp::from_unix_ms((day + 1) * DAY_MS)).day == 1
-}
-
-/// The week of the year a day is in, 0 to 52.
-fn week_of(day: i64) -> usize {
-    let civil = CivilDate::from_days(day);
-    let first = CivilDate {
-        year: civil.year,
-        month: 1,
-        day: 1,
-    }
-    .days();
-    usize::try_from((day - first) / 7)
+/// The week of the year a date is in, 0 to 52.
+fn week_of(date: CivilDate) -> usize {
+    usize::try_from((date.days() - date.first_of_year().days()) / 7)
         .unwrap_or(0)
         .min(WEEKS - 1)
 }
 
-fn mean(values: &[f64]) -> f64 {
-    if values.is_empty() {
-        0.0
-    } else {
-        values.iter().sum::<f64>() / values.len() as f64
-    }
-}
-
-fn median(values: &[f64]) -> f64 {
-    if values.is_empty() {
-        return 0.0;
-    }
-    let mut sorted = values.to_vec();
-    sorted.sort_by(f64::total_cmp);
-    let middle = sorted.len() / 2;
-    if sorted.len().is_multiple_of(2) {
-        (sorted[middle - 1] + sorted[middle]) / 2.0
-    } else {
-        sorted[middle]
-    }
-}
-
-fn deviation(values: &[f64]) -> f64 {
-    if values.len() < 2 {
-        return 0.0;
-    }
-    let average = mean(values);
-    (values
-        .iter()
-        .map(|value| (value - average).powi(2))
-        .sum::<f64>()
-        / (values.len() - 1) as f64)
-        .sqrt()
-}
-
 /// How many of `values` are gains.
 fn ups(values: &[f64]) -> u32 {
-    u32::try_from(values.iter().filter(|value| **value > 0.0).count()).unwrap_or(u32::MAX)
+    count(values.iter().filter(|value| **value > 0.0).count())
 }
 
+/// Share of `values` that are gains, 0 to 100.
 fn hit_rate(values: &[f64]) -> u8 {
     if values.is_empty() {
         return 0;
@@ -105,30 +56,35 @@ fn hit_rate(values: &[f64]) -> u8 {
 
 /// Percent from a ratio's logarithm.
 fn percent(log: f64) -> f64 {
-    round((log.exp() - 1.0) * 100.0)
+    round2((log.exp() - 1.0) * 100.0)
 }
 
 fn period(returns: &[f64]) -> PeriodStat {
     let simple: Vec<f64> = returns.iter().map(|log| log.exp() - 1.0).collect();
     PeriodStat {
-        mean_pct: round(mean(&simple) * 100.0),
-        median_pct: round(median(&simple) * 100.0),
+        mean_pct: round2(mean(&simple) * 100.0),
+        median_pct: round2(median(&simple) * 100.0),
         hit_rate: hit_rate(returns),
         ups: ups(returns),
-        samples: u32::try_from(returns.len()).unwrap_or(u32::MAX),
-        best_pct: round(simple.iter().copied().fold(f64::NAN, f64::max) * 100.0),
-        worst_pct: round(simple.iter().copied().fold(f64::NAN, f64::min) * 100.0),
+        samples: count(returns.len()),
+        best_pct: round2(simple.iter().copied().fold(f64::NAN, f64::max) * 100.0),
+        worst_pct: round2(simple.iter().copied().fold(f64::NAN, f64::min) * 100.0),
     }
 }
 
-/// Daily log returns of consecutive closed candles, by day.
-fn daily_returns(closed: &[Candle]) -> BTreeMap<i64, f64> {
+/// Daily log returns of consecutive closed candles, by date.
+fn daily_returns(closed: &[Candle]) -> BTreeMap<CivilDate, f64> {
     closed
         .windows(2)
-        .filter(|pair| pair[1].time_ms.unix_ms() - pair[0].time_ms.unix_ms() == DAY_MS)
+        .filter(|pair| pair[0].time_ms + DAY == pair[1].time_ms)
         .filter(|pair| pair[0].close > 0.0 && pair[1].close > 0.0)
-        .map(|pair| (pair[1].time_ms.day(), (pair[1].close / pair[0].close).ln()))
+        .map(|pair| (pair[1].time_ms.date(), (pair[1].close / pair[0].close).ln()))
         .collect()
+}
+
+/// Whether the candle opening at `open` has closed by `now`.
+fn has_closed(open: Timestamp, length: std::time::Duration, now: Timestamp) -> bool {
+    open + length <= now
 }
 
 /// A market's statistics, or None with fewer than `MIN_DAYS` closed daily candles.
@@ -137,7 +93,7 @@ pub fn compute(inputs: &Inputs<'_>) -> Option<MarketStats> {
     let closed: Vec<Candle> = inputs
         .daily
         .iter()
-        .filter(|candle| candle.time_ms.unix_ms() + DAY_MS <= now.unix_ms())
+        .filter(|candle| has_closed(candle.time_ms, DAY, now))
         .copied()
         .collect();
     if closed.len() < MIN_DAYS {
@@ -147,53 +103,38 @@ pub fn compute(inputs: &Inputs<'_>) -> Option<MarketStats> {
     let returns = daily_returns(&closed);
 
     // Calendar months, from one month's last close to the next's.
-    let month_ends: Vec<((i64, i64), f64)> = closed
+    // Each month's last close, by the month's first day.
+    let month_ends: Vec<(CivilDate, f64)> = closed
         .iter()
-        .filter(|candle| is_month_end(candle.time_ms.day()))
-        .map(|candle| {
-            let day = date(candle.time_ms);
-            ((day.year, day.month), candle.close)
-        })
+        .map(|candle| (candle.time_ms.date(), candle.close))
+        .filter(|(date, _)| *date == date.last_of_month())
+        .map(|(date, close)| (date.first_of_month(), close))
         .collect();
-    let mut by_month: Vec<Vec<f64>> = vec![Vec::new(); 12];
+    let mut by_month: [Vec<f64>; MONTHS] = std::array::from_fn(|_| Vec::new());
     for pair in month_ends.windows(2) {
-        let ((year, month), before) = pair[0];
-        let ((next_year, next_month), after) = pair[1];
-        let follows = (next_year, next_month)
-            == if month == 12 {
-                (year + 1, 1)
-            } else {
-                (year, month + 1)
-            };
-        if follows && before > 0.0 {
-            by_month[usize::try_from(next_month - 1).unwrap_or(0)].push((after / before).ln());
+        let (month, before) = pair[0];
+        let (next, after) = pair[1];
+        if next == month.next_month() && before > 0.0 {
+            by_month[next.month_index()].push((after / before).ln());
         }
     }
-    let today = date(now);
-    let previous_month_end = |year: i64, month: i64| {
+    let today = now.date();
+    let close_of = |month: CivilDate| {
         month_ends
             .iter()
-            .find(|((y, m), _)| (*y, *m) == (year, month))
+            .find(|(end, _)| *end == month)
             .map(|(_, close)| *close)
     };
-    let (last_year, last_month) = if today.month == 1 {
-        (today.year - 1, 12)
-    } else {
-        (today.year, today.month - 1)
-    };
-    let month_to_date_pct =
-        previous_month_end(last_year, last_month).map(|close| percent((last_close / close).ln()));
-    let year_to_date_pct =
-        previous_month_end(today.year - 1, 12).map(|close| percent((last_close / close).ln()));
+    let since = |close: f64| percent((last_close / close).ln());
+    let month_to_date_pct = close_of(today.first_of_month().previous_month()).map(since);
+    let year_to_date_pct = close_of(today.first_of_year().previous_month()).map(since);
 
     // Weekdays and the year's weeks.
-    let mut by_weekday: Vec<Vec<f64>> = vec![Vec::new(); 7];
+    let mut by_weekday: [Vec<f64>; WEEKDAYS] = std::array::from_fn(|_| Vec::new());
     let mut weeks: BTreeMap<(i64, usize), (f64, u32)> = BTreeMap::new();
-    for (day, log) in &returns {
-        by_weekday[CivilDate::from_days(*day).weekday()].push(*log);
-        let entry = weeks
-            .entry((CivilDate::from_days(*day).year, week_of(*day)))
-            .or_insert((0.0, 0));
+    for (date, log) in &returns {
+        by_weekday[date.weekday().index()].push(*log);
+        let entry = weeks.entry((date.year, week_of(*date))).or_insert((0.0, 0));
         entry.0 += log;
         entry.1 += 1;
     }
@@ -214,10 +155,10 @@ pub fn compute(inputs: &Inputs<'_>) -> Option<MarketStats> {
         curve.push(CurvePoint {
             week: u8::try_from(week).unwrap_or(0),
             mean_pct: percent(cumulative),
-            samples: u32::try_from(values.len()).unwrap_or(0),
+            samples: count(values.len()),
         });
     }
-    let this_week = week_of(now.day());
+    let this_week = week_of(today);
     let mut this_year = Vec::with_capacity(this_week + 1);
     let mut cumulative = 0.0;
     for week in 0..=this_week {
@@ -246,59 +187,58 @@ pub fn compute(inputs: &Inputs<'_>) -> Option<MarketStats> {
         .collect();
     let ahead = SeasonalWindow {
         weeks: u8::try_from(ahead_end - this_week).unwrap_or(0),
-        mean_pct: round(
-            (mean(
+        mean_pct: round2(
+            mean(
                 &windows
                     .iter()
                     .map(|log| log.exp() - 1.0)
                     .collect::<Vec<_>>(),
-            )) * 100.0,
+            ) * 100.0,
         ),
         hit_rate: hit_rate(&windows),
         ups: ups(&windows),
-        years: u32::try_from(windows.len()).unwrap_or(0),
+        years: count(windows.len()),
     };
 
     // Hours of the day, UTC, from closed hourly candles.
-    let mut by_hour: Vec<Vec<f64>> = vec![Vec::new(); 24];
+    let mut by_hour: [Vec<f64>; HOURS] = std::array::from_fn(|_| Vec::new());
     for candle in inputs
         .hourly
         .iter()
-        .filter(|candle| candle.time_ms.unix_ms() + HOUR_MS <= now.unix_ms())
+        .filter(|candle| has_closed(candle.time_ms, HOUR, now))
         .filter(|candle| candle.open > 0.0 && candle.close > 0.0)
     {
-        let hour =
-            usize::try_from(candle.time_ms.unix_ms().rem_euclid(DAY_MS) / HOUR_MS).unwrap_or(0);
-        by_hour[hour].push((candle.close / candle.open).ln());
+        by_hour[candle.time_ms.hour()].push((candle.close / candle.open).ln());
     }
-    let hours = by_hour
-        .iter()
-        .map(|values| HourStat {
-            mean_pct: round(mean(values) * 100.0 * 100.0) / 100.0,
-            hit_rate: hit_rate(values),
-            ups: ups(values),
-            mean_abs_pct: round(
-                mean(&values.iter().map(|value| value.abs()).collect::<Vec<_>>()) * 10_000.0,
-            ) / 100.0,
-            samples: u32::try_from(values.len()).unwrap_or(0),
-        })
-        .collect();
+    // Hours move little: four decimals.
+    let hours = by_hour.each_ref().map(|values| HourStat {
+        mean_pct: round2(mean(values) * 10_000.0) / 100.0,
+        hit_rate: hit_rate(values),
+        ups: ups(values),
+        mean_abs_pct: round2(
+            mean(&values.iter().map(|value| value.abs()).collect::<Vec<_>>()) * 10_000.0,
+        ) / 100.0,
+        samples: count(values.len()),
+    });
 
     // Realized volatility, and where the month's sits in its year.
     let logs: Vec<f64> = returns.values().copied().collect();
-    let annualized = |window: &[f64]| round(deviation(window) * YEAR_DAYS.sqrt() * 100.0);
+    let deviation = |window: &[f64]| std_dev(window, Spread::Sample);
+    let annualized = |window: &[f64]| round2(deviation(window) * (YEAR_DAYS as f64).sqrt() * 100.0);
     let tail = |count: usize| &logs[logs.len().saturating_sub(count)..];
-    let volatility = (logs.len() >= 30).then(|| {
-        let current = deviation(tail(30));
-        let start = logs.len().saturating_sub(365).max(30);
+    let volatility = (logs.len() >= VOLATILITY_DAYS).then(|| {
+        let current = deviation(tail(VOLATILITY_DAYS));
+        let start = logs
+            .len()
+            .saturating_sub(YEAR_DAYS as usize)
+            .max(VOLATILITY_DAYS);
         let rolling: Vec<f64> = (start..=logs.len())
-            .map(|end| deviation(&logs[end - 30..end]))
+            .map(|end| deviation(&logs[end - VOLATILITY_DAYS..end]))
             .collect();
-        let below = rolling.iter().filter(|value| **value <= current).count();
-        let percentile = u8::try_from(below * 100 / rolling.len().max(1)).unwrap_or(100);
+        let percentile = percentile_rank(&rolling, &current);
         Volatility {
             d7_pct: annualized(tail(7)),
-            d30_pct: annualized(tail(30)),
+            d30_pct: annualized(tail(VOLATILITY_DAYS)),
             d90_pct: annualized(tail(90)),
             percentile,
             regime: VolRegime::of(percentile),
@@ -306,19 +246,19 @@ pub fn compute(inputs: &Inputs<'_>) -> Option<MarketStats> {
     });
 
     // The last year's range.
-    let year_ago = now.unix_ms() - 365 * DAY_MS;
+    let year_ago = now - days(YEAR_DAYS);
     let recent = inputs
         .daily
         .iter()
-        .filter(|candle| candle.time_ms.unix_ms() >= year_ago);
+        .filter(|candle| candle.time_ms >= year_ago);
     let (high, low) = recent.fold((f64::MIN, f64::MAX), |(high, low), candle| {
         (high.max(candle.high), low.min(candle.low))
     });
     let range = (high > 0.0 && low > 0.0 && low <= high).then(|| PriceRange {
         high_52w: high,
         low_52w: low,
-        from_high_pct: round((last_close / high - 1.0) * 100.0),
-        from_low_pct: round((last_close / low - 1.0) * 100.0),
+        from_high_pct: round2((last_close / high - 1.0) * 100.0),
+        from_low_pct: round2((last_close / low - 1.0) * 100.0),
     });
 
     Some(MarketStats {
@@ -327,9 +267,9 @@ pub fn compute(inputs: &Inputs<'_>) -> Option<MarketStats> {
         computed_at_ms: now,
         first_day_ms: closed.first()?.time_ms,
         last_close,
-        years: u32::try_from(years.len()).unwrap_or(0),
-        months: by_month.iter().map(|values| period(values)).collect(),
-        weekdays: by_weekday.iter().map(|values| period(values)).collect(),
+        years: count(years.len()),
+        months: by_month.each_ref().map(|values| period(values)),
+        weekdays: by_weekday.each_ref().map(|values| period(values)),
         hours,
         curve,
         this_year,
@@ -351,7 +291,7 @@ mod tests {
             .map(|index| {
                 let close = price(index);
                 Candle {
-                    time_ms: Timestamp::from_unix_ms((start_day + index) * DAY_MS),
+                    time_ms: CivilDate::from_days(start_day + index).midnight(),
                     open: close,
                     high: close * 1.01,
                     low: close * 0.99,
@@ -374,7 +314,7 @@ mod tests {
             }
             price
         });
-        let now = Timestamp::from_unix_ms((start + 1_100) * DAY_MS);
+        let now = CivilDate::from_days(start + 1_100).midnight();
         let stats = compute(&Inputs {
             instrument: InstrumentId::parse("SOL-PERP").unwrap(),
             daily: &daily,
@@ -386,9 +326,6 @@ mod tests {
         assert_eq!(january.hit_rate, 100);
         assert!(january.mean_pct > 30.0, "{january:?}");
         assert!(stats.months[5].mean_pct < 0.0);
-        assert_eq!(stats.months.len(), 12);
-        assert_eq!(stats.weekdays.len(), 7);
-        assert_eq!(stats.hours.len(), 24);
         assert_eq!(stats.curve.len(), WEEKS);
         assert!(stats.curve[4].mean_pct > 30.0);
         assert_eq!(stats.years, 4);
@@ -399,7 +336,7 @@ mod tests {
     #[test]
     fn too_little_history_computes_nothing() {
         let daily = candles(20, 19_358, |_| 1.0);
-        let now = Timestamp::from_unix_ms((19_358 + 21) * DAY_MS);
+        let now = CivilDate::from_days(19_358 + 21).midnight();
         assert!(
             compute(&Inputs {
                 instrument: InstrumentId::parse("SOL-PERP").unwrap(),

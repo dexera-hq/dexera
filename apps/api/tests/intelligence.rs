@@ -3,52 +3,22 @@
 
 mod support;
 
-use std::{collections::VecDeque, sync::Mutex, time::Duration};
+use std::time::Duration;
 
-use async_trait::async_trait;
 use axum::{body::Body, http::Request};
 use dexera_api::{
     clock::{Clock, DAY, Timestamp},
     intelligence::rss::format_date,
     intelligence::{
         Pipeline, SourceStatus,
-        fetch::{FetchRequest, Fetched, SourceTransport, Validators},
+        fetch::{Fetched, SourceTransport, Validators},
         ingest::{self, IngestReport, MAX_ARTICLES_PER_DAY, MAX_NEW_PER_RUN},
-        source::{FeedSource, INVESTINGLIVE, SIMULATED},
+        source::{self, FeedSource, INVESTINGLIVE, SIMULATED},
         store::{MemoryNewsStore, SourceStore},
     },
     mock::news::{self, FeedItem, MockFeed, story_link},
 };
-use serde_json::Value;
-use support::TestApp;
-
-/// Answers each fetch with the next scripted reply, and remembers the validators it was sent.
-#[derive(Default)]
-struct ScriptedFeed {
-    replies: Mutex<VecDeque<Fetched>>,
-    sent: Mutex<Vec<Validators>>,
-}
-
-impl ScriptedFeed {
-    fn with(replies: impl IntoIterator<Item = Fetched>) -> Self {
-        Self {
-            replies: Mutex::new(replies.into_iter().collect()),
-            sent: Mutex::default(),
-        }
-    }
-}
-
-#[async_trait]
-impl SourceTransport for ScriptedFeed {
-    async fn get(&self, request: &FetchRequest<'_>) -> Fetched {
-        self.sent.lock().unwrap().push(request.validators.clone());
-        self.replies
-            .lock()
-            .unwrap()
-            .pop_front()
-            .unwrap_or(Fetched::Unreachable)
-    }
-}
+use support::{ScriptedFeed, TestApp};
 
 /// A made-up story of the simulated wire, at its `slug`.
 fn story<'a>(
@@ -138,17 +108,6 @@ fn day_overview(now: Timestamp) -> String {
     )
 }
 
-async fn get(app: &TestApp, path: &str) -> (u16, Value) {
-    let token = app.session_token().await;
-    app.request_json(
-        Request::get(path)
-            .header("authorization", format!("Bearer {token}"))
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await
-}
-
 #[tokio::test]
 async fn a_run_stores_new_stories_once_and_never_their_text() {
     let app = TestApp::new();
@@ -169,7 +128,7 @@ async fn a_run_stores_new_stories_once_and_never_their_text() {
         Some("\"1\"")
     );
 
-    let (status, page) = get(&app, &day_articles(now, "")).await;
+    let (status, page) = app.get_json(&day_articles(now, "")).await;
     assert_eq!(status, 200);
     let articles = page["articles"].as_array().unwrap();
     assert_eq!(articles.len(), 3);
@@ -289,7 +248,7 @@ async fn bad_items_are_skipped_and_the_rest_kept() {
     assert_eq!(report.skipped, 2);
     assert_eq!(report.duplicates, 1);
     assert_eq!(report.truncated, 1);
-    let (_, page) = get(&app, &day_articles(now, "")).await;
+    let (_, page) = app.get_json(&day_articles(now, "")).await;
     let longest = page["articles"]
         .as_array()
         .unwrap()
@@ -331,7 +290,7 @@ async fn a_run_takes_the_newest_few_and_the_next_runs_the_rest() {
         .unwrap()
         .unwrap();
     assert_eq!(state.etag, None);
-    let (_, page) = get(&app, &day_articles(now, "&limit=1")).await;
+    let (_, page) = app.get_json(&day_articles(now, "&limit=1")).await;
     assert_eq!(page["articles"][0]["headline"], "Bitcoin story number 0");
     run(&app, &transport).await;
     let third = run(&app, &transport).await;
@@ -434,7 +393,7 @@ async fn a_store_outage_ends_the_run_and_the_routes_say_so() {
         day_overview(app.clock.now()),
         "/v1/intelligence/articles/0123456789abcdef0123456789abcdef".to_owned(),
     ] {
-        let (status, body) = get(&app, &path).await;
+        let (status, body) = app.get_json(&path).await;
         assert_eq!(status, 503, "{path}");
         assert_eq!(body["error"]["code"], "unavailable");
     }
@@ -450,15 +409,19 @@ async fn filters_pages_and_one_article() {
     )
     .await;
 
-    let (_, crypto) = get(&app, &day_articles(now, "&categories=crypto")).await;
+    let (_, crypto) = app.get_json(&day_articles(now, "&categories=crypto")).await;
     assert_eq!(crypto["articles"].as_array().unwrap().len(), 1);
-    let (_, both) = get(&app, &day_articles(now, "&categories=crypto,central_banks")).await;
+    let (_, both) = app
+        .get_json(&day_articles(now, "&categories=crypto,central_banks"))
+        .await;
     assert_eq!(both["articles"].as_array().unwrap().len(), 2);
-    let (_, gold) = get(&app, &day_articles(now, "&markets=PAXG-PERP")).await;
+    let (_, gold) = app.get_json(&day_articles(now, "&markets=PAXG-PERP")).await;
     // Easier policy and conflict both reach gold.
     assert_eq!(gold["articles"].as_array().unwrap().len(), 2);
     // A story that moves both markets is listed once.
-    let (_, either) = get(&app, &day_articles(now, "&markets=PAXG-PERP,BTC-PERP")).await;
+    let (_, either) = app
+        .get_json(&day_articles(now, "&markets=PAXG-PERP,BTC-PERP"))
+        .await;
     let either = either["articles"].as_array().unwrap();
     let mut ids: Vec<_> = either.iter().map(|article| article["id"].clone()).collect();
     ids.dedup();
@@ -466,37 +429,39 @@ async fn filters_pages_and_one_article() {
     assert!(either.len() >= 2);
     let since = now.unix_ms() - 60 * 60 * 1000;
     let end = now.unix_ms() + HOUR_MS;
-    let (_, recent) = get(
-        &app,
-        &format!("/v1/intelligence/articles?since_ms={since}&until_ms={end}"),
-    )
-    .await;
+    let (_, recent) = app
+        .get_json(&format!(
+            "/v1/intelligence/articles?since_ms={since}&until_ms={end}"
+        ))
+        .await;
     assert_eq!(recent["articles"].as_array().unwrap().len(), 1);
     // Before the first story, and a span holding only the second.
-    let (_, earlier) = get(
-        &app,
-        &format!(
+    let (_, earlier) = app
+        .get_json(&format!(
             "/v1/intelligence/articles?since_ms={}&until_ms={since}",
             since - 24 * HOUR_MS
-        ),
-    )
-    .await;
+        ))
+        .await;
     assert_eq!(earlier["articles"].as_array().unwrap().len(), 2);
     let until = now.unix_ms() - 3 * 60 * 60 * 1000;
-    let (_, between) = get(
-        &app,
-        &format!("/v1/intelligence/articles?since_ms={until}&until_ms={since}&limit=1"),
-    )
-    .await;
+    let (_, between) = app
+        .get_json(&format!(
+            "/v1/intelligence/articles?since_ms={until}&until_ms={since}&limit=1"
+        ))
+        .await;
     assert_eq!(between["articles"].as_array().unwrap().len(), 1);
     assert!(between.get("next").is_none());
-    let (_, none) = get(&app, &day_articles(now, "&source=investinglive")).await;
+    let (_, none) = app
+        .get_json(&day_articles(now, "&source=investinglive"))
+        .await;
     assert!(none["articles"].as_array().unwrap().is_empty());
 
-    let (_, first) = get(&app, &day_articles(now, "&limit=2")).await;
+    let (_, first) = app.get_json(&day_articles(now, "&limit=2")).await;
     assert_eq!(first["articles"].as_array().unwrap().len(), 2);
     let next = first["next"].as_str().unwrap();
-    let (_, second) = get(&app, &day_articles(now, &format!("&limit=2&before={next}"))).await;
+    let (_, second) = app
+        .get_json(&day_articles(now, &format!("&limit=2&before={next}")))
+        .await;
     let rest = second["articles"].as_array().unwrap();
     assert_eq!(rest.len(), 1);
     assert_eq!(
@@ -506,19 +471,19 @@ async fn filters_pages_and_one_article() {
     assert!(second.get("next").is_none());
 
     let id = rest[0]["id"].as_str().unwrap();
-    let (status, article) = get(&app, &format!("/v1/intelligence/articles/{id}")).await;
+    let (status, article) = app
+        .get_json(&format!("/v1/intelligence/articles/{id}"))
+        .await;
     assert_eq!(status, 200);
     assert_eq!(article["id"], id);
-    let (status, body) = get(
-        &app,
-        "/v1/intelligence/articles/ffffffffffffffffffffffffffffffff",
-    )
-    .await;
+    let (status, body) = app
+        .get_json("/v1/intelligence/articles/ffffffffffffffffffffffffffffffff")
+        .await;
     assert_eq!(
         (status, body["error"]["code"].as_str()),
         (404, Some("unknown_article"))
     );
-    let (status, _) = get(&app, "/v1/intelligence/articles/not-an-id").await;
+    let (status, _) = app.get_json("/v1/intelligence/articles/not-an-id").await;
     assert_eq!(status, 404);
 
     for bad in [
@@ -534,7 +499,7 @@ async fn filters_pages_and_one_article() {
         "&before=1.zz",
         "&unknown=1",
     ] {
-        let (status, _) = get(&app, &day_articles(now, bad)).await;
+        let (status, _) = app.get_json(&day_articles(now, bad)).await;
         assert_eq!(status, 400, "{bad}");
     }
     // A page needs a span of at most 25 hours, which bounds what it reads.
@@ -547,7 +512,9 @@ async fn filters_pages_and_one_article() {
         format!("?since_ms={end}&until_ms={end}"),
         format!("?since_ms={}&until_ms={end}", end - 26 * HOUR_MS),
     ] {
-        let (status, _) = get(&app, &format!("/v1/intelligence/articles{bad}")).await;
+        let (status, _) = app
+            .get_json(&format!("/v1/intelligence/articles{bad}"))
+            .await;
         assert_eq!(status, 400, "{bad}");
     }
 }
@@ -561,21 +528,22 @@ async fn the_overview_buckets_markets_and_topics() {
         &ScriptedFeed::with([document(feed(stories(now)), "\"9\"")]),
     )
     .await;
-    let (status, overview) = get(&app, &day_overview(now)).await;
+    let (status, overview) = app.get_json(&day_overview(now)).await;
     assert_eq!(status, 200);
     assert_eq!(overview["bucket_ms"], 3_600_000);
     let markets = overview["markets"].as_array().unwrap();
     assert_eq!(markets[0]["instrument"], "BTC-PERP");
     assert_eq!(markets[0]["buckets"].as_array().unwrap().len(), 24);
     // Named and rising, eased by policy, and weighed by conflict.
-    assert_eq!(markets[0]["articles"], 3);
-    assert_eq!(markets[0]["up"], 2);
-    assert_eq!(markets[0]["down"], 1);
+    let btc = &markets[0]["tally"];
+    assert_eq!(btc["articles"], 3);
+    assert_eq!(btc["up"], 2);
+    assert_eq!(btc["down"], 1);
     let gold = markets
         .iter()
         .find(|market| market["instrument"] == "PAXG-PERP")
         .unwrap();
-    assert_eq!(gold["up"], 2);
+    assert_eq!(gold["tally"]["up"], 2);
     let topics = overview["topics"].as_array().unwrap();
     assert_eq!(topics.len(), 9);
     let crypto = topics
@@ -601,24 +569,22 @@ async fn the_overview_buckets_markets_and_topics() {
     // The three hours holding the first two stories only.
     let end = now.unix_ms();
     let start = end - 3 * 60 * 60 * 1000;
-    let (_, short) = get(
-        &app,
-        &format!("/v1/intelligence/overview?start_ms={start}&end_ms={end}"),
-    )
-    .await;
+    let (_, short) = app
+        .get_json(&format!(
+            "/v1/intelligence/overview?start_ms={start}&end_ms={end}"
+        ))
+        .await;
     assert_eq!(short["markets"][0]["buckets"].as_array().unwrap().len(), 3);
-    assert_eq!(short["markets"][0]["articles"], 2);
+    assert_eq!(short["markets"][0]["tally"]["articles"], 2);
 
     // A reader whose clock runs a little ahead still gets its new day.
     let ahead = end + 60 * 1000;
-    let (status, _) = get(
-        &app,
-        &format!(
+    let (status, _) = app
+        .get_json(&format!(
             "/v1/intelligence/overview?start_ms={ahead}&end_ms={}",
             ahead + HOUR_MS
-        ),
-    )
-    .await;
+        ))
+        .await;
     assert_eq!(status, 200);
 
     let day = 24 * 60 * 60 * 1000;
@@ -631,7 +597,9 @@ async fn the_overview_buckets_markets_and_topics() {
         format!("?start_ms={start}&end_ms={}", start + 26 * 60 * 60 * 1000),
         format!("?start_ms={later}&end_ms={}", later + day),
     ] {
-        let (status, _) = get(&app, &format!("/v1/intelligence/overview{bad}")).await;
+        let (status, _) = app
+            .get_json(&format!("/v1/intelligence/overview{bad}"))
+            .await;
         assert_eq!(status, 400, "{bad}");
     }
 }
@@ -672,16 +640,10 @@ async fn the_simulated_wire_answers_unchanged_within_a_slot() {
 #[test]
 fn investinglive_keeps_headline_and_link_only() {
     let feed: &FeedSource = &INVESTINGLIVE;
-    let source = &feed.source;
-    assert!(!source.licence.rewriting);
+    assert!(!feed.rewriting);
     assert_eq!(feed.feed_url, "https://investinglive.com/feed/");
-    assert_eq!(source.cadence, Duration::from_secs(300));
-    let stored: Vec<_> = source
-        .licence
-        .stores
-        .iter()
-        .map(|field| field.as_str())
-        .collect();
+    assert_eq!(source::CADENCE, Duration::from_secs(300));
+    let stored: Vec<_> = feed.stores.iter().map(|field| field.as_str()).collect();
     assert_eq!(
         stored,
         ["headline", "link", "published_at", "byline", "section"]

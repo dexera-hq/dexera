@@ -1,12 +1,6 @@
 "use client";
 
-import type {
-  CotMarket,
-  InstrumentId,
-  MarketOutlook,
-  MarketPulse,
-  NewsOverview,
-} from "@dexera/api-client";
+import type { InstrumentId, MarketOutlook, MarketPulse, NewsOverview } from "@dexera/api-client";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
@@ -16,9 +10,9 @@ import { MarketLogo } from "@/components/market-logo/market-logo";
 import { Direction } from "./direction";
 import { NewsEmpty, noStories } from "./empty";
 import styles from "./intelligence.module.css";
-import { DIRECTION_LABELS, leanOf, storyCount, symbolOf } from "./labels";
+import { DIRECTION_LABELS, sideOf, storyCount, symbolOf } from "./labels";
 import { Hours, LeanBar, leanSummary } from "./market-day";
-import { MarketDetail } from "./market-detail";
+import { MarketDetail, type MarketLinks } from "./market-detail";
 import { byStories } from "./rank";
 import { VirtualGrid } from "./virtual-grid";
 
@@ -41,23 +35,24 @@ function MarketCard({
   onOpen: (market: InstrumentId) => void;
 }) {
   const symbol = symbolOf(market.instrument);
-  const quiet = market.articles === 0;
+  const { tally } = market;
+  const quiet = tally.articles === 0;
   const body = (
     <>
       <span className={styles.cardHead}>
         <MarketLogo market={market.instrument} size={24} />
         <span className={styles.cardSymbol}>{symbol}</span>
         <span className={styles.cardCount}>
-          {quiet ? "No stories" : storyCount(market.articles)}
+          {quiet ? "No stories" : storyCount(tally.articles)}
         </span>
         {quiet && !outlook ? null : (
           <Icon icon={ArrowRight01Icon} size={16} className={styles.cardGo} />
         )}
       </span>
-      <LeanBar market={market} />
+      <LeanBar tally={tally} />
       <Hours buckets={market.buckets} busiest={busiest} start={overview.start_ms} now={now} />
       <span className={styles.cardLean}>
-        <span data-direction={leanOf(market.net)}>{leanSummary(market)}</span>
+        <span data-direction={sideOf(tally.net)}>{leanSummary(tally)}</span>
         {outlook ? (
           <span className={styles.cardOutlook}>
             Outlook <Direction direction={outlook.lean} />
@@ -77,7 +72,7 @@ function MarketCard({
       type="button"
       className={styles.marketCard}
       data-quiet={quiet || undefined}
-      aria-label={`${symbol}: ${quiet ? "no stories" : storyCount(market.articles)}, ${leanSummary(market).toLowerCase()}${outlook ? `, outlook ${DIRECTION_LABELS[outlook.lean].toLowerCase()}` : ""}. Show details.`}
+      aria-label={`${symbol}: ${quiet ? "no stories" : storyCount(tally.articles)}, ${leanSummary(tally).toLowerCase()}${outlook ? `, outlook ${DIRECTION_LABELS[outlook.lean].toLowerCase()}` : ""}. Show details.`}
       onClick={() => onOpen(market.instrument)}
     >
       {body}
@@ -96,10 +91,7 @@ export function MarketPulses({
   isToday,
   outlooks,
   maxConfidence,
-  onPick,
-  onPositioning,
-  onSeasonality,
-  onCalendar,
+  links,
   onShowAll,
 }: {
   overview: NewsOverview;
@@ -111,11 +103,8 @@ export function MarketPulses({
   /** Markets to show; none is every one. */
   shown: InstrumentId[];
   hideQuiet: boolean;
-  onPick: (market: InstrumentId) => void;
-  onPositioning: (market: CotMarket) => void;
-  onSeasonality: (market: InstrumentId) => void;
-  /** Shows a day in the calendar. */
-  onCalendar: (day: Date) => void;
+  /** Where a market's detail leads. */
+  links: MarketLinks;
   onShowAll: () => void;
 }) {
   const [open, setOpen] = useState<InstrumentId | null>(null);
@@ -124,10 +113,10 @@ export function MarketPulses({
   const picked = overview.markets.filter(
     (market) => shown.length === 0 || shown.includes(market.instrument),
   );
-  const ranked = byStories(picked);
+  const ranked = byStories(picked, (market) => market.tally.articles);
   const busy = ranked.busy;
   const quiet = hideQuiet ? [] : ranked.quiet;
-  const all = overview.markets.some((market) => market.articles > 0);
+  const all = overview.markets.some((market) => market.tally.articles > 0);
   // Without stories the cards still carry today's outlook.
   if (!all && outlooks.size === 0) return <NewsEmpty place="panel" {...noStories(isToday)} />;
   if (busy.length + quiet.length === 0)
@@ -180,10 +169,7 @@ export function MarketPulses({
               now={now}
               outlook={outlooks.get(detail.instrument)}
               maxConfidence={maxConfidence}
-              onPick={onPick}
-              onPositioning={onPositioning}
-              onSeasonality={onSeasonality}
-              onCalendar={onCalendar}
+              links={links}
             />
           </DialogContent>
         ) : null}

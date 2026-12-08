@@ -1,30 +1,9 @@
 /* The Calendar tab: a countdown to the next major events, the month as a board, the chosen day
-   on a rail. Inside the Intelligence frame, a size container. Each kind of event keeps one
-   series color everywhere it appears. */
+   on a rail. Inside the Intelligence frame, a size container, which gives each kind of event
+   one series color (`--kind`) everywhere it appears. */
 .calendar {
   display: grid;
   gap: var(--space-4);
-}
-
-.calendar [data-kind="rate_decision"] {
-  --kind: var(--series-1);
-}
-
-.calendar [data-kind="inflation"] {
-  --kind: var(--series-2);
-}
-
-.calendar [data-kind="jobs"] {
-  --kind: var(--series-3);
-}
-
-.calendar [data-kind="positioning_release"] {
-  --kind: var(--series-4);
-}
-
-.calendar [data-kind="options_expiry"],
-.calendar [data-kind="futures_expiry"] {
-  --kind: color-mix(in oklab, var(--foreground) 45%, var(--surface));
 }
 
 /* Coming up: a tile per major event, its time left large. */
@@ -84,7 +63,7 @@ li.tile {
   width: 8px;
   height: 8px;
   border-radius: var(--radius-pill);
-  background: var(--kind, var(--border));
+  background: var(--kind);
 }
 
 .tileLeft {
@@ -264,7 +243,7 @@ li.tile {
   border-radius: 6px;
   background: color-mix(in oklab, var(--kind) 16%, transparent);
   color: color-mix(in oklab, var(--kind) 55%, var(--foreground));
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -283,7 +262,7 @@ li.tile {
 .chipMore {
   padding-inline: 6px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 /* On a phone each event is a dot. */

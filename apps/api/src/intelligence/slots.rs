@@ -34,12 +34,6 @@ pub fn runs_per_day(slot: MarketSlot) -> usize {
         .count()
 }
 
-/// The minute of the hour of a scheduled time in Unix milliseconds.
-pub fn minute_of(scheduled_ms: f64) -> u32 {
-    let minutes = (scheduled_ms / 60_000.0).floor();
-    (minutes.rem_euclid(60.0)) as u32
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -54,9 +48,5 @@ mod tests {
         assert_eq!(market + financial + commodities + statistics, 24 * 60);
         // Every tracked market is computed at least once a day.
         assert!(statistics >= super::super::lexicon::TRACKED.len());
-        assert_eq!(
-            minute_of((499_000.0 * 3_600.0 + 3.0 * 60.0) * 1_000.0 + 59_999.0),
-            3
-        );
     }
 }

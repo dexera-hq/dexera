@@ -4,12 +4,12 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{D1Store, number, optional_text, optional_time, stored, text, time};
+use super::{D1Store, intelligence::state_values, number, optional_text, stored, text, time};
 use crate::{
     clock::Timestamp,
     intelligence::{
-        ArticleId, ImpactDirection, ImpactStrength, MarketImpact, NewsArticle, NewsCategory,
-        NewsSpan, Provenance, SourceId,
+        ArticleId, FeedId, ImpactDirection, ImpactStrength, MarketImpact, NewsArticle,
+        NewsCategory, NewsSpan, Provenance,
         source::SourceState,
         sql,
         store::{ArticleFilter, ImpactPoint, MAX_OVERVIEW_ROWS, NewsStore, TopicPoint},
@@ -52,7 +52,7 @@ impl ArticleRow {
         }
         Ok(NewsArticle {
             id: stored(&self.id, ArticleId::parse)?,
-            source: stored(&self.source, SourceId::parse)?,
+            source: stored(&self.source, FeedId::parse)?,
             url: self.url,
             headline: self.headline,
             summary: self.summary,
@@ -147,22 +147,10 @@ impl NewsStore for D1Store {
             statements.push((sql::SAVE_TOPICS, vec![text(&rows)]));
             statements.push((sql::SAVE_IMPACTS, vec![text(&rows)]));
         }
-        statements.push((
-            sql::SAVE_SOURCE,
-            vec![
-                text(state.source.as_str()),
-                text(state.status.as_str()),
-                optional_text(state.etag.as_deref()),
-                optional_text(state.last_modified.as_deref()),
-                optional_time(state.checked_at),
-                optional_time(state.changed_at),
-                number(state.failures),
-                number(state.day),
-                number(state.day_items),
-                optional_text(state.cursor.as_deref()),
-                text(&rows),
-            ],
-        ));
+        // `SAVE_SOURCE` binds the state as `SAVE_STATE` does, then the articles it counts.
+        let mut values = state_values(state);
+        values.push(text(&rows));
+        statements.push((sql::SAVE_SOURCE, values));
         let results = self.batch("news_save", statements).await?;
         if articles.is_empty() {
             return Ok(0);
@@ -177,7 +165,7 @@ impl NewsStore for D1Store {
             time(end_at),
             text(end_id),
             number(filter.categories.bits()),
-            optional_text(filter.source.map(SourceId::as_str)),
+            optional_text(filter.source.map(FeedId::as_str)),
             number(limit),
         ];
         // The most selective index: the market's, then a single category's, then time's.

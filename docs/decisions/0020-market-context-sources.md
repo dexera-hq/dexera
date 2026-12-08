@@ -40,16 +40,19 @@ Dexera keep and show derived figures without attribution, its cost, and its budg
 ## Decision
 
 **One source model for every kind.** `SourceDescriptor` (ADR 0019) now describes any source: its
-`SourceId`, name, `SourceKind` (`rss`, `reports`, `candles` or `schedule`), home URL, cadence and
-`Licence`, whose `stores` lists `StoredField`s (identifying fields for news, `figures`,
-`published_at`, `derived` or `dates`). Feed-only details moved to `FeedSource`. Every source keeps
-its state in one table (`news_sources` became `intel_sources`, with `day_articles` renamed
-`day_items` and a `cursor` for how far it has read, in its own terms). Fetching is one
+`SourceId`, name, home URL and `Licence` (the terms and a note people read). Every source is
+listed once in `source::SOURCES`, which a test holds to `SourceId`. Feed-only details moved to
+`FeedSource`: the `FeedId` articles carry on the wire, the `StoredField`s kept, whether rewriting
+is allowed, the feed URL and hosts. Each kind runs on its own schedule (the news cron, or slots of
+the market cron below), so a descriptor carries no cadence. Every source keeps its state in one
+table (`news_sources` became `intel_sources`, with `day_articles` renamed `day_items` and a
+`cursor` for how far it has read, typed per kind by `source::Cursor`: the latest report date for
+positioning, the market computed last for statistics). Fetching is one
 `SourceTransport::get` for every fetched kind (`intelligence::fetch`): one conditional GET with an
 `Accept` per kind, a timeout, no redirects and a byte cap. There is no compatibility layer: the
 news types were renamed in place.
 
-**Positioning** (`intelligence::positioning`, kind `reports`). Two sources, one per report
+**Positioning** (`intelligence::positioning`, reports). Two sources, one per report
 family: `cftc_financial` reads the Traders in Financial Futures dataset (`gpe5-46if`) for Bitcoin,
 Ether, Solana, XRP, the S&P 500, the Nasdaq 100, the dollar index, the 10 year Treasury and VIX
 futures. `cftc_commodities` reads the Disaggregated dataset (`72hh-3qpy`) for gold, silver and
@@ -59,9 +62,12 @@ for every market. A row keeps the report date, open interest and each group's lo
 JSON in the family's order (`cot_reports`). The speculators are leveraged funds or managed money.
 Reads compute the rest from the stored weeks: nets, weekly changes, the speculators' net against
 its last 156 weeks (percentile and z-score), crowding (from the 90th percentile crowded, from the
-65th leaning), how many weeks it has moved one way, and staleness after 14 days. A run reads only
-when a report is due (Friday 19:30 UTC onward for the Tuesday before), asks for the weeks after the
-latest stored, oldest first, at most 100 rows, and writes them with the state in one batch. A
+65th leaning), how many weeks it has moved one way, and staleness after 14 days. One rule says
+when a report comes out (`positioning::release_of`): the Friday after its Tuesday at 15:30 New
+York time, or the Monday after when that Friday is a fixed federal holiday, as observed. The
+ingester, the summaries' release times, reads as of a past day and the calendar all use it. A run
+reads only once a report is out, asks for the weeks after the latest stored, oldest first, at most
+100 rows, and writes them with the state in one batch. A
 report dated any day of the expected week counts, since a holiday can move it off Tuesday. When
 only that report is missing six hours after it was due, it is late, and a run asks for it every
 six hours rather than every hour. Every
@@ -69,7 +75,7 @@ field is checked as read: an unknown market, a date that is not a report day, or
 range is counted and skipped. `POSITIONING` (`cftc`, `mock` locally, or unset) selects the source.
 `mock::positioning` answers the same queries offline with made-up weeks.
 
-**Statistics** (`intelligence::stats`, kind `candles`, model `stats-1`). One tracked market a run,
+**Statistics** (`intelligence::stats`, candles, model `stats-1`). One tracked market a run,
 in turn, from the configured market data provider (so the mock computes them too): up to 1,500
 daily candles and 2,000 hourly. It computes returns by calendar month and
 weekday (average, median, share and exact count of up periods), by UTC hour, the typical path of a year and this
@@ -77,16 +83,19 @@ year's, the next four weeks in past years, 7, 30 and 90 day realized volatility 
 one's percentile in its year (`VolRegime`: compressed under the 20th, elevated from the 80th,
 extreme from the 95th) and the year's range. One row per
 market is replaced each time (`intel_market_stats`). A market the provider cannot read keeps its
-last statistics and the next run moves on. Statistics older than three days are shown as stale.
+last statistics and the next run moves on. Statistics older than three days are served as stale.
 
-**Calendar** (`intelligence::calendar`, kind `schedule`). No request and no storage. Fed rate
+**Calendar** (`intelligence::calendar`, a schedule). No request and no storage. Fed rate
 decisions, US CPI and jobs releases are kept in code from their published schedules through
 November 2027 (`PUBLISHED_UNTIL`, which every published date stays before), weekly positioning
-releases from the CFTC's schedule and computed after it (marked expected, and moved to the Monday
-after a Friday federal holiday), and monthly crypto options and futures expiries computed from
-their rules. Each event has an importance, notes (with projections, quarterly, moved for a
-holiday) and the markets it usually moves. A rate decision is expected until the meeting before it
-has taken place. A read covers at most 92 days.
+releases from `release_of` (it matches every date the CFTC published, through
+`POSITIONING_PUBLISHED_UNTIL`, and later ones are marked expected), and monthly crypto options and
+futures expiries computed from their rules. Times are civil times in New York, London or UTC
+(`clock::Zone`). Each event has an importance, notes (with projections, quarterly, moved for a
+holiday) and the markets it usually moves, derived rather than listed: US data and rates move the
+markets the news rules treat as risk assets or havens (`lexicon::MacroRole`), positioning releases
+move the markets positioning stands for, and expiries bitcoin and ether. A rate decision is
+expected until the meeting before it has taken place. A read covers at most 92 days.
 
 **Outlook** (`intelligence::outlook`, model `context-1`). The market-impact model's second stage:
 for each tracked market it puts the last day's news impact beside positioning, the current month's
@@ -108,8 +117,11 @@ market's summary), `GET /v1/intelligence/positioning/{market}` (156 weeks of eac
 both taking `as_of_ms` to read the weeks released by a past day as they stood then,
 `GET /v1/intelligence/seasonality/{instrument}` (404 `unknown_market` when not computed yet),
 `GET /v1/intelligence/calendar?start_ms&end_ms` and `GET /v1/intelligence/outlook`. Positioning
-and statistics are the same for everyone, so each isolate keeps them 10 minutes, and the outlook
-five, or 30 seconds when a source was missing from it. A 503 is `unavailable`.
+and statistics are the same for everyone, so each isolate keeps them `CONTEXT_TTL` (10 minutes,
+through one `cache::Kept`), and the outlook five, or 30 seconds when a source was missing from it.
+The seasonality route serves the statistics with whether they are stale, which the API decides
+as it does for positioning. The outlook's news and each market's news pulse are one
+`ImpactTally`. A 503 is `unavailable`.
 
 **Retention.** The daily cron deletes positioning weeks older than 160 weeks. Statistics replace
 themselves and the calendar stores nothing.

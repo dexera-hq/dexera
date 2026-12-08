@@ -21,7 +21,7 @@ import { Icon } from "@/components/icon/icon";
 import { MarketLogo } from "@/components/market-logo/market-logo";
 import { NEWS_MARKETS, type RowStyle } from "@/lib/intelligence-view";
 import styles from "./intelligence.module.css";
-import { CATEGORY_LABELS, leanOf, type NetLean, storyCount, symbolOf } from "./labels";
+import { CATEGORY_LABELS, type Side, sideOf, storyCount, symbolOf } from "./labels";
 import { matching } from "./rank";
 
 type Option<Value extends string> = {
@@ -30,8 +30,15 @@ type Option<Value extends string> = {
   icon?: ReactNode;
   /** Stories that day; unknown while the day's counts load. */
   count?: number;
-  lean?: NetLean;
+  lean?: Side;
 };
+
+/** A market as the menus list it: its symbol beside its logo. */
+const marketOption = (market: InstrumentId): Option<InstrumentId> => ({
+  value: market,
+  label: symbolOf(market),
+  icon: <MarketLogo key={market} market={market} size={20} />,
+});
 
 /** Labels shown on the button before the rest are counted. */
 const NAMED = 1;
@@ -299,7 +306,7 @@ export function MarketFilter({
   name?: string;
   everyMarket?: boolean;
 }) {
-  const pulses = new Map(overview?.markets.map((market) => [market.instrument, market]));
+  const pulses = new Map(overview?.markets.map((market) => [market.instrument, market.tally]));
   const shown = [...NEWS_MARKETS]
     .filter(
       (market) =>
@@ -319,12 +326,10 @@ export function MarketFilter({
       options={shown.map((market) => {
         const pulse = pulses.get(market);
         return {
-          value: market,
-          label: symbolOf(market),
-          icon: <MarketLogo key={market} market={market} size={20} />,
+          ...marketOption(market),
           count: overview ? (pulse?.articles ?? 0) : undefined,
-          lean: pulse ? leanOf(pulse.net) : undefined,
-        } satisfies Option<InstrumentId>;
+          lean: pulse ? sideOf(pulse.net) : undefined,
+        };
       })}
     />
   );
@@ -387,11 +392,7 @@ export function MarketPicker({
       onChange={([next]) => {
         if (next) onChange(next);
       }}
-      options={NEWS_MARKETS.map((market) => ({
-        value: market,
-        label: symbolOf(market),
-        icon: <MarketLogo key={market} market={market} size={20} />,
-      }))}
+      options={NEWS_MARKETS.map(marketOption)}
     />
   );
 }

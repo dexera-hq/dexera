@@ -1,11 +1,10 @@
 import {
   expect,
   fitsViewport,
-  hydrated,
   ingestContext,
   ingestNews,
+  openIntelligence,
   PHONE,
-  signUp,
   test,
 } from "./fixtures";
 
@@ -18,10 +17,7 @@ test("Positioning lists the futures, opens one market's weeks and reads the day 
   page,
   baseURL,
 }) => {
-  await signUp(page.request, baseURL, "intelpos");
-  await page.goto("/dashboard/intelligence");
-  await hydrated(page);
-  await page.getByRole("tab", { name: "Positioning" }).click();
+  await openIntelligence(page, baseURL, "intelpos", "Positioning");
 
   const bitcoin = page.getByRole("button", { name: /^Bitcoin: / });
   await expect(bitcoin).toHaveAttribute("aria-pressed", "true");
@@ -76,10 +72,7 @@ test("Seasonality shows a market's year from the shared picker, and says when on
   page,
   baseURL,
 }) => {
-  await signUp(page.request, baseURL, "intelseason");
-  await page.goto("/dashboard/intelligence");
-  await hydrated(page);
-  await page.getByRole("tab", { name: "Seasonality" }).click();
+  await openIntelligence(page, baseURL, "intelseason", "Seasonality");
   await expect(page.getByRole("button", { name: "Market: BTC" })).toBeVisible();
   await expect(page.getByRole("list", { name: "BTC average return by month" })).toBeVisible();
   await expect(page.getByRole("listitem", { name: /^Jan: / })).toBeVisible();
@@ -112,10 +105,7 @@ test("Calendar counts down, shows the month and the day picked, and the picker c
   page,
   baseURL,
 }) => {
-  await signUp(page.request, baseURL, "intelcal");
-  await page.goto("/dashboard/intelligence");
-  await hydrated(page);
-  await page.getByRole("tab", { name: "Calendar" }).click();
+  await openIntelligence(page, baseURL, "intelcal", "Calendar");
 
   const upcoming = page.getByRole("list", { name: "Coming up" });
   await expect(upcoming.getByRole("button").first()).toBeVisible();
@@ -158,10 +148,7 @@ test("A Markets card stays brief and opens its market's detail with the outlook"
   page,
   baseURL,
 }) => {
-  await signUp(page.request, baseURL, "intelcard");
-  await page.goto("/dashboard/intelligence");
-  await hydrated(page);
-  await page.getByRole("tab", { name: "Markets" }).click();
+  await openIntelligence(page, baseURL, "intelcard", "Markets");
   const card = page.getByRole("button", { name: /^BTC: .*Show details\.$/ });
   await expect(card).toContainText("Outlook");
   await expect(card).not.toContainText("Positioning");
@@ -196,7 +183,6 @@ test("A Markets card stays brief and opens its market's detail with the outlook"
 });
 
 test("A positioning outage says so and recovers on retry", async ({ page, baseURL }) => {
-  await signUp(page.request, baseURL, "intelposout");
   let fail = true;
   await page.route("**/api/intelligence/positioning", (route) =>
     fail
@@ -211,9 +197,7 @@ test("A positioning outage says so and recovers on retry", async ({ page, baseUR
         })
       : route.continue(),
   );
-  await page.goto("/dashboard/intelligence");
-  await hydrated(page);
-  await page.getByRole("tab", { name: "Positioning" }).click();
+  await openIntelligence(page, baseURL, "intelposout", "Positioning");
   await expect(
     page.getByText("This part of Intelligence is unavailable right now. Try again later."),
   ).toBeVisible();
@@ -223,9 +207,7 @@ test("A positioning outage says so and recovers on retry", async ({ page, baseUR
 });
 
 test("The context tabs fit a phone", PHONE, async ({ page, baseURL }) => {
-  await signUp(page.request, baseURL, "intelctxphone");
-  await page.goto("/dashboard/intelligence");
-  await hydrated(page);
+  await openIntelligence(page, baseURL, "intelctxphone");
   for (const [tab, ready] of [
     ["Positioning", page.getByRole("region", { name: "Bitcoin positioning" })],
     ["Seasonality", page.getByRole("region", { name: "By month" })],

@@ -10,35 +10,26 @@ import { useMemo } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { LineChart, type LineChartSeries } from "@/components/arc/line-chart/line-chart";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
-import { Loading, SampleCircle } from "@/components/loading/loading";
+import { SampleCircle } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
+import { formatCount, formatSigned, ordinal } from "@/lib/market-format";
 import { useFetched } from "@/lib/use-fetched";
 import { fetchPositioning, fetchPositioningHistory } from "./api";
 import styles from "./context.module.css";
-import { NetLine, PercentileTrack } from "./context-charts";
+import { NetLine, Track, TrackSample } from "./context-charts";
 import { ContextEmpty } from "./context-empty";
 import {
   CROWDING_LABELS,
   CROWDING_SIDE,
-  contracts,
+  CROWDING_TONE,
   FUTURES_GROUPS,
   FUTURES_LABELS,
   GROUP_LABELS,
-  ordinal,
-  signOf,
 } from "./context-labels";
-
-const date = new Intl.DateTimeFormat(undefined, {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
-const fullDate = new Intl.DateTimeFormat(undefined, {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
+import { crowdedSide, historyText } from "./context-model";
+import { utcFullDate, utcShortDate } from "./day";
+import { sideOf } from "./labels";
+import { Stat, Stats, StatsSample } from "./stat";
 
 /** "Rising 3 weeks", "Falling 1 week", "Flat". */
 function streakText(streak: number) {
@@ -49,10 +40,23 @@ function streakText(streak: number) {
 
 /** "82nd percentile of 3 years". */
 const percentileText = (summary: PositioningSummary) =>
-  `${ordinal(summary.percentile)} percentile of ${summary.weeks >= 150 ? "3 years" : `${summary.weeks} weeks`}`;
+  `${ordinal(summary.percentile)} percentile of ${historyText(summary.weeks)}`;
+
+/** The percentile as a track, read out in words. */
+const PercentileTrack = ({ summary }: { summary: PositioningSummary }) => (
+  <Track
+    look="percentile"
+    at={summary.percentile}
+    side={crowdedSide(summary.percentile)}
+    label={percentileText(summary)}
+  />
+);
+
+/** The skeleton of the tab and its label, also shown before the reader's day is known. */
+export const POSITIONING_WAIT = { label: "Loading positioning", sample: <PositioningSample /> };
 
 /** Positioning: where large speculators stand in the futures markets Dexera follows, against
- *  their last three years, as of the day shown, with one market's weeks beside the list. */
+ *  their history, as of the day shown, with one market's weeks beside the list. */
 export function PositioningPanel({
   asOf,
   market,
@@ -69,12 +73,7 @@ export function PositioningPanel({
     String(asOf),
   );
   return (
-    <FetchedView
-      state={overview.state}
-      label="Loading positioning"
-      sample={<PositioningSample />}
-      onRetry={overview.reload}
-    >
+    <FetchedView state={overview.state} {...POSITIONING_WAIT} onRetry={overview.reload}>
       {(data) => (
         <PositioningBoard overview={data} asOf={asOf} market={market} onMarket={onMarket} />
       )}
@@ -160,7 +159,7 @@ function PositioningRow({
         <span className={styles.rowLabel}>{name}</span>
       </span>
       <span className={styles.rowTrack}>
-        <PercentileTrack value={summary.percentile} label={percentileText(summary)} />
+        <PercentileTrack summary={summary} />
       </span>
       <span className={styles.rowFigure} data-direction={CROWDING_SIDE[summary.crowding]}>
         {CROWDING_LABELS[summary.crowding]}
@@ -193,48 +192,40 @@ function PositioningDetail({
         <div className={styles.detailName}>
           {summary.instrument ? <MarketLogo market={summary.instrument} size={28} /> : null}
           <h2 className={styles.detailTitle}>{name}</h2>
-          <Badge
-            tone={
-              summary.crowding.startsWith("crowded")
-                ? "warning"
-                : summary.crowding === "neutral"
-                  ? "neutral"
-                  : "info"
-            }
-          >
-            {CROWDING_LABELS[summary.crowding]}
-          </Badge>
+          <Badge tone={CROWDING_TONE[summary.crowding]}>{CROWDING_LABELS[summary.crowding]}</Badge>
           {summary.stale ? <Badge tone="danger">Out of date</Badge> : null}
         </div>
       </header>
-      <dl key={`${summary.market}-stats`} className={styles.stats}>
+      <Stats key={`${summary.market}-stats`} look="pairs" className={styles.detailStats}>
         <Stat
           label="Speculators' net"
-          value={contracts(summary.net)}
+          value={formatCount(summary.net)}
           note={`${summary.net_share.toFixed(1)}% of open interest`}
-          direction={signOf(summary.net)}
+          side={sideOf(summary.net)}
         />
         <Stat
           label="Last week"
-          value={summary.net_change == null ? "No change yet" : contracts(summary.net_change, true)}
+          value={
+            summary.net_change == null ? "No change yet" : formatCount(summary.net_change, true)
+          }
           note={streakText(summary.streak)}
-          direction={signOf(summary.net_change)}
+          side={sideOf(summary.net_change)}
         />
         <Stat
-          label="Against 3 years"
+          label={`Against ${historyText()}`}
           value={`${ordinal(summary.percentile)} percentile`}
-          note={`${summary.z_score >= 0 ? "+" : "-"}${Math.abs(summary.z_score).toFixed(1)} σ from the average`}
+          note={`${formatSigned(summary.z_score)} σ from the average`}
         />
         <Stat
           label="Open interest"
-          value={contracts(summary.open_interest)}
+          value={formatCount(summary.open_interest)}
           note={
             summary.open_interest_change == null
               ? "Contracts"
-              : `${contracts(summary.open_interest_change, true)} on the week`
+              : `${formatCount(summary.open_interest_change, true)} on the week`
           }
         />
-      </dl>
+      </Stats>
       <PercentileScale summary={summary} />
       <FetchedView
         state={history.state}
@@ -254,33 +245,11 @@ function PositioningDetail({
   );
 }
 
-function Stat({
-  label,
-  value,
-  note,
-  direction,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  direction?: "up" | "down" | undefined;
-}) {
-  return (
-    <div className={styles.stat}>
-      <dt className={styles.statLabel}>{label}</dt>
-      <dd className={styles.statValue} data-direction={direction}>
-        {value}
-      </dd>
-      <dd className={styles.statNote}>{note}</dd>
-    </div>
-  );
-}
-
 /** The percentile on a labelled scale, crowded ends marked. */
 function PercentileScale({ summary }: { summary: PositioningSummary }) {
   return (
     <div className={styles.scale}>
-      <PercentileTrack value={summary.percentile} label={percentileText(summary)} />
+      <PercentileTrack summary={summary} />
       <div className={styles.scaleLabels} aria-hidden="true">
         <span>Most short</span>
         <span>Most long</span>
@@ -289,13 +258,14 @@ function PercentileScale({ summary }: { summary: PositioningSummary }) {
   );
 }
 
+/** The groups' colors in order; the frame's neutral series serves the rest. */
 const GROUP_COLORS = [
   "var(--series-1)",
   "var(--series-2)",
   "var(--series-3)",
   "var(--series-4)",
-  "color-mix(in oklab, var(--foreground) 40%, var(--surface))",
-];
+] as const;
+const groupColor = (index: number) => GROUP_COLORS[index] ?? "var(--series-neutral)";
 
 /** Every group's net, week by week, the speculators first and the others to switch on. */
 function GroupChart({ history }: { history: PositioningHistory }) {
@@ -305,13 +275,13 @@ function GroupChart({ history }: { history: PositioningHistory }) {
     const series: LineChartSeries[] = order.map((group, index) => ({
       key: group,
       label: GROUP_LABELS[group],
-      color: GROUP_COLORS[index] ?? GROUP_COLORS[4],
+      color: groupColor(index),
       area: index === 0,
     }));
     const data = history.weeks.map((week) => ({
       key: String(week.report_date_ms),
-      label: fullDate.format(week.report_date_ms),
-      axisLabel: date.format(week.report_date_ms),
+      label: utcFullDate(week.report_date_ms),
+      axisLabel: utcShortDate(week.report_date_ms),
       values: Object.fromEntries(week.groups.map((group) => [group.group, group.net])),
     }));
     return { series, data, hidden: order.slice(2) };
@@ -329,7 +299,7 @@ function GroupChart({ history }: { history: PositioningHistory }) {
         curve="linear"
         defaultHiddenSeries={hidden}
         categoryLabel="Week"
-        formatValue={(value) => contracts(value)}
+        formatValue={(value) => formatCount(value)}
       />
     </div>
   );
@@ -341,7 +311,7 @@ const SAMPLE_GROUPS: LineChartSeries[] = (
 ).map((group, index) => ({
   key: group,
   label: GROUP_LABELS[group],
-  color: GROUP_COLORS[index] ?? GROUP_COLORS[4]!,
+  color: groupColor(index),
 }));
 
 /** The weeks' chart without its weeks: its title, legend and plot, at the real chart's size. */
@@ -377,7 +347,7 @@ function PositioningSample() {
                     <span className={styles.rowLabel}>Market name</span>
                   </span>
                   <span className={styles.rowTrack}>
-                    <span className={styles.track} skullet-block="" />
+                    <TrackSample look="percentile" />
                   </span>
                   <span className={styles.rowFigure}>Leaning</span>
                   <span className={styles.rowSpark} skullet-block="" />
@@ -395,17 +365,9 @@ function PositioningSample() {
             <Badge>Leaning</Badge>
           </div>
         </div>
-        <div className={styles.stats}>
-          {Array.from({ length: 4 }, (_, index) => (
-            <div key={index} className={styles.stat}>
-              <span className={styles.statLabel}>Figure</span>
-              <span className={styles.statValue}>Value</span>
-              <span className={styles.statNote}>A short note</span>
-            </div>
-          ))}
-        </div>
+        <StatsSample look="pairs" />
         <div className={styles.scale}>
-          <span className={styles.track} skullet-block="" />
+          <TrackSample look="percentile" />
           <div className={styles.scaleLabels}>
             <span>Most short</span>
             <span>Most long</span>
@@ -414,14 +376,5 @@ function PositioningSample() {
         <GroupChartSample />
       </div>
     </div>
-  );
-}
-
-/** The tab before the reader's day is known. */
-export function PositioningWaiting() {
-  return (
-    <Loading loading label="Loading positioning" sample={<PositioningSample />} fill={false}>
-      {() => null}
-    </Loading>
   );
 }

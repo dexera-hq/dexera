@@ -1,13 +1,26 @@
 /** The figures the context tabs derive from what the API sends. Presentation only: Rust computes
  *  every statistic, the page only picks and words them. */
-import { API_LIMITS, type MarketStats, type PeriodStat } from "@dexera/api-client";
-import { DAY_MS } from "@/lib/time";
+import {
+  API_LIMITS,
+  type MarketStats,
+  type OutlookOverview,
+  type PeriodStat,
+} from "@dexera/api-client";
+import type { Side } from "./labels";
 
 /** At or beyond this percentile, either way, speculators are crowded. */
 export const CROWDED = API_LIMITS.positioning_crowded_percentile;
 
-/** Statistics older than this were missed by their runs: the page says so. */
-export const STATS_STALE_MS = 3 * DAY_MS;
+/** The side a percentile is crowded on, if it is at either end. */
+export const crowdedSide = (percentile: number): Side | undefined =>
+  percentile >= CROWDED ? "up" : percentile <= 100 - CROWDED ? "down" : undefined;
+
+/** The weeks positioning is weighed against once its history is full. */
+const HISTORY_WEEKS: number = API_LIMITS.positioning_history_weeks;
+
+/** What positioning is weighed against: "3 years" once the history is full, its weeks before. */
+export const historyText = (weeks = HISTORY_WEEKS) =>
+  weeks >= HISTORY_WEEKS ? `${Math.round(HISTORY_WEEKS / 52)} years` : `${weeks} weeks`;
 
 /** "Up in 6 of 9 years", from the exact count the API sends. */
 export function yearsUp(stat: Pick<PeriodStat, "ups" | "samples">, unit = "years") {
@@ -28,3 +41,7 @@ export function hourExtremes(stats: MarketStats) {
     .sort((a, b) => b.mean_abs_pct - a.mean_abs_pct);
   return { busiest: ranked[0], calmest: ranked[ranked.length - 1] };
 }
+
+/** Each tracked market's outlook, by market. */
+export const outlookByMarket = (overview: OutlookOverview | null) =>
+  new Map(overview?.markets.map((outlook) => [outlook.instrument, outlook]) ?? []);

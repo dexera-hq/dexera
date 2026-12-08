@@ -1,5 +1,5 @@
 /* A market's detail in its dialog: the verdict, the signals behind it and the next event. The
-   dialog sets the lean colors (ADR 0004); each kind of event keeps its calendar color. */
+   dialog sets the lean colors (ADR 0004) and each kind of event's color, as the calendar has it. */
 .detail {
   display: grid;
   gap: var(--space-4);
@@ -168,60 +168,6 @@ button.signal {
   height: 1.5rem;
 }
 
-/* A dot on a track from 0 to 100; centered gauges mark the middle and fill from it. */
-.gauge {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in oklab, var(--foreground) 10%, transparent);
-}
-
-.gauge[data-centered]::before {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  left: 50%;
-  width: 1px;
-  background: var(--border-strong);
-  content: "";
-}
-
-.gaugeFill {
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: var(--at);
-  border-radius: inherit;
-  background: color-mix(in oklab, var(--pull) 45%, transparent);
-}
-
-.gauge[data-centered] .gaugeFill {
-  left: min(50%, var(--at));
-  width: calc(max(50%, var(--at)) - min(50%, var(--at)));
-}
-
-.gaugeDot {
-  position: absolute;
-  top: 50%;
-  left: var(--at);
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--surface);
-  border-radius: var(--radius-pill);
-  background: color-mix(in oklab, var(--pull) 85%, var(--foreground));
-  translate: -50% -50%;
-}
-
-.signal:has(.signalValue:not([data-direction])) .gaugeDot {
-  background: var(--text-secondary);
-}
-
-.signal:has(.signalValue:not([data-direction])) .gaugeFill {
-  background: color-mix(in oklab, var(--foreground) 20%, transparent);
-}
-
 /* The next event: a date stub, what and when, and the time left. */
 .ticket {
   display: grid;
@@ -239,23 +185,6 @@ button.signal {
   text-align: start;
   cursor: pointer;
   transition: border-color var(--duration-fast) var(--ease-standard);
-  --kind: var(--text-secondary);
-}
-
-.ticket[data-kind="rate_decision"] {
-  --kind: var(--series-1);
-}
-
-.ticket[data-kind="inflation"] {
-  --kind: var(--series-2);
-}
-
-.ticket[data-kind="jobs"] {
-  --kind: var(--series-3);
-}
-
-.ticket[data-kind="positioning_release"] {
-  --kind: var(--series-4);
 }
 
 @media (hover: hover) {

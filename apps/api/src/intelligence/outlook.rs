@@ -8,18 +8,15 @@
 //!
 //! [ADR 0020]: ../../../../docs/decisions/0020-market-context-sources.md
 
-use std::{
-    collections::HashMap,
-    sync::{Mutex, MutexGuard, PoisonError},
-    time::Duration,
-};
+use std::{collections::HashMap, time::Duration};
 
 use axum::{Json, extract::State, http::HeaderMap};
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::{
-    ImpactDirection, ImpactStrength, IntelligenceServices, NewsSpan,
+    ImpactDirection, ImpactStrength, ImpactTally, IntelligenceServices, NewsSpan,
+    cache::Kept,
     calendar::{self, CalendarEvent, EventImportance},
     lexicon::TRACKED,
     positioning::{CotMarket, Crowding, PositioningSummary},
@@ -27,7 +24,7 @@ use super::{
 };
 use crate::{
     AppState, auth,
-    clock::{CivilDate, Timestamp},
+    clock::{DAY, Timestamp, hours},
     error::{ApiError, ErrorResponse},
     market::InstrumentId,
     schema::wire_enum,
@@ -36,9 +33,11 @@ use crate::{
 /// The most confident the rules ever are.
 pub const MAX_CONFIDENCE: u8 = 60;
 /// The news an outlook reads: the last day.
-pub const NEWS_WINDOW: Duration = Duration::from_secs(24 * 60 * 60);
+pub const NEWS_WINDOW: Duration = DAY;
 /// How far ahead an event counts as a catalyst.
-pub const CATALYST_WINDOW: Duration = Duration::from_secs(72 * 60 * 60);
+pub const CATALYST_WINDOW: Duration = hours(72);
+/// How soon a catalyst is close enough to matter most.
+pub const CATALYST_SOON: Duration = DAY;
 /// How long an isolate keeps the outlook.
 pub const CACHE_TTL: Duration = Duration::from_secs(5 * 60);
 /// How long it keeps one a source was missing from, so a passing failure clears soon.
@@ -80,9 +79,26 @@ wire_enum! {
     }
 }
 
+impl FactorReason {
+    /// The source it comes from.
+    pub const fn kind(self) -> FactorKind {
+        match self {
+            Self::NewsLeaning | Self::NewsSplit => FactorKind::News,
+            Self::CrowdedLong
+            | Self::CrowdedShort
+            | Self::SpeculatorsBuying
+            | Self::SpeculatorsSelling => FactorKind::Positioning,
+            Self::SeasonallyStrong | Self::SeasonallyWeak => FactorKind::Seasonality,
+            Self::VolatilityCompressed | Self::VolatilityElevated => FactorKind::Volatility,
+            Self::EventAhead => FactorKind::Catalyst,
+        }
+    }
+}
+
 /// One source's say on a market.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct OutlookFactor {
+    /// The reason's source (`FactorReason::kind`).
     pub kind: FactorKind,
     pub reason: FactorReason,
     /// Unclear for factors that say how much, not which way.
@@ -90,14 +106,19 @@ pub struct OutlookFactor {
     pub strength: ImpactStrength,
 }
 
-/// The last day's news about a market.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
-pub struct NewsSnapshot {
-    pub articles: u32,
-    pub up: u32,
-    pub down: u32,
-    /// Strength-weighted up minus down.
-    pub net: i32,
+impl OutlookFactor {
+    pub const fn new(
+        reason: FactorReason,
+        direction: ImpactDirection,
+        strength: ImpactStrength,
+    ) -> Self {
+        Self {
+            kind: reason.kind(),
+            reason,
+            direction,
+            strength,
+        }
+    }
 }
 
 /// Where a market's speculators stand, from the futures market that stands for it.
@@ -144,7 +165,8 @@ pub struct MarketOutlook {
     #[schema(minimum = 0, maximum = 100)]
     pub confidence: u8,
     pub factors: Vec<OutlookFactor>,
-    pub news: NewsSnapshot,
+    /// The last day's news about it.
+    pub news: ImpactTally,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub positioning: Option<PositioningBrief>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -179,7 +201,7 @@ pub struct OutlookSources {
 
 /// What every source says about one market, for a model to read.
 pub struct Evidence<'a> {
-    pub news: &'a NewsSnapshot,
+    pub news: &'a ImpactTally,
     pub positioning: Option<&'a PositioningBrief>,
     pub seasonality: Option<&'a SeasonalSnapshot>,
     pub volatility: Option<&'a Volatility>,
@@ -195,20 +217,6 @@ pub trait OutlookModel: Send + Sync {
 
 /// The first rules.
 pub struct ContextOutlook;
-
-fn factor(
-    kind: FactorKind,
-    reason: FactorReason,
-    direction: ImpactDirection,
-    strength: ImpactStrength,
-) -> OutlookFactor {
-    OutlookFactor {
-        kind,
-        reason,
-        direction,
-        strength,
-    }
-}
 
 impl OutlookModel for ContextOutlook {
     fn version(&self) -> &'static str {
@@ -227,19 +235,13 @@ impl OutlookModel for ContextOutlook {
                 _ => Low,
             };
             let direction = if news.net > 0 { Up } else { Down };
-            factors.push(factor(
-                FactorKind::News,
+            factors.push(OutlookFactor::new(
                 FactorReason::NewsLeaning,
                 direction,
                 strength,
             ));
         } else if news.articles >= 3 && news.up > 0 && news.down > 0 {
-            factors.push(factor(
-                FactorKind::News,
-                FactorReason::NewsSplit,
-                Mixed,
-                Low,
-            ));
+            factors.push(OutlookFactor::new(FactorReason::NewsSplit, Mixed, Low));
         }
         if let Some(positioning) = evidence.positioning.filter(|brief| !brief.stale) {
             let flow = positioning.net_change.filter(|change| {
@@ -247,18 +249,12 @@ impl OutlookModel for ContextOutlook {
                     && change.unsigned_abs() * 20 >= positioning.open_interest.unsigned_abs()
             });
             match positioning.crowding {
-                Crowding::CrowdedLong => factors.push(factor(
-                    FactorKind::Positioning,
-                    FactorReason::CrowdedLong,
-                    Down,
-                    Low,
-                )),
-                Crowding::CrowdedShort => factors.push(factor(
-                    FactorKind::Positioning,
-                    FactorReason::CrowdedShort,
-                    Up,
-                    Low,
-                )),
+                Crowding::CrowdedLong => {
+                    factors.push(OutlookFactor::new(FactorReason::CrowdedLong, Down, Low))
+                }
+                Crowding::CrowdedShort => {
+                    factors.push(OutlookFactor::new(FactorReason::CrowdedShort, Up, Low))
+                }
                 _ => {
                     if let Some(change) = flow {
                         let (reason, direction) = if change > 0 {
@@ -266,7 +262,7 @@ impl OutlookModel for ContextOutlook {
                         } else {
                             (FactorReason::SpeculatorsSelling, Down)
                         };
-                        factors.push(factor(FactorKind::Positioning, reason, direction, Low));
+                        factors.push(OutlookFactor::new(reason, direction, Low));
                     }
                 }
             }
@@ -279,15 +275,13 @@ impl OutlookModel for ContextOutlook {
                 Low
             };
             if ahead.years >= 3 && ahead.hit_rate >= 70 && ahead.mean_pct > 0.0 {
-                factors.push(factor(
-                    FactorKind::Seasonality,
+                factors.push(OutlookFactor::new(
                     FactorReason::SeasonallyStrong,
                     Up,
                     strength,
                 ));
             } else if ahead.years >= 3 && ahead.hit_rate <= 30 && ahead.mean_pct < 0.0 {
-                factors.push(factor(
-                    FactorKind::Seasonality,
+                factors.push(OutlookFactor::new(
                     FactorReason::SeasonallyWeak,
                     Down,
                     strength,
@@ -296,14 +290,12 @@ impl OutlookModel for ContextOutlook {
         }
         if let Some(volatility) = evidence.volatility {
             match volatility.regime {
-                VolRegime::Compressed => factors.push(factor(
-                    FactorKind::Volatility,
+                VolRegime::Compressed => factors.push(OutlookFactor::new(
                     FactorReason::VolatilityCompressed,
                     Unclear,
                     Low,
                 )),
-                VolRegime::Elevated | VolRegime::Extreme => factors.push(factor(
-                    FactorKind::Volatility,
+                VolRegime::Elevated | VolRegime::Extreme => factors.push(OutlookFactor::new(
                     FactorReason::VolatilityElevated,
                     Unclear,
                     if volatility.regime == VolRegime::Extreme {
@@ -316,9 +308,8 @@ impl OutlookModel for ContextOutlook {
             }
         }
         if let Some(event) = evidence.next_event {
-            let soon = event.at_ms < evidence.now + Duration::from_secs(24 * 60 * 60);
-            factors.push(factor(
-                FactorKind::Catalyst,
+            let soon = event.at_ms < evidence.now + CATALYST_SOON;
+            factors.push(OutlookFactor::new(
                 FactorReason::EventAhead,
                 Unclear,
                 if soon && event.importance == EventImportance::High {
@@ -377,14 +368,11 @@ fn brief(summary: &PositioningSummary) -> PositioningBrief {
 fn seasonal(stats: &MarketStats, now: Timestamp) -> SeasonalSnapshot {
     // The month it is now, not the one they were computed in: a run late in a month is read
     // into the next.
-    let today = CivilDate::from_days(now.day());
-    let computed = CivilDate::from_days(stats.computed_at_ms.day());
-    let same_month = (computed.year, computed.month) == (today.year, today.month);
-    let month = today.month;
-    let index = usize::try_from(month - 1).unwrap_or(0);
-    let current = &stats.months[index.min(stats.months.len().saturating_sub(1))];
+    let today = now.date().first_of_month();
+    let same_month = stats.computed_at_ms.date().first_of_month() == today;
+    let current = &stats.months[today.month_index()];
     SeasonalSnapshot {
-        month: u8::try_from(month).unwrap_or(1),
+        month: u8::try_from(today.month).unwrap_or(1),
         month_mean_pct: current.mean_pct,
         month_median_pct: current.median_pct,
         month_hit_rate: current.hit_rate,
@@ -399,27 +387,22 @@ fn seasonal(stats: &MarketStats, now: Timestamp) -> SeasonalSnapshot {
 
 /// Every tracked market's outlook from what each source has, the ones that fail left out.
 pub async fn read(services: &IntelligenceServices, now: Timestamp) -> OutlookOverview {
-    let model = ContextOutlook;
+    let model = services.outlook_model();
     let mut sources = OutlookSources {
         news: false,
         positioning: false,
         statistics: false,
     };
-    let mut news: HashMap<InstrumentId, NewsSnapshot> = HashMap::new();
+    let mut news: HashMap<InstrumentId, ImpactTally> = HashMap::new();
     if let Ok(store) = services.news()
-        && let Some(span) = NewsSpan::new(now - NEWS_WINDOW, now + Duration::from_millis(1))
+        && let Some(span) = NewsSpan::new(now - NEWS_WINDOW, now + Timestamp::RESOLUTION)
         && let Ok(impacts) = store.impacts(span).await
     {
         sources.news = true;
         for impact in impacts {
-            let entry = news.entry(impact.instrument).or_default();
-            entry.articles += 1;
-            match impact.direction {
-                ImpactDirection::Up => entry.up += 1,
-                ImpactDirection::Down => entry.down += 1,
-                ImpactDirection::Mixed | ImpactDirection::Unclear => {}
-            }
-            entry.net += impact.strength.signed(impact.direction);
+            news.entry(impact.instrument)
+                .or_default()
+                .count(impact.direction, impact.strength);
         }
     }
     let positioning = match services.positioning() {
@@ -436,7 +419,7 @@ pub async fn read(services: &IntelligenceServices, now: Timestamp) -> OutlookOve
         .iter()
         .map(|tracked| {
             let instrument = tracked.id();
-            let news = news.get(&instrument).cloned().unwrap_or_default();
+            let news = news.get(&instrument).copied().unwrap_or_default();
             let positioning = CotMarket::for_instrument(&instrument).and_then(|market| {
                 positioning
                     .as_ref()?
@@ -484,14 +467,30 @@ pub async fn read(services: &IntelligenceServices, now: Timestamp) -> OutlookOve
     }
 }
 
-/// The outlook an isolate keeps until the time beside it: `CACHE_TTL`, or `RETRY_TTL` when a
-/// source was missing from it.
+impl OutlookSources {
+    /// Whether every source answered.
+    pub const fn all(self) -> bool {
+        self.news && self.positioning && self.statistics
+    }
+}
+
+/// The outlook an isolate keeps: for `CACHE_TTL`, or `RETRY_TTL` when a source was missing from
+/// it, so a passing failure clears soon.
 #[derive(Default)]
-pub struct OutlookCache(Mutex<Option<(Timestamp, OutlookOverview)>>);
+pub struct OutlookCache(Kept<OutlookOverview>);
 
 impl OutlookCache {
-    fn entry(&self) -> MutexGuard<'_, Option<(Timestamp, OutlookOverview)>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    pub fn fresh(&self, now: Timestamp) -> Option<OutlookOverview> {
+        self.0.fresh(now)
+    }
+
+    pub fn keep(&self, overview: &OutlookOverview, now: Timestamp) {
+        let ttl = if overview.sources.all() {
+            CACHE_TTL
+        } else {
+            RETRY_TTL
+        };
+        self.0.keep(overview.clone(), now + ttl);
     }
 }
 
@@ -515,16 +514,11 @@ pub async fn outlook(
     auth::authenticate(&state, &headers).await?;
     let services = state.intelligence()?;
     let now = services.clock.now();
-    if let Some((until, overview)) = services.outlook.entry().as_ref()
-        && now < *until
-    {
-        return Ok(Json(overview.clone()));
+    if let Some(overview) = services.outlook.fresh(now) {
+        return Ok(Json(overview));
     }
     let overview = read(services, now).await;
-    let whole =
-        overview.sources.news && overview.sources.positioning && overview.sources.statistics;
-    let ttl = if whole { CACHE_TTL } else { RETRY_TTL };
-    *services.outlook.entry() = Some((now + ttl, overview.clone()));
+    services.outlook.keep(&overview, now);
     Ok(Json(overview))
 }
 
@@ -538,10 +532,11 @@ mod tests {
 
     #[test]
     fn factors_add_up_to_a_capped_lean() {
-        let news = NewsSnapshot {
+        let news = ImpactTally {
             articles: 8,
             up: 6,
             down: 1,
+            mixed: 1,
             net: 7,
         };
         let seasonal = SeasonalSnapshot {
@@ -573,8 +568,13 @@ mod tests {
         assert_eq!(lean, ImpactDirection::Up);
         assert!(confidence <= MAX_CONFIDENCE && confidence > 0);
         assert_eq!(factors.len(), 2);
+        assert!(
+            factors
+                .iter()
+                .all(|factor| factor.kind == factor.reason.kind())
+        );
 
-        let quiet = NewsSnapshot::default();
+        let quiet = ImpactTally::default();
         let (lean, confidence, factors) = ContextOutlook.assess(&Evidence {
             news: &quiet,
             positioning: None,

@@ -1,6 +1,6 @@
 # Frontend
 
-Owner: Dexera maintainers | Reviewed: 2026-12-07
+Owner: Dexera maintainers | Reviewed: 2026-12-08
 
 Use Next App Router and server components by default; put interaction in small client components.
 Keep Rust-owned behavior behind the shared API client. Route handlers validate shape and origin,
@@ -386,7 +386,9 @@ the `dexera_intelligence` cookie (`lib/intelligence-view.ts`), read on the serve
 render matches. The day is not kept. Sources are not named on the page. Headlines and Dexera's reading render as text. The only
 link out is the story's checked URL, on its headline. Impact is labelled as Dexera's reading, and
 each market links into the terminal. The `/api/intelligence/*` handlers check the query's shape and pass
-the API's answers through, and a 503 reads `news_unavailable`.
+the API's answers through, and a 503 reads `news_unavailable`. Every one is built with
+`intelligenceRoute` (`lib/server/intelligence-route.ts`): a parse of the request's shape, then the
+API client's read for the session, with the outage in the words of its domain, `news` or `context`.
 
 Three more tabs carry the market context of [ADR 0020](../decisions/0020-market-context-sources.md),
 and the day control applies to every tab. Only Calendar lets it look ahead, up to a year, and the
@@ -410,10 +412,15 @@ pulls and a way on to the feed, Positioning or Seasonality, and the next event a
 opens its day in Calendar. Its parts settle in one after another as it opens, and what a pick
 swaps in place (the story beside the feed, the day's events, a futures market's name and figures)
 settles in the same way. A day without an outlook shows its news by hour instead. A failed outlook leaves the news cards as they are. The chosen
-futures market and season market live in the same cookie. Labels and formatting are in
-`context-labels.ts`, derived figures in `context-model.ts`. Stale positioning and statistics get a
-badge. The handlers' 503 is `context_unavailable`, and `tests/e2e/intelligence-context.spec.ts`
-covers the tabs, an outage and phone widths.
+futures market and season market live in the same cookie. Labels, short labels and badge tones
+are `satisfies Record<Enum, …>` maps in `context-labels.ts`, derived figures (the crowded side,
+the history positioning is weighed against, from `API_LIMITS.positioning_history_weeks`, and each
+market's outlook) in `context-model.ts`. `stat.tsx` draws the figures heading Positioning,
+Seasonality and Topics (`Stats` and `Stat`, with `StatsSample` for their skeleton), and
+`context-charts.tsx` has one `Track` for every figure from 0 to 100 (a percentile, a gauge in the
+market's detail, the year's range). Stale positioning and statistics get a badge. The handlers'
+503 is `context_unavailable`, and `tests/e2e/intelligence-context.spec.ts` covers the tabs, an
+outage and phone widths, opening the page with `openIntelligence`.
 
 The tabs, their tools and the feed's heading render at once, before the reader's day is known.
 Only the stories wait, behind samples with each view's layout: the feed keeps the story's column
@@ -421,11 +428,16 @@ while it loads, the topic map has a row per topic, and market cards keep their l
 day with nothing in it says so in the middle of the feed's card, or of a surface filling the room
 under the Markets and Topics tools. `tests/e2e/loading.spec.ts` covers slow, fast and failing news.
 
-Each concern has one home in `features/intelligence`. `day.ts` owns the day's span, its names and
-the hour buckets (their times, which are still ahead, and which one a pointer is over), and the
-grids take as many columns as the day has buckets, 23 to 25 when the clocks change. `labels.ts`
-owns the words, story counts and the up or down lean of a strength-weighted balance, which both
-colors and names a market. `rank.ts` orders markets and topics, `empty.tsx` holds every empty
+Each concern has one home in `features/intelligence`. `day.ts` owns the day's span, every name
+the page gives a date (near days, short and long dates, month and weekday names, statistics
+weeks) and the hour buckets (their times, which are still ahead, and which one a pointer is over),
+and the grids take as many columns as the day has buckets, 23 to 25 when the clocks change.
+`labels.ts` owns the words, story counts and `Side`, the up or down a figure points (`sideOf`),
+which both colors and names a story balance, a net position or a return. Signed figures, counts,
+ordinals and a value's place in a range are `lib/market-format.ts`'s, the time left until a moment
+`lib/time.ts`'s. Each kind of event's color (`--kind`), the lean colors and the neutral series
+after the fourth (`--series-neutral`) are set once in `intelligence.module.css`, for the page and
+for a market's dialog, which opens outside it. `rank.ts` orders markets and topics, `empty.tsx` holds every empty
 state and its copy, and `hour-axis.tsx` the axis under each chart and its skeleton words.
 
 ## Trading terminal
@@ -792,6 +804,8 @@ Every wait for content uses `components/loading`
   browser console that the layout jumped means the sample is the wrong size. Use fixed
   filler words without digits. Never use account data, amounts, or a component that fetches,
   subscribes or submits. Give it no `z-index` or sticky position, which would cover the skeleton.
+- `LoadingSample` is only the skeleton, for a wait that is not the content's own: a tab before the
+  reader's day is known, or a story its list is still loading.
 - `LoadingOverlay` covers content that must stay mounted: the chart, the message log. `LoadingValue`
   stands for one live value, `LoadingShape` for a picture. They leave live updates unobserved.
 - A picture in a list waits through `useArrival`: shared observers, no request before the row is

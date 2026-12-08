@@ -56,7 +56,7 @@ pub fn manifest() -> Value {
             "positioning_read_rows": intelligence::positioning::store::MAX_ROWS,
             "stats_rows_per_run": intelligence::stats::ingest::ROWS_PER_RUN,
             "stats_read_rows": intelligence::stats::store::MAX_MARKETS,
-            "cache_seconds": intelligence::positioning::CACHE_TTL.as_secs(),
+            "cache_seconds": intelligence::CONTEXT_TTL.as_secs(),
         },
         "statements": sql::REPEATED
             .iter()

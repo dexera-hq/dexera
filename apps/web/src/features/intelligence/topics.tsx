@@ -1,7 +1,12 @@
 "use client";
 
-import type { NewsCategory, NewsOverview, TopicPulse } from "@dexera/api-client";
-import { type CSSProperties, useState } from "react";
+import {
+  NEWS_CATEGORIES,
+  type NewsCategory,
+  type NewsOverview,
+  type TopicPulse,
+} from "@dexera/api-client";
+import { useState } from "react";
 import { HOUR_MS } from "@/lib/time";
 import { bucketAt, hourName, hourRange, isAhead } from "./day";
 import { NewsEmpty, noStories } from "./empty";
@@ -9,6 +14,7 @@ import { HourAxis } from "./hour-axis";
 import styles from "./intelligence.module.css";
 import { CATEGORY_LABELS, storyCount } from "./labels";
 import { byStories } from "./rank";
+import { Stat, Stats, StatsSample } from "./stat";
 
 /** Shades of the one hue, from a quiet hour to the busiest. */
 const LEVELS = 4;
@@ -62,17 +68,17 @@ function Headlines({
     {
       label: "Busiest topic",
       value: top ? CATEGORY_LABELS[top.category] : "None",
-      context: top ? `${storyCount(top.articles)} on this day` : "",
+      note: top ? `${storyCount(top.articles)} on this day` : "",
     },
     {
       label: "Busiest hour",
       value: hourName(start, busiestHour),
-      context: `${storyCount(totals[busiestHour] ?? 0)} across topics`,
+      note: `${storyCount(totals[busiestHour] ?? 0)} across topics`,
     },
     {
       label: "Leading lately",
       value: recent && recent.count > 0 ? CATEGORY_LABELS[recent.topic.category] : "Quiet",
-      context:
+      note:
         recent && recent.count > 0
           ? `${storyCount(recent.count)} since ${hourName(start, from)}`
           : `Nothing since ${hourName(start, from)}`,
@@ -80,20 +86,16 @@ function Headlines({
     {
       label: "Topics in the news",
       value: `${busy.length} of ${overview.topics.length}`,
-      context:
+      note:
         busy.length === overview.topics.length ? "Every topic came up" : "The rest stayed quiet",
     },
   ];
   return (
-    <ul className={styles.statTiles}>
+    <Stats look="tiles">
       {tiles.map((tile) => (
-        <li key={tile.label} className={styles.statTile}>
-          <span className={styles.statLabel}>{tile.label}</span>
-          <span className={styles.statValue}>{tile.value}</span>
-          <span className={styles.statContext}>{tile.context}</span>
-        </li>
+        <Stat key={tile.label} {...tile} />
       ))}
-    </ul>
+    </Stats>
   );
 }
 
@@ -114,7 +116,7 @@ export function TopicMap({
   onPick: (category: NewsCategory) => void;
 }) {
   const [cell, setCell] = useState<Cell>(null);
-  const { busy, quiet } = byStories(overview.topics);
+  const { busy, quiet } = byStories(overview.topics, (topic) => topic.articles);
   if (busy.length === 0) return <NewsEmpty place="panel" {...noStories(isToday)} />;
   const start = overview.start_ms;
   const hours = overview.topics[0]?.buckets.length ?? 0;
@@ -206,7 +208,7 @@ export function TopicMap({
         className={styles.map}
         data-scrubbing={cell ? "" : undefined}
         data-now={showNow ? "" : undefined}
-        style={{ "--now": showNow ? nowHour / hours : -1 } as CSSProperties}
+        style={{ "--now": showNow ? nowHour / hours : -1 }}
       >
         <div className={styles.mapHead} aria-hidden="true">
           {readout ? (
@@ -239,7 +241,7 @@ export function TopicMap({
                 key={hour}
                 data-future={future(hour) || undefined}
                 data-column={cell?.hour === hour || undefined}
-                style={{ "--height": count / loudest } as CSSProperties}
+                style={{ "--height": count / loudest }}
               />
             ))}
           </span>
@@ -252,28 +254,19 @@ export function TopicMap({
 }
 
 const SAMPLE_HOURS = Array.from({ length: 24 }, (_, hour) => hour);
-const SAMPLE_TOPICS = Object.keys(CATEGORY_LABELS);
 
 /** Fixed filler with the map's layout: a row for every topic, as the map has. */
 export function TopicMapSample() {
   return (
     <div className={styles.pulse}>
-      <ul className={styles.statTiles}>
-        {Array.from({ length: 4 }, (_, tile) => (
-          <li key={tile} className={styles.statTile}>
-            <span className={styles.statLabel}>Label</span>
-            <span className={styles.statValue}>Value</span>
-            <span className={styles.statContext}>Context line</span>
-          </li>
-        ))}
-      </ul>
+      <StatsSample look="tiles" />
       <div className={styles.map}>
         <div className={styles.mapHead}>
           <span className={styles.mapHint}>A short hint about the squares</span>
           <span className={styles.mapLegend}>Fewer and more</span>
         </div>
         <ul className={styles.mapRows}>
-          {SAMPLE_TOPICS.map((topic) => (
+          {NEWS_CATEGORIES.map((topic) => (
             <li key={topic}>
               <span className={styles.mapRow}>
                 <span className={styles.mapName}>

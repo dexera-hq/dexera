@@ -7,10 +7,13 @@ use serde_json::json;
 
 use super::{D1Store, number, optional_text, optional_time, stored, text, time};
 use crate::{
-    clock::Timestamp,
+    clock::{CivilDate, Timestamp},
     intelligence::{
         SourceId, SourceStatus,
-        positioning::{CotMarket, ReportRow, store::MAX_ROWS, store::PositioningStore},
+        positioning::{
+            CotMarket, GROUPS, Position, ReportRow,
+            store::{MAX_ROWS, PositioningStore},
+        },
         source::{MAX_CURSOR_BYTES, SourceState},
         sql,
         stats::{MarketStats, store::MAX_MARKETS, store::StatsStore},
@@ -53,7 +56,7 @@ impl SourceRow {
 }
 
 /// The values `sql::SAVE_STATE` binds, in its order.
-fn state_values(state: &SourceState) -> Vec<worker::wasm_bindgen::JsValue> {
+pub(super) fn state_values(state: &SourceState) -> Vec<worker::wasm_bindgen::JsValue> {
     vec![
         text(state.source.as_str()),
         text(state.status.as_str()),
@@ -80,15 +83,6 @@ impl SourceStore for D1Store {
         .map(SourceRow::into_state)
         .transpose()
     }
-
-    async fn save_state(&self, state: &SourceState) -> StoreResult<()> {
-        self.batch(
-            "intel_save_state",
-            vec![(sql::SAVE_STATE, state_values(state))],
-        )
-        .await
-        .map(drop)
-    }
 }
 
 #[derive(Deserialize)]
@@ -102,16 +96,15 @@ struct WeekRow {
 impl WeekRow {
     fn into_row(self) -> StoreResult<ReportRow> {
         let market = stored(&self.market, CotMarket::parse)?;
-        let positions: Vec<[i64; 2]> = serde_json::from_str(&self.positions).map_err(|_| {
-            tracing::error!("positioning_row_unreadable");
-            StoreError
-        })?;
-        if positions.len() != market.family().groups().len() {
-            return Err(StoreError);
-        }
+        // Every family has `GROUPS` groups; a row with another count does not read.
+        let positions: [Position; GROUPS] =
+            serde_json::from_str(&self.positions).map_err(|_| {
+                tracing::error!("positioning_row_unreadable");
+                StoreError
+            })?;
         Ok(ReportRow {
             market,
-            report_date: Timestamp::from_unix_ms(self.report_date),
+            report_date: Timestamp::from_unix_ms(self.report_date).date(),
             open_interest: self.open_interest,
             positions,
         })
@@ -127,7 +120,7 @@ impl PositioningStore for D1Store {
                 rows.iter()
                     .map(|row| json!([
                         row.market.as_str(),
-                        row.report_date.unix_ms(),
+                        row.report_date.midnight().unix_ms(),
                         row.open_interest,
                         json!(row.positions).to_string(),
                     ]))
@@ -143,24 +136,42 @@ impl PositioningStore for D1Store {
         self.batch("cot_save", statements).await.map(drop)
     }
 
-    async fn weeks(&self, since: Timestamp) -> StoreResult<Vec<ReportRow>> {
-        self.all::<WeekRow>("cot_weeks", sql::WEEKS, vec![time(since), number(MAX_ROWS)])
-            .await?
-            .into_iter()
-            .map(WeekRow::into_row)
-            .collect()
+    async fn weeks(&self, since: CivilDate) -> StoreResult<Vec<ReportRow>> {
+        self.all::<WeekRow>(
+            "cot_weeks",
+            sql::WEEKS,
+            vec![time(since.midnight()), number(MAX_ROWS)],
+        )
+        .await?
+        .into_iter()
+        .map(WeekRow::into_row)
+        .collect()
     }
 
-    async fn expire(&self, before: Timestamp) -> StoreResult<()> {
-        self.batch("cot_expire", vec![(sql::EXPIRE_WEEKS, vec![time(before)])])
-            .await
-            .map(drop)
+    async fn expire(&self, before: CivilDate) -> StoreResult<()> {
+        self.batch(
+            "cot_expire",
+            vec![(sql::EXPIRE_WEEKS, vec![time(before.midnight())])],
+        )
+        .await
+        .map(drop)
     }
 }
 
 #[derive(Deserialize)]
 struct StatsRow {
+    instrument: String,
     detail: String,
+}
+
+impl StatsRow {
+    /// The statistics, when the detail reads and is the row's market's. A row of an older shape
+    /// is left out until it is computed again.
+    fn into_stats(self) -> Option<MarketStats> {
+        serde_json::from_str::<MarketStats>(&self.detail)
+            .ok()
+            .filter(|stats| stats.instrument.as_str() == self.instrument && stats.is_whole())
+    }
 }
 
 #[async_trait]
@@ -186,11 +197,6 @@ impl StatsStore for D1Store {
         let rows = self
             .all::<StatsRow>("stats_all", sql::ALL_STATS, vec![number(MAX_MARKETS)])
             .await?;
-        // A row that no longer reads (an older shape) is left out until it is computed again.
-        Ok(rows
-            .into_iter()
-            .filter_map(|row| serde_json::from_str::<MarketStats>(&row.detail).ok())
-            .filter(MarketStats::is_whole)
-            .collect())
+        Ok(rows.into_iter().filter_map(StatsRow::into_stats).collect())
     }
 }

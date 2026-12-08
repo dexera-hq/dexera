@@ -3,7 +3,7 @@ import {
   type CotMarket,
   type InstrumentId,
   isCalendarPage,
-  isMarketStats,
+  isMarketSeasonality,
   isNewsOverview,
   isNewsPage,
   isOutlookOverview,
@@ -44,7 +44,7 @@ export const fetchPositioningHistory = (
   );
 
 export const fetchSeasonality = (instrument: InstrumentId, signal: AbortSignal) =>
-  unlessMissing(webJson(WEB_API.seasonality(instrument), isMarketStats, { signal }));
+  unlessMissing(webJson(WEB_API.seasonality(instrument), isMarketSeasonality, { signal }));
 
 export const fetchCalendar = (query: CalendarQuery, signal: AbortSignal) =>
   webJson(withQuery(WEB_API.calendar, query), isCalendarPage, { signal });

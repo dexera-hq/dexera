@@ -6,12 +6,13 @@ import type {
   EventImportance,
   EventKind,
   EventNote,
-  OutlookFactor,
   TraderGroup,
   VolRegime,
 } from "@dexera/api-client";
+import type { BadgeTone } from "@/components/arc/badge/badge";
+import type { Side } from "./labels";
 
-export const FUTURES_LABELS: Record<CotMarket, string> = {
+export const FUTURES_LABELS = {
   bitcoin: "Bitcoin",
   ether: "Ether",
   solana: "Solana",
@@ -24,7 +25,7 @@ export const FUTURES_LABELS: Record<CotMarket, string> = {
   dollar_index: "US dollar index",
   treasury_10y: "10Y Treasury",
   vix: "VIX",
-};
+} satisfies Record<CotMarket, string>;
 
 /** The futures markets in the groups the Positioning tab lists them in. */
 export const FUTURES_GROUPS: readonly { title: string; markets: readonly CotMarket[] }[] = [
@@ -36,7 +37,7 @@ export const FUTURES_GROUPS: readonly { title: string; markets: readonly CotMark
   },
 ];
 
-export const GROUP_LABELS: Record<TraderGroup, string> = {
+export const GROUP_LABELS = {
   dealers: "Dealers",
   asset_managers: "Asset managers",
   leveraged_funds: "Leveraged funds",
@@ -45,109 +46,76 @@ export const GROUP_LABELS: Record<TraderGroup, string> = {
   managed_money: "Managed money",
   other_reportables: "Other large traders",
   small_traders: "Small traders",
-};
+} satisfies Record<TraderGroup, string>;
 
-export const CROWDING_LABELS: Record<Crowding, string> = {
+export const CROWDING_LABELS = {
   crowded_short: "Crowded short",
   short: "Leaning short",
   neutral: "Neutral",
   long: "Leaning long",
   crowded_long: "Crowded long",
-};
+} satisfies Record<Crowding, string>;
 
 /** Which way a crowding reads: the side the speculators are on. */
-export const CROWDING_SIDE: Record<Crowding, "up" | "down" | undefined> = {
+export const CROWDING_SIDE = {
   crowded_short: "down",
   short: "down",
   neutral: undefined,
   long: "up",
   crowded_long: "up",
-};
+} satisfies Record<Crowding, Side | undefined>;
 
-export const REGIME_LABELS: Record<VolRegime, string> = {
+/** A crowding's badge: a warning at either crowded end. */
+export const CROWDING_TONE = {
+  crowded_short: "warning",
+  short: "info",
+  neutral: "neutral",
+  long: "info",
+  crowded_long: "warning",
+} satisfies Record<Crowding, BadgeTone>;
+
+export const REGIME_LABELS = {
   compressed: "Calm",
   normal: "Normal",
   elevated: "Elevated",
   extreme: "Extreme",
-};
+} satisfies Record<VolRegime, string>;
 
-export const EVENT_LABELS: Record<EventKind, string> = {
+/** A volatility regime's badge: a warning off the normal. */
+export const REGIME_TONE = {
+  compressed: "warning",
+  normal: "neutral",
+  elevated: "warning",
+  extreme: "warning",
+} satisfies Record<VolRegime, BadgeTone>;
+
+export const EVENT_LABELS = {
   rate_decision: "Fed rate decision",
   inflation: "US inflation",
   jobs: "US jobs report",
   positioning_release: "Weekly futures positioning",
   options_expiry: "Monthly crypto options expiry",
   futures_expiry: "Monthly crypto futures expiry",
-};
+} satisfies Record<EventKind, string>;
 
-export const NOTE_LABELS: Record<EventNote, string> = {
+export const NOTE_LABELS = {
   projections: "With projections",
   quarterly: "Quarterly",
   delayed: "Moved for a holiday",
-};
+} satisfies Record<EventNote, string>;
 
-export const IMPORTANCE_LABELS: Record<EventImportance, string> = {
+export const IMPORTANCE_LABELS = {
   low: "Low importance",
   medium: "Medium importance",
   high: "High importance",
-};
+} satisfies Record<EventImportance, string>;
 
-/** What one factor of an outlook says, in a short sentence. */
-export function factorText({ reason, direction }: OutlookFactor): string {
-  switch (reason) {
-    case "news_leaning":
-      return direction === "down" ? "Today's news leans down" : "Today's news leans up";
-    case "news_split":
-      return "Today's news is split";
-    case "crowded_long":
-      return "Speculators are crowded long";
-    case "crowded_short":
-      return "Speculators are crowded short";
-    case "speculators_buying":
-      return "Speculators bought last week";
-    case "speculators_selling":
-      return "Speculators sold last week";
-    case "seasonally_strong":
-      return "This time of year has often been strong";
-    case "seasonally_weak":
-      return "This time of year has often been weak";
-    case "volatility_compressed":
-      return "Volatility is unusually low";
-    case "volatility_elevated":
-      return "Volatility is unusually high";
-    case "event_ahead":
-      return "A scheduled event is close";
-  }
-}
-
-const MONTHS = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
-/** "Jan" to "Dec", in the viewer's language. */
-export const MONTH_NAMES = Array.from({ length: 12 }, (_, month) =>
-  MONTHS.format(Date.UTC(2026, month, 1)),
-);
-const WEEKDAYS = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
-/** Monday first, as the statistics are. */
-export const WEEKDAY_NAMES = Array.from({ length: 7 }, (_, day) =>
-  WEEKDAYS.format(Date.UTC(2026, 0, 5 + day)),
-);
-
-/** "+4.2%", "-0.8%", "0.0%". */
-export const signedPct = (value: number, digits = 1) =>
-  `${value > 0 ? "+" : value < 0 ? "-" : ""}${Math.abs(value).toFixed(digits)}%`;
-
-/** "1,234" or "-1,234" contracts, "+1,234" with `signed`. */
-export function contracts(value: number, signed = false) {
-  const text = Math.abs(value).toLocaleString();
-  return value < 0 ? `-${text}` : signed && value > 0 ? `+${text}` : text;
-}
-
-/** "1st", "52nd", "83rd". */
-export function ordinal(value: number) {
-  const tens = value % 100;
-  if (tens >= 11 && tens <= 13) return `${value}th`;
-  return `${value}${["th", "st", "nd", "rd"][value % 10] ?? "th"}`;
-}
-
-/** Which way a signed figure points, for its color. */
-export const signOf = (value: number | null | undefined) =>
-  value === null || value === undefined || value === 0 ? undefined : value > 0 ? "up" : "down";
+/** A word for each kind on the calendar's board, where room is short. */
+export const EVENT_SHORT_LABELS = {
+  rate_decision: "Fed",
+  inflation: "CPI",
+  jobs: "Jobs",
+  positioning_release: "Positions",
+  options_expiry: "Options",
+  futures_expiry: "Futures",
+} satisfies Record<EventKind, string>;

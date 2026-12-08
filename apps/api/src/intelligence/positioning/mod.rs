@@ -14,10 +14,7 @@ pub mod ingest;
 pub mod report;
 pub mod store;
 
-use std::{
-    sync::{Mutex, MutexGuard, PoisonError},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
 use axum::{
     Json,
@@ -31,36 +28,37 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use self::store::PositioningStore;
+use super::{
+    CONTEXT_TTL,
+    cache::Kept,
+    numbers::{Spread, count, mean, percentile_rank, round2, std_dev},
+};
 use crate::{
     AppState, auth,
-    clock::{DAY, Timestamp},
+    clock::{self, CivilDate, Timestamp, Weekday, Zone, days, hours},
     error::{ApiError, ErrorResponse},
     market::InstrumentId,
     schema::wire_enum,
 };
 
-/// How often each report family's slot comes round: once an hour (`worker_entry`). A run that
-/// finds nothing due makes no request and writes nothing.
-pub const CADENCE: Duration = Duration::from_secs(60 * 60);
 /// Weeks a percentile looks back over: three years.
 pub const HISTORY_WEEKS: usize = 156;
 /// Weeks stored, a little more than `HISTORY_WEEKS` so the oldest still has a change.
-pub const KEPT_WEEKS: i64 = 160;
+pub const KEPT_WEEKS: u64 = 160;
+/// How far back weeks are stored, and a first run reads.
+pub const KEPT: Duration = clock::weeks(KEPT_WEEKS);
+/// Weeks of the speculators' net a summary carries for its sparkline.
+pub const RECENT_WEEKS: usize = 52;
 /// Rows one family stores in a UTC day, at most: enough for a first fill of the largest family
 /// (nine markets over `KEPT_WEEKS`) within a day, while a normal week writes one row per market.
 pub const MAX_ROWS_PER_DAY: u32 = 1_500;
-/// A report is as of a Tuesday and published on the Friday after at 15:30 New York time: 19:30
-/// UTC in summer, 20:30 in winter. A run looks for it from the earlier.
-const RELEASE_AFTER: Duration = Duration::from_secs(3 * 24 * 60 * 60 + 19 * 60 * 60 + 30 * 60);
-/// How long after its release time a report missing is late: a holiday or a delay at the agency.
-pub const LATE_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
+/// How long after its release time a report missing is late: a delay at the agency.
+pub const LATE_AFTER: Duration = hours(6);
 /// How often a late report is asked for, instead of every run.
-pub const LATE_RETRY: Duration = Duration::from_secs(6 * 60 * 60);
+pub const LATE_RETRY: Duration = hours(6);
 /// After this long without a newer report, what is shown is stale: a holiday moves a release a
 /// few days, never a week.
-pub const STALE_AFTER: Duration = Duration::from_secs(14 * 24 * 60 * 60);
-/// How long an isolate keeps what it read: reports change once a week.
-pub const CACHE_TTL: Duration = Duration::from_secs(10 * 60);
+pub const STALE_AFTER: Duration = days(14);
 /// Percentile from which positioning is crowded, and its mirror below.
 pub const CROWDED: u8 = 90;
 /// Percentile from which positioning leans, and its mirror below.
@@ -118,9 +116,14 @@ wire_enum! {
     }
 }
 
+/// Trader groups in every report family.
+pub const GROUPS: usize = 5;
+/// Where the speculators are in every family's groups.
+const SPECULATORS: usize = 2;
+
 impl ReportFamily {
     /// Its groups, in the order a row's positions are.
-    pub const fn groups(self) -> [TraderGroup; 5] {
+    pub const fn groups(self) -> [TraderGroup; GROUPS] {
         match self {
             Self::Financial => [
                 TraderGroup::Dealers,
@@ -140,39 +143,14 @@ impl ReportFamily {
     }
 
     /// The speculators: leveraged funds, or managed money. The group positioning reads by.
-    pub const fn speculators(self) -> usize {
-        2
+    pub const fn speculators(self) -> TraderGroup {
+        self.groups()[SPECULATORS]
     }
 }
 
 impl CotMarket {
     pub const fn index(self) -> usize {
         self as usize
-    }
-
-    /// The upstream contract's code.
-    pub const fn code(self) -> &'static str {
-        match self {
-            Self::Bitcoin => "133741",
-            Self::Ether => "146021",
-            Self::Solana => "177741",
-            Self::Xrp => "176740",
-            Self::Gold => "088691",
-            Self::Silver => "084691",
-            Self::CrudeOil => "067651",
-            Self::Sp500 => "13874+",
-            Self::Nasdaq100 => "20974+",
-            Self::DollarIndex => "098662",
-            Self::Treasury10y => "043602",
-            Self::Vix => "1170E1",
-        }
-    }
-
-    pub fn from_code(code: &str) -> Option<Self> {
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|market| market.code() == code)
     }
 
     pub const fn family(self) -> ReportFamily {
@@ -220,26 +198,50 @@ impl Crowding {
     }
 }
 
+/// One group's contracts in one week. Stored as `[long, short]`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "[i64; 2]", into = "[i64; 2]")]
+pub struct Position {
+    pub long: i64,
+    pub short: i64,
+}
+
+impl Position {
+    pub const fn net(self) -> i64 {
+        self.long - self.short
+    }
+}
+
+impl From<[i64; 2]> for Position {
+    fn from([long, short]: [i64; 2]) -> Self {
+        Self { long, short }
+    }
+}
+
+impl From<Position> for [i64; 2] {
+    fn from(position: Position) -> Self {
+        [position.long, position.short]
+    }
+}
+
 /// One market's week, as stored: open interest and each group's long and short contracts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportRow {
     pub market: CotMarket,
-    /// The Tuesday it is as of, at UTC midnight.
-    pub report_date: Timestamp,
+    /// The day it is as of: a Tuesday, unless a holiday moved it.
+    pub report_date: CivilDate,
     pub open_interest: i64,
-    /// `[long, short]` per group, in the family's order.
-    pub positions: Vec<[i64; 2]>,
+    /// In the family's order.
+    pub positions: [Position; GROUPS],
 }
 
 impl ReportRow {
-    pub fn key(&self) -> (CotMarket, Timestamp) {
+    pub fn key(&self) -> (CotMarket, CivilDate) {
         (self.market, self.report_date)
     }
 
-    fn net(&self, group: usize) -> i64 {
-        self.positions
-            .get(group)
-            .map_or(0, |[long, short]| long - short)
+    fn speculators(&self) -> i64 {
+        self.positions[SPECULATORS].net()
     }
 }
 
@@ -276,7 +278,7 @@ pub struct PositioningSummary {
     /// The group read: leveraged funds or managed money.
     pub speculators: TraderGroup,
     pub report_date_ms: Timestamp,
-    /// When the report came out, about: the Friday after, at 20:30 UTC.
+    /// When the report came out (`release_of`).
     pub released_at_ms: Timestamp,
     /// No report for `STALE_AFTER`: the latest may have been missed.
     pub stale: bool,
@@ -317,23 +319,52 @@ pub struct PositioningHistory {
     pub weeks: Vec<PositioningWeek>,
 }
 
-/// About when the report of `report_date` came out.
-fn released_at(report_date: Timestamp) -> Timestamp {
-    report_date + Duration::from_secs(3 * 24 * 60 * 60 + 20 * 60 * 60 + 30 * 60)
+/// When a report comes out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Release {
+    pub at: Timestamp,
+    /// Moved from its Friday to the Monday after by a holiday.
+    pub delayed: bool,
 }
 
-/// The latest report date that should be out at `now`: the last Tuesday whose Friday release
-/// time has passed.
-pub fn expected_report(now: Timestamp) -> Timestamp {
-    let mut day = (now - RELEASE_AFTER).day();
-    // 1970-01-01 was a Thursday: day 5 is a Tuesday.
-    day -= (day - 5).rem_euclid(7);
-    Timestamp::from_unix_ms(day * DAY.as_millis() as i64)
+/// When the report of `report_date` comes out: the Friday after at 15:30 New York time, or the
+/// Monday after when that Friday is a federal holiday, as the agency publishes.
+pub const fn release_of(report_date: CivilDate) -> Release {
+    let friday = report_date.next(Weekday::Friday);
+    let delayed = fixed_holiday(friday);
+    let day = if delayed { friday.add_days(3) } else { friday };
+    Release {
+        at: Zone::NewYork.at(day, 15, 30),
+        delayed,
+    }
 }
 
-/// When a run first looks for the report of `report_date`.
-pub(crate) fn due_at(report_date: Timestamp) -> Timestamp {
-    report_date + RELEASE_AFTER
+/// Whether a weekday is a US federal holiday on a fixed date, as observed: one on a Saturday is
+/// observed the Friday before, one on a Sunday the Monday after. A Friday release only ever falls
+/// on these (the floating holidays are Mondays and Thursdays).
+pub const fn fixed_holiday(date: CivilDate) -> bool {
+    const fn fixed(date: CivilDate) -> bool {
+        matches!(
+            (date.month, date.day),
+            (1, 1) | (6, 19) | (7, 4) | (11, 11) | (12, 25)
+        )
+    }
+    match date.weekday() {
+        Weekday::Friday => fixed(date) || fixed(date.add_days(1)),
+        Weekday::Monday => fixed(date) || fixed(date.add_days(-1)),
+        Weekday::Saturday | Weekday::Sunday => false,
+        _ => fixed(date),
+    }
+}
+
+/// The latest report that should be out at `now`: the last Tuesday whose release has passed.
+pub const fn expected_report(now: Timestamp) -> CivilDate {
+    let tuesday = now.date().last(Weekday::Tuesday);
+    if release_of(tuesday).at.unix_ms() <= now.unix_ms() {
+        tuesday
+    } else {
+        tuesday.add_days(-7)
+    }
 }
 
 /// The summary of a market's weeks, oldest first; None without any.
@@ -341,20 +372,14 @@ pub fn summarize(rows: &[ReportRow], now: Timestamp) -> Option<PositioningSummar
     let latest = rows.last()?;
     let previous = rows.len().checked_sub(2).and_then(|index| rows.get(index));
     let family = latest.market.family();
-    let group = family.speculators();
     let window = &rows[rows.len().saturating_sub(HISTORY_WEEKS)..];
-    let nets: Vec<i64> = window.iter().map(|row| row.net(group)).collect();
-    let net = latest.net(group);
-    let at_or_below = nets.iter().filter(|value| **value <= net).count();
-    let percentile = u8::try_from(at_or_below * 100 / nets.len()).unwrap_or(100);
-    let mean = nets.iter().sum::<i64>() as f64 / nets.len() as f64;
-    let variance = nets
-        .iter()
-        .map(|value| (*value as f64 - mean).powi(2))
-        .sum::<f64>()
-        / nets.len() as f64;
-    let z_score = if variance > 0.0 {
-        (net as f64 - mean) / variance.sqrt()
+    let nets: Vec<i64> = window.iter().map(ReportRow::speculators).collect();
+    let net = latest.speculators();
+    let percentile = percentile_rank(&nets, &net);
+    let values: Vec<f64> = nets.iter().map(|net| *net as f64).collect();
+    let deviation = std_dev(&values, Spread::Population);
+    let z_score = if deviation > 0.0 {
+        (net as f64 - mean(&values)) / deviation
     } else {
         0.0
     };
@@ -366,40 +391,32 @@ pub fn summarize(rows: &[ReportRow], now: Timestamp) -> Option<PositioningSummar
         }
         streak += step;
     }
-    let recent = nets[nets.len().saturating_sub(52)..].to_vec();
+    let recent = nets[nets.len().saturating_sub(RECENT_WEEKS)..].to_vec();
+    let report_date = latest.report_date.midnight();
     Some(PositioningSummary {
         market: latest.market,
         family,
         instrument: latest.market.instrument(),
-        speculators: family.groups()[group],
-        report_date_ms: latest.report_date,
-        released_at_ms: released_at(latest.report_date),
-        stale: latest.report_date + STALE_AFTER < now,
+        speculators: family.speculators(),
+        report_date_ms: report_date,
+        released_at_ms: release_of(latest.report_date).at,
+        stale: report_date + STALE_AFTER < now,
         open_interest: latest.open_interest,
         open_interest_change: previous.map(|row| latest.open_interest - row.open_interest),
         net,
-        net_change: previous.map(|row| net - row.net(group)),
-        net_share: round(if latest.open_interest > 0 {
+        net_change: previous.map(|row| net - row.speculators()),
+        net_share: round2(if latest.open_interest > 0 {
             net as f64 * 100.0 / latest.open_interest as f64
         } else {
             0.0
         }),
         percentile,
-        z_score: round(z_score),
+        z_score: round2(z_score),
         crowding: Crowding::of(percentile),
         streak,
-        weeks: u32::try_from(nets.len()).unwrap_or(u32::MAX),
+        weeks: count(nets.len()),
         recent,
     })
-}
-
-/// Two decimals, which is all the page shows.
-pub(crate) fn round(value: f64) -> f64 {
-    if value.is_finite() {
-        (value * 100.0).round() / 100.0
-    } else {
-        0.0
-    }
 }
 
 /// A market's weeks as served, oldest first.
@@ -412,21 +429,19 @@ pub fn weeks(rows: &[ReportRow]) -> Vec<PositioningWeek> {
                 .family()
                 .groups()
                 .iter()
+                .zip(row.positions)
                 .enumerate()
-                .map(|(index, group)| {
-                    let [long, short] = row.positions.get(index).copied().unwrap_or([0, 0]);
-                    GroupPosition {
-                        group: *group,
-                        long,
-                        short,
-                        net: long - short,
-                        change: previous.map(|before| row.net(index) - before.net(index)),
-                    }
+                .map(|(index, (group, position))| GroupPosition {
+                    group: *group,
+                    long: position.long,
+                    short: position.short,
+                    net: position.net(),
+                    change: previous.map(|before| position.net() - before.positions[index].net()),
                 })
                 .collect();
             previous = Some(row);
             PositioningWeek {
-                report_date_ms: row.report_date,
+                report_date_ms: row.report_date.midnight(),
                 open_interest: row.open_interest,
                 groups,
             }
@@ -436,38 +451,30 @@ pub fn weeks(rows: &[ReportRow]) -> Vec<PositioningWeek> {
 
 /// What the positioning routes read from, and what an isolate keeps of it.
 pub struct PositioningServices {
-    pub store: std::sync::Arc<dyn PositioningStore>,
-    cache: Mutex<Option<(Timestamp, Vec<ReportRow>)>>,
+    pub store: Arc<dyn PositioningStore>,
+    rows: Kept<Arc<[ReportRow]>>,
 }
 
 impl PositioningServices {
-    pub fn new(store: std::sync::Arc<dyn PositioningStore>) -> Self {
+    pub fn new(store: Arc<dyn PositioningStore>) -> Self {
         Self {
             store,
-            cache: Mutex::new(None),
+            rows: Kept::default(),
         }
-    }
-
-    fn cached(&self) -> MutexGuard<'_, Option<(Timestamp, Vec<ReportRow>)>> {
-        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Every stored week of the last `KEPT_WEEKS`, by market then date, read at most once per
-    /// `CACHE_TTL`.
-    pub async fn rows(&self, now: Timestamp) -> Result<Vec<ReportRow>, ApiError> {
-        if let Some((at, rows)) = self.cached().as_ref()
-            && now < *at + CACHE_TTL
-        {
-            return Ok(rows.clone());
-        }
-        let since = now - Duration::from_secs(KEPT_WEEKS as u64 * 7 * 24 * 60 * 60);
-        let rows = self
-            .store
-            .weeks(since)
+    /// `CONTEXT_TTL`.
+    async fn rows(&self, now: Timestamp) -> Result<Arc<[ReportRow]>, ApiError> {
+        self.rows
+            .get_or_load(now, CONTEXT_TTL, async {
+                self.store
+                    .weeks((now - KEPT).date())
+                    .await
+                    .map(Arc::from)
+                    .map_err(|_| ApiError::ContextUnavailable)
+            })
             .await
-            .map_err(|_| ApiError::ContextUnavailable)?;
-        *self.cached() = Some((now, rows.clone()));
-        Ok(rows)
     }
 
     /// A market's weeks released by `as_of`, oldest first.
@@ -477,12 +484,7 @@ impl PositioningServices {
         now: Timestamp,
         as_of: Timestamp,
     ) -> Result<Vec<ReportRow>, ApiError> {
-        Ok(self
-            .rows(now)
-            .await?
-            .into_iter()
-            .filter(|row| row.market == market && released_at(row.report_date) <= as_of)
-            .collect())
+        Ok(released(&self.rows(now).await?, market, as_of))
     }
 
     /// The summary of every market with a week released by `as_of`, as it stood then.
@@ -494,20 +496,21 @@ impl PositioningServices {
         let rows = self.rows(now).await?;
         let markets = CotMarket::ALL
             .iter()
-            .filter_map(|market| {
-                let own: Vec<ReportRow> = rows
-                    .iter()
-                    .filter(|row| row.market == *market && released_at(row.report_date) <= as_of)
-                    .cloned()
-                    .collect();
-                summarize(&own, as_of)
-            })
+            .filter_map(|market| summarize(&released(&rows, *market, as_of), as_of))
             .collect();
         Ok(PositioningOverview {
             markets,
             read_at_ms: now,
         })
     }
+}
+
+/// A market's weeks released by `as_of`, oldest first.
+fn released(rows: &[ReportRow], market: CotMarket, as_of: Timestamp) -> Vec<ReportRow> {
+    rows.iter()
+        .filter(|row| row.market == market && release_of(row.report_date).at <= as_of)
+        .cloned()
+        .collect()
 }
 
 /// When positioning is read as of: a moment in the past, or now when absent.
@@ -602,36 +605,60 @@ mod tests {
     use super::*;
 
     fn row(week: i64, net: i64) -> ReportRow {
+        let mut positions = [Position::default(); GROUPS];
+        positions[SPECULATORS] = Position {
+            long: 500 + net,
+            short: 500,
+        };
         ReportRow {
             market: CotMarket::Bitcoin,
-            report_date: Timestamp::from_unix_ms((5 + week * 7) * DAY.as_millis() as i64),
+            // 1970-01-06 was a Tuesday.
+            report_date: CivilDate::from_days(5 + week * 7),
             open_interest: 1_000,
-            positions: vec![[0, 0], [0, 0], [500 + net, 500], [0, 0], [0, 0]],
+            positions,
         }
     }
 
     #[test]
     fn the_latest_report_is_the_last_tuesday_released() {
-        // 2026-12-04 was a Friday; its report is as of Tuesday 2026-12-01.
-        let friday = Timestamp::from_unix_ms(1_796_342_400_000); // 2026-12-04T00:00Z
-        let tuesday = Timestamp::from_unix_ms(1_796_083_200_000); // 2026-12-01T00:00Z
-        let before = friday + Duration::from_secs(19 * 3600);
-        let after = friday + Duration::from_secs(20 * 3600);
-        assert_eq!(expected_report(after), tuesday);
+        // 2026-12-04 was a Friday, its report as of Tuesday 2026-12-01, out at 20:30 UTC.
+        let friday = CivilDate::new(2026, 12, 4).midnight();
+        let tuesday = CivilDate::new(2026, 12, 1);
         assert_eq!(
-            expected_report(before),
-            tuesday - Duration::from_secs(7 * 86_400)
+            release_of(tuesday).at,
+            friday + hours(20) + Duration::from_secs(30 * 60)
         );
+        assert_eq!(expected_report(friday + hours(20)), tuesday.add_days(-7));
+        assert_eq!(expected_report(friday + hours(21)), tuesday);
+        assert_eq!(expected_report(friday + days(6)), tuesday);
+        // In summer New York is UTC-4: out at 19:30 UTC.
+        let june = CivilDate::new(2027, 6, 1);
         assert_eq!(
-            expected_report(after + Duration::from_secs(6 * 86_400)),
-            tuesday
+            release_of(june).at,
+            CivilDate::new(2027, 6, 4).midnight() + hours(19) + Duration::from_secs(30 * 60)
         );
+    }
+
+    #[test]
+    fn a_holiday_moves_the_release_to_monday() {
+        // New Year's Day 2027 is a Friday: the report of 29 December is out on Monday the 4th.
+        let release = release_of(CivilDate::new(2026, 12, 29));
+        assert!(release.delayed);
+        assert_eq!(release.at.date(), CivilDate::new(2027, 1, 4));
+        let before = CivilDate::new(2027, 1, 4).midnight() + hours(12);
+        assert_eq!(expected_report(before), CivilDate::new(2026, 12, 22));
+        // Christmas 2027 is a Saturday, observed on Friday the 24th; 1 January 2028 too, on the
+        // 31st. Independence Day 2027 is a Sunday, observed on Monday the 5th.
+        assert!(fixed_holiday(CivilDate::new(2027, 12, 24)));
+        assert!(fixed_holiday(CivilDate::new(2027, 12, 31)));
+        assert!(fixed_holiday(CivilDate::new(2027, 7, 5)));
+        assert!(!fixed_holiday(CivilDate::new(2027, 1, 8)));
     }
 
     #[test]
     fn a_summary_places_the_net_in_its_history() {
         let rows: Vec<_> = (0..200).map(|week| row(week, week % 50)).collect();
-        let now = rows.last().unwrap().report_date + Duration::from_secs(4 * 86_400);
+        let now = rows.last().unwrap().report_date.midnight() + days(4);
         let summary = summarize(&rows, now).unwrap();
         assert_eq!(summary.weeks, HISTORY_WEEKS as u32);
         assert_eq!(summary.net, 49);
@@ -639,7 +666,7 @@ mod tests {
         assert_eq!(summary.crowding, Crowding::CrowdedLong);
         assert_eq!(summary.net_change, Some(1));
         assert_eq!(summary.streak, 49);
-        assert_eq!(summary.recent.len(), 52);
+        assert_eq!(summary.recent.len(), RECENT_WEEKS);
         assert!(!summary.stale);
         assert!(summarize(&rows, now + STALE_AFTER).unwrap().stale);
 
@@ -658,21 +685,24 @@ mod tests {
                 .iter()
                 .filter(|market| market.family() == family)
                 .count();
-            assert!(markets * KEPT_WEEKS as usize <= MAX_ROWS_PER_DAY as usize);
+            assert!(markets as u64 * KEPT_WEEKS <= u64::from(MAX_ROWS_PER_DAY));
         }
     }
 
     #[test]
     fn every_market_reads_from_its_own_family() {
         for market in CotMarket::ALL {
-            assert_eq!(CotMarket::from_code(market.code()), Some(*market));
             if let Some(instrument) = market.instrument() {
                 assert_eq!(CotMarket::for_instrument(&instrument), Some(*market));
             }
         }
         assert_eq!(
-            ReportFamily::Commodities.groups()[ReportFamily::Commodities.speculators()],
+            ReportFamily::Commodities.speculators(),
             TraderGroup::ManagedMoney
+        );
+        assert_eq!(
+            ReportFamily::Financial.speculators(),
+            TraderGroup::LeveragedFunds
         );
     }
 }

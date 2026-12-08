@@ -1,5 +1,6 @@
-/* Positioning, Seasonality and Calendar. Inside the Intelligence
-   frame, which sizes them by its own width and sets the lean colors (ADR 0004). */
+/* Positioning and Seasonality, and the tracks a market's detail shares with them. Inside the
+   Intelligence frame or the market's dialog, which set the lean colors (ADR 0004); the frame sizes
+   them by its own width. */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -24,11 +25,11 @@
 }
 
 /* Figures colored by which way they point. */
-:is(.statValue, .rowFigure, .barReadout > *)[data-direction="up"] {
+:is(.rowFigure, .barReadout > *)[data-direction="up"] {
   color: var(--lean-up);
 }
 
-:is(.statValue, .rowFigure, .barReadout > *)[data-direction="down"] {
+:is(.rowFigure, .barReadout > *)[data-direction="down"] {
   color: var(--lean-down);
 }
 
@@ -124,7 +125,7 @@
   background: var(--surface-muted);
   box-shadow: inset 0 0 0 1px var(--border);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 500;
 }
 
@@ -144,31 +145,28 @@
   height: 1.75rem;
 }
 
-/* A percentile on a 0 to 100 track: the crowded ends tinted, the middle marked. */
+/* A mark on a track from 0 to 100, in the color of the side it points to (`data-side`). */
 .track {
   position: relative;
   display: block;
-  height: 8px;
+  width: 100%;
   border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  --side: var(--foreground);
 }
 
-.trackEdge {
+.track[data-side="up"] {
+  --side: var(--lean-up);
+}
+
+.track[data-side="down"] {
+  --side: var(--lean-down);
+}
+
+.trackMark {
   position: absolute;
-  inset-block: 0;
-  width: var(--edge);
-  border-radius: var(--radius-pill);
-  background: color-mix(in oklab, var(--lean-down) 22%, transparent);
-}
-
-.trackEdge[data-side="down"] {
-  inset-inline-start: 0;
-}
-
-.trackEdge[data-side="up"] {
-  inset-inline-end: 0;
-  background: color-mix(in oklab, var(--lean-up) 22%, transparent);
+  top: 50%;
+  left: var(--at);
+  translate: -50% -50%;
 }
 
 .trackMid {
@@ -179,26 +177,96 @@
   background: var(--border-strong);
 }
 
-.trackMark {
+/* A percentile: the crowded ends tinted, the middle marked, the dot sliding as it changes. */
+.track[data-look="percentile"] {
+  height: 8px;
+  background: var(--surface-muted);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.trackEdge {
   position: absolute;
-  top: 50%;
-  left: var(--at);
+  inset-block: 0;
+  width: var(--edge);
+  border-radius: var(--radius-pill);
+}
+
+.trackEdge[data-end="low"] {
+  inset-inline-start: 0;
+  background: color-mix(in oklab, var(--lean-down) 22%, transparent);
+}
+
+.trackEdge[data-end="high"] {
+  inset-inline-end: 0;
+  background: color-mix(in oklab, var(--lean-up) 22%, transparent);
+}
+
+.track[data-look="percentile"] .trackMark {
   width: 12px;
   height: 12px;
   border: 2px solid var(--surface);
   border-radius: 50%;
-  background: var(--foreground);
+  background: var(--side);
   box-shadow: 0 0 0 1px var(--border-strong);
-  translate: -50% -50%;
   transition: left var(--duration-standard) var(--ease-standard);
 }
 
-.trackMark[data-side="up"] {
-  background: var(--lean-up);
+/* A gauge: a thin line filled up to the dot, or out from the middle when centered. */
+.track[data-look="gauge"] {
+  height: 4px;
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 
-.trackMark[data-side="down"] {
-  background: var(--lean-down);
+.track[data-look="gauge"] .trackMid {
+  inset-block: -3px;
+}
+
+.trackFill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: var(--at);
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--side) 45%, transparent);
+}
+
+.track[data-centered] .trackFill {
+  left: min(50%, var(--at));
+  width: calc(max(50%, var(--at)) - min(50%, var(--at)));
+}
+
+.track[data-look="gauge"] .trackMark {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--side) 85%, var(--foreground));
+}
+
+.track[data-look="gauge"]:not([data-side]) .trackFill {
+  background: color-mix(in oklab, var(--foreground) 20%, transparent);
+}
+
+.track[data-look="gauge"]:not([data-side]) .trackMark {
+  background: var(--text-secondary);
+}
+
+/* A range from its low to its high, the value marked on it. */
+.track[data-look="range"] {
+  height: 6px;
+  background: linear-gradient(
+    to right,
+    color-mix(in oklab, var(--lean-down) 45%, var(--surface-muted)),
+    var(--surface-muted),
+    color-mix(in oklab, var(--lean-up) 45%, var(--surface-muted))
+  );
+}
+
+.track[data-look="range"] .trackMark {
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--foreground);
 }
 
 .netLine {
@@ -264,56 +332,6 @@
   font-weight: 500;
 }
 
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
-  gap: var(--space-3);
-  margin: 0;
-}
-
-.detail > .stats {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  row-gap: var(--space-4);
-}
-
-.seasons > .stats .stat {
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--surface);
-}
-
-.stat {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  min-width: 0;
-}
-
-.stat dd {
-  margin: 0;
-}
-
-.statLabel {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-}
-
-.statValue {
-  color: var(--foreground);
-  font-size: var(--text-lg);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.statNote {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
 .scale {
   display: grid;
   gap: var(--space-1);
@@ -339,11 +357,6 @@
   font-weight: 500;
 }
 
-.chartSample {
-  min-height: 14rem;
-  border-radius: var(--radius-surface);
-}
-
 /* Seasonality: cards in rows that fold to one column. */
 .card {
   display: grid;
@@ -366,18 +379,17 @@
   line-height: 1.1;
 }
 
-.grid2,
-.grid3 {
-  display: grid;
-  gap: var(--space-4);
+.cardNote {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .grid2 {
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.grid3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
 }
 
 .pairs {
@@ -401,31 +413,6 @@
   color: var(--foreground);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
-}
-
-/* The year's low to high, the price marked on it. */
-.range {
-  position: relative;
-  display: block;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(
-    to right,
-    color-mix(in oklab, var(--lean-down) 45%, var(--surface-muted)),
-    var(--surface-muted),
-    color-mix(in oklab, var(--lean-up) 45%, var(--surface-muted))
-  );
-}
-
-.rangeMark {
-  position: absolute;
-  top: 50%;
-  left: var(--at);
-  width: 3px;
-  height: 16px;
-  border-radius: 2px;
-  background: var(--foreground);
-  translate: -50% -50%;
 }
 
 /* Signed bars around a zero line, each reachable by pointer and keyboard. */
@@ -544,15 +531,10 @@
   .split {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .grid3 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @container (max-width: 640px) {
-  .grid2,
-  .grid3 {
+  .grid2 {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -707,7 +689,7 @@
 }
 
 /* A market's name and figures settle in as it is picked; its scale's mark slides instead. */
-section.detail > :is(.detailHead, .stats) {
+section.detail > :is(.detailHead, .detailStats) {
   animation: settle var(--duration-standard) var(--ease-enter);
 }
 
@@ -719,7 +701,7 @@ section.detail > :is(.detailHead, .stats) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  section.detail > :is(.detailHead, .stats) {
+  section.detail > :is(.detailHead, .detailStats) {
     animation: none;
   }
 }

@@ -9,7 +9,8 @@ import { Icon } from "@/components/icon/icon";
 import styles from "./intelligence.module.css";
 import { DIRECTION_LABELS } from "./labels";
 
-const ICONS = {
+/** Each direction's arrow, wherever a lean or an outlook is drawn. */
+export const DIRECTION_ICONS = {
   up: ArrowUp01Icon,
   down: ArrowDown01Icon,
   mixed: ArrowUpDownIcon,
@@ -20,7 +21,7 @@ const ICONS = {
 export function Direction({ direction }: { direction: ImpactDirection }) {
   return (
     <span className={styles.direction} data-direction={direction}>
-      <Icon icon={ICONS[direction]} size={14} aria-hidden="true" />
+      <Icon icon={DIRECTION_ICONS[direction]} size={14} aria-hidden="true" />
       {DIRECTION_LABELS[direction]}
     </span>
   );
@@ -30,7 +31,7 @@ export function Direction({ direction }: { direction: ImpactDirection }) {
 export function Lean({ symbol, direction }: { symbol: string; direction: ImpactDirection }) {
   return (
     <span className={styles.lean} data-direction={direction}>
-      <Icon icon={ICONS[direction]} size={12} aria-hidden="true" />
+      <Icon icon={DIRECTION_ICONS[direction]} size={12} aria-hidden="true" />
       {symbol}
     </span>
   );

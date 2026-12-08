@@ -6,6 +6,7 @@ import { useToday } from "@/components/arc/calendar/calendar";
 import { Switch } from "@/components/arc/switch/switch";
 import { Tabs, TabsContent, useTabsSelect } from "@/components/arc/tabs/tabs";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
+import { LoadingSample } from "@/components/loading/loading";
 import { GooeyNav, gooeyPanelId, gooeyTabId } from "@/components/rare/gooey-nav/gooey-nav";
 import {
   INTELLIGENCE_TABS,
@@ -17,27 +18,27 @@ import { sameDay } from "@/lib/time";
 import { type Fetched, useFetched } from "@/lib/use-fetched";
 import { matchesMedia, PHONE_LAYOUT, REDUCED_MOTION, useMedia } from "@/lib/use-media";
 import { fetchOutlook, fetchOverview } from "./api";
-import { CalendarPanel, CalendarWaiting } from "./calendar";
+import { CALENDAR_WAIT, CalendarPanel } from "./calendar";
+import { outlookByMarket } from "./context-model";
 import { dayHeading, firstDay, lastDay, spanOf, TODAY } from "./day";
 import { DayPicker } from "./day-picker";
 import { Feed } from "./feed";
 import { MarketFilter, TopicFilter } from "./filters";
 import styles from "./intelligence.module.css";
-import { outlookByMarket } from "./outlook";
-import { PositioningPanel, PositioningWaiting } from "./positioning";
+import { POSITIONING_WAIT, PositioningPanel } from "./positioning";
 import { MarketPulses, MarketSample } from "./pulse";
-import { SeasonalityPanel, SeasonalityWaiting } from "./seasonality";
+import { SEASONALITY_WAIT, SeasonalityPanel } from "./seasonality";
 import { TopicMap, TopicMapSample } from "./topics";
 import { type NewsState, useNews } from "./use-news";
 
-const TABS: Record<IntelligenceTab, string> = {
+const TABS = {
   feed: "Feed",
   markets: "Markets",
   topics: "Topics",
   positioning: "Positioning",
   seasonality: "Seasonality",
   calendar: "Calendar",
-};
+} satisfies Record<IntelligenceTab, string>;
 
 const NAV_ITEMS = INTELLIGENCE_TABS.map((id) => ({ id, label: TABS[id] }));
 
@@ -61,7 +62,10 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
   const [picked, setPicked] = useState<Date | null>(null);
   const ahead = view.tab === "calendar";
   const chosen = picked ?? today;
-  const day = chosen && today && !ahead && chosen > today ? today : chosen;
+  // The news and context tabs show today at the latest.
+  const shown = chosen && today && chosen > today ? today : chosen;
+  const first = today && firstDay(today);
+  const last = today && lastDay(today);
   const pick = useCallback(
     (next: Date) => setPicked(today && sameDay(next, today) ? null : next),
     [today],
@@ -77,23 +81,25 @@ export function IntelligencePage({ initialView }: { initialView: IntelligenceVie
               The news, positioning and seasons behind the markets you trade.
             </p>
           </div>
-          {today && day ? (
+          {today && chosen && shown && first && last ? (
             <DayPicker
-              day={day}
+              day={ahead ? chosen : shown}
               today={today}
-              first={firstDay(today)}
-              last={ahead ? lastDay(today) : today}
+              first={first}
+              last={ahead ? last : today}
               onChange={pick}
             />
           ) : null}
         </header>
-        {today && day && chosen ? (
+        {today && chosen && shown && first && last ? (
           // A new day starts the news views over; the calendar may look past today.
           <DayView
-            key={(day > today ? today : day).getTime()}
-            day={day > today ? today : day}
+            key={shown.getTime()}
+            day={shown}
             calendarDay={chosen}
             today={today}
+            first={first}
+            last={last}
             view={view}
             change={change}
             onDay={pick}
@@ -112,6 +118,8 @@ function DayView({
   day,
   calendarDay,
   today,
+  first,
+  last,
   view,
   change,
   onDay,
@@ -121,6 +129,9 @@ function DayView({
   /** The day the calendar shows, which may be ahead. */
   calendarDay: Date;
   today: Date;
+  /** The earliest and latest days that can be picked. */
+  first: Date;
+  last: Date;
   view: IntelligenceView;
   change: (patch: Partial<IntelligenceView>) => void;
   onDay: (day: Date) => void;
@@ -169,8 +180,8 @@ function DayView({
           day,
           calendarDay,
           today,
-          first: firstDay(today),
-          last: lastDay(today),
+          first,
+          last,
           asOf: isToday ? undefined : span.end,
           onDay,
         },
@@ -224,7 +235,7 @@ const WAITING: PanelData = {
   onRetryOverview: nothing,
 };
 
-/** The three views of a day, with their tools. */
+/** The views of a day, with their tools. */
 function Panels({
   view,
   change,
@@ -321,12 +332,14 @@ function Panels({
               shown={view.cards}
               hideQuiet={view.hideQuiet}
               onShowAll={() => change({ cards: [], hideQuiet: false })}
-              onPick={(market) => change({ tab: "feed", markets: [market], categories: [] })}
-              onPositioning={(futures) => change({ tab: "positioning", futures })}
-              onSeasonality={(seasonal) => change({ tab: "seasonality", seasonal })}
-              onCalendar={(at) => {
-                change({ tab: "calendar" });
-                days?.onDay(at);
+              links={{
+                stories: (market) => change({ tab: "feed", markets: [market], categories: [] }),
+                positioning: (futures) => change({ tab: "positioning", futures }),
+                seasonality: (seasonal) => change({ tab: "seasonality", seasonal }),
+                calendar: (at) => {
+                  change({ tab: "calendar" });
+                  days?.onDay(at);
+                },
               }}
             />
           )}
@@ -360,7 +373,7 @@ function Panels({
             onMarket={(futures) => change({ futures })}
           />
         ) : (
-          <PositioningWaiting />
+          <LoadingSample {...POSITIONING_WAIT} />
         )}
       </TabsContent>
 
@@ -373,7 +386,7 @@ function Panels({
             onMarket={(seasonal) => change({ seasonal })}
           />
         ) : (
-          <SeasonalityWaiting />
+          <LoadingSample {...SEASONALITY_WAIT} />
         )}
       </TabsContent>
 
@@ -387,7 +400,7 @@ function Panels({
             onDay={days.onDay}
           />
         ) : (
-          <CalendarWaiting />
+          <LoadingSample {...CALENDAR_WAIT} />
         )}
       </TabsContent>
     </Tabs>

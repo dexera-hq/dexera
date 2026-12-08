@@ -37,7 +37,7 @@ outlook in trading.
 ## Steps
 
 1. Survey and decision (ADR 0020). Done.
-2. API: `SourceKind`, `StoredField` and `intel_sources` generalized, `fetch::SourceTransport`,
+2. API: `SourceDescriptor`, `source::SOURCES` and `intel_sources` generalized, `fetch::SourceTransport`,
    `positioning` (report adapter, ingester, D1 store, `POSITIONING`, `mock::positioning`),
    `stats` (compute, ingester, store), `calendar`, `outlook`, `slots`,
    `market-migrations/0004_market_context.sql`, five read routes. Done (first pull request).

@@ -1,4 +1,13 @@
-import { expect, fitsViewport, hydrated, ingestNews, PHONE, signUp, test } from "./fixtures";
+import {
+  expect,
+  fitsViewport,
+  hydrated,
+  ingestNews,
+  openIntelligence,
+  PHONE,
+  signUp,
+  test,
+} from "./fixtures";
 
 test.beforeAll(ingestNews);
 
@@ -205,9 +214,7 @@ test(
   "A story opens beside the list, or in a sheet on a phone, and the page fits",
   PHONE,
   async ({ page, baseURL, isMobile }) => {
-    await signUp(page.request, baseURL, "intelphone");
-    await page.goto("/dashboard/intelligence");
-    await hydrated(page);
+    await openIntelligence(page, baseURL, "intelphone");
     const topicA = page.locator("[data-article]").first();
     await expect(topicA).toBeVisible();
     expect(await fitsViewport(page)).toBe(true);

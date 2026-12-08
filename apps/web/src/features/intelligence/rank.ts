@@ -1,10 +1,12 @@
 /** How the day's markets and topics are ordered: those with stories first, busiest first. */
 
 /** Items with stories, busiest first, and the quiet ones in their given order. */
-export function byStories<Item extends { articles: number }>(items: readonly Item[]) {
+export function byStories<Item>(items: readonly Item[], articlesOf: (item: Item) => number) {
   return {
-    busy: items.filter((item) => item.articles > 0).sort((a, b) => b.articles - a.articles),
-    quiet: items.filter((item) => item.articles === 0),
+    busy: items
+      .filter((item) => articlesOf(item) > 0)
+      .sort((a, b) => articlesOf(b) - articlesOf(a)),
+    quiet: items.filter((item) => articlesOf(item) === 0),
   };
 }
 

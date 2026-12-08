@@ -5,7 +5,7 @@ import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Drawer, DrawerContent } from "@/components/arc/drawer/drawer";
-import { Loading } from "@/components/loading/loading";
+import { Loading, LoadingSample } from "@/components/loading/loading";
 import type { RowStyle } from "@/lib/intelligence-view";
 import { formatTime } from "@/lib/time";
 import { useMedia } from "@/lib/use-media";
@@ -245,9 +245,7 @@ export function Feed({
       </div>
       {split && loading ? (
         <aside className={styles.detailPane} aria-label="Story">
-          <Loading loading label="Loading the story" sample={<ArticleSample />}>
-            {() => null}
-          </Loading>
+          <LoadingSample label="Loading the story" sample={<ArticleSample />} />
         </aside>
       ) : split && chosen ? (
         // A story of its own opens at its top.

@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/arc/popove
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { Icon } from "@/components/icon/icon";
 import { addDays, sameDay } from "@/lib/time";
-import { longDayName, shortDayName, TODAY } from "./day";
+import { longDayName, shortDayName, TODAY, TOMORROW, YESTERDAY } from "./day";
 import styles from "./intelligence.module.css";
 
 /**
@@ -43,12 +43,12 @@ export function DayPicker({
     ahead
       ? [
           { label: TODAY, day: today },
-          { label: "Tomorrow", day: addDays(today, 1) },
+          { label: TOMORROW, day: addDays(today, 1) },
           { label: "In a week", day: addDays(today, 7) },
         ]
       : [
           { label: TODAY, day: today },
-          { label: "Yesterday", day: addDays(today, -1) },
+          { label: YESTERDAY, day: addDays(today, -1) },
           { label: "A week ago", day: addDays(today, -7) },
         ]
   ).filter((jump) => jump.day >= first && jump.day <= last);

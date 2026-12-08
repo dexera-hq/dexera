@@ -1,29 +1,61 @@
 "use client";
 
-/** Small charts the context tabs share: a percentile track, a net line and a row of period bars.
- *  Each is drawn with SVG or CSS on the page's tokens and read out in words beside it. */
-import { type CSSProperties, type ReactNode, useState } from "react";
+/** Small charts the context tabs and a market's detail share: a dot on a track, a net line and a
+ *  row of period bars. Each is drawn with SVG or CSS on the page's tokens and read out in words
+ *  beside it. */
+import { type ReactNode, useState } from "react";
+import { clamp } from "@/lib/scale";
 import styles from "./context.module.css";
 import { CROWDED } from "./context-model";
+import { type Side, sideOf } from "./labels";
 
-/** Where a figure sits in its range, 0 to 100, with the crowded ends marked. */
-export function PercentileTrack({ value, label }: { value: number; label: string }) {
+/** How a track is drawn: `percentile` with its crowded ends tinted and its middle marked, `gauge`
+ *  thin and filled up to the dot (from the middle when `centered`), `range` from the low's color
+ *  to the high's with a line at the value. */
+export type TrackLook = "percentile" | "gauge" | "range";
+
+/** Where a figure sits from 0 to 100, as a mark on a track in the color of `side`. With a
+ *  `label` it is a picture read out by that label; without one it is decoration beside words. */
+export function Track({
+  at,
+  look,
+  side,
+  centered = false,
+  label,
+}: {
+  at: number;
+  look: TrackLook;
+  side?: Side | undefined;
+  centered?: boolean;
+  label?: string;
+}) {
   return (
     <span
       className={styles.track}
-      role="img"
+      data-look={look}
+      data-side={side}
+      data-centered={centered || undefined}
+      role={label ? "img" : undefined}
       aria-label={label}
-      style={{ "--at": `${value}%`, "--edge": `${100 - CROWDED}%` } as CSSProperties}
+      aria-hidden={label ? undefined : true}
+      style={{ "--at": `${clamp(at, 0, 100)}%`, "--edge": `${100 - CROWDED}%` }}
     >
-      <span className={styles.trackEdge} data-side="down" />
-      <span className={styles.trackEdge} data-side="up" />
-      <span className={styles.trackMid} />
-      <span
-        className={styles.trackMark}
-        data-side={value >= CROWDED ? "up" : value <= 100 - CROWDED ? "down" : undefined}
-      />
+      {look === "percentile" ? (
+        <>
+          <span className={styles.trackEdge} data-end="low" />
+          <span className={styles.trackEdge} data-end="high" />
+        </>
+      ) : null}
+      {look === "percentile" || centered ? <span className={styles.trackMid} /> : null}
+      {look === "gauge" ? <span className={styles.trackFill} /> : null}
+      <span className={styles.trackMark} />
     </span>
   );
+}
+
+/** A track's filler for a skeleton, at the real one's height. */
+export function TrackSample({ look }: { look: TrackLook }) {
+  return <span className={styles.track} data-look={look} skullet-block="" />;
 }
 
 /** A line of signed values around zero, oldest first, for a row. */
@@ -45,11 +77,7 @@ export function NetLine({ values, label }: { values: number[]; label: string }) 
       aria-label={label}
     >
       <line className={styles.netZero} x1={0} x2={width} y1={height / 2} y2={height / 2} />
-      <path
-        className={styles.netPath}
-        d={path}
-        data-side={last > 0 ? "up" : last < 0 ? "down" : undefined}
-      />
+      <path className={styles.netPath} d={path} data-side={sideOf(last)} />
     </svg>
   );
 }
@@ -104,8 +132,8 @@ export function SignedBars({
             <span className={styles.barTrack}>
               <span
                 className={styles.bar}
-                data-side={bar.value > 0 ? "up" : bar.value < 0 ? "down" : undefined}
-                style={{ "--size": Math.abs(bar.value) / most } as CSSProperties}
+                data-side={sideOf(bar.value)}
+                style={{ "--size": Math.abs(bar.value) / most }}
               />
             </span>
             <span className={styles.barLabel} aria-hidden="true">
@@ -184,7 +212,7 @@ export function YearPath({
           onPointerMove={(event) => {
             const box = event.currentTarget.getBoundingClientRect();
             const at = Math.round(((event.clientX - box.left) / box.width) * (weeks - 1));
-            setActive(Math.min(weeks - 1, Math.max(0, at)));
+            setActive(clamp(at, 0, weeks - 1));
           }}
           onPointerLeave={() => setActive(null)}
         >

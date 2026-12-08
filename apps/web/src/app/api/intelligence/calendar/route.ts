@@ -1,20 +1,13 @@
 import { getCalendar } from "@dexera/api-client";
-import { apiTransport } from "@/lib/server/api";
-import { calendarQuery } from "@/lib/server/intelligence";
-import { apiRoute } from "@/lib/server/request";
-import { invalidRequest, resultResponse } from "@/lib/server/responses";
-import { withSession } from "@/lib/server/session";
+import { spanQuery } from "@/lib/server/intelligence";
+import { intelligenceRoute } from "@/lib/server/intelligence-route";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** Scheduled events over a span of at most a quarter. */
-export const GET = apiRoute({ event: "context_unavailable", domain: "news" }, async (request) => {
-  const query = calendarQuery(new URL(request.url));
-  if (!query) return invalidRequest();
-  return withSession(async (token) =>
-    resultResponse(
-      await getCalendar(await apiTransport(), token, query, { signal: request.signal }),
-    ),
-  );
-});
+export const GET = intelligenceRoute(
+  "context",
+  (request) => spanQuery(new URL(request.url)),
+  getCalendar,
+);

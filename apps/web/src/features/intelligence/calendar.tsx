@@ -1,32 +1,33 @@
 "use client";
 
-import type { CalendarEvent, EventKind } from "@dexera/api-client";
+import type { CalendarEvent } from "@dexera/api-client";
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { type KeyboardEvent, useEffect, useMemo, useRef } from "react";
 import { Badge } from "@/components/arc/badge/badge";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { FetchedView } from "@/components/fetched-view/fetched-view";
 import { Icon } from "@/components/icon/icon";
-import { Loading } from "@/components/loading/loading";
+import { LoadingSample } from "@/components/loading/loading";
 import { MarketLogo } from "@/components/market-logo/market-logo";
-import { addDays, formatTime, MINUTE_MS, relativeTime, sameDay, startOfDay } from "@/lib/time";
+import { clamp } from "@/lib/scale";
+import {
+  addDays,
+  addMonths,
+  formatTime,
+  monthStart,
+  relativeTime,
+  sameDay,
+  startOfDay,
+  startOfWeek,
+  timeLeft,
+} from "@/lib/time";
 import { useFetched } from "@/lib/use-fetched";
 import { useNow } from "@/lib/use-now";
 import { fetchCalendar } from "./api";
 import styles from "./calendar.module.css";
-import { EVENT_LABELS, IMPORTANCE_LABELS, NOTE_LABELS } from "./context-labels";
-import { longDayName, shortDayName, TODAY, timeLeft } from "./day";
+import { EVENT_LABELS, EVENT_SHORT_LABELS, IMPORTANCE_LABELS, NOTE_LABELS } from "./context-labels";
+import { longDayName, monthTitle, nearDayName, shortDate, WEEKDAY_NAMES } from "./day";
 import { symbolOf } from "./labels";
-
-/** A word for each kind on the board, where room is short. */
-const SHORT_LABELS: Record<EventKind, string> = {
-  rate_decision: "Fed",
-  inflation: "CPI",
-  jobs: "Jobs",
-  positioning_release: "Positions",
-  options_expiry: "Options",
-  futures_expiry: "Futures",
-};
 
 /** How many major events the countdown shows. */
 const COUNTDOWN = 3;
@@ -40,16 +41,8 @@ const SHOWN_MARKETS = 5;
 /** The board always shows six weeks, so its height never changes from month to month. */
 const BOARD_DAYS = 42;
 
-const monthTitle = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
-const weekdayShort = new Intl.DateTimeFormat(undefined, { weekday: "short" });
-const shortDate = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-});
-
-/** The Monday on or before `day`. */
-const mondayOf = (day: Date) => addDays(startOfDay(day), -((day.getDay() + 6) % 7));
+/** The skeleton of the board and its label, also shown before the reader's day is known. */
+export const CALENDAR_WAIT = { label: "Loading the calendar", sample: <BoardSample /> };
 
 /** Calendar: the next major events counting down, the month of the day shown with what each day
  *  holds, and that day's events in full. Picking a day here picks it for every tab. */
@@ -67,7 +60,7 @@ export function CalendarPanel({
   last: Date;
   onDay: (day: Date) => void;
 }) {
-  const boardStart = mondayOf(new Date(day.getFullYear(), day.getMonth(), 1));
+  const boardStart = startOfWeek(monthStart(day));
   const from = boardStart.getTime();
   const board = useFetched(
     (signal) =>
@@ -78,12 +71,7 @@ export function CalendarPanel({
   return (
     <div className={styles.calendar}>
       <Countdown today={today} onDay={onDay} />
-      <FetchedView
-        state={board.state}
-        label="Loading the calendar"
-        sample={<BoardSample />}
-        onRetry={board.reload}
-      >
+      <FetchedView state={board.state} {...CALENDAR_WAIT} onRetry={board.reload}>
         {(page) => (
           <div className={styles.body} data-pending={board.pending || undefined}>
             <MonthBoard
@@ -115,7 +103,7 @@ export function CalendarPanel({
 
 /** The next few high importance events, each counting down to the minute. */
 function Countdown({ today, onDay }: { today: Date; onDay: (day: Date) => void }) {
-  const now = useNow(MINUTE_MS / 2);
+  const now = useNow();
   const upcoming = useFetched(
     (signal) =>
       fetchCalendar(
@@ -150,7 +138,7 @@ function Countdown({ today, onDay }: { today: Date; onDay: (day: Date) => void }
                 </span>
                 <span className={styles.tileLeft}>{timeLeft(event.at_ms, now)}</span>
                 <span className={styles.tileWhen}>
-                  {shortDate.format(event.at_ms)}, {formatTime(event.at_ms)}
+                  {shortDate(event.at_ms)}, {formatTime(event.at_ms)}
                 </span>
               </button>
             </li>
@@ -204,22 +192,11 @@ function MonthBoard({
   const days = useMemo(() => byDay(events), [events]);
   const cells = Array.from({ length: BOARD_DAYS }, (_, index) => addDays(start, index));
   const month = day.getMonth();
-  const clamp = (next: Date) => (next < first ? first : next > last ? last : next);
-  const shiftMonth = (by: number) => {
-    const target = new Date(day.getFullYear(), day.getMonth() + by, 1);
-    const lastOfMonth = new Date(target.getFullYear(), target.getMonth() + 1, 0);
-    onDay(
-      clamp(
-        new Date(
-          target.getFullYear(),
-          target.getMonth(),
-          Math.min(day.getDate(), lastOfMonth.getDate()),
-        ),
-      ),
-    );
-  };
-  const before = new Date(day.getFullYear(), day.getMonth(), 0) < first;
-  const after = new Date(day.getFullYear(), day.getMonth() + 1, 1) > last;
+  /** `next`, held to the days that can be picked. */
+  const within = (next: Date) => new Date(clamp(next.getTime(), first.getTime(), last.getTime()));
+  const shiftMonth = (by: number) => onDay(within(addMonths(day, by)));
+  const before = addDays(monthStart(day), -1) < first;
+  const after = monthStart(addMonths(day, 1)) > last;
 
   // After a key moves the day, focus follows it onto its cell.
   useEffect(() => {
@@ -241,16 +218,16 @@ function MonthBoard({
               : 0;
     if (!step) return;
     event.preventDefault();
-    const next = clamp(addDays(day, step));
+    const next = within(addDays(day, step));
     if (sameDay(next, day)) return;
     moved.current = true;
     onDay(next);
   };
 
   return (
-    <section className={styles.board} aria-label={monthTitle.format(day)}>
+    <section className={styles.board} aria-label={monthTitle(day)}>
       <header className={styles.boardHead}>
-        <h2 className={styles.boardTitle}>{monthTitle.format(day)}</h2>
+        <h2 className={styles.boardTitle}>{monthTitle(day)}</h2>
         <div className={styles.boardSteps}>
           <Tooltip content="Previous month" appearance="compact">
             <button
@@ -277,8 +254,8 @@ function MonthBoard({
         </div>
       </header>
       <div className={styles.weekdays} aria-hidden="true">
-        {cells.slice(0, 7).map((cell) => (
-          <span key={cell.getTime()}>{weekdayShort.format(cell)}</span>
+        {WEEKDAY_NAMES.map((name) => (
+          <span key={name}>{name}</span>
         ))}
       </div>
       <div ref={grid} className={styles.cells} onKeyDown={onKeyDown}>
@@ -312,7 +289,7 @@ function MonthBoard({
                       data-kind={event.kind}
                       data-importance={event.importance}
                     >
-                      {SHORT_LABELS[event.kind]}
+                      {EVENT_SHORT_LABELS[event.kind]}
                     </span>
                   ))}
                   {own.length > chips ? (
@@ -353,21 +330,17 @@ function DaySheet({
   const end = addDays(day, 1).getTime();
   const own = events?.filter((event) => event.at_ms >= start && event.at_ms < end) ?? [];
   const next = events?.find((event) => event.at_ms >= end);
-  const name = shortDayName(day, today);
-  const near = name === TODAY || name === "Yesterday" || name === "Tomorrow";
   const distance = relativeTime(start, today.getTime());
+  const when =
+    nearDayName(day, today) ?? `${distance.slice(0, 1).toUpperCase()}${distance.slice(1)}`;
   return (
     <section className={styles.sheet} aria-label={longDayName(day)}>
       <header className={styles.sheetHead}>
         <h2 className={styles.sheetTitle}>{longDayName(day)}</h2>
-        <span className={styles.sheetWhen}>
-          {near ? name : `${distance.slice(0, 1).toUpperCase()}${distance.slice(1)}`}
-        </span>
+        <span className={styles.sheetWhen}>{when}</span>
       </header>
       {events === null ? (
-        <Loading loading label="Loading the day" sample={<QuietSample />} fill={false}>
-          {() => null}
-        </Loading>
+        <LoadingSample label="Loading the day" sample={<QuietSample />} />
       ) : own.length ? (
         <ol key={start} className={styles.rail}>
           {own.map((event) => (
@@ -383,7 +356,7 @@ function DaySheet({
               className={styles.quietNext}
               onClick={() => onDay(startOfDay(new Date(next.at_ms)))}
             >
-              Next: {EVENT_LABELS[next.kind]}, {shortDate.format(next.at_ms)}
+              Next: {EVENT_LABELS[next.kind]}, {shortDate(next.at_ms)}
               <Icon icon={ArrowRight01Icon} size={14} />
             </button>
           ) : null}
@@ -478,14 +451,5 @@ function BoardSample() {
         </div>
       </div>
     </div>
-  );
-}
-
-/** The tab before the reader's day is known. */
-export function CalendarWaiting() {
-  return (
-    <Loading loading label="Loading the calendar" sample={<BoardSample />} fill={false}>
-      {() => null}
-    </Loading>
   );
 }

@@ -6,16 +6,14 @@
 mod support;
 
 use std::{
-    collections::VecDeque,
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
 };
 
 use async_trait::async_trait;
-use axum::{body::Body, http::Request};
 use dexera_api::{
     clock::{Clock, Timestamp},
     intelligence::{
@@ -32,8 +30,7 @@ use dexera_api::{
     market::{Candle, Instrument, InstrumentId, Interval, MarketData, ProviderError, Ticker},
     mock::{market::MockMarket, positioning::MockReports},
 };
-use serde_json::Value;
-use support::{SteppingTimer, TestApp};
+use support::{ScriptedFeed, SteppingTimer, TestApp};
 
 /// Counts the fetches it passes on to `inner`.
 struct Counting<T> {
@@ -46,20 +43,6 @@ impl<T: SourceTransport> SourceTransport for Counting<T> {
     async fn get(&self, request: &FetchRequest<'_>) -> Fetched {
         self.fetches.fetch_add(1, Ordering::SeqCst);
         self.inner.get(request).await
-    }
-}
-
-/// Answers each fetch with the next scripted reply.
-struct Scripted(Mutex<VecDeque<Fetched>>);
-
-#[async_trait]
-impl SourceTransport for Scripted {
-    async fn get(&self, _request: &FetchRequest<'_>) -> Fetched {
-        self.0
-            .lock()
-            .unwrap()
-            .pop_front()
-            .unwrap_or(Fetched::Unreachable)
     }
 }
 
@@ -76,17 +59,6 @@ async fn ingest(
     transport: &dyn SourceTransport,
 ) -> PositioningReport {
     positioning::ingest::run(source, transport, &*app.positioning, app.clock.now()).await
-}
-
-async fn get(app: &TestApp, path: &str) -> (u16, Value) {
-    let token = app.session_token().await;
-    app.request_json(
-        Request::get(path)
-            .header("authorization", format!("Bearer {token}"))
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await
 }
 
 /// Fills both families from the simulated reports, a run at a time as the slots would.
@@ -206,14 +178,14 @@ async fn positioning_failures_are_recorded_and_recover() {
         "{},{{\"report_date_as_yyyy_mm_dd\":\"2026-11-24T00:00:00.000\",\"cftc_contract_market_code\":\"146021\",\"open_interest_all\":\"lots\"}}]",
         good.trim_end_matches(']')
     );
-    let transport = Scripted(Mutex::new(VecDeque::from([
+    let transport = ScriptedFeed::with([
         Fetched::Unreachable,
         Fetched::Rejected(503),
         reply("<html>maintenance</html>"),
         reply(r#"{"error":"busy"}"#),
         Fetched::Oversized,
         reply(&partial),
-    ])));
+    ]);
     let expected = [
         SourceStatus::Unreachable,
         SourceStatus::Rejected,
@@ -256,16 +228,16 @@ async fn positioning_failures_are_recorded_and_recover() {
 #[tokio::test]
 async fn positioning_routes_place_each_market_and_say_when_it_is_stale() {
     let app = TestApp::new();
-    let (status, empty) = get(&app, "/v1/intelligence/positioning").await;
+    let (status, empty) = app.get_json("/v1/intelligence/positioning").await;
     assert_eq!(status, 200);
     assert_eq!(empty["markets"].as_array().unwrap().len(), 0);
-    let (status, _) = get(&app, "/v1/intelligence/positioning/bitcoin").await;
+    let (status, _) = app.get_json("/v1/intelligence/positioning/bitcoin").await;
     assert_eq!(status, 404, "nothing stored yet");
 
     fill(&app).await;
     // The isolate's copy is read again after its ten minutes.
     app.clock.advance(Duration::from_secs(11 * 60));
-    let (status, overview) = get(&app, "/v1/intelligence/positioning").await;
+    let (status, overview) = app.get_json("/v1/intelligence/positioning").await;
     assert_eq!(status, 200);
     let markets = overview["markets"].as_array().unwrap();
     assert_eq!(markets.len(), CotMarket::ALL.len());
@@ -283,24 +255,22 @@ async fn positioning_routes_place_each_market_and_say_when_it_is_stale() {
     assert_eq!(gold["speculators"], "managed_money");
     assert_eq!(gold["instrument"], "PAXG-PERP");
 
-    let (status, history) = get(&app, "/v1/intelligence/positioning/bitcoin").await;
+    let (status, history) = app.get_json("/v1/intelligence/positioning/bitcoin").await;
     assert_eq!(status, 200);
     let weeks = history["weeks"].as_array().unwrap();
     assert!(weeks.len() >= 156);
     assert_eq!(weeks[0]["groups"].as_array().unwrap().len(), 5);
     assert!(weeks[0]["groups"][0].get("change").is_none());
     assert!(weeks[1]["groups"][0]["change"].is_i64());
-    let (status, _) = get(&app, "/v1/intelligence/positioning/dogecoin").await;
+    let (status, _) = app.get_json("/v1/intelligence/positioning/dogecoin").await;
     assert_eq!(status, 404);
 
     // As of three weeks ago: the reports released by then, as they stood.
     let latest = bitcoin["report_date_ms"].as_i64().unwrap();
     let as_of = app.clock.now().unix_ms() - 21 * 24 * 60 * 60 * 1000;
-    let (status, earlier) = get(
-        &app,
-        &format!("/v1/intelligence/positioning?as_of_ms={as_of}"),
-    )
-    .await;
+    let (status, earlier) = app
+        .get_json(&format!("/v1/intelligence/positioning?as_of_ms={as_of}"))
+        .await;
     assert_eq!(status, 200);
     let earlier_date = earlier["markets"][0]["report_date_ms"].as_i64().unwrap();
     assert!(
@@ -308,34 +278,34 @@ async fn positioning_routes_place_each_market_and_say_when_it_is_stale() {
         "{earlier_date} {latest}"
     );
     assert_eq!(earlier["markets"][0]["stale"], false);
-    let (status, history) = get(
-        &app,
-        &format!("/v1/intelligence/positioning/bitcoin?as_of_ms={as_of}"),
-    )
-    .await;
+    let (status, history) = app
+        .get_json(&format!(
+            "/v1/intelligence/positioning/bitcoin?as_of_ms={as_of}"
+        ))
+        .await;
     assert_eq!(status, 200);
     assert_eq!(history["summary"]["report_date_ms"], earlier_date);
     let last = history["weeks"].as_array().unwrap().last().unwrap();
     assert_eq!(last["report_date_ms"], earlier_date);
     // Later than now reads now; a malformed moment is refused.
     let future = app.clock.now().unix_ms() + 1_000_000;
-    let (_, now_read) = get(
-        &app,
-        &format!("/v1/intelligence/positioning?as_of_ms={future}"),
-    )
-    .await;
+    let (_, now_read) = app
+        .get_json(&format!("/v1/intelligence/positioning?as_of_ms={future}"))
+        .await;
     assert_eq!(now_read["markets"][0]["report_date_ms"], latest);
-    let (status, _) = get(&app, "/v1/intelligence/positioning?as_of_ms=soon").await;
+    let (status, _) = app
+        .get_json("/v1/intelligence/positioning?as_of_ms=soon")
+        .await;
     assert_eq!(status, 400);
 
     // Three weeks without a report, as when the source is down: what is shown is stale.
     app.clock.advance(Duration::from_secs(21 * 24 * 60 * 60));
-    let (_, overview) = get(&app, "/v1/intelligence/positioning").await;
+    let (_, overview) = app.get_json("/v1/intelligence/positioning").await;
     assert_eq!(overview["markets"][0]["stale"], true);
 
     app.positioning.fail(true);
     app.clock.advance(Duration::from_secs(11 * 60));
-    let (status, error) = get(&app, "/v1/intelligence/positioning").await;
+    let (status, error) = app.get_json("/v1/intelligence/positioning").await;
     assert_eq!(status, 503);
     assert_eq!(error["error"]["code"], "unavailable");
 }
@@ -411,15 +381,18 @@ async fn statistics_are_computed_a_market_a_run_and_survive_an_outage() {
         .unwrap()
         .unwrap();
     assert_eq!(state.failures, 1);
-    assert_eq!(state.cursor.as_deref(), Some("2"));
+    let sol = InstrumentId::parse("SOL-PERP").unwrap();
+    assert_eq!(state.cursor::<InstrumentId>(), Some(sol));
     assert!(app.stats.get(&btc).is_some());
 
-    let (status, body) = get(&app, "/v1/intelligence/seasonality/ETH-PERP").await;
+    let (status, body) = app.get_json("/v1/intelligence/seasonality/ETH-PERP").await;
     assert_eq!(status, 200);
-    assert_eq!(body["months"].as_array().unwrap().len(), 12);
-    assert_eq!(body["hours"].as_array().unwrap().len(), 24);
-    assert_eq!(body["curve"].as_array().unwrap().len(), 53);
-    assert_eq!(body["model"], "stats-1");
+    assert_eq!(body["stale"], false);
+    let stats = &body["stats"];
+    assert_eq!(stats["months"].as_array().unwrap().len(), 12);
+    assert_eq!(stats["hours"].as_array().unwrap().len(), 24);
+    assert_eq!(stats["curve"].as_array().unwrap().len(), 53);
+    assert_eq!(stats["model"], "stats-1");
     // A tracked market not computed yet is missing, which the page words as not worked out; one
     // Dexera does not track is not a market here at all.
     for (path, code) in [
@@ -430,7 +403,7 @@ async fn statistics_are_computed_a_market_a_run_and_survive_an_outage() {
         ),
         ("/v1/intelligence/seasonality/btc", "unknown_instrument"),
     ] {
-        let (status, body) = get(&app, path).await;
+        let (status, body) = app.get_json(path).await;
         assert_eq!(
             (status, body["error"]["code"].as_str()),
             (404, Some(code)),
@@ -444,14 +417,12 @@ async fn the_calendar_lists_a_bounded_span() {
     let app = TestApp::new();
     let start = app.clock.now().unix_ms();
     let day = 24 * 60 * 60 * 1000;
-    let (status, page) = get(
-        &app,
-        &format!(
+    let (status, page) = app
+        .get_json(&format!(
             "/v1/intelligence/calendar?start_ms={start}&end_ms={}",
             start + 31 * day
-        ),
-    )
-    .await;
+        ))
+        .await;
     assert_eq!(status, 200);
     let events = page["events"].as_array().unwrap();
     assert!(!events.is_empty(), "every month has an expiry");
@@ -466,7 +437,9 @@ async fn the_calendar_lists_a_bounded_span() {
         format!("start_ms={start}"),
         "start_ms=1&end_ms=2&what=3".to_owned(),
     ] {
-        let (status, _) = get(&app, &format!("/v1/intelligence/calendar?{query}")).await;
+        let (status, _) = app
+            .get_json(&format!("/v1/intelligence/calendar?{query}"))
+            .await;
         assert_eq!(status, 400, "{query}");
     }
 }
@@ -480,7 +453,7 @@ async fn the_outlook_combines_every_source_per_market() {
     );
     compute(&app, &market).await;
     fill(&app).await;
-    let (status, outlook) = get(&app, "/v1/intelligence/outlook").await;
+    let (status, outlook) = app.get_json("/v1/intelligence/outlook").await;
     assert_eq!(status, 200);
     assert_eq!(outlook["model"], "context-1");
     assert_eq!(outlook["sources"]["news"], true);
